@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/internal/api/router"
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/router"
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 )
