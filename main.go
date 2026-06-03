@@ -1,0 +1,107 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"os"
+	"strconv"
+	"time"
+
+	"github.com/domye/campus/common"
+	"github.com/domye/campus/internal/api/router"
+	"github.com/domye/campus/logger"
+	"github.com/domye/campus/middleware"
+	"github.com/gin-gonic/gin"
+	"github.com/joho/godotenv"
+)
+
+func main() {
+	// 记录启动时间，用于计算启动耗时
+	startTime := time.Now()
+
+	// 初始化所有基础资源（.env、数据库、Redis、日志等）
+	err := InitResources()
+	if err != nil {
+		common.FatalLog("加载初始资源错误: " + err.Error())
+		return
+	}
+	common.SysLog("ahut " + common.Version + " started")
+
+	// 非 debug 模式下切换到 Release 模式以提升性能
+	if os.Getenv("GIN_MODE") != "debug" {
+		gin.SetMode(gin.ReleaseMode)
+	}
+	if common.DebugEnabled {
+		common.SysLog("以调试模式运行")
+	}
+
+	// 创建 Gin 引擎实例（不含默认中间件）
+	server := gin.New()
+
+	// 自定义 Panic 恢复中间件，捕获异常并返回友好的错误信息
+	server.Use(gin.CustomRecovery(func(c *gin.Context, err any) {
+		common.SysLog(fmt.Sprintf("panic detected: %v", err))
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": gin.H{
+				"message": fmt.Sprintf("Panic detected, error: %v. Please submit a issue here: https://github.com/Calcium-Ion/new-api", err),
+				"type":    "new_api_panic",
+			},
+		})
+	}))
+
+	// 注册中间件（按执行顺序）
+	server.Use(middleware.RequestId()) // 为每个请求生成唯一ID
+	server.Use(middleware.PoweredBy()) // 添加响应头 X-Powered-By
+	middleware.SetUpLogger(server)     // 访问日志中间件
+
+	// 设置所有路由
+	router.SetRouter(server)
+	// 获取监听端口：优先使用环境变量 PORT，否则使用配置中的默认端口
+	var port = os.Getenv("PORT")
+	if port == "" {
+		port = strconv.Itoa(*common.Port)
+	}
+
+	// 输出启动成功信息（包含耗时和端口号）
+	common.LogStartupSuccess(startTime, port)
+
+	// 启动 HTTP 服务并开始监听
+	err = server.Run(":" + port)
+	if err != nil {
+		common.FatalLog("启动 HTTP 服务器失败: " + err.Error())
+	}
+}
+
+func InitResources() error {
+	// 加载 .env 文件（如果存在）
+	err := godotenv.Load(".env")
+	if err != nil {
+		if common.DebugEnabled {
+			common.SysLog("未找到 .env 文件，正在使用默认环境变量。如有需要，请创建一个 .env 文件并设置相关变量。")
+		}
+	}
+
+	// 从环境变量加载并解析所有配置项
+	// common.InitEnv()
+
+	// 初始化日志系统（文件路径、级别、格式等）
+	logger.SetupLogger()
+
+	// 初始化主数据库（GORM 自动迁移表结构）
+	// err = model.InitDB()
+	// if err != nil {
+	// 	common.FatalLog("初始化数据库失败: " + err.Error())
+	// 	return err
+	// }
+	// // 初始化 Redis 客户端（如果配置了 Redis 地址）
+	// err = common.InitRedisClient()
+	// if err != nil {
+	// 	return err
+	// }
+
+	if err != nil {
+		common.SysError("启动加载错误: " + err.Error())
+	}
+
+	return nil
+}
