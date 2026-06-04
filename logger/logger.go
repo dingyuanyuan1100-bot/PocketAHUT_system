@@ -51,10 +51,7 @@ func SetupLogger() {
 		defer func() {
 			setupLogLock.Unlock()
 		}()
-		// 确保日志目录存在
-		if err := os.MkdirAll(*common.LogDir, 0755); err != nil {
-			log.Fatalf("无法创建日志目录: %v", err)
-		}
+
 		logPath := filepath.Join(*common.LogDir, fmt.Sprintf("ahut-%s.log", time.Now().Format("20060102150405")))
 		fd, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 		if err != nil {
