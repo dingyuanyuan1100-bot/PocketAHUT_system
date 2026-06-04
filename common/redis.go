@@ -2,6 +2,7 @@ package common
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"time"
@@ -47,4 +48,48 @@ func InitRedisClient() (err error) {
 		SysLog(fmt.Sprintf("Redis 数据库: %d", opt.DB))
 	}
 	return err
+}
+
+// ---------- 通用 Redis 操作封装 ----------
+
+// RedisGet 获取字符串值
+func RedisGet(key string) (string, error) {
+	if !RedisEnabled {
+		return "", fmt.Errorf("redis 未启用")
+	}
+	return RDB.Get(context.Background(), key).Result()
+}
+
+// RedisSet 设置带过期时间的值
+func RedisSet(key string, value interface{}, expiration time.Duration) error {
+	if !RedisEnabled {
+		return fmt.Errorf("redis 未启用")
+	}
+	return RDB.Set(context.Background(), key, value, expiration).Err()
+}
+
+// RedisDel 删除键
+func RedisDel(key string) error {
+	if !RedisEnabled {
+		return fmt.Errorf("redis 未启用")
+	}
+	return RDB.Del(context.Background(), key).Err()
+}
+
+// RedisGetJSON 获取值并反序列化为 JSON 对象
+func RedisGetJSON(key string, dest interface{}) error {
+	data, err := RedisGet(key)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal([]byte(data), dest)
+}
+
+// RedisSetJSON 将对象序列化为 JSON 并存入 Redis
+func RedisSetJSON(key string, value interface{}, expiration time.Duration) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	return RedisSet(key, data, expiration)
 }
