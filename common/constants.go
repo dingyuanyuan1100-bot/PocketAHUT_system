@@ -19,3 +19,7 @@ var SystemName = "ahut"
 var DebugEnabled bool
 
 var SyncFrequency int // unit is second
+
+const (
+	DormCode = "dorm"
+)

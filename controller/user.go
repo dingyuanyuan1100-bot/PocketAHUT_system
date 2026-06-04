@@ -3,10 +3,18 @@ package controller
 import (
 	"net/http"
 
+	"github.com/domye/campus/common"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/service"
 	"github.com/gin-gonic/gin"
 )
+
+// BindRequest 绑定晚寝系统请求
+type BindRequest struct {
+	Account  string `json:"account" binding:"required"`
+	Password string `json:"password" binding:"required"`
+	SysCode  string `json:"sys_code" binding:"required"`
+}
 
 // Register godoc
 // @Summary 用户注册
@@ -21,27 +29,17 @@ import (
 func Register(c *gin.Context) {
 	var req service.RegisterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"code":    400,
-			"message": "参数错误: " + err.Error(),
-		})
+		common.Fail(c, 400, "参数错误: "+err.Error())
 		return
 	}
 
 	user, err := service.Register(&req)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"code":    400,
-			"message": err.Error(),
-		})
+		common.Fail(c, 400, err.Error())
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"code":    0,
-		"message": "注册成功",
-		"data":    user,
-	})
+	common.Success(c, user)
 }
 
 // Login godoc
@@ -57,27 +55,18 @@ func Register(c *gin.Context) {
 func Login(c *gin.Context) {
 	var req service.LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"code":    400,
-			"message": "参数错误: " + err.Error(),
-		})
+		common.Fail(c, 400, "参数错误: "+err.Error())
 		return
 	}
 
 	resp, err := service.Login(&req)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"code":    400,
-			"message": err.Error(),
-		})
+		common.Fail(c, 400, err.Error())
+
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"code":    0,
-		"message": "登录成功",
-		"data":    resp,
-	})
+	common.Success(c, resp)
 }
 
 // Logout godoc
@@ -90,10 +79,7 @@ func Login(c *gin.Context) {
 // @Router /user/logout [post]
 func Logout(c *gin.Context) {
 	// JWT 无状态，客户端删除 token 即可
-	c.JSON(http.StatusOK, gin.H{
-		"code":    0,
-		"message": "退出成功",
-	})
+	common.Success(c, "退出成功")
 }
 
 // GetUserInfo godoc
@@ -108,27 +94,17 @@ func Logout(c *gin.Context) {
 func GetUserInfo(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{
-			"code":    401,
-			"message": "未登录",
-		})
+		common.FailUnauthorized(c, "未登录")
 		return
 	}
 
 	user, err := service.GetUserByID(userID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"code":    500,
-			"message": "获取用户信息失败",
-		})
+		common.Fail(c, 500, "获取用户失败"+err.Error())
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"code":    0,
-		"message": "成功",
-		"data":    user,
-	})
+	common.Success(c, user)
 }
 
 // SysBind godoc
@@ -137,14 +113,33 @@ func GetUserInfo(c *gin.Context) {
 // @Tags 系统
 // @Produce json
 // @Security BearerAuth
+// @Param request body BindRequest true "晚寝系统账号密码"
 // @Success 200 {object} map[string]interface{} "code=0 表示成功"
 // @Router /user/sys/bind [post]
 func SysBind(c *gin.Context) {
-	// TODO: 实现系统绑定逻辑
-	c.JSON(http.StatusOK, gin.H{
-		"code":    0,
-		"message": "系统绑定成功",
-	})
+	userID := middleware.GetUserID(c)
+
+	var req BindRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.Fail(c, 400, "参数错误: "+err.Error())
+		return
+	}
+	sysCode := req.SysCode
+	var result any
+	switch sysCode {
+	case common.DormCode:
+		var err error
+		result, err = service.BindDorm(userID, req.Account, req.Password)
+		if err != nil {
+			common.Fail(c, 400, "绑定失败: "+err.Error())
+			return
+		}
+	default:
+		common.Fail(c, 400, "不支持的系统类型")
+		return
+	}
+
+	common.Success(c, result)
 }
 
 // SysList godoc

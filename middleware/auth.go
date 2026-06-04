@@ -1,7 +1,6 @@
 package middleware
 
 import (
-	"net/http"
 	"strings"
 
 	"github.com/domye/campus/common"
@@ -21,10 +20,7 @@ func Auth() gin.HandlerFunc {
 		// 从 Header 获取 token
 		authHeader := c.GetHeader("Authorization")
 		if authHeader == "" {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"code":    401,
-				"message": "未登录或登录已过期",
-			})
+			common.FailUnauthorized(c, "未登录或登录已过期")
 			c.Abort()
 			return
 		}
@@ -32,10 +28,7 @@ func Auth() gin.HandlerFunc {
 		// 解析 Bearer token
 		parts := strings.SplitN(authHeader, " ", 2)
 		if !(len(parts) == 2 && parts[0] == "Bearer") {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"code":    401,
-				"message": "请求头中 auth 格式错误",
-			})
+			common.FailUnauthorized(c, "请求头中 auth 格式错误")
 			c.Abort()
 			return
 		}
@@ -43,10 +36,7 @@ func Auth() gin.HandlerFunc {
 		// 解析 token
 		claims, err := common.ParseToken(parts[1])
 		if err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"code":    401,
-				"message": "token 无效或已过期",
-			})
+			common.FailUnauthorized(c, "token 无效或已过期")
 			c.Abort()
 			return
 		}

@@ -17,6 +17,7 @@ type User struct {
 type SysUser struct {
 	UserID      int    `gorm:"not null;index:idx_user_sys" json:"user_id"`
 	SysCode     string `gorm:"size:32;not null;index:idx_user_sys" json:"sys_code"`
+	Username    string `json:"username" gorm:"size:64;not null"` // 子系统用户名
 	Password    string `json:"password" gorm:"not null" validate:"min=6,max=20"`
 	CreatedAt   int    `json:"created_at" gorm:"autoCreateTime"`
 	LastLoginAt int    `json:"last_login_at" gorm:"default:0"`

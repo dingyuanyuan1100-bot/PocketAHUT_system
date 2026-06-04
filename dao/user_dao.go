@@ -85,6 +85,11 @@ func ListSysUsersByUserID(userID int) ([]model.SysUser, error) {
 	return sysUsers, nil
 }
 
+// UpdateSysUser 更新系统用户绑定
+func UpdateSysUser(sysUser *model.SysUser) error {
+	return model.DB.Save(sysUser).Error
+}
+
 // GetUserByWeChatId 根据 WeChatId 查询用户
 func GetUserByWeChatId(wechatId string) (*model.User, error) {
 	var user model.User
