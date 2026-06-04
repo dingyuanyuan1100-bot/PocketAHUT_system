@@ -61,9 +61,22 @@ func InitDB() (err error) {
 		sqlDB.SetMaxOpenConns(common.GetEnvOrDefault("SQL_MAX_OPEN_CONNS", 1000))
 		sqlDB.SetConnMaxLifetime(time.Second * time.Duration(common.GetEnvOrDefault("SQL_MAX_LIFETIME", 60)))
 
+		common.SysLog("数据库迁移已开始")
+		err = migrateDB()
 		return err
 	} else {
 		common.FatalLog(err)
 	}
 	return err
+}
+
+func migrateDB() error {
+
+	err := DB.AutoMigrate(
+		&User{},
+	)
+	if err != nil {
+		return err
+	}
+	return nil
 }
