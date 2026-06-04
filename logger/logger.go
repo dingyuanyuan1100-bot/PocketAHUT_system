@@ -100,7 +100,7 @@ func LogDebug(ctx context.Context, msg string, args ...any) {
 func logHelper(ctx context.Context, level string, msg string) {
 	var id any = "SYSTEM"
 	if ctx != nil {
-		if requestID := ctx.Value(common.RequestIdKey); requestID != nil {
+		if requestID := ctx.Value(common.RequestIdContextKey); requestID != nil {
 			id = requestID
 		}
 	}

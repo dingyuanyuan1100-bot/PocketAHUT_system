@@ -2,6 +2,11 @@ package common
 
 import "time"
 
+type contextKey string
+
+// RequestIdContextKey is a custom context key type to avoid collisions
+var RequestIdContextKey contextKey = "request-id"
+
 const (
 	RequestIdKey         = "X-Oneapi-Request-Id"
 	UpstreamRequestIdKey = "X-Upstream-Request-Id"
