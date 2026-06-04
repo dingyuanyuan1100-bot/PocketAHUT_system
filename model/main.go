@@ -74,6 +74,7 @@ func migrateDB() error {
 
 	err := DB.AutoMigrate(
 		&User{},
+		&SysUser{},
 	)
 	if err != nil {
 		return err

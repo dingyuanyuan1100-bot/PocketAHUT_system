@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "github.com/domye/campus/docs"
 	"fmt"
 	"net/http"
 	"os"

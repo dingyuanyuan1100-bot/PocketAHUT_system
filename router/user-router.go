@@ -2,6 +2,7 @@ package router
 
 import (
 	"github.com/domye/campus/controller"
+	"github.com/domye/campus/middleware"
 	"github.com/gin-gonic/gin"
 )
 
@@ -9,18 +10,25 @@ func SetUserRouter(router *gin.Engine) {
 	// 一级用户路由组
 	userGroup := router.Group("/user")
 	{
-		// 基础接口
-		userGroup.GET("/login", controller.Login)
-		userGroup.GET("/logout", controller.Logout)
-		userGroup.GET("/info", controller.GetUserInfo)
+		// 公开接口（无需认证）
+		userGroup.POST("/register", controller.Register)
+		userGroup.POST("/login", controller.Login)
 
-		// 系统绑定相关
-		sysGroup := userGroup.Group("/sys")
+		// 需要认证的接口
+		authGroup := userGroup.Group("")
+		authGroup.Use(middleware.Auth())
 		{
-			sysGroup.GET("/bind", controller.SysBind)
-			sysGroup.GET("/list", controller.SysList)
-			sysGroup.GET("/status", controller.SysStatus)
-			sysGroup.GET("/unbind", controller.SysUnbind)
+			authGroup.POST("/logout", controller.Logout)
+			authGroup.GET("/info", controller.GetUserInfo)
+
+			// 系统绑定相关
+			sysGroup := authGroup.Group("/sys")
+			{
+				sysGroup.POST("/bind", controller.SysBind)
+				sysGroup.GET("/list", controller.SysList)
+				sysGroup.GET("/status", controller.SysStatus)
+				sysGroup.POST("/unbind", controller.SysUnbind)
+			}
 		}
 	}
 }
