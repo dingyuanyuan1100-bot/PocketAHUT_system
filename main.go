@@ -1,12 +1,14 @@
 package main
 
 import (
-	_ "github.com/domye/campus/docs"
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"strconv"
 	"time"
+
+	_ "github.com/domye/campus/docs"
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/logger"
@@ -86,6 +88,11 @@ func InitResources() error {
 	// 从环境变量加载并解析所有配置项
 	common.InitEnv()
 
+	// Debug 模式下自动生成 Swagger 文档
+	if common.DebugEnabled {
+		generateSwaggerDocs()
+	}
+
 	// 初始化日志系统（文件路径、级别、格式等）
 	logger.SetupLogger()
 
@@ -102,9 +109,16 @@ func InitResources() error {
 		return err
 	}
 
-	if err != nil {
-		common.SysError("启动加载错误: " + err.Error())
-	}
-
 	return nil
+}
+
+// generateSwaggerDocs 自动生成 Swagger 文档
+func generateSwaggerDocs() {
+	cmd := exec.Command("swag", "init", "-g", "main.go", "-o", "./docs")
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		common.SysLog("生成 Swagger 文档失败: " + err.Error())
+		return
+	}
+	common.SysLog("Swagger 文档已自动生成\n" + string(output))
 }
