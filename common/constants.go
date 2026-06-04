@@ -4,7 +4,7 @@ import "time"
 
 type contextKey string
 
-// RequestIdContextKey is a custom context key type to avoid collisions
+// RequestIdContextKey 是一种自定义上下文键类型，用于避免冲突
 var RequestIdContextKey contextKey = "request-id"
 
 const (
@@ -17,3 +17,5 @@ var Version = "v0.0.0"            // 这个硬编码在构建时会自动被替�
 var SystemName = "ahut"
 
 var DebugEnabled bool
+
+var SyncFrequency int // unit is second

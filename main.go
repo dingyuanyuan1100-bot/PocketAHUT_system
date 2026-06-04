@@ -10,6 +10,7 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/model"
 	"github.com/domye/campus/router"
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
@@ -82,22 +83,23 @@ func InitResources() error {
 	}
 
 	// 从环境变量加载并解析所有配置项
-	// common.InitEnv()
+	common.InitEnv()
 
 	// 初始化日志系统（文件路径、级别、格式等）
 	logger.SetupLogger()
 
 	// 初始化主数据库（GORM 自动迁移表结构）
-	// err = model.InitDB()
-	// if err != nil {
-	// 	common.FatalLog("初始化数据库失败: " + err.Error())
-	// 	return err
-	// }
-	// // 初始化 Redis 客户端（如果配置了 Redis 地址）
-	// err = common.InitRedisClient()
-	// if err != nil {
-	// 	return err
-	// }
+	err = model.InitDB()
+	if err != nil {
+		common.FatalLog("初始化数据库失败: " + err.Error())
+		return err
+	}
+
+	// 初始化 Redis 客户端（如果配置了 Redis 地址）
+	err = common.InitRedisClient()
+	if err != nil {
+		return err
+	}
 
 	if err != nil {
 		common.SysError("启动加载错误: " + err.Error())
