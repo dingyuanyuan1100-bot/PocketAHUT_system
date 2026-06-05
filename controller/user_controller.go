@@ -53,6 +53,7 @@ func Login(c *gin.Context) {
 
 // @Summary 用户退出登录
 // @Description 用户退出登录（客户端删除 token 即可）
+// @Tags 用户
 // @Security BearerAuth
 // @Router /user/logout [post]
 func Logout(c *gin.Context) {
@@ -81,8 +82,9 @@ func GetUserInfo(c *gin.Context) {
 	common.Success(c, user)
 }
 
+// @Summary 绑定系统
 // @Description 绑定第三方系统账号
-// @Tags 系统
+// @Tags 用户
 // @Security BearerAuth
 // @Param request body model.BindRequest true "晚寝系统账号密码"
 // @Router /user/sys/bind [post]
@@ -114,7 +116,7 @@ func SysBind(c *gin.Context) {
 
 // @Summary 获取系统列表
 // @Description 获取用户已绑定的系统列表
-// @Tags 系统
+// @Tags 用户
 // @Produce json
 // @Security BearerAuth
 // @Success 200 {object} map[string]interface{} "code=0 表示成功"
@@ -137,7 +139,7 @@ func SysList(c *gin.Context) {
 
 // @Summary 获取系统状态
 // @Description 获取指定系统的绑定状态
-// @Tags 系统
+// @Tags 用户
 // @Security BearerAuth
 // @Param request body model.CheckBindStatusRequest true "晚寝系统账号密码"
 // @Router /user/sys/status [get]
@@ -163,7 +165,7 @@ func SysStatus(c *gin.Context) {
 
 // @Summary 系统解绑
 // @Description 解绑第三方系统账号
-// @Tags 系统
+// @Tags 用户
 // @Security BearerAuth
 // @Param request body model.UnbindRequest true "晚寝系统账号密码"
 // @Router /user/sys/unbind [post]

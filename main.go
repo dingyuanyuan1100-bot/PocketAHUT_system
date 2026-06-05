@@ -10,6 +10,7 @@ import (
 
 	_ "github.com/domye/campus/docs"
 
+	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/middleware"
@@ -108,6 +109,9 @@ func InitResources() error {
 	if err != nil {
 		return err
 	}
+
+	// 初始化 dorm 客户端
+	client.InitDormClient()
 
 	return nil
 }

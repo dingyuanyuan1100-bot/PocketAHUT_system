@@ -23,8 +23,10 @@ var SyncFrequency int // unit is second
 const (
 	// DormSysCode 晚寝系统代码
 	DormSysCode = "dorm"
+	// DormBaseURL 晚寝系统基础地址
+	DormBaseURL = "https://xskq.ahut.edu.cn"
 	// DormLoginURL 晚寝系统登录地址
-	DormLoginURL = "https://xskq.ahut.edu.cn/api/flySource-auth/oauth/token"
+	DormLoginURL = DormBaseURL + "/api/flySource-auth/oauth/token"
 	// DormBasicAuth 固定 Basic 认证头
 	DormBasicAuth = "Basic Zmx5c291cmNlX3dpc2VfYXBwOkRBNzg4YXNkVURqbmFzZF9mbHlzb3VyY2VfZHNkYWREQUlVaXV3cWU="
 )
