@@ -9,36 +9,8 @@ import (
 	"github.com/domye/campus/model"
 )
 
-// RegisterRequest 注册请求
-type RegisterRequest struct {
-	Username string `json:"username" binding:"required,min=3,max=20"`
-	Password string `json:"password" binding:"required,min=6,max=20"`
-}
-
-// LoginRequest 登录请求
-type LoginRequest struct {
-	Username string `json:"username" binding:"required"`
-	Password string `json:"password" binding:"required"`
-}
-
-// LoginResponse 登录响应
-type LoginResponse struct {
-	Token    string      `json:"token"`
-	UserInfo *UserVO     `json:"user_info"`
-}
-
-// UserVO 用户视图对象
-type UserVO struct {
-	ID          int    `json:"id"`
-	Username    string `json:"username"`
-	StudentId   int    `json:"student_id"`
-	WeChatId    string `json:"wechat_id"`
-	CreatedAt   int64  `json:"created_at"`
-	LastLoginAt int64  `json:"last_login_at"`
-}
-
 // Register 用户注册
-func Register(req *RegisterRequest) (*UserVO, error) {
+func Register(req *model.RegisterRequest) (*model.UserVO, error) {
 	// 检查用户名是否已存在
 	exists, err := dao.UserExists(req.Username)
 	if err != nil {
@@ -68,7 +40,7 @@ func Register(req *RegisterRequest) (*UserVO, error) {
 }
 
 // Login 用户登录
-func Login(req *LoginRequest) (*LoginResponse, error) {
+func Login(req *model.LoginRequest) (*model.LoginResponse, error) {
 	// 查询用户
 	user, err := dao.GetUserByUsername(req.Username)
 	if err != nil {
@@ -91,14 +63,14 @@ func Login(req *LoginRequest) (*LoginResponse, error) {
 		return nil, err
 	}
 
-	return &LoginResponse{
+	return &model.LoginResponse{
 		Token:    token,
 		UserInfo: toUserVO(user),
 	}, nil
 }
 
 // GetUserByID 根据 ID 获取用户
-func GetUserByID(userID int) (*UserVO, error) {
+func GetUserByID(userID int) (*model.UserVO, error) {
 	user, err := dao.GetUserByID(userID)
 	if err != nil {
 		return nil, err
@@ -107,8 +79,8 @@ func GetUserByID(userID int) (*UserVO, error) {
 }
 
 // toUserVO 转换为视图对象
-func toUserVO(user *model.User) *UserVO {
-	return &UserVO{
+func toUserVO(user *model.User) *model.UserVO {
+	return &model.UserVO{
 		ID:          user.ID,
 		Username:    user.Username,
 		StudentId:   user.StudentId,
@@ -116,4 +88,36 @@ func toUserVO(user *model.User) *UserVO {
 		CreatedAt:   user.CreatedAt,
 		LastLoginAt: user.LastLoginAt,
 	}
+}
+
+// ListSysBinds 获取用户绑定的所有系统
+func ListSysBinds(userID int) ([]model.SysUserVO, error) {
+	sysUsers, err := dao.ListSysUsersByUserID(userID)
+	if err != nil {
+		return nil, err
+	}
+	vos := make([]model.SysUserVO, 0, len(sysUsers))
+	for _, su := range sysUsers {
+		vos = append(vos, model.SysUserVO{
+			UserID:      su.UserID,
+			SysCode:     su.SysCode,
+			Username:    su.Username,
+			CreatedAt:   su.CreatedAt,
+			LastLoginAt: su.LastLoginAt,
+		})
+	}
+	return vos, nil
+}
+
+// DeleteDormBind 删除晚寝系统绑定
+func DeleteSysBind(userID int, sysCode string) error {
+	return dao.DeleteSysUser(userID, sysCode)
+}
+
+func CheckBindStatus(userID int, sysCode string) error {
+	_, err := dao.GetSysUserByUserID(userID, sysCode)
+	if err != nil {
+		return errors.New("未绑定")
+	}
+	return nil
 }

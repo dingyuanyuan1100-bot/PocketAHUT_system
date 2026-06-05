@@ -16,34 +16,8 @@ import (
 	"github.com/domye/campus/model"
 )
 
-// DormLoginRequest 晚寝系统登录请求
-type DormLoginRequest struct {
-	Username string `json:"username" binding:"required"`
-	Password string `json:"password" binding:"required"` // 原始密码，服务端会 MD5 加密
-}
-
-// DormLoginResponse 晚寝系统登录响应
-type DormLoginResponse struct {
-	AccessToken  string `json:"access_token"`
-	TokenType    string `json:"token_type"`
-	ExpiresIn    int    `json:"expires_in"`
-	RefreshToken string `json:"refresh_token"`
-	Scope        string `json:"scope"`
-	UserId       int    `json:"user_id"`
-	Username     string `json:"username"`
-	NickName     string `json:"nick_name"`
-}
-
-// DormBindResponse 绑定结果响应
-type DormBindResponse struct {
-	SysCode  string `json:"sys_code"`
-	Username string `json:"username"`
-	NickName string `json:"nick_name"`
-	BindTime int64  `json:"bind_time"`
-}
-
 // DormLogin 登录晚寝系统
-func DormLogin(username, password string) (*DormLoginResponse, error) {
+func DormLogin(username, password string) (*model.DormLoginResponse, error) {
 	// MD5 加密密码
 	md5Password := common.MD5Hash(password)
 
@@ -80,7 +54,7 @@ func DormLogin(username, password string) (*DormLoginResponse, error) {
 	}
 
 	// 解析响应
-	var loginResp DormLoginResponse
+	var loginResp model.DormLoginResponse
 	if err := json.Unmarshal(body, &loginResp); err != nil {
 		return nil, fmt.Errorf("解析响应失败: %w, body: %s", err, string(body))
 	}
@@ -112,18 +86,15 @@ func GenerateDormSign(fullURL, token string) string {
 	apiPath := parsedURL.Path
 	apiURL := apiPath + "?sign="
 
-	// innerHash = md5(timestamp + token)
 	innerHash := common.MD5Hash(fmt.Sprintf("%d%s", timestamp, token))
 
-	// finalHash = md5(apiUrl + innerHash)
 	finalHash := common.MD5Hash(apiURL + innerHash)
 
-	// return finalHash + "1." + base64(timestamp)
 	return finalHash + "1." + base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%d", timestamp)))
 }
 
 // BindDorm 绑定晚寝系统
-func BindDorm(userID int, username, password string) (*DormBindResponse, error) {
+func BindDorm(userID int, username, password string) (*model.DormBindResponse, error) {
 	// 1. 登录晚寝系统
 	loginResp, err := DormLogin(username, password)
 	if err != nil {
@@ -157,7 +128,7 @@ func BindDorm(userID int, username, password string) (*DormBindResponse, error) 
 		return nil, fmt.Errorf("存储凭证失败: %w", err)
 	}
 
-	return &DormBindResponse{
+	return &model.DormBindResponse{
 		SysCode:  common.DormSysCode,
 		Username: loginResp.Username,
 		NickName: loginResp.NickName,
@@ -194,9 +165,4 @@ func RefreshDormToken(userID int) (string, error) {
 	}
 
 	return loginResp.RefreshToken, nil
-}
-
-// DeleteDormBind 删除晚寝系统绑定
-func DeleteDormBind(userID int) error {
-	return dao.DeleteSysUser(userID, common.DormSysCode)
 }

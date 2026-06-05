@@ -21,4 +21,5 @@ func SetRouter(router *gin.Engine) {
 	SetJwxtRouter(router)
 	SetFeeRouter(router)
 	SetUserRouter(router)
+	SetDormRouter(router)
 }
