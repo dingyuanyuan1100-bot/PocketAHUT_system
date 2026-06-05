@@ -68,7 +68,7 @@ func Logout(c *gin.Context) {
 // @Router /user/info [get]
 func GetUserInfo(c *gin.Context) {
 	userID := middleware.GetUserID(c)
-	if userID == 0 {
+	if userID == "" {
 		common.FailUnauthorized(c, "未登录")
 		return
 	}
@@ -123,7 +123,7 @@ func SysBind(c *gin.Context) {
 // @Router /user/sys/list [get]
 func SysList(c *gin.Context) {
 	userID := middleware.GetUserID(c)
-	if userID == 0 {
+	if userID == "" {
 		common.FailUnauthorized(c, "未登录")
 		return
 	}
@@ -145,7 +145,7 @@ func SysList(c *gin.Context) {
 // @Router /user/sys/status [get]
 func SysStatus(c *gin.Context) {
 	userID := middleware.GetUserID(c)
-	if userID == 0 {
+	if userID == "" {
 		common.FailUnauthorized(c, "未登录")
 		return
 	}
@@ -171,7 +171,7 @@ func SysStatus(c *gin.Context) {
 // @Router /user/sys/unbind [post]
 func SysUnbind(c *gin.Context) {
 	userID := middleware.GetUserID(c)
-	if userID == 0 {
+	if userID == "" {
 		common.FailUnauthorized(c, "未登录")
 		return
 	}

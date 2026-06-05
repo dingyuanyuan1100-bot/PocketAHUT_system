@@ -18,7 +18,7 @@ import (
 // @Router /dorm/task [get]
 func GetDormTaskInfo(c *gin.Context) {
 	userID := middleware.GetUserID(c)
-	if userID == 0 {
+	if userID == "" {
 		common.FailUnauthorized(c, "未登录")
 		return
 	}

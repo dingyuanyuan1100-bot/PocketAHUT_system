@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/domye/campus/common"
@@ -58,7 +59,7 @@ func Login(req *model.LoginRequest) (*model.LoginResponse, error) {
 	user.LastLoginAt = now
 
 	// 生成 token
-	token, err := common.GenerateToken(user.ID, user.Username)
+	token, err := common.GenerateToken(strconv.Itoa(user.ID), user.Username)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +71,7 @@ func Login(req *model.LoginRequest) (*model.LoginResponse, error) {
 }
 
 // GetUserByID 根据 ID 获取用户
-func GetUserByID(userID int) (*model.UserVO, error) {
+func GetUserByID(userID string) (*model.UserVO, error) {
 	user, err := dao.GetUserByID(userID)
 	if err != nil {
 		return nil, err
@@ -91,7 +92,7 @@ func toUserVO(user *model.User) *model.UserVO {
 }
 
 // ListSysBinds 获取用户绑定的所有系统
-func ListSysBinds(userID int) ([]model.SysUserVO, error) {
+func ListSysBinds(userID string) ([]model.SysUserVO, error) {
 	sysUsers, err := dao.ListSysUsersByUserID(userID)
 	if err != nil {
 		return nil, err
@@ -110,11 +111,11 @@ func ListSysBinds(userID int) ([]model.SysUserVO, error) {
 }
 
 // DeleteDormBind 删除晚寝系统绑定
-func DeleteSysBind(userID int, sysCode string) error {
+func DeleteSysBind(userID string, sysCode string) error {
 	return dao.DeleteSysUser(userID, sysCode)
 }
 
-func CheckBindStatus(userID int, sysCode string) error {
+func CheckBindStatus(userID, sysCode string) error {
 	_, err := dao.GetSysUserByUserID(userID, sysCode)
 	if err != nil {
 		return errors.New("未绑定")

@@ -21,7 +21,7 @@ func GetUserByUsername(username string) (*model.User, error) {
 }
 
 // GetUserByID 根据 ID 查询用户
-func GetUserByID(id int) (*model.User, error) {
+func GetUserByID(id string) (*model.User, error) {
 	var user model.User
 	err := model.DB.First(&user, id).Error
 	if err != nil {
@@ -56,7 +56,7 @@ func UserExists(username string) (bool, error) {
 }
 
 // GetSysUserByUserID 根据用户ID和系统代码获取系统用户
-func GetSysUserByUserID(userID int, sysCode string) (*model.SysUser, error) {
+func GetSysUserByUserID(userID, sysCode string) (*model.SysUser, error) {
 	var sysUser model.SysUser
 	err := model.DB.Where("user_id = ? AND sys_code = ?", userID, sysCode).First(&sysUser).Error
 	if err != nil {
@@ -71,12 +71,12 @@ func CreateSysUser(sysUser *model.SysUser) error {
 }
 
 // DeleteSysUser 删除系统用户绑定
-func DeleteSysUser(userID int, sysCode string) error {
+func DeleteSysUser(userID, sysCode string) error {
 	return model.DB.Where("user_id = ? AND sys_code = ?", userID, sysCode).Delete(&model.SysUser{}).Error
 }
 
 // ListSysUsersByUserID 获取用户绑定的所有系统
-func ListSysUsersByUserID(userID int) ([]model.SysUser, error) {
+func ListSysUsersByUserID(userID string) ([]model.SysUser, error) {
 	var sysUsers []model.SysUser
 	err := model.DB.Where("user_id = ?", userID).Find(&sysUsers).Error
 	if err != nil {

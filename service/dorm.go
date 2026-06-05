@@ -10,7 +10,7 @@ import (
 )
 
 // BindDorm 绑定晚寝系统
-func BindDorm(userID int, username, password string) (*model.DormBindResponse, error) {
+func BindDorm(userID, username, password string) (*model.DormBindResponse, error) {
 	loginResp, err := client.DormLogin(username, password)
 	if err != nil {
 		return nil, err
@@ -34,7 +34,6 @@ func BindDorm(userID int, username, password string) (*model.DormBindResponse, e
 		}
 	}
 
-
 	return &model.DormBindResponse{
 		SysCode:  common.DormSysCode,
 		Username: loginResp.Username,
@@ -44,7 +43,7 @@ func BindDorm(userID int, username, password string) (*model.DormBindResponse, e
 }
 
 // GetDormTaskInfo 获取宿舍任务信息
-func GetDormTaskInfo(userID int, taskID, signDate string) (*model.DormTaskResponse, error) {
+func GetDormTaskInfo(userID, taskID, signDate string) (*model.DormTaskResponse, error) {
 	var result model.DormTaskResponse
 	err := client.DormRequest(userID, "GET", "/api/flySource-yxgl/dormSignTask/getTaskByIdForApp", map[string]string{
 		"taskId":   taskID,

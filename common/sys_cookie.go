@@ -23,12 +23,12 @@ const (
 )
 
 // GetSysCredentialKey 获取用户子系统凭证的 Redis key
-func GetSysCredentialKey(userID int) string {
-	return fmt.Sprintf("%s%d", SysCredentialKeyPrefix, userID)
+func GetSysCredentialKey(userID string) string {
+	return fmt.Sprintf("%s%s", SysCredentialKeyPrefix, userID)
 }
 
 // GetSysCredential 从 Redis 获取指定子系统的凭证
-func GetSysCredential(userID int, sysCode string) (*SysCredential, error) {
+func GetSysCredential(userID string, sysCode string) (*SysCredential, error) {
 	key := GetSysCredentialKey(userID)
 
 	var creds SysCredentials
@@ -40,7 +40,7 @@ func GetSysCredential(userID int, sysCode string) (*SysCredential, error) {
 }
 
 // GetAllSysCredentials 从 Redis 获取用户所有子系统凭证
-func GetAllSysCredentials(userID int) (SysCredentials, error) {
+func GetAllSysCredentials(userID string) (SysCredentials, error) {
 	key := GetSysCredentialKey(userID)
 
 	var creds SysCredentials
@@ -53,7 +53,7 @@ func GetAllSysCredentials(userID int) (SysCredentials, error) {
 }
 
 // SetSysCredential 设置指定子系统的凭证
-func SetSysCredential(userID int, sysCode string, token string) error {
+func SetSysCredential(userID, sysCode, token string) error {
 	key := GetSysCredentialKey(userID)
 
 	// 获取现有凭证
@@ -76,7 +76,7 @@ func SetSysCredential(userID int, sysCode string, token string) error {
 }
 
 // DeleteSysCredential 删除指定子系统的凭证
-func DeleteSysCredential(userID int, sysCode string) error {
+func DeleteSysCredential(userID, sysCode string) error {
 	key := GetSysCredentialKey(userID)
 
 	creds, err := GetAllSysCredentials(userID)
@@ -95,7 +95,7 @@ func DeleteSysCredential(userID int, sysCode string) error {
 }
 
 // DeleteAllSysCredentials 删除用户所有子系统凭证
-func DeleteAllSysCredentials(userID int) error {
+func DeleteAllSysCredentials(userID string) error {
 	key := GetSysCredentialKey(userID)
 	return RedisDel(key)
 }

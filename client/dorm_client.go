@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -55,7 +54,7 @@ func GenerateDormSign(apiPath, token string) string {
 }
 
 // DormRequest 通用请求（自动签名 + token刷新）
-func DormRequest(userID int, method, path string, params map[string]string, result any) error {
+func DormRequest(userID, method, path string, params map[string]string, result any) error {
 	token, err := common.GetSysCredential(userID, common.DormSysCode)
 	if err != nil || token == nil {
 		return errors.New("未绑定晚寝系统")
@@ -124,7 +123,7 @@ func DormRequest(userID int, method, path string, params map[string]string, resu
 // DormLogin 登录晚寝系统
 func DormLogin(username, password string) (*model.DormLoginResponse, error) {
 	var result model.DormLoginResponse
-	var errResp map[string]interface{}
+	var errResp map[string]any
 
 	resp, err := Dorm.R().
 		SetHeaders(map[string]string{
@@ -157,12 +156,8 @@ func DormLogin(username, password string) (*model.DormLoginResponse, error) {
 	if result.RefreshToken == "" {
 		return nil, errors.New("登录失败，未获取到 token")
 	}
-	num, err := strconv.Atoi(username)
-	// 必须处理错误（字符串不是数字时会报错）
-	if err != nil {
-		fmt.Println("转换失败:", err)
-	}
-	if err := common.SetSysCredential(num, common.DormSysCode, result.RefreshToken); err != nil {
+
+	if err := common.SetSysCredential(username, common.DormSysCode, result.RefreshToken); err != nil {
 		return nil, fmt.Errorf("存储凭证失败: %w", err)
 	}
 
