@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -155,6 +156,14 @@ func DormLogin(username, password string) (*model.DormLoginResponse, error) {
 
 	if result.RefreshToken == "" {
 		return nil, errors.New("登录失败，未获取到 token")
+	}
+	num, err := strconv.Atoi(username)
+	// 必须处理错误（字符串不是数字时会报错）
+	if err != nil {
+		fmt.Println("转换失败:", err)
+	}
+	if err := common.SetSysCredential(num, common.DormSysCode, result.RefreshToken); err != nil {
+		return nil, fmt.Errorf("存储凭证失败: %w", err)
 	}
 
 	return &result, nil

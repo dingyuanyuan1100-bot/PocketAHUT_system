@@ -34,9 +34,6 @@ func BindDorm(userID int, username, password string) (*model.DormBindResponse, e
 		}
 	}
 
-	if err := common.SetSysCredential(userID, common.DormSysCode, loginResp.RefreshToken); err != nil {
-		return nil, fmt.Errorf("存储凭证失败: %w", err)
-	}
 
 	return &model.DormBindResponse{
 		SysCode:  common.DormSysCode,
