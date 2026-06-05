@@ -1,20 +1,12 @@
 package controller
 
 import (
-	"net/http"
-
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/model"
 	"github.com/domye/campus/service"
 	"github.com/gin-gonic/gin"
 )
-
-// BindRequest 绑定晚寝系统请求
-type BindRequest struct {
-	Account  string `json:"account" binding:"required"`
-	Password string `json:"password" binding:"required"`
-	SysCode  string `json:"sys_code" binding:"required"`
-}
 
 // Register godoc
 // @Summary 用户注册
@@ -22,12 +14,12 @@ type BindRequest struct {
 // @Tags 用户
 // @Accept json
 // @Produce json
-// @Param request body service.RegisterRequest true "注册信息"
+// @Param request body model.RegisterRequest true "注册信息"
 // @Success 200 {object} map[string]interface{} "code=0 表示成功"
 // @Failure 400 {object} map[string]interface{} "参数错误"
 // @Router /user/register [post]
 func Register(c *gin.Context) {
-	var req service.RegisterRequest
+	var req model.RegisterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
 		return
@@ -48,12 +40,12 @@ func Register(c *gin.Context) {
 // @Tags 用户
 // @Accept json
 // @Produce json
-// @Param request body service.LoginRequest true "登录信息"
+// @Param request body model.LoginRequest true "登录信息"
 // @Success 200 {object} map[string]interface{} "code=0 表示成功"
 // @Failure 400 {object} map[string]interface{} "用户名或密码错误"
 // @Router /user/login [post]
 func Login(c *gin.Context) {
-	var req service.LoginRequest
+	var req model.LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
 		return
@@ -113,13 +105,13 @@ func GetUserInfo(c *gin.Context) {
 // @Tags 系统
 // @Produce json
 // @Security BearerAuth
-// @Param request body BindRequest true "晚寝系统账号密码"
+// @Param request body model.BindRequest true "晚寝系统账号密码"
 // @Success 200 {object} map[string]interface{} "code=0 表示成功"
 // @Router /user/sys/bind [post]
 func SysBind(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
-	var req BindRequest
+	var req model.BindRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
 		return
@@ -151,12 +143,19 @@ func SysBind(c *gin.Context) {
 // @Success 200 {object} map[string]interface{} "code=0 表示成功"
 // @Router /user/sys/list [get]
 func SysList(c *gin.Context) {
-	// TODO: 实现获取系统列表逻辑
-	c.JSON(http.StatusOK, gin.H{
-		"code":    0,
-		"message": "成功",
-		"data":    []interface{}{},
-	})
+	userID := middleware.GetUserID(c)
+	if userID == 0 {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	data, err := service.ListSysBinds(userID)
+	if err != nil {
+		common.Fail(c, 500, "获取系统列表失败: "+err.Error())
+		return
+	}
+
+	common.Success(c, data)
 }
 
 // SysStatus godoc
@@ -165,14 +164,27 @@ func SysList(c *gin.Context) {
 // @Tags 系统
 // @Produce json
 // @Security BearerAuth
+// @Param request body model.CheckBindStatusRequest true "晚寝系统账号密码"
 // @Success 200 {object} map[string]interface{} "code=0 表示成功"
 // @Router /user/sys/status [get]
 func SysStatus(c *gin.Context) {
-	// TODO: 实现获取系统状态逻辑
-	c.JSON(http.StatusOK, gin.H{
-		"code":    0,
-		"message": "成功",
-	})
+	userID := middleware.GetUserID(c)
+	if userID == 0 {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var CheckBindStatusRequest model.CheckBindStatusRequest
+	if err := c.ShouldBindQuery(&CheckBindStatusRequest); err != nil {
+		common.Fail(c, 400, "参数错误: "+err.Error())
+		return
+	}
+	err := service.CheckBindStatus(userID, CheckBindStatusRequest.SysCode)
+	if err != nil {
+		common.Fail(c, 400, "获取绑定状态失败: "+err.Error())
+		return
+	}
+	common.Success(c, "绑定成功")
 }
 
 // SysUnbind godoc
@@ -181,12 +193,25 @@ func SysStatus(c *gin.Context) {
 // @Tags 系统
 // @Produce json
 // @Security BearerAuth
+// @Param request body model.UnbindRequest true "晚寝系统账号密码"
 // @Success 200 {object} map[string]interface{} "code=0 表示成功"
 // @Router /user/sys/unbind [post]
 func SysUnbind(c *gin.Context) {
-	// TODO: 实现系统解绑逻辑
-	c.JSON(http.StatusOK, gin.H{
-		"code":    0,
-		"message": "系统解绑成功",
-	})
+	userID := middleware.GetUserID(c)
+	if userID == 0 {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var req model.UnbindRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.Fail(c, 400, "参数错误: "+err.Error())
+		return
+	}
+
+	if service.DeleteSysBind(userID, req.SysCode) != nil {
+		common.Fail(c, 400, "解绑失败: ")
+	}
+
+	common.Success(c, "解绑成功")
 }
