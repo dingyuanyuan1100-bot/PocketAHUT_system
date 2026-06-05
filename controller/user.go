@@ -127,7 +127,7 @@ func SysBind(c *gin.Context) {
 	sysCode := req.SysCode
 	var result any
 	switch sysCode {
-	case common.DormCode:
+	case common.DormSysCode:
 		var err error
 		result, err = service.BindDorm(userID, req.Account, req.Password)
 		if err != nil {

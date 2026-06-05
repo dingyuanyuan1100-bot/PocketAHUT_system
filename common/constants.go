@@ -21,5 +21,12 @@ var DebugEnabled bool
 var SyncFrequency int // unit is second
 
 const (
-	DormCode = "dorm"
+	// DormSysCode 晚寝系统代码
+	DormSysCode = "dorm"
+	// DormLoginURL 晚寝系统登录地址
+	DormLoginURL = "https://xskq.ahut.edu.cn/api/flySource-auth/oauth/token"
+	// DormBasicAuth 固定 Basic 认证头
+	DormBasicAuth = "Basic Zmx5c291cmNlX3dpc2VfYXBwOkRBNzg4YXNkVURqbmFzZF9mbHlzb3VyY2VfZHNkYWREQUlVaXV3cWU="
 )
+
+const UA = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Mobile Safari/537.36 MicroMessenger/8.0.38.2401(0x28002658) ProcessChannel/tools WeChat/arm64 Weixin NetType/WIFI Language/zh_CN ABI/arm64"
