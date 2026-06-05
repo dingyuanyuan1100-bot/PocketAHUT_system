@@ -25,3 +25,23 @@ type DormBindResponse struct {
 	NickName string `json:"nick_name"`
 	BindTime int64  `json:"bind_time"`
 }
+
+// DormTaskRequest 获取宿舍任务信息请求
+type DormTaskRequest struct {
+	TaskID   string `form:"taskId" binding:"required"`
+	SignDate string `form:"signDate" binding:"required"` // YYYY-MM-DD
+}
+
+// DormTaskInfo 宿舍任务信息
+type DormTaskInfo struct {
+	DormitoryRegisterVO struct {
+		RoomID     string `json:"roomId"`     // 宿舍房间ID
+		LocationLat string `json:"locationLat"` // 纬度
+		LocationLng string `json:"locationLng"` // 经度
+	} `json:"dormitoryRegisterVO"`
+}
+
+// DormTaskResponse 获取宿舍任务响应
+type DormTaskResponse struct {
+	Data DormTaskInfo `json:"data"`
+}

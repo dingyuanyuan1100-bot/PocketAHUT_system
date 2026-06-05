@@ -166,3 +166,49 @@ func RefreshDormToken(userID int) (string, error) {
 
 	return loginResp.RefreshToken, nil
 }
+
+// GetDormTaskInfo 获取宿舍任务信息
+func GetDormTaskInfo(userID int, taskID, signDate string) (*model.DormTaskResponse, error) {
+	// 获取 token
+	token, err := GetDormCredential(userID)
+	if err != nil {
+		return nil, err
+	}
+
+	// 构建请求 URL
+	baseURL := "https://xskq.ahut.edu.cn/api/flySource-yxgl/dormSignTask/getTaskByIdForApp"
+	fullURL := fmt.Sprintf("%s?taskId=%s&signDate=%s", baseURL, taskID, signDate)
+
+	// 创建请求
+	req, err := http.NewRequest("GET", fullURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("创建请求失败: %w", err)
+	}
+
+	// 设置请求头
+	req.Header.Set("User-Agent", common.UA)
+	req.Header.Set("FlySource-Auth", "bearer "+token)
+	req.Header.Set("FlySource-sign", GenerateDormSign(fullURL, token))
+
+	// 发送请求
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("请求失败: %w", err)
+	}
+	defer resp.Body.Close()
+
+	// 读取响应
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("读取响应失败: %w", err)
+	}
+
+	// 解析响应
+	var taskResp model.DormTaskResponse
+	if err := json.Unmarshal(body, &taskResp); err != nil {
+		return nil, fmt.Errorf("解析响应失败: %w, body: %s", err, string(body))
+	}
+
+	return &taskResp, nil
+}
