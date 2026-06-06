@@ -15,6 +15,7 @@ const (
 var StartTime = time.Now().Unix() // 单位：秒
 var Version = "v0.0.0"            // 这个硬编码在构建时会自动被替换，无需手动更改
 var SystemName = "ahut"
+var DormTaskID = ""                // 晚寝签到任务ID，可从环境变量 DORM_TASK_ID 加载
 
 var DebugEnabled bool
 
@@ -32,3 +33,12 @@ const (
 )
 
 const UA = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Mobile Safari/537.36 MicroMessenger/8.0.38.2401(0x28002658) ProcessChannel/tools WeChat/arm64 Weixin NetType/WIFI Language/zh_CN ABI/arm64"
+
+const (
+	// DormWechatConfigURL 获取微信签名配置地址
+	DormWechatConfigURL = DormBaseURL + "/api/flySource-base/wechat/getWechatMpConfig"
+	// DormSignURL 签到地址
+	DormSignURL = DormBaseURL + "/api/flySource-yxgl/dormSignRecord/stuSign"
+	// DormApiLogURL API日志地址
+	DormApiLogURL = DormBaseURL + "/api/flySource-base/apiLog/save"
+)

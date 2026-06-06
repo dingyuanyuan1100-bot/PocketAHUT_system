@@ -53,8 +53,8 @@ func GenerateDormSign(apiPath, token string) string {
 	return finalHash + "1." + base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%d", timestamp)))
 }
 
-// DormRequest 通用请求（自动签名 + token刷新）
-func DormRequest(userID, method, path string, params map[string]string, result any) error {
+// DormRequestWithBody 通用请求（自动签名 + token刷新），支持 JSON body
+func DormRequest(userID, method, path string, params map[string]string, body map[string]any, result any) error {
 	token, err := common.GetSysCredential(userID, common.DormSysCode)
 	if err != nil || token == nil {
 		return errors.New("未绑定晚寝系统")
@@ -70,6 +70,9 @@ func DormRequest(userID, method, path string, params map[string]string, result a
 
 		if params != nil {
 			req.SetQueryParams(params)
+		}
+		if body != nil {
+			req.SetBody(body)
 		}
 
 		var errResp map[string]interface{}
@@ -161,5 +164,37 @@ func DormLogin(username, password string) (*model.DormLoginResponse, error) {
 		return nil, fmt.Errorf("存储凭证失败: %w", err)
 	}
 
+	return &result, nil
+}
+
+// GetDormWechatConfig 获取微信签名配置
+func GetDormWechatConfig(userID, username string) (*model.DormWechatConfigResponse, error) {
+	configURL := fmt.Sprintf("https://xskq.ahut.edu.cn/wise/pages/ssgl/dormsign?taskId=%s&autoSign=1&scanSign=0&userId=%s", common.DormTaskID, username)
+	encodedURL := url.QueryEscape(configURL)
+
+	var result model.DormWechatConfigResponse
+	err := DormRequest(userID, "GET", common.DormWechatConfigURL, map[string]string{
+		"configUrl": encodedURL,
+	}, nil, &result)
+	if err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// SendDormApiLog 发送API日志
+func SendDormApiLog(userID string) error {
+	return DormRequest(userID, "POST", common.DormApiLogURL, map[string]string{
+		"menuTitle": "晚寝签到",
+	}, nil, nil)
+}
+
+// DoDormSign 执行签到
+func DoDormSign(userID string, signData map[string]any) (*model.DormSignResponse, error) {
+	var result model.DormSignResponse
+	err := DormRequest(userID, "POST", common.DormSignURL, nil, signData, &result)
+	if err != nil {
+		return nil, err
+	}
 	return &result, nil
 }

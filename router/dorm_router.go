@@ -11,5 +11,6 @@ func SetDormRouter(router *gin.Engine) {
 	dormRouter.Use(middleware.Auth()) // 需要 JWT 认证
 	{
 		dormRouter.GET("/task", controller.GetDormTaskInfo)
+		dormRouter.POST("/sign", controller.DoDormSign)
 	}
 }

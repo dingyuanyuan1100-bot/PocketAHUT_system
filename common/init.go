@@ -20,6 +20,11 @@ func InitEnv() {
 		Version = envVersion
 	}
 
+	envDormTaskID := os.Getenv("DORM_TASK_ID")
+	if envDormTaskID != "" {
+		DormTaskID = envDormTaskID
+	}
+
 	if *LogDir != "" {
 		var err error
 		*LogDir, err = filepath.Abs(*LogDir)
