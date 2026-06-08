@@ -3,13 +3,14 @@ package client
 import (
 	"errors"
 	"fmt"
-	"github.com/domye/campus/model"
-	"github.com/domye/campus/types"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/domye/campus/model"
+	"github.com/domye/campus/types"
 
 	"github.com/domye/campus/common"
 	"github.com/go-resty/resty/v2"
@@ -240,6 +241,28 @@ func GetJwxtGrades(userID string, request types.JwxtGradeQueryRequest) (string, 
 		"kksj": request.Semester,
 		"kcxz": request.Type,
 		"kcmc": request.Course,
+	}, nil)
+	if err != nil {
+		return "", err
+	}
+
+	return string(body), nil
+}
+
+func GetJwxtCExamSchedule(userID string, request types.JwxtExamScheduleRequest) (string, error) {
+	body, err := JwxtRequest(userID, "GET", "/xsks/xsksap_list", map[string]string{
+		"xnxqid": request.Semester,
+	}, nil)
+	if err != nil {
+		return "", err
+	}
+
+	return string(body), nil
+}
+
+func GetJwxtDExamSchedule(userID string, request types.JwxtExamScheduleRequest) (string, error) {
+	body, err := JwxtRequest(userID, "GET", "/xsks/xsstk_list", map[string]string{
+		"xnxqid": request.Semester,
 	}, nil)
 	if err != nil {
 		return "", err

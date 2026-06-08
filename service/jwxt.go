@@ -2,8 +2,9 @@ package service
 
 import (
 	"fmt"
-	"github.com/domye/campus/types"
 	"time"
+
+	"github.com/domye/campus/types"
 
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
@@ -52,4 +53,24 @@ func BindJwxt(userID, username, password string) (*types.JwxtBindResponse, error
 // GetJwxtGrades 查询成绩
 func GetJwxtGrades(userID string, params types.JwxtGradeQueryRequest) (string, error) {
 	return client.GetJwxtGrades(userID, params)
+}
+
+// GetJwxtExamSchedule 查询考试安排
+func GetJwxtExamSchedule(userID string, params types.JwxtExamScheduleRequest) ([]types.JwxtExamScheduleResponse, error) {
+	CGradehtml, err := client.GetJwxtCExamSchedule(userID, params)
+	if err != nil {
+		return nil, err
+	}
+	dGradehtml, err := client.GetJwxtDExamSchedule(userID, params)
+	if err != nil {
+		return nil, err
+	}
+
+	// 2. 分别解析
+	list1 := common.ParseExamSchedule(CGradehtml, common.CExamSchedule)
+	list2 := common.ParseExamSchedule(dGradehtml, common.DExamSchedule)
+
+	// 3. 合并两个列表（核心代码）
+	allList := append(list1, list2...)
+	return allList, nil
 }

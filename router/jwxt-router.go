@@ -11,6 +11,7 @@ func SetJwxtRouter(router *gin.Engine) {
 	jwxtRouter.Use(middleware.Auth()) // 需要 JWT 认证
 	{
 
-		jwxtRouter.GET("/grades", controller.GetJwxtGrades) // 查询成绩
+		jwxtRouter.GET("/grades", controller.GetJwxtGrades)     // 查询成绩
+		jwxtRouter.GET("/exam", controller.GetJwxtExamSchedule) // 查询考试安排
 	}
 }

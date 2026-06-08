@@ -51,3 +51,71 @@ func ParserJwxtGrades(htmlStr string) []types.JwxtGradeResponse {
 func getText(s *goquery.Selection) string {
 	return strings.TrimSpace(s.Text())
 }
+
+// ExamScheduleType 考试安排类型
+type ExamScheduleType int
+
+const (
+	CExamSchedule ExamScheduleType = iota // 集中考试（教务考试安排）
+	DExamSchedule                         // 分散考试（考务安排）
+)
+
+// ParseExamSchedule 解析考试安排 HTML，根据 examType 选择不同的列映射
+func ParseExamSchedule(htmlStr string, examType ExamScheduleType) []types.JwxtExamScheduleResponse {
+	htmlStr = strings.TrimSpace(htmlStr)
+	if htmlStr == "" {
+		return []types.JwxtExamScheduleResponse{}
+	}
+
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
+	if err != nil {
+		return []types.JwxtExamScheduleResponse{}
+	}
+
+	var list []types.JwxtExamScheduleResponse
+
+	doc.Find("#dataList tr").Each(func(index int, tr *goquery.Selection) {
+		if index == 0 {
+			return
+		}
+
+		tds := tr.Find("td")
+		if tds.Length() < 10 {
+			return
+		}
+
+		var item types.JwxtExamScheduleResponse
+		switch examType {
+		case CExamSchedule:
+			item = types.JwxtExamScheduleResponse{
+				SerialNum:   getText(tds.Eq(0)),
+				Campus:      getText(tds.Eq(1)),
+				ExamCampus:  getText(tds.Eq(2)),
+				ExamSession: getText(tds.Eq(3)),
+				CourseCode:  getText(tds.Eq(4)),
+				CourseName:  getText(tds.Eq(5)),
+				Teacher:     getText(tds.Eq(6)),
+				ExamTime:    getText(tds.Eq(7)),
+				ExamRoom:    getText(tds.Eq(8)),
+				SeatNum:     getText(tds.Eq(9)),
+			}
+		case DExamSchedule:
+			item = types.JwxtExamScheduleResponse{
+				SerialNum:   "",
+				Campus:      "",
+				ExamCampus:  "",
+				ExamSession: tds.Eq(3).Text() + "周 周" + tds.Eq(4).Text(), // 考试场次（周次+星期+节次）
+				CourseCode:  getText(tds.Eq(1)),                          // 课程编号
+				CourseName:  getText(tds.Eq(2)),                          // 课程名称
+				Teacher:     getText(tds.Eq(6)),                          // 监考老师
+				ExamTime:    getText(tds.Eq(8)),                          // 考试时间
+				ExamRoom:    getText(tds.Eq(7)),                          // 考试教室
+				SeatNum:     getText(tds.Eq(9)),                          // 座位号
+			}
+		}
+
+		list = append(list, item)
+	})
+
+	return list
+}

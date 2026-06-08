@@ -42,3 +42,22 @@ type JwxtGradeResponse struct {
 	CourseNature string `json:"course_nature"` // 课程性质
 	ElectiveType string `json:"elective_type"` // 通选课类别
 }
+
+// JwxtExamScheduleRequest 考试安排请求
+type JwxtExamScheduleRequest struct {
+	Semester string `form:"semester"` // 开课学期，如 2024-2025-1
+}
+
+// ExamScheduleVO 考试安排 VO
+type JwxtExamScheduleResponse struct {
+	SerialNum   string `json:"serial_num"`   // 序号
+	Campus      string `json:"campus"`       // 校区
+	ExamCampus  string `json:"exam_campus"`  // 考场校区
+	ExamSession string `json:"exam_session"` // 考试场次
+	CourseCode  string `json:"course_code"`  // 课程编号
+	CourseName  string `json:"course_name"`  // 课程名称
+	Teacher     string `json:"teacher"`      // 授课教师
+	ExamTime    string `json:"exam_time"`    // 考试时间
+	ExamRoom    string `json:"exam_room"`    // 考场
+	SeatNum     string `json:"seat_num"`     // 座位号
+}
