@@ -200,7 +200,7 @@ func parseCourseBlock(html, weekday, section, semester string) types.JwxtClassSc
 			case "老师":
 				teacher = text
 			case "周次(节次)":
-				weekRange = text
+				weekRange = extractWeekOnly(text)
 			case "教室":
 				classroom = text
 			}
@@ -219,7 +219,6 @@ func parseCourseBlock(html, weekday, section, semester string) types.JwxtClassSc
 		Section:    section,
 		WeekRange:  weekRange,
 		ClassRoom:  classroom,
-		Semester:   semester,
 	}
 }
 
@@ -244,6 +243,16 @@ func stripTagsAndEntities(s string) string {
 	text = strings.ReplaceAll(text, "&nbsp;", " ")
 	text = strings.ReplaceAll(text, "&nbsp", " ")
 	return strings.TrimSpace(text)
+}
+
+// extractWeekOnly 从周次文本中提取纯周次，如 "1-9,11(周)[09-10-11节]" -> "1-9,11"
+func extractWeekOnly(s string) string {
+	// 找到 (周) 的位置
+	idx := strings.Index(s, "(周)")
+	if idx == -1 {
+		return s
+	}
+	return strings.TrimSpace(s[:idx])
 }
 
 // extractFontInfo 提取font标签的title和文本内容

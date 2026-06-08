@@ -75,5 +75,4 @@ type JwxtClassScheduleResponse struct {
 	Section    string `json:"section"`     // 节次（第1,2节 / 第3,4节...）
 	WeekRange  string `json:"week_range"`  // 周次
 	ClassRoom  string `json:"class_room"`  // 教室
-	Semester   string `json:"semester"`    // 学年学期
 }
