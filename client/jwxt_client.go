@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/domye/campus/model"
+	"github.com/domye/campus/types"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -234,7 +235,7 @@ func JwxtLogout(userID string) error {
 }
 
 // GetJwxtGrades 查询成绩
-func GetJwxtGrades(userID string, request model.JwxtGradeQueryRequest) (string, error) {
+func GetJwxtGrades(userID string, request types.JwxtGradeQueryRequest) (string, error) {
 	body, err := JwxtRequest(userID, "GET", "/kscj/cjcx_list", map[string]string{
 		"kksj": request.Semester,
 		"kcxz": request.Type,

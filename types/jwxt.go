@@ -1,4 +1,4 @@
-package model
+package types
 
 // JwxtBindResponse 教务系统绑定响应
 type JwxtBindResponse struct {

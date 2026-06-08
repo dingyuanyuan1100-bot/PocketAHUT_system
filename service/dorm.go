@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/domye/campus/model"
+	"github.com/domye/campus/types"
 	"time"
 
 	"github.com/domye/campus/client"
@@ -39,7 +40,7 @@ func generateStuTaskId(lat, lng, date, taskId string) string {
 }
 
 // BindDorm 绑定晚寝系统
-func BindDorm(userID, username, password string) (*model.DormBindResponse, error) {
+func BindDorm(userID, username, password string) (*types.DormBindResponse, error) {
 	loginResp, err := client.DormLogin(username, password)
 	if err != nil {
 		return nil, err
@@ -63,7 +64,7 @@ func BindDorm(userID, username, password string) (*model.DormBindResponse, error
 		}
 	}
 
-	return &model.DormBindResponse{
+	return &types.DormBindResponse{
 		SysCode:  common.DormSysCode,
 		Username: loginResp.Username,
 		NickName: loginResp.NickName,
@@ -92,7 +93,7 @@ type dormTaskResponseRaw struct {
 }
 
 // GetDormTaskInfo 获取宿舍任务信息
-func GetDormTaskInfo(userID string) (*model.DormTaskInfo, error) {
+func GetDormTaskInfo(userID string) (*types.DormTaskInfo, error) {
 	// 自动使用当前日期
 	signDate := time.Now().Format("2006-01-02")
 
@@ -105,7 +106,7 @@ func GetDormTaskInfo(userID string) (*model.DormTaskInfo, error) {
 		return nil, err
 	}
 	// 转换为扁平结构
-	return &model.DormTaskInfo{
+	return &types.DormTaskInfo{
 		BedId:       rawResp.Data.DormitoryRegisterVO.BedId,
 		UserId:      rawResp.Data.DormitoryRegisterVO.UserId,
 		DormId:      rawResp.Data.DormitoryRegisterVO.DormId,
@@ -119,7 +120,7 @@ func GetDormTaskInfo(userID string) (*model.DormTaskInfo, error) {
 }
 
 // DoDormSign 执行签到
-func DoDormSign(userID string) (*model.DormSignResponse, error) {
+func DoDormSign(userID string) (*types.DormSignResponse, error) {
 	// 自动使用当前日期
 	signDate := time.Now().Format("2006-01-02")
 

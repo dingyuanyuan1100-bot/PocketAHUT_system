@@ -3,18 +3,18 @@ package controller
 import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/model"
 	"github.com/domye/campus/service"
+	"github.com/domye/campus/types"
 	"github.com/gin-gonic/gin"
 )
 
 // @Summary 用户注册
 // @Description 注册新用户账号
 // @Tags 用户
-// @Param request body model.RegisterRequest true "注册信息"
+// @Param request body types.RegisterRequest true "注册信息"
 // @Router /user/register [post]
 func Register(c *gin.Context) {
-	var req model.RegisterRequest
+	var req types.RegisterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
 		return
@@ -32,10 +32,10 @@ func Register(c *gin.Context) {
 // @Summary 用户登录
 // @Description 用户登录获取 token
 // @Tags 用户
-// @Param request body model.LoginRequest true "登录信息"
+// @Param request body types.LoginRequest true "登录信息"
 // @Router /user/login [post]
 func Login(c *gin.Context) {
-	var req model.LoginRequest
+	var req types.LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
 		return
@@ -86,12 +86,12 @@ func GetUserInfo(c *gin.Context) {
 // @Description 绑定第三方系统账号
 // @Tags 用户
 // @Security BearerAuth
-// @Param request body model.BindRequest true "晚寝系统账号密码"
+// @Param request body types.BindRequest true "晚寝系统账号密码"
 // @Router /user/sys/bind [post]
 func SysBind(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
-	var req model.BindRequest
+	var req types.BindRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
 		return
@@ -148,7 +148,7 @@ func SysList(c *gin.Context) {
 // @Description 获取指定系统的绑定状态
 // @Tags 用户
 // @Security BearerAuth
-// @Param request body model.CheckBindStatusRequest true "晚寝系统账号密码"
+// @Param request body types.CheckBindStatusRequest true "晚寝系统账号密码"
 // @Router /user/sys/status [get]
 func SysStatus(c *gin.Context) {
 	userID := middleware.GetUserID(c)
@@ -157,7 +157,7 @@ func SysStatus(c *gin.Context) {
 		return
 	}
 
-	var CheckBindStatusRequest model.CheckBindStatusRequest
+	var CheckBindStatusRequest types.CheckBindStatusRequest
 	if err := c.ShouldBindQuery(&CheckBindStatusRequest); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
 		return
@@ -174,7 +174,7 @@ func SysStatus(c *gin.Context) {
 // @Description 解绑第三方系统账号
 // @Tags 用户
 // @Security BearerAuth
-// @Param request body model.UnbindRequest true "晚寝系统账号密码"
+// @Param request body types.UnbindRequest true "晚寝系统账号密码"
 // @Router /user/sys/unbind [post]
 func SysUnbind(c *gin.Context) {
 	userID := middleware.GetUserID(c)
@@ -183,7 +183,7 @@ func SysUnbind(c *gin.Context) {
 		return
 	}
 
-	var req model.UnbindRequest
+	var req types.UnbindRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
 		return

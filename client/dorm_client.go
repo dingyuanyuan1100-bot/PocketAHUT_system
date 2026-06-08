@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/domye/campus/types"
 	"net/http"
 	"net/url"
 	"strings"
@@ -130,8 +131,8 @@ func DormRequest(userID, method, path string, params map[string]string, body map
 }
 
 // DormLogin 登录晚寝系统
-func DormLogin(username, password string) (*model.DormLoginResponse, error) {
-	var result model.DormLoginResponse
+func DormLogin(username, password string) (*types.DormLoginResponse, error) {
+	var result types.DormLoginResponse
 	var errResp map[string]any
 
 	resp, err := Dorm.R().
@@ -174,7 +175,7 @@ func DormLogin(username, password string) (*model.DormLoginResponse, error) {
 }
 
 // GetDormWechatConfig 获取微信签名配置
-func GetDormWechatConfig(username string) (*model.DormWechatConfigResponse, error) {
+func GetDormWechatConfig(username string) (*types.DormWechatConfigResponse, error) {
 	// 构建页面URL（需要双重URL编码）
 	pageURL := fmt.Sprintf("https://xskq.ahut.edu.cn/wise/pages/ssgl/dormsign?taskId=%s&autoSign=1&scanSign=0&userId=%s", common.DormTaskID, username)
 	// 对页面URL进行双重编码
@@ -182,7 +183,7 @@ func GetDormWechatConfig(username string) (*model.DormWechatConfigResponse, erro
 	// 构建微信API的完整URL
 	wechatAPIURL := fmt.Sprintf("%s?configUrl=%s", common.DormWechatConfigURL, doubleEncodedURL)
 
-	var result model.DormWechatConfigResponse
+	var result types.DormWechatConfigResponse
 	err := DormRequest(username, "GET", wechatAPIURL, nil, nil, &result)
 	if err != nil {
 		return nil, err
@@ -196,8 +197,8 @@ func SendDormApiLog(userID string) error {
 }
 
 // DoDormSign 执行签到
-func DoDormSign(userID string, signData map[string]any) (*model.DormSignResponse, error) {
-	var result model.DormSignResponse
+func DoDormSign(userID string, signData map[string]any) (*types.DormSignResponse, error) {
+	var result types.DormSignResponse
 	err := DormRequest(userID, "POST", common.DormSignURL, nil, signData, &result)
 	if err != nil {
 		return nil, err

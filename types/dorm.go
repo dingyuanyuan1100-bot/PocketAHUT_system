@@ -1,4 +1,4 @@
-package model
+package types
 
 // DormLoginRequest 晚寝系统登录请求
 type DormLoginRequest struct {

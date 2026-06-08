@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"github.com/domye/campus/types"
 	"time"
 
 	"github.com/domye/campus/client"
@@ -10,7 +11,7 @@ import (
 )
 
 // BindJwxt 绑定教务系统
-func BindJwxt(userID, username, password string) (*model.JwxtBindResponse, error) {
+func BindJwxt(userID, username, password string) (*types.JwxtBindResponse, error) {
 	// 尝试登录验证账号
 	loginResp, err := client.JwxtLogin(username, password)
 	if err != nil {
@@ -40,7 +41,7 @@ func BindJwxt(userID, username, password string) (*model.JwxtBindResponse, error
 		}
 	}
 
-	return &model.JwxtBindResponse{
+	return &types.JwxtBindResponse{
 		SysCode:  common.JwxtSysCode,
 		Username: loginResp.Username,
 		Message:  loginResp.Message,
@@ -49,6 +50,6 @@ func BindJwxt(userID, username, password string) (*model.JwxtBindResponse, error
 }
 
 // GetJwxtGrades 查询成绩
-func GetJwxtGrades(userID string, params model.JwxtGradeQueryRequest) (string, error) {
+func GetJwxtGrades(userID string, params types.JwxtGradeQueryRequest) (string, error) {
 	return client.GetJwxtGrades(userID, params)
 }

@@ -12,8 +12,7 @@ const (
 	UpstreamRequestIdKey = "X-Upstream-Request-Id"
 )
 
-var StartTime = time.Now().Unix() // 单位：秒
-var Version = "v0.0.0"            // 这个硬编码在构建时会自动被替换，无需手动更改
+var Version = "v0.0.0" // 这个硬编码在构建时会自动被替换，无需手动更改
 var SystemName = "ahut"
 var DormTaskID = "" // 晚寝签到任务ID，可从环境变量 DORM_TASK_ID 加载
 

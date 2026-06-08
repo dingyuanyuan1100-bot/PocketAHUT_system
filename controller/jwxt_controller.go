@@ -3,8 +3,8 @@ package controller
 import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/model"
 	"github.com/domye/campus/service"
+	"github.com/domye/campus/types"
 	"github.com/gin-gonic/gin"
 )
 
@@ -24,7 +24,7 @@ func GetJwxtGrades(c *gin.Context) {
 		return
 	}
 
-	var req model.JwxtGradeQueryRequest
+	var req types.JwxtGradeQueryRequest
 	if err := c.ShouldBind(&req); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
 		return

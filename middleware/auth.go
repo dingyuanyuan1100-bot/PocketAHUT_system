@@ -56,11 +56,3 @@ func GetUserID(c *gin.Context) string {
 	}
 	return ""
 }
-
-// GetUsername 从上下文获取用户名
-func GetUsername(c *gin.Context) string {
-	if username, exists := c.Get(ContextKeyUsername); exists {
-		return username.(string)
-	}
-	return ""
-}

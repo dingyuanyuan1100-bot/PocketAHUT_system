@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"github.com/domye/campus/types"
 	"strconv"
 	"time"
 
@@ -10,7 +11,7 @@ import (
 )
 
 // Register 用户注册
-func Register(req *model.RegisterRequest) (*model.UserVO, error) {
+func Register(req *types.RegisterRequest) (*types.UserVO, error) {
 	// 检查用户名是否已存在
 	exists, err := model.UserExists(req.Username)
 	if err != nil {
@@ -40,7 +41,7 @@ func Register(req *model.RegisterRequest) (*model.UserVO, error) {
 }
 
 // Login 用户登录
-func Login(req *model.LoginRequest) (*model.LoginResponse, error) {
+func Login(req *types.LoginRequest) (*types.LoginResponse, error) {
 	// 查询用户
 	user, err := model.GetUserByUsername(req.Username)
 	if err != nil {
@@ -63,14 +64,14 @@ func Login(req *model.LoginRequest) (*model.LoginResponse, error) {
 		return nil, err
 	}
 
-	return &model.LoginResponse{
+	return &types.LoginResponse{
 		Token:    token,
 		UserInfo: toUserVO(user),
 	}, nil
 }
 
 // GetUserByID 根据 ID 获取用户
-func GetUserByID(userID string) (*model.UserVO, error) {
+func GetUserByID(userID string) (*types.UserVO, error) {
 	user, err := model.GetUserByID(userID)
 	if err != nil {
 		return nil, err
@@ -79,8 +80,8 @@ func GetUserByID(userID string) (*model.UserVO, error) {
 }
 
 // toUserVO 转换为视图对象
-func toUserVO(user *model.User) *model.UserVO {
-	return &model.UserVO{
+func toUserVO(user *model.User) *types.UserVO {
+	return &types.UserVO{
 		ID:          user.ID,
 		Username:    user.Username,
 		StudentId:   user.StudentId,
