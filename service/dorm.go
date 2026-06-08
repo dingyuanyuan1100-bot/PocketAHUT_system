@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
@@ -92,7 +93,10 @@ type dormTaskResponseRaw struct {
 }
 
 // GetDormTaskInfo 获取宿舍任务信息
-func GetDormTaskInfo(userID, signDate string) (*model.DormTaskInfo, error) {
+func GetDormTaskInfo(userID string) (*model.DormTaskInfo, error) {
+	// 自动使用当前日期
+	signDate := time.Now().Format("2006-01-02")
+
 	var rawResp dormTaskResponseRaw
 	err := client.DormRequest(userID, "GET", "/api/flySource-yxgl/dormSignTask/getTaskByIdForApp", map[string]string{
 		"taskId":   common.DormTaskID,
@@ -116,10 +120,12 @@ func GetDormTaskInfo(userID, signDate string) (*model.DormTaskInfo, error) {
 }
 
 // DoDormSign 执行签到
-func DoDormSign(userID, signDate string) (*model.DormSignResponse, error) {
+func DoDormSign(userID string) (*model.DormSignResponse, error) {
+	// 自动使用当前日期
+	signDate := time.Now().Format("2006-01-02")
 
 	// 1. 获取任务信息
-	taskInfo, err := GetDormTaskInfo(userID, signDate)
+	taskInfo, err := GetDormTaskInfo(userID)
 	if err != nil {
 		return nil, fmt.Errorf("获取任务信息失败: %w", err)
 	}
