@@ -63,5 +63,10 @@ func DoDormSign(c *gin.Context) {
 		return
 	}
 
-	common.Success(c, result)
+	// 扁平化返回结构：根据外层API的响应决定返回状态
+	if result.Success {
+		common.Success(c, result.Msg)
+	} else {
+		common.Fail(c, result.Code, result.Msg)
+	}
 }
