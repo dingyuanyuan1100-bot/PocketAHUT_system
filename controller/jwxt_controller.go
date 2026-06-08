@@ -65,3 +65,31 @@ func GetJwxtExamSchedule(c *gin.Context) {
 	}
 	common.Success(c, grade)
 }
+
+// GetJwxtClassSchedule godoc
+// @Summary 查询课程表
+// @Description 查询课程表
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param semester query string false "开课学期，如 2024-2025-1"
+// @Router /jwxt/course [get]
+func GetJwxtClassSchedule(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var req types.JwxtClassScheduleRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		common.Fail(c, 400, "参数错误: "+err.Error())
+		return
+	}
+	html, err := service.GetJwxtClassSchedule(userID, req)
+	if err != nil {
+		common.Fail(c, 400, "查询失败: "+err.Error())
+		return
+	}
+	allList, err := common.ParseClassSchedule(html)
+	common.Success(c, allList)
+}

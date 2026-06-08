@@ -61,3 +61,19 @@ type JwxtExamScheduleResponse struct {
 	ExamRoom    string `json:"exam_room"`    // 考场
 	SeatNum     string `json:"seat_num"`     // 座位号
 }
+
+// JwxtExamClassRequest 考试安排请求
+type JwxtClassScheduleRequest struct {
+	Semester string `form:"semester"` // 开课学期，如 2024-2025-1
+}
+
+// JwxtCourseScheduleResponse 教务课表返回结构体（严格对应你的 HTML）
+type JwxtClassScheduleResponse struct {
+	CourseName string `json:"course_name"` // 课程名称
+	Teacher    string `json:"teacher"`     // 教师
+	Weekday    string `json:"weekday"`     // 星期
+	Section    string `json:"section"`     // 节次（第1,2节 / 第3,4节...）
+	WeekRange  string `json:"week_range"`  // 周次
+	ClassRoom  string `json:"class_room"`  // 教室
+	Semester   string `json:"semester"`    // 学年学期
+}

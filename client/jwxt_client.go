@@ -270,3 +270,14 @@ func GetJwxtDExamSchedule(userID string, request types.JwxtExamScheduleRequest) 
 
 	return string(body), nil
 }
+
+func GetJwxtClassSchedule(userID string, request types.JwxtClassScheduleRequest) (string, error) {
+	body, err := JwxtRequest(userID, "GET", "xskb/xskb_list.do", map[string]string{
+		"xnxq01id": request.Semester,
+	}, nil)
+	if err != nil {
+		return "", err
+	}
+
+	return string(body), nil
+}

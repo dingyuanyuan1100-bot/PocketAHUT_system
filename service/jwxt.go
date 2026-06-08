@@ -74,3 +74,13 @@ func GetJwxtExamSchedule(userID string, params types.JwxtExamScheduleRequest) ([
 	allList := append(list1, list2...)
 	return allList, nil
 }
+
+// GetJwxtExamSchedule 查询考试安排
+func GetJwxtClassSchedule(userID string, params types.JwxtClassScheduleRequest) (string, error) {
+	html, err := client.GetJwxtClassSchedule(userID, params)
+	if err != nil {
+		return "", err
+	}
+
+	return html, nil
+}
