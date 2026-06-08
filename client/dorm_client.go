@@ -4,11 +4,12 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"github.com/domye/campus/types"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/domye/campus/types"
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/model"

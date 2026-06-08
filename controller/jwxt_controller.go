@@ -13,9 +13,9 @@ import (
 // @Description 查询教务系统成绩（返回原始 HTML）
 // @Tags 教务系统
 // @Security BearerAuth
-// @Param kksj query string false "开课学期，如 2024-2025-1"
-// @Param kcxz query string false "课程性质"
-// @Param kcmc query string false "课程名称，支持模糊查询"
+// @Param semester query string false "开课学期，如 2024-2025-1"
+// @Param course query string false "课程性质"
+// @Param type query string false "课程名称，支持模糊查询"
 // @Router /jwxt/grades [get]
 func GetJwxtGrades(c *gin.Context) {
 	userID := middleware.GetUserID(c)
@@ -25,7 +25,7 @@ func GetJwxtGrades(c *gin.Context) {
 	}
 
 	var req types.JwxtGradeQueryRequest
-	if err := c.ShouldBind(&req); err != nil {
+	if err := c.ShouldBindQuery(&req); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
 		return
 	}
@@ -36,5 +36,5 @@ func GetJwxtGrades(c *gin.Context) {
 		return
 	}
 
-	common.Success(c, html)
+	common.Success(c, common.ParserJwxtGrades(html))
 }

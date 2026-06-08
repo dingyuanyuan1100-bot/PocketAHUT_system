@@ -1,7 +1,5 @@
 package common
 
-import "time"
-
 type contextKey string
 
 // RequestIdContextKey 是一种自定义上下文键类型，用于避免冲突
