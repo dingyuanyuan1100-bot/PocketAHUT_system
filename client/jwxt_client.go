@@ -3,6 +3,7 @@ package client
 import (
 	"errors"
 	"fmt"
+	"github.com/domye/campus/model"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -10,8 +11,6 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/dao"
-	"github.com/domye/campus/model"
 	"github.com/go-resty/resty/v2"
 	"golang.org/x/net/publicsuffix"
 )
@@ -123,7 +122,7 @@ func updateSession(username, sessionID string) error {
 
 // ensureSession 确保用户有有效的 session，返回用户信息和 sessionID
 func ensureSession(userID string) (*model.SysUser, string, error) {
-	sysUser, err := dao.GetSysUserByUserID(userID, common.JwxtSysCode)
+	sysUser, err := model.GetSysUserByUserID(userID, common.JwxtSysCode)
 	if err != nil {
 		return nil, "", errors.New("未绑定教务系统")
 	}
@@ -223,7 +222,7 @@ func JwxtRequest(userID, method, path string, params map[string]string, result a
 // JwxtLogout 教务系统登出
 func JwxtLogout(userID string) error {
 	// 检查是否已绑定
-	_, err := dao.GetSysUserByUserID(userID, common.JwxtSysCode)
+	_, err := model.GetSysUserByUserID(userID, common.JwxtSysCode)
 	if err != nil {
 		return errors.New("未绑定教务系统")
 	}

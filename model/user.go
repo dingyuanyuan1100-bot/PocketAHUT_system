@@ -82,3 +82,78 @@ type SysUser struct {
 	CreatedAt   int    `json:"created_at" gorm:"autoCreateTime"`
 	LastLoginAt int    `json:"last_login_at" gorm:"default:0"`
 }
+
+// CreateUser 创建用户
+func CreateUser(user *User) error {
+	return DB.Create(user).Error
+}
+
+// GetUserByUsername 根据用户名查询用户
+func GetUserByUsername(username string) (*User, error) {
+	var user User
+	err := DB.Where("username = ?", username).First(&user).Error
+	if err != nil {
+		return nil, err
+	}
+	return &user, nil
+}
+
+// GetUserByID 根据 ID 查询用户
+func GetUserByID(id string) (*User, error) {
+	var user User
+	err := DB.First(&user, id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &user, nil
+}
+
+// UpdateLastLoginTime 更新最后登录时间
+func UpdateLastLoginTime(userID int, lastLoginAt int64) error {
+	return DB.Model(&User{}).Where("id = ?", userID).Update("last_login_at", lastLoginAt).Error
+}
+
+// UserExists 检查用户名是否存在
+func UserExists(username string) (bool, error) {
+	var count int64
+	err := DB.Model(&User{}).Where("username = ?", username).Count(&count).Error
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+// GetSysUserByUserID 根据用户ID和系统代码获取系统用户
+func GetSysUserByUserID(userID, sysCode string) (*SysUser, error) {
+	var sysUser SysUser
+	err := DB.Where("user_id = ? AND sys_code = ?", userID, sysCode).First(&sysUser).Error
+	if err != nil {
+		return nil, err
+	}
+	return &sysUser, nil
+}
+
+// CreateSysUser 创建系统用户绑定
+func CreateSysUser(sysUser *SysUser) error {
+	return DB.Create(sysUser).Error
+}
+
+// DeleteSysUser 删除系统用户绑定
+func DeleteSysUser(userID, sysCode string) error {
+	return DB.Where("user_id = ? AND sys_code = ?", userID, sysCode).Delete(&SysUser{}).Error
+}
+
+// ListSysUsersByUserID 获取用户绑定的所有系统
+func ListSysUsersByUserID(userID string) ([]SysUser, error) {
+	var sysUsers []SysUser
+	err := DB.Where("user_id = ?", userID).Find(&sysUsers).Error
+	if err != nil {
+		return nil, err
+	}
+	return sysUsers, nil
+}
+
+// UpdateSysUser 更新系统用户绑定
+func UpdateSysUser(sysUser *SysUser) error {
+	return DB.Save(sysUser).Error
+}

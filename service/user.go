@@ -6,14 +6,13 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/dao"
 	"github.com/domye/campus/model"
 )
 
 // Register 用户注册
 func Register(req *model.RegisterRequest) (*model.UserVO, error) {
 	// 检查用户名是否已存在
-	exists, err := dao.UserExists(req.Username)
+	exists, err := model.UserExists(req.Username)
 	if err != nil {
 		return nil, err
 	}
@@ -33,7 +32,7 @@ func Register(req *model.RegisterRequest) (*model.UserVO, error) {
 		Password: hashedPassword,
 	}
 
-	if err := dao.CreateUser(user); err != nil {
+	if err := model.CreateUser(user); err != nil {
 		return nil, err
 	}
 
@@ -43,7 +42,7 @@ func Register(req *model.RegisterRequest) (*model.UserVO, error) {
 // Login 用户登录
 func Login(req *model.LoginRequest) (*model.LoginResponse, error) {
 	// 查询用户
-	user, err := dao.GetUserByUsername(req.Username)
+	user, err := model.GetUserByUsername(req.Username)
 	if err != nil {
 		return nil, errors.New("用户名或密码错误")
 	}
@@ -55,7 +54,7 @@ func Login(req *model.LoginRequest) (*model.LoginResponse, error) {
 
 	// 更新最后登录时间
 	now := time.Now().Unix()
-	_ = dao.UpdateLastLoginTime(user.ID, now)
+	_ = model.UpdateLastLoginTime(user.ID, now)
 	user.LastLoginAt = now
 
 	// 生成 token
@@ -72,7 +71,7 @@ func Login(req *model.LoginRequest) (*model.LoginResponse, error) {
 
 // GetUserByID 根据 ID 获取用户
 func GetUserByID(userID string) (*model.UserVO, error) {
-	user, err := dao.GetUserByID(userID)
+	user, err := model.GetUserByID(userID)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +92,7 @@ func toUserVO(user *model.User) *model.UserVO {
 
 // ListSysBinds 获取用户绑定的所有系统
 func ListSysBinds(userID string) ([]model.SysUserVO, error) {
-	sysUsers, err := dao.ListSysUsersByUserID(userID)
+	sysUsers, err := model.ListSysUsersByUserID(userID)
 	if err != nil {
 		return nil, err
 	}
@@ -112,11 +111,11 @@ func ListSysBinds(userID string) ([]model.SysUserVO, error) {
 
 // DeleteDormBind 删除系统绑定
 func DeleteSysBind(userID string, sysCode string) error {
-	return dao.DeleteSysUser(userID, sysCode)
+	return model.DeleteSysUser(userID, sysCode)
 }
 
 func CheckBindStatus(userID, sysCode string) error {
-	_, err := dao.GetSysUserByUserID(userID, sysCode)
+	_, err := model.GetSysUserByUserID(userID, sysCode)
 	if err != nil {
 		return errors.New("未绑定")
 	}

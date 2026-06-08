@@ -3,12 +3,11 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/domye/campus/model"
 	"time"
 
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/dao"
-	"github.com/domye/campus/model"
 )
 
 // generateStuTaskId 生成学生任务ID（与 TS 保持一致：字符串直接拼接，accuracy 固定为 194.7）
@@ -52,14 +51,14 @@ func BindDorm(userID, username, password string) (*model.DormBindResponse, error
 		Username: username,
 		Password: password,
 	}
-	if existing, _ := dao.GetSysUserByUserID(userID, common.DormSysCode); existing != nil {
+	if existing, _ := model.GetSysUserByUserID(userID, common.DormSysCode); existing != nil {
 		existing.Username = username
 		existing.Password = password
-		if err := dao.UpdateSysUser(existing); err != nil {
+		if err := model.UpdateSysUser(existing); err != nil {
 			return nil, fmt.Errorf("更新密码失败: %w", err)
 		}
 	} else {
-		if err := dao.CreateSysUser(sysUser); err != nil {
+		if err := model.CreateSysUser(sysUser); err != nil {
 			return nil, fmt.Errorf("保存密码失败: %w", err)
 		}
 	}
@@ -167,14 +166,4 @@ func DoDormSign(userID string) (*model.DormSignResponse, error) {
 	}
 
 	return result, nil
-}
-
-// SendApiLog 发送API日志
-func SendApiLog(userID string) error {
-	return client.SendDormApiLog(userID)
-}
-
-// GetWechatConfig 获取微信签名配置
-func GetWechatConfig(userID string) (*model.DormWechatConfigResponse, error) {
-	return client.GetDormWechatConfig(userID)
 }

@@ -6,7 +6,6 @@ import (
 
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/dao"
 	"github.com/domye/campus/model"
 )
 
@@ -27,16 +26,16 @@ func BindJwxt(userID, username, password string) (*model.JwxtBindResponse, error
 	}
 
 	// 检查是否已绑定
-	if existing, _ := dao.GetSysUserByUserID(userID, common.JwxtSysCode); existing != nil {
+	if existing, _ := model.GetSysUserByUserID(userID, common.JwxtSysCode); existing != nil {
 		// 更新绑定
 		existing.Username = username
 		existing.Password = password
-		if err := dao.UpdateSysUser(existing); err != nil {
+		if err := model.UpdateSysUser(existing); err != nil {
 			return nil, fmt.Errorf("更新绑定失败: %w", err)
 		}
 	} else {
 		// 新建绑定
-		if err := dao.CreateSysUser(sysUser); err != nil {
+		if err := model.CreateSysUser(sysUser); err != nil {
 			return nil, fmt.Errorf("保存绑定失败: %w", err)
 		}
 	}
