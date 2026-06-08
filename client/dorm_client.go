@@ -42,6 +42,10 @@ func InitDormClient() {
 			})
 			return nil
 		})
+
+	// 设置代理（抓包调试用）
+	// 取消注释以下行启用代理
+	Dorm.SetProxy("http://127.0.0.1:9000")
 }
 
 // GenerateDormSign 生成签名
@@ -53,11 +57,23 @@ func GenerateDormSign(apiPath, token string) string {
 	return finalHash + "1." + base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%d", timestamp)))
 }
 
-// DormRequestWithBody 通用请求（自动签名 + token刷新），支持 JSON body
+// DormRequest 通用请求（自动签名 + token刷新），支持 JSON body
 func DormRequest(userID, method, path string, params map[string]string, body map[string]any, result any) error {
-	token, err := common.GetSysCredential(userID, common.DormSysCode)
-	if err != nil || token == nil {
+	// 先获取系统用户信息（晚寝账号）
+	sysUser, err := dao.GetSysUserByUserID(userID, common.DormSysCode)
+	if err != nil {
 		return errors.New("未绑定晚寝系统")
+	}
+
+	// 用晚寝账号查询凭证
+	token, err := common.GetSysCredential(sysUser.Username, common.DormSysCode)
+	if err != nil || token == nil {
+		// Redis 中没有 token，重新登录
+		loginResp, err := DormLogin(sysUser.Username, sysUser.Password)
+		if err != nil {
+			return fmt.Errorf("登录失败: %w", err)
+		}
+		token = &common.SysCredential{Token: loginResp.RefreshToken}
 	}
 
 	parsedURL, _ := url.Parse(path)
@@ -101,18 +117,9 @@ func DormRequest(userID, method, path string, params map[string]string, body map
 
 	// 401 则刷新 token 重试
 	if statusCode == 401 {
-		sysUser, err := dao.GetSysUserByUserID(userID, common.DormSysCode)
-		if err != nil {
-			return errors.New("未绑定晚寝系统")
-		}
-
 		loginResp, err := DormLogin(sysUser.Username, sysUser.Password)
 		if err != nil {
 			return fmt.Errorf("重新登录失败: %w", err)
-		}
-
-		if err := common.SetSysCredential(userID, common.DormSysCode, loginResp.RefreshToken); err != nil {
-			return fmt.Errorf("更新凭证失败: %w", err)
 		}
 
 		if _, err := doRequest(loginResp.RefreshToken); err != nil {
@@ -168,14 +175,16 @@ func DormLogin(username, password string) (*model.DormLoginResponse, error) {
 }
 
 // GetDormWechatConfig 获取微信签名配置
-func GetDormWechatConfig(userID, username string) (*model.DormWechatConfigResponse, error) {
-	configURL := fmt.Sprintf("https://xskq.ahut.edu.cn/wise/pages/ssgl/dormsign?taskId=%s&autoSign=1&scanSign=0&userId=%s", common.DormTaskID, username)
-	encodedURL := url.QueryEscape(configURL)
+func GetDormWechatConfig(username string) (*model.DormWechatConfigResponse, error) {
+	// 构建页面URL（需要双重URL编码）
+	pageURL := fmt.Sprintf("https://xskq.ahut.edu.cn/wise/pages/ssgl/dormsign?taskId=%s&autoSign=1&scanSign=0&userId=%s", common.DormTaskID, username)
+	// 对页面URL进行双重编码
+	doubleEncodedURL := url.QueryEscape(url.QueryEscape(pageURL))
+	// 构建微信API的完整URL
+	wechatAPIURL := fmt.Sprintf("%s?configUrl=%s", common.DormWechatConfigURL, doubleEncodedURL)
 
 	var result model.DormWechatConfigResponse
-	err := DormRequest(userID, "GET", common.DormWechatConfigURL, map[string]string{
-		"configUrl": encodedURL,
-	}, nil, &result)
+	err := DormRequest(username, "GET", wechatAPIURL, nil, nil, &result)
 	if err != nil {
 		return nil, err
 	}
@@ -184,9 +193,7 @@ func GetDormWechatConfig(userID, username string) (*model.DormWechatConfigRespon
 
 // SendDormApiLog 发送API日志
 func SendDormApiLog(userID string) error {
-	return DormRequest(userID, "POST", common.DormApiLogURL, map[string]string{
-		"menuTitle": "晚寝签到",
-	}, nil, nil)
+	return DormRequest(userID, "POST", common.DormApiLogURL, nil, nil, nil)
 }
 
 // DoDormSign 执行签到

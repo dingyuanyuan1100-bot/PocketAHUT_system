@@ -15,7 +15,7 @@ const (
 var StartTime = time.Now().Unix() // 单位：秒
 var Version = "v0.0.0"            // 这个硬编码在构建时会自动被替换，无需手动更改
 var SystemName = "ahut"
-var DormTaskID = ""                // 晚寝签到任务ID，可从环境变量 DORM_TASK_ID 加载
+var DormTaskID = "" // 晚寝签到任务ID，可从环境变量 DORM_TASK_ID 加载
 
 var DebugEnabled bool
 
@@ -40,5 +40,5 @@ const (
 	// DormSignURL 签到地址
 	DormSignURL = DormBaseURL + "/api/flySource-yxgl/dormSignRecord/stuSign"
 	// DormApiLogURL API日志地址
-	DormApiLogURL = DormBaseURL + "/api/flySource-base/apiLog/save"
+	DormApiLogURL = DormBaseURL + "/api/flySource-base/apiLog/save?menuTitle=%E6%99%9A%E5%AE%BF%E7%AD%BE%E5%88%B0"
 )

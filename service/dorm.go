@@ -3,13 +3,40 @@ package service
 import (
 	"encoding/json"
 	"fmt"
-	"time"
 
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/dao"
 	"github.com/domye/campus/model"
 )
+
+// generateStuTaskId 生成学生任务ID（与 TS 保持一致：字符串直接拼接，accuracy 固定为 194.7）
+func generateStuTaskId(lat, lng, date, taskId string) string {
+	type StuTask struct {
+		Latitude         string `json:"latitude"`
+		Longitude        string `json:"longitude"`
+		LocationAccuracy string `json:"locationAccuracy"`
+		SignDate         string `json:"signDate"`
+		TaskId           string `json:"taskId"`
+		FileId           string `json:"fileId"`
+	}
+
+	// 直接赋值，不用拼接字符串
+	data := StuTask{
+		Latitude:         lat,
+		Longitude:        lng,
+		LocationAccuracy: "194.7", // 固定值
+		SignDate:         date,
+		TaskId:           taskId,
+		FileId:           "",
+	}
+
+	// 序列化为 JSON
+	jsonBytes, _ := json.Marshal(data)
+
+	// MD5 加密
+	return common.MD5Hash(string(jsonBytes))
+}
 
 // BindDorm 绑定晚寝系统
 func BindDorm(userID, username, password string) (*model.DormBindResponse, error) {
@@ -44,73 +71,87 @@ func BindDorm(userID, username, password string) (*model.DormBindResponse, error
 	}, nil
 }
 
+// dormTaskInfoRaw 用于解析原始API响应的嵌套结构
+type dormTaskInfoRaw struct {
+	DormitoryRegisterVO struct {
+		BedId       string `json:"bedId"`
+		UserId      string `json:"userId"`
+		DormId      string `json:"dormId"`
+		DormNo      string `json:"dormNo"`
+		DormName    string `json:"dormName"`
+		RoomId      string `json:"roomId"`
+		RoomNo      string `json:"roomNo"`
+		LocationLat string `json:"locationLat"`
+		LocationLng string `json:"locationLng"`
+	} `json:"dormitoryRegisterVO"`
+}
+
+// dormTaskResponseRaw 用于解析原始API响应
+type dormTaskResponseRaw struct {
+	Data dormTaskInfoRaw `json:"data"`
+}
+
 // GetDormTaskInfo 获取宿舍任务信息
-func GetDormTaskInfo(userID, signDate string) (*model.DormTaskResponse, error) {
-	var result model.DormTaskResponse
+func GetDormTaskInfo(userID, signDate string) (*model.DormTaskInfo, error) {
+	var rawResp dormTaskResponseRaw
 	err := client.DormRequest(userID, "GET", "/api/flySource-yxgl/dormSignTask/getTaskByIdForApp", map[string]string{
 		"taskId":   common.DormTaskID,
 		"signDate": signDate,
-	}, nil, &result)
+	}, nil, &rawResp)
 	if err != nil {
 		return nil, err
 	}
-	return &result, nil
+	// 转换为扁平结构
+	return &model.DormTaskInfo{
+		BedId:       rawResp.Data.DormitoryRegisterVO.BedId,
+		UserId:      rawResp.Data.DormitoryRegisterVO.UserId,
+		DormId:      rawResp.Data.DormitoryRegisterVO.DormId,
+		DormNo:      rawResp.Data.DormitoryRegisterVO.DormNo,
+		DormName:    rawResp.Data.DormitoryRegisterVO.DormName,
+		RoomId:      rawResp.Data.DormitoryRegisterVO.RoomId,
+		RoomNo:      rawResp.Data.DormitoryRegisterVO.RoomNo,
+		LocationLat: rawResp.Data.DormitoryRegisterVO.LocationLat,
+		LocationLng: rawResp.Data.DormitoryRegisterVO.LocationLng,
+	}, nil
 }
 
 // DoDormSign 执行签到
 func DoDormSign(userID, signDate string) (*model.DormSignResponse, error) {
-	// 1. 获取系统用户信息（晚寝系统）
-	sysUser, err := dao.GetSysUserByUserID(userID, common.DormSysCode)
-	if err != nil {
-		return nil, fmt.Errorf("未绑定晚寝系统: %w", err)
-	}
 
-	// 2. 获取任务信息
+	// 1. 获取任务信息
 	taskInfo, err := GetDormTaskInfo(userID, signDate)
 	if err != nil {
 		return nil, fmt.Errorf("获取任务信息失败: %w", err)
 	}
 
+	// 2. 发送API日志（签到前）
+	_ = client.SendDormApiLog(userID)
+
 	// 3. 获取微信签名配置
-	_, err = client.GetDormWechatConfig(userID, sysUser.Username)
+	_, err = client.GetDormWechatConfig(userID)
 	if err != nil {
 		return nil, fmt.Errorf("获取微信签名配置失败: %w", err)
 	}
 
 	// 4. 构造签到数据
-	roomID := taskInfo.Data.DormitoryRegisterVO.RoomID
-	latitude := taskInfo.Data.DormitoryRegisterVO.LocationLat
-	longitude := taskInfo.Data.DormitoryRegisterVO.LocationLng
+	roomID := taskInfo.RoomId
 
-	// stuTaskId = MD5(JSON.stringify({latitude, longitude, locationAccuracy, signDate, taskId, fileId: ""}))
-	locationAccuracy := "194.7"
-	stuTaskIdData := map[string]any{
-		"latitude":         latitude,
-		"longitude":        longitude,
-		"locationAccuracy": locationAccuracy,
-		"signDate":         signDate,
-		"taskId":           common.DormTaskID,
-		"fileId":           "",
-	}
-	stuTaskIdJSON, _ := json.Marshal(stuTaskIdData)
-	stuTaskID := common.MD5Hash(string(stuTaskIdJSON))
+	latStr := taskInfo.LocationLat
+	lngStr := taskInfo.LocationLng
 
-	// signCode = MD5(当前时间戳字符串)
-	timestamp := time.Now().UnixMilli()
-	signCode := common.MD5Hash(fmt.Sprintf("%d", timestamp))
+	stuTaskId := generateStuTaskId(latStr, lngStr, signDate, common.DormTaskID)
 
 	signData := map[string]any{
 		"signType":         0,
 		"taskId":           common.DormTaskID,
-		"signLat":          latitude,
-		"signLng":          longitude,
-		"locationAccuracy": locationAccuracy,
-		"stuTaskId":        stuTaskID,
+		"signLat":          latStr,
+		"signLng":          lngStr,
+		"locationAccuracy": 194.7,
+		"stuTaskId":        stuTaskId,
 		"scanCode":         "",
 		"scanType":         "",
 		"roomId":           roomID,
-		"signKey":          roomID,
-		"signCode":         signCode,
+		"signCode":         roomID,
 	}
 
 	// 5. 执行签到
@@ -119,8 +160,15 @@ func DoDormSign(userID, signDate string) (*model.DormSignResponse, error) {
 		return nil, fmt.Errorf("签到失败: %w", err)
 	}
 
-	// 6. 发送API日志
-	_ = client.SendDormApiLog(userID)
-
 	return result, nil
+}
+
+// SendApiLog 发送API日志
+func SendApiLog(userID string) error {
+	return client.SendDormApiLog(userID)
+}
+
+// GetWechatConfig 获取微信签名配置
+func GetWechatConfig(userID string) (*model.DormWechatConfigResponse, error) {
+	return client.GetDormWechatConfig(userID)
 }

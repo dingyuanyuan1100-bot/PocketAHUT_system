@@ -31,18 +31,18 @@ type DormTaskRequest struct {
 	SignDate string `form:"signDate" binding:"required"` // YYYY-MM-DD
 }
 
-// DormTaskInfo 宿舍任务信息
+// DormTaskInfo 宿舍任务信息（返回给用户的扁平结构）
 type DormTaskInfo struct {
-	DormitoryRegisterVO struct {
-		RoomID     string `json:"roomId"`     // 宿舍房间ID
-		LocationLat string `json:"locationLat"` // 纬度
-		LocationLng string `json:"locationLng"` // 经度
-	} `json:"dormitoryRegisterVO"`
-}
-
-// DormTaskResponse 获取宿舍任务响应
-type DormTaskResponse struct {
-	Data DormTaskInfo `json:"data"`
+	BedId       string `json:"bedId"`       // 床位ID
+	UserId      string `json:"userId"`      // 用户ID
+	DormId      string `json:"dormId"`      // 楼栋ID
+	DormNo      string `json:"dormNo"`      // 楼栋编号
+	DormName    string `json:"dormName"`    // 楼栋名称
+	RoomId      string `json:"roomId"`      // 房间ID
+	RoomNo      string `json:"roomNo"`      // 房间号
+	LocationLat string `json:"locationLat"` // 纬度
+	LocationLng string `json:"locationLng"` // 经度
+	TaskId      string `json:"taskId"`      // 任务ID
 }
 
 // DormWechatConfigResponse 微信签名配置响应
@@ -65,6 +65,7 @@ type DormSignRequest struct {
 
 type DormSignResponse struct {
 	Code    int    `json:"code"`
-	Message string `json:"message"`
+	Success bool   `json:"success"`
+	Msg     string `json:"msg"`
 	Data    any    `json:"data"`
 }
