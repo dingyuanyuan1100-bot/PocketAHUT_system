@@ -211,7 +211,10 @@ func JwxtRequest(userID, method, path string, params map[string]string, result a
 
 	// 更新 session
 	if newCookie != nil && newCookie.Value != sessionID {
-		updateSession(sysUser.Username, newCookie.Value)
+		err := updateSession(sysUser.Username, newCookie.Value)
+		if err != nil {
+			return nil, fmt.Errorf("更新凭证失败: %w", err)
+		}
 	}
 
 	return body, nil
@@ -231,31 +234,13 @@ func JwxtLogout(userID string) error {
 	return err
 }
 
-// GradeQueryParams 成绩查询参数
-type GradeQueryParams struct {
-	Kksj  string `json:"kksj"`  // 开课学期
-	Kcxz  string `json:"kcxz"`  // 课程性质
-	Kcmc  string `json:"kcmc"`  // 课程名称
-}
-
-// ToQueryParams 转换为请求参数
-func (p *GradeQueryParams) ToQueryParams() map[string]string {
-	params := make(map[string]string)
-	if p.Kksj != "" {
-		params["kksj"] = p.Kksj
-	}
-	if p.Kcxz != "" {
-		params["kcxz"] = p.Kcxz
-	}
-	if p.Kcmc != "" {
-		params["kcmc"] = p.Kcmc
-	}
-	return params
-}
-
 // GetJwxtGrades 查询成绩
-func GetJwxtGrades(userID string, params *GradeQueryParams) (string, error) {
-	body, err := JwxtRequest(userID, "GET", "/kscj/cjcx_list", params.ToQueryParams(), nil)
+func GetJwxtGrades(userID string, request model.JwxtGradeQueryRequest) (string, error) {
+	body, err := JwxtRequest(userID, "GET", "/kscj/cjcx_list", map[string]string{
+		"kksj": request.Semester,
+		"kcxz": request.Type,
+		"kcmc": request.Course,
+	}, nil)
 	if err != nil {
 		return "", err
 	}

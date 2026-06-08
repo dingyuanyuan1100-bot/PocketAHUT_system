@@ -9,7 +9,7 @@ import (
 
 // GetDormTaskInfo godoc
 // @Summary 获取宿舍任务信息
-// @Description 获取宿舍签到任务的详细信息（自动使用当天日期）
+// @Description 获取宿舍签到任务的详细信息
 // @Tags 宿舍
 // @Security BearerAuth
 // @Router /dorm/task [get]
@@ -31,7 +31,7 @@ func GetDormTaskInfo(c *gin.Context) {
 
 // DoDormSign godoc
 // @Summary 执行宿舍签到
-// @Description 执行宿舍签到，自动获取任务信息并完成签到（自动使用当天日期）
+// @Description 执行宿舍签到，自动获取任务信息并完成签到
 // @Tags 宿舍
 // @Security BearerAuth
 // @Router /dorm/sign [post]

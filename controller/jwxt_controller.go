@@ -1,9 +1,9 @@
 package controller
 
 import (
-	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/model"
 	"github.com/domye/campus/service"
 	"github.com/gin-gonic/gin"
 )
@@ -24,13 +24,13 @@ func GetJwxtGrades(c *gin.Context) {
 		return
 	}
 
-	params := &client.GradeQueryParams{
-		Kksj: c.Query("kksj"),
-		Kcxz: c.Query("kcxz"),
-		Kcmc: c.Query("kcmc"),
+	var req model.JwxtGradeQueryRequest
+	if err := c.ShouldBind(&req); err != nil {
+		common.Fail(c, 400, "参数错误: "+err.Error())
+		return
 	}
 
-	html, err := service.GetJwxtGrades(userID, params)
+	html, err := service.GetJwxtGrades(userID, req)
 	if err != nil {
 		common.Fail(c, 400, "查询失败: "+err.Error())
 		return

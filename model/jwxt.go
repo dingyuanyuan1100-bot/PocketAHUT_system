@@ -21,6 +21,7 @@ type JwxtBindStatus struct {
 type JwxtGradeQueryRequest struct {
 	Semester string `form:"semester"` // 开课学期，如 2024-2025-1
 	Course   string `form:"course"`   // 课程名称，支持模糊查询
+	Type string `form:"type"` // 查询类型，可选值为：必修、选修
 }
 
 // JwxtGrade 成绩信息

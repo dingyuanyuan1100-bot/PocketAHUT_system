@@ -50,6 +50,6 @@ func BindJwxt(userID, username, password string) (*model.JwxtBindResponse, error
 }
 
 // GetJwxtGrades 查询成绩
-func GetJwxtGrades(userID string, params *client.GradeQueryParams) (string, error) {
+func GetJwxtGrades(userID string, params model.JwxtGradeQueryRequest) (string, error) {
 	return client.GetJwxtGrades(userID, params)
 }
