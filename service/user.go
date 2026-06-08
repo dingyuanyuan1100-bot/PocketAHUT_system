@@ -110,7 +110,7 @@ func ListSysBinds(userID string) ([]model.SysUserVO, error) {
 	return vos, nil
 }
 
-// DeleteDormBind 删除晚寝系统绑定
+// DeleteDormBind 删除系统绑定
 func DeleteSysBind(userID string, sysCode string) error {
 	return dao.DeleteSysUser(userID, sysCode)
 }

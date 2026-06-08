@@ -30,11 +30,6 @@ const (
 	DormLoginURL = DormBaseURL + "/api/flySource-auth/oauth/token"
 	// DormBasicAuth 固定 Basic 认证头
 	DormBasicAuth = "Basic Zmx5c291cmNlX3dpc2VfYXBwOkRBNzg4YXNkVURqbmFzZF9mbHlzb3VyY2VfZHNkYWREQUlVaXV3cWU="
-)
-
-const UA = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Mobile Safari/537.36 MicroMessenger/8.0.38.2401(0x28002658) ProcessChannel/tools WeChat/arm64 Weixin NetType/WIFI Language/zh_CN ABI/arm64"
-
-const (
 	// DormWechatConfigURL 获取微信签名配置地址
 	DormWechatConfigURL = DormBaseURL + "/api/flySource-base/wechat/getWechatMpConfig"
 	// DormSignURL 签到地址
@@ -42,3 +37,14 @@ const (
 	// DormApiLogURL API日志地址
 	DormApiLogURL = DormBaseURL + "/api/flySource-base/apiLog/save?menuTitle=%E6%99%9A%E5%AE%BF%E7%AD%BE%E5%88%B0"
 )
+
+const (
+	// JwxtSysCode 教务系统代码
+	JwxtSysCode = "jwxt"
+	// JwxtBaseURL 教务系统基础地址
+	JwxtBaseURL = "http://jwxt.ahut.edu.cn/jsxsd"
+	// JwxtLoginURL 教务系统登录地址
+	JwxtLoginURL = JwxtBaseURL + "/xk/LoginToXk"
+)
+
+const UA = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Mobile Safari/537.36 MicroMessenger/8.0.38.2401(0x28002658) ProcessChannel/tools WeChat/arm64 Weixin NetType/WIFI Language/zh_CN ABI/arm64"

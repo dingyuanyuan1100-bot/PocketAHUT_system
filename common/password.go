@@ -2,6 +2,7 @@ package common
 
 import (
 	"crypto/md5"
+	"encoding/base64"
 	"encoding/hex"
 
 	"golang.org/x/crypto/bcrypt"
@@ -23,4 +24,9 @@ func CheckPassword(password, hash string) bool {
 func MD5Hash(text string) string {
 	hash := md5.Sum([]byte(text))
 	return hex.EncodeToString(hash[:])
+}
+
+// encodeInp Base64 编码
+func Base64Encode(text string) string {
+	return base64.StdEncoding.EncodeToString([]byte(text))
 }

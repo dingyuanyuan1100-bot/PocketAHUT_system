@@ -1,13 +1,16 @@
 package router
 
-import "github.com/gin-gonic/gin"
+import (
+	"github.com/domye/campus/controller"
+	"github.com/domye/campus/middleware"
+	"github.com/gin-gonic/gin"
+)
 
 func SetJwxtRouter(router *gin.Engine) {
-
-	jwxtRouter := router.Group("/v1")
+	jwxtRouter := router.Group("/jwxt")
+	jwxtRouter.Use(middleware.Auth()) // 需要 JWT 认证
 	{
-		jwxtRouter.GET("/jwxt", func(c *gin.Context) {
-			c.JSON(200, gin.H{"status": "ok"})
-		})
+
+		jwxtRouter.GET("/grades", controller.GetJwxtGrades) // 查询成绩
 	}
 }

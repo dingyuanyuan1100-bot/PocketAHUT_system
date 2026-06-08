@@ -113,6 +113,9 @@ func InitResources() error {
 	// 初始化 dorm 客户端
 	client.InitDormClient()
 
+	// 初始化 jwxt 客户端
+	client.InitJwxtClient()
+
 	return nil
 }
 

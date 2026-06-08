@@ -106,6 +106,13 @@ func SysBind(c *gin.Context) {
 			common.Fail(c, 400, "绑定失败: "+err.Error())
 			return
 		}
+	case common.JwxtSysCode:
+		var err error
+		result, err = service.BindJwxt(userID, req.Account, req.Password)
+		if err != nil {
+			common.Fail(c, 400, "绑定失败: "+err.Error())
+			return
+		}
 	default:
 		common.Fail(c, 400, "不支持的系统类型")
 		return
