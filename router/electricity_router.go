@@ -11,9 +11,6 @@ func SetElectricityRouter(router *gin.Engine) {
 	electricity := router.Group("/electricity")
 	electricity.Use(middleware.Auth())
 	{
-		// 登录
-		electricity.POST("/login", controller.ElectricityLogin)
-
 		// 查询电费余额
 		electricity.GET("/balance", controller.GetElectricityBalance)
 	}
