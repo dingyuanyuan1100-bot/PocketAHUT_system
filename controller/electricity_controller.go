@@ -16,7 +16,7 @@ import (
 // @Param ld_Name query string true "楼栋名称"
 // @Param ld_Id query string true "楼栋ID"
 // @Param Room_No query string true "房间号（必须3位数字）"
-// @Success 200 {object} common.Response
+// @Success 200 {object} common.Response{data=types.ElectricityBalanceResult}
 // @Router /electricity/balance [get]
 func GetElectricityBalance(c *gin.Context) {
 	var req types.ElectricityBalanceRequest

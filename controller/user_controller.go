@@ -12,6 +12,7 @@ import (
 // @Description 注册新用户账号
 // @Tags 用户
 // @Param request body types.RegisterRequest true "注册信息"
+// @Success 200 {object} common.Response{data=types.UserVO}
 // @Router /user/register [post]
 func Register(c *gin.Context) {
 	var req types.RegisterRequest
@@ -33,6 +34,7 @@ func Register(c *gin.Context) {
 // @Description 用户登录获取 token
 // @Tags 用户
 // @Param request body types.LoginRequest true "登录信息"
+// @Success 200 {object} common.Response{data=types.LoginResponse}
 // @Router /user/login [post]
 func Login(c *gin.Context) {
 	var req types.LoginRequest
@@ -55,6 +57,7 @@ func Login(c *gin.Context) {
 // @Description 用户退出登录（客户端删除 token 即可）
 // @Tags 用户
 // @Security BearerAuth
+// @Success 200 {object} common.Response{data=string}
 // @Router /user/logout [post]
 func Logout(c *gin.Context) {
 	// JWT 无状态，客户端删除 token 即可
@@ -65,6 +68,8 @@ func Logout(c *gin.Context) {
 // @Summary 获取用户信息
 // @Description 获取当前登录用户的详细信息
 // @Tags 用户
+// @Security BearerAuth
+// @Success 200 {object} common.Response{data=types.UserVO}
 // @Router /user/info [get]
 func GetUserInfo(c *gin.Context) {
 	userID := middleware.GetUserID(c)
@@ -87,6 +92,7 @@ func GetUserInfo(c *gin.Context) {
 // @Tags 用户
 // @Security BearerAuth
 // @Param request body types.BindRequest true "晚寝系统账号密码"
+// @Success 200 {object} common.Response{data=types.DormBindResponse}
 // @Router /user/sys/bind [post]
 func SysBind(c *gin.Context) {
 	userID := middleware.GetUserID(c)
@@ -149,6 +155,7 @@ func SysList(c *gin.Context) {
 // @Tags 用户
 // @Security BearerAuth
 // @Param request body types.CheckBindStatusRequest true "晚寝系统账号密码"
+// @Success 200 {object} common.Response{data=string}
 // @Router /user/sys/status [get]
 func SysStatus(c *gin.Context) {
 	userID := middleware.GetUserID(c)
@@ -175,6 +182,7 @@ func SysStatus(c *gin.Context) {
 // @Tags 用户
 // @Security BearerAuth
 // @Param request body types.UnbindRequest true "晚寝系统账号密码"
+// @Success 200 {object} common.Response{data=string}
 // @Router /user/sys/unbind [post]
 func SysUnbind(c *gin.Context) {
 	userID := middleware.GetUserID(c)

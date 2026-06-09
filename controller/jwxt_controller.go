@@ -16,6 +16,7 @@ import (
 // @Param semester query string false "开课学期，如 2024-2025-1"
 // @Param course query string false "课程性质"
 // @Param type query string false "课程名称，支持模糊查询"
+// @Success 200 {object} common.Response{data=[]types.JwxtGradeResponse}
 // @Router /jwxt/grades [get]
 func GetJwxtGrades(c *gin.Context) {
 	userID := middleware.GetUserID(c)
@@ -45,6 +46,7 @@ func GetJwxtGrades(c *gin.Context) {
 // @Tags 教务系统
 // @Security BearerAuth
 // @Param semester query string false "开课学期，如 2024-2025-1"
+// @Success 200 {object} common.Response{data=[]types.JwxtExamScheduleResponse}
 // @Router /jwxt/exam [get]
 func GetJwxtExamSchedule(c *gin.Context) {
 	userID := middleware.GetUserID(c)
@@ -72,6 +74,7 @@ func GetJwxtExamSchedule(c *gin.Context) {
 // @Tags 教务系统
 // @Security BearerAuth
 // @Param semester query string false "开课学期，如 2024-2025-1"
+// @Success 200 {object} common.Response{data=[]types.JwxtClassScheduleResponse}
 // @Router /jwxt/course [get]
 func GetJwxtClassSchedule(c *gin.Context) {
 	userID := middleware.GetUserID(c)
