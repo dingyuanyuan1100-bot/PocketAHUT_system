@@ -99,3 +99,28 @@ func DeleteAllSysCredentials(userID string) error {
 	key := GetSysCredentialKey(userID)
 	return RedisDel(key)
 }
+
+// 电费系统公共凭证（所有人共用一个账号）
+const (
+	// ElectricityCredentialKey 电费系统凭证 Redis key
+	ElectricityCredentialKey = "campus:electricity:credential"
+)
+
+// GetElectricityCredential 从 Redis 获取电费系统公共凭证
+func GetElectricityCredential() (map[string]string, error) {
+	var cookies map[string]string
+	if err := RedisGetJSON(ElectricityCredentialKey, &cookies); err != nil {
+		return nil, err
+	}
+	return cookies, nil
+}
+
+// SetElectricityCredential 设置电费系统公共凭证
+func SetElectricityCredential(cookies map[string]string) error {
+	return RedisSetJSON(ElectricityCredentialKey, cookies, SysCredentialExpiration)
+}
+
+// DeleteElectricityCredential 删除电费系统公共凭证
+func DeleteElectricityCredential() error {
+	return RedisDel(ElectricityCredentialKey)
+}

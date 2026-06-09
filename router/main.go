@@ -22,4 +22,5 @@ func SetRouter(router *gin.Engine) {
 	SetFeeRouter(router)
 	SetUserRouter(router)
 	SetDormRouter(router)
+	SetElectricityRouter(router)
 }

@@ -45,3 +45,17 @@ const (
 )
 
 const UA = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Mobile Safari/537.36 MicroMessenger/8.0.38.2401(0x28002658) ProcessChannel/tools WeChat/arm64 Weixin NetType/WIFI Language/zh_CN ABI/arm64"
+
+const (
+	// ElectricitySysCode 电费系统代码
+	ElectricitySysCode = "electricity"
+	// ElectricityBaseURL 电费系统基础地址
+	ElectricityBaseURL = "https://pay.ahut.edu.cn"
+	// ElectricityLoginURL 电费系统登录地址
+	ElectricityLoginURL = ElectricityBaseURL + "/Account/LoginService"
+	// ElectricityVerifyCodeURL 电费系统验证码地址
+	ElectricityVerifyCodeURL = ElectricityBaseURL + "/Account/VerifyCode"
+)
+
+// ElectricityRSAPublicKey 电费系统RSA公钥
+var ElectricityRSAPublicKey = `MIIBITANBgkqhkiG9w0BAQEFAAOCAQ4AMIIBCQKCAQBwpjFh5e65q6X/L3aRYGLsD2+jvGlzcQ/gwyeZSx/vvbLKf/OcqoUxWst6I8FVfChflFKrWpz2K9GWTeE+be1FSD83abG0TXE6xL7UX6+gbkU+1KfcbZjI8KOx4NJkY2+NG8CQ0g/MrEnYs1lA2j5b84byjPrLycoDg5Ia6yIpad5xFmRLJkwCZB4HdhvpPxDvrR6QtIhz5Q0qM2dSdXeMO11FidTZ9C3bARZ+CqysBTr77Z2NaOhUwSBvvZt/jpbkErSe9Fbv5efH7mVK+w9qPU/zYkUHKFzd1LVlbm1UQMeKCLwHtMyxMHugiOORT7J1hCFeVfU1/UlmSdEFNFK/AgMBAAE=`

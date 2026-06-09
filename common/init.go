@@ -12,6 +12,12 @@ var (
 	LogDir = flag.String("log-dir", "./logs", "指定日志目录")
 )
 
+// 电费系统公共账号（从环境变量读取）
+var (
+	ElectricityUsername string
+	ElectricityPassword string
+)
+
 func InitEnv() {
 	flag.Parse()
 
@@ -41,4 +47,8 @@ func InitEnv() {
 
 	// 从 constants.go 初始化以前使用环境变量的变量
 	DebugEnabled = os.Getenv("DEBUG") == "true"
+
+	// 读取电费系统公共账号
+	ElectricityUsername = os.Getenv("ELECTRICITY_USERNAME")
+	ElectricityPassword = os.Getenv("ELECTRICITY_PASSWORD")
 }

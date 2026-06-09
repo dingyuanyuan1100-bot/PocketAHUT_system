@@ -116,6 +116,9 @@ func InitResources() error {
 	// 初始化 jwxt 客户端
 	client.InitJwxtClient()
 
+	// 初始化 electricity 客户端
+	client.InitElectricityClient()
+
 	return nil
 }
 
