@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"time"
+
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/service"
@@ -68,9 +70,78 @@ func GetJwxtExamSchedule(c *gin.Context) {
 	common.Success(c, grade)
 }
 
+// GetJwxtWeeklySchedule godoc
+// @Summary 按日期查询周课表
+// @Description 根据日期查询该周每天的所有课程安排
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param rq query string false "日期，如 2026-06-11（默认今天）"
+// @Success 200 {object} common.Response{data=[]types.JwxtCourseItem}
+// @Router /jwxt/weekly [get]
+func GetJwxtWeeklySchedule(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var req types.JwxtWeeklyScheduleRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		common.Fail(c, 400, "参数错误: "+err.Error())
+		return
+	}
+
+	// 默认取今天
+	if req.Rq == "" {
+		req.Rq = time.Now().Format("2006-01-02")
+	}
+
+	courses, err := service.GetJwxtWeeklySchedule(userID, req)
+	if err != nil {
+		common.Fail(c, 400, "查询失败: "+err.Error())
+		return
+	}
+
+	common.Success(c, courses)
+}
+
+// GetJwxtDailySchedule godoc
+// @Summary 查询当日课表
+// @Description 根据日期查询当天的课程安排
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param rq query string true "日期，如 2026-06-11"
+// @Success 200 {object} common.Response{data=[]types.JwxtCourseItem}
+// @Router /jwxt/daily [get]
+func GetJwxtDailySchedule(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var req types.JwxtWeeklyScheduleRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		common.Fail(c, 400, "参数错误: "+err.Error())
+		return
+	}
+	if req.Rq == "" {
+		common.Fail(c, 400, "缺少日期参数 rq")
+		return
+	}
+
+	courses, err := service.GetJwxtDailySchedule(userID, req)
+	if err != nil {
+		common.Fail(c, 400, "查询失败: "+err.Error())
+		return
+	}
+
+	common.Success(c, courses)
+}
+
 // GetJwxtClassSchedule godoc
 // @Summary 查询课程表
-// @Description 查询课程表
+// @Description 查询整个学期的课程表
 // @Tags 教务系统
 // @Security BearerAuth
 // @Param semester query string false "开课学期，如 2024-2025-1"

@@ -67,7 +67,20 @@ type JwxtClassScheduleRequest struct {
 	Semester string `form:"semester"` // 开课学期，如 2024-2025-1
 }
 
-// JwxtCourseScheduleResponse 教务课表返回结构体（严格对应你的 HTML）
+// JwxtWeeklyScheduleRequest 按日期查询周课表请求
+type JwxtWeeklyScheduleRequest struct {
+	Rq string `form:"rq"` // 日期，如 2026-06-11
+}
+
+// JwxtCourseItem 周课表中某一门课
+type JwxtCourseItem struct {
+	DayOfWeek  int    `json:"day_of_week"` // 星期（1=星期一 ... 7=星期日）
+	CourseName string `json:"course_name"` // 课程名称
+	ClassRoom  string `json:"class_room"`  // 上课地点
+	Section    string `json:"section"`     // 节次（第1,2节 / 第3,4节...）
+}
+
+// JwxtCourseScheduleResponse 教务课表返回结构体
 type JwxtClassScheduleResponse struct {
 	CourseName string `json:"course_name"` // 课程名称
 	Teacher    string `json:"teacher"`     // 教师

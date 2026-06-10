@@ -247,7 +247,6 @@ func stripTagsAndEntities(s string) string {
 
 // extractWeekOnly 从周次文本中提取纯周次，如 "1-9,11(周)[09-10-11节]" -> "1-9,11"
 func extractWeekOnly(s string) string {
-	// 找到 (周) 的位置
 	idx := strings.Index(s, "(周)")
 	if idx == -1 {
 		return s
@@ -288,4 +287,72 @@ func extractFontInfo(html string) (title, text string) {
 		}
 	}
 	return title, text
+}
+
+// ParseJwxtWeeklySchedule 解析按日期查询的周课表HTML
+func ParseJwxtWeeklySchedule(htmlStr string) []types.JwxtCourseItem {
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
+	if err != nil {
+		return nil
+	}
+
+	var courses []types.JwxtCourseItem
+
+	doc.Find("#tab1 tbody tr").Each(func(rowIdx int, tr *goquery.Selection) {
+		tds := tr.Find("td")
+		if tds.Length() < 8 {
+			return
+		}
+
+		// 第一列：节次
+		section := strings.TrimSpace(tds.Eq(0).Text())
+		if pos := strings.Index(section, "\n"); pos != -1 {
+			section = strings.TrimSpace(section[:pos])
+		}
+
+		// 第2-8列：星期一 ~ 星期日
+		for dayIdx := 1; dayIdx <= 7; dayIdx++ {
+			td := tds.Eq(dayIdx)
+			td.Find("p").Each(func(_ int, p *goquery.Selection) {
+				title, ok := p.Attr("title")
+				if !ok || title == "" {
+					return
+				}
+				item := parseWeeklyCourseTitle(title, dayIdx, section)
+				if item.CourseName != "" {
+					courses = append(courses, item)
+				}
+			})
+		}
+	})
+
+	return courses
+}
+
+// parseWeeklyCourseTitle 解析周课表p标签title属性中的课程信息
+func parseWeeklyCourseTitle(title string, dayOfWeek int, section string) types.JwxtCourseItem {
+	item := types.JwxtCourseItem{
+		DayOfWeek: dayOfWeek,
+		Section:   section,
+	}
+
+	parts := strings.Split(title, "<br/>")
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if !strings.Contains(part, "：") {
+			continue
+		}
+		colonIdx := strings.Index(part, "：")
+		key := part[:colonIdx]
+		value := part[colonIdx+len("："):]
+
+		switch key {
+		case "课程名称":
+			item.CourseName = value
+		case "上课地点":
+			item.ClassRoom = value
+		}
+	}
+
+	return item
 }

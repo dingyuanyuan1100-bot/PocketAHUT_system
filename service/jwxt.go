@@ -84,3 +84,50 @@ func GetJwxtClassSchedule(userID string, params types.JwxtClassScheduleRequest) 
 
 	return html, nil
 }
+
+// GetJwxtWeeklySchedule 按日期查询周课表
+func GetJwxtWeeklySchedule(userID string, params types.JwxtWeeklyScheduleRequest) ([]types.JwxtCourseItem, error) {
+	html, err := client.GetJwxtWeeklySchedule(userID, params)
+	if err != nil {
+		return nil, err
+	}
+
+	return common.ParseJwxtWeeklySchedule(html), nil
+}
+
+// GetJwxtDailySchedule 按日期查询当日课表
+func GetJwxtDailySchedule(userID string, params types.JwxtWeeklyScheduleRequest) ([]types.JwxtCourseItem, error) {
+	// 先获取整周课表
+	courses, err := GetJwxtWeeklySchedule(userID, params)
+	if err != nil {
+		return nil, err
+	}
+
+	// 解析日期，确定星期几
+	var dayOfWeek int
+	if params.Rq != "" {
+		t, err := time.Parse("2006-01-02", params.Rq)
+		if err == nil {
+			// time.Weekday: Sunday=0, Monday=1, ..., Saturday=6
+			// day_of_week: 1=星期一 ... 7=星期日
+			dayOfWeek = int(t.Weekday())
+			if dayOfWeek == 0 {
+				dayOfWeek = 7 // Sunday -> 7
+			}
+		}
+	}
+
+	if dayOfWeek == 0 {
+		return nil, fmt.Errorf("无效日期: %s", params.Rq)
+	}
+
+	// 过滤出当天的课程
+	var daily []types.JwxtCourseItem
+	for _, c := range courses {
+		if c.DayOfWeek == dayOfWeek {
+			daily = append(daily, c)
+		}
+	}
+
+	return daily, nil
+}

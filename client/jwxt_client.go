@@ -281,3 +281,15 @@ func GetJwxtClassSchedule(userID string, request types.JwxtClassScheduleRequest)
 
 	return string(body), nil
 }
+
+// GetJwxtWeeklySchedule 按日期查询周课表
+func GetJwxtWeeklySchedule(userID string, request types.JwxtWeeklyScheduleRequest) (string, error) {
+	body, err := JwxtRequest(userID, "POST", "/framework/main_index_loadkb.jsp", map[string]string{
+		"rq": request.Rq,
+	}, nil)
+	if err != nil {
+		return "", err
+	}
+
+	return string(body), nil
+}
