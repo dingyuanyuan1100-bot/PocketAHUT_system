@@ -46,3 +46,15 @@ type UnbindRequest struct {
 type CheckBindStatusRequest struct {
 	SysCode string `json:"sys_code" binding:"required"`
 }
+
+// WeChatLoginRequest 微信登录请求
+type WeChatLoginRequest struct {
+	Code string `json:"code" binding:"required"`
+}
+
+// WeChatLoginResponse 微信登录响应
+type WeChatLoginResponse struct {
+	Token    string  `json:"token"`
+	UserInfo *UserVO `json:"user_info"`
+	IsNew    bool    `json:"is_new"`
+}

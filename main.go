@@ -120,6 +120,9 @@ func InitResources() error {
 	// 初始化 electricity 客户端
 	client.InitElectricityClient()
 
+	// 初始化微信配置
+	common.InitWeChatConfig()
+	
 	return nil
 }
 

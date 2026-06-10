@@ -2,12 +2,13 @@ package service
 
 import (
 	"errors"
-	"github.com/domye/campus/types"
+	"fmt"
 	"strconv"
 	"time"
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/model"
+	"github.com/domye/campus/types"
 )
 
 // Register 用户注册
@@ -121,4 +122,64 @@ func CheckBindStatus(userID, sysCode string) error {
 		return errors.New("未绑定")
 	}
 	return nil
+}
+
+// WeChatLogin 微信登录
+func WeChatLogin(code string) (*types.WeChatLoginResponse, error) {
+	// 获取微信 openid
+	session, err := common.GetWeChatOpenID(code)
+	if err != nil {
+		return nil, fmt.Errorf("微信登录失败: %v", err)
+	}
+
+	if session.OpenID == "" {
+		return nil, errors.New("获取 openid 失败")
+	}
+
+	// 根据 openid 查找用户
+	user, err := model.GetUserByWeChatID(session.OpenID)
+	isNew := false
+
+	if err != nil {
+		// 用户不存在，创建新用户
+		isNew = true
+		user = &model.User{
+			Username:  "wx_" + session.OpenID[:8], // 生成默认用户名
+			WeChatId:  session.OpenID,
+			Password:  "", // 微信用户不需要密码
+		}
+		if err := model.CreateUser(user); err != nil {
+			return nil, fmt.Errorf("创建用户失败: %v", err)
+		}
+	}
+
+	// 更新最后登录时间
+	now := time.Now().Unix()
+	_ = model.UpdateLastLoginTime(user.ID, now)
+	user.LastLoginAt = now
+
+	// 生成 token
+	token, err := common.GenerateToken(strconv.Itoa(user.ID), user.Username)
+	if err != nil {
+		return nil, err
+	}
+
+	return &types.WeChatLoginResponse{
+		Token:    token,
+		UserInfo: toUserVO(user),
+		IsNew:    isNew,
+	}, nil
+}
+
+// BindWeChat 绑定微信账号（已有用户绑定微信）
+func BindWeChat(userID string, code string) error {
+	// 获取微信 openid
+	session, err := common.GetWeChatOpenID(code)
+	if err != nil {
+		return fmt.Errorf("获取微信信息失败: %v", err)
+	}
+
+	// 更新用户的微信 openid
+	uid, _ := strconv.Atoi(userID)
+	return model.UpdateUserWeChatID(uid, session.OpenID)
 }

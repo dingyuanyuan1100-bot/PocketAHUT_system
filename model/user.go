@@ -110,3 +110,18 @@ func ListSysUsersByUserID(userID string) ([]SysUser, error) {
 func UpdateSysUser(sysUser *SysUser) error {
 	return DB.Save(sysUser).Error
 }
+
+// GetUserByWeChatID 根据微信 openid 查询用户
+func GetUserByWeChatID(wechatID string) (*User, error) {
+	var user User
+	err := DB.Where("wechat_id = ?", wechatID).First(&user).Error
+	if err != nil {
+		return nil, err
+	}
+	return &user, nil
+}
+
+// UpdateUserWeChatID 更新用户的微信 openid
+func UpdateUserWeChatID(userID int, wechatID string) error {
+	return DB.Model(&User{}).Where("id = ?", userID).Update("wechat_id", wechatID).Error
+}

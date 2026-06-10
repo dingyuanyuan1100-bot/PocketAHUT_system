@@ -13,6 +13,7 @@ func SetUserRouter(router *gin.Engine) {
 		// 公开接口（无需认证）
 		userGroup.POST("/register", controller.Register)
 		userGroup.POST("/login", controller.Login)
+		userGroup.POST("/wechat/login", controller.WeChatLogin)
 
 		// 需要认证的接口
 		authGroup := userGroup.Group("")
@@ -20,6 +21,7 @@ func SetUserRouter(router *gin.Engine) {
 		{
 			authGroup.POST("/logout", controller.Logout)
 			authGroup.GET("/info", controller.GetUserInfo)
+			authGroup.POST("/wechat/bind", controller.WeChatBind)
 
 			// 系统绑定相关
 			sysGroup := authGroup.Group("/sys")

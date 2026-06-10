@@ -53,6 +53,56 @@ func Login(c *gin.Context) {
 	common.Success(c, resp)
 }
 
+// @Summary 微信登录
+// @Description 通过微信小程序 code 自动登录
+// @Tags 用户
+// @Param request body types.WeChatLoginRequest true "微信登录信息"
+// @Success 200 {object} common.Response{data=types.WeChatLoginResponse}
+// @Router /user/wechat/login [post]
+func WeChatLogin(c *gin.Context) {
+	var req types.WeChatLoginRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.Fail(c, 400, "参数错误: "+err.Error())
+		return
+	}
+
+	resp, err := service.WeChatLogin(req.Code)
+	if err != nil {
+		common.Fail(c, 400, err.Error())
+		return
+	}
+
+	common.Success(c, resp)
+}
+
+// @Summary 绑定微信
+// @Description 已有用户绑定微信账号
+// @Tags 用户
+// @Security BearerAuth
+// @Param request body types.WeChatLoginRequest true "微信登录信息"
+// @Success 200 {object} common.Response{data=string}
+// @Router /user/wechat/bind [post]
+func WeChatBind(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var req types.WeChatLoginRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.Fail(c, 400, "参数错误: "+err.Error())
+		return
+	}
+
+	if err := service.BindWeChat(userID, req.Code); err != nil {
+		common.Fail(c, 400, "绑定失败: "+err.Error())
+		return
+	}
+
+	common.Success(c, "绑定成功")
+}
+
 // @Summary 用户退出登录
 // @Description 用户退出登录（客户端删除 token 即可）
 // @Tags 用户
