@@ -37,3 +37,6 @@ logs/
 tmp/
 temp/
 docs/
+
+node_modules
+dist
