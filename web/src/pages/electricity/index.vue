@@ -61,7 +61,8 @@
         </button>
       </view>
 
-      <view class="card-stitch"></view>
+      <view class="card-stitch-left"></view>
+      <view class="card-stitch-right"></view>
     </view>
 
     <!-- 修改绑定入口 -->
@@ -252,20 +253,28 @@ onMounted(() => {
     }
   }
 
-  .card-stitch {
+  .card-stitch-left,
+  .card-stitch-right {
     position: absolute;
-    top: 120rpx;
-    left: 0;
-    right: 0;
-    height: 4rpx;
+    width: 2rpx;
+    top: 24rpx;
+    bottom: 24rpx;
     background: repeating-linear-gradient(
-      90deg,
-      $wool-dark 0,
-      $wool-dark 8rpx,
-      transparent 8rpx,
-      transparent 16rpx
+      180deg,
+      transparent 0,
+      transparent 12rpx,
+      $wool-light 12rpx,
+      $wool-light 24rpx
     );
-    opacity: 0.3;
+    opacity: 0.4;
+  }
+
+  .card-stitch-left {
+    left: 24rpx;
+  }
+
+  .card-stitch-right {
+    right: 24rpx;
   }
 }
 
