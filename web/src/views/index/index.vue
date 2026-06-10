@@ -1,5 +1,10 @@
 <template>
-  <view class="page">
+  <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
+    <!-- 顶部标题栏 -->
+    <view class="header-title">
+      <text class="header-title-text">校园服务</text>
+    </view>
+
     <!-- 顶部用户卡片 -->
     <view class="user-card" @click="goUserPage">
       <view class="card-texture"></view>
@@ -54,50 +59,6 @@
       </view>
     </view>
 
-    <!-- 快捷操作 -->
-    <view class="section">
-      <view class="section-header">
-        <text class="section-title">快捷操作</text>
-        <view class="stitch-decoration"></view>
-      </view>
-
-      <view class="quick-actions">
-        <view class="action-card" @click="doDormSign">
-          <view class="action-texture"></view>
-          <view class="action-content">
-            <view class="action-icon-wrap">
-              <text class="action-icon">📍</text>
-            </view>
-            <view class="action-text">
-              <text class="action-title">宿舍签到</text>
-              <text class="action-desc">一键完成签到</text>
-            </view>
-          </view>
-          <view class="action-tag">
-            <text>GO</text>
-          </view>
-        </view>
-
-        <view
-          class="action-card"
-          @click="navigateTo('/views/electricity/index')">
-          <view class="action-texture"></view>
-          <view class="action-content">
-            <view class="action-icon-wrap">
-              <text class="action-icon">⚡</text>
-            </view>
-            <view class="action-text">
-              <text class="action-title">电费查询</text>
-              <text class="action-desc">查看剩余电量</text>
-            </view>
-          </view>
-          <view class="action-tag action-tag-indigo">
-            <text>查询</text>
-          </view>
-        </view>
-      </view>
-    </view>
-
     <!-- 课表/考试卡片 -->
     <view class="section schedule-tab-section" v-if="userStore.isLoggedIn">
       <!-- 标签栏 -->
@@ -132,7 +93,11 @@
         <view class="schedule-empty" v-else-if="todayCourses.length === 0">
           <text class="empty-icon">🎉</text>
           <text class="empty-text">
-            {{ activeTab === 'today' ? '今天没课，享受自由时光吧！' : '明天没课～' }}
+            {{
+              activeTab === "today"
+                ? "今天没课，享受自由时光吧！"
+                : "明天没课～"
+            }}
           </text>
         </view>
 
@@ -142,9 +107,13 @@
             v-for="(course, index) in todayCourses"
             :key="index">
             <view class="time-axis">
-              <text class="time-label">{{ sectionTime[course.section] || course.section }}</text>
+              <text class="time-label">{{
+                sectionTime[course.section] || course.section
+              }}</text>
               <view class="time-dot"></view>
-              <view class="time-line" v-if="index < todayCourses.length - 1"></view>
+              <view
+                class="time-line"
+                v-if="index < todayCourses.length - 1"></view>
             </view>
             <view class="course-card">
               <view class="card-stitch-left"></view>
@@ -173,15 +142,25 @@
             v-for="(exam, index) in examList"
             :key="index">
             <view class="time-axis">
-              <text class="time-label exam-day">{{ examDaysUntil(exam.exam_time) }}</text>
+              <text class="time-label exam-day">{{
+                examDaysUntil(exam.exam_time)
+              }}</text>
               <view class="time-dot"></view>
               <view class="time-line" v-if="index < examList.length - 1"></view>
             </view>
             <view class="course-card">
               <view class="card-stitch-left"></view>
               <view class="card-stitch-right"></view>
-              <text class="course-name">{{ exam.course_name }}<text class="course-date"> · {{ examDate(exam.exam_time) }}</text></text>
-              <text class="course-room">{{ examTimeRange(exam.exam_time) }} · {{ exam.exam_room }} · 座位{{ exam.seat_num }}</text>
+              <text class="course-name"
+                >{{ exam.course_name
+                }}<text class="course-date">
+                  · {{ examDate(exam.exam_time) }}</text
+                ></text
+              >
+              <text class="course-room"
+                >{{ examTimeRange(exam.exam_time) }} · {{ exam.exam_room }} ·
+                座位{{ exam.seat_num }}</text
+              >
             </view>
           </view>
         </view>
@@ -200,109 +179,140 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, onMounted } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { useUserStore } from "@/stores/user";
-import { dormApi, jwxtApi } from "@/api";
+import { jwxtApi } from "@/api";
 import { useSchedule } from "@/composables/useSchedule";
 import { SECTION_TIME } from "@/constants";
 import { getCurrentSemester } from "@/utils/semester";
 import type { JwxtExamSchedule } from "@/api/types";
 import TabBar from "@/components/business/TabBar.vue";
 
+const statusBarHeight = ref(44);
+
+onMounted(() => {
+  try {
+    const sys = uni.getSystemInfoSync();
+    statusBarHeight.value = (sys.statusBarHeight || 44) + 6;
+  } catch {
+    statusBarHeight.value = 50;
+  }
+});
+
 const userStore = useUserStore();
-const { courses: todayCourses, loading: scheduleLoading, fetchByDate } = useSchedule();
+const {
+  courses: todayCourses,
+  loading: scheduleLoading,
+  fetchByDate,
+} = useSchedule();
 const sectionTime = SECTION_TIME;
 
 // 标签切换
-const activeTab = ref<"today" | "tomorrow" | "exam">("today")
+const activeTab = ref<"today" | "tomorrow" | "exam">("today");
 
 // 考试状态
-const examList = ref<JwxtExamSchedule[]>([])
-const examLoading = ref(false)
+const examList = ref<JwxtExamSchedule[]>([]);
+const examLoading = ref(false);
 
 function currentSemester(): string {
-  return getCurrentSemester().current
+  return getCurrentSemester().current;
 }
 
 async function fetchExamList() {
-  examLoading.value = true
+  examLoading.value = true;
   try {
-    const res = await jwxtApi.getExam({ semester: currentSemester() })
+    const res = await jwxtApi.getExam({ semester: currentSemester() });
     // 过滤：只保留今天及以后的考试
-    const now = new Date()
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+    const now = new Date();
+    const today = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+    ).getTime();
     examList.value = (res ?? []).filter((e) => {
-      const p = parseExamDateTime(e.exam_time)
-      return p && p.date.getTime() >= today
-    })
+      const p = parseExamDateTime(e.exam_time);
+      return p && p.date.getTime() >= today;
+    });
   } catch {
-    examList.value = []
+    examList.value = [];
   } finally {
-    examLoading.value = false
+    examLoading.value = false;
   }
 }
 
 function switchTab(tab: "today" | "tomorrow" | "exam") {
-  activeTab.value = tab
+  activeTab.value = tab;
   if (tab === "today") {
-    const d = new Date()
-    fetchByDate(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`)
+    const d = new Date();
+    fetchByDate(
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
+    );
   } else if (tab === "tomorrow") {
-    const d = new Date()
-    d.setDate(d.getDate() + 1)
-    fetchByDate(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`)
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    fetchByDate(
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
+    );
   } else {
-    fetchExamList()
+    fetchExamList();
   }
 }
 
-function parseExamDateTime(t: string): { date: Date; dateStr: string; startTime: string; endTime: string } | null {
-  const m = t.match(/(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})[~-](\d{2}):(\d{2})/)
-  if (!m) return null
-  const date = new Date(+m[1], +m[2] - 1, +m[3])
+function parseExamDateTime(
+  t: string,
+): { date: Date; dateStr: string; startTime: string; endTime: string } | null {
+  const m = t.match(
+    /(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})[~-](\d{2}):(\d{2})/,
+  );
+  if (!m) return null;
+  const date = new Date(+m[1], +m[2] - 1, +m[3]);
   return {
     date,
     dateStr: `${m[2]}-${m[3]}`,
     startTime: `${m[4]}:${m[5]}`,
     endTime: `${m[6]}:${m[7]}`,
-  }
+  };
 }
 
 function examDaysUntil(t: string): string {
-  const p = parseExamDateTime(t)
-  if (!p) return t
-  const now = new Date()
-  const diff = Math.ceil((p.date.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000)
-  if (diff === 0) return "今天"
-  if (diff === 1) return "明天"
-  if (diff === -1) return "昨天"
-  if (diff > 0) return `${diff}天后`
-  return `${Math.abs(diff)}天前`
+  const p = parseExamDateTime(t);
+  if (!p) return t;
+  const now = new Date();
+  const diff = Math.ceil(
+    (p.date.getTime() -
+      new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) /
+      86400000,
+  );
+  if (diff === 0) return "今天";
+  if (diff === 1) return "明天";
+  if (diff === -1) return "昨天";
+  if (diff > 0) return `${diff}天后`;
+  return `${Math.abs(diff)}天前`;
 }
 
 function examDate(t: string): string {
-  const p = parseExamDateTime(t)
-  return p ? p.dateStr : t
+  const p = parseExamDateTime(t);
+  return p ? p.dateStr : t;
 }
 
 function examTimeRange(t: string): string {
-  const p = parseExamDateTime(t)
-  return p ? `${p.startTime}-${p.endTime}` : t
+  const p = parseExamDateTime(t);
+  return p ? `${p.startTime}-${p.endTime}` : t;
 }
 
 onShow(async () => {
-  await userStore.init()
-  switchTab("today")
+  await userStore.init();
+  switchTab("today");
 });
 
 const menuList = [
   {
     id: 1,
-    label: "课程表",
-    icon: "📚",
-    bgColor: "#FDF2E9",
-    path: "/views/jwxt/course",
+    label: "电费查询",
+    icon: "⚡",
+    bgColor: "#FFF0E8",
+    path: "/views/electricity/index",
   },
   {
     id: 2,
@@ -346,22 +356,6 @@ function goUserPage() {
   }
 }
 
-async function doDormSign() {
-  if (!userStore.isLoggedIn) {
-    uni.showToast({ title: "请先登录", icon: "none" });
-    return;
-  }
-
-  uni.showLoading({ title: "签到中..." });
-  try {
-    await dormApi.sign();
-    uni.showToast({ title: "签到成功", icon: "success" });
-  } catch (error) {
-    // 错误已处理
-  } finally {
-    uni.hideLoading();
-  }
-}
 </script>
 
 <style lang="scss" scoped>
@@ -370,9 +364,24 @@ async function doDormSign() {
 .page {
   min-height: 100vh;
   @include linen-texture($linen-cream);
-  padding: $spacing-md;
-  padding-top: calc(env(safe-area-inset-top) + 20px);
+  padding: 0 $spacing-md;
   padding-bottom: calc(180rpx + env(safe-area-inset-bottom));
+}
+
+/* 顶部标题 */
+.header-title {
+  display: flex;
+  align-items: center;
+  height: 65rpx;
+  margin-bottom: 10px;
+  padding: 0 $spacing-md;
+
+  .header-title-text {
+    font-size: $font-size-lg;
+    font-weight: 700;
+    color: $charcoal;
+    letter-spacing: 1rpx;
+  }
 }
 
 /* 用户卡片 */
@@ -537,95 +546,6 @@ async function doDormSign() {
       font-size: $font-size-sm;
       color: $charcoal;
       font-weight: 500;
-    }
-  }
-}
-
-/* 快捷操作 */
-.quick-actions {
-  display: flex;
-  gap: $spacing-md;
-
-  .action-card {
-    flex: 1;
-    @include fabric-card;
-    padding: $spacing-md;
-    position: relative;
-    overflow: hidden;
-    cursor: pointer;
-    transition: all $transition-base;
-
-    &:active {
-      transform: translateY(4rpx);
-    }
-
-    .action-texture {
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: 8rpx;
-      @include canvas-texture($terracotta);
-      opacity: 0.8;
-    }
-
-    &:nth-child(2) .action-texture {
-      @include canvas-texture($indigo);
-    }
-
-    .action-content {
-      display: flex;
-      align-items: center;
-
-      .action-icon-wrap {
-        width: 72rpx;
-        height: 72rpx;
-        @include linen-texture($linen-beige);
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        margin-right: $spacing-sm;
-        border: 2rpx solid $linen-sand;
-
-        .action-icon {
-          font-size: 36rpx;
-        }
-      }
-
-      .action-text {
-        flex: 1;
-
-        .action-title {
-          display: block;
-          font-size: $font-size-base;
-          font-weight: 600;
-          color: $charcoal;
-          margin-bottom: 4rpx;
-        }
-
-        .action-desc {
-          font-size: $font-size-xs;
-          color: $wool-medium;
-        }
-      }
-    }
-
-    .action-tag {
-      position: absolute;
-      top: $spacing-md;
-      right: $spacing-md;
-      @include fabric-tag($terracotta, $linen-white);
-      padding: 4rpx 16rpx;
-      font-size: $font-size-xs;
-
-      &.action-tag-indigo {
-        @include fabric-tag($indigo, $linen-white);
-      }
-
-      text {
-        font-size: $font-size-xs;
-      }
     }
   }
 }
@@ -811,11 +731,8 @@ async function doDormSign() {
 
   &:active {
     transform: translateY(2rpx);
-    box-shadow:
-      0 2rpx 8rpx rgba(0, 0, 0, 0.05);
+    box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.05);
   }
-
-
 
   .card-stitch-left,
   .card-stitch-right {
@@ -859,58 +776,82 @@ async function doDormSign() {
 }
 
 /* 各配色卡片 + 时间轴圆点 */
-.schedule-item:nth-child(6n+1) .time-dot {
+.schedule-item:nth-child(6n + 1) .time-dot {
   background: $terracotta-light;
 }
-.schedule-item:nth-child(6n+1) .course-card {
-  background: linear-gradient(135deg, #FDF5F0 0%, $linen-white 100%);
-  .course-name { color: $terracotta-dark; }
-  .course-room { color: $terracotta-light; }
+.schedule-item:nth-child(6n + 1) .course-card {
+  background: linear-gradient(135deg, #fdf5f0 0%, $linen-white 100%);
+  .course-name {
+    color: $terracotta-dark;
+  }
+  .course-room {
+    color: $terracotta-light;
+  }
 }
 
-.schedule-item:nth-child(6n+2) .time-dot {
+.schedule-item:nth-child(6n + 2) .time-dot {
   background: $indigo-light;
 }
-.schedule-item:nth-child(6n+2) .course-card {
-  background: linear-gradient(135deg, #F0F5F5 0%, $linen-white 100%);
-  .course-name { color: $indigo; }
-  .course-room { color: $indigo-light; }
+.schedule-item:nth-child(6n + 2) .course-card {
+  background: linear-gradient(135deg, #f0f5f5 0%, $linen-white 100%);
+  .course-name {
+    color: $indigo;
+  }
+  .course-room {
+    color: $indigo-light;
+  }
 }
 
-.schedule-item:nth-child(6n+3) .time-dot {
+.schedule-item:nth-child(6n + 3) .time-dot {
   background: $sage;
 }
-.schedule-item:nth-child(6n+3) .course-card {
-  background: linear-gradient(135deg, #F0F5ED 0%, $linen-white 100%);
-  .course-name { color: darken($sage, 10%); }
-  .course-room { color: $sage-light; }
+.schedule-item:nth-child(6n + 3) .course-card {
+  background: linear-gradient(135deg, #f0f5ed 0%, $linen-white 100%);
+  .course-name {
+    color: darken($sage, 10%);
+  }
+  .course-room {
+    color: $sage-light;
+  }
 }
 
-.schedule-item:nth-child(6n+4) .time-dot {
+.schedule-item:nth-child(6n + 4) .time-dot {
   background: $error;
 }
-.schedule-item:nth-child(6n+4) .course-card {
-  background: linear-gradient(135deg, #F5EDF0 0%, $linen-white 100%);
-  .course-name { color: darken($error, 10%); }
-  .course-room { color: lighten($error, 10%); }
+.schedule-item:nth-child(6n + 4) .course-card {
+  background: linear-gradient(135deg, #f5edf0 0%, $linen-white 100%);
+  .course-name {
+    color: darken($error, 10%);
+  }
+  .course-room {
+    color: lighten($error, 10%);
+  }
 }
 
-.schedule-item:nth-child(6n+5) .time-dot {
+.schedule-item:nth-child(6n + 5) .time-dot {
   background: $warning;
 }
-.schedule-item:nth-child(6n+5) .course-card {
-  background: linear-gradient(135deg, #F5F0E8 0%, $linen-white 100%);
-  .course-name { color: darken($warning, 15%); }
-  .course-room { color: lighten($warning, 5%); }
+.schedule-item:nth-child(6n + 5) .course-card {
+  background: linear-gradient(135deg, #f5f0e8 0%, $linen-white 100%);
+  .course-name {
+    color: darken($warning, 15%);
+  }
+  .course-room {
+    color: lighten($warning, 5%);
+  }
 }
 
-.schedule-item:nth-child(6n+6) .time-dot {
-  background: #7D8DA8;
+.schedule-item:nth-child(6n + 6) .time-dot {
+  background: #7d8da8;
 }
-.schedule-item:nth-child(6n+6) .course-card {
-  background: linear-gradient(135deg, #EEF0F5 0%, $linen-white 100%);
-  .course-name { color: darken(#7D8DA8, 15%); }
-  .course-room { color: #7D8DA8; }
+.schedule-item:nth-child(6n + 6) .course-card {
+  background: linear-gradient(135deg, #eef0f5 0%, $linen-white 100%);
+  .course-name {
+    color: darken(#7d8da8, 15%);
+  }
+  .course-room {
+    color: #7d8da8;
+  }
 }
 
 /* 公告区域 */
