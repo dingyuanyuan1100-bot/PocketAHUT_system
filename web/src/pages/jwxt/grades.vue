@@ -1,12 +1,41 @@
 <template>
   <view class="page">
-    <!-- 学期筛选 -->
-    <view class="filter-bar" @click="showSemesterPicker = true">
-      <view class="bar-texture"></view>
-      <view class="bar-content">
-        <text class="bar-icon">📅</text>
-        <text class="bar-value">{{ currentSemester }}</text>
-        <text class="bar-arrow">›</text>
+    <!-- 筛选栏 -->
+    <view class="filter-section">
+      <!-- 课程名称搜索 -->
+      <view class="search-bar">
+        <view class="bar-texture search-texture"></view>
+        <view class="bar-content">
+          <text class="bar-icon">🔍</text>
+          <input
+            v-model="courseName"
+            class="search-input"
+            placeholder="搜索课程名称"
+            placeholder-class="placeholder-style"
+            @confirm="handleSearch"
+          />
+          <view class="search-btn" @click="handleSearch">
+            <text>查询</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 学期 + 类型 并排 -->
+      <view class="filter-row">
+        <view class="filter-bar half" @click="showSemesterPicker = true">
+          <view class="bar-content">
+            <text class="bar-icon">📅</text>
+            <text class="bar-value">{{ currentSemesterName }}</text>
+            <text class="bar-arrow">›</text>
+          </view>
+        </view>
+        <view class="filter-bar half" @click="showTypePicker = true">
+          <view class="bar-content">
+            <text class="bar-icon">📚</text>
+            <text class="bar-value">{{ currentTypeName }}</text>
+            <text class="bar-arrow">›</text>
+          </view>
+        </view>
       </view>
     </view>
 
@@ -62,20 +91,41 @@
       <view class="picker-content" @click.stop>
         <view class="picker-header">
           <text class="picker-title">选择学期</text>
-          <view class="picker-close" @click="showSemesterPicker = false"
-            >✕</view
-          >
+          <view class="picker-close" @click="showSemesterPicker = false">✕</view>
         </view>
-        <view class="picker-list">
+        <scroll-view class="picker-list scrollable" scroll-y>
           <view
             class="picker-item"
-            :class="{ active: currentSemester === sem }"
-            v-for="sem in semesterList"
-            :key="sem"
+            :class="{ active: currentSemester === sem.value }"
+            v-for="sem in semesterOptions"
+            :key="sem.value"
             @click="selectSemester(sem)">
-            {{ sem }}
+            {{ sem.label }}
           </view>
+        </scroll-view>
+      </view>
+    </view>
+
+    <!-- 课程类型选择器 -->
+    <view
+      class="picker-modal"
+      v-if="showTypePicker"
+      @click="showTypePicker = false">
+      <view class="picker-content" @click.stop>
+        <view class="picker-header">
+          <text class="picker-title">选择课程类型</text>
+          <view class="picker-close" @click="showTypePicker = false">✕</view>
         </view>
+        <scroll-view class="picker-list scrollable" scroll-y>
+          <view
+            class="picker-item"
+            :class="{ active: currentType === type.value }"
+            v-for="type in courseTypes"
+            :key="type.value"
+            @click="selectType(type)">
+            {{ type.label }}
+          </view>
+        </scroll-view>
       </view>
     </view>
   </view>
@@ -85,17 +135,48 @@
 import { ref, onMounted } from "vue";
 import { jwxtApi } from "@/api";
 import type { JwxtGrade } from "@/api/types";
-import { getCurrentSemester, getSemesterList } from "@/utils/semester";
+import { getSemesterList } from "@/utils/semester";
 
 const loading = ref(false);
 const showSemesterPicker = ref(false);
+const showTypePicker = ref(false);
 const gradeList = ref<JwxtGrade[]>([]);
+const courseName = ref("");
 
-const currentSemester = ref(getCurrentSemester().current);
-const semesterList = getSemesterList(8);
+// 学期选项（全部学期为默认）
+const semesterOptions = [
+  { value: "", label: "全部学期" },
+  ...getSemesterList(8).map((sem) => ({ value: sem, label: sem }))
+];
+const currentSemester = ref("");
+const currentSemesterName = ref("全部学期");
+
+// 课程类型选项
+const courseTypes = [
+  { value: "", label: "全部类型" },
+  { value: "01", label: "公共课" },
+  { value: "02", label: "公共基础课" },
+  { value: "03", label: "专业基础课" },
+  { value: "04", label: "专业课" },
+  { value: "05", label: "专业选修课" },
+  { value: "06", label: "公共选修课" },
+  { value: "07", label: "选修课" },
+  { value: "08", label: "方向必修课" },
+  { value: "09", label: "方向限选课" },
+  { value: "10", label: "必修课" },
+  { value: "11", label: "任选课" },
+  { value: "12", label: "方向选修课" },
+  { value: "13", label: "限选课" },
+  { value: "15", label: "专业限选课" },
+  { value: "16", label: "通识教育" },
+  { value: "17", label: "学科大类平台课" },
+  { value: "18", label: "集中性实践教学环节" },
+  { value: "99", label: "其它" }
+];
+const currentType = ref("");
+const currentTypeName = ref("全部类型");
 
 function getScoreLevel(score: string) {
-  // 中文成绩等级
   const scoreStr = score.trim();
   if (scoreStr === "优" || scoreStr === "优秀") return "excellent";
   if (scoreStr === "良" || scoreStr === "良好") return "good";
@@ -103,7 +184,6 @@ function getScoreLevel(score: string) {
   if (scoreStr === "及格" || scoreStr === "合格") return "pass";
   if (scoreStr === "不及格" || scoreStr === "不合格") return "fail";
 
-  // 数字成绩
   const num = parseFloat(score);
   if (isNaN(num)) return "unknown";
   if (num >= 90) return "excellent";
@@ -114,7 +194,6 @@ function getScoreLevel(score: string) {
 }
 
 function getScoreLabel(score: string) {
-  // 中文成绩等级直接返回
   const scoreStr = score.trim();
   if (scoreStr === "优") return "优秀";
   if (scoreStr === "良") return "良好";
@@ -124,7 +203,6 @@ function getScoreLabel(score: string) {
   if (scoreStr === "不及格" || scoreStr === "不合格") return "不及格";
   if (["优秀", "良好", "中等"].includes(scoreStr)) return scoreStr;
 
-  // 数字成绩
   const num = parseFloat(score);
   if (isNaN(num)) return "";
   if (num >= 90) return "优秀";
@@ -134,9 +212,21 @@ function getScoreLabel(score: string) {
   return "不及格";
 }
 
-function selectSemester(sem: string) {
-  currentSemester.value = sem;
+function selectSemester(sem: { value: string; label: string }) {
+  currentSemester.value = sem.value;
+  currentSemesterName.value = sem.label;
   showSemesterPicker.value = false;
+  fetchGrades();
+}
+
+function selectType(type: { value: string; label: string }) {
+  currentType.value = type.value;
+  currentTypeName.value = type.label;
+  showTypePicker.value = false;
+  fetchGrades();
+}
+
+function handleSearch() {
   fetchGrades();
 }
 
@@ -147,7 +237,11 @@ function goBind() {
 async function fetchGrades() {
   loading.value = true;
   try {
-    const res = await jwxtApi.getGrades({ semester: currentSemester.value });
+    const res = await jwxtApi.getGrades({
+      semester: currentSemester.value || undefined,
+      course: courseName.value || undefined,
+      type: currentType.value || undefined
+    });
     gradeList.value = res || [];
   } catch (error) {
     gradeList.value = [];
@@ -172,16 +266,72 @@ onMounted(() => {
   padding-bottom: 180rpx;
 }
 
-/* 筛选栏 */
-.filter-bar {
-  @include fabric-card;
+/* 筛选区域 */
+.filter-section {
   margin-bottom: $spacing-sm;
+}
+
+/* 搜索栏 */
+.search-bar {
+  @include fabric-card;
   overflow: hidden;
+  margin-bottom: $spacing-xs;
 
   .bar-texture {
     height: 6rpx;
-    @include canvas-texture($indigo);
+    @include canvas-texture($terracotta);
     opacity: 0.8;
+  }
+
+  .bar-content {
+    display: flex;
+    align-items: center;
+    padding: $spacing-sm $spacing-md;
+
+    .bar-icon {
+      font-size: 24rpx;
+      margin-right: $spacing-sm;
+    }
+
+    .search-input {
+      flex: 1;
+      font-size: $font-size-base;
+      color: $charcoal;
+      height: 60rpx;
+      line-height: normal;
+    }
+
+    .placeholder-style {
+      color: $wool-medium;
+    }
+
+    .search-btn {
+      padding: 8rpx 20rpx;
+      @include linen-texture($terracotta);
+      border-radius: 8rpx;
+
+      text {
+        font-size: $font-size-sm;
+        color: $linen-white;
+        font-weight: 500;
+      }
+    }
+  }
+}
+
+/* 筛选行（并排） */
+.filter-row {
+  display: flex;
+  gap: $spacing-xs;
+}
+
+/* 筛选栏 */
+.filter-bar {
+  @include fabric-card;
+  overflow: hidden;
+
+  &.half {
+    flex: 1;
   }
 
   .bar-content {
@@ -196,7 +346,7 @@ onMounted(() => {
 
     .bar-value {
       flex: 1;
-      font-size: $font-size-base;
+      font-size: $font-size-sm;
       font-weight: 600;
       color: $charcoal;
     }
@@ -312,9 +462,9 @@ onMounted(() => {
 
     .card-stitch {
       position: absolute;
-      left: 16rpx;
-      top: 16rpx;
-      bottom: 16rpx;
+      left: 12rpx;
+      top: 12rpx;
+      bottom: 12rpx;
       width: 2rpx;
       background: repeating-linear-gradient(
         180deg,
@@ -323,7 +473,7 @@ onMounted(() => {
         $wool-light 8rpx,
         $wool-light 16rpx
       );
-      opacity: 0.3;
+      opacity: 0.5;
     }
   }
 }
@@ -331,17 +481,17 @@ onMounted(() => {
 /* 加载状态 */
 .loading-state {
   @include fabric-card;
-  padding: $spacing-lg;
+  padding: $spacing-xl;
   text-align: center;
 
   .loading-spinner {
-    width: 40rpx;
-    height: 40rpx;
-    border: 2rpx solid $linen-sand;
+    width: 60rpx;
+    height: 60rpx;
+    margin: 0 auto $spacing-md;
+    border: 4rpx solid $linen-sand;
     border-top-color: $terracotta;
     border-radius: 50%;
-    animation: spin 1s linear infinite;
-    margin: 0 auto $spacing-sm;
+    animation: spin 0.8s linear infinite;
   }
 
   .loading-text {
@@ -353,49 +503,53 @@ onMounted(() => {
 /* 空状态 */
 .empty-state {
   @include fabric-card;
-  padding: $spacing-lg;
+  padding: $spacing-xl;
   text-align: center;
 
   .empty-icon {
-    font-size: 64rpx;
-    margin-bottom: $spacing-sm;
-    display: block;
+    font-size: 80rpx;
+    margin-bottom: $spacing-md;
   }
 
   .empty-title {
-    font-size: $font-size-md;
-    color: $wool-dark;
-    margin-bottom: $spacing-md;
     display: block;
+    font-size: $font-size-md;
+    font-weight: 600;
+    color: $charcoal;
+    margin-bottom: $spacing-xs;
   }
 
   .empty-btn {
+    margin-top: $spacing-md;
     @include stitched-button($terracotta, $linen-white);
-    width: 50%;
   }
 }
 
-/* 选择器 */
+/* 选择器弹窗 */
 .picker-modal {
   position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  z-index: 1000;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba($charcoal, 0.4);
+  z-index: 100;
   display: flex;
   align-items: flex-end;
 
   .picker-content {
     width: 100%;
-    @include fabric-card;
+    max-height: 70vh;
+    @include linen-texture($linen-white);
     border-radius: 24rpx 24rpx 0 0;
-    animation: slideUp 0.2s ease;
+    overflow: hidden;
 
     .picker-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
       padding: $spacing-md;
-      border-bottom: 2rpx dashed $wool-light;
+      border-bottom: 2rpx solid $linen-sand;
 
       .picker-title {
         font-size: $font-size-md;
@@ -404,26 +558,32 @@ onMounted(() => {
       }
 
       .picker-close {
+        width: 48rpx;
+        height: 48rpx;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: $font-size-base;
         color: $wool-medium;
-        font-size: 24rpx;
       }
     }
 
     .picker-list {
       padding: $spacing-sm;
 
+      &.scrollable {
+        max-height: 50vh;
+      }
+
       .picker-item {
-        padding: $spacing-sm $spacing-md;
-        margin-bottom: 8rpx;
-        @include linen-texture($linen-white);
-        border-radius: 10rpx;
-        border: 1rpx solid $linen-sand;
-        font-size: $font-size-sm;
+        padding: $spacing-md;
+        font-size: $font-size-base;
         color: $charcoal;
+        border-radius: 12rpx;
+        margin-bottom: $spacing-xs;
 
         &.active {
           @include linen-texture(rgba($terracotta, 0.1));
-          border-color: $terracotta;
           color: $terracotta;
           font-weight: 600;
         }
@@ -435,15 +595,6 @@ onMounted(() => {
 @keyframes spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-@keyframes slideUp {
-  from {
-    transform: translateY(100%);
-  }
-  to {
-    transform: translateY(0);
   }
 }
 </style>
