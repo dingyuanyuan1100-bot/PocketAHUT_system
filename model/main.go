@@ -75,6 +75,7 @@ func migrateDB() error {
 	err := DB.AutoMigrate(
 		&User{},
 		&SysUser{},
+		&DormBinding{},
 	)
 	if err != nil {
 		return err
