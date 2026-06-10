@@ -49,6 +49,12 @@
       }
     },
     {
+      "path": "pages/electricity/bind",
+      "style": {
+        "navigationBarTitleText": "绑定宿舍"
+      }
+    },
+    {
       "path": "pages/user/index",
       "style": {
         "navigationBarTitleText": "我的"
