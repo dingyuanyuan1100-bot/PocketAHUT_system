@@ -52,15 +52,12 @@ func InitElectricityClient() {
 }
 
 // encryptElectricityPassword 加密电费系统密码
-// 加密流程：Base64编码 -> RSA加密 -> Base64编码
 func encryptElectricityPassword(password string) (string, error) {
-	// 第一步：Base64 编码密码
 	pwdBase64 := base64.StdEncoding.EncodeToString([]byte(password))
 
-	// 第二步：解析 RSA 公钥
 	block, _ := pem.Decode([]byte("-----BEGIN PUBLIC KEY-----\n" + common.ElectricityRSAPublicKey + "\n-----END PUBLIC KEY-----"))
 	if block == nil {
-		return "", errors.New("failed to parse PEM block containing the public key")
+		return "", errors.New("failed to parse PEM block")
 	}
 
 	pubKey, err := x509.ParsePKIXPublicKey(block.Bytes)
@@ -73,41 +70,31 @@ func encryptElectricityPassword(password string) (string, error) {
 		return "", errors.New("not an RSA public key")
 	}
 
-	// 第三步：RSA 加密
 	encryptedBytes, err := rsa.EncryptPKCS1v15(rand.Reader, rsaPubKey, []byte(pwdBase64))
 	if err != nil {
 		return "", fmt.Errorf("failed to encrypt password: %w", err)
 	}
 
-	// 第四步：Base64 编码加密结果
 	return base64.StdEncoding.EncodeToString(encryptedBytes), nil
-}
-
-// ElectricityLoginResponse 登录响应
-type ElectricityLoginResponse struct {
-	Code int    `json:"Code"`
-	Msg  string `json:"Msg"`
-	Data any    `json:"Data"`
 }
 
 // ElectricityLogin 电费系统登录
 func ElectricityLogin(username, password string) (*types.ElectricityLoginResult, error) {
-	// 加密密码
 	encryptedPwd, err := encryptElectricityPassword(password)
 	if err != nil {
 		return nil, fmt.Errorf("密码加密失败: %w", err)
 	}
 
-	// 构造请求参数
-	data := map[string]string{
-		"username": username,
-		"pwd":      encryptedPwd,
+	// 内部响应结构
+	var result struct {
+		Code int    `json:"Code"`
+		Msg  string `json:"Msg"`
+		Data any    `json:"Data"`
 	}
 
-	var result ElectricityLoginResponse
 	resp, err := Electricity.R().
 		SetHeader("Referer", common.ElectricityBaseURL+"/Account/Login").
-		SetFormData(data).
+		SetFormData(map[string]string{"username": username, "pwd": encryptedPwd}).
 		SetResult(&result).
 		Post("/Account/LoginService")
 
@@ -119,50 +106,49 @@ func ElectricityLogin(username, password string) (*types.ElectricityLoginResult,
 		return nil, fmt.Errorf("登录请求失败，状态码: %d", resp.StatusCode())
 	}
 
-	loginResult := &types.ElectricityLoginResult{
-		Code: result.Code,
-		Msg:  result.Msg,
-	}
-
+	loginResult := &types.ElectricityLoginResult{Code: result.Code, Msg: result.Msg}
 	if result.Code == 0 {
 		loginResult.Success = true
-		// 获取 cookies
 		cookies := resp.Cookies()
 		loginResult.Cookies = make(map[string]string)
 		for _, cookie := range cookies {
 			loginResult.Cookies[cookie.Name] = cookie.Value
 		}
-	} else {
-		loginResult.Success = false
 	}
 
 	return loginResult, nil
 }
 
-// ErrUnauthorized 未授权错误
-var ErrUnauthorized = errors.New("unauthorized")
-
-// ElectricityRequest 通用请求（带 cookie 管理）
-func ElectricityRequest(method, path string, params map[string]string, body map[string]string, result *types.ElectricityBalanceResponse, cookies map[string]string) error {
-	req := Electricity.R()
-
-	// 设置 cookies
-	for name, value := range cookies {
-		req.SetCookie(&http.Cookie{
-			Name:  name,
-			Value: value,
-		})
+// ensureLogin 确保 cookie 有效，无效则登录
+func ensureLogin() (map[string]string, error) {
+	cookies, err := common.GetElectricityCredential()
+	if err != nil || cookies == nil {
+		loginResult, err := ElectricityLogin(common.ElectricityUsername, common.ElectricityPassword)
+		if err != nil {
+			return nil, fmt.Errorf("登录失败: %w", err)
+		}
+		if !loginResult.Success {
+			return nil, fmt.Errorf("登录失败: %s", loginResult.Msg)
+		}
+		if err := common.SetElectricityCredential(loginResult.Cookies); err != nil {
+			return nil, fmt.Errorf("保存凭证失败: %w", err)
+		}
+		cookies = loginResult.Cookies
 	}
+	return cookies, nil
+}
 
-	if params != nil {
-		req.SetQueryParams(params)
+// doRequest 执行单次请求
+func doRequest[T any](method, path string, body map[string]string, result *T, cookies map[string]string) error {
+	req := Electricity.R()
+	for name, value := range cookies {
+		req.SetCookie(&http.Cookie{Name: name, Value: value})
 	}
 	if body != nil {
 		req.SetFormData(body)
 	}
 
 	var err error
-
 	switch strings.ToUpper(method) {
 	case "GET":
 		_, err = req.SetResult(result).Get(path)
@@ -175,61 +161,42 @@ func ElectricityRequest(method, path string, params map[string]string, body map[
 	if err != nil {
 		return fmt.Errorf("请求失败: %w", err)
 	}
-
-	// 检查业务返回码是否为未授权（10001）
-	if result.Code == 10001 {
-		return ErrUnauthorized
-	}
-
 	return nil
 }
 
-// ElectricityRequestWithRetry 带重试的请求（自动刷新 cookie）
-func ElectricityRequestWithRetry(method, path string, params map[string]string, body map[string]string, result *types.ElectricityBalanceResponse) error {
-	// 从 Redis 获取公共账号的 cookies
-	cookies, err := common.GetElectricityCredential()
-	if err != nil || cookies == nil {
-		// 没有缓存的 cookies，尝试登录
-		loginResult, loginErr := ElectricityLogin(common.ElectricityUsername, common.ElectricityPassword)
-		if loginErr != nil {
-			return fmt.Errorf("登录失败: %w", loginErr)
-		}
+// checkUnauthorized 检查响应是否未授权（Code=10001）
+func checkUnauthorized[T types.HasCode](result *T) bool {
+	return (*result).GetCode() == 10001
+}
 
-		if !loginResult.Success {
-			return fmt.Errorf("登录失败: %s", loginResult.Msg)
-		}
-
-		// 保存 cookies
-		if saveErr := common.SetElectricityCredential(loginResult.Cookies); saveErr != nil {
-			return fmt.Errorf("保存凭证失败: %w", saveErr)
-		}
-
-		cookies = loginResult.Cookies
+// ElectricityDoRequest 通用请求（自动登录、自动重试）
+func ElectricityDoRequest[T types.HasCode](method, path string, body map[string]string, result *T) error {
+	cookies, err := ensureLogin()
+	if err != nil {
+		return err
 	}
 
-	// 发起请求
-	err = ElectricityRequest(method, path, params, body, result, cookies)
-	if err != nil {
-		// 如果是未授权，重新登录
-		if errors.Is(err, ErrUnauthorized) {
-			loginResult, loginErr := ElectricityLogin(common.ElectricityUsername, common.ElectricityPassword)
-			if loginErr != nil {
-				return fmt.Errorf("重新登录失败: %w", loginErr)
-			}
-
-			if !loginResult.Success {
-				return fmt.Errorf("重新登录失败: %s", loginResult.Msg)
-			}
-
-			// 保存新的 cookies
-			if saveErr := common.SetElectricityCredential(loginResult.Cookies); saveErr != nil {
-				return fmt.Errorf("保存凭证失败: %w", saveErr)
-			}
-
-			// 重试请求
-			return ElectricityRequest(method, path, params, body, result, loginResult.Cookies)
-		}
+	// 第一次请求
+	if err := doRequest(method, path, body, result, cookies); err != nil {
 		return err
+	}
+
+	// 检查是否未授权
+	if checkUnauthorized(result) {
+		// 重新登录
+		loginResult, err := ElectricityLogin(common.ElectricityUsername, common.ElectricityPassword)
+		if err != nil {
+			return fmt.Errorf("重新登录失败: %w", err)
+		}
+		if !loginResult.Success {
+			return fmt.Errorf("重新登录失败: %s", loginResult.Msg)
+		}
+		if err := common.SetElectricityCredential(loginResult.Cookies); err != nil {
+			return fmt.Errorf("保存凭证失败: %w", err)
+		}
+
+		// 重试请求
+		return doRequest(method, path, body, result, loginResult.Cookies)
 	}
 
 	return nil
