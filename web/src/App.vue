@@ -1,28 +1,29 @@
 <script setup lang="ts">
-import { onLaunch, onShow, onHide } from '@dcloudio/uni-app'
+import { onLaunch, onShow, onHide } from "@dcloudio/uni-app";
 
 onLaunch(() => {
-  console.log('App Launch')
-})
+  console.log("App Launch");
+});
 
 onShow(() => {
-  console.log('App Show')
-})
+  console.log("App Show");
+});
 
 onHide(() => {
-  console.log('App Hide')
-})
+  console.log("App Hide");
+});
 </script>
 
 <style lang="scss">
-@import '@/uni.scss';
-@import '@/styles/mixins.scss';
+@import "@/uni.scss";
+@import "@/styles/mixins.scss";
 
 /* ==================== 全局基础样式 ==================== */
 
 page {
   @include linen-texture($linen-cream);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
   font-size: $font-size-base;
   color: $charcoal;
   line-height: 1.6;
@@ -63,10 +64,11 @@ page {
 /* 分隔线 */
 .divider {
   height: 1rpx;
-  background: linear-gradient(90deg, 
-    transparent, 
-    $wool-light 20%, 
-    $wool-light 80%, 
+  background: linear-gradient(
+    90deg,
+    transparent,
+    $wool-light 20%,
+    $wool-light 80%,
     transparent
   );
   margin: $spacing-md 0;
@@ -81,9 +83,9 @@ page {
   letter-spacing: 1rpx;
   position: relative;
   padding-left: $spacing-sm;
-  
+
   &::before {
-    content: '';
+    content: "";
     position: absolute;
     left: 0;
     top: 50%;
@@ -99,13 +101,13 @@ page {
 .empty-state {
   text-align: center;
   padding: $spacing-xl * 2;
-  
+
   .empty-icon {
     font-size: 120rpx;
     opacity: 0.6;
     margin-bottom: $spacing-md;
   }
-  
+
   .empty-text {
     font-size: $font-size-md;
     color: $wool-medium;
@@ -125,27 +127,26 @@ page {
   font-weight: 600 !important;
   letter-spacing: 2rpx !important;
   border-radius: 100rpx !important;
-  
+
   &.u-button--primary {
     background: darken($terracotta, 3%) !important;
     border: none !important;
     color: $linen-white !important;
-    box-shadow: 
+    box-shadow:
       0 6rpx 20rpx rgba($terracotta, 0.3),
       inset 0 2rpx 0 rgba(255, 255, 255, 0.2) !important;
-    
+
     &:active {
       transform: translateY(2rpx);
-      box-shadow: 
-        0 2rpx 8rpx rgba($terracotta, 0.3) !important;
+      box-shadow: 0 2rpx 8rpx rgba($terracotta, 0.3) !important;
     }
   }
-  
+
   &.u-button--error {
     background: darken($error, 3%) !important;
     border: none !important;
   }
-  
+
   &.u-button--info {
     background: darken($info, 3%) !important;
     border: none !important;
@@ -156,7 +157,7 @@ page {
 :deep(.u-input) {
   background: $linen-white !important;
   border-radius: 12rpx !important;
-  
+
   .u-input__content__field-wrapper__field {
     color: $charcoal !important;
   }
@@ -166,7 +167,7 @@ page {
 :deep(.u-card) {
   @include fabric-card;
   border: none !important;
-  
+
   .u-card__head {
     border-bottom: 2rpx dashed $wool-light !important;
   }
@@ -176,10 +177,10 @@ page {
 :deep(.u-cell-group) {
   @include fabric-card;
   overflow: hidden;
-  
+
   .u-cell {
     background: transparent !important;
-    
+
     &::after {
       border-color: $wool-light !important;
     }
@@ -210,11 +211,17 @@ page {
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes slideUp {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
 }
 </style>
