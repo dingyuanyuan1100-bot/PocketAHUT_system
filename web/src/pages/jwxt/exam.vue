@@ -7,64 +7,33 @@
         v-for="(item, index) in examList"
         :key="item.serial_num"
         :style="{ animationDelay: index * 0.05 + 's' }">
-        <view class="exam-header">
-          <view class="header-texture"></view>
-          <view class="header-content">
-            <view class="course-wrap">
-              <text class="course-name">{{ item.course_name }}</text>
-            </view>
+        <view class="exam-card">
+          <!-- 课程名称 + 日期 + 倒计时（一行） -->
+          <view class="exam-header">
+            <text class="course-name">{{ item.course_name }}</text>
+            <text class="exam-date" v-if="parseExamDate(item.exam_time)">
+              {{ formatDate(item.exam_time) }}
+            </text>
             <view class="countdown-tag" v-if="getCountdown(item.exam_time)">
               <text>{{ getCountdown(item.exam_time) }}</text>
             </view>
           </view>
-        </view>
 
-        <view class="exam-body">
-          <view class="info-grid">
-            <view class="info-item">
-              <view class="info-icon-wrap">
-                <text class="info-icon">🕐</text>
-              </view>
-              <view class="info-content">
-                <text class="info-label">考试时间</text>
-                <text class="info-value">{{
-                  formatExamTime(item.exam_time)
-                }}</text>
-              </view>
+          <!-- 信息标签行 -->
+          <view class="exam-tags">
+            <view class="tag tag-time" v-if="extractTimeRange(item.exam_time)">
+              <text class="tag-icon">🕐</text>
+              <text class="tag-text">{{
+                extractTimeRange(item.exam_time)
+              }}</text>
             </view>
-
-            <view class="info-item">
-              <view class="info-icon-wrap">
-                <text class="info-icon">📍</text>
-              </view>
-              <view class="info-content">
-                <text class="info-label">考场</text>
-                <text class="info-value">{{ item.exam_room }}</text>
-              </view>
+            <view class="tag tag-room" v-if="item.exam_room">
+              <text class="tag-icon">📍</text>
+              <text class="tag-text">{{ item.exam_room }}</text>
             </view>
-
-            <view class="info-item highlight">
-              <view class="info-icon-wrap highlight-icon">
-                <text class="info-icon">💺</text>
-              </view>
-              <view class="info-content">
-                <text class="info-label">座位号</text>
-                <text class="info-value highlight-value">{{
-                  item.seat_num
-                }}</text>
-              </view>
-            </view>
-
-            <view class="info-item">
-              <view class="info-icon-wrap">
-                <text class="info-icon">🏫</text>
-              </view>
-              <view class="info-content">
-                <text class="info-label">校区</text>
-                <text class="info-value">{{
-                  item.exam_campus || item.campus
-                }}</text>
-              </view>
+            <view class="tag tag-seat" v-if="item.seat_num">
+              <text class="tag-icon">💺</text>
+              <text class="tag-text">{{ item.seat_num }}号</text>
             </view>
           </view>
         </view>
@@ -87,9 +56,7 @@
       </view>
       <text class="empty-title">暂无考试安排</text>
       <text class="empty-desc">本学期暂无考试安排或请先绑定教务系统</text>
-      <button class="empty-btn" @click="goBind">去绑定</button>
     </view>
-
   </view>
 </template>
 
@@ -110,7 +77,7 @@ function parseExamDate(examTime: string): Date | null {
   return new Date(
     parseInt(match[1]),
     parseInt(match[2]) - 1,
-    parseInt(match[3])
+    parseInt(match[3]),
   );
 }
 
@@ -136,9 +103,22 @@ const examList = computed(() => {
     });
 });
 
-function formatExamTime(time: string) {
-  if (!time) return "";
-  return time.replace(/\s+/g, " ");
+// 格式化日期（月日）
+function formatDate(examTime: string) {
+  if (!examTime) return "";
+  const match = examTime.match(/(\d{4})[年-](\d{1,2})[月-](\d{1,2})/);
+  if (!match) return "";
+  const month = match[2].padStart(2, "0");
+  const day = match[3].padStart(2, "0");
+  return `${month}月${day}日`;
+}
+
+// 提取时间范围（如 09:00-11:00）
+function extractTimeRange(examTime: string) {
+  if (!examTime) return "";
+  const match = examTime.match(/(\d{1,2}:\d{2})\s*[-~]\s*(\d{1,2}:\d{2})/);
+  if (!match) return "";
+  return `${match[1]}-${match[2]}`;
 }
 
 function getCountdown(examTime: string) {
@@ -199,103 +179,74 @@ onMounted(() => {
     animation: fadeIn 0.3s ease forwards;
     opacity: 0;
 
-    .exam-header {
-      position: relative;
+    .exam-card {
+      padding: $spacing-md;
+      padding-left: 40rpx;
+    }
 
-      .header-texture {
-        height: 100rpx;
-        @include canvas-texture($terracotta);
-        opacity: 0.85;
+    .exam-header {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12rpx;
+      margin-bottom: 12rpx;
+
+      .course-name {
+        font-size: $font-size-lg;
+        font-weight: 700;
+        color: $charcoal;
+        line-height: 1.4;
       }
 
-      .header-content {
-        position: relative;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: $spacing-md;
-        padding-top: 28rpx;
+      .exam-date {
+        font-size: $font-size-sm;
+        color: $wool-medium;
+        font-weight: 500;
+      }
 
-        .course-wrap {
-          flex: 1;
+      .countdown-tag {
+        margin-left: auto;
+        @include fabric-tag($warning, $linen-white);
+        padding: 4rpx 12rpx;
 
-          .course-name {
-            font-size: $font-size-lg;
-            font-weight: 700;
-            color: $charcoal;
-          }
-        }
-
-        .countdown-tag {
-          @include fabric-tag($warning, $linen-white);
-          padding: 8rpx 20rpx;
-
-          text {
-            font-size: $font-size-xs;
-            font-weight: 600;
-          }
+        text {
+          font-size: $font-size-xs;
+          font-weight: 600;
         }
       }
     }
 
-    .exam-body {
-      padding: $spacing-md;
+    .exam-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12rpx;
 
-      .info-grid {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: $spacing-md;
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        padding: 8rpx 16rpx;
+        @include linen-texture($linen-white);
+        border-radius: 8rpx;
+        border: 1rpx solid $linen-sand;
 
-        .info-item {
-          display: flex;
-          align-items: center;
-          padding: $spacing-sm;
-          @include linen-texture($linen-white);
-          border-radius: 12rpx;
-          border: 1rpx solid $linen-sand;
+        .tag-icon {
+          font-size: 20rpx;
+          margin-right: 6rpx;
+        }
 
-          .info-icon-wrap {
-            width: 48rpx;
-            height: 48rpx;
-            @include linen-texture($linen-beige);
-            border-radius: 12rpx;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin-right: $spacing-sm;
+        .tag-text {
+          font-size: $font-size-sm;
+          color: $charcoal;
+          font-weight: 500;
+        }
 
-            .info-icon {
-              font-size: 24rpx;
-            }
+        &.tag-seat {
+          background: rgba($terracotta, 0.08);
+          border-color: rgba($terracotta, 0.3);
 
-            &.highlight-icon {
-              @include linen-texture(rgba($terracotta, 0.15));
-              border: 2rpx solid $terracotta;
-            }
-          }
-
-          .info-content {
-            .info-label {
-              display: block;
-              font-size: $font-size-xs;
-              color: $wool-medium;
-              margin-bottom: 4rpx;
-            }
-
-            .info-value {
-              font-size: $font-size-base;
-              font-weight: 600;
-              color: $charcoal;
-
-              &.highlight-value {
-                color: $terracotta;
-              }
-            }
-          }
-
-          &.highlight {
-            @include linen-texture(rgba($terracotta, 0.05));
-            border: 2rpx solid rgba($terracotta, 0.3);
+          .tag-text {
+            color: $terracotta;
+            font-weight: 600;
           }
         }
       }
@@ -315,26 +266,6 @@ onMounted(() => {
         $wool-light 24rpx
       );
       opacity: 0.4;
-    }
-
-    .exam-tip {
-      margin: $spacing-sm $spacing-md $spacing-md;
-      @include canvas-texture(rgba($warning, 0.1));
-      border-radius: 12rpx;
-      padding: $spacing-sm;
-      display: flex;
-      align-items: center;
-
-      .tip-icon {
-        font-size: 20rpx;
-        margin-right: $spacing-sm;
-      }
-
-      .tip-text {
-        font-size: $font-size-xs;
-        color: $wool-dark;
-        line-height: 1.6;
-      }
     }
   }
 }

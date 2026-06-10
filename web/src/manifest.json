@@ -26,6 +26,7 @@
       "postcss": true
     },
     "usingComponents": true,
+    "lazyCodeLoading": "requiredComponents",
     "permission": {
       "scope.userLocation": {
         "desc": "用于宿舍签到定位"
