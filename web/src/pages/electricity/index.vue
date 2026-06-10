@@ -90,7 +90,7 @@ async function queryBalance() {
     result.value = res;
   } catch (error: any) {
     const message = error?.message || "";
-    if (message.includes("未绑定")) {
+    if (message.includes("请先绑定")) {
       uni.showToast({ title: "请先绑定宿舍", icon: "none" });
       setTimeout(() => {
         uni.navigateTo({ url: "/pages/electricity/bind" });
