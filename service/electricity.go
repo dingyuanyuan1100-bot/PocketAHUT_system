@@ -2,47 +2,37 @@ package service
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/domye/campus/client"
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/model"
 	"github.com/domye/campus/types"
 )
 
-// ElectricityLogin 电费系统登录（使用公共账号）
-func ElectricityLogin() (*types.ElectricityLoginResult, error) {
-	// 检查是否配置了公共账号
-	if common.ElectricityUsername == "" || common.ElectricityPassword == "" {
-		return nil, errors.New("电费系统公共账号未配置")
-	}
-
-	// 调用登录接口
-	result, err := client.ElectricityLogin(common.ElectricityUsername, common.ElectricityPassword)
+// GetDormBuildingList 获取楼栋列表
+func GetDormBuildingList(xiaoqu string) ([]types.DormBuildingItem, error) {
+	result := &types.DormBuildingListResponse{}
+	err := client.ElectricityDoRequest("POST", "/Charge/GetAHUTLDSelectService", map[string]string{"xiaoqu": xiaoqu}, result)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("获取楼栋列表失败: %w", err)
 	}
 
-	// 登录成功，保存凭证到 Redis
-	if result.Success {
-		if err := common.SetElectricityCredential(result.Cookies); err != nil {
-			return nil, errors.New("保存登录凭证失败")
-		}
+	if result.Code != 0 {
+		return nil, errors.New(result.Msg)
 	}
 
-	return result, nil
+	return result.Data, nil
 }
 
 // queryRemainAmp 查询指定类型的剩余电量
-func queryRemainAmp(req *types.ElectricityBalanceRequest, etype string) (float64, error) {
-	body := map[string]string{
-		"xiaoqu":   req.Xiaoqu,
-		"ld_Name":  req.LdName,
-		"ld_Id":    req.LdId,
-		"Room_No":  req.RoomNo,
-		"etype":    etype,
-	}
-
+func queryRemainAmp(xiaoqu, ldId, roomNo, etype string) (float64, error) {
 	result := &types.ElectricityBalanceResponse{}
-	err := client.ElectricityRequestWithRetry("POST", "/Charge/GetIMS_AHUTService", nil, body, result)
+	err := client.ElectricityDoRequest("POST", "/Charge/GetIMS_AHUTService", map[string]string{
+		"xiaoqu":  xiaoqu,
+		"ld_Id":   ldId,
+		"Room_No": roomNo,
+		"etype":   etype,
+	}, result)
 	if err != nil {
 		return 0, err
 	}
@@ -58,23 +48,25 @@ func queryRemainAmp(req *types.ElectricityBalanceRequest, etype string) (float64
 	return result.Data.RemainAmp, nil
 }
 
-// GetElectricityBalance 查询电费余额（空调+房间）
-func GetElectricityBalance(req *types.ElectricityBalanceRequest) (*types.ElectricityBalanceResult, error) {
-	// 验证房间号（必须3位数字）
-	if len(req.RoomNo) != 3 {
+// GetElectricityBalanceByUser 根据用户绑定的宿舍查询电费余额
+func GetElectricityBalanceByUser(userID int) (*types.ElectricityBalanceResult, error) {
+	binding, err := model.GetDormBindingByUserID(userID)
+	if err != nil {
+		return nil, errors.New("请先绑定宿舍信息")
+	}
+
+	if len(binding.RoomNo) != 3 {
 		return nil, errors.New("房间号必须为3位数字")
 	}
 
-	// 查询空调剩余电量（etype=K）
-	airRemain, err := queryRemainAmp(req, "K")
+	airRemain, err := queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "K")
 	if err != nil {
-		return nil, errors.New("查询空调电量失败: " + err.Error())
+		return nil, fmt.Errorf("查询空调电量失败: %w", err)
 	}
 
-	// 查询房间剩余电量（etype=空）
-	roomRemain, err := queryRemainAmp(req, "")
+	roomRemain, err := queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "")
 	if err != nil {
-		return nil, errors.New("查询房间电量失败: " + err.Error())
+		return nil, fmt.Errorf("查询房间电量失败: %w", err)
 	}
 
 	return &types.ElectricityBalanceResult{

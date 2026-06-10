@@ -1,5 +1,10 @@
 package types
 
+// HasCode 响应码接口（用于泛型约束）
+type HasCode interface {
+	GetCode() int
+}
+
 // ElectricityLoginResult 电费系统登录结果
 type ElectricityLoginResult struct {
 	Success bool              `json:"success"`
@@ -16,12 +21,14 @@ type ElectricityBalanceRequest struct {
 	RoomNo string `json:"Room_No" form:"Room_No"` // 房间号（必须3位数字）
 }
 
-// ElectricityBalanceResponse 查询电费余额响应（外层）
+// ElectricityBalanceResponse 查询电费余额响应
 type ElectricityBalanceResponse struct {
-	Code int                      `json:"Code"`
-	Msg  string                   `json:"Msg"`
+	Code int                     `json:"Code"`
+	Msg  string                  `json:"Msg"`
 	Data *ElectricityBalanceData `json:"Data"`
 }
+
+func (r ElectricityBalanceResponse) GetCode() int { return r.Code }
 
 // ElectricityBalanceData 查询电费余额数据
 type ElectricityBalanceData struct {
@@ -30,6 +37,6 @@ type ElectricityBalanceData struct {
 
 // ElectricityBalanceResult 电费余额结果
 type ElectricityBalanceResult struct {
-	AirRemainAmp float64 `json:"air_remain_amp"` // 空调剩余电量（度）
+	AirRemainAmp  float64 `json:"air_remain_amp"`  // 空调剩余电量（度）
 	RoomRemainAmp float64 `json:"room_remain_amp"` // 房间剩余电量（度）
 }

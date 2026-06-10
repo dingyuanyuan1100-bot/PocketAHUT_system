@@ -11,6 +11,66 @@ import (
 	"github.com/domye/campus/common"
 )
 
+// ========== 宿舍绑定服务 ==========
+
+// BindDormRoom 绑定宿舍（用于电费查询）
+func BindDormRoom(userID int, req *types.DormBindingRequest) (*types.DormBindingResponse, error) {
+	// 验证房间号格式（必须3位数字）
+	if len(req.RoomNo) != 3 {
+		return nil, fmt.Errorf("房间号必须为3位数字")
+	}
+
+	// 检查是否已有绑定
+	existing, err := model.GetDormBindingByUserID(userID)
+	if err == nil && existing != nil {
+		// 更新现有绑定
+		existing.Xiaoqu = req.Xiaoqu
+		existing.LdId = req.LdId
+		existing.RoomNo = req.RoomNo
+		if err := model.UpdateDormBinding(existing); err != nil {
+			return nil, fmt.Errorf("更新宿舍绑定失败: %w", err)
+		}
+	} else {
+		// 创建新绑定
+		binding := &model.DormBinding{
+			UserID: userID,
+			Xiaoqu: req.Xiaoqu,
+			LdId:   req.LdId,
+			RoomNo: req.RoomNo,
+		}
+		if err := model.CreateDormBinding(binding); err != nil {
+			return nil, fmt.Errorf("创建宿舍绑定失败: %w", err)
+		}
+	}
+
+	return &types.DormBindingResponse{
+		Xiaoqu: req.Xiaoqu,
+		LdId:   req.LdId,
+		RoomNo: req.RoomNo,
+	}, nil
+}
+
+// GetDormBinding 获取用户宿舍绑定
+func GetDormBinding(userID int) (*types.DormBindingResponse, error) {
+	binding, err := model.GetDormBindingByUserID(userID)
+	if err != nil {
+		return nil, fmt.Errorf("未绑定宿舍")
+	}
+
+	return &types.DormBindingResponse{
+		Xiaoqu: binding.Xiaoqu,
+		LdId:   binding.LdId,
+		RoomNo: binding.RoomNo,
+	}, nil
+}
+
+// DeleteDormBinding 删除用户宿舍绑定
+func DeleteDormBindingService(userID int) error {
+	return model.DeleteDormBinding(userID)
+}
+
+// ========== 晚寝签到服务 ==========
+
 // generateStuTaskId 生成学生任务ID（与 TS 保持一致：字符串直接拼接，accuracy 固定为 194.7）
 func generateStuTaskId(lat, lng, date, taskId string) string {
 	type StuTask struct {
