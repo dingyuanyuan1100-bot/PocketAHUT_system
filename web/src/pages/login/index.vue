@@ -6,7 +6,7 @@
       <view class="fabric-strip strip-2"></view>
       <view class="fabric-strip strip-3"></view>
     </view>
-    
+
     <!-- Logo 区域 -->
     <view class="logo-section">
       <view class="logo-wrapper">
@@ -15,56 +15,64 @@
       <text class="title">校园服务</text>
       <text class="subtitle">Campus Service</text>
     </view>
-    
-    <!-- 登录表单 -->
-    <view class="form-section">
-      <view class="form-header">
-        <text class="form-title">登录账号</text>
-        <view class="stitch-line"></view>
+
+    <!-- 微信登录（主要） -->
+    <view class="wechat-section">
+      <button class="wechat-btn" :disabled="loading" @click="handleWechatLogin">
+        <text class="wechat-icon">👤</text>
+        <text v-if="!loading">微信一键登录</text>
+        <text v-else>登录中...</text>
+      </button>
+
+      <view class="divider-line">
+        <text class="divider-text">或使用账号登录</text>
       </view>
-      
+    </view>
+
+    <!-- 账号密码登录（备选） -->
+    <view class="form-section">
       <view class="form-body">
         <view class="input-group">
           <view class="input-label">
             <text class="label-icon">👤</text>
-            <text class="label-text">学号</text>
+            <text class="label-text">账号</text>
           </view>
-          <input 
-            v-model="form.username" 
-            class="fabric-input" 
-            type="text" 
-            placeholder="请输入学号"
+          <input
+            v-model="form.username"
+            class="fabric-input"
+            type="text"
+            placeholder="请输入账号"
             placeholder-class="input-placeholder"
-            :maxlength="20"
-          />
+            :maxlength="20" />
         </view>
-        
+
         <view class="input-group">
           <view class="input-label">
             <text class="label-icon">🔒</text>
             <text class="label-text">密码</text>
           </view>
-          <input 
-            v-model="form.password" 
-            class="fabric-input" 
-            type="password" 
+          <input
+            v-model="form.password"
+            class="fabric-input"
+            type="password"
             placeholder="请输入密码"
             placeholder-class="input-placeholder"
-            :maxlength="20"
-          />
+            :maxlength="20" />
         </view>
-        
+
         <button class="login-btn" :disabled="loading" @click="handleLogin">
-          <text v-if="!loading">登 录</text>
+          <text v-if="!loading">账号登录</text>
           <text v-else>登录中...</text>
         </button>
       </view>
-      
+
       <view class="form-footer">
-        <text class="footer-text" @click="goRegister">没有账号？<text class="link">去注册</text></text>
+        <text class="footer-text" @click="goRegister"
+          >没有账号？<text class="link">去注册</text></text
+        >
       </view>
     </view>
-    
+
     <!-- 底部装饰 -->
     <view class="bottom-decoration">
       <view class="fabric-tag tag-1">
@@ -81,45 +89,91 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive } from 'vue'
-import { useUserStore } from '@/stores/user'
+import { ref, reactive, onMounted } from "vue";
+import { useUserStore } from "@/stores/user";
 
-const userStore = useUserStore()
-const loading = ref(false)
+const userStore = useUserStore();
+const loading = ref(false);
+const hasAutoLogin = ref(false); // 防止重复自动登录
 
 const form = reactive({
-  username: '',
-  password: ''
-})
+  username: "",
+  password: "",
+});
 
+// 微信登录
+async function handleWechatLogin(isAuto = false) {
+  // 自动登录时，如果已经尝试过就不再重复
+  if (isAuto && hasAutoLogin.value) return;
+  if (isAuto) hasAutoLogin.value = true;
+
+  loading.value = true;
+  try {
+    const loginRes = await uni.login({ provider: "weixin" });
+    if (loginRes.code) {
+      const res = await userStore.wechatLogin(loginRes.code);
+      uni.showToast({ title: "登录成功", icon: "success" });
+
+      // 新用户跳转绑定页，老用户跳转首页
+      setTimeout(() => {
+        if (res.is_new) {
+          uni.navigateTo({ url: "/pages/user/bind" });
+        } else {
+          uni.switchTab({ url: "/pages/index/index" });
+        }
+      }, 1000);
+    } else {
+      uni.showToast({ title: "获取授权失败", icon: "none" });
+    }
+  } catch (error) {
+    console.log("微信登录失败", error);
+    uni.showToast({ title: "登录失败，请尝试账号登录", icon: "none" });
+  } finally {
+    loading.value = false;
+  }
+}
+
+// 账号密码登录
 async function handleLogin() {
   if (!form.username || !form.password) {
-    uni.showToast({ title: '请填写完整信息', icon: 'none' })
-    return
+    uni.showToast({ title: "请填写完整信息", icon: "none" });
+    return;
   }
-  
-  loading.value = true
+
+  loading.value = true;
   try {
-    await userStore.login(form.username, form.password)
-    uni.showToast({ title: '登录成功', icon: 'success' })
+    await userStore.login(form.username, form.password);
+    uni.showToast({ title: "登录成功", icon: "success" });
     setTimeout(() => {
-      uni.switchTab({ url: '/pages/index/index' })
-    }, 1000)
+      uni.switchTab({ url: "/pages/index/index" });
+    }, 1000);
   } catch (error) {
     // 错误已在 request 中处理
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
 function goRegister() {
-  uni.navigateTo({ url: '/pages/login/register' })
+  uni.navigateTo({ url: "/pages/login/register" });
 }
+
+// 进入页面时自动尝试微信登录（仅真机环境）
+onMounted(() => {
+  // 检查是否在开发工具中
+  const systemInfo = uni.getSystemInfoSync();
+  const isDevTools = systemInfo.platform === "devtools";
+
+  // 开发工具不自动登录，真机才自动登录
+  if (!isDevTools && !userStore.isLoggedIn) {
+    handleWechatLogin(true);
+  }
+});
 </script>
 
 <style lang="scss" scoped>
-@import '@/uni.scss';
-@import '@/styles/mixins.scss';
+@import "@/uni.scss";
+@import "@/styles/mixins.scss";
 .login-page {
   min-height: 100vh;
   @include linen-texture($linen-cream);
@@ -138,7 +192,7 @@ function goRegister() {
   right: 0;
   height: 200rpx;
   overflow: hidden;
-  
+
   .fabric-strip {
     position: absolute;
     left: -50rpx;
@@ -146,19 +200,19 @@ function goRegister() {
     height: 50rpx;
     transform: rotate(-3deg);
     @include canvas-texture;
-    
+
     &.strip-1 {
       top: -10rpx;
       background-color: $terracotta;
       opacity: 0.9;
     }
-    
+
     &.strip-2 {
       top: 50rpx;
       background-color: $sage;
       opacity: 0.7;
     }
-    
+
     &.strip-3 {
       top: 110rpx;
       background-color: $indigo;
@@ -174,7 +228,7 @@ function goRegister() {
   margin-bottom: $spacing-lg;
   position: relative;
   z-index: 1;
-  
+
   .logo-wrapper {
     width: 160rpx;
     height: 160rpx;
@@ -187,9 +241,9 @@ function goRegister() {
     justify-content: center;
     border: 4rpx solid $linen-sand;
     position: relative;
-    
+
     &::before {
-      content: '';
+      content: "";
       position: absolute;
       top: 8rpx;
       left: 8rpx;
@@ -199,11 +253,11 @@ function goRegister() {
       border-radius: 50%;
     }
   }
-  
+
   .logo-icon {
     font-size: 72rpx;
   }
-  
+
   .title {
     display: block;
     font-size: $font-size-xl;
@@ -212,12 +266,57 @@ function goRegister() {
     letter-spacing: 8rpx;
     margin-bottom: $spacing-xs;
   }
-  
+
   .subtitle {
     font-size: $font-size-sm;
     color: $wool-medium;
     letter-spacing: 4rpx;
     text-transform: uppercase;
+  }
+}
+
+/* 微信登录区域 */
+.wechat-section {
+  margin-bottom: $spacing-md;
+  position: relative;
+  z-index: 1;
+
+  .wechat-btn {
+    @include stitched-button($sage, $linen-white);
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    .wechat-icon {
+      font-size: 36rpx;
+      margin-right: 12rpx;
+    }
+
+    &:disabled {
+      opacity: 0.6;
+    }
+  }
+
+  .divider-line {
+    display: flex;
+    align-items: center;
+    margin-top: $spacing-md;
+    margin-bottom: $spacing-sm;
+
+    &::before,
+    &::after {
+      content: "";
+      flex: 1;
+      height: 2rpx;
+      background: $wool-light;
+    }
+
+    .divider-text {
+      padding: 0 $spacing-sm;
+      font-size: $font-size-xs;
+      color: $wool-medium;
+    }
   }
 }
 
@@ -227,62 +326,21 @@ function goRegister() {
   padding: $spacing-lg;
   position: relative;
   z-index: 1;
-  
-  .form-header {
-    text-align: center;
-    margin-bottom: $spacing-lg;
-    
-    .form-title {
-      font-size: $font-size-md;
-      font-weight: 600;
-      color: $charcoal;
-      letter-spacing: 2rpx;
-    }
-    
-    .stitch-line {
-      width: 120rpx;
-      height: 4rpx;
-      background: $terracotta;
-      margin: $spacing-sm auto 0;
-      border-radius: 2rpx;
-      position: relative;
-      
-      &::before,
-      &::after {
-        content: '';
-        position: absolute;
-        top: 50%;
-        transform: translateY(-50%);
-        width: 12rpx;
-        height: 12rpx;
-        background: $terracotta;
-        border-radius: 50%;
-      }
-      
-      &::before {
-        left: -6rpx;
-      }
-      
-      &::after {
-        right: -6rpx;
-      }
-    }
-  }
-  
+
   .form-body {
     .input-group {
       margin-bottom: $spacing-md;
-      
+
       .input-label {
         display: flex;
         align-items: center;
         margin-bottom: $spacing-xs;
-        
+
         .label-icon {
           font-size: 28rpx;
           margin-right: $spacing-xs;
         }
-        
+
         .label-text {
           font-size: $font-size-sm;
           color: $wool-dark;
@@ -290,7 +348,7 @@ function goRegister() {
         }
       }
     }
-    
+
     .fabric-input {
       @include embroidered-input;
       width: 100%;
@@ -298,32 +356,32 @@ function goRegister() {
       height: 80rpx;
       line-height: normal;
     }
-    
+
     :deep(.input-placeholder) {
       color: $wool-medium;
     }
-    
+
     .login-btn {
-      @include stitched-button($terracotta, $linen-white);
+      @include stitched-button($indigo, $linen-white);
       width: 100%;
-      margin-top: $spacing-lg;
-      
+      margin-top: $spacing-md;
+
       &:disabled {
         opacity: 0.6;
       }
     }
   }
-  
+
   .form-footer {
     text-align: center;
-    margin-top: $spacing-lg;
-    padding-top: $spacing-md;
+    margin-top: $spacing-md;
+    padding-top: $spacing-sm;
     border-top: 2rpx dashed $wool-light;
-    
+
     .footer-text {
       font-size: $font-size-sm;
       color: $wool-medium;
-      
+
       .link {
         color: $terracotta;
         font-weight: 500;
@@ -338,23 +396,23 @@ function goRegister() {
   justify-content: center;
   gap: $spacing-md;
   margin-top: $spacing-lg;
-  
+
   .fabric-tag {
     @include fabric-tag;
     padding: 12rpx 32rpx;
-    
+
     &.tag-1 {
       @include fabric-tag($terracotta, $linen-white);
     }
-    
+
     &.tag-2 {
       @include fabric-tag($sage, $linen-white);
     }
-    
+
     &.tag-3 {
       @include fabric-tag($indigo, $linen-white);
     }
-    
+
     text {
       font-size: $font-size-xs;
     }

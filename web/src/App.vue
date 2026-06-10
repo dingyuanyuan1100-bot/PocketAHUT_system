@@ -1,8 +1,28 @@
 <script setup lang="ts">
 import { onLaunch, onShow, onHide } from "@dcloudio/uni-app";
+import { useUserStore } from "@/stores/user";
 
-onLaunch(() => {
+const userStore = useUserStore();
+
+onLaunch(async () => {
   console.log("App Launch");
+
+  // 检查本地 token 是否有效
+  if (userStore.token) {
+    try {
+      await userStore.init();
+      if (userStore.isLoggedIn) {
+        console.log("已登录，跳转到首页");
+        return;
+      }
+    } catch (error) {
+      console.log("token 验证失败", error);
+    }
+  }
+
+  // 未登录，跳转到登录页（登录页会自动尝试微信登录）
+  console.log("未登录，跳转登录页");
+  uni.reLaunch({ url: "/pages/login/index" });
 });
 
 onShow(() => {

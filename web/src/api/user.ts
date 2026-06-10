@@ -1,44 +1,50 @@
-import { http } from './request'
-import type { 
-  LoginRequest, 
-  LoginResponse, 
-  RegisterRequest, 
+import { http } from "./request";
+import type {
+  LoginRequest,
+  LoginResponse,
+  RegisterRequest,
   UserVO,
   BindRequest,
   UnbindRequest,
-  DormBindResponse
-} from './types'
+  DormBindResponse,
+  WeChatLoginRequest,
+  WeChatLoginResponse,
+} from "./types";
 
 export const userApi = {
   /** 用户登录 */
-  login: (data: LoginRequest) => 
-    http.post<LoginResponse>('/user/login', data),
-  
+  login: (data: LoginRequest) => http.post<LoginResponse>("/user/login", data),
+
+  /** 微信登录 */
+  wechatLogin: (data: WeChatLoginRequest) =>
+    http.post<WeChatLoginResponse>("/user/wechat/login", data),
+
+  /** 绑定微信 */
+  wechatBind: (data: WeChatLoginRequest) =>
+    http.post<string>("/user/wechat/bind", data),
+
   /** 用户注册 */
-  register: (data: RegisterRequest) => 
-    http.post<UserVO>('/user/register', data),
-  
+  register: (data: RegisterRequest) =>
+    http.post<UserVO>("/user/register", data),
+
   /** 用户登出 */
-  logout: () => 
-    http.post<string>('/user/logout'),
-  
+  logout: () => http.post<string>("/user/logout"),
+
   /** 获取用户信息 */
-  getInfo: () => 
-    http.get<UserVO>('/user/info'),
-  
+  getInfo: () => http.get<UserVO>("/user/info"),
+
   /** 绑定系统 */
-  bindSystem: (data: BindRequest) => 
-    http.post<DormBindResponse>('/user/sys/bind', data),
-  
+  bindSystem: (data: BindRequest) =>
+    http.post<DormBindResponse>("/user/sys/bind", data),
+
   /** 解绑系统 */
-  unbindSystem: (data: UnbindRequest) => 
-    http.post<string>('/user/sys/unbind', data),
-  
+  unbindSystem: (data: UnbindRequest) =>
+    http.post<string>("/user/sys/unbind", data),
+
   /** 获取系统列表 */
-  getSystemList: () => 
-    http.get<Record<string, unknown>>('/user/sys/list'),
-  
+  getSystemList: () => http.get<Record<string, unknown>>("/user/sys/list"),
+
   /** 获取系统状态 */
-  getSystemStatus: (sysCode: string) => 
-    http.get<string>('/user/sys/status', { sys_code: sysCode })
-}
+  getSystemStatus: (sysCode: string) =>
+    http.get<string>("/user/sys/status", { sys_code: sysCode }),
+};

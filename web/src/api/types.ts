@@ -31,6 +31,16 @@ export interface LoginResponse {
   user_info: UserVO
 }
 
+export interface WeChatLoginRequest {
+  code: string
+}
+
+export interface WeChatLoginResponse {
+  token: string
+  user_info: UserVO
+  is_new: boolean
+}
+
 export interface BindRequest {
   sys_code: string
   account: string

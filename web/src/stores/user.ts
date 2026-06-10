@@ -1,12 +1,13 @@
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import { userApi, tokenManager } from "@/api";
-import type { UserVO } from "@/api/types";
+import type { UserVO, WeChatLoginResponse } from "@/api/types";
 
 export const useUserStore = defineStore("user", () => {
   // 状态
   const token = ref<string | null>(tokenManager.get());
   const userInfo = ref<UserVO | null>(null);
+  const isNewUser = ref(false);
 
   // 计算属性
   const isLoggedIn = computed(() => !!token.value);
@@ -18,6 +19,25 @@ export const useUserStore = defineStore("user", () => {
     userInfo.value = res.user_info;
     tokenManager.set(res.token);
     return res;
+  }
+
+  // 微信登录
+  async function wechatLogin(code: string): Promise<WeChatLoginResponse> {
+    const res = await userApi.wechatLogin({ code });
+    token.value = res.token;
+    userInfo.value = res.user_info;
+    isNewUser.value = res.is_new;
+    tokenManager.set(res.token);
+    return res;
+  }
+
+  // 绑定微信
+  async function wechatBind(code: string) {
+    await userApi.wechatBind({ code });
+    // 更新用户信息
+    if (userInfo.value) {
+      await fetchUserInfo();
+    }
   }
 
   // 注册
@@ -33,6 +53,7 @@ export const useUserStore = defineStore("user", () => {
     } finally {
       token.value = null;
       userInfo.value = null;
+      isNewUser.value = false;
       tokenManager.remove();
     }
   }
@@ -61,8 +82,11 @@ export const useUserStore = defineStore("user", () => {
   return {
     token,
     userInfo,
+    isNewUser,
     isLoggedIn,
     login,
+    wechatLogin,
+    wechatBind,
     register,
     logout,
     fetchUserInfo,
