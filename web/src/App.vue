@@ -22,7 +22,7 @@ onLaunch(async () => {
 
   // 未登录，跳转到登录页（登录页会自动尝试微信登录）
   console.log("未登录，跳转登录页");
-  uni.reLaunch({ url: "/pages/login/index" });
+  uni.reLaunch({ url: "/views/login/index" });
 });
 
 onShow(() => {

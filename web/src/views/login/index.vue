@@ -120,9 +120,9 @@ async function handleWechatLogin(isAuto = false) {
       // 新用户跳转绑定页，老用户跳转首页
       setTimeout(() => {
         if (res.is_new) {
-          uni.navigateTo({ url: "/pages/user/bind" });
+          uni.navigateTo({ url: "/views/user/bind" });
         } else {
-          uni.reLaunch({ url: "/pages/index/index" });
+          uni.reLaunch({ url: "/views/index/index" });
         }
       }, 1000);
     } else {
@@ -148,7 +148,7 @@ async function handleLogin() {
     await userStore.login(form.username, form.password);
     uni.showToast({ title: "登录成功", icon: "success" });
     setTimeout(() => {
-      uni.reLaunch({ url: "/pages/index/index" });
+      uni.reLaunch({ url: "/views/index/index" });
     }, 1000);
   } catch (error) {
     // 错误已在 request 中处理
@@ -158,7 +158,7 @@ async function handleLogin() {
 }
 
 function goRegister() {
-  uni.navigateTo({ url: "/pages/login/register" });
+  uni.navigateTo({ url: "/views/login/register" });
 }
 
 // 进入页面时自动尝试微信登录（仅真机环境）

@@ -111,7 +111,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
-import TabBar from "@/components/TabBar.vue";
+import TabBar from "@/components/business/TabBar.vue";
 import { jwxtApi } from "@/api";
 import type { JwxtClassSchedule } from "@/api/types";
 import { getCurrentSemester, getSemesterList } from "@/utils/semester";
@@ -175,7 +175,7 @@ function selectSemester(sem: string) {
 }
 
 function goBind() {
-  uni.navigateTo({ url: "/pages/user/bind" });
+  uni.navigateTo({ url: "/views/user/bind" });
 }
 
 async function fetchCourses() {

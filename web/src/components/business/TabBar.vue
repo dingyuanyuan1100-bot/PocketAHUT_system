@@ -32,9 +32,9 @@ interface TabItem {
 }
 
 const tabs: TabItem[] = [
-  { key: "home", label: "首页", icon: "🏠", pagePath: "/pages/index/index" },
-  { key: "jwxt", label: "教务", icon: "📚", pagePath: "/pages/jwxt/course" },
-  { key: "user", label: "我的", icon: "👤", pagePath: "/pages/user/index" },
+  { key: "home", label: "首页", icon: "🏠", pagePath: "/views/index/index" },
+  { key: "jwxt", label: "教务", icon: "📚", pagePath: "/views/jwxt/course" },
+  { key: "user", label: "我的", icon: "👤", pagePath: "/views/user/index" },
 ];
 
 const activeTab = ref("home");

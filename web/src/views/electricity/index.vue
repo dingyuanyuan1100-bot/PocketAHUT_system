@@ -79,7 +79,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
-import NavBar from "@/components/NavBar.vue";
+import NavBar from "@/components/business/NavBar.vue";
 import { electricityApi } from "@/api";
 import type { ElectricityBalanceResult } from "@/api/types";
 
@@ -96,7 +96,7 @@ async function queryBalance() {
     if (message.includes("请先绑定")) {
       uni.showToast({ title: "请先绑定宿舍", icon: "none" });
       setTimeout(() => {
-        uni.navigateTo({ url: "/pages/electricity/bind" });
+        uni.navigateTo({ url: "/views/electricity/bind" });
       }, 1000);
     }
   } finally {
@@ -105,7 +105,7 @@ async function queryBalance() {
 }
 
 function goBindDorm() {
-  uni.navigateTo({ url: "/pages/electricity/bind" });
+  uni.navigateTo({ url: "/views/electricity/bind" });
 }
 
 onMounted(() => {

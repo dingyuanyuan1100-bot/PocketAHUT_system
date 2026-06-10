@@ -117,7 +117,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
-import NavBar from "@/components/NavBar.vue";
+import NavBar from "@/components/business/NavBar.vue";
 import { dormApi } from "@/api";
 import type { DormTaskInfo } from "@/api/types";
 
@@ -151,7 +151,7 @@ async function doSign() {
 }
 
 function goBind() {
-  uni.navigateTo({ url: "/pages/user/bind" });
+  uni.navigateTo({ url: "/views/user/bind" });
 }
 
 function showRecords() {

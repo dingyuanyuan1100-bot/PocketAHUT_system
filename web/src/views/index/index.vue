@@ -80,7 +80,7 @@
 
         <view
           class="action-card"
-          @click="navigateTo('/pages/electricity/index')">
+          @click="navigateTo('/views/electricity/index')">
           <view class="action-texture"></view>
           <view class="action-content">
             <view class="action-icon-wrap">
@@ -98,44 +98,91 @@
       </view>
     </view>
 
-    <!-- 今日课表 -->
-    <view class="section" v-if="userStore.isLoggedIn">
-      <view class="section-header">
-        <text class="section-title">今日课表</text>
-        <view class="stitch-decoration"></view>
-        <text class="section-more" @click="navigateTo('/pages/jwxt/course')">查看全部 ›</text>
-      </view>
-
-      <!-- 加载中 -->
-      <view class="schedule-loading" v-if="scheduleLoading">
-        <text>加载中...</text>
-      </view>
-
-      <!-- 无课 -->
-      <view class="schedule-empty" v-else-if="todayCourses.length === 0">
-        <text class="empty-icon">🎉</text>
-        <text class="empty-text">今天没课，享受自由时光吧！</text>
-      </view>
-
-      <!-- 课表列表 -->
-      <view class="schedule-list" v-else>
+    <!-- 课表/考试卡片 -->
+    <view class="section schedule-tab-section" v-if="userStore.isLoggedIn">
+      <!-- 标签栏 -->
+      <view class="tab-bar">
         <view
-          class="schedule-item"
-          v-for="(course, index) in todayCourses"
-          :key="index">
-          <!-- 左侧时间轴 -->
-          <view class="time-axis">
-            <text class="time-label">{{ sectionTime[course.section] || course.section }}</text>
-            <view class="time-dot"></view>
-            <view class="time-line" v-if="index < todayCourses.length - 1"></view>
-          </view>
+          class="tab-item"
+          :class="{ active: activeTab === 'today' }"
+          @click="switchTab('today')">
+          <text class="tab-text">今日课表</text>
+        </view>
+        <view
+          class="tab-item"
+          :class="{ active: activeTab === 'tomorrow' }"
+          @click="switchTab('tomorrow')">
+          <text class="tab-text">明日课表</text>
+        </view>
+        <view
+          class="tab-item"
+          :class="{ active: activeTab === 'exam' }"
+          @click="switchTab('exam')">
+          <text class="tab-text">最近考试</text>
+        </view>
+        <view class="tab-stitch"></view>
+      </view>
 
-          <!-- 右侧课程卡片（配色由 .schedule-item:nth-child 控制） -->
-          <view class="course-card">
-            <view class="card-stitch-left"></view>
-            <view class="card-stitch-right"></view>
-            <text class="course-name">{{ course.course_name }}</text>
-            <text class="course-room">{{ course.class_room }}</text>
+      <!-- 课表内容 -->
+      <view v-if="activeTab !== 'exam'">
+        <view class="schedule-loading" v-if="scheduleLoading">
+          <text>加载中...</text>
+        </view>
+
+        <view class="schedule-empty" v-else-if="todayCourses.length === 0">
+          <text class="empty-icon">🎉</text>
+          <text class="empty-text">
+            {{ activeTab === 'today' ? '今天没课，享受自由时光吧！' : '明天没课～' }}
+          </text>
+        </view>
+
+        <view class="schedule-list" v-else>
+          <view
+            class="schedule-item"
+            v-for="(course, index) in todayCourses"
+            :key="index">
+            <view class="time-axis">
+              <text class="time-label">{{ sectionTime[course.section] || course.section }}</text>
+              <view class="time-dot"></view>
+              <view class="time-line" v-if="index < todayCourses.length - 1"></view>
+            </view>
+            <view class="course-card">
+              <view class="card-stitch-left"></view>
+              <view class="card-stitch-right"></view>
+              <text class="course-name">{{ course.course_name }}</text>
+              <text class="course-room">{{ course.class_room }}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 考试内容 -->
+      <view v-else>
+        <view class="schedule-loading" v-if="examLoading">
+          <text>加载中...</text>
+        </view>
+
+        <view class="schedule-empty" v-else-if="examList.length === 0">
+          <text class="empty-icon">✅</text>
+          <text class="empty-text">暂无考试安排</text>
+        </view>
+
+        <view class="schedule-list" v-else>
+          <view
+            class="schedule-item"
+            v-for="(exam, index) in examList"
+            :key="index">
+            <view class="time-axis">
+              <text class="time-label exam-day">{{ examDaysUntil(exam.exam_time) }}</text>
+              <view class="time-dot"></view>
+              <view class="time-line" v-if="index < examList.length - 1"></view>
+            </view>
+            <view class="course-card">
+              <view class="card-stitch-left"></view>
+              <view class="card-stitch-right"></view>
+              <text class="course-name">{{ exam.course_name }}<text class="course-date"> · {{ examDate(exam.exam_time) }}</text></text>
+              <text class="course-room">{{ examTimeRange(exam.exam_time) }} · {{ exam.exam_room }} · 座位{{ exam.seat_num }}</text>
+            </view>
           </view>
         </view>
       </view>
@@ -157,39 +204,97 @@ import { ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { useUserStore } from "@/stores/user";
 import { dormApi, jwxtApi } from "@/api";
-import type { JwxtCourseItem } from "@/api/types";
-import TabBar from "@/components/TabBar.vue";
+import { useSchedule } from "@/composables/useSchedule";
+import { SECTION_TIME } from "@/constants";
+import { getCurrentSemester } from "@/utils/semester";
+import type { JwxtExamSchedule } from "@/api/types";
+import TabBar from "@/components/business/TabBar.vue";
 
 const userStore = useUserStore();
+const { courses: todayCourses, loading: scheduleLoading, fetchByDate } = useSchedule();
+const sectionTime = SECTION_TIME;
 
-// 节次 -> 时间映射
-const sectionTime: Record<string, string> = {
-  "第1,2节": "8:00",
-  "第3,4节": "10:00",
-  "第5,6节": "14:30",
-  "第7,8节": "16:30",
-  "第9,10,11节": "19:00",
-};
+// 标签切换
+const activeTab = ref<"today" | "tomorrow" | "exam">("today")
 
-const todayCourses = ref<JwxtCourseItem[]>([]);
-const scheduleLoading = ref(false);
+// 考试状态
+const examList = ref<JwxtExamSchedule[]>([])
+const examLoading = ref(false)
 
-// 获取今日课表
-async function fetchTodaySchedule() {
-  if (!userStore.isLoggedIn) return;
+function currentSemester(): string {
+  return getCurrentSemester().current
+}
 
-  scheduleLoading.value = true;
+async function fetchExamList() {
+  examLoading.value = true
   try {
-    const today = new Date();
-    const rq = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-    const courses = await jwxtApi.getDaily(rq);
-    todayCourses.value = courses;
-  } catch (e) {
-    console.log("获取课表失败", e);
+    const res = await jwxtApi.getExam({ semester: currentSemester() })
+    // 过滤：只保留今天及以后的考试
+    const now = new Date()
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+    examList.value = (res ?? []).filter((e) => {
+      const p = parseExamDateTime(e.exam_time)
+      return p && p.date.getTime() >= today
+    })
+  } catch {
+    examList.value = []
   } finally {
-    scheduleLoading.value = false;
+    examLoading.value = false
   }
 }
+
+function switchTab(tab: "today" | "tomorrow" | "exam") {
+  activeTab.value = tab
+  if (tab === "today") {
+    const d = new Date()
+    fetchByDate(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`)
+  } else if (tab === "tomorrow") {
+    const d = new Date()
+    d.setDate(d.getDate() + 1)
+    fetchByDate(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`)
+  } else {
+    fetchExamList()
+  }
+}
+
+function parseExamDateTime(t: string): { date: Date; dateStr: string; startTime: string; endTime: string } | null {
+  const m = t.match(/(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})[~-](\d{2}):(\d{2})/)
+  if (!m) return null
+  const date = new Date(+m[1], +m[2] - 1, +m[3])
+  return {
+    date,
+    dateStr: `${m[2]}-${m[3]}`,
+    startTime: `${m[4]}:${m[5]}`,
+    endTime: `${m[6]}:${m[7]}`,
+  }
+}
+
+function examDaysUntil(t: string): string {
+  const p = parseExamDateTime(t)
+  if (!p) return t
+  const now = new Date()
+  const diff = Math.ceil((p.date.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000)
+  if (diff === 0) return "今天"
+  if (diff === 1) return "明天"
+  if (diff === -1) return "昨天"
+  if (diff > 0) return `${diff}天后`
+  return `${Math.abs(diff)}天前`
+}
+
+function examDate(t: string): string {
+  const p = parseExamDateTime(t)
+  return p ? p.dateStr : t
+}
+
+function examTimeRange(t: string): string {
+  const p = parseExamDateTime(t)
+  return p ? `${p.startTime}-${p.endTime}` : t
+}
+
+onShow(async () => {
+  await userStore.init()
+  switchTab("today")
+});
 
 const menuList = [
   {
@@ -197,41 +302,36 @@ const menuList = [
     label: "课程表",
     icon: "📚",
     bgColor: "#FDF2E9",
-    path: "/pages/jwxt/course",
+    path: "/views/jwxt/course",
   },
   {
     id: 2,
     label: "成绩查询",
     icon: "📋",
     bgColor: "#EDF4E5",
-    path: "/pages/jwxt/grades",
+    path: "/views/jwxt/grades",
   },
   {
     id: 3,
     label: "考试安排",
     icon: "📝",
     bgColor: "#EBF0F5",
-    path: "/pages/jwxt/exam",
+    path: "/views/jwxt/exam",
   },
   {
     id: 4,
     label: "宿舍签到",
     icon: "🏠",
     bgColor: "#F5EBEB",
-    path: "/pages/dorm/index",
+    path: "/views/dorm/index",
   },
 ];
-
-onShow(async () => {
-  await userStore.init();
-  fetchTodaySchedule();
-});
 
 function navigateTo(path: string) {
   if (!userStore.isLoggedIn) {
     uni.showToast({ title: "请先登录", icon: "none" });
     setTimeout(() => {
-      uni.navigateTo({ url: "/pages/login/index" });
+      uni.navigateTo({ url: "/views/login/index" });
     }, 1000);
     return;
   }
@@ -240,9 +340,9 @@ function navigateTo(path: string) {
 
 function goUserPage() {
   if (userStore.isLoggedIn) {
-    uni.reLaunch({ url: "/pages/user/index" });
+    uni.reLaunch({ url: "/views/user/index" });
   } else {
-    uni.navigateTo({ url: "/pages/login/index" });
+    uni.navigateTo({ url: "/views/login/index" });
   }
 }
 
@@ -531,18 +631,69 @@ async function doDormSign() {
 }
 
 /* 课表区域 */
-.section-more {
-  font-size: $font-size-xs;
-  color: $wool-medium;
-  cursor: pointer;
-  flex-shrink: 0;
-  padding: 8rpx 16rpx;
-  border-radius: 100rpx;
-  transition: all $transition-fast;
+/* 标签栏 */
+.tab-bar {
+  display: flex;
+  gap: 0;
+  position: relative;
+  margin-bottom: $spacing-md;
 
-  &:active {
-    background: $linen-beige;
+  .tab-item {
+    flex: 1;
+    text-align: center;
+    padding: 16rpx 0;
+    position: relative;
+    cursor: pointer;
+    transition: all $transition-fast;
+
+    .tab-text {
+      font-size: $font-size-sm;
+      font-weight: 500;
+      color: $wool-medium;
+      transition: all $transition-fast;
+    }
+
+    &.active {
+      .tab-text {
+        font-weight: 700;
+        color: $charcoal;
+      }
+
+      &::after {
+        content: "";
+        position: absolute;
+        bottom: 0;
+        left: 20%;
+        right: 20%;
+        height: 4rpx;
+        background: $terracotta;
+        border-radius: 2rpx;
+      }
+    }
+
+    &:active {
+      .tab-text {
+        color: $terracotta;
+      }
+    }
   }
+
+  .tab-stitch {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 2rpx;
+    background: $wool-light;
+  }
+}
+
+/* 考试时间标签（日期 + 时间，两行） */
+.exam-time {
+  white-space: pre-line;
+  text-align: center;
+  line-height: 1.5;
+  font-size: 18rpx !important;
 }
 
 .schedule-loading,

@@ -40,3 +40,8 @@ docs/
 
 node_modules
 dist
+.pi
+.trellis
+
+# Auto-generated API code from Swagger
+web/src/api/generated/

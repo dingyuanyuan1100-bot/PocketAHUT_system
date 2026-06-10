@@ -33,7 +33,7 @@
       </view>
       
       <view class="menu-list">
-        <view class="menu-item" @click="navigateTo('/pages/user/bind')">
+        <view class="menu-item" @click="navigateTo('/views/user/bind')">
           <view class="menu-icon-wrap menu-icon-terracotta">
             <text class="menu-icon">🔗</text>
           </view>
@@ -102,7 +102,7 @@
 
 <script setup lang="ts">
 import { useUserStore } from '@/stores/user'
-import TabBar from "@/components/TabBar.vue";
+import TabBar from "@/components/business/TabBar.vue";
 
 const userStore = useUserStore()
 

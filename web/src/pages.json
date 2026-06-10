@@ -7,61 +7,67 @@
   },
   "pages": [
     {
-      "path": "pages/index/index",
+      "path": "views/index/index",
       "style": {
         "navigationBarTitleText": "首页"
       }
     },
     {
-      "path": "pages/login/index",
+      "path": "views/login/index",
       "style": {
         "navigationBarTitleText": "登录"
       }
     },
     {
-      "path": "pages/jwxt/course",
+      "path": "views/login/register",
+      "style": {
+        "navigationBarTitleText": "注册"
+      }
+    },
+    {
+      "path": "views/jwxt/course",
       "style": {
         "navigationBarTitleText": "课程表"
       }
     },
     {
-      "path": "pages/jwxt/grades",
+      "path": "views/jwxt/grades",
       "style": {
         "navigationBarTitleText": "成绩查询"
       }
     },
     {
-      "path": "pages/jwxt/exam",
+      "path": "views/jwxt/exam",
       "style": {
         "navigationBarTitleText": "考试安排"
       }
     },
     {
-      "path": "pages/dorm/index",
+      "path": "views/dorm/index",
       "style": {
         "navigationBarTitleText": "宿舍签到"
       }
     },
     {
-      "path": "pages/electricity/index",
+      "path": "views/electricity/index",
       "style": {
         "navigationBarTitleText": "电费查询"
       }
     },
     {
-      "path": "pages/electricity/bind",
+      "path": "views/electricity/bind",
       "style": {
         "navigationBarTitleText": "绑定宿舍"
       }
     },
     {
-      "path": "pages/user/index",
+      "path": "views/user/index",
       "style": {
         "navigationBarTitleText": "我的"
       }
     },
     {
-      "path": "pages/user/bind",
+      "path": "views/user/bind",
       "style": {
         "navigationBarTitleText": "绑定账号"
       }

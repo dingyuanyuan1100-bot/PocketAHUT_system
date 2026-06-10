@@ -63,7 +63,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, computed } from "vue";
-import NavBar from "@/components/NavBar.vue";
+import NavBar from "@/components/business/NavBar.vue";
 import { jwxtApi } from "@/api";
 import type { JwxtExamSchedule } from "@/api/types";
 import { getCurrentSemester } from "@/utils/semester";
@@ -140,7 +140,7 @@ function getCountdown(examTime: string) {
 }
 
 function goBind() {
-  uni.navigateTo({ url: "/pages/user/bind" });
+  uni.navigateTo({ url: "/views/user/bind" });
 }
 
 async function fetchExams() {

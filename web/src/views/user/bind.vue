@@ -112,7 +112,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from "vue";
-import NavBar from "@/components/NavBar.vue";
+import NavBar from "@/components/business/NavBar.vue";
 import { userApi } from "@/api";
 import type { DormBindResponse } from "@/api/types";
 
