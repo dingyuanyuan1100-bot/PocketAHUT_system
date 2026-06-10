@@ -1,31 +1,63 @@
 package controller
 
 import (
+	"strconv"
+
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/service"
-	"github.com/domye/campus/types"
 	"github.com/gin-gonic/gin"
 )
 
-// GetElectricityBalance godoc
-// @Summary 查询电费余额
-// @Description 查询空调和房间的剩余电量
+// GetDormBuildingList godoc
+// @Summary 获取楼栋列表
+// @Description 根据校区获取楼栋列表
 // @Tags 电费
-// @Security BearerAuth
-// @Param xiaoqu query string true "校区代码"
-// @Param ld_Name query string true "楼栋名称"
-// @Param ld_Id query string true "楼栋ID"
-// @Param Room_No query string true "房间号（必须3位数字）"
-// @Success 200 {object} common.Response{data=types.ElectricityBalanceResult}
-// @Router /electricity/balance [get]
-func GetElectricityBalance(c *gin.Context) {
-	var req types.ElectricityBalanceRequest
-	if err := c.ShouldBindQuery(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+// @Param xiaoqu query string true "校区代码 (OldS=本部, NewS=东区)"
+// @Success 200 {object} common.Response{data=[]types.DormBuildingItem}
+// @Router /electricity/buildings [get]
+func GetDormBuildingList(c *gin.Context) {
+	xiaoqu := c.Query("xiaoqu")
+	if xiaoqu == "" {
+		common.Fail(c, 400, "缺少校区参数")
 		return
 	}
 
-	result, err := service.GetElectricityBalance(&req)
+	if xiaoqu != "OldS" && xiaoqu != "NewS" {
+		common.Fail(c, 400, "校区代码无效，可选值: OldS(本部), NewS(东区)")
+		return
+	}
+
+	result, err := service.GetDormBuildingList(xiaoqu)
+	if err != nil {
+		common.Fail(c, 500, "获取楼栋列表失败: "+err.Error())
+		return
+	}
+
+	common.Success(c, result)
+}
+
+// GetElectricityBalance godoc
+// @Summary 查询电费余额
+// @Description 根据用户绑定的宿舍查询空调和房间的剩余电量
+// @Tags 电费
+// @Security BearerAuth
+// @Success 200 {object} common.Response{data=types.ElectricityBalanceResult}
+// @Router /electricity/balance [get]
+func GetElectricityBalance(c *gin.Context) {
+	userIDStr := middleware.GetUserID(c)
+	if userIDStr == "" {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	userID, err := strconv.Atoi(userIDStr)
+	if err != nil {
+		common.Fail(c, 400, "用户ID格式错误")
+		return
+	}
+
+	result, err := service.GetElectricityBalanceByUser(userID)
 	if err != nil {
 		common.Fail(c, 500, "查询失败: "+err.Error())
 		return
