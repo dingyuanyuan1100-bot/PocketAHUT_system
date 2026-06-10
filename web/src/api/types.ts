@@ -18,6 +18,7 @@ export type {
   TypesElectricityBalanceResult as ElectricityBalanceResult,
   TypesJwxtClassScheduleResponse as JwxtClassSchedule,
   TypesJwxtExamScheduleResponse as JwxtExamSchedule,
+  TypesJwxtCourseItem as JwxtCourseItem,
   TypesJwxtGradeResponse as JwxtGrade,
   TypesLoginRequest as LoginRequest,
   TypesLoginResponse as LoginResponse,

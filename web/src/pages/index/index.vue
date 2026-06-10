@@ -98,6 +98,49 @@
       </view>
     </view>
 
+    <!-- 今日课表 -->
+    <view class="section" v-if="userStore.isLoggedIn">
+      <view class="section-header">
+        <text class="section-title">今日课表</text>
+        <view class="stitch-decoration"></view>
+        <text class="section-more" @click="navigateTo('/pages/jwxt/course')">查看全部 ›</text>
+      </view>
+
+      <!-- 加载中 -->
+      <view class="schedule-loading" v-if="scheduleLoading">
+        <text>加载中...</text>
+      </view>
+
+      <!-- 无课 -->
+      <view class="schedule-empty" v-else-if="todayCourses.length === 0">
+        <text class="empty-icon">🎉</text>
+        <text class="empty-text">今天没课，享受自由时光吧！</text>
+      </view>
+
+      <!-- 课表列表 -->
+      <view class="schedule-list" v-else>
+        <view
+          class="schedule-item"
+          v-for="(course, index) in todayCourses"
+          :key="index">
+          <!-- 左侧时间轴 -->
+          <view class="time-axis">
+            <text class="time-label">{{ sectionTime[course.section] || course.section }}</text>
+            <view class="time-dot"></view>
+            <view class="time-line" v-if="index < todayCourses.length - 1"></view>
+          </view>
+
+          <!-- 右侧课程卡片（配色由 .schedule-item:nth-child 控制） -->
+          <view class="course-card">
+            <view class="card-stitch-left"></view>
+            <view class="card-stitch-right"></view>
+            <text class="course-name">{{ course.course_name }}</text>
+            <text class="course-room">{{ course.class_room }}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
     <!-- 公告区域 -->
     <view class="notice-section">
       <view class="notice-content">
@@ -110,12 +153,43 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { useUserStore } from "@/stores/user";
-import { dormApi } from "@/api";
+import { dormApi, jwxtApi } from "@/api";
+import type { JwxtCourseItem } from "@/api/types";
 import TabBar from "@/components/TabBar.vue";
 
 const userStore = useUserStore();
+
+// 节次 -> 时间映射
+const sectionTime: Record<string, string> = {
+  "第1,2节": "8:00",
+  "第3,4节": "10:00",
+  "第5,6节": "14:30",
+  "第7,8节": "16:30",
+  "第9,10,11节": "19:00",
+};
+
+const todayCourses = ref<JwxtCourseItem[]>([]);
+const scheduleLoading = ref(false);
+
+// 获取今日课表
+async function fetchTodaySchedule() {
+  if (!userStore.isLoggedIn) return;
+
+  scheduleLoading.value = true;
+  try {
+    const today = new Date();
+    const rq = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const courses = await jwxtApi.getDaily(rq);
+    todayCourses.value = courses;
+  } catch (e) {
+    console.log("获取课表失败", e);
+  } finally {
+    scheduleLoading.value = false;
+  }
+}
 
 const menuList = [
   {
@@ -148,8 +222,9 @@ const menuList = [
   },
 ];
 
-onShow(() => {
-  userStore.init();
+onShow(async () => {
+  await userStore.init();
+  fetchTodaySchedule();
 });
 
 function navigateTo(path: string) {
@@ -453,6 +528,238 @@ async function doDormSign() {
       }
     }
   }
+}
+
+/* 课表区域 */
+.section-more {
+  font-size: $font-size-xs;
+  color: $wool-medium;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 8rpx 16rpx;
+  border-radius: 100rpx;
+  transition: all $transition-fast;
+
+  &:active {
+    background: $linen-beige;
+  }
+}
+
+.schedule-loading,
+.schedule-empty {
+  @include fabric-card;
+  padding: $spacing-lg 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 180rpx;
+
+  .empty-icon {
+    font-size: 56rpx;
+    margin-bottom: $spacing-xs;
+  }
+
+  .empty-text {
+    font-size: $font-size-sm;
+    color: $wool-medium;
+    letter-spacing: 1rpx;
+  }
+}
+
+.schedule-list {
+  padding-left: 0;
+}
+
+.schedule-item {
+  display: flex;
+  align-items: stretch;
+  margin-bottom: $spacing-md;
+  position: relative;
+
+  &:last-child {
+    margin-bottom: 0;
+  }
+}
+
+/* 左侧时间轴 */
+.time-axis {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 90rpx;
+  flex-shrink: 0;
+  padding-top: 12rpx;
+  position: relative;
+
+  .time-label {
+    font-size: $font-size-xs;
+    font-weight: 700;
+    color: $charcoal;
+    letter-spacing: 0.5rpx;
+    margin-bottom: 10rpx;
+    background: $linen-cream;
+    padding: 0 4rpx;
+    z-index: 1;
+  }
+
+  .time-dot {
+    width: 18rpx;
+    height: 18rpx;
+    border-radius: 50%;
+    flex-shrink: 0;
+    z-index: 1;
+    border: 3rpx solid $linen-white;
+    box-shadow: 0 2rpx 6rpx rgba(0, 0, 0, 0.1);
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      top: 2rpx;
+      left: 2rpx;
+      right: 2rpx;
+      bottom: 2rpx;
+      border-radius: 50%;
+      border: 1rpx dashed rgba(255, 255, 255, 0.4);
+    }
+  }
+
+  .time-line {
+    position: absolute;
+    top: 72rpx;
+    bottom: -$spacing-md;
+    width: 2rpx;
+    background: repeating-linear-gradient(
+      to bottom,
+      $wool-light 0rpx,
+      $wool-light 6rpx,
+      transparent 6rpx,
+      transparent 12rpx
+    );
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+
+/* 右侧课程卡片 */
+.course-card {
+  flex: 1;
+  margin-left: $spacing-md;
+  border-radius: 20rpx;
+  padding: $spacing-md $spacing-lg;
+  position: relative;
+  overflow: hidden;
+  border: 1rpx solid rgba(0, 0, 0, 0.04);
+  box-shadow:
+    0 4rpx 20rpx rgba(0, 0, 0, 0.05),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.8);
+  display: flex;
+  flex-direction: column;
+  transition: all $transition-base;
+
+  &:active {
+    transform: translateY(2rpx);
+    box-shadow:
+      0 2rpx 8rpx rgba(0, 0, 0, 0.05);
+  }
+
+
+
+  .card-stitch-left,
+  .card-stitch-right {
+    position: absolute;
+    width: 2rpx;
+    top: 20rpx;
+    bottom: 20rpx;
+    background: repeating-linear-gradient(
+      180deg,
+      transparent 0,
+      transparent 10rpx,
+      $wool-light 10rpx,
+      $wool-light 18rpx
+    );
+    opacity: 0.35;
+    pointer-events: none;
+  }
+
+  .card-stitch-left {
+    left: 14rpx;
+  }
+
+  .card-stitch-right {
+    right: 14rpx;
+  }
+
+  .course-name {
+    font-size: $font-size-base;
+    font-weight: 700;
+    margin-bottom: 8rpx;
+    position: relative;
+    z-index: 1;
+  }
+
+  .course-room {
+    font-size: $font-size-xs;
+    line-height: 1.4;
+    position: relative;
+    z-index: 1;
+  }
+}
+
+/* 各配色卡片 + 时间轴圆点 */
+.schedule-item:nth-child(6n+1) .time-dot {
+  background: $terracotta-light;
+}
+.schedule-item:nth-child(6n+1) .course-card {
+  background: linear-gradient(135deg, #FDF5F0 0%, $linen-white 100%);
+  .course-name { color: $terracotta-dark; }
+  .course-room { color: $terracotta-light; }
+}
+
+.schedule-item:nth-child(6n+2) .time-dot {
+  background: $indigo-light;
+}
+.schedule-item:nth-child(6n+2) .course-card {
+  background: linear-gradient(135deg, #F0F5F5 0%, $linen-white 100%);
+  .course-name { color: $indigo; }
+  .course-room { color: $indigo-light; }
+}
+
+.schedule-item:nth-child(6n+3) .time-dot {
+  background: $sage;
+}
+.schedule-item:nth-child(6n+3) .course-card {
+  background: linear-gradient(135deg, #F0F5ED 0%, $linen-white 100%);
+  .course-name { color: darken($sage, 10%); }
+  .course-room { color: $sage-light; }
+}
+
+.schedule-item:nth-child(6n+4) .time-dot {
+  background: $error;
+}
+.schedule-item:nth-child(6n+4) .course-card {
+  background: linear-gradient(135deg, #F5EDF0 0%, $linen-white 100%);
+  .course-name { color: darken($error, 10%); }
+  .course-room { color: lighten($error, 10%); }
+}
+
+.schedule-item:nth-child(6n+5) .time-dot {
+  background: $warning;
+}
+.schedule-item:nth-child(6n+5) .course-card {
+  background: linear-gradient(135deg, #F5F0E8 0%, $linen-white 100%);
+  .course-name { color: darken($warning, 15%); }
+  .course-room { color: lighten($warning, 5%); }
+}
+
+.schedule-item:nth-child(6n+6) .time-dot {
+  background: #7D8DA8;
+}
+.schedule-item:nth-child(6n+6) .course-card {
+  background: linear-gradient(135deg, #EEF0F5 0%, $linen-white 100%);
+  .course-name { color: darken(#7D8DA8, 15%); }
+  .course-room { color: #7D8DA8; }
 }
 
 /* 公告区域 */
