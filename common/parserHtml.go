@@ -78,26 +78,19 @@ func ParseExamSchedule(htmlStr string, examType ExamScheduleType) []types.JwxtEx
 		switch examType {
 		case CExamSchedule:
 			item = types.JwxtExamScheduleResponse{
-				SerialNum:   getText(tds.Eq(0)),
-				Campus:      getText(tds.Eq(1)),
-				ExamCampus:  getText(tds.Eq(2)),
-				ExamSession: getText(tds.Eq(3)),
-				CourseCode:  getText(tds.Eq(4)),
-				CourseName:  getText(tds.Eq(5)),
-				Teacher:     getText(tds.Eq(6)),
-				ExamTime:    getText(tds.Eq(7)),
-				ExamRoom:    getText(tds.Eq(8)),
-				SeatNum:     getText(tds.Eq(9)),
+				CourseName: getText(tds.Eq(5)),
+				Teacher:    getText(tds.Eq(6)),
+				ExamTime:   getText(tds.Eq(7)),
+				ExamRoom:   getText(tds.Eq(8)),
+				SeatNum:    getText(tds.Eq(9)),
 			}
 		case DExamSchedule:
 			item = types.JwxtExamScheduleResponse{
-				ExamSession: tds.Eq(3).Text() + "周 周" + tds.Eq(4).Text(),
-				CourseCode:  getText(tds.Eq(1)),
-				CourseName:  getText(tds.Eq(2)),
-				Teacher:     getText(tds.Eq(6)),
-				ExamTime:    getText(tds.Eq(8)),
-				ExamRoom:    getText(tds.Eq(7)),
-				SeatNum:     getText(tds.Eq(9)),
+				CourseName: getText(tds.Eq(2)),
+				Teacher:    getText(tds.Eq(6)),
+				ExamTime:   getText(tds.Eq(8)),
+				ExamRoom:   getText(tds.Eq(7)),
+				SeatNum:    getText(tds.Eq(9)),
 			}
 		}
 		list = append(list, item)

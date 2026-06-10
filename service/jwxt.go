@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/domye/campus/types"
@@ -72,7 +73,28 @@ func GetJwxtExamSchedule(userID string, params types.JwxtExamScheduleRequest) ([
 
 	// 3. 合并两个列表（核心代码）
 	allList := append(list1, list2...)
+
+	// 4. 按考试时间先后排序（解析 ExamTime 中的起始时间）
+	sort.Slice(allList, func(i, j int) bool {
+		tI, errI := parseExamTime(allList[i].ExamTime)
+		tJ, errJ := parseExamTime(allList[j].ExamTime)
+		if errI != nil || errJ != nil {
+			return errI == nil && errJ != nil // 能解析的排在前面
+		}
+		return tI.Before(tJ)
+	})
+
 	return allList, nil
+}
+
+// parseExamTime 解析考试时间字符串中的起始时间
+// ExamTime 格式示例："2026-06-30 08:00-10:00" 或 "2026-06-22 13:20~14:20"
+func parseExamTime(s string) (time.Time, error) {
+	// 前 16 个字符固定为 "YYYY-MM-DD HH:MM"
+	if len(s) >= 16 {
+		return time.Parse("2006-01-02 15:04", s[:16])
+	}
+	return time.Time{}, fmt.Errorf("无法解析考试时间: %s", s)
 }
 
 // GetJwxtExamSchedule 查询考试安排
