@@ -124,9 +124,10 @@ function goRegister() {
   min-height: 100vh;
   @include linen-texture($linen-cream);
   padding: 0 $spacing-lg;
-  padding-top: 80rpx;
+  padding-top: 40rpx;
   position: relative;
   overflow: hidden;
+  box-sizing: border-box;
 }
 
 /* 顶部装饰 */
@@ -135,31 +136,31 @@ function goRegister() {
   top: 0;
   left: 0;
   right: 0;
-  height: 300rpx;
+  height: 200rpx;
   overflow: hidden;
   
   .fabric-strip {
     position: absolute;
     left: -50rpx;
     right: -50rpx;
-    height: 60rpx;
+    height: 50rpx;
     transform: rotate(-3deg);
     @include canvas-texture;
     
     &.strip-1 {
-      top: -20rpx;
+      top: -10rpx;
       background-color: $terracotta;
       opacity: 0.9;
     }
     
     &.strip-2 {
-      top: 60rpx;
+      top: 50rpx;
       background-color: $sage;
       opacity: 0.7;
     }
     
     &.strip-3 {
-      top: 140rpx;
+      top: 110rpx;
       background-color: $indigo;
       opacity: 0.5;
     }
@@ -169,8 +170,8 @@ function goRegister() {
 /* Logo 区域 */
 .logo-section {
   text-align: center;
-  margin-top: 160rpx;
-  margin-bottom: $spacing-xl;
+  margin-top: 100rpx;
+  margin-bottom: $spacing-lg;
   position: relative;
   z-index: 1;
   
@@ -293,6 +294,9 @@ function goRegister() {
     .fabric-input {
       @include embroidered-input;
       width: 100%;
+      box-sizing: border-box;
+      height: 80rpx;
+      line-height: normal;
     }
     
     :deep(.input-placeholder) {
@@ -333,7 +337,7 @@ function goRegister() {
   display: flex;
   justify-content: center;
   gap: $spacing-md;
-  margin-top: $spacing-xl;
+  margin-top: $spacing-lg;
   
   .fabric-tag {
     @include fabric-tag;
