@@ -95,6 +95,15 @@ const currentSemester = ref(getCurrentSemester().current);
 const semesterList = getSemesterList(8);
 
 function getScoreLevel(score: string) {
+  // 中文成绩等级
+  const scoreStr = score.trim();
+  if (scoreStr === "优" || scoreStr === "优秀") return "excellent";
+  if (scoreStr === "良" || scoreStr === "良好") return "good";
+  if (scoreStr === "中" || scoreStr === "中等") return "medium";
+  if (scoreStr === "及格" || scoreStr === "合格") return "pass";
+  if (scoreStr === "不及格" || scoreStr === "不合格") return "fail";
+
+  // 数字成绩
   const num = parseFloat(score);
   if (isNaN(num)) return "unknown";
   if (num >= 90) return "excellent";
@@ -105,6 +114,17 @@ function getScoreLevel(score: string) {
 }
 
 function getScoreLabel(score: string) {
+  // 中文成绩等级直接返回
+  const scoreStr = score.trim();
+  if (scoreStr === "优") return "优秀";
+  if (scoreStr === "良") return "良好";
+  if (scoreStr === "中") return "中等";
+  if (scoreStr === "及格") return "及格";
+  if (scoreStr === "合格") return "及格";
+  if (scoreStr === "不及格" || scoreStr === "不合格") return "不及格";
+  if (["优秀", "良好", "中等"].includes(scoreStr)) return scoreStr;
+
+  // 数字成绩
   const num = parseFloat(score);
   if (isNaN(num)) return "";
   if (num >= 90) return "优秀";
@@ -235,20 +255,18 @@ onMounted(() => {
       }
 
       &.level-medium {
-        .score-num {
-          color: $charcoal;
-        }
+        @include linen-texture(rgba($warning, 0.12));
+        .score-num,
         .score-label {
-          color: $wool-medium;
+          color: $warning;
         }
       }
 
       &.level-pass {
-        .score-num {
-          color: $charcoal;
-        }
+        @include linen-texture(rgba($indigo-light, 0.15));
+        .score-num,
         .score-label {
-          color: $wool-medium;
+          color: $indigo;
         }
       }
 
