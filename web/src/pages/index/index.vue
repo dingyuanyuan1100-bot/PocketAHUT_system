@@ -106,12 +106,14 @@
       </view>
     </view>
   </view>
+  <TabBar />
 </template>
 
 <script setup lang="ts">
 import { onShow } from "@dcloudio/uni-app";
 import { useUserStore } from "@/stores/user";
 import { dormApi } from "@/api";
+import TabBar from "@/components/TabBar.vue";
 
 const userStore = useUserStore();
 
@@ -163,7 +165,7 @@ function navigateTo(path: string) {
 
 function goUserPage() {
   if (userStore.isLoggedIn) {
-    uni.switchTab({ url: "/pages/user/index" });
+    uni.reLaunch({ url: "/pages/user/index" });
   } else {
     uni.navigateTo({ url: "/pages/login/index" });
   }
@@ -194,7 +196,8 @@ async function doDormSign() {
   min-height: 100vh;
   @include linen-texture($linen-cream);
   padding: $spacing-md;
-  padding-bottom: 180rpx;
+  padding-top: calc(env(safe-area-inset-top) + 20px);
+  padding-bottom: calc(180rpx + env(safe-area-inset-bottom));
 }
 
 /* 用户卡片 */

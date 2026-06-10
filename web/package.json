@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "校园服务小程序",
   "scripts": {
+    "gen:api": "swagger-typescript-api generate --path ../docs/swagger.json --output src/api/generated --modular --no-client --unwrap-response-data --sort-types",
     "dev:mp-weixin": "uni -p mp-weixin",
     "build:mp-weixin": "uni build -p mp-weixin",
     "dev:h5": "uni",
@@ -24,6 +25,7 @@
     "@dcloudio/uni-mp-weixin": "3.0.0-alpha-5010220260604001",
     "@dcloudio/vite-plugin-uni": "3.0.0-alpha-5010220260604001",
     "sass": "1.77.0",
+    "swagger-typescript-api": "^13.12.2",
     "typescript": "5.4.5",
     "vite": "5.2.8"
   }

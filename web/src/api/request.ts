@@ -7,8 +7,8 @@ const BASE_URL = "http://localhost:3000"; // 开发环境，上线改为实际�
 interface RequestConfig {
   url: string;
   method?: "GET" | "POST" | "PUT" | "DELETE";
-  data?: Record<string, unknown>;
-  params?: Record<string, unknown>;
+  data?: Record<string, any>;
+  params?: Record<string, any>;
   header?: Record<string, string>;
   showLoading?: boolean;
   showError?: boolean;
@@ -155,25 +155,25 @@ export function request<T>(config: RequestConfig): Promise<T> {
 export const http = {
   get: <T>(
     url: string,
-    params?: Record<string, unknown>,
+    params?: Record<string, any>,
     config?: Partial<RequestConfig>,
   ) => request<T>({ url, method: "GET", params, ...config }),
 
   post: <T>(
     url: string,
-    data?: Record<string, unknown>,
+    data?: Record<string, any>,
     config?: Partial<RequestConfig>,
   ) => request<T>({ url, method: "POST", data, ...config }),
 
   put: <T>(
     url: string,
-    data?: Record<string, unknown>,
+    data?: Record<string, any>,
     config?: Partial<RequestConfig>,
   ) => request<T>({ url, method: "PUT", data, ...config }),
 
   delete: <T>(
     url: string,
-    data?: Record<string, unknown>,
+    data?: Record<string, any>,
     config?: Partial<RequestConfig>,
   ) => request<T>({ url, method: "DELETE", data, ...config }),
 };

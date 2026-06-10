@@ -1,5 +1,6 @@
 <template>
   <view class="page">
+    <NavBar title="成绩查询" />
     <!-- 筛选栏 -->
     <view class="filter-section">
       <!-- 课程名称搜索 -->
@@ -133,6 +134,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
+import NavBar from "@/components/NavBar.vue";
 import { jwxtApi } from "@/api";
 import type { JwxtGrade } from "@/api/types";
 import { getSemesterList } from "@/utils/semester";
@@ -264,6 +266,7 @@ onMounted(() => {
   @include linen-texture($linen-cream);
   padding: $spacing-sm;
   padding-bottom: 180rpx;
+  padding-top: 0;
 }
 
 /* 筛选区域 */

@@ -1,5 +1,6 @@
 <template>
   <view class="page">
+    <NavBar title="宿舍签到" />
     <!-- 任务信息卡片 -->
     <view class="task-card" v-if="taskInfo">
       <view class="card-header">
@@ -116,6 +117,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
+import NavBar from "@/components/NavBar.vue";
 import { dormApi } from "@/api";
 import type { DormTaskInfo } from "@/api/types";
 
@@ -169,6 +171,7 @@ onMounted(() => {
   @include linen-texture($linen-cream);
   padding: $spacing-md;
   padding-bottom: 180rpx;
+  padding-top: 0;
 }
 
 /* 任务卡片 */

@@ -71,31 +71,7 @@
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "校园服务",
     "navigationBarBackgroundColor": "#ffffff",
-    "backgroundColor": "#f8f8f8"
-  },
-  "tabBar": {
-    "color": "#999999",
-    "selectedColor": "#007AFF",
-    "backgroundColor": "#ffffff",
-    "list": [
-      {
-        "pagePath": "pages/index/index",
-        "text": "首页",
-        "iconPath": "static/tabbar/home.png",
-        "selectedIconPath": "static/tabbar/home-active.png"
-      },
-      {
-        "pagePath": "pages/jwxt/course",
-        "text": "教务",
-        "iconPath": "static/tabbar/jwxt.png",
-        "selectedIconPath": "static/tabbar/jwxt-active.png"
-      },
-      {
-        "pagePath": "pages/user/index",
-        "text": "我的",
-        "iconPath": "static/tabbar/user.png",
-        "selectedIconPath": "static/tabbar/user-active.png"
-      }
-    ]
+    "backgroundColor": "#f8f8f8",
+    "navigationStyle": "custom"
   }
 }

@@ -106,10 +106,12 @@
       </view>
     </view>
   </view>
+  <TabBar />
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
+import TabBar from "@/components/TabBar.vue";
 import { jwxtApi } from "@/api";
 import type { JwxtClassSchedule } from "@/api/types";
 import { getCurrentSemester, getSemesterList } from "@/utils/semester";
@@ -199,7 +201,8 @@ onMounted(() => {
 .page {
   min-height: 100vh;
   @include linen-texture($linen-cream);
-  padding-bottom: 180rpx;
+  padding-top: calc(env(safe-area-inset-top) + 20px);
+  padding-bottom: calc(180rpx + env(safe-area-inset-bottom));
 }
 
 /* 学期选择栏 */

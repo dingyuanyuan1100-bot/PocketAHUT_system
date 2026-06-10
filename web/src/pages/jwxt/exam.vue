@@ -1,5 +1,6 @@
 <template>
   <view class="page">
+    <NavBar title="考试安排" />
     <!-- 考试列表 -->
     <view class="exam-list" v-if="examList && examList.length">
       <view
@@ -62,6 +63,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, computed } from "vue";
+import NavBar from "@/components/NavBar.vue";
 import { jwxtApi } from "@/api";
 import type { JwxtExamSchedule } from "@/api/types";
 import { getCurrentSemester } from "@/utils/semester";
@@ -167,6 +169,7 @@ onMounted(() => {
   @include linen-texture($linen-cream);
   padding: $spacing-md;
   padding-bottom: 180rpx;
+  padding-top: 0;
 }
 
 /* 考试列表 */

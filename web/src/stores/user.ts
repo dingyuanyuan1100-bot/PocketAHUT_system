@@ -15,19 +15,19 @@ export const useUserStore = defineStore("user", () => {
   // 登录
   async function login(username: string, password: string) {
     const res = await userApi.login({ username, password });
-    token.value = res.token;
-    userInfo.value = res.user_info;
-    tokenManager.set(res.token);
+    token.value = res.token ?? null;
+    userInfo.value = res.user_info ?? null;
+    if (res.token) tokenManager.set(res.token);
     return res;
   }
 
   // 微信登录
   async function wechatLogin(code: string): Promise<WeChatLoginResponse> {
     const res = await userApi.wechatLogin({ code });
-    token.value = res.token;
-    userInfo.value = res.user_info;
-    isNewUser.value = res.is_new;
-    tokenManager.set(res.token);
+    token.value = res.token ?? null;
+    userInfo.value = res.user_info ?? null;
+    isNewUser.value = res.is_new ?? false;
+    if (res.token) tokenManager.set(res.token);
     return res;
   }
 

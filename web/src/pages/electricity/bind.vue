@@ -1,5 +1,6 @@
 <template>
   <view class="page">
+    <NavBar title="绑定宿舍" />
     <!-- 绑定表单 -->
     <view class="form-card">
       <view class="card-header">
@@ -137,6 +138,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
+import NavBar from "@/components/NavBar.vue";
 import { dormApi, electricityApi } from "@/api";
 import type { DormBindingResponse, DormBuildingItem } from "@/api/types";
 
@@ -272,6 +274,7 @@ onMounted(() => {
   min-height: 100vh;
   @include linen-texture($linen-cream);
   padding: $spacing-md;
+  padding-top: 0;
 }
 
 /* 表单卡片 */

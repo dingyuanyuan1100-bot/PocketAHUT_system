@@ -1,5 +1,7 @@
 <template>
   <view class="login-page">
+    <!-- 状态栏占位 -->
+    <view class="status-bar-placeholder" :style="{ height: statusBarHeight + 'px' }"></view>
     <!-- 顶部装饰 -->
     <view class="header-decoration">
       <view class="fabric-strip strip-1"></view>
@@ -93,6 +95,7 @@ import { ref, reactive, onMounted } from "vue";
 import { useUserStore } from "@/stores/user";
 
 const userStore = useUserStore();
+const statusBarHeight = ref(20);
 const loading = ref(false);
 const hasAutoLogin = ref(false); // 防止重复自动登录
 
@@ -119,7 +122,7 @@ async function handleWechatLogin(isAuto = false) {
         if (res.is_new) {
           uni.navigateTo({ url: "/pages/user/bind" });
         } else {
-          uni.switchTab({ url: "/pages/index/index" });
+          uni.reLaunch({ url: "/pages/index/index" });
         }
       }, 1000);
     } else {
@@ -145,7 +148,7 @@ async function handleLogin() {
     await userStore.login(form.username, form.password);
     uni.showToast({ title: "登录成功", icon: "success" });
     setTimeout(() => {
-      uni.switchTab({ url: "/pages/index/index" });
+      uni.reLaunch({ url: "/pages/index/index" });
     }, 1000);
   } catch (error) {
     // 错误已在 request 中处理
@@ -160,6 +163,14 @@ function goRegister() {
 
 // 进入页面时自动尝试微信登录（仅真机环境）
 onMounted(() => {
+  // 获取状态栏高度
+  try {
+    const sys = uni.getSystemInfoSync();
+    statusBarHeight.value = sys.statusBarHeight || 20;
+  } catch {
+    statusBarHeight.value = 20;
+  }
+
   // 检查是否在开发工具中
   const systemInfo = uni.getSystemInfoSync();
   const isDevTools = systemInfo.platform === "devtools";

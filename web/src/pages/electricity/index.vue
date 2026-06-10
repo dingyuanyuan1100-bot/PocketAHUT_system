@@ -1,5 +1,6 @@
 <template>
   <view class="page">
+    <NavBar title="电费查询" />
     <!-- 电量卡片 -->
     <view class="card">
       <view class="card-header">
@@ -78,6 +79,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
+import NavBar from "@/components/NavBar.vue";
 import { electricityApi } from "@/api";
 import type { ElectricityBalanceResult } from "@/api/types";
 
@@ -119,6 +121,7 @@ onMounted(() => {
   min-height: 100vh;
   @include linen-texture($linen-cream);
   padding: $spacing-md;
+  padding-top: 0;
 }
 
 /* 电量卡片 */

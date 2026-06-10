@@ -1,5 +1,6 @@
 <template>
   <view class="page">
+    <NavBar title="绑定账号" />
     <!-- 绑定表单 -->
     <view class="form-section">
       <view class="section-header">
@@ -111,6 +112,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from "vue";
+import NavBar from "@/components/NavBar.vue";
 import { userApi } from "@/api";
 import type { DormBindResponse } from "@/api/types";
 
@@ -204,6 +206,7 @@ onMounted(() => {
   @include linen-texture($linen-cream);
   padding: $spacing-md;
   padding-bottom: 180rpx;
+  padding-top: 0;
 }
 
 /* 区块头部 */
