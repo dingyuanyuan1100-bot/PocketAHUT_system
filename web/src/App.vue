@@ -38,6 +38,20 @@ onHide(() => {
 @import "@/uni.scss";
 @import "@/styles/mixins.scss";
 
+/* ==================== Iconfont 图标库 ==================== */
+@font-face {
+  font-family: 'uicon-iconfont';
+  src: url('https://at.alicdn.com/t/font_2225171_8kdcwk4po24.ttf') format('truetype');
+}
+
+.iconfont {
+  font-family: 'uicon-iconfont' !important;
+  font-size: inherit;
+  font-style: normal;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
 /* ==================== 全局基础样式 ==================== */
 
 page {

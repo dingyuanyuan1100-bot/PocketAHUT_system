@@ -4,58 +4,52 @@
     <view class="header-title">
       <text class="header-title-text">校园服务</text>
     </view>
-
-    <!-- 顶部用户卡片 -->
-    <view class="user-card" @click="goUserPage">
-      <view class="card-texture"></view>
-      <view class="card-content">
-        <view class="avatar-wrapper">
-          <image
-            class="avatar"
-            :src="userStore.userInfo?.avatar || '/static/default-avatar.png'"
-            mode="aspectFill" />
-          <view class="avatar-border"></view>
+    <!-- 公告区域 -->
+    <view class="notice-section">
+      <view class="notice-content">
+        <text class="notice-icon">📢</text>
+        <text class="notice-text">欢迎使用校园服务小程序，祝您学习愉快！</text>
+      </view>
+    </view>
+    <!-- 主功能卡片（长条形） -->
+    <view class="feature-cards">
+      <view
+        class="feature-card card-blue"
+        @click="navigateTo('/views/jwxt/course')">
+        <view class="card-icon-wrap">
+          <text class="iconfont card-icon"></text>
         </view>
-        <view class="user-info">
-          <text class="name">{{
-            userStore.isLoggedIn
-              ? userStore.userInfo?.username || "用户"
-              : "未登录"
-          }}</text>
-          <text class="student-id">{{
-            userStore.isLoggedIn
-              ? userStore.userInfo?.student_id || "未绑定学号"
-              : "点击登录账号"
-          }}</text>
+        <view class="card-info">
+          <text class="card-title">课程表</text>
+          <text class="card-desc">查看每日课表</text>
         </view>
-        <view class="arrow-icon">
-          <text>›</text>
+      </view>
+      <view
+        class="feature-card card-orange"
+        @click="navigateTo('/views/electricity/index')">
+        <view class="card-icon-wrap">
+          <text class="iconfont card-icon"></text>
+        </view>
+        <view class="card-info">
+          <text class="card-title">电费查询</text>
+          <text class="card-desc">宿舍剩余电量</text>
         </view>
       </view>
     </view>
 
     <!-- 功能网格 -->
-    <view class="section">
-      <view class="section-header">
-        <text class="section-title">校园服务</text>
-        <view class="stitch-decoration"></view>
-      </view>
-
-      <view class="menu-grid">
-        <view
-          class="menu-item"
-          v-for="(item, index) in menuList"
-          :key="item.id"
-          :style="{ animationDelay: index * 0.1 + 's' }"
-          @click="navigateTo(item.path)">
-          <view
-            class="menu-icon-wrap"
-            :style="{ backgroundColor: item.bgColor }">
-            <text class="menu-icon">{{ item.icon }}</text>
-            <view class="icon-stitch"></view>
-          </view>
-          <text class="menu-label">{{ item.label }}</text>
+    <view class="grid-items">
+      <view
+        class="grid-item"
+        v-for="item in menuList"
+        :key="item.id"
+        @click="navigateTo(item.path)">
+        <view class="grid-icon-wrap">
+          <text class="iconfont grid-icon" :style="{ color: item.color }">{{
+            item.icon
+          }}</text>
         </view>
+        <text class="grid-label">{{ item.label }}</text>
       </view>
     </view>
 
@@ -164,14 +158,6 @@
             </view>
           </view>
         </view>
-      </view>
-    </view>
-
-    <!-- 公告区域 -->
-    <view class="notice-section">
-      <view class="notice-content">
-        <text class="notice-icon">📢</text>
-        <text class="notice-text">欢迎使用校园服务小程序，祝您学习愉快！</text>
       </view>
     </view>
   </view>
@@ -309,30 +295,23 @@ onShow(async () => {
 const menuList = [
   {
     id: 1,
-    label: "电费查询",
-    icon: "⚡",
-    bgColor: "#FFF0E8",
-    path: "/views/electricity/index",
-  },
-  {
-    id: 2,
     label: "成绩查询",
-    icon: "📋",
-    bgColor: "#EDF4E5",
+    icon: "\ue663",
+    color: "#8B9A7D",
     path: "/views/jwxt/grades",
   },
   {
-    id: 3,
+    id: 2,
     label: "考试安排",
-    icon: "📝",
-    bgColor: "#EBF0F5",
+    icon: "\ue66e",
+    color: "#7D8DA8",
     path: "/views/jwxt/exam",
   },
   {
-    id: 4,
+    id: 3,
     label: "宿舍签到",
-    icon: "🏠",
-    bgColor: "#F5EBEB",
+    icon: "\ue965",
+    color: "#C4785A",
     path: "/views/dorm/index",
   },
 ];
@@ -355,7 +334,6 @@ function goUserPage() {
     uni.navigateTo({ url: "/views/login/index" });
   }
 }
-
 </script>
 
 <style lang="scss" scoped>
@@ -364,23 +342,26 @@ function goUserPage() {
 .page {
   min-height: 100vh;
   @include linen-texture($linen-cream);
-  padding: 0 $spacing-md;
+  padding: 0 32rpx;
   padding-bottom: calc(180rpx + env(safe-area-inset-bottom));
 }
 
 /* 顶部标题 */
 .header-title {
+  position: sticky;
+  top: 0;
+  z-index: 50;
   display: flex;
   align-items: center;
-  height: 65rpx;
-  margin-bottom: 10px;
-  padding: 0 $spacing-md;
+  height: 88rpx;
+  padding: 0 32rpx;
+  @include linen-texture($linen-cream);
 
   .header-title-text {
-    font-size: $font-size-lg;
+    font-size: $font-size-xl;
     font-weight: 700;
     color: $charcoal;
-    letter-spacing: 1rpx;
+    letter-spacing: 2rpx;
   }
 }
 
@@ -498,54 +479,165 @@ function goUserPage() {
 }
 
 /* 功能网格 */
-.menu-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: $spacing-sm;
+.feature-cards {
+  display: flex;
+  gap: 20rpx;
+  margin-bottom: 36rpx;
 
-  .menu-item {
+  .feature-card {
+    flex: 1;
     display: flex;
-    flex-direction: column;
     align-items: center;
-    padding: $spacing-md 0;
-    @include fabric-card;
+    padding: 22rpx 24rpx;
+    border-radius: 18rpx;
     cursor: pointer;
-    transition: all $transition-base;
+    transition: all 0.25s ease;
+    @include soft-shadow(6rpx, 18rpx, 0.06);
+    border: 1rpx solid $linen-sand;
+    position: relative;
 
-    &:active {
-      transform: scale(0.96);
-      box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.08);
+    &::before {
+      content: "";
+      position: absolute;
+      top: 8rpx;
+      left: 10rpx;
+      right: 10rpx;
+      bottom: 8rpx;
+      border: 1rpx dashed rgba(0, 0, 0, 0.04);
+      border-radius: 12rpx;
+      pointer-events: none;
     }
 
-    .menu-icon-wrap {
-      width: 96rpx;
-      height: 96rpx;
-      border-radius: 24rpx;
+    &:active {
+      transform: translateY(3rpx);
+      box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
+    }
+
+    .card-icon-wrap {
+      width: 64rpx;
+      height: 64rpx;
+      border-radius: 14rpx;
       display: flex;
       align-items: center;
       justify-content: center;
-      margin-bottom: $spacing-sm;
-      position: relative;
+      margin-right: 16rpx;
+      flex-shrink: 0;
+      border: 1rpx solid rgba(0, 0, 0, 0.04);
 
-      .menu-icon {
-        font-size: 44rpx;
-      }
-
-      .icon-stitch {
-        position: absolute;
-        top: 8rpx;
-        left: 8rpx;
-        right: 8rpx;
-        bottom: 8rpx;
-        border: 2rpx dashed rgba(0, 0, 0, 0.06);
-        border-radius: 18rpx;
+      .card-icon {
+        font-size: 38rpx;
       }
     }
 
-    .menu-label {
-      font-size: $font-size-sm;
-      color: $charcoal;
+    .card-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .card-title {
+      display: block;
+      font-size: $font-size-base;
+      font-weight: 700;
+      margin-bottom: 4rpx;
+    }
+
+    .card-desc {
+      display: block;
+      font-size: 20rpx;
+    }
+  }
+
+  .card-blue {
+    @include linen-texture(#f0f4fa);
+
+    .card-icon-wrap {
+      background: rgba(91, 107, 140, 0.1);
+    }
+    .card-title {
+      color: $indigo;
+    }
+    .card-desc {
+      color: $indigo-light;
+    }
+  }
+
+  .card-orange {
+    @include linen-texture(#f9f0ea);
+
+    .card-icon-wrap {
+      background: rgba(196, 120, 90, 0.12);
+    }
+    .card-title {
+      color: $terracotta-dark;
+    }
+    .card-desc {
+      color: $terracotta-light;
+    }
+  }
+}
+
+/* 功能网格 */
+.grid-items {
+  @include fabric-card;
+  display: flex;
+  justify-content: space-around;
+  padding: 24rpx 16rpx;
+  margin-bottom: $spacing-lg;
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: 12rpx;
+    left: 14rpx;
+    right: 14rpx;
+    bottom: 12rpx;
+    border: 1rpx dashed rgba(0, 0, 0, 0.04);
+    border-radius: 14rpx;
+    pointer-events: none;
+  }
+
+  .grid-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12rpx;
+    padding: 12rpx 20rpx;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    position: relative;
+    z-index: 1;
+
+    &:active {
+      opacity: 0.7;
+    }
+
+    .grid-icon-wrap {
+      width: 80rpx;
+      height: 80rpx;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: $linen-beige;
+      transition: all 0.2s ease;
+      border: 2rpx solid $linen-sand;
+
+      .grid-icon {
+        font-size: 38rpx;
+      }
+    }
+
+    &:active .grid-icon-wrap {
+      background: $linen-sand;
+      transform: scale(0.92);
+    }
+
+    .grid-label {
+      font-size: $font-size-xs;
+      color: $wool-dark;
       font-weight: 500;
+      letter-spacing: 1rpx;
     }
   }
 }
@@ -557,11 +649,12 @@ function goUserPage() {
   gap: 0;
   position: relative;
   margin-bottom: $spacing-md;
+  border-bottom: 2rpx solid $wool-light;
 
   .tab-item {
     flex: 1;
     text-align: center;
-    padding: 16rpx 0;
+    padding: 20rpx 0 16rpx;
     position: relative;
     cursor: pointer;
     transition: all $transition-fast;
@@ -571,6 +664,7 @@ function goUserPage() {
       font-weight: 500;
       color: $wool-medium;
       transition: all $transition-fast;
+      letter-spacing: 1rpx;
     }
 
     &.active {
@@ -582,7 +676,7 @@ function goUserPage() {
       &::after {
         content: "";
         position: absolute;
-        bottom: 0;
+        bottom: -2rpx;
         left: 20%;
         right: 20%;
         height: 4rpx;
@@ -590,30 +684,11 @@ function goUserPage() {
         border-radius: 2rpx;
       }
     }
-
-    &:active {
-      .tab-text {
-        color: $terracotta;
-      }
-    }
   }
 
   .tab-stitch {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 2rpx;
-    background: $wool-light;
+    display: none;
   }
-}
-
-/* 考试时间标签（日期 + 时间，两行） */
-.exam-time {
-  white-space: pre-line;
-  text-align: center;
-  line-height: 1.5;
-  font-size: 18rpx !important;
 }
 
 .schedule-loading,
@@ -856,11 +931,25 @@ function goUserPage() {
 
 /* 公告区域 */
 .notice-section {
-  @include canvas-texture($linen-beige);
+  @include linen-texture($linen-beige);
   border-radius: 16rpx;
   padding: $spacing-md;
   @include soft-shadow(4rpx, 16rpx, 0.06);
   border: 1rpx solid $linen-sand;
+  position: relative;
+  margin-top: $spacing-lg;
+  margin-bottom: 10px;
+  &::before {
+    content: "";
+    position: absolute;
+    top: 10rpx;
+    left: 12rpx;
+    right: 12rpx;
+    bottom: 10rpx;
+    border: 1rpx dashed rgba(0, 0, 0, 0.04);
+    border-radius: 10rpx;
+    pointer-events: none;
+  }
 
   .notice-content {
     display: flex;
