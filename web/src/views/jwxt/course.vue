@@ -1,627 +1,580 @@
 <template>
   <view class="page">
-    <!-- 学期选择 -->
-    <view class="semester-bar" @click="showSemesterPicker = true">
-      <view class="bar-texture"></view>
-      <view class="bar-content">
-        <view class="bar-left">
-          <text class="bar-icon">📅</text>
-          <view class="bar-text">
-            <text class="bar-label">当前学期</text>
-            <text class="bar-value">{{ currentSemester }}</text>
-          </view>
-        </view>
-        <view class="bar-arrow">
-          <text>›</text>
-        </view>
+    <!-- 状态栏占位 -->
+    <view class="status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
+
+    <!-- 顶部标题栏 -->
+    <view class="header-title">
+      <text class="header-title-text">课程表</text>
+    </view>
+
+    <!-- 周导航 -->
+    <view class="week-nav">
+      <view class="nav-btn" @click="prevWeek">
+        <text class="nav-arrow">‹</text>
+        <text class="nav-label">上一周</text>
+      </view>
+      <view class="nav-info" @click="goToday">
+        <text class="nav-week">{{ weekLabel }}</text>
+        <text class="nav-date">{{ dateRange }}</text>
+      </view>
+      <view class="nav-btn" @click="nextWeek">
+        <text class="nav-label">下一周</text>
+        <text class="nav-arrow">›</text>
       </view>
     </view>
 
-    <!-- 课程表网格 -->
-    <view class="schedule-wrapper" v-if="courseList && courseList.length">
-      <view class="schedule-header">
-        <view class="time-column">
-          <text class="header-text">时间</text>
+    <!-- 课表网格 -->
+    <view class="grid-wrapper" v-if="!loading">
+      <view
+        class="schedule-grid"
+        :style="{ gridTemplateColumns: '120rpx repeat(5, 1fr)' }">
+        <!-- 表头 -->
+        <view class="grid-cell grid-time-header">
+          <text class="header-text">节次</text>
         </view>
-        <view class="day-columns">
-          <view class="day-column" v-for="day in weekDays" :key="day">
-            <text class="day-text">{{ day }}</text>
+        <view
+          class="grid-cell grid-day-header"
+          v-for="(d, i) in dayNames"
+          :key="i"
+          :class="{ 'is-today': isToday(i + 1) }">
+          <text class="day-label">{{ d }}</text>
+          <text class="day-date">{{ dayDates[i] }}</text>
+        </view>
+
+        <!-- 课表行 -->
+        <!-- 行循环：每行 6 个格子（1个时间 + 5天） -->
+        <view class="grid-row" v-for="sg in sectionGroups" :key="sg.section">
+          <view class="grid-cell grid-time-cell">
+            <view class="time-wrap">
+              <text class="time-label">{{ sg.section }}</text>
+              <text class="time-range">{{ sg.time }}</text>
+            </view>
+          </view>
+          <view
+            class="grid-cell grid-course-cell"
+            v-for="day in 5"
+            :key="day"
+            @click="onCellTap(day, sg.section)">
+            <view
+              v-for="course in getCourses(day, sg.section)"
+              :key="course.course_name"
+              class="course-block"
+              :class="'color-' + (getColorIdx(course.course_name) % 6)">
+              <view class="block-stitch"></view>
+              <text class="block-name">{{ course.course_name }}</text>
+              <text class="block-room">{{ course.class_room }}</text>
+            </view>
           </view>
         </view>
       </view>
 
-      <view class="schedule-body">
-        <view
-          class="schedule-row"
-          v-for="(sectionGroup, idx) in sectionGroups"
-          :key="idx">
-          <view class="time-cell">
-            <view class="time-wrap">
-              <text class="time-label">第{{ sectionGroup.label }}节</text>
-              <text class="time-range">{{ sectionGroup.time }}</text>
-            </view>
-          </view>
-          <view class="day-cells">
-            <view class="day-cell" v-for="day in 7" :key="day">
-              <view
-                class="course-block"
-                v-for="course in getCoursesByDaySection(
-                  day,
-                  sectionGroup.sections,
-                )"
-                :key="course.course_name + course.week_range"
-                :class="
-                  'course-color-' + getCourseColorIndex(course.course_name)
-                ">
-                <view class="course-stitch"></view>
-                <text class="course-name">{{ course.course_name }}</text>
-                <text class="course-location">{{ course.class_room }}</text>
-                <text class="course-week">{{ course.week_range }}</text>
-              </view>
-            </view>
-          </view>
-        </view>
+      <!-- 空状态 -->
+      <view class="empty-overlay" v-if="weekCourses.length === 0">
+        <text class="empty-icon">📅</text>
+        <text class="empty-text">本周没有课程安排</text>
       </view>
     </view>
 
     <!-- 加载状态 -->
-    <view class="loading-state" v-else-if="loading">
-      <view class="loading-spinner"></view>
-      <text class="loading-text">正在加载课程表...</text>
-    </view>
-
-    <!-- 空状态 -->
-    <view class="empty-state" v-else>
-      <view class="empty-icon-wrap">
-        <text class="empty-icon">📚</text>
-      </view>
-      <text class="empty-title">暂无课程数据</text>
-      <text class="empty-desc">请先绑定教务系统账号</text>
-      <button class="empty-btn" @click="goBind">去绑定</button>
-    </view>
-
-    <!-- 学期选择器 -->
-    <view
-      class="picker-modal"
-      v-if="showSemesterPicker"
-      @click="showSemesterPicker = false">
-      <view class="picker-content" @click.stop>
-        <view class="picker-header">
-          <text class="picker-title">选择学期</text>
-          <view class="picker-close" @click="showSemesterPicker = false">
-            <text>✕</text>
-          </view>
-        </view>
-        <scroll-view scroll-y class="picker-list">
-          <view
-            class="picker-item"
-            :class="{ 'picker-item-active': currentSemester === sem }"
-            v-for="sem in semesterList"
-            :key="sem"
-            @click="selectSemester(sem)">
-            <text>{{ sem }}</text>
-            <view class="item-stitch" v-if="currentSemester === sem"></view>
-          </view>
-        </scroll-view>
-      </view>
+    <view class="loading-state" v-else>
+      <text class="loading-dot"></text>
+      <text class="loading-text">加载中...</text>
     </view>
   </view>
   <TabBar />
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { ref, computed, onMounted } from "vue";
+import { onLoad } from "@dcloudio/uni-app";
 import TabBar from "@/components/business/TabBar.vue";
 import { jwxtApi } from "@/api";
-import type { JwxtClassSchedule } from "@/api/types";
-import { getCurrentSemester, getSemesterList } from "@/utils/semester";
+import type { JwxtCourseItem } from "@/api/types";
+
+const statusBarHeight = ref(44);
+
+onMounted(() => {
+  try {
+    const sys = uni.getSystemInfoSync();
+    statusBarHeight.value = (sys.statusBarHeight || 44) + 6;
+  } catch {
+    statusBarHeight.value = 50;
+  }
+});
 
 const loading = ref(false);
-const showSemesterPicker = ref(false);
-const courseList = ref<JwxtClassSchedule[]>([]);
+const weekCourses = ref<JwxtCourseItem[]>([]);
+const weekOffset = ref(0);
+const dayNames = ["一", "二", "三", "四", "五"];
 
-const currentSemester = ref(getCurrentSemester().current);
-const semesterList = getSemesterList(8);
+function getMonday(offset: number = 0): Date {
+  const now = new Date();
+  const day = now.getDay() || 7;
+  const m = new Date(now);
+  m.setDate(now.getDate() - (day - 1) + offset * 7);
+  return m;
+}
 
-const weekDays = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+const monday = computed(() => getMonday(weekOffset.value));
+
+const dayDates = computed(() => {
+  const m = monday.value;
+  return Array.from({ length: 5 }, (_, i) => {
+    const d = new Date(m);
+    d.setDate(m.getDate() + i);
+    return `${d.getMonth() + 1}/${d.getDate()}`;
+  });
+});
+
+const dateRange = computed(() => {
+  const m = monday.value;
+  const start = `${m.getMonth() + 1}月${m.getDate()}日`;
+  const end = new Date(m);
+  end.setDate(m.getDate() + 4);
+  return `${start} - ${end.getMonth() + 1}月${end.getDate()}日`;
+});
+
+const weekLabel = computed(() => {
+  if (weekOffset.value === 0) return "本周";
+  if (weekOffset.value === -1) return "上周";
+  if (weekOffset.value === 1) return "下周";
+  return `${Math.abs(weekOffset.value)}周${weekOffset.value > 0 ? "后" : "前"}`;
+});
 
 const sectionGroups = [
-  { label: "1-2", sections: [1, 2], time: "08:00-09:40" },
-  { label: "3-4", sections: [3, 4], time: "10:00-11:40" },
-  { label: "5-6", sections: [5, 6], time: "14:00-15:40" },
-  { label: "7-8", sections: [7, 8], time: "16:00-17:40" },
-  { label: "9-10", sections: [9, 10], time: "19:00-20:40" },
+  { section: "第1,2节", time: "08:00-09:40" },
+  { section: "第3,4节", time: "10:00-11:40" },
+  { section: "第5,6节", time: "14:00-15:40" },
+  { section: "第7,8节", time: "16:00-17:40" },
+  { section: "第9,10,11节", time: "19:00-20:40" },
 ];
 
-// 课程颜色索引
-const colorIndexMap = new Map<string, number>();
-let colorCounter = 0;
+function isToday(day: number): boolean {
+  const today = new Date().getDay() || 7;
+  return today === day && weekOffset.value === 0;
+}
 
-function getCourseColorIndex(name: string) {
-  if (!colorIndexMap.has(name)) {
-    colorIndexMap.set(name, colorCounter % 8);
-    colorCounter++;
+function getCourses(day: number, section: string): JwxtCourseItem[] {
+  return weekCourses.value.filter(
+    (c) => c.day_of_week === day && c.section === section,
+  );
+}
+
+const colorMap = new Map<string, number>();
+let colorIdx = 0;
+function getColorIdx(name: string): number {
+  if (!colorMap.has(name)) {
+    colorMap.set(name, colorIdx++);
   }
-  return colorIndexMap.get(name) || 0;
+  return colorMap.get(name) ?? 0;
 }
 
-function getCoursesByDaySection(day: number, sections: number[]) {
-  const weekDay = weekDays[day - 1];
-  const sectionMap: Record<number, string> = {
-    1: "第1,2节",
-    2: "第1,2节",
-    3: "第3,4节",
-    4: "第3,4节",
-    5: "第5,6节",
-    6: "第5,6节",
-    7: "第7,8节",
-    8: "第7,8节",
-    9: "第9,10节",
-    10: "第9,10节",
-  };
+function onCellTap(day: number, section: string) {}
 
-  return courseList.value.filter((course) => {
-    const targetSections = sections.map((s) => sectionMap[s]);
-    return (
-      course.weekday === weekDay && targetSections.includes(course.section)
-    );
-  });
+function prevWeek() {
+  weekOffset.value--;
+  fetchWeek();
 }
 
-function selectSemester(sem: string) {
-  currentSemester.value = sem;
-  showSemesterPicker.value = false;
-  fetchCourses();
+function nextWeek() {
+  weekOffset.value++;
+  fetchWeek();
 }
 
-function goBind() {
-  uni.navigateTo({ url: "/views/user/bind" });
+function goToday() {
+  weekOffset.value = 0;
+  fetchWeek();
 }
 
-async function fetchCourses() {
+async function fetchWeek() {
   loading.value = true;
   try {
-    const res = await jwxtApi.getCourse({ semester: currentSemester.value });
-    courseList.value = res;
-  } catch (error) {
-    // 错误已处理
+    const m = monday.value;
+    const rq = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}-${String(m.getDate()).padStart(2, "0")}`;
+    const res = await jwxtApi.getWeekly(rq);
+    weekCourses.value = res ?? [];
+  } catch {
+    weekCourses.value = [];
   } finally {
     loading.value = false;
   }
 }
 
-onMounted(() => {
-  fetchCourses();
+onLoad(() => {
+  fetchWeek();
 });
 </script>
 
 <style lang="scss" scoped>
 @import "@/uni.scss";
 @import "@/styles/mixins.scss";
+
 .page {
-  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
   @include linen-texture($linen-cream);
-  padding-top: calc(env(safe-area-inset-top) + 20px);
-  padding-bottom: calc(180rpx + env(safe-area-inset-bottom));
 }
 
-/* 学期选择栏 */
-.semester-bar {
-  @include fabric-card;
-  margin: $spacing-md;
-  margin-bottom: $spacing-sm;
-  overflow: hidden;
+/* 顶部标题 */
+.status-bar {
+  width: 100%;
+  flex-shrink: 0;
+}
 
-  .bar-texture {
-    height: 8rpx;
-    @include canvas-texture($terracotta);
-    opacity: 0.8;
+.header-title {
+  display: flex;
+  align-items: center;
+  height: 88rpx;
+  padding: 0 32rpx;
+  flex-shrink: 0;
+  @include linen-texture($linen-cream);
+
+  .header-title-text {
+    font-size: $font-size-xl;
+    font-weight: 700;
+    color: $charcoal;
+    letter-spacing: 2rpx;
   }
+}
 
-  .bar-content {
+/* 周导航 */
+.week-nav {
+  display: flex;
+  align-items: center;
+  padding: 12rpx 24rpx 16rpx;
+  gap: 12rpx;
+  flex-shrink: 0;
+
+  .nav-btn {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding: $spacing-md;
+    gap: 6rpx;
+    padding: 12rpx 16rpx;
+    border-radius: 100rpx;
+    @include linen-texture($linen-white);
+    border: 1rpx solid $linen-sand;
+    box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.04);
+    cursor: pointer;
+    transition: all $transition-fast;
 
-    .bar-left {
-      display: flex;
-      align-items: center;
-
-      .bar-icon {
-        font-size: 32rpx;
-        margin-right: $spacing-sm;
-      }
-
-      .bar-text {
-        .bar-label {
-          display: block;
-          font-size: $font-size-xs;
-          color: $wool-medium;
-        }
-
-        .bar-value {
-          font-size: $font-size-base;
-          font-weight: 600;
-          color: $charcoal;
-        }
-      }
+    &:active {
+      transform: scale(0.94);
     }
 
-    .bar-arrow {
-      width: 40rpx;
-      height: 40rpx;
-      @include linen-texture($linen-beige);
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+    .nav-arrow {
+      font-size: 32rpx;
+      color: $charcoal;
+      font-weight: 600;
+      line-height: 1;
+    }
 
-      text {
-        font-size: 24rpx;
-        color: $wool-medium;
-      }
+    .nav-label {
+      font-size: 22rpx;
+      color: $wool-dark;
+      font-weight: 500;
+    }
+  }
+
+  .nav-info {
+    flex: 1;
+    text-align: center;
+    cursor: pointer;
+
+    .nav-week {
+      display: block;
+      font-size: $font-size-md;
+      font-weight: 700;
+      color: $charcoal;
+      margin-bottom: 2rpx;
+    }
+
+    .nav-date {
+      display: block;
+      font-size: 20rpx;
+      color: $wool-medium;
     }
   }
 }
 
-/* 课程表 */
-.schedule-wrapper {
-  margin: $spacing-md;
-  @include fabric-card;
+/* 网格容器 - 填满剩余高度 */
+.grid-wrapper {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  padding: 0 16rpx;
+  padding-bottom: calc(32rpx + env(safe-area-inset-bottom));
+}
+
+.schedule-grid {
+  flex: 1;
+  display: grid;
+  grid-template-rows: auto repeat(5, 1fr);
+  gap: 4rpx;
+  min-width: 650rpx;
+  overflow-x: auto;
+}
+
+.grid-row {
+  display: contents;
+}
+
+.grid-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10rpx;
   overflow: hidden;
 
-  .schedule-header {
-    display: flex;
-    @include canvas-texture($linen-beige);
-    border-bottom: 2rpx dashed $wool-light;
-
-    .time-column {
-      width: 140rpx;
-      padding: $spacing-sm;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-
-      .header-text {
-        font-size: $font-size-sm;
-        font-weight: 600;
-        color: $wool-dark;
-      }
-    }
-
-    .day-columns {
-      flex: 1;
-      display: flex;
-
-      .day-column {
-        flex: 1;
-        padding: $spacing-sm;
-        text-align: center;
-
-        .day-text {
-          font-size: $font-size-sm;
-          font-weight: 600;
-          color: $wool-dark;
-        }
-      }
-    }
+  &.grid-time-header {
+    grid-column: 1;
   }
 
-  .schedule-body {
-    .schedule-row {
-      display: flex;
-      border-bottom: 1rpx solid $linen-sand;
+  &.grid-day-header {
+    flex-direction: column;
+  }
 
-      &:last-child {
-        border-bottom: none;
-      }
+  &.grid-time-cell {
+    grid-column: 1;
+  }
 
-      .time-cell {
-        width: 140rpx;
-        padding: $spacing-sm;
-        @include linen-texture($linen-white);
+  &.grid-course-cell {
+    flex-direction: column;
+    justify-content: stretch;
+    align-items: stretch;
+    padding: 3rpx;
+    gap: 3rpx;
+    min-height: 0;
+  }
+}
 
-        .time-wrap {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
+/* 表头 */
+.grid-header {
+  .grid-cell {
+    padding: 12rpx 4rpx;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12rpx;
 
-          .time-label {
-            font-size: $font-size-xs;
-            font-weight: 600;
-            color: $charcoal;
-            margin-bottom: 4rpx;
-          }
-
-          .time-range {
-            font-size: 20rpx;
-            color: $wool-medium;
-          }
-        }
-      }
-
-      .day-cells {
-        flex: 1;
-        display: flex;
-
-        .day-cell {
-          flex: 1;
-          padding: 8rpx;
-          min-height: 120rpx;
-          border-right: 1rpx solid $linen-sand;
-
-          &:last-child {
-            border-right: none;
-          }
-
-          .course-block {
-            @include linen-texture;
-            border-radius: 8rpx;
-            padding: 8rpx;
-            margin-bottom: 6rpx;
-            position: relative;
-            overflow: hidden;
-
-            .course-stitch {
-              position: absolute;
-              top: 0;
-              left: 0;
-              width: 4rpx;
-              height: 100%;
-              border-radius: 2rpx;
-            }
-
-            .course-name {
-              display: block;
-              font-size: $font-size-xs;
-              font-weight: 600;
-              color: $charcoal;
-              margin-bottom: 4rpx;
-              overflow: hidden;
-              text-overflow: ellipsis;
-              white-space: nowrap;
-            }
-
-            .course-location,
-            .course-week {
-              display: block;
-              font-size: 20rpx;
-              color: $wool-medium;
-              overflow: hidden;
-              text-overflow: ellipsis;
-              white-space: nowrap;
-            }
-
-            // 课程颜色
-            &.course-color-0 {
-              @include linen-texture(#fdf2e9);
-              .course-stitch {
-                background: $terracotta;
-              }
-            }
-            &.course-color-1 {
-              @include linen-texture(#edf4e5);
-              .course-stitch {
-                background: $sage;
-              }
-            }
-            &.course-color-2 {
-              @include linen-texture(#ebf0f5);
-              .course-stitch {
-                background: $indigo;
-              }
-            }
-            &.course-color-3 {
-              @include linen-texture(#f5ebeb);
-              .course-stitch {
-                background: $error;
-              }
-            }
-            &.course-color-4 {
-              @include linen-texture(#fdf6e9);
-              .course-stitch {
-                background: $warning;
-              }
-            }
-            &.course-color-5 {
-              @include linen-texture(#e8f4fd);
-              .course-stitch {
-                background: $info;
-              }
-            }
-            &.course-color-6 {
-              @include linen-texture(#f3e5f5);
-              .course-stitch {
-                background: $wool-medium;
-              }
-            }
-            &.course-color-7 {
-              @include linen-texture(#e0f7fa);
-              .course-stitch {
-                background: $wool-dark;
-              }
-            }
-          }
-        }
-      }
+    &.is-today {
+      background: rgba($terracotta, 0.06);
     }
+  }
+}
+
+.grid-day-header {
+  flex: 1;
+  min-width: 100rpx;
+
+  .day-label {
+    display: block;
+    font-size: $font-size-sm;
+    font-weight: 700;
+    color: $charcoal;
+    margin-bottom: 2rpx;
+  }
+
+  .day-date {
+    font-size: 18rpx;
+    color: $wool-medium;
+  }
+
+  &.is-today .day-label {
+    color: $terracotta;
+  }
+
+  &.is-today .day-date {
+    color: $terracotta-light;
+  }
+}
+
+.header-text {
+  font-size: $font-size-sm;
+  font-weight: 700;
+  color: $charcoal;
+}
+
+/* 时间格子 */
+.grid-time-cell {
+  padding: 0 8rpx 0 0;
+  align-self: stretch;
+
+  .time-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+
+    .time-label {
+      font-size: 20rpx;
+      font-weight: 600;
+      color: $charcoal;
+      margin-bottom: 4rpx;
+    }
+
+    .time-range {
+      font-size: 16rpx;
+      color: $wool-medium;
+    }
+  }
+}
+
+/* 课程格子 */
+.grid-course-cell {
+  flex: 1;
+  min-width: 100rpx;
+  padding: 4rpx;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4rpx;
+}
+
+.course-block {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  position: relative;
+  padding: 6rpx 8rpx;
+  border-radius: 8rpx;
+  overflow: hidden;
+  cursor: pointer;
+  transition: all $transition-fast;
+  min-height: 0;
+
+  &:active {
+    transform: scale(0.95);
+  }
+
+  .block-stitch {
+    position: absolute;
+    top: 4rpx;
+    left: 6rpx;
+    right: 6rpx;
+    bottom: 4rpx;
+    border: 1rpx dashed rgba(0, 0, 0, 0.04);
+    border-radius: 4rpx;
+    pointer-events: none;
+  }
+
+  .block-name {
+    display: block;
+    font-size: 20rpx;
+    font-weight: 700;
+    line-height: 1.3;
+    position: relative;
+    z-index: 1;
+    word-break: break-all;
+  }
+
+  .block-room {
+    display: block;
+    font-size: 16rpx;
+    line-height: 1.2;
+    position: relative;
+    z-index: 1;
+    word-break: break-all;
+    margin-top: 2rpx;
+  }
+}
+
+/* 课程配色 */
+.color-0 {
+  background: #f0f4fa;
+  .block-name {
+    color: $indigo;
+  }
+  .block-room {
+    color: $indigo-light;
+  }
+}
+.color-1 {
+  background: #f9f0ea;
+  .block-name {
+    color: $terracotta-dark;
+  }
+  .block-room {
+    color: $terracotta-light;
+  }
+}
+.color-2 {
+  background: #eff4ec;
+  .block-name {
+    color: darken($sage, 10%);
+  }
+  .block-room {
+    color: $sage-light;
+  }
+}
+.color-3 {
+  background: #f5edf0;
+  .block-name {
+    color: darken(#c4725a, 10%);
+  }
+  .block-room {
+    color: lighten(#c4725a, 10%);
+  }
+}
+.color-4 {
+  background: #f5f0e8;
+  .block-name {
+    color: darken(#d4a55a, 15%);
+  }
+  .block-room {
+    color: lighten(#d4a55a, 5%);
+  }
+}
+.color-5 {
+  background: #eef0f5;
+  .block-name {
+    color: darken(#7d8da8, 15%);
+  }
+  .block-room {
+    color: #7d8da8;
+  }
+}
+
+/* 空状态叠加层 */
+.empty-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  .empty-icon {
+    font-size: 64rpx;
+    margin-bottom: 16rpx;
+  }
+
+  .empty-text {
+    font-size: $font-size-sm;
+    color: $wool-medium;
   }
 }
 
 /* 加载状态 */
 .loading-state {
-  @include fabric-card;
-  margin: $spacing-md;
-  padding: $spacing-xl;
-  text-align: center;
-
-  .loading-spinner {
-    width: 48rpx;
-    height: 48rpx;
-    border: 3rpx solid $linen-sand;
-    border-top-color: $terracotta;
-    border-radius: 50%;
-    animation: spin 1s linear infinite;
-    margin: 0 auto $spacing-md;
-  }
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 
   .loading-text {
-    font-size: $font-size-base;
-    color: $wool-medium;
-  }
-}
-
-/* 空状态 */
-.empty-state {
-  @include fabric-card;
-  margin: $spacing-md;
-  padding: $spacing-xl;
-  text-align: center;
-
-  .empty-icon-wrap {
-    width: 120rpx;
-    height: 120rpx;
-    @include linen-texture($linen-beige);
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin: 0 auto $spacing-lg;
-    border: 2rpx dashed $wool-light;
-
-    .empty-icon {
-      font-size: 56rpx;
-    }
-  }
-
-  .empty-title {
-    display: block;
-    font-size: $font-size-md;
-    font-weight: 600;
-    color: $charcoal;
-    margin-bottom: $spacing-xs;
-  }
-
-  .empty-desc {
-    display: block;
     font-size: $font-size-sm;
     color: $wool-medium;
-    margin-bottom: $spacing-lg;
-  }
-
-  .empty-btn {
-    @include stitched-button($terracotta, $linen-white);
-    width: 60%;
-  }
-}
-
-/* 选择器 */
-.picker-modal {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  z-index: 1000;
-  display: flex;
-  align-items: flex-end;
-
-  .picker-content {
-    width: 100%;
-    @include fabric-card;
-    border-radius: 24rpx 24rpx 0 0;
-    padding-bottom: constant(safe-area-inset-bottom);
-    padding-bottom: env(safe-area-inset-bottom);
-    animation: slideUp 0.2s ease;
-
-    .picker-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: $spacing-lg;
-      border-bottom: 2rpx dashed $wool-light;
-
-      .picker-title {
-        font-size: $font-size-md;
-        font-weight: 700;
-        color: $charcoal;
-      }
-
-      .picker-close {
-        width: 48rpx;
-        height: 48rpx;
-        @include linen-texture($linen-beige);
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-
-        text {
-          font-size: 24rpx;
-          color: $wool-medium;
-        }
-      }
-    }
-
-    .picker-list {
-      max-height: 400rpx;
-      padding: $spacing-md;
-
-      .picker-item {
-        padding: $spacing-md;
-        margin-bottom: $spacing-xs;
-        @include linen-texture($linen-white);
-        border-radius: 12rpx;
-        border: 2rpx solid $linen-sand;
-        display: flex;
-        align-items: center;
-        position: relative;
-
-        text {
-          flex: 1;
-          font-size: $font-size-base;
-          color: $charcoal;
-        }
-
-        &.picker-item-active {
-          @include linen-texture(rgba($terracotta, 0.1));
-          border-color: $terracotta;
-
-          text {
-            color: $terracotta;
-            font-weight: 600;
-          }
-
-          .item-stitch {
-            position: absolute;
-            right: $spacing-md;
-            top: 50%;
-            transform: translateY(-50%);
-            width: 32rpx;
-            height: 4rpx;
-            background: $terracotta;
-            border-radius: 2rpx;
-          }
-        }
-      }
-    }
-  }
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes slideUp {
-  from {
-    transform: translateY(100%);
-  }
-  to {
-    transform: translateY(0);
+    margin-top: 16rpx;
   }
 }
 </style>
