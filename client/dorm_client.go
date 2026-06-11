@@ -46,7 +46,7 @@ func InitDormClient() {
 
 	// 设置代理（抓包调试用）
 	// 取消注释以下行启用代理
-	Dorm.SetProxy("http://127.0.0.1:9000")
+	// Dorm.SetProxy("http://127.0.0.1:9000")
 }
 
 // GenerateDormSign 生成签名

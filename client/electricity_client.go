@@ -47,8 +47,8 @@ func InitElectricityClient() {
 			})
 			return nil
 		})
-		// 设置代理（调试用）
-	Electricity.SetProxy("http://127.0.0.1:9000")
+	// 设置代理（调试用）
+	// Electricity.SetProxy("http://127.0.0.1:9000")
 }
 
 // encryptElectricityPassword 加密电费系统密码

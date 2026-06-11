@@ -22,17 +22,11 @@ var Jwxt *resty.Client
 
 // InitJwxtClient 初始化教务系统客户端
 func InitJwxtClient() {
-	// 创建 cookie jar 用于管理会话
-	jar, _ := cookiejar.New(&cookiejar.Options{
-		PublicSuffixList: publicsuffix.List,
-	})
-
 	Jwxt = resty.New().
 		SetBaseURL(common.JwxtBaseURL).
 		SetTimeout(15 * time.Second).
 		SetRetryCount(2).
 		SetRetryWaitTime(500 * time.Millisecond).
-		SetCookieJar(jar).
 		SetHeaders(map[string]string{
 			"User-Agent":   common.UA,
 			"Content-Type": "application/x-www-form-urlencoded",
@@ -44,7 +38,7 @@ func InitJwxtClient() {
 		})
 
 	// 设置代理（调试用）
-	Jwxt.SetProxy("http://127.0.0.1:9000")
+	// Jwxt.SetProxy("http://127.0.0.1:9000")
 }
 
 // BuildEncoded 构建登录凭证
@@ -70,7 +64,20 @@ func JwxtLogin(username, password string) (*JwxtLoginResponse, error) {
 	formData.Set("pwdstr1", "")
 	formData.Set("pwdstr2", "")
 
-	resp, err := Jwxt.R().
+	// 创建临时客户端用于登录，独立的 cookie jar 避免多用户 session 污染全局客户端
+	jar, _ := cookiejar.New(&cookiejar.Options{
+		PublicSuffixList: publicsuffix.List,
+	})
+	loginClient := resty.New().
+		SetBaseURL(common.JwxtBaseURL).
+		SetTimeout(15 * time.Second).
+		SetCookieJar(jar).
+		SetHeaders(map[string]string{
+			"User-Agent":   common.UA,
+			"Content-Type": "application/x-www-form-urlencoded",
+		})
+
+	resp, err := loginClient.R().
 		SetHeader("Content-Type", "application/x-www-form-urlencoded").
 		SetBody(formData.Encode()).
 		Post(common.JwxtLoginURL)
@@ -86,8 +93,15 @@ func JwxtLogin(username, password string) (*JwxtLoginResponse, error) {
 		return nil, fmt.Errorf("登录失败，状态码: %d", resp.StatusCode())
 	}
 
-	// 从 cookie jar 提取 JSESSIONID（登录通过重定向设置 cookie）
-	sessionID := extractJSESSIONID()
+	// 从临时客户端的 cookie jar 提取 JSESSIONID
+	var sessionID string
+	u, _ := url.Parse(common.JwxtBaseURL)
+	for _, cookie := range jar.Cookies(u) {
+		if cookie.Name == "JSESSIONID" {
+			sessionID = cookie.Value
+			break
+		}
+	}
 	if sessionID == "" {
 		return nil, errors.New("登录成功但未获取到 session")
 	}
@@ -100,21 +114,6 @@ func JwxtLogin(username, password string) (*JwxtLoginResponse, error) {
 		Username: username,
 		Message:  "登录成功",
 	}, nil
-}
-
-// extractJSESSIONIDFromJar 从 cookie jar 中提取 JSESSIONID
-func extractJSESSIONID() string {
-	jar := Jwxt.GetClient().Jar
-	if jar == nil {
-		return ""
-	}
-	u, _ := url.Parse(common.JwxtBaseURL)
-	for _, cookie := range jar.Cookies(u) {
-		if cookie.Name == "JSESSIONID" {
-			return cookie.Value
-		}
-	}
-	return ""
 }
 
 // updateSession 更新用户 session
@@ -229,9 +228,18 @@ func JwxtLogout(userID string) error {
 		return errors.New("未绑定教务系统")
 	}
 
-	// 发送登出请求
-	_, err = Jwxt.R().Get("/logout")
+	// 获取用户 session 并携带登出
+	sysUser, sessionID, err := ensureSession(userID)
+	if err != nil {
+		return err
+	}
 
+	_, err = Jwxt.R().
+		SetCookie(&http.Cookie{Name: "JSESSIONID", Value: sessionID}).
+		Get("/logout")
+
+	// 登出后清除 Redis 中的凭证
+	_ = common.DeleteSysCredential(sysUser.Username, common.JwxtSysCode)
 	return err
 }
 
