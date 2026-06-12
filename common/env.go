@@ -17,3 +17,9 @@ func GetEnvOrDefault(env string, defaultValue int) int {
 	}
 	return num
 }
+
+// GetProxyURL 从环境变量 CLIENT_HTTP_PROXY 获取代理地址
+// 若环境变量为空则返回空字符串，表示不启用代理
+func GetProxyURL() string {
+	return os.Getenv("CLIENT_HTTP_PROXY")
+}

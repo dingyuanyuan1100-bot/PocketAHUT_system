@@ -20,6 +20,14 @@ import (
 // Jwxt 教务系统客户端
 var Jwxt *resty.Client
 
+// jwxtTransport 共享的连接池，给所有 jwxt 子客户端复用
+// 避免每次登录都创建新的 TCP 连接，同时保持 cookie jar 独立防止多用户 cookie 污染
+var jwxtTransport = &http.Transport{
+	MaxIdleConns:        100,
+	MaxIdleConnsPerHost: 20, // 最多 20 个连接到 jwxt.ahut.edu.cn
+	IdleConnTimeout:     90 * time.Second,
+}
+
 // InitJwxtClient 初始化教务系统客户端
 func InitJwxtClient() {
 	Jwxt = resty.New().
@@ -31,14 +39,12 @@ func InitJwxtClient() {
 			"User-Agent":   common.UA,
 			"Content-Type": "application/x-www-form-urlencoded",
 		}).
-		SetTransport(&http.Transport{
-			MaxIdleConns:        100,
-			MaxIdleConnsPerHost: 20,
-			IdleConnTimeout:     90 * time.Second,
-		})
+		SetTransport(jwxtTransport)
 
-	// 设置代理（调试用）
-	Jwxt.SetProxy("http://127.0.0.1:9000")
+	// 根据环境变量 CLIENT_HTTP_PROXY 设置代理
+	if proxyURL := common.GetProxyURL(); proxyURL != "" {
+		Jwxt.SetProxy(proxyURL)
+	}
 }
 
 // BuildEncoded 构建登录凭证
@@ -64,7 +70,8 @@ func JwxtLogin(username, password string) (*JwxtLoginResponse, error) {
 	formData.Set("pwdstr1", "")
 	formData.Set("pwdstr2", "")
 
-	// 创建临时客户端用于登录，独立的 cookie jar 避免多用户 session 污染全局客户端
+	// 创建临时客户端用于登录，使用独立的 cookie jar 避免多用户 session 污染
+	// 同时复用共享的 jwxtTransport，减少 TCP 连接建立次数
 	jar, _ := cookiejar.New(&cookiejar.Options{
 		PublicSuffixList: publicsuffix.List,
 	})
@@ -72,11 +79,15 @@ func JwxtLogin(username, password string) (*JwxtLoginResponse, error) {
 		SetBaseURL(common.JwxtBaseURL).
 		SetTimeout(15 * time.Second).
 		SetCookieJar(jar).
+		SetTransport(jwxtTransport). // 复用共享连接池
 		SetHeaders(map[string]string{
 			"User-Agent":   common.UA,
 			"Content-Type": "application/x-www-form-urlencoded",
 		})
-	loginClient.SetProxy("http://127.0.0.1:9000")
+	// 根据环境变量 CLIENT_HTTP_PROXY 设置代理
+	if proxyURL := common.GetProxyURL(); proxyURL != "" {
+		loginClient.SetProxy(proxyURL)
+	}
 
 	resp, err := loginClient.R().
 		SetHeader("Content-Type", "application/x-www-form-urlencoded").
@@ -207,8 +218,8 @@ func JwxtRequest(userID, method, path string, params map[string]string, result a
 		return nil, err
 	}
 
-	// session 过期，循环重试：重新登录 → 更新 cookie → 重新请求
-	maxRetries := 10
+	// session 过期重试：最多重试 2 次，防止远程登录请求堆积
+	maxRetries := 3
 	for i := 0; i < maxRetries && isSessionExpired(body); i++ {
 		if _, err := JwxtLogin(sysUser.Username, sysUser.Password); err != nil {
 			return nil, fmt.Errorf("重新登录失败: %w", err)

@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strconv"
+	"syscall"
 	"time"
 
 	_ "github.com/domye/campus/docs"
@@ -71,11 +74,36 @@ func main() {
 	// 输出启动成功信息（包含耗时和端口号）
 	common.LogStartupSuccess(startTime, port)
 
-	// 启动 HTTP 服务并开始监听
-	err = server.Run(":" + port)
-	if err != nil {
-		common.FatalLog("启动 HTTP 服务器失败: " + err.Error())
+	// 配置 http.Server 超时，防止慢客户端导致 goroutine 泄漏
+	httpServer := &http.Server{
+		Addr:         ":" + port,
+		Handler:      server,
+		ReadTimeout:  30 * time.Second,  // 读取请求体的超时
+		WriteTimeout: 30 * time.Second,  // 写出响应的超时
+		IdleTimeout:  120 * time.Second, // 闲置连接的超时
 	}
+
+	// 优雅关闭：监听 SIGINT/SIGTERM 信号
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+
+	go func() {
+		common.SysLog("HTTP 服务器已启动，监听端口 " + port)
+		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			common.FatalLog("启动 HTTP 服务器失败: " + err.Error())
+		}
+	}()
+
+	<-quit
+	common.SysLog("正在关闭 HTTP 服务器...")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := httpServer.Shutdown(ctx); err != nil {
+		common.FatalLog("HTTP 服务器关闭异常: " + err.Error())
+	}
+	common.SysLog("HTTP 服务器已安全关闭")
 }
 
 func InitResources() error {
