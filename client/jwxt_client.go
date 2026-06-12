@@ -38,7 +38,7 @@ func InitJwxtClient() {
 		})
 
 	// 设置代理（调试用）
-	// Jwxt.SetProxy("http://127.0.0.1:9000")
+	Jwxt.SetProxy("http://127.0.0.1:9000")
 }
 
 // BuildEncoded 构建登录凭证
@@ -76,6 +76,7 @@ func JwxtLogin(username, password string) (*JwxtLoginResponse, error) {
 			"User-Agent":   common.UA,
 			"Content-Type": "application/x-www-form-urlencoded",
 		})
+	loginClient.SetProxy("http://127.0.0.1:9000")
 
 	resp, err := loginClient.R().
 		SetHeader("Content-Type", "application/x-www-form-urlencoded").
@@ -178,8 +179,20 @@ func doJwxtRequest(sessionID, method, path string, params map[string]string) ([]
 }
 
 // isSessionExpired 检查响应是否表示 session 过期
-func isSessionExpired(statusCode int, body []byte) bool {
-	return statusCode == 302 || (statusCode == 200 && strings.Contains(string(body), "LoginToXk"))
+func isSessionExpired(body []byte) bool {
+	// 方式1：登录页标题特征（最稳定）
+	if strings.Contains(string(body), "<title>登录</title>") {
+		return true
+	}
+	// 方式2：强智教务登录页表单 action 特征
+	if strings.Contains(string(body), "LoginToXk") {
+		return true
+	}
+	// 方式3：其他常见登录页特征
+	if strings.Contains(string(body), "请先登录系统") {
+		return true
+	}
+	return false
 }
 
 // JwxtRequest 通用请求（自动处理 session）
@@ -194,8 +207,9 @@ func JwxtRequest(userID, method, path string, params map[string]string, result a
 		return nil, err
 	}
 
-	// session 过期，重新登录后重试
-	if isSessionExpired(200, body) {
+	// session 过期，循环重试：重新登录 → 更新 cookie → 重新请求
+	maxRetries := 10
+	for i := 0; i < maxRetries && isSessionExpired(body); i++ {
 		if _, err := JwxtLogin(sysUser.Username, sysUser.Password); err != nil {
 			return nil, fmt.Errorf("重新登录失败: %w", err)
 		}
@@ -207,6 +221,10 @@ func JwxtRequest(userID, method, path string, params map[string]string, result a
 		if err != nil {
 			return nil, err
 		}
+	}
+
+	if isSessionExpired(body) {
+		return nil, errors.New("登录凭证异常，请重新绑定教务系统")
 	}
 
 	// 更新 session

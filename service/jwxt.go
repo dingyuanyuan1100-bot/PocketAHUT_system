@@ -31,9 +31,12 @@ func BindJwxt(userID, username, password string) (*types.JwxtBindResponse, error
 	// 检查是否已绑定
 	if existing, _ := model.GetSysUserByUserID(userID, common.JwxtSysCode); existing != nil {
 		// 更新绑定
-		existing.Username = username
-		existing.Password = password
-		if err := model.UpdateSysUser(existing); err != nil {
+		if err := model.DB.Model(&model.SysUser{}).
+			Where("user_id = ? AND sys_code = ?", userID, common.JwxtSysCode).
+			Updates(map[string]any{
+				"username": username,
+				"password": password,
+			}).Error; err != nil {
 			return nil, fmt.Errorf("更新绑定失败: %w", err)
 		}
 	} else {
