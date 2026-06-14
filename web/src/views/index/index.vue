@@ -289,6 +289,13 @@ const menuList = [
     color: "#C4785A",
     path: "/views/dorm/index",
   },
+  {
+    id: 4,
+    label: "洗衣机查询",
+    icon: "\ue63b",
+    color: "#7D8DA8",
+    path: "/views/laundry/index",
+  },
 ];
 
 function navigateTo(path: string) {

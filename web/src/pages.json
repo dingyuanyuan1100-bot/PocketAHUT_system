@@ -68,6 +68,12 @@
       "style": {
         "navigationBarTitleText": "绑定账号"
       }
+    },
+    {
+      "path": "views/laundry/index",
+      "style": {
+        "navigationBarTitleText": "洗衣机查询"
+      }
     }
   ],
   "globalStyle": {

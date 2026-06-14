@@ -7,10 +7,14 @@
         <view class="avatar-section">
           <view class="avatar-wrapper">
             <image 
+              v-if="userStore.userInfo?.avatar"
               class="avatar" 
-              :src="userStore.userInfo?.avatar || '/static/default-avatar.png'" 
+              :src="userStore.userInfo?.avatar" 
               mode="aspectFill" 
             />
+            <view v-else class="avatar avatar-placeholder">
+              <text class="placeholder-text">{{ (userStore.userInfo?.username || '?').charAt(0).toUpperCase() }}</text>
+            </view>
             <view class="avatar-stitch"></view>
           </view>
           <view class="user-info">
@@ -190,6 +194,19 @@ async function handleLogout() {
         background: $linen-beige;
         border: 4rpx solid $linen-white;
         box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.12);
+      }
+
+      .avatar-placeholder {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(135deg, $terracotta-light, $terracotta);
+
+        .placeholder-text {
+          font-size: 48rpx;
+          font-weight: 700;
+          color: $linen-white;
+        }
       }
       
       .avatar-stitch {
