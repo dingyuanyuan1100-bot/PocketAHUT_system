@@ -6,7 +6,7 @@ import "gorm.io/gorm"
 
 type User struct {
 	ID          int            `json:"id" gorm:"primarykey"`
-	StudentId   string         `json:"student_id"`
+	StudentId   string         `json:"student_id" gorm:"column:student_id"`
 	Username    string         `json:"username" gorm:"unique;index" validate:"max=20"`
 	Password    string         `json:"password" gorm:"not null;" validate:"min=6,max=20"`
 	WeChatId    string         `json:"wechat_id" gorm:"column:wechat_id;index"`
