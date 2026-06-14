@@ -93,3 +93,40 @@ func RedisSetJSON(key string, value interface{}, expiration time.Duration) error
 	}
 	return RedisSet(key, data, expiration)
 }
+
+// RedisExists 检查键是否存在
+func RedisExists(key string) (bool, error) {
+	if !RedisEnabled {
+		return false, fmt.Errorf("redis 未启用")
+	}
+	n, err := RDB.Exists(context.Background(), key).Result()
+	return n > 0, err
+}
+
+// ---------- 缓存键生成 ----------
+
+// CacheKeyJwxtDaily 单天课表缓存键
+func CacheKeyJwxtDaily(userID, date string) string {
+	return fmt.Sprintf("cache:jwxt:daily:%s:%s", userID, date)
+}
+
+// CacheKeyJwxtWeekly 周课表缓存键
+func CacheKeyJwxtWeekly(userID, date string) string {
+	return fmt.Sprintf("cache:jwxt:weekly:%s:%s", userID, date)
+}
+
+// CacheKeyJwxtExam 考试安排缓存键
+func CacheKeyJwxtExam(userID, semester string) string {
+	return fmt.Sprintf("cache:jwxt:exam:%s:%s", userID, semester)
+}
+
+// ExpireAtTodayNoon 计算到当天 12:00 的剩余时间
+// 如果当前时间已过 12:00，返回 0（不过期，由调用方判断是否使用缓存）
+func ExpireAtTodayNoon() time.Duration {
+	now := time.Now()
+	noon := time.Date(now.Year(), now.Month(), now.Day(), 12, 0, 0, 0, now.Location())
+	if now.After(noon) {
+		return 0
+	}
+	return noon.Sub(now)
+}

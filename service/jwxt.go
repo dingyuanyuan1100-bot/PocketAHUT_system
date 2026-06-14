@@ -59,8 +59,20 @@ func GetJwxtGrades(userID string, params types.JwxtGradeQueryRequest) (string, e
 	return client.GetJwxtGrades(userID, params)
 }
 
-// GetJwxtExamSchedule 查询考试安排
+// GetJwxtExamSchedule 查询考试安排（缓存 3 小时）
 func GetJwxtExamSchedule(userID string, params types.JwxtExamScheduleRequest) ([]types.JwxtExamScheduleResponse, error) {
+	sysUser, err := model.GetSysUserByUserID(userID, common.JwxtSysCode)
+	if err != nil {
+		return nil, fmt.Errorf("未绑定教务系统: %w", err)
+	}
+	cacheKey := common.CacheKeyJwxtExam(sysUser.Username, params.Semester)
+
+	// 尝试从缓存获取
+	var cached []types.JwxtExamScheduleResponse
+	if err := common.RedisGetJSON(cacheKey, &cached); err == nil && cached != nil {
+		return cached, nil
+	}
+
 	CGradehtml, err := client.GetJwxtCExamSchedule(userID, params)
 	if err != nil {
 		return nil, err
@@ -70,14 +82,14 @@ func GetJwxtExamSchedule(userID string, params types.JwxtExamScheduleRequest) ([
 		return nil, err
 	}
 
-	// 2. 分别解析
+	// 分别解析
 	list1 := common.ParseExamSchedule(CGradehtml, common.CExamSchedule)
 	list2 := common.ParseExamSchedule(dGradehtml, common.DExamSchedule)
 
-	// 3. 合并两个列表（核心代码）
+	// 合并两个列表
 	allList := append(list1, list2...)
 
-	// 4. 按考试时间先后排序（解析 ExamTime 中的起始时间）
+	// 按考试时间先后排序（解析 ExamTime 中的起始时间）
 	sort.Slice(allList, func(i, j int) bool {
 		tI, errI := parseExamTime(allList[i].ExamTime)
 		tJ, errJ := parseExamTime(allList[j].ExamTime)
@@ -86,6 +98,9 @@ func GetJwxtExamSchedule(userID string, params types.JwxtExamScheduleRequest) ([
 		}
 		return tI.Before(tJ)
 	})
+
+	// 写入缓存（3 小时过期）
+	_ = common.RedisSetJSON(cacheKey, allList, 3*time.Hour)
 
 	return allList, nil
 }
@@ -110,18 +125,47 @@ func GetJwxtClassSchedule(userID string, params types.JwxtClassScheduleRequest) 
 	return html, nil
 }
 
-// GetJwxtWeeklySchedule 按日期查询周课表
+// GetJwxtWeeklySchedule 按日期查询周课表（缓存 3 天）
 func GetJwxtWeeklySchedule(userID string, params types.JwxtWeeklyScheduleRequest) ([]types.JwxtCourseItem, error) {
+	sysUser, err := model.GetSysUserByUserID(userID, common.JwxtSysCode)
+	if err != nil {
+		return nil, fmt.Errorf("未绑定教务系统: %w", err)
+	}
+	cacheKey := common.CacheKeyJwxtWeekly(sysUser.Username, params.Rq)
+
+	// 尝试从缓存获取
+	var cached []types.JwxtCourseItem
+	if err := common.RedisGetJSON(cacheKey, &cached); err == nil && cached != nil {
+		return cached, nil
+	}
+
 	html, err := client.GetJwxtWeeklySchedule(userID, params)
 	if err != nil {
 		return nil, err
 	}
 
-	return common.ParseJwxtWeeklySchedule(html), nil
+	courses := common.ParseJwxtWeeklySchedule(html)
+
+	// 写入缓存（3 天过期）
+	_ = common.RedisSetJSON(cacheKey, courses, 72*time.Hour)
+
+	return courses, nil
 }
 
-// GetJwxtDailySchedule 按日期查询当日课表
+// GetJwxtDailySchedule 按日期查询当日课表（缓存 3 小时）
 func GetJwxtDailySchedule(userID string, params types.JwxtWeeklyScheduleRequest) ([]types.JwxtCourseItem, error) {
+	sysUser, err := model.GetSysUserByUserID(userID, common.JwxtSysCode)
+	if err != nil {
+		return nil, fmt.Errorf("未绑定教务系统: %w", err)
+	}
+	cacheKey := common.CacheKeyJwxtDaily(sysUser.Username, params.Rq)
+
+	// 尝试从缓存获取
+	var cached []types.JwxtCourseItem
+	if err := common.RedisGetJSON(cacheKey, &cached); err == nil && cached != nil {
+		return cached, nil
+	}
+
 	// 先获取整周课表
 	courses, err := GetJwxtWeeklySchedule(userID, params)
 	if err != nil {
@@ -153,6 +197,9 @@ func GetJwxtDailySchedule(userID string, params types.JwxtWeeklyScheduleRequest)
 			daily = append(daily, c)
 		}
 	}
+
+	// 写入缓存（3 小时过期）
+	_ = common.RedisSetJSON(cacheKey, daily, 3*time.Hour)
 
 	return daily, nil
 }
