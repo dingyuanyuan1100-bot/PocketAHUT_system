@@ -65,17 +65,27 @@ export const useUserStore = defineStore("user", () => {
     return res;
   }
 
-  // 初始化 - 检查登录状态
-  async function init() {
-    if (token.value) {
-      try {
-        await fetchUserInfo();
-      } catch {
-        // token 失效
-        token.value = null;
-        userInfo.value = null;
-        tokenManager.remove();
-      }
+  // 初始化状态
+  const initializing = ref(false)
+  const initialized = ref(false)
+
+  // 初始化 - 检查登录状态（可并发调用，不会重复执行）
+  async function init(force = false) {
+    if (!token.value) return
+    if (initialized.value && !force) return
+    if (initializing.value) return
+
+    initializing.value = true
+    try {
+      await fetchUserInfo()
+      initialized.value = true
+    } catch {
+      // token 失效
+      token.value = null
+      userInfo.value = null
+      tokenManager.remove()
+    } finally {
+      initializing.value = false
     }
   }
 
@@ -84,6 +94,8 @@ export const useUserStore = defineStore("user", () => {
     userInfo,
     isNewUser,
     isLoggedIn,
+    initializing,
+    initialized,
     login,
     wechatLogin,
     wechatBind,

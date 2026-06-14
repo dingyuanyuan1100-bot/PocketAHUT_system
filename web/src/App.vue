@@ -4,25 +4,19 @@ import { useUserStore } from "@/stores/user";
 
 const userStore = useUserStore();
 
-onLaunch(async () => {
+onLaunch(() => {
   console.log("App Launch");
 
-  // 检查本地 token 是否有效
   if (userStore.token) {
-    try {
-      await userStore.init();
-      if (userStore.isLoggedIn) {
-        console.log("已登录，跳转到首页");
-        return;
-      }
-    } catch (error) {
-      console.log("token 验证失败", error);
-    }
+    // 不阻塞启动，后台静默校验 token
+    // 首页渲染和用户信息获取并行进行
+    userStore.init();
+    console.log("Token 存在，跳转到首页");
+  } else {
+    // 未登录，跳转到登录页（登录页会自动尝试微信登录）
+    console.log("未登录，跳转登录页");
+    uni.reLaunch({ url: "/views/login/index" });
   }
-
-  // 未登录，跳转到登录页（登录页会自动尝试微信登录）
-  console.log("未登录，跳转登录页");
-  uni.reLaunch({ url: "/views/login/index" });
 });
 
 onShow(() => {

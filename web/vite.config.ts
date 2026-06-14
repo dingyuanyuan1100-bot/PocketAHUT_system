@@ -9,11 +9,16 @@ export default defineConfig({
       '@': resolve(__dirname, 'src')
     }
   },
-  css: {
-    preprocessorOptions: {
-      scss: {
-        additionalData: '@import "uview-plus/libs/css/mixin.scss";\n'
+  build: {
+    // 代码分割：将依赖库分离为独立 chunk
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vue-vendor': ['vue', 'pinia'],
+        }
       }
     }
-  }
+  },
+  // 生产环境禁用 sourcemap 缩小包体积
+  sourcemap: false
 })

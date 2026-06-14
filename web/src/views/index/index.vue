@@ -168,11 +168,9 @@
 import { ref, onMounted } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { useUserStore } from "@/stores/user";
-import { jwxtApi } from "@/api";
 import { useSchedule } from "@/composables/useSchedule";
 import { SECTION_TIME } from "@/constants";
 import { getCurrentSemester } from "@/utils/semester";
-import type { JwxtExamSchedule } from "@/api/types";
 import TabBar from "@/components/business/TabBar.vue";
 
 const statusBarHeight = ref(44);
@@ -190,59 +188,22 @@ const userStore = useUserStore();
 const {
   courses: todayCourses,
   loading: scheduleLoading,
+  exams: examList,
+  examLoading,
   fetchByDate,
+  fetchExams,
 } = useSchedule();
 const sectionTime = SECTION_TIME;
 
 // 标签切换
 const activeTab = ref<"today" | "tomorrow" | "exam">("today");
 
-// 考试状态
-const examList = ref<JwxtExamSchedule[]>([]);
-const examLoading = ref(false);
+function formatDate(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+}
 
 function currentSemester(): string {
   return getCurrentSemester().current;
-}
-
-async function fetchExamList() {
-  examLoading.value = true;
-  try {
-    const res = await jwxtApi.getExam({ semester: currentSemester() });
-    // 过滤：只保留今天及以后的考试
-    const now = new Date();
-    const today = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-    ).getTime();
-    examList.value = (res ?? []).filter((e) => {
-      const p = parseExamDateTime(e.exam_time);
-      return p && p.date.getTime() >= today;
-    });
-  } catch {
-    examList.value = [];
-  } finally {
-    examLoading.value = false;
-  }
-}
-
-function switchTab(tab: "today" | "tomorrow" | "exam") {
-  activeTab.value = tab;
-  if (tab === "today") {
-    const d = new Date();
-    fetchByDate(
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
-    );
-  } else if (tab === "tomorrow") {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    fetchByDate(
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
-    );
-  } else {
-    fetchExamList();
-  }
 }
 
 function parseExamDateTime(
@@ -259,6 +220,19 @@ function parseExamDateTime(
     startTime: `${m[4]}:${m[5]}`,
     endTime: `${m[6]}:${m[7]}`,
   };
+}
+
+function switchTab(tab: "today" | "tomorrow" | "exam") {
+  activeTab.value = tab;
+  if (tab === "today") {
+    fetchByDate(formatDate(new Date()));
+  } else if (tab === "tomorrow") {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    fetchByDate(formatDate(d));
+  } else {
+    fetchExams(currentSemester());
+  }
 }
 
 function examDaysUntil(t: string): string {
@@ -287,9 +261,10 @@ function examTimeRange(t: string): string {
   return p ? `${p.startTime}-${p.endTime}` : t;
 }
 
-onShow(async () => {
-  await userStore.init();
-  switchTab("today");
+onShow(() => {
+  // 用户信息已在 App.vue 中非阻塞初始化，无需再 await
+  // 直接加载课表（缓存优先）
+  switchTab(activeTab.value);
 });
 
 const menuList = [
