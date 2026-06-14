@@ -101,10 +101,17 @@
 </template>
 
 <script setup lang="ts">
+import { onShow } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
 import TabBar from "@/components/business/TabBar.vue";
 
 const userStore = useUserStore()
+
+onShow(() => {
+  if (!userStore.isLoggedIn) {
+    uni.reLaunch({ url: '/views/login/index' })
+  }
+})
 
 function navigateTo(path: string) {
   uni.navigateTo({ url: path })

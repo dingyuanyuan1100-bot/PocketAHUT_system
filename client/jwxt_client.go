@@ -93,7 +93,7 @@ func JwxtLogin(username, password string) (*JwxtLoginResponse, error) {
 	// 重试登录直到返回有效 session（最多 5 次，间隔 1 秒）
 	var sessionID string
 	const maxRetries = 2
-	for i := 0; i < maxRetries; i++ {
+	for i := range maxRetries {
 		resp, err := loginClient.R().
 			SetHeader("Content-Type", "application/x-www-form-urlencoded").
 			SetBody(formData.Encode()).

@@ -130,13 +130,15 @@ function getCountdown(examTime: string) {
   if (!examDate) return "";
 
   const now = new Date();
-  const diff = examDate.getTime() - now.getTime();
-  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diff = Math.ceil(
+    (examDate.getTime() - today.getTime()) / 86400000,
+  );
 
-  if (days < 0) return "已结束";
-  if (days === 0) return "今天";
-  if (days === 1) return "明天";
-  return `${days}天后`;
+  if (diff < 0) return "已结束";
+  if (diff === 0) return "今天";
+  if (diff === 1) return "明天";
+  return `${diff}天后`;
 }
 
 function goBind() {

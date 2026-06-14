@@ -114,11 +114,11 @@
 import { ref, reactive, onMounted } from "vue";
 import NavBar from "@/components/business/NavBar.vue";
 import { userApi } from "@/api";
-import type { DormBindResponse } from "@/api/types";
+import type { SysBindItem } from "@/api/types";
 
 const loading = ref(false);
 const sysIndex = ref(0);
-const bindList = ref<DormBindResponse[]>([]);
+const bindList = ref<SysBindItem[]>([]);
 
 const sysOptions = [
   { label: "教务系统", value: "jwxt", icon: "📚" },
@@ -146,13 +146,14 @@ async function handleBind() {
 
   loading.value = true;
   try {
-    const res = await userApi.bindSystem({
+    await userApi.bindSystem({
       sys_code: sysOptions[sysIndex.value].value,
       account: form.account,
       password: form.password,
     });
     uni.showToast({ title: "绑定成功", icon: "success" });
-    bindList.value.push(res);
+    // 重新拉取已绑定列表
+    await fetchBindList();
     form.account = "";
     form.password = "";
   } catch (error) {
@@ -186,8 +187,7 @@ async function handleUnbind(sysCode: string) {
 
 async function fetchBindList() {
   try {
-    const res = await userApi.getSystemList();
-    console.log("bind list:", res);
+    bindList.value = await userApi.getSystemList();
   } catch (error) {
     // 忽略错误
   }

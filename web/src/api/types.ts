@@ -1,8 +1,8 @@
 /**
  * API 类型定义
  *
- * 后端定义的类型自动从 Swagger 生成，位于 ./generated/data-contracts.ts
- * 此文件只保留前端独有的辅助类型（如查询参数）。
+ * 后端定义的类型自动从 Swagger 生成,位于 ./generated/data-contracts.ts
+ * 此文件只保留前端独有的辅助类型(如查询参数)。
  */
 
 // ==================== 重新导出后端生成的类型 ====================
@@ -31,14 +31,25 @@ export type {
 
 // ==================== 请求/响应辅助类型 ====================
 
-/** 统一响应结构（request.ts 响应拦截器使用） */
+/** 统一响应结构(request.ts 响应拦截器使用) */
 export interface ApiResponse<T = unknown> {
   code: number;
   message: string;
   data: T;
 }
 
-// ==================== 前端独有的查询参数类型 ====================
+// ==================== 前端独有的模型类型 ====================
+
+/** 已绑定的系统账号（对应 /user/sys/list 返回结构） */
+export interface SysBindItem {
+  user_id: string
+  sys_code: string
+  username: string
+  created_at: number
+  last_login_at: number
+}
+
+// ==================== 前端独有的查询参数类型 ==================== 
 
 export interface JwxtCourseParams {
   semester?: string;

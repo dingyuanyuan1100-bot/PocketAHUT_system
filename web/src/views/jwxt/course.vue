@@ -143,11 +143,11 @@ const weekLabel = computed(() => {
 });
 
 const sectionGroups = [
-  { section: "第1,2节", time: "08:00-09:40" },
-  { section: "第3,4节", time: "10:00-11:40" },
-  { section: "第5,6节", time: "14:00-15:40" },
-  { section: "第7,8节", time: "16:00-17:40" },
-  { section: "第9,10,11节", time: "19:00-20:40" },
+  { section: "第1,2节", time: "08:00-09:35" },
+  { section: "第3,4节", time: "10:00-11:35" },
+  { section: "第5,6节", time: "14:30-16:05" },
+  { section: "第7,8节", time: "16:30-18:05" },
+  { section: "第9,10,11节", time: "19:00-21:30" },
 ];
 
 function isToday(day: number): boolean {

@@ -1,7 +1,8 @@
 import type { ApiResponse } from "./types";
+import { API_BASE_URL } from "@/config";
 
 // API 基础配置
-const BASE_URL = "http://localhost:3000"; // 开发环境，上线改为实际地址
+const BASE_URL = API_BASE_URL;
 
 // 请求配置
 interface RequestConfig {

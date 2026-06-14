@@ -7,6 +7,7 @@ import type {
   BindRequest,
   UnbindRequest,
   DormBindResponse,
+  SysBindItem,
   WeChatLoginRequest,
   WeChatLoginResponse,
 } from "./types";
@@ -42,7 +43,7 @@ export const userApi = {
     http.post<string>("/user/sys/unbind", data),
 
   /** 获取系统列表 */
-  getSystemList: () => http.get<Record<string, unknown>>("/user/sys/list"),
+  getSystemList: () => http.get<SysBindItem[]>("/user/sys/list"),
 
   /** 获取系统状态 */
   getSystemStatus: (sysCode: string) =>
