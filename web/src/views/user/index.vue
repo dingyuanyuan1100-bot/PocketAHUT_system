@@ -49,6 +49,18 @@
             <text>›</text>
           </view>
         </view>
+        <view class="menu-item" @click="navigateTo('/views/electricity/bind')">
+          <view class="menu-icon-wrap menu-icon-sage">
+            <text class="menu-icon">🏠</text>
+          </view>
+          <view class="menu-content">
+            <text class="menu-label">宿舍绑定</text>
+            <text class="menu-desc">绑定宿舍后可查询电费、洗衣机</text>
+          </view>
+          <view class="menu-arrow">
+            <text>›</text>
+          </view>
+        </view>
       </view>
     </view>
     

@@ -21,7 +21,7 @@
         </view>
 
         <!-- 电量结果 -->
-        <view class="balance-section" v-if="result">
+        <view class="balance-section" v-if="result && (result.room_remain_amp !== undefined || result.air_remain_amp !== undefined)">
           <view class="balance-item">
             <view class="balance-icon-wrap">
               <text class="balance-icon">💡</text>
@@ -29,7 +29,7 @@
             <view class="balance-content">
               <text class="balance-label">房间电量</text>
               <view class="balance-value">
-                <text class="balance-num">{{ result.room_remain_amp }}</text>
+                <text class="balance-num">{{ result.room_remain_amp ?? 0 }}</text>
                 <text class="balance-unit">度</text>
               </view>
             </view>
@@ -44,11 +44,26 @@
             <view class="balance-content">
               <text class="balance-label">空调电量</text>
               <view class="balance-value">
-                <text class="balance-num">{{ result.air_remain_amp }}</text>
+                <text class="balance-num">{{ result.air_remain_amp ?? 0 }}</text>
                 <text class="balance-unit">度</text>
               </view>
             </view>
           </view>
+        </view>
+
+        <!-- 空结果提示 -->
+        <view class="empty-section" v-if="result && result.room_remain_amp === undefined && result.air_remain_amp === undefined">
+          <view class="empty-icon">🔌</view>
+          <text class="empty-text">当前宿舍暂无电费数据</text>
+          <text class="empty-desc">可能是宿舍未接入电费系统，请联系宿管</text>
+        </view>
+
+        <!-- 查询失败 -->
+        <view class="empty-section" v-if="queryFailed">
+          <view class="empty-icon">⚠️</view>
+          <text class="empty-text">查询失败</text>
+          <text class="empty-desc">{{ errorMessage }}</text>
+          <button class="retry-btn" @click="queryBalance">重新查询</button>
         </view>
 
         <!-- 刷新按钮 -->
@@ -85,19 +100,27 @@ import type { ElectricityBalanceResult } from "@/api/types";
 
 const loading = ref(false);
 const result = ref<ElectricityBalanceResult | null>(null);
+const queryFailed = ref(false);
+const errorMessage = ref("");
 
 async function queryBalance() {
   loading.value = true;
+  queryFailed.value = false;
+  errorMessage.value = "";
   try {
     const res = await electricityApi.getBalance();
     result.value = res;
   } catch (error: any) {
     const message = error?.message || "";
+    queryFailed.value = true;
     if (message.includes("请先绑定")) {
+      errorMessage.value = "请先绑定宿舍后查询";
       uni.showToast({ title: "请先绑定宿舍", icon: "none" });
       setTimeout(() => {
         uni.navigateTo({ url: "/views/electricity/bind" });
       }, 1000);
+    } else {
+      errorMessage.value = message || "请求失败，请稍后重试";
     }
   } finally {
     loading.value = false;
@@ -306,6 +329,38 @@ onMounted(() => {
       font-size: 32rpx;
       color: $wool-medium;
     }
+  }
+}
+
+/* 空结果 / 失败提示 */
+.empty-section {
+  text-align: center;
+  padding: $spacing-xl 0;
+
+  .empty-icon {
+    font-size: 64rpx;
+    margin-bottom: $spacing-md;
+  }
+
+  .empty-text {
+    display: block;
+    font-size: $font-size-base;
+    font-weight: 600;
+    color: $charcoal;
+    margin-bottom: $spacing-xs;
+  }
+
+  .empty-desc {
+    display: block;
+    font-size: $font-size-sm;
+    color: $wool-medium;
+    line-height: 1.6;
+  }
+
+  .retry-btn {
+    @include stitched-button($indigo, $linen-white);
+    width: 60%;
+    margin-top: $spacing-lg;
   }
 }
 </style>
