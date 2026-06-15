@@ -44,10 +44,9 @@
       </view>
     </view>
 
-    <!-- 加载状态 -->
-    <view class="loading-state" v-else-if="loading">
-      <view class="loading-spinner"></view>
-      <text class="loading-text">正在加载考试安排...</text>
+    <!-- 骨架屏 -->
+    <view class="skeleton-wrap" v-else-if="loading">
+      <Skeleton type="list" :rows="4" padding="32rpx" />
     </view>
 
     <!-- 空状态 -->
@@ -63,8 +62,11 @@
 
 <script setup lang="ts">
 import { ref, onMounted, computed } from "vue";
+import { onPullDownRefresh } from "@dcloudio/uni-app";
 import NavBar from "@/components/business/NavBar.vue";
+import Skeleton from "@/components/business/Skeleton.vue";
 import { jwxtApi } from "@/api";
+import { ROUTES } from "@/constants";
 import type { JwxtExamSchedule } from "@/api/types";
 import { getCurrentSemester } from "@/utils/semester";
 
@@ -142,7 +144,7 @@ function getCountdown(examTime: string) {
 }
 
 function goBind() {
-  uni.navigateTo({ url: "/views/user/bind" });
+  uni.navigateTo({ url: ROUTES.USER_BIND });
 }
 
 async function fetchExams() {
@@ -160,6 +162,13 @@ async function fetchExams() {
 
 onMounted(() => {
   fetchExams();
+});
+
+// 下拉刷新
+onPullDownRefresh(() => {
+  fetchExams().finally(() => {
+    uni.stopPullDownRefresh();
+  });
 });
 </script>
 

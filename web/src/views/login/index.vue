@@ -93,6 +93,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from "vue";
 import { useUserStore } from "@/stores/user";
+import { ROUTES } from "@/constants";
 
 const userStore = useUserStore();
 const statusBarHeight = ref(20);
@@ -120,9 +121,9 @@ async function handleWechatLogin(isAuto = false) {
       // 新用户跳转绑定页，老用户跳转首页
       setTimeout(() => {
         if (res.is_new) {
-          uni.navigateTo({ url: "/views/user/bind" });
+          uni.navigateTo({ url: ROUTES.USER_BIND });
         } else {
-          uni.reLaunch({ url: "/views/index/index" });
+          uni.reLaunch({ url: ROUTES.HOME });
         }
       }, 1000);
     } else {
@@ -148,7 +149,7 @@ async function handleLogin() {
     await userStore.login(form.username, form.password);
     uni.showToast({ title: "登录成功", icon: "success" });
     setTimeout(() => {
-      uni.reLaunch({ url: "/views/index/index" });
+      uni.reLaunch({ url: ROUTES.HOME });
     }, 1000);
   } catch (error) {
     // 错误已在 request 中处理
@@ -158,7 +159,7 @@ async function handleLogin() {
 }
 
 function goRegister() {
-  uni.navigateTo({ url: "/views/login/register" });
+  uni.navigateTo({ url: ROUTES.REGISTER });
 }
 
 // 进入页面时自动尝试微信登录（仅真机环境）

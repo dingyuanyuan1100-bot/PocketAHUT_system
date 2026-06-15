@@ -76,10 +76,9 @@
       </view>
     </view>
 
-    <!-- 加载状态 -->
+    <!-- 骨架屏 -->
     <view class="loading-state" v-else>
-      <text class="loading-dot"></text>
-      <text class="loading-text">加载中...</text>
+      <Skeleton type="text" :rows="6" padding="32rpx" />
     </view>
   </view>
   <TabBar />
@@ -87,8 +86,9 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
-import { onLoad } from "@dcloudio/uni-app";
+import { onLoad, onPullDownRefresh } from "@dcloudio/uni-app";
 import TabBar from "@/components/business/TabBar.vue";
+import Skeleton from "@/components/business/Skeleton.vue";
 import { jwxtApi } from "@/api";
 import type { JwxtCourseItem } from "@/api/types";
 
@@ -203,6 +203,13 @@ async function fetchWeek() {
 
 onLoad(() => {
   fetchWeek();
+});
+
+// 下拉刷新
+onPullDownRefresh(() => {
+  fetchWeek().finally(() => {
+    uni.stopPullDownRefresh();
+  });
 });
 </script>
 

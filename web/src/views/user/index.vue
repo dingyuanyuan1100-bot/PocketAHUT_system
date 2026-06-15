@@ -158,9 +158,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed } from 'vue'
+import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
+import { ROUTES } from '@/constants'
 import { userApi } from '@/api'
 import TabBar from "@/components/business/TabBar.vue";
 
@@ -223,7 +224,7 @@ onShow(() => {
   displayNameLocal.value = userStore.isLoggedIn ? (uni.getStorageSync(DISPLAY_NAME_KEY) || '') : ''
   
   if (!userStore.isLoggedIn) {
-    uni.reLaunch({ url: '/views/login/index' })
+    uni.reLaunch({ url: ROUTES.LOGIN })
   }
 })
 
@@ -265,7 +266,7 @@ async function handleLogout() {
         // 重置本地状态
         qqNumber.value = ''
         displayNameLocal.value = ''
-        uni.reLaunch({ url: '/views/login/index' })
+        uni.reLaunch({ url: ROUTES.LOGIN })
       }
     }
   })

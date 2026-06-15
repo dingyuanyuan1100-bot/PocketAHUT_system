@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onLaunch, onShow, onHide } from "@dcloudio/uni-app";
 import { useUserStore } from "@/stores/user";
+import { ROUTES } from "@/constants";
 
 const userStore = useUserStore();
 
@@ -15,17 +16,13 @@ onLaunch(() => {
   } else {
     // 未登录，跳转到登录页（登录页会自动尝试微信登录）
     console.log("未登录，跳转登录页");
-    uni.reLaunch({ url: "/views/login/index" });
+    uni.reLaunch({ url: ROUTES.LOGIN });
   }
 });
 
-onShow(() => {
-  console.log("App Show");
-});
+onShow(() => {});
 
-onHide(() => {
-  console.log("App Hide");
-});
+onHide(() => {});
 </script>
 
 <style lang="scss">
@@ -57,125 +54,18 @@ page {
   line-height: 1.6;
 }
 
-/* 全局容器 */
-.container {
-  padding: $spacing-md;
+/* 列表项逐项出现动画 */
+.fade-in-item {
+  animation: fadeInItem 0.35s ease both;
 }
 
-/* 织物质感页面背景 */
-.fabric-page {
-  min-height: 100vh;
-  @include linen-texture($linen-cream);
-  padding: $spacing-md;
-}
-
-/* 布料卡片 */
-.fabric-card {
-  @include fabric-card;
-  padding: $spacing-lg;
-  margin-bottom: $spacing-md;
-}
-
-/* 主按钮 */
-.btn-primary {
-  @include stitched-button($terracotta, $linen-white);
-  width: 100%;
-  text-align: center;
-}
-
-/* 输入框 */
-.fabric-input {
-  @include embroidered-input;
-  width: 100%;
-}
-
-/* 分隔线 */
-.divider {
-  height: 1rpx;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    $wool-light 20%,
-    $wool-light 80%,
-    transparent
-  );
-  margin: $spacing-md 0;
-}
-
-/* 标题样式 */
-.section-title {
-  font-size: $font-size-lg;
-  font-weight: 700;
-  color: $charcoal;
-  margin-bottom: $spacing-md;
-  letter-spacing: 1rpx;
-  position: relative;
-  padding-left: $spacing-sm;
-
-  &::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 6rpx;
-    height: 70%;
-    background: $terracotta;
-    border-radius: 3rpx;
-  }
-}
-
-/* 空状态 */
-.empty-state {
-  text-align: center;
-  padding: $spacing-xl * 2;
-
-  .empty-icon {
-    font-size: 120rpx;
-    opacity: 0.6;
-    margin-bottom: $spacing-md;
-  }
-
-  .empty-text {
-    font-size: $font-size-md;
-    color: $wool-medium;
-  }
-}
-
-/* 安全区域 */
-.safe-area-bottom {
-  padding-bottom: constant(safe-area-inset-bottom);
-  padding-bottom: env(safe-area-inset-bottom);
-}
-
-/* ==================== 动画 ==================== */
-
-@keyframes fadeIn {
+@keyframes fadeInItem {
   from {
     opacity: 0;
-    transform: translateY(20rpx);
+    transform: translateY(16rpx);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.fade-in {
-  animation: fadeIn 0.3s ease forwards;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes slideUp {
-  from {
-    transform: translateY(100%);
-  }
-  to {
     transform: translateY(0);
   }
 }

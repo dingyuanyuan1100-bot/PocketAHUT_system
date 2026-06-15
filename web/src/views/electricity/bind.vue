@@ -140,7 +140,7 @@
 import { ref, onMounted } from "vue";
 import NavBar from "@/components/business/NavBar.vue";
 import { dormApi, electricityApi } from "@/api";
-import type { DormBindingResponse, DormBuildingItem } from "@/api/types";
+import type { DormBuildingItem } from "@/api/types";
 
 const loading = ref(false);
 const showCampusPicker = ref(false);

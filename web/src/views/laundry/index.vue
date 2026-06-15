@@ -2,9 +2,9 @@
   <view class="page">
     <NavBar title="洗衣机查询" />
 
-    <!-- 加载状态 -->
-    <view class="loading-section" v-if="loading">
-      <text class="loading-text">正在查询...</text>
+    <!-- 骨架屏 -->
+    <view class="skeleton-wrap" v-if="loading">
+      <Skeleton type="list" :rows="5" padding="32rpx" />
     </view>
 
     <!-- 空状态 -->
@@ -21,9 +21,10 @@
       </view>
 
       <view
-        class="device-item"
+        class="device-item fade-in-item"
         v-for="(item, index) in items"
-        :key="index">
+        :key="index"
+        :style="{ animationDelay: (index % 10) * 0.06 + 's' }">
         <view class="device-indicator" :class="statusClass(item.state)"></view>
         <view class="device-info">
           <text class="device-name">{{ item.name }}</text>
@@ -42,13 +43,37 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
+import { onPullDownRefresh } from "@dcloudio/uni-app";
 import NavBar from "@/components/business/NavBar.vue";
+import Skeleton from "@/components/business/Skeleton.vue";
 import { laundryApi } from "@/api";
+import { ROUTES } from "@/constants";
 import type { LaundryDeviceVO } from "@/api";
 
 const items = ref<LaundryDeviceVO[]>([]);
 const total = ref(0);
 const loading = ref(true);
+
+async function fetchLaundry() {
+  loading.value = true;
+  try {
+    const res = await laundryApi.getStatus({ showError: false });
+    items.value = res?.items ?? [];
+    total.value = res?.total ?? 0;
+  } catch (error: any) {
+    const message = error?.message || "";
+    if (message.includes("请先绑定宿舍")) {
+      uni.showToast({ title: "请先绑定宿舍", icon: "none" });
+      setTimeout(() => {
+        uni.navigateTo({ url: ROUTES.ELECTRICITY_BIND });
+      }, 1000);
+    }
+    items.value = [];
+    total.value = 0;
+  } finally {
+    loading.value = false;
+  }
+}
 
 function statusClass(state: number): string {
   if (state === 1) return "status-free";
@@ -72,24 +97,15 @@ function minutesUntil(t: string): number {
   return Math.max(0, diff);
 }
 
-onMounted(async () => {
-  try {
-    const res = await laundryApi.getStatus();
-    items.value = res?.items ?? [];
-    total.value = res?.total ?? 0;
-  } catch (error: any) {
-    const message = error?.message || "";
-    if (message.includes("请先绑定宿舍")) {
-      uni.showToast({ title: "请先绑定宿舍", icon: "none" });
-      setTimeout(() => {
-        uni.navigateTo({ url: "/views/electricity/bind" });
-      }, 1000);
-    }
-    items.value = [];
-    total.value = 0;
-  } finally {
-    loading.value = false;
-  }
+onMounted(() => {
+  fetchLaundry();
+});
+
+// 下拉刷新
+onPullDownRefresh(() => {
+  fetchLaundry().finally(() => {
+    uni.stopPullDownRefresh();
+  });
 });
 </script>
 
@@ -102,18 +118,12 @@ onMounted(async () => {
   @include linen-texture($linen-cream);
 }
 
-.loading-section,
 .empty-section {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   padding: 120rpx 0;
-
-  .loading-text {
-    font-size: $font-size-md;
-    color: $wool-medium;
-  }
 
   .empty-icon {
     font-size: 80rpx;

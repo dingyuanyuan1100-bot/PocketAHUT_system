@@ -6,7 +6,8 @@
     {
       "path": "views/index/index",
       "style": {
-        "navigationBarTitleText": "首页"
+        "navigationBarTitleText": "首页",
+        "enablePullDownRefresh": true
       }
     },
     {
@@ -24,31 +25,36 @@
     {
       "path": "views/jwxt/course",
       "style": {
-        "navigationBarTitleText": "课程表"
+        "navigationBarTitleText": "课程表",
+        "enablePullDownRefresh": true
       }
     },
     {
       "path": "views/jwxt/grades",
       "style": {
-        "navigationBarTitleText": "成绩查询"
+        "navigationBarTitleText": "成绩查询",
+        "enablePullDownRefresh": true
       }
     },
     {
       "path": "views/jwxt/exam",
       "style": {
-        "navigationBarTitleText": "考试安排"
+        "navigationBarTitleText": "考试安排",
+        "enablePullDownRefresh": true
       }
     },
     {
       "path": "views/dorm/index",
       "style": {
-        "navigationBarTitleText": "宿舍签到"
+        "navigationBarTitleText": "宿舍签到",
+        "enablePullDownRefresh": true
       }
     },
     {
       "path": "views/electricity/index",
       "style": {
-        "navigationBarTitleText": "电费查询"
+        "navigationBarTitleText": "电费查询",
+        "enablePullDownRefresh": true
       }
     },
     {
@@ -72,7 +78,8 @@
     {
       "path": "views/laundry/index",
       "style": {
-        "navigationBarTitleText": "洗衣机查询"
+        "navigationBarTitleText": "洗衣机查询",
+        "enablePullDownRefresh": true
       }
     }
   ],
@@ -80,7 +87,9 @@
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "校园服务",
     "navigationBarBackgroundColor": "#ffffff",
-    "backgroundColor": "#f8f8f8",
-    "navigationStyle": "custom"
+    "backgroundColor": "#F5F1EB",
+    "navigationStyle": "custom",
+    "animationType": "slide-in-right",
+    "animationDuration": 300
   }
 }

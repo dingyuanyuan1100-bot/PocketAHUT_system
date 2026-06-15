@@ -23,6 +23,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
+import { ROUTES } from "@/constants";
 
 interface TabItem {
   key: string;
@@ -32,17 +33,17 @@ interface TabItem {
 }
 
 const tabs: TabItem[] = [
-  { key: "home", label: "首页", icon: "🏠", pagePath: "/views/index/index" },
-  { key: "jwxt", label: "教务", icon: "📚", pagePath: "/views/jwxt/course" },
-  { key: "user", label: "我的", icon: "👤", pagePath: "/views/user/index" },
+  { key: "home", label: "首页", icon: "🏠", pagePath: ROUTES.HOME },
+  { key: "jwxt", label: "教务", icon: "📚", pagePath: ROUTES.JWXT_COURSE },
+  { key: "user", label: "我的", icon: "👤", pagePath: ROUTES.USER_HOME },
 ];
 
 const activeTab = ref("home");
 
 function getRouteKey(route: string): string {
-  if (route.includes("pages/index/index")) return "home";
-  if (route.includes("pages/jwxt/course")) return "jwxt";
-  if (route.includes("pages/user/index")) return "user";
+  if (route.includes("/views/index/index")) return "home";
+  if (route.includes("/views/jwxt/course")) return "jwxt";
+  if (route.includes("/views/user/index")) return "user";
   return "home";
 }
 

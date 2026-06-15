@@ -48,4 +48,8 @@ export const userApi = {
   /** 获取系统状态 */
   getSystemStatus: (sysCode: string) =>
     http.get<string>("/user/sys/status", { sys_code: sysCode }),
+
+  /** 更新用户资料（QQ号等） */
+  updateProfile: (data: { qq_number: string }) =>
+    http.put<UserVO>("/user/profile", data),
 };

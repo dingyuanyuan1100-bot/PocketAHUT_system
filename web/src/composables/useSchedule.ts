@@ -127,11 +127,6 @@ export function useSchedule() {
     return { date: new Date(+m[1], +m[2] - 1, +m[3]) }
   }
 
-  /** 清除所有课表缓存 */
-  function clearScheduleCache(): void {
-    removeCache(cacheKeyDaily('*')) // 不精确，但标记为可扩展
-  }
-
   return {
     courses,
     loading,
@@ -141,6 +136,5 @@ export function useSchedule() {
     fetchByDate,
     fetchWeekly,
     fetchExams,
-    clearScheduleCache,
   }
 }

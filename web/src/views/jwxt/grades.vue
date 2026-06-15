@@ -43,9 +43,10 @@
     <!-- 成绩列表 -->
     <view class="grade-list" v-if="gradeList && gradeList.length">
       <view
-        class="grade-card"
-        v-for="item in gradeList"
-        :key="item.serial_number">
+        class="grade-card fade-in-item"
+        v-for="(item, index) in gradeList"
+        :key="item.serial_number"
+        :style="{ animationDelay: (index % 10) * 0.06 + 's' }">
         <!-- 左侧分数 -->
         <view
           class="score-section"
@@ -134,8 +135,11 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
+import { onPullDownRefresh } from "@dcloudio/uni-app";
 import NavBar from "@/components/business/NavBar.vue";
+import Skeleton from "@/components/business/Skeleton.vue";
 import { jwxtApi } from "@/api";
+import { ROUTES } from "@/constants";
 import type { JwxtGrade } from "@/api/types";
 import { getSemesterList } from "@/utils/semester";
 
@@ -233,7 +237,7 @@ function handleSearch() {
 }
 
 function goBind() {
-  uni.navigateTo({ url: "/views/user/bind" });
+  uni.navigateTo({ url: ROUTES.USER_BIND });
 }
 
 async function fetchGrades() {
@@ -254,6 +258,13 @@ async function fetchGrades() {
 
 onMounted(() => {
   fetchGrades();
+});
+
+// 下拉刷新
+onPullDownRefresh(() => {
+  fetchGrades().finally(() => {
+    uni.stopPullDownRefresh();
+  });
 });
 </script>
 

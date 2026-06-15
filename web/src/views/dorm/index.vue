@@ -2,7 +2,7 @@
   <view class="page">
     <NavBar title="宿舍签到" />
     <!-- 任务信息卡片 -->
-    <view class="task-card" v-if="taskInfo">
+    <view class="task-card fade-in-item" v-if="taskInfo">
       <view class="card-header">
         <view class="header-texture"></view>
         <view class="header-content">
@@ -43,15 +43,7 @@
             </view>
           </view>
 
-          <view class="info-item">
-            <view class="info-icon-wrap">
-              <text class="info-icon">🛏️</text>
-            </view>
-            <view class="info-content">
-              <text class="info-label">床位</text>
-              <text class="info-value">{{ taskInfo.bedId }}</text>
-            </view>
-          </view>
+
         </view>
 
         <view class="divider-stitch"></view>
@@ -61,7 +53,7 @@
           <button
             class="sign-btn"
             :class="{ 'sign-btn-done': signed }"
-            :disabled="signed || loading"
+            :disabled="signed || signLoading"
             @click="doSign">
             <view class="btn-content">
               <text class="btn-icon" v-if="!signed">✓</text>
@@ -77,14 +69,20 @@
       <view class="card-stitch-right"></view>
     </view>
 
-    <!-- 加载状态 -->
-    <view class="loading-card" v-else-if="loading">
-      <view class="loading-texture"></view>
-      <view class="loading-content">
-        <view class="loading-spinner"></view>
-        <text class="loading-text">正在加载签到任务...</text>
-      </view>
+    <!-- 骨架屏 -->
+    <view class="skeleton-wrap" v-else-if="loading">
+      <Skeleton type="card" padding="32rpx" />
     </view>
+
+    <!-- 加载失败 -->
+    <ErrorState
+      v-else-if="fetchFailed"
+      icon="⚠️"
+      title="获取任务失败"
+      description="加载签到任务时出现问题，请重试"
+      :showRetry="true"
+      retryLabel="重新加载"
+      @retry="fetchTask" />
 
     <!-- 空状态 -->
     <view class="empty-card" v-else>
@@ -99,7 +97,7 @@
     </view>
 
     <!-- 签到记录入口 -->
-    <view class="record-section" v-if="taskInfo">
+    <view class="record-section fade-in-item" v-if="taskInfo" :style="{ animationDelay: '0.2s' }">
       <view class="section-header">
         <text class="section-title">签到记录</text>
         <view class="stitch-line"></view>
@@ -117,28 +115,36 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
+import { onPullDownRefresh } from "@dcloudio/uni-app";
 import NavBar from "@/components/business/NavBar.vue";
+import Skeleton from "@/components/business/Skeleton.vue";
+import ErrorState from "@/components/business/ErrorState.vue";
 import { dormApi } from "@/api";
+import { ROUTES } from "@/constants";
 import type { DormTaskInfo } from "@/api/types";
 
 const loading = ref(false);
+const signLoading = ref(false);
 const taskInfo = ref<DormTaskInfo | null>(null);
 const signed = ref(false);
+const fetchFailed = ref(false);
 
 async function fetchTask() {
   loading.value = true;
+  fetchFailed.value = false;
   try {
     const res = await dormApi.getTask();
     taskInfo.value = res;
   } catch (error) {
-    // 错误已处理
+    fetchFailed.value = true;
+    taskInfo.value = null;
   } finally {
     loading.value = false;
   }
 }
 
 async function doSign() {
-  loading.value = true;
+  signLoading.value = true;
   try {
     await dormApi.sign();
     signed.value = true;
@@ -146,12 +152,12 @@ async function doSign() {
   } catch (error) {
     // 错误已处理
   } finally {
-    loading.value = false;
+    signLoading.value = false;
   }
 }
 
 function goBind() {
-  uni.navigateTo({ url: "/views/user/bind" });
+  uni.navigateTo({ url: ROUTES.USER_BIND });
 }
 
 function showRecords() {
@@ -160,6 +166,13 @@ function showRecords() {
 
 onMounted(() => {
   fetchTask();
+});
+
+// 下拉刷新
+onPullDownRefresh(() => {
+  fetchTask().finally(() => {
+    uni.stopPullDownRefresh();
+  });
 });
 </script>
 

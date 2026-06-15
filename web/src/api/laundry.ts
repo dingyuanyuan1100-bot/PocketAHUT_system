@@ -1,4 +1,4 @@
-import { http } from './request'
+import { http, type RequestConfig } from './request'
 
 export interface LaundryDeviceVO {
   name: string
@@ -13,6 +13,6 @@ export interface LaundryDeviceResult {
 
 export const laundryApi = {
   /** 查询洗衣机状态 */
-  getStatus: () =>
-    http.get<LaundryDeviceResult>('/laundry'),
+  getStatus: (config?: Partial<RequestConfig>) =>
+    http.get<LaundryDeviceResult>('/laundry', undefined, config),
 }

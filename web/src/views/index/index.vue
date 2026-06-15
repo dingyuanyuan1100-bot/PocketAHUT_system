@@ -97,9 +97,10 @@
 
         <view class="schedule-list" v-else>
           <view
-            class="schedule-item"
+            class="schedule-item fade-in-item"
             v-for="(course, index) in todayCourses"
-            :key="index">
+            :key="index"
+            :style="{ animationDelay: (index % 8) * 0.06 + 's' }">
             <view class="time-axis">
               <text class="time-label">{{
                 sectionTime[course.section] || course.section
@@ -132,9 +133,10 @@
 
         <view class="schedule-list" v-else>
           <view
-            class="schedule-item"
+            class="schedule-item fade-in-item"
             v-for="(exam, index) in examList"
-            :key="index">
+            :key="index"
+            :style="{ animationDelay: (index % 8) * 0.06 + 's' }">
             <view class="time-axis">
               <text class="time-label exam-day">{{
                 examDaysUntil(exam.exam_time)
@@ -166,8 +168,9 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
-import { onShow } from "@dcloudio/uni-app";
+import { onShow, onPullDownRefresh } from "@dcloudio/uni-app";
 import { useUserStore } from "@/stores/user";
+import { ROUTES, COLORS } from "@/constants";
 import { useSchedule } from "@/composables/useSchedule";
 import { SECTION_TIME } from "@/constants";
 import { getCurrentSemester } from "@/utils/semester";
@@ -267,34 +270,40 @@ onShow(() => {
   switchTab(activeTab.value);
 });
 
+// 下拉刷新
+onPullDownRefresh(() => {
+  switchTab(activeTab.value);
+  uni.stopPullDownRefresh();
+});
+
 const menuList = [
   {
     id: 1,
     label: "成绩查询",
     icon: "\ue663",
-    color: "#8B9A7D",
-    path: "/views/jwxt/grades",
+    color: COLORS.SAGE,
+    path: ROUTES.JWXT_GRADES,
   },
   {
     id: 2,
     label: "考试安排",
     icon: "\ue66e",
-    color: "#7D8DA8",
-    path: "/views/jwxt/exam",
+    color: COLORS.INDIGO_LIGHT,
+    path: ROUTES.JWXT_EXAM,
   },
   {
     id: 3,
     label: "宿舍签到",
     icon: "\ue965",
-    color: "#C4785A",
-    path: "/views/dorm/index",
+    color: COLORS.TERRACOTTA,
+    path: ROUTES.DORM_HOME,
   },
   {
     id: 4,
     label: "洗衣机查询",
     icon: "\ue63b",
-    color: "#7D8DA8",
-    path: "/views/laundry/index",
+    color: COLORS.INDIGO_LIGHT,
+    path: ROUTES.LAUNDRY_HOME,
   },
 ];
 
@@ -302,19 +311,11 @@ function navigateTo(path: string) {
   if (!userStore.isLoggedIn) {
     uni.showToast({ title: "请先登录", icon: "none" });
     setTimeout(() => {
-      uni.navigateTo({ url: "/views/login/index" });
+      uni.navigateTo({ url: ROUTES.LOGIN });
     }, 1000);
     return;
   }
   uni.navigateTo({ url: path });
-}
-
-function goUserPage() {
-  if (userStore.isLoggedIn) {
-    uni.reLaunch({ url: "/views/user/index" });
-  } else {
-    uni.navigateTo({ url: "/views/login/index" });
-  }
 }
 </script>
 

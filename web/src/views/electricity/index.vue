@@ -1,8 +1,28 @@
 <template>
   <view class="page">
     <NavBar title="电费查询" />
+
+    <!-- 骨架屏 -->
+    <view class="card" v-if="!result && !queryFailed">
+      <view class="card-header">
+        <view class="header-texture"></view>
+        <view class="header-content">
+          <text class="header-icon">⚡</text>
+          <view class="header-text">
+            <text class="header-title">电费查询</text>
+            <text class="header-desc">宿舍剩余电量</text>
+          </view>
+        </view>
+      </view>
+      <view class="card-body">
+        <Skeleton type="card" />
+      </view>
+      <view class="card-stitch-left"></view>
+      <view class="card-stitch-right"></view>
+    </view>
+
     <!-- 电量卡片 -->
-    <view class="card">
+    <view class="card fade-in-item" v-if="result">
       <view class="card-header">
         <view class="header-texture"></view>
         <view class="header-content">
@@ -15,14 +35,9 @@
       </view>
 
       <view class="card-body">
-        <!-- 加载状态 -->
-        <view class="loading-section" v-if="loading && !result">
-          <text class="loading-text">正在查询...</text>
-        </view>
-
         <!-- 电量结果 -->
-        <view class="balance-section" v-if="result && (result.room_remain_amp !== undefined || result.air_remain_amp !== undefined)">
-          <view class="balance-item">
+        <view class="balance-section" v-if="result.room_remain_amp !== undefined || result.air_remain_amp !== undefined">
+          <view class="balance-item fade-in-item" :style="{ animationDelay: '0.1s' }">
             <view class="balance-icon-wrap">
               <text class="balance-icon">💡</text>
             </view>
@@ -37,7 +52,7 @@
 
           <view class="divider-line"></view>
 
-          <view class="balance-item">
+          <view class="balance-item fade-in-item" :style="{ animationDelay: '0.2s' }">
             <view class="balance-icon-wrap">
               <text class="balance-icon">❄️</text>
             </view>
@@ -52,26 +67,17 @@
         </view>
 
         <!-- 空结果提示 -->
-        <view class="empty-section" v-if="result && result.room_remain_amp === undefined && result.air_remain_amp === undefined">
+        <view class="empty-section" v-if="result.room_remain_amp === undefined && result.air_remain_amp === undefined">
           <view class="empty-icon">🔌</view>
           <text class="empty-text">当前宿舍暂无电费数据</text>
           <text class="empty-desc">可能是宿舍未接入电费系统，请联系宿管</text>
-        </view>
-
-        <!-- 查询失败 -->
-        <view class="empty-section" v-if="queryFailed">
-          <view class="empty-icon">⚠️</view>
-          <text class="empty-text">查询失败</text>
-          <text class="empty-desc">{{ errorMessage }}</text>
-          <button class="retry-btn" @click="queryBalance">重新查询</button>
         </view>
 
         <!-- 刷新按钮 -->
         <button
           class="refresh-btn"
           :disabled="loading"
-          @click="queryBalance"
-          v-if="result">
+          @click="queryBalance">
           <text v-if="!loading">刷新查询</text>
           <text v-else>查询中...</text>
         </button>
@@ -81,8 +87,20 @@
       <view class="card-stitch-right"></view>
     </view>
 
+    <!-- 查询失败 -->
+    <ErrorState
+      v-if="queryFailed"
+      icon="⚠️"
+      title="查询失败"
+      :description="errorMessage"
+      :showRetry="true"
+      :retrying="loading"
+      retryLabel="重新查询"
+      retryText="查询中..."
+      @retry="queryBalance" />
+
     <!-- 修改绑定入口 -->
-    <view class="action-card" v-if="result">
+    <view class="action-card fade-in-item" :style="{ animationDelay: '0.3s' }" v-if="result">
       <view class="action-item" @click="goBindDorm">
         <text class="action-icon">🏠</text>
         <text class="action-text">修改宿舍绑定</text>
@@ -94,7 +112,11 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
+import { onPullDownRefresh } from "@dcloudio/uni-app";
 import NavBar from "@/components/business/NavBar.vue";
+import { ROUTES } from "@/constants";
+import Skeleton from "@/components/business/Skeleton.vue";
+import ErrorState from "@/components/business/ErrorState.vue";
 import { electricityApi } from "@/api";
 import type { ElectricityBalanceResult } from "@/api/types";
 
@@ -108,7 +130,7 @@ async function queryBalance() {
   queryFailed.value = false;
   errorMessage.value = "";
   try {
-    const res = await electricityApi.getBalance();
+    const res = await electricityApi.getBalance({ showError: false });
     result.value = res;
   } catch (error: any) {
     const message = error?.message || "";
@@ -117,7 +139,7 @@ async function queryBalance() {
       errorMessage.value = "请先绑定宿舍后查询";
       uni.showToast({ title: "请先绑定宿舍", icon: "none" });
       setTimeout(() => {
-        uni.navigateTo({ url: "/views/electricity/bind" });
+        uni.navigateTo({ url: ROUTES.ELECTRICITY_BIND });
       }, 1000);
     } else {
       errorMessage.value = message || "请求失败，请稍后重试";
@@ -128,11 +150,18 @@ async function queryBalance() {
 }
 
 function goBindDorm() {
-  uni.navigateTo({ url: "/views/electricity/bind" });
+  uni.navigateTo({ url: ROUTES.ELECTRICITY_BIND });
 }
 
 onMounted(() => {
   queryBalance();
+});
+
+// 下拉刷新
+onPullDownRefresh(() => {
+  queryBalance().finally(() => {
+    uni.stopPullDownRefresh();
+  });
 });
 </script>
 

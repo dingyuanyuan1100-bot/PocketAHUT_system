@@ -4,8 +4,13 @@ import { API_BASE_URL } from "@/config";
 // API 基础配置
 const BASE_URL = API_BASE_URL;
 
+// 导出基础 URL 供其他模块使用
+export function getBaseURL() {
+  return BASE_URL
+}
+
 // 请求配置
-interface RequestConfig {
+export interface RequestConfig {
   url: string;
   method?: "GET" | "POST" | "PUT" | "DELETE";
   data?: Record<string, any>;
