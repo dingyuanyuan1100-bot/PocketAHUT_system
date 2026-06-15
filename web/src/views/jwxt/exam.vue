@@ -169,13 +169,13 @@ onMounted(() => {
 .page {
   min-height: 100vh;
   @include linen-texture($linen-cream);
-  padding: $spacing-md;
+  padding: 0;
   padding-bottom: 180rpx;
-  padding-top: 0;
 }
 
 /* 考试列表 */
 .exam-list {
+  padding: 0 $spacing-md;
   .exam-item {
     @include fabric-card;
     overflow: hidden;
@@ -290,6 +290,7 @@ onMounted(() => {
 .loading-state,
 .empty-state {
   @include fabric-card;
+  margin: 0 $spacing-md;
   padding: $spacing-xl;
   text-align: center;
 

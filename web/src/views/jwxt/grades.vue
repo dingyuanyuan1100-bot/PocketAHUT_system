@@ -264,13 +264,13 @@ onMounted(() => {
 .page {
   min-height: 100vh;
   @include linen-texture($linen-cream);
-  padding: $spacing-sm;
+  padding: 0;
   padding-bottom: 180rpx;
-  padding-top: 0;
 }
 
 /* 筛选区域 */
 .filter-section {
+  padding: 0 $spacing-sm;
   margin-bottom: $spacing-sm;
 }
 
@@ -363,6 +363,7 @@ onMounted(() => {
 
 /* 成绩列表 */
 .grade-list {
+  padding: 0 $spacing-sm;
   .grade-card {
     @include fabric-card;
     display: flex;
@@ -484,6 +485,7 @@ onMounted(() => {
 /* 加载状态 */
 .loading-state {
   @include fabric-card;
+  margin: 0 $spacing-sm;
   padding: $spacing-xl;
   text-align: center;
 
@@ -506,6 +508,7 @@ onMounted(() => {
 /* 空状态 */
 .empty-state {
   @include fabric-card;
+  margin: 0 $spacing-sm;
   padding: $spacing-xl;
   text-align: center;
 

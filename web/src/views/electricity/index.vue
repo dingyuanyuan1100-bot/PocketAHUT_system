@@ -120,13 +120,13 @@ onMounted(() => {
 .page {
   min-height: 100vh;
   @include linen-texture($linen-cream);
-  padding: $spacing-md;
-  padding-top: 0;
+  padding: 0;
 }
 
 /* 电量卡片 */
 .card {
   @include fabric-card;
+  margin: 0 $spacing-md;
   overflow: hidden;
   position: relative;
 
@@ -284,7 +284,7 @@ onMounted(() => {
 /* 操作卡片 */
 .action-card {
   @include fabric-card;
-  margin-top: $spacing-md;
+  margin: $spacing-md $spacing-md 0;
 
   .action-item {
     display: flex;

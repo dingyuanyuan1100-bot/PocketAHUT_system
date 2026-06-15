@@ -169,14 +169,14 @@ onMounted(() => {
 .page {
   min-height: 100vh;
   @include linen-texture($linen-cream);
-  padding: $spacing-md;
+  padding: 0;
   padding-bottom: 180rpx;
-  padding-top: 0;
 }
 
 /* 任务卡片 */
 .task-card {
   @include fabric-card;
+  margin: 0 $spacing-md;
   overflow: hidden;
   position: relative;
 
@@ -402,6 +402,7 @@ onMounted(() => {
 /* 加载状态 */
 .loading-card {
   @include fabric-card;
+  margin: 0 $spacing-md;
   padding: $spacing-xl;
 
   .loading-texture {
@@ -440,6 +441,7 @@ onMounted(() => {
 /* 空状态 */
 .empty-card {
   @include fabric-card;
+  margin: 0 $spacing-md;
   padding: $spacing-xl;
   text-align: center;
 
@@ -482,7 +484,7 @@ onMounted(() => {
 
 /* 签到记录 */
 .record-section {
-  margin-top: $spacing-md;
+  margin: $spacing-md $spacing-md 0;
 
   .section-header {
     display: flex;
