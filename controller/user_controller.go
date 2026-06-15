@@ -114,6 +114,35 @@ func Logout(c *gin.Context) {
 	common.Success(c, "退出成功")
 }
 
+// @Summary 更新用户资料
+// @Description 更新当前登录用户的个人资料（如QQ号）
+// @Tags 用户
+// @Security BearerAuth
+// @Param request body types.UpdateProfileRequest true "用户资料"
+// @Success 200 {object} common.Response{data=types.UserVO}
+// @Router /user/profile [put]
+func UpdateProfile(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var req types.UpdateProfileRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.Fail(c, 400, "参数错误: "+err.Error())
+		return
+	}
+
+	user, err := service.UpdateProfile(userID, &req)
+	if err != nil {
+		common.Fail(c, 400, err.Error())
+		return
+	}
+
+	common.Success(c, user)
+}
+
 // GetUserInfo godoc
 // @Summary 获取用户信息
 // @Description 获取当前登录用户的详细信息

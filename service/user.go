@@ -87,6 +87,7 @@ func toUserVO(user *model.User) *types.UserVO {
 		Username:    user.Username,
 		StudentId:   user.StudentId,
 		WeChatId:    user.WeChatId,
+		QQNumber:    user.QQNumber,
 		CreatedAt:   user.CreatedAt,
 		LastLoginAt: user.LastLoginAt,
 	}
@@ -182,4 +183,22 @@ func BindWeChat(userID string, code string) error {
 	// 更新用户的微信 openid
 	uid, _ := strconv.Atoi(userID)
 	return model.UpdateUserWeChatID(uid, session.OpenID)
+}
+
+// UpdateProfile 更新用户资料（QQ号等）
+func UpdateProfile(userID string, req *types.UpdateProfileRequest) (*types.UserVO, error) {
+	uid, err := strconv.Atoi(userID)
+	if err != nil {
+		return nil, errors.New("用户ID无效")
+	}
+
+	if err := model.UpdateUserQQNumber(uid, req.QQNumber); err != nil {
+		return nil, fmt.Errorf("更新失败: %v", err)
+	}
+
+	user, err := model.GetUserByID(userID)
+	if err != nil {
+		return nil, err
+	}
+	return toUserVO(user), nil
 }

@@ -10,6 +10,7 @@ type User struct {
 	Username    string         `json:"username" gorm:"unique;index" validate:"max=20"`
 	Password    string         `json:"password" gorm:"not null;" validate:"min=6,max=20"`
 	WeChatId    string         `json:"wechat_id" gorm:"column:wechat_id;index"`
+	QQNumber    string         `json:"qq_number" gorm:"column:qq_number;default:''"`
 	DeletedAt   gorm.DeletedAt `gorm:"index"`
 	CreatedAt   int64          `json:"created_at" gorm:"autoCreateTime;column:created_at"`
 	LastLoginAt int64          `json:"last_login_at" gorm:"default:0;column:last_login_at"`
@@ -81,4 +82,9 @@ func GetUserByWeChatID(wechatID string) (*User, error) {
 // UpdateUserWeChatID 更新用户的微信 openid
 func UpdateUserWeChatID(userID int, wechatID string) error {
 	return DB.Model(&User{}).Where("id = ?", userID).Update("wechat_id", wechatID).Error
+}
+
+// UpdateUserQQNumber 更新用户的 QQ 号
+func UpdateUserQQNumber(userID int, qqNumber string) error {
+	return DB.Model(&User{}).Where("id = ?", userID).Update("qq_number", qqNumber).Error
 }

@@ -26,6 +26,7 @@ type UserVO struct {
 	Username    string `json:"username"`
 	StudentId   string `json:"student_id"`
 	WeChatId    string `json:"wechat_id"`
+	QQNumber    string `json:"qq_number"`
 	CreatedAt   int64  `json:"created_at"`
 	LastLoginAt int64  `json:"last_login_at"`
 }
@@ -57,4 +58,9 @@ type WeChatLoginResponse struct {
 	Token    string  `json:"token"`
 	UserInfo *UserVO `json:"user_info"`
 	IsNew    bool    `json:"is_new"`
+}
+
+// UpdateProfileRequest 更新用户资料请求
+type UpdateProfileRequest struct {
+	QQNumber string `json:"qq_number"`
 }
