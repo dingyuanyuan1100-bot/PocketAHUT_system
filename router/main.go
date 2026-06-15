@@ -5,6 +5,7 @@ import (
 	"github.com/leehainuo/coco"
 
 	_ "github.com/domye/campus/docs"
+	"github.com/domye/campus/middleware"
 )
 
 func SetRouter(router *gin.Engine) {
@@ -14,7 +15,7 @@ func SetRouter(router *gin.Engine) {
 		coco.Theme("auto"),
 		coco.Lang("zh"),
 	)
-	router.GET("/docs/*any", gin.WrapH(docsRouter))
+	router.GET("/docs/*any", middleware.PublicRateLimiter.Middleware(), gin.WrapH(docsRouter))
 
 	// 业务路由
 	SetLaundryRouter(router)

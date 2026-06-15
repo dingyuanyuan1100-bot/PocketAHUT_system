@@ -10,14 +10,18 @@ func SetUserRouter(router *gin.Engine) {
 	// 一级用户路由组
 	userGroup := router.Group("/user")
 	{
-		// 公开接口（无需认证）
-		userGroup.POST("/register", controller.Register)
-		userGroup.POST("/login", controller.Login)
-		userGroup.POST("/wechat/login", controller.WeChatLogin)
+		// 公开接口（无需认证）— 严格限流
+		publicGroup := userGroup.Group("")
+		publicGroup.Use(middleware.AuthRateLimiter.Middleware())
+		{
+			publicGroup.POST("/register", controller.Register)
+			publicGroup.POST("/login", controller.Login)
+			publicGroup.POST("/wechat/login", controller.WeChatLogin)
+		}
 
-		// 需要认证的接口
+		// 需要认证的接口 — 一般限流
 		authGroup := userGroup.Group("")
-		authGroup.Use(middleware.Auth())
+		authGroup.Use(middleware.APIRateLimiter.Middleware(), middleware.Auth())
 		{
 			authGroup.POST("/logout", controller.Logout)
 			authGroup.GET("/info", controller.GetUserInfo)

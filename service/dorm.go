@@ -3,9 +3,10 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"time"
+
 	"github.com/domye/campus/model"
 	"github.com/domye/campus/types"
-	"time"
 
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
