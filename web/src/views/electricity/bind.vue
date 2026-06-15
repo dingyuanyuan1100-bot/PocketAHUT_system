@@ -273,13 +273,14 @@ onMounted(() => {
 .page {
   min-height: 100vh;
   @include linen-texture($linen-cream);
-  padding: $spacing-md;
-  padding-top: 0;
+  padding: 0;
+  padding-bottom: 180rpx;
 }
 
 /* 表单卡片 */
 .form-card {
   @include fabric-card;
+  margin: $spacing-md;
   overflow: hidden;
   position: relative;
 
