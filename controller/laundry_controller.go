@@ -15,7 +15,7 @@ import (
 // @Tags 洗衣机
 // @Security BearerAuth
 // @Success 200 {object} common.Response{data=types.LaundryDeviceResult}
-// @Router /v1/laundry [get]
+// @Router /laundry [get]
 func GetLaundryStatusByUser(c *gin.Context) {
 	userIDStr := middleware.GetUserID(c)
 	if userIDStr == "" {
@@ -44,7 +44,7 @@ func GetLaundryStatusByUser(c *gin.Context) {
 // @Tags 洗衣机
 // @Param positionId query string false "positionId（默认 9284）"
 // @Success 200 {object} common.Response{data=types.LaundryDeviceResult}
-// @Router /v1/laundry/detail [get]
+// @Router /laundry/detail [get]
 func GetLaundryDetail(c *gin.Context) {
 	positionId := c.Query("positionId")
 

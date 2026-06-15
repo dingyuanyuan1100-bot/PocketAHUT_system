@@ -41,6 +41,8 @@ var ldToPositionId = map[string]string{
 	"23": "9284", "24": "9284", "25": "9284",
 	"26": "9284", "27": "9284", "28": "9284",
 	"29": "9284", "30": "9284",
+	// 8号楼 → 11397
+	"08": "11397",
 }
 
 func getPositionId(xiaoqu, ldId string) (string, error) {
@@ -230,6 +232,26 @@ func QueryLaundryByUser(userID int) (*types.LaundryDeviceResult, error) {
 			}
 			seen[item.Id] = true
 			matched = append(matched, item)
+		}
+	}
+
+	// J1/J2/J3 一楼需要额外请求 positionId=5269（含部分一楼设备）
+	if floor == "1" && (binding.LdId == "23" || binding.LdId == "24" || binding.LdId == "25") {
+		for _, fc := range floorCodes {
+			resp, err := client.QueryLaundryDevices("5269", 1, 200, fc)
+			if err != nil || resp == nil || resp.Data == nil {
+				continue
+			}
+			for _, item := range resp.Data.Items {
+				if !matchDeviceBuilding(item.Name, buildingCode) {
+					continue
+				}
+				if seen[item.Id] {
+					continue
+				}
+				seen[item.Id] = true
+				matched = append(matched, item)
+			}
 		}
 	}
 
