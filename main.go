@@ -59,6 +59,7 @@ func main() {
 
 	// 注册中间件（按执行顺序）
 	server.Use(middleware.CORS())      // CORS 跨域中间件
+	server.Use(middleware.Gzip())      // Gzip 响应压缩
 	server.Use(middleware.RequestId()) // 为每个请求生成唯一ID
 	server.Use(middleware.PoweredBy()) // 添加响应头 X-Powered-By
 	middleware.SetUpLogger(server)     // 访问日志中间件
@@ -147,6 +148,9 @@ func InitResources() error {
 
 	// 初始化 electricity 客户端
 	client.InitElectricityClient()
+
+	// 初始化 laundry 客户端
+	client.InitLaundryClient()
 
 	// 初始化微信配置
 	common.InitWeChatConfig()
