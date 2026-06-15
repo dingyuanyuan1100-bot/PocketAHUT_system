@@ -213,8 +213,14 @@ func QueryLaundryByUser(userID int) (*types.LaundryDeviceResult, error) {
 
 	floor := string(binding.RoomNo[0])
 
-	// 发两次请求：floorCode="0"+floor 和 floorCode=floor
-	floorCodes := []string{"0" + floor, floor}
+	// 8号楼不按楼层过滤，查询全部设备
+	// 其他楼栋发两次请求：floorCode="0"+floor 和 floorCode=floor
+	var floorCodes []string
+	if binding.LdId == "08" {
+		floorCodes = []string{""}
+	} else {
+		floorCodes = []string{"0" + floor, floor}
+	}
 	seen := make(map[int]bool)
 	var matched []types.LaundryDeviceItem
 
