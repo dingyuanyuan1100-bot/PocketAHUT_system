@@ -13,8 +13,8 @@ import (
 
 // ==================== 楼栋编码映射 ====================
 
-// ldToBuildingCode 将 ld_id（数据库楼栋ID）映射为设备名中的楼栋代号
-var ldToBuildingCode = map[string]string{
+// newSBuildingCode 东区校区 ld_id → 设备名中的楼栋代号
+var newSBuildingCode = map[string]string{
 	"01": "1", "02": "2", "03": "3", "04": "4", "05": "5",
 	"06": "6", "07": "7", "08": "8", "09": "9",
 	"10": "A", "11": "B", "13": "C", "14": "D", "15": "E", "16": "F",
@@ -29,10 +29,34 @@ var ldToBuildingCode = map[string]string{
 	"32": "研5", "33": "研6", "34": "研7", "35": "研8",
 }
 
+// oldSBuildingCode 本部校区 ld_id → 设备名中的楼栋代号
+var oldSBuildingCode = map[string]string{
+	"01": "一号楼", "02": "二号楼", "03": "三号楼", "04": "四号楼",
+	"05": "5A", "06": "5B",
+	"07": "矿东", "08": "矿西",
+}
+
+func getBuildingCode(xiaoqu, ldId string) (string, error) {
+	var codeMap map[string]string
+	switch xiaoqu {
+	case "NewS":
+		codeMap = newSBuildingCode
+	case "OldS":
+		codeMap = oldSBuildingCode
+	default:
+		return "", fmt.Errorf("校区 %s 暂不支持洗衣机查询", xiaoqu)
+	}
+	code, ok := codeMap[ldId]
+	if !ok {
+		return "", fmt.Errorf("楼栋 %s 暂不支持洗衣机查询", ldId)
+	}
+	return code, nil
+}
+
 // ==================== 位置 ID 映射 ====================
 
-// ldToPositionId 按 ld_id 确定海尔洗衣机的 positionId
-var ldToPositionId = map[string]string{
+// newSLdToPositionId 东区校区 ld_id → positionId 映射
+var newSLdToPositionId = map[string]string{
 	// A~F 栋 → 9283（东区1~6号）
 	"10": "9283", "11": "9283", "13": "9283", "14": "9283", "15": "9283", "16": "9283",
 	// G/H/J/K/L 系列 → 9284
@@ -45,11 +69,29 @@ var ldToPositionId = map[string]string{
 	"08": "11397",
 }
 
+// oldSLdToPositionId 本部校区 ld_id → positionId 映射
+var oldSLdToPositionId = map[string]string{
+	"01": "8993",
+	"02": "8992",
+	"03": "8967",
+	"04": "8990",
+	"05": "8984",
+	"06": "8986",
+	"07": "33657",
+	"08": "8939",
+}
+
 func getPositionId(xiaoqu, ldId string) (string, error) {
-	if xiaoqu != "NewS" {
+	var pidMap map[string]string
+	switch xiaoqu {
+	case "NewS":
+		pidMap = newSLdToPositionId
+	case "OldS":
+		pidMap = oldSLdToPositionId
+	default:
 		return "", fmt.Errorf("校区 %s 暂不支持洗衣机查询", xiaoqu)
 	}
-	pid, ok := ldToPositionId[ldId]
+	pid, ok := pidMap[ldId]
 	if !ok {
 		return "", fmt.Errorf("楼栋 %s 暂不支持洗衣机查询", ldId)
 	}
@@ -206,19 +248,46 @@ func QueryLaundryByUser(userID int) (*types.LaundryDeviceResult, error) {
 		return nil, err
 	}
 
-	buildingCode, ok := ldToBuildingCode[binding.LdId]
-	if !ok {
-		return nil, fmt.Errorf("楼栋 %s 暂不支持洗衣机查询", binding.LdId)
+	buildingCode, err := getBuildingCode(binding.Xiaoqu, binding.LdId)
+	if err != nil {
+		return nil, err
 	}
 
 	floor := string(binding.RoomNo[0])
 
-	// 8号楼不按楼层过滤，查询全部设备
-	// 其他楼栋发两次请求：floorCode="0"+floor 和 floorCode=floor
+	// 1号楼、2号楼、8号楼不按楼层过滤，查询全部设备
+	// 其它楼栋发两次请求：floorCode="0"+floor 和 floorCode=floor
 	var floorCodes []string
-	if binding.LdId == "08" {
+	switch binding.LdId {
+	case "01", "02", "07", "08":
 		floorCodes = []string{""}
-	} else {
+	case "05":
+		// 5A 栋特殊楼层映射
+		floorCodes = []string{"0" + floor, floor}
+		switch floor {
+		case "1", "3":
+			floorCodes = append(floorCodes, "06")
+		case "2", "5":
+			floorCodes = append(floorCodes, "07")
+		case "6":
+			floorCodes[0] = "其它"
+		case "7":
+			floorCodes[0] = "其它"
+		}
+	case "06":
+		// 5B 栋特殊楼层映射
+		floorCodes = []string{"0" + floor, floor}
+		switch floor {
+		case "1", "2":
+			floorCodes = append(floorCodes, "06")
+		case "3", "5":
+			floorCodes = append(floorCodes, "07")
+		case "6":
+			floorCodes[0] = "其它"
+		case "7":
+			floorCodes = append(floorCodes, "07", "其它")
+		}
+	default:
 		floorCodes = []string{"0" + floor, floor}
 	}
 	seen := make(map[int]bool)
@@ -232,6 +301,12 @@ func QueryLaundryByUser(userID int) (*types.LaundryDeviceResult, error) {
 		for _, item := range resp.Data.Items {
 			if !matchDeviceBuilding(item.Name, buildingCode) {
 				continue
+			}
+			// 按设备名中的楼层号过滤（5A/5B 跨楼层 floorCode 查询时排除无关设备）
+			if binding.LdId == "05" || binding.LdId == "06" {
+				if itemFloor := extractFloorFromName(item.Name); itemFloor != "" && itemFloor != floor {
+					continue
+				}
 			}
 			if seen[item.Id] {
 				continue
@@ -287,9 +362,9 @@ func QueryLaundryDevicesByFloor(xiaoqu, ldId string) (map[string][]types.Laundry
 		return nil, err
 	}
 
-	buildingCode, ok := ldToBuildingCode[ldId]
-	if !ok {
-		return nil, fmt.Errorf("楼栋 %s 暂不支持洗衣机查询", ldId)
+	buildingCode, err := getBuildingCode(xiaoqu, ldId)
+	if err != nil {
+		return nil, err
 	}
 
 	resp, err := client.QueryLaundryDevices(positionId, 1, 200, "")
@@ -311,36 +386,3 @@ func QueryLaundryDevicesByFloor(xiaoqu, ldId string) (map[string][]types.Laundry
 
 	return result, nil
 }
-
-// GetLaundryDeviceDetail 按 positionId 查询所有设备（调试用）
-func GetLaundryDeviceDetail(positionId string) (*types.LaundryDeviceResult, error) {
-	if positionId == "" {
-		positionId = defaultPositionIdNewS
-	}
-
-	resp, err := client.QueryLaundryDevices(positionId, 1, 200, "")
-	if err != nil {
-		return nil, err
-	}
-	if resp == nil || resp.Data == nil {
-		return nil, errors.New("查询返回空数据")
-	}
-
-	items := resp.Data.Items
-	voItems := make([]types.LaundryDeviceVO, 0, len(items))
-	for _, item := range items {
-		voItems = append(voItems, types.LaundryDeviceVO{
-			Name:       item.Name,
-			State:      item.State,
-			FinishTime: item.FinishTime,
-		})
-	}
-
-	return &types.LaundryDeviceResult{
-		Total: resp.Data.Total,
-		Items: voItems,
-	}, nil
-}
-
-// defaultPositionIdNewS 默认新校区 positionId（用于调试接口兜底）
-const defaultPositionIdNewS = "9284"

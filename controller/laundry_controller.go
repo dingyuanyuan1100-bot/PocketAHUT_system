@@ -37,22 +37,3 @@ func GetLaundryStatusByUser(c *gin.Context) {
 
 	common.Success(c, result)
 }
-
-// GetLaundryDetail godoc
-// @Summary 查询指定 position 的设备列表
-// @Description 按海尔洗衣机 positionId 查询所有设备（开发调试用，无需认证）
-// @Tags 洗衣机
-// @Param positionId query string false "positionId（默认 9284）"
-// @Success 200 {object} common.Response{data=types.LaundryDeviceResult}
-// @Router /laundry/detail [get]
-func GetLaundryDetail(c *gin.Context) {
-	positionId := c.Query("positionId")
-
-	result, err := service.GetLaundryDeviceDetail(positionId)
-	if err != nil {
-		common.Fail(c, 500, "查询失败: "+err.Error())
-		return
-	}
-
-	common.Success(c, result)
-}
