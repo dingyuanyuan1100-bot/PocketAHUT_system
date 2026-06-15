@@ -1,30 +1,71 @@
 <template>
   <view class="page">
     <!-- 用户信息卡片 -->
-    <view class="user-header">
+    <view class="user-header" @click="handleHeaderClick">
       <view class="header-texture"></view>
       <view class="header-content">
         <view class="avatar-section">
           <view class="avatar-wrapper">
             <image 
-              v-if="userStore.userInfo?.avatar"
+              v-if="avatarSrc"
               class="avatar" 
-              :src="userStore.userInfo?.avatar" 
+              :src="avatarSrc" 
               mode="aspectFill" 
             />
             <view v-else class="avatar avatar-placeholder">
-              <text class="placeholder-text">{{ (userStore.userInfo?.username || '?').charAt(0).toUpperCase() }}</text>
+              <text class="placeholder-text">{{ displayName.charAt(0).toUpperCase() }}</text>
             </view>
             <view class="avatar-stitch"></view>
           </view>
           <view class="user-info">
-            <text class="name">{{ userStore.userInfo?.username || '未登录' }}</text>
+            <text class="name">{{ displayName }}</text>
             <view class="user-tags">
               <view class="tag">
                 <text>学号：{{ userStore.userInfo?.student_id || '未绑定' }}</text>
               </view>
             </view>
           </view>
+          <view class="edit-hint">
+            <text class="edit-icon">✎</text>
+          </view>
+        </view>
+      </view>
+    </view>
+    
+    <!-- 设置弹窗 -->
+    <view class="modal-overlay" v-if="showSettings" @click="showSettings = false">
+      <view class="modal-card" @click.stop>
+        <view class="modal-header">
+          <text class="modal-title">个人设置</text>
+          <view class="modal-stitch"></view>
+        </view>
+        <view class="modal-body">
+          <view class="form-item">
+            <text class="form-label">QQ号</text>
+            <input 
+              class="form-input" 
+              v-model="qqNumber" 
+              placeholder="输入QQ号设置头像" 
+              type="number"
+              maxlength="20"
+            />
+            <text class="form-desc">保存后将自动使用QQ头像</text>
+          </view>
+          <view class="form-item">
+            <text class="form-label">显示名称</text>
+            <input 
+              class="form-input" 
+              v-model="displayNameLocal" 
+              placeholder="输入自定义显示名称" 
+              type="text"
+              maxlength="20"
+            />
+            <text class="form-desc">留空则使用账号用户名</text>
+          </view>
+        </view>
+        <view class="modal-footer">
+          <button class="btn-cancel" @click="showSettings = false" :disabled="saving">取消</button>
+          <button class="btn-save" @click="saveSettings" :disabled="saving">{{ saving ? '保存中...' : '保存' }}</button>
         </view>
       </view>
     </view>
@@ -117,17 +158,82 @@
 </template>
 
 <script setup lang="ts">
+import { ref, reactive, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
+import { userApi } from '@/api'
 import TabBar from "@/components/business/TabBar.vue";
 
 const userStore = useUserStore()
 
+// ==================== 本地用户设置（显示名称，仅前端） ====================
+const DISPLAY_NAME_KEY = 'user_display_name'
+
+/** 从服务端加载 QQ 号 */
+const qqNumber = ref(userStore.userInfo?.qq_number || '')
+/** 从本地存储加载显示名称 */
+const displayNameLocal = ref(uni.getStorageSync(DISPLAY_NAME_KEY) || '')
+
+const showSettings = ref(false)
+const saving = ref(false)
+
+/** QQ 头像 URL */
+function qqAvatar(qq: string): string {
+  if (!qq) return ''
+  return `https://q1.qlogo.cn/g?b=qq&nk=${qq}&s=100`
+}
+
+/** 实际显示的头像 */
+const avatarSrc = computed(() => {
+  const qq = qqNumber.value
+  if (qq) return qqAvatar(qq)
+  return userStore.userInfo?.avatar || ''
+})
+
+/** 实际显示的昵称 */
+const displayName = computed(() => {
+  if (displayNameLocal.value) return displayNameLocal.value
+  return userStore.userInfo?.username || '未登录'
+})
+
+async function saveSettings() {
+  saving.value = true
+  try {
+    // 保存 QQ 号到后端
+    const user = await userApi.updateProfile({ qq_number: qqNumber.value })
+    // 更新 store
+    if (userStore.userInfo) {
+      userStore.userInfo.qq_number = user.qq_number
+    }
+    // 保存显示名称到本地
+    uni.setStorageSync(DISPLAY_NAME_KEY, displayNameLocal.value)
+    showSettings.value = false
+    uni.showToast({ title: '已保存', icon: 'success' })
+  } catch (e: any) {
+    uni.showToast({ title: e?.message || '保存失败', icon: 'none' })
+  } finally {
+    saving.value = false
+  }
+}
+
 onShow(() => {
+  // 同步服务端 QQ 号到本地 ref
+  qqNumber.value = userStore.userInfo?.qq_number || ''
+  // 从本地存储读取显示名称
+  displayNameLocal.value = userStore.isLoggedIn ? (uni.getStorageSync(DISPLAY_NAME_KEY) || '') : ''
+  
   if (!userStore.isLoggedIn) {
     uni.reLaunch({ url: '/views/login/index' })
   }
 })
+
+function handleHeaderClick() {
+  if (!userStore.isLoggedIn) {
+    uni.navigateTo({ url: '/views/login/index' })
+  } else {
+    showSettings.value = true
+  }
+}
 
 function navigateTo(path: string) {
   uni.navigateTo({ url: path })
@@ -156,7 +262,10 @@ async function handleLogout() {
     success: async (res) => {
       if (res.confirm) {
         await userStore.logout()
-        uni.showToast({ title: '已退出登录', icon: 'success' })
+        // 重置本地状态
+        qqNumber.value = ''
+        displayNameLocal.value = ''
+        uni.reLaunch({ url: '/views/login/index' })
       }
     }
   })
@@ -257,6 +366,123 @@ async function handleLogout() {
           }
         }
       }
+    }
+  }
+  
+  .edit-hint {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 48rpx;
+    height: 48rpx;
+    @include linen-texture($linen-beige);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.6;
+    transition: opacity $transition-fast;
+    
+    .edit-icon {
+      font-size: 28rpx;
+      color: $wool-medium;
+    }
+  }
+  
+  .user-header:active .edit-hint {
+    opacity: 1;
+  }
+}
+
+/* 弹窗遮罩 */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.4);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: $spacing-md;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 560rpx;
+  @include fabric-card;
+  padding: $spacing-lg;
+  animation: fadeIn 0.2s ease;
+  
+  .modal-header {
+    display: flex;
+    align-items: center;
+    gap: $spacing-sm;
+    margin-bottom: $spacing-lg;
+    
+    .modal-title {
+      font-size: $font-size-lg;
+      font-weight: 700;
+      color: $charcoal;
+    }
+    
+    .modal-stitch {
+      flex: 1;
+      height: 2rpx;
+      background: linear-gradient(90deg, $wool-light 0%, transparent 100%);
+    }
+  }
+  
+  .modal-body {
+    .form-item {
+      margin-bottom: $spacing-lg;
+      
+      .form-label {
+        display: block;
+        font-size: $font-size-sm;
+        font-weight: 600;
+        color: $charcoal;
+        margin-bottom: $spacing-xs;
+      }
+      
+      .form-input {
+        width: 100%;
+        height: 80rpx;
+        line-height: 80rpx;
+        background: $linen-white;
+        border: 2rpx solid $wool-light;
+        border-radius: 12rpx;
+        padding: 0 20rpx;
+        font-size: $font-size-base;
+        color: $charcoal;
+        box-sizing: border-box;
+      }
+      
+      .form-desc {
+        display: block;
+        font-size: 20rpx;
+        color: $wool-medium;
+        margin-top: $spacing-xs;
+      }
+    }
+  }
+  
+  .modal-footer {
+    display: flex;
+    gap: $spacing-md;
+    margin-top: $spacing-lg;
+    
+    .btn-cancel {
+      flex: 1;
+      @include stitched-button($wool-light, $charcoal);
+    }
+    
+    .btn-save {
+      flex: 1;
+      @include stitched-button($terracotta, $linen-white);
     }
   }
 }

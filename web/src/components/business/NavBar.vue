@@ -28,8 +28,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
-import { onLoad } from "@dcloudio/uni-app";
+import { ref, onMounted } from "vue";
 
 interface Props {
   title?: string;
@@ -47,7 +46,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const statusBarHeight = ref(20);
 
-onLoad(() => {
+onMounted(() => {
   try {
     const sys = uni.getSystemInfoSync();
     statusBarHeight.value = sys.statusBarHeight || 20;

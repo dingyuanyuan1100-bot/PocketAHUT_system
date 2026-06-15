@@ -2,13 +2,8 @@
   <view class="page">
     <NavBar title="绑定账号" />
     <!-- 绑定表单 -->
-    <view class="form-section">
-      <view class="section-header">
-        <text class="section-title">绑定账号</text>
-        <view class="stitch-decoration"></view>
-      </view>
-
-      <view class="form-card">
+    <view class="form-card">
+      <view class="card-body">
         <!-- 系统选择 -->
         <view class="sys-selector">
           <view
@@ -51,7 +46,7 @@
               v-model="form.password"
               class="fabric-input"
               type="password"
-              placeholder="请输入密码"
+              placeholder="默认密码为8位生日"
               placeholder-class="input-placeholder" />
           </view>
         </view>
@@ -204,9 +199,8 @@ onMounted(() => {
 .page {
   min-height: 100vh;
   @include linen-texture($linen-cream);
-  padding: $spacing-md;
+  padding: 0;
   padding-bottom: 180rpx;
-  padding-top: 0;
 }
 
 /* 区块头部 */
@@ -214,7 +208,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: $spacing-sm;
-  margin-bottom: $spacing-md;
+  margin: 0 $spacing-md $spacing-md;
 
   .section-title {
     font-size: $font-size-md;
@@ -233,12 +227,52 @@ onMounted(() => {
   }
 }
 
-/* 表单区块 */
-.form-section {
-  margin-bottom: $spacing-lg;
+/* 表单卡片 */
+.form-card {
+  @include fabric-card;
+  margin: $spacing-md;
+  overflow: hidden;
+  position: relative;
+  padding: 0;
 
-  .form-card {
-    @include fabric-card;
+  .card-header {
+    position: relative;
+
+    .header-texture {
+      height: 120rpx;
+      @include canvas-texture($terracotta);
+      opacity: 0.85;
+    }
+
+    .header-content {
+      position: relative;
+      display: flex;
+      align-items: center;
+      padding: $spacing-lg;
+      padding-top: 40rpx;
+
+      .header-icon {
+        font-size: 48rpx;
+        margin-right: $spacing-md;
+      }
+
+      .header-text {
+        .header-title {
+          display: block;
+          font-size: $font-size-lg;
+          font-weight: 700;
+          color: $charcoal;
+        }
+
+        .header-desc {
+          font-size: $font-size-sm;
+          color: $wool-medium;
+        }
+      }
+    }
+  }
+
+  .card-body {
     padding: $spacing-lg;
 
     .sys-selector {
@@ -388,11 +422,35 @@ onMounted(() => {
       }
     }
   }
+
+  .card-stitch-left,
+  .card-stitch-right {
+    position: absolute;
+    width: 2rpx;
+    top: 24rpx;
+    bottom: 24rpx;
+    background: repeating-linear-gradient(
+      180deg,
+      transparent 0,
+      transparent 12rpx,
+      $wool-light 12rpx,
+      $wool-light 24rpx
+    );
+    opacity: 0.4;
+  }
+
+  .card-stitch-left {
+    left: 24rpx;
+  }
+
+  .card-stitch-right {
+    right: 24rpx;
+  }
 }
 
 /* 已绑定区块 */
 .bind-section {
-  margin-bottom: $spacing-lg;
+  margin: 0 $spacing-md $spacing-lg;
 
   .bind-list {
     .bind-item {
@@ -483,6 +541,8 @@ onMounted(() => {
 
 /* 使用说明 */
 .tips-section {
+  margin: 0 $spacing-md $spacing-lg;
+
   .tips-card {
     @include canvas-texture($linen-beige);
     border-radius: 16rpx;
