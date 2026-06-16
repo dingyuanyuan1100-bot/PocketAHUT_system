@@ -81,7 +81,6 @@ type DormTaskInfoRaw struct {
 	} `json:"dormitoryRegisterVO"`
 }
 
-
 // DormTaskInfo 宿舍任务信息（返回给用户的扁平结构）
 type DormTaskInfo struct {
 	BedId       string `json:"bedId"`       // 床位ID
@@ -109,22 +108,22 @@ type FloatOneDecimal float32
 
 // 实现了一个自定义的json序列化，因为学校的系统中只对位置精度保留一位小数
 func (f FloatOneDecimal) MarshalJSON() ([]byte, error) {
-    s := fmt.Sprintf("%.1f", float32(f))
-    return []byte(s), nil
+	s := fmt.Sprintf("%.1f", float32(f))
+	return []byte(s), nil
 }
 
 // DormSignRequest 签到请求
 type DormSignRequest struct {
-	SignType         uint8   			`json:"signType"`
-	TaskId           string  			`json:"taskId"`
-	SignLat          string  			`json:"signLat"`
-	SignLng          string  			`json:"signLng"`
-	LocationAccuracy FloatOneDecimal 	`json:"locationAccuracy"`
-	StuTaskId        string  			`json:"stuTaskId"`
-	ScanCode         string  			`json:"scanCode"`
-	ScanType         string  			`json:"scanType"`
-	RoomId           string  			`json:"roomId"`
-	SignCode         string  			`json:"signCode"`
+	SignType         uint8           `json:"signType"`
+	TaskId           string          `json:"taskId"`
+	SignLat          string          `json:"signLat"`
+	SignLng          string          `json:"signLng"`
+	LocationAccuracy FloatOneDecimal `json:"locationAccuracy"`
+	StuTaskId        string          `json:"stuTaskId"`
+	ScanCode         string          `json:"scanCode"`
+	ScanType         string          `json:"scanType"`
+	RoomId           string          `json:"roomId"`
+	SignCode         string          `json:"signCode"`
 }
 
 // DormSignInfo 签到信息

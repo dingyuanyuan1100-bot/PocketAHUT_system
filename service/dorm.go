@@ -3,7 +3,6 @@ package service
 import (
 	"encoding/json"
 	"fmt"
-	"math/rand"
 	"time"
 
 	"github.com/domye/campus/model"
@@ -194,15 +193,12 @@ func (s DormService) DoDormSign(userID string) (*types.DormSignResponse, error) 
 
 	stuTaskId := generateStuTaskId(latStr, lngStr, signDate, common.DormTaskID)
 
-	// 在 20 到 200 之间随机生成定位准确度
-	randomAccuracy := 20 + rand.Float32()*180
-
 	signData := types.DormSignRequest{
 		SignType:         0,
 		TaskId:           common.DormTaskID,
 		SignLat:          latStr,
 		SignLng:          lngStr,
-		LocationAccuracy: types.FloatOneDecimal(randomAccuracy),
+		LocationAccuracy: 194.7,
 		StuTaskId:        stuTaskId,
 		ScanCode:         "",
 		ScanType:         "",
