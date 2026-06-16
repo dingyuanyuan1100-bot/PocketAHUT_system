@@ -36,10 +36,7 @@ func NewDormClient(transport *http.Transport) DormClient {
 		SetTransport(transport).
 		OnBeforeRequest(common.InjectForgedIpHeaders)
 	
-	// 根据环境变量 CLIENT_HTTP_PROXY 设置代理
-	if proxyURL := common.GetProxyURL(); proxyURL != "" {
-		http_client.SetProxy(proxyURL)
-	}
+	common.SetProxyFromEnv(*http_client)
 
 	return DormClient{http_client: http_client}
 }
