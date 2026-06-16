@@ -8,6 +8,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+type UserHandler struct {
+	dormService *service.DormService
+}
+
+func NewUserHandler(dormService *service.DormService) *UserHandler {
+	return &UserHandler{dormService: dormService}
+}
+
 // @Summary 用户注册
 // @Description 注册新用户账号
 // @Tags 用户
@@ -173,7 +181,7 @@ func GetUserInfo(c *gin.Context) {
 // @Param request body types.BindRequest true "晚寝系统账号密码"
 // @Success 200 {object} common.Response{data=types.DormBindResponse}
 // @Router /user/sys/bind [post]
-func SysBind(c *gin.Context) {
+func (h *UserHandler) SysBind(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
 	var req types.BindRequest
@@ -188,7 +196,7 @@ func SysBind(c *gin.Context) {
 	)
 	switch sysCode {
 	case common.DormSysCode:
-		result, err = service.BindDorm(userID, req.Account, req.Password)
+		result, err = h.dormService.BindDorm(userID, req.Account, req.Password)
 		if err != nil {
 			common.Fail(c, 400, "绑定失败: "+err.Error())
 			return

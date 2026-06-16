@@ -95,10 +95,74 @@ var rngPool = &sync.Pool{
 	},
 }
 
-// RandomIP 生成随机IP地址（并发安全）
-func RandomIP() string {
+// RandomIpAddrV4 生成随机公网 IPv4 地址（并发安全）
+func RandomIpAddrV4() string {
 	r := rngPool.Get().(*rand.Rand)
-	ip := fmt.Sprintf("%d.%d.%d.%d", r.Intn(223)+1, r.Intn(256), r.Intn(256), r.Intn(256))
-	rngPool.Put(r)
-	return ip
+	defer rngPool.Put(r)
+
+	for {
+		a := r.Intn(256)
+		b := r.Intn(256)
+		c := r.Intn(256)
+		d := r.Intn(256)
+
+		if isSpecialOrPrivateIPv4(a, b, c, d) {
+			continue
+		}
+
+		return fmt.Sprintf("%d.%d.%d.%d", a, b, c, d)
+	}
+}
+
+func isSpecialOrPrivateIPv4(a, b, c, d int) bool {
+	if a == 0 || a == 10 || a == 127 {
+		return true
+	}
+
+	if a == 100 && b >= 64 && b <= 127 {
+		return true
+	}
+
+	if a == 169 && b == 254 {
+		return true
+	}
+
+	if a == 172 && b >= 16 && b <= 31 {
+		return true
+	}
+
+	if a == 192 && b == 168 {
+		return true
+	}
+
+	if a == 192 && b == 0 {
+		return true
+	}
+
+	if a == 192 && b == 0 && c == 2 {
+		return true
+	}
+
+	if a == 192 && b == 88 && c == 99 {
+		return true
+	}
+
+	if a == 198 && (b == 18 || b == 19) {
+		return true
+	}
+
+	if a == 198 && b == 51 && c == 100 {
+		return true
+	}
+
+	if a == 203 && b == 0 && c == 113 {
+		return true
+	}
+
+	if a >= 224 {
+		return true
+	}
+
+	_ = d
+	return false
 }

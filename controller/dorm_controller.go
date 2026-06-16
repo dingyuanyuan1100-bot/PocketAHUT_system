@@ -8,6 +8,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+type DormHandler struct {
+	service *service.DormService
+}
+
+func NewDormHandler(dormService *service.DormService) *DormHandler {
+	return &DormHandler{service: dormService}
+}
+
 // ========== 宿舍绑定（电费查询） ==========
 
 // BindDormRoom godoc
@@ -94,14 +102,14 @@ func DeleteDormBinding(c *gin.Context) {
 // @Security BearerAuth
 // @Success 200 {object} common.Response{data=types.DormTaskInfo}
 // @Router /dorm/task [get]
-func GetDormTaskInfo(c *gin.Context) {
+func (h *DormHandler)GetDormTaskInfo (c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {
 		common.FailUnauthorized(c, "未登录")
 		return
 	}
 
-	result, err := service.GetDormTaskInfo(userID)
+	result, err := h.service.GetDormTaskInfo(userID)
 	if err != nil {
 		common.Fail(c, 500, "获取宿舍任务信息失败: "+err.Error())
 		return
@@ -117,14 +125,14 @@ func GetDormTaskInfo(c *gin.Context) {
 // @Security BearerAuth
 // @Success 200 {object} common.Response{data=string}
 // @Router /dorm/sign [post]
-func DoDormSign(c *gin.Context) {
+func (h *DormHandler)DoDormSign(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {
 		common.FailUnauthorized(c, "未登录")
 		return
 	}
 
-	result, err := service.DoDormSign(userID)
+	result, err := h.service.DoDormSign(userID)
 	if err != nil {
 		common.Fail(c, 500, "签到失败: "+err.Error())
 		return
