@@ -3,6 +3,8 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
+	"strconv"
 	"time"
 
 	"github.com/domye/campus/model"
@@ -92,7 +94,7 @@ func DeleteDormBindingService(userID int) error {
 // ========== 晚寝签到服务 ==========
 
 // generateStuTaskId 生成签到任务id
-func generateStuTaskId(lat, lng, date, taskId string) string {
+func generateStuTaskId(lat, lng, accuracyStr, date, taskId string) string {
 	type stuTask struct {
 		Latitude         string `json:"latitude"`
 		Longitude        string `json:"longitude"`
@@ -104,7 +106,7 @@ func generateStuTaskId(lat, lng, date, taskId string) string {
 	data := stuTask{
 		Latitude:         lat,
 		Longitude:        lng,
-		LocationAccuracy: "194.7", // 固定值
+		LocationAccuracy: accuracyStr, // 固定值
 		SignDate:         date,
 		TaskId:           taskId,
 		FileId:           "",
@@ -191,14 +193,19 @@ func (s DormService) DoDormSign(userID string) (*types.DormSignResponse, error) 
 	latStr := taskInfo.LocationLat
 	lngStr := taskInfo.LocationLng
 
-	stuTaskId := generateStuTaskId(latStr, lngStr, signDate, common.DormTaskID)
+	// 在 20 到 200 之间随机生成定位准确度
+	randomAccuracy := 20 + rand.Float32()*180
+
+	accuracyStr := strconv.FormatFloat(float64(randomAccuracy), 'f', 1, 32)
+
+	stuTaskId := generateStuTaskId(latStr, lngStr, accuracyStr, signDate, common.DormTaskID)
 
 	signData := types.DormSignRequest{
 		SignType:         0,
 		TaskId:           common.DormTaskID,
 		SignLat:          latStr,
 		SignLng:          lngStr,
-		LocationAccuracy: 194.7,
+		LocationAccuracy: accuracyStr,
 		StuTaskId:        stuTaskId,
 		ScanCode:         "",
 		ScanType:         "",

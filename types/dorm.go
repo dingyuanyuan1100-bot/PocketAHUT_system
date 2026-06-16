@@ -114,16 +114,16 @@ func (f FloatOneDecimal) MarshalJSON() ([]byte, error) {
 
 // DormSignRequest 签到请求
 type DormSignRequest struct {
-	SignType         uint8           `json:"signType"`
-	TaskId           string          `json:"taskId"`
-	SignLat          string          `json:"signLat"`
-	SignLng          string          `json:"signLng"`
-	LocationAccuracy FloatOneDecimal `json:"locationAccuracy"`
-	StuTaskId        string          `json:"stuTaskId"`
-	ScanCode         string          `json:"scanCode"`
-	ScanType         string          `json:"scanType"`
-	RoomId           string          `json:"roomId"`
-	SignCode         string          `json:"signCode"`
+	SignType         uint8  `json:"signType"`
+	TaskId           string `json:"taskId"`
+	SignLat          string `json:"signLat"`
+	SignLng          string `json:"signLng"`
+	LocationAccuracy string `json:"locationAccuracy"`
+	StuTaskId        string `json:"stuTaskId"`
+	ScanCode         string `json:"scanCode"`
+	ScanType         string `json:"scanType"`
+	RoomId           string `json:"roomId"`
+	SignCode         string `json:"signCode"`
 }
 
 // DormSignInfo 签到信息
