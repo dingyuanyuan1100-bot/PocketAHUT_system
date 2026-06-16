@@ -273,9 +273,13 @@ func JwxtRequest(userID, method, path string, params map[string]string, result a
 		return nil, err
 	}
 
-	// session 过期重试：最多重试 3 次
-	maxRetries := 3
+	// session 过期重试（最多 5 次）
+	maxRetries := 5
 	for i := 0; i < maxRetries && isSessionExpired(body); i++ {
+		// 删除 Redis 中缓存的旧凭证，使 ensureSession 触发重新登录
+		if delErr := common.DeleteSysCredential(sysUser.Username, common.JwxtSysCode); delErr != nil {
+			common.SysError("清除过期凭证失败: " + delErr.Error())
+		}
 		var s *model.SysUser
 		s, sessionID, cookies, err = ensureSession(userID)
 		if err != nil {
