@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/domye/campus/common"
@@ -121,23 +122,37 @@ func ElectricityLogin(username, password string) (*types.ElectricityLoginResult,
 	return loginResult, nil
 }
 
+// electricityLoginMu 电费系统全局登录互斥锁，防止并发重新登录
+var electricityLoginMu sync.Mutex
+
 // ensureLogin 确保 cookie 有效，无效则登录
 func ensureLogin() (map[string]string, error) {
+	// 1. 无锁快速路径
 	cookies, err := common.GetElectricityCredential()
-	if err != nil || cookies == nil {
-		loginResult, err := ElectricityLogin(common.ElectricityUsername, common.ElectricityPassword)
-		if err != nil {
-			return nil, fmt.Errorf("登录失败: %w", err)
-		}
-		if !loginResult.Success {
-			return nil, fmt.Errorf("登录失败: %s", loginResult.Msg)
-		}
-		if err := common.SetElectricityCredential(loginResult.Cookies); err != nil {
-			return nil, fmt.Errorf("保存凭证失败: %w", err)
-		}
-		cookies = loginResult.Cookies
+	if err == nil && cookies != nil {
+		return cookies, nil
 	}
-	return cookies, nil
+
+	// 2. 上锁后 double-check，防止并发重复登录
+	electricityLoginMu.Lock()
+	defer electricityLoginMu.Unlock()
+
+	cookies, err = common.GetElectricityCredential()
+	if err == nil && cookies != nil {
+		return cookies, nil
+	}
+
+	loginResult, err := ElectricityLogin(common.ElectricityUsername, common.ElectricityPassword)
+	if err != nil {
+		return nil, fmt.Errorf("登录失败: %w", err)
+	}
+	if !loginResult.Success {
+		return nil, fmt.Errorf("登录失败: %s", loginResult.Msg)
+	}
+	if err := common.SetElectricityCredential(loginResult.Cookies); err != nil {
+		return nil, fmt.Errorf("保存凭证失败: %w", err)
+	}
+	return loginResult.Cookies, nil
 }
 
 // doRequest 执行单次请求
