@@ -2,8 +2,8 @@ package model
 
 // SysUser 用户子系统绑定
 type SysUser struct {
-	UserID      string `gorm:"not null;index:idx_user_sys" json:"user_id"`
-	SysCode     string `gorm:"size:32;not null;index:idx_user_sys" json:"sys_code"`
+	UserID      string `gorm:"primaryKey;size:32" json:"user_id"`
+	SysCode     string `gorm:"primaryKey;size:32" json:"sys_code"`
 	Username    string `json:"username" gorm:"size:64;not null"` // 子系统用户名
 	Password    string `json:"password" gorm:"not null" validate:"min=6,max=20"`
 	CreatedAt   int    `json:"created_at" gorm:"autoCreateTime"`

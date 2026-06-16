@@ -9,28 +9,9 @@ import (
 	"gorm.io/gorm"
 )
 
-var commonGroupCol string
-var commonKeyCol string
-var commonTrueVal string
-var commonFalseVal string
-
-func initCol() {
-	// 初始化常用列名
-
-	commonGroupCol = `"group"`
-	commonKeyCol = `"key"`
-	commonTrueVal = "true"
-	commonFalseVal = "false"
-}
-
 var DB *gorm.DB
 
-var LOG_DB *gorm.DB
-
 func chooseDB(envName string, isLog bool) (*gorm.DB, error) {
-	defer func() {
-		initCol()
-	}()
 	dsn := os.Getenv(envName)
 
 	// 使用 PostgreSQL

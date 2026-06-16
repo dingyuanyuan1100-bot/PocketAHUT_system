@@ -9,32 +9,27 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/model"
 	"github.com/domye/campus/types"
+	"gorm.io/gorm"
 )
 
 // Register 用户注册
 func Register(req *types.RegisterRequest) (*types.UserVO, error) {
-	// 检查用户名是否已存在
-	exists, err := model.UserExists(req.Username)
-	if err != nil {
-		return nil, err
-	}
-	if exists {
-		return nil, errors.New("用户名已存在")
-	}
-
 	// 加密密码
 	hashedPassword, err := common.HashPassword(req.Password)
 	if err != nil {
 		return nil, err
 	}
 
-	// 创建用户
+	// 直接创建，利用数据库 unique 约束检测重名，避免先查后写的竞态条件
 	user := &model.User{
 		Username: req.Username,
 		Password: hashedPassword,
 	}
 
 	if err := model.CreateUser(user); err != nil {
+		if errors.Is(err, gorm.ErrDuplicatedKey) {
+			return nil, errors.New("用户名已存在")
+		}
 		return nil, err
 	}
 
