@@ -9,13 +9,6 @@ import (
 
 const RouteTagKey = "route_tag"
 
-func RouteTag(tag string) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		c.Set(RouteTagKey, tag)
-		c.Next()
-	}
-}
-
 func SetUpLogger(server *gin.Engine) {
 	server.Use(gin.LoggerWithFormatter(func(param gin.LogFormatterParams) string {
 		var requestID string

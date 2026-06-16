@@ -35,11 +35,6 @@ func InitWeChatConfig() {
 	}
 }
 
-// GetWeChatConfig 获取微信配置
-func GetWeChatConfig() WeChatMiniConfig {
-	return weChatConfig
-}
-
 // GetWeChatOpenID 通过 code 获取微信 openid
 func GetWeChatOpenID(code string) (*WeChatSessionResponse, error) {
 	if weChatConfig.AppID == "" || weChatConfig.AppSecret == "" {

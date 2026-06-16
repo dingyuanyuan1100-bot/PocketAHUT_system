@@ -27,7 +27,6 @@ type SysUserVO struct {
 	LastLoginAt int    `json:"last_login_at"`
 }
 
-
 // CreateUser 创建用户
 func CreateUser(user *User) error {
 	return DB.Create(user).Error
@@ -57,17 +56,6 @@ func GetUserByID(id string) (*User, error) {
 func UpdateLastLoginTime(userID int, lastLoginAt int64) error {
 	return DB.Model(&User{}).Where("id = ?", userID).Update("last_login_at", lastLoginAt).Error
 }
-
-// UserExists 检查用户名是否存在
-func UserExists(username string) (bool, error) {
-	var count int64
-	err := DB.Model(&User{}).Where("username = ?", username).Count(&count).Error
-	if err != nil {
-		return false, err
-	}
-	return count > 0, nil
-}
-
 
 // GetUserByWeChatID 根据微信 openid 查询用户
 func GetUserByWeChatID(wechatID string) (*User, error) {

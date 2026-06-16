@@ -21,12 +21,6 @@ func (g *gzipWriter) Write(data []byte) (int, error) {
 // 对客户端 Accept-Encoding 包含 gzip 的请求进行响应压缩
 func Gzip() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// 仅对 API 响应进行压缩
-		if !strings.HasPrefix(c.Request.URL.Path, "/") {
-			c.Next()
-			return
-		}
-
 		// 检查客户端是否支持 gzip
 		acceptEncoding := c.GetHeader("Accept-Encoding")
 		if !strings.Contains(acceptEncoding, "gzip") {
