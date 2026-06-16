@@ -184,34 +184,33 @@ func loadCookies(username string) map[string]string {
 	return map[string]string{"JSESSIONID": cred.Token}
 }
 
-// ensureSession 确保用户有有效的 session，返回 cookie 存储字符串和用户信息
-func ensureSession(userID string) (*model.SysUser, string, error) {
+// ensureSession 确保用户有有效的 session，返回用户信息、sessionID 和完整 cookies
+// 返回 cookies 供上层直接传递给 doJwxtRequest，避免后续重复 loadCookies
+func ensureSession(userID string) (*model.SysUser, string, map[string]string, error) {
 	sysUser, err := model.GetSysUserByUserID(userID, common.JwxtSysCode)
 	if err != nil {
-		return nil, "", errors.New("未绑定教务系统")
+		return nil, "", nil, errors.New("未绑定教务系统")
 	}
 
 	cookies := loadCookies(sysUser.Username)
 	if cookies != nil && cookies["JSESSIONID"] != "" {
-		return sysUser, cookies["JSESSIONID"], nil
+		return sysUser, cookies["JSESSIONID"], cookies, nil
 	}
 
 	// session 不存在，重新登录
 	if _, err := JwxtLogin(sysUser.Username, sysUser.Password); err != nil {
-		return nil, "", fmt.Errorf("登录失败: %w", err)
+		return nil, "", nil, fmt.Errorf("登录失败: %w", err)
 	}
 
 	cookies = loadCookies(sysUser.Username)
 	if cookies == nil || cookies["JSESSIONID"] == "" {
-		return nil, "", errors.New("登录成功但无法获取凭证")
+		return nil, "", nil, errors.New("登录成功但无法获取凭证")
 	}
-	return sysUser, cookies["JSESSIONID"], nil
+	return sysUser, cookies["JSESSIONID"], cookies, nil
 }
 
-// doJwxtRequest 执行请求，自动携带用户所有 cookie，返回响应体和新 JSESSIONID
-func doJwxtRequest(username, sessionID, method, path string, params map[string]string) ([]byte, *http.Cookie, error) {
-	// 加载所有 cookie 并设置到请求
-	cookies := loadCookies(username)
+// doJwxtRequest 执行请求，携带传入的 cookies（由 ensureSession 提供），避免重复 Redis 读取
+func doJwxtRequest(username, sessionID string, cookies map[string]string, method, path string, params map[string]string) ([]byte, *http.Cookie, error) {
 	req := Jwxt.R()
 	for name, value := range cookies {
 		req.SetCookie(&http.Cookie{Name: name, Value: value})
@@ -264,12 +263,12 @@ func isSessionExpired(body []byte) bool {
 
 // JwxtRequest 通用请求（自动处理 session）
 func JwxtRequest(userID, method, path string, params map[string]string, result any) ([]byte, error) {
-	sysUser, sessionID, err := ensureSession(userID)
+	sysUser, sessionID, cookies, err := ensureSession(userID)
 	if err != nil {
 		return nil, err
 	}
 
-	body, newCookie, err := doJwxtRequest(sysUser.Username, sessionID, method, path, params)
+	body, newCookie, err := doJwxtRequest(sysUser.Username, sessionID, cookies, method, path, params)
 	if err != nil {
 		return nil, err
 	}
@@ -277,14 +276,13 @@ func JwxtRequest(userID, method, path string, params map[string]string, result a
 	// session 过期重试：最多重试 3 次
 	maxRetries := 3
 	for i := 0; i < maxRetries && isSessionExpired(body); i++ {
-		if _, err := JwxtLogin(sysUser.Username, sysUser.Password); err != nil {
-			return nil, fmt.Errorf("重新登录失败: %w", err)
-		}
-		_, sessionID, err = ensureSession(userID)
+		var s *model.SysUser
+		s, sessionID, cookies, err = ensureSession(userID)
 		if err != nil {
 			return nil, err
 		}
-		body, newCookie, err = doJwxtRequest(sysUser.Username, sessionID, method, path, params)
+		sysUser = s
+		body, newCookie, err = doJwxtRequest(sysUser.Username, sessionID, cookies, method, path, params)
 		if err != nil {
 			return nil, err
 		}
@@ -294,9 +292,11 @@ func JwxtRequest(userID, method, path string, params map[string]string, result a
 		return nil, errors.New("登录凭证异常，请重新绑定教务系统")
 	}
 
-	// 更新 session
+	// 更新 session（失败不应影响当前请求，但记录错误）
 	if newCookie != nil && newCookie.Value != sessionID {
-		go updateSession(sysUser.Username, newCookie.Value)
+		if err := updateSession(sysUser.Username, newCookie.Value); err != nil {
+			common.SysError("更新教务系统 session 失败: " + err.Error())
+		}
 	}
 
 	return body, nil
@@ -304,19 +304,12 @@ func JwxtRequest(userID, method, path string, params map[string]string, result a
 
 // JwxtLogout 教务系统登出
 func JwxtLogout(userID string) error {
-	// 检查是否已绑定
-	_, err := model.GetSysUserByUserID(userID, common.JwxtSysCode)
+	sysUser, sessionID, cookies, err := ensureSession(userID)
 	if err != nil {
 		return errors.New("未绑定教务系统")
 	}
 
-	sysUser, sessionID, err := ensureSession(userID)
-	if err != nil {
-		return err
-	}
-
-	// 携带所有 cookie 执行登出
-	cookies := loadCookies(sysUser.Username)
+	// 使用 ensureSession 返回的 cookies，避免重复 loadCookies
 	req := Jwxt.R()
 	for name, value := range cookies {
 		req.SetCookie(&http.Cookie{Name: name, Value: value})
@@ -326,7 +319,9 @@ func JwxtLogout(userID string) error {
 	_, err = req.Get("/logout")
 
 	// 登出后清除 Redis 中的凭证
-	_ = common.DeleteSysCredential(sysUser.Username, common.JwxtSysCode)
+	if delErr := common.DeleteSysCredential(sysUser.Username, common.JwxtSysCode); delErr != nil {
+		common.SysError("清除教务系统凭证失败: " + delErr.Error())
+	}
 	return err
 }
 
