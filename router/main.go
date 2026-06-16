@@ -21,12 +21,25 @@ func SetRouter(router *gin.Engine, clientFactory *client.ClientFactory) {
 	dormClient := clientFactory.NewDormClient()
 	dormService := service.NewDormService(dormClient)
 	dormHandler := controller.NewDormHandler(&dormService)
-	userHandler := controller.NewUserHandler(&dormService)
+
+	laundryClient := clientFactory.NewLaundryClient()
+	laundryService := service.NewLaundryService(laundryClient)
+	laundryHandler := controller.NewLaundryHandler(&laundryService)
+
+	electricityClient := clientFactory.NewElectricityClient()
+	electricityService := service.NewElectricityService(electricityClient)
+	electricityHandler := controller.NewElectricityHandler(&electricityService)
+
+	jwxtClient := clientFactory.NewJwxtClient()
+	jwxtService := service.NewJwxtService(&jwxtClient)
+	jwxtHandler := controller.NewJwxtHandler(&jwxtService)
+
+	userHandler := controller.NewUserHandler(&dormService, &jwxtService)
 
 	// 业务路由
-	SetLaundryRouter(router)
-	SetJwxtRouter(router)
+	SetLaundryRouter(router, laundryHandler)
+	SetJwxtRouter(router, jwxtHandler)
 	SetUserRouter(router, userHandler)
 	SetDormRouter(router, dormHandler)
-	SetElectricityRouter(router)
+	SetElectricityRouter(router, electricityHandler)
 }

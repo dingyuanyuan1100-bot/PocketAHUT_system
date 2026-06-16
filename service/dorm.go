@@ -19,13 +19,13 @@ type DormService struct {
 }
 
 // NewDormService 新建宿舍服务
-func NewDormService(dorm_client DormGateway) DormService{
+func NewDormService(dorm_client DormGateway) DormService {
 	return DormService{
 		dorm_client: dorm_client,
 	}
 }
 
-// 
+//
 type DormGateway interface {
 	DormLogin(username string, password string) (*types.DormLoginResponse, error)
 	DormRequest(userID, method, path string, params map[string]string, body any, result any) error
@@ -95,13 +95,13 @@ func DeleteDormBindingService(userID int) error {
 // generateStuTaskId 生成签到任务id
 func generateStuTaskId(lat, lng, date, taskId string) string {
 	type stuTask struct {
-	Latitude         string `json:"latitude"`
-	Longitude        string `json:"longitude"`
-	LocationAccuracy string `json:"locationAccuracy"`
-	SignDate         string `json:"signDate"`
-	TaskId           string `json:"taskId"`
-	FileId           string `json:"fileId"`
-}
+		Latitude         string `json:"latitude"`
+		Longitude        string `json:"longitude"`
+		LocationAccuracy string `json:"locationAccuracy"`
+		SignDate         string `json:"signDate"`
+		TaskId           string `json:"taskId"`
+		FileId           string `json:"fileId"`
+	}
 	data := stuTask{
 		Latitude:         lat,
 		Longitude:        lng,
@@ -119,7 +119,7 @@ func generateStuTaskId(lat, lng, date, taskId string) string {
 }
 
 // BindDorm 绑定晚寝系统
-func (s DormService)BindDorm(userID, username, password string) (*types.DormBindResponse, error) {
+func (s DormService) BindDorm(userID, username, password string) (*types.DormBindResponse, error) {
 	loginResp, err := s.dorm_client.DormLogin(username, password)
 	if err != nil {
 		return nil, err
@@ -138,7 +138,7 @@ func (s DormService)BindDorm(userID, username, password string) (*types.DormBind
 }
 
 // GetDormTaskInfo 获取宿舍任务信息
-func (s DormService)GetDormTaskInfo(userID string) (*types.DormTaskInfo, error) {
+func (s DormService) GetDormTaskInfo(userID string) (*types.DormTaskInfo, error) {
 	// 自动使用当前日期
 	signDate := time.Now().Format("2006-01-02")
 
@@ -165,7 +165,7 @@ func (s DormService)GetDormTaskInfo(userID string) (*types.DormTaskInfo, error) 
 }
 
 // DoDormSign 执行签到
-func (s DormService)DoDormSign(userID string) (*types.DormSignResponse, error) {
+func (s DormService) DoDormSign(userID string) (*types.DormSignResponse, error) {
 	// 自动使用当前日期
 	signDate := time.Now().Format("2006-01-02")
 
@@ -195,19 +195,19 @@ func (s DormService)DoDormSign(userID string) (*types.DormSignResponse, error) {
 	stuTaskId := generateStuTaskId(latStr, lngStr, signDate, common.DormTaskID)
 
 	// 在 20 到 200 之间随机生成定位准确度
-	randomAccuracy := 20 + rand.Float32() * 180
+	randomAccuracy := 20 + rand.Float32()*180
 
 	signData := types.DormSignRequest{
-    	SignType:         0,
-    	TaskId:           common.DormTaskID,
-    	SignLat:          latStr,
-    	SignLng:          lngStr,
-    	LocationAccuracy: types.FloatOneDecimal(randomAccuracy),
-    	StuTaskId:        stuTaskId,
-    	ScanCode:         "",
-    	ScanType:         "",
-    	RoomId:           roomID,
-    	SignCode:         roomID,
+		SignType:         0,
+		TaskId:           common.DormTaskID,
+		SignLat:          latStr,
+		SignLng:          lngStr,
+		LocationAccuracy: types.FloatOneDecimal(randomAccuracy),
+		StuTaskId:        stuTaskId,
+		ScanCode:         "",
+		ScanType:         "",
+		RoomId:           roomID,
+		SignCode:         roomID,
 	}
 
 	// 5. 执行签到

@@ -140,15 +140,6 @@ func InitResources() error {
 		return err
 	}
 
-	// 初始化 jwxt 客户端
-	client.InitJwxtClient()
-
-	// 初始化 electricity 客户端
-	client.InitElectricityClient()
-
-	// 初始化 laundry 客户端
-	client.InitLaundryClient()
-
 	// 初始化微信配置
 	common.InitWeChatConfig()
 	

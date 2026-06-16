@@ -6,7 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func SetLaundryRouter(router *gin.Engine) {
+func SetLaundryRouter(router *gin.Engine, h *controller.LaundryHandler) {
 	// 按用户宿舍查询洗衣机状态（需认证）
-	router.GET("/laundry", middleware.APIRateLimiter.Middleware(), middleware.Auth(), controller.GetLaundryStatusByUser)
+	router.GET("/laundry", middleware.APIRateLimiter.Middleware(), middleware.Auth(), h.GetLaundryStatusByUser)
 }

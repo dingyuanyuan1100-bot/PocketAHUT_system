@@ -4,15 +4,29 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/domye/campus/client"
 	"github.com/domye/campus/model"
 	"github.com/domye/campus/types"
 )
 
+// ElectricityGateway 电费系统查询接口
+type ElectricityGateway interface {
+	DoRequest(method, path string, body map[string]string, result any) error
+}
+
+// ElectricityService 电费服务
+type ElectricityService struct {
+	electricity_client ElectricityGateway
+}
+
+// NewElectricityService 新建电费服务
+func NewElectricityService(electricity_client ElectricityGateway) ElectricityService {
+	return ElectricityService{electricity_client: electricity_client}
+}
+
 // GetDormBuildingList 获取楼栋列表
-func GetDormBuildingList(xiaoqu string) ([]types.DormBuildingItem, error) {
+func (s ElectricityService) GetDormBuildingList(xiaoqu string) ([]types.DormBuildingItem, error) {
 	result := &types.DormBuildingListResponse{}
-	err := client.ElectricityDoRequest("POST", "/Charge/GetAHUTLDSelectService", map[string]string{"xiaoqu": xiaoqu}, result)
+	err := s.electricity_client.DoRequest("POST", "/Charge/GetAHUTLDSelectService", map[string]string{"xiaoqu": xiaoqu}, result)
 	if err != nil {
 		return nil, fmt.Errorf("获取楼栋列表失败: %w", err)
 	}
@@ -25,9 +39,9 @@ func GetDormBuildingList(xiaoqu string) ([]types.DormBuildingItem, error) {
 }
 
 // queryRemainAmp 查询指定类型的剩余电量
-func queryRemainAmp(xiaoqu, ldId, roomNo, etype string) (float64, error) {
+func (s ElectricityService) queryRemainAmp(xiaoqu, ldId, roomNo, etype string) (float64, error) {
 	result := &types.ElectricityBalanceResponse{}
-	err := client.ElectricityDoRequest("POST", "/Charge/GetIMS_AHUTService", map[string]string{
+	err := s.electricity_client.DoRequest("POST", "/Charge/GetIMS_AHUTService", map[string]string{
 		"xiaoqu":  xiaoqu,
 		"ld_Id":   ldId,
 		"Room_No": roomNo,
@@ -49,7 +63,7 @@ func queryRemainAmp(xiaoqu, ldId, roomNo, etype string) (float64, error) {
 }
 
 // GetElectricityBalanceByUser 根据用户绑定的宿舍查询电费余额
-func GetElectricityBalanceByUser(userID int) (*types.ElectricityBalanceResult, error) {
+func (s ElectricityService) GetElectricityBalanceByUser(userID int) (*types.ElectricityBalanceResult, error) {
 	binding, err := model.GetDormBindingByUserID(userID)
 	if err != nil {
 		return nil, errors.New("请先绑定宿舍信息")
@@ -59,12 +73,12 @@ func GetElectricityBalanceByUser(userID int) (*types.ElectricityBalanceResult, e
 		return nil, errors.New("房间号必须为3位数字")
 	}
 
-	airRemain, err := queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "K")
+	airRemain, err := s.queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "K")
 	if err != nil {
 		return nil, fmt.Errorf("查询空调电量失败: %w", err)
 	}
 
-	roomRemain, err := queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "")
+	roomRemain, err := s.queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "")
 	if err != nil {
 		return nil, fmt.Errorf("查询房间电量失败: %w", err)
 	}
