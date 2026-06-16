@@ -6,7 +6,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func SetDormRouter(router *gin.Engine) {
+func SetDormRouter(router *gin.Engine, h *controller.DormHandler) {
+
 	dormRouter := router.Group("/dorm")
 	dormRouter.Use(middleware.APIRateLimiter.Middleware(), middleware.Auth()) // 需要 JWT 认证
 	{
@@ -16,7 +17,7 @@ func SetDormRouter(router *gin.Engine) {
 		dormRouter.DELETE("/binding", controller.DeleteDormBinding)
 
 		// 晚寝签到
-		dormRouter.GET("/task", controller.GetDormTaskInfo)
-		dormRouter.POST("/sign", controller.DoDormSign)
+		dormRouter.GET("/task", h.GetDormTaskInfo)
+		dormRouter.POST("/sign", h.DoDormSign)
 	}
 }

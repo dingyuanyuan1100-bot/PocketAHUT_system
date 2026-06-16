@@ -40,7 +40,7 @@ func InitElectricityClient() {
 			IdleConnTimeout:     90 * time.Second,
 		}).
 		OnBeforeRequest(func(c *resty.Client, req *resty.Request) error {
-			ip := common.RandomIP()
+			ip := common.RandomIpAddrV4()
 			req.SetHeaders(map[string]string{
 				"X-Forwarded-For": ip,
 				"X-Real-IP":       ip,

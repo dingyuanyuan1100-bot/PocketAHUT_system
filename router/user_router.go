@@ -6,7 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func SetUserRouter(router *gin.Engine) {
+func SetUserRouter(router *gin.Engine, h *controller.UserHandler) {
 	// 一级用户路由组
 	userGroup := router.Group("/user")
 	{
@@ -31,7 +31,7 @@ func SetUserRouter(router *gin.Engine) {
 			// 系统绑定相关
 			sysGroup := authGroup.Group("/sys")
 			{
-				sysGroup.POST("/bind", controller.SysBind)
+				sysGroup.POST("/bind", h.SysBind)
 				sysGroup.GET("/list", controller.SysList)
 				sysGroup.GET("/status", controller.SysStatus)
 				sysGroup.POST("/unbind", controller.SysUnbind)

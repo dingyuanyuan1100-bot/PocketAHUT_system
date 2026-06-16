@@ -11,8 +11,6 @@ import (
 	"syscall"
 	"time"
 
-	_ "github.com/domye/campus/docs"
-
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/logger"
@@ -64,8 +62,10 @@ func main() {
 	server.Use(middleware.PoweredBy()) // 添加响应头 X-Powered-By
 	middleware.SetUpLogger(server)     // 访问日志中间件
 
+	clientFactory := client.NewClientFactory()
+
 	// 设置所有路由
-	router.SetRouter(server)
+	router.SetRouter(server, clientFactory)
 	// 获取监听端口：优先使用环境变量 PORT，否则使用配置中的默认端口
 	var port = os.Getenv("PORT")
 	if port == "" {
@@ -139,9 +139,6 @@ func InitResources() error {
 	if err != nil {
 		return err
 	}
-
-	// 初始化 dorm 客户端
-	client.InitDormClient()
 
 	// 初始化 jwxt 客户端
 	client.InitJwxtClient()

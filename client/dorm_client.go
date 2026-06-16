@@ -19,35 +19,29 @@ import (
 // Dorm dorm客户端
 var Dorm *resty.Client
 
-// InitDormClient 初始化dorm客户端
-func InitDormClient() {
-	Dorm = resty.New().
-		SetBaseURL(common.DormBaseURL).
-		SetTimeout(10 * time.Second).
-		SetRetryCount(2).
-		SetRetryWaitTime(500 * time.Millisecond).
-		SetHeaders(map[string]string{
-			"User-Agent": common.UA,
-		}).
-		SetTransport(&http.Transport{
-			MaxIdleConns:        100,
-			MaxIdleConnsPerHost: 20,
-			IdleConnTimeout:     90 * time.Second,
-		}).
-		OnBeforeRequest(func(c *resty.Client, req *resty.Request) error {
-			ip := common.RandomIP()
-			req.SetHeaders(map[string]string{
-				"X-Forwarded-For": ip,
-				"X-Real-IP":       ip,
-				"Remote-Addr":     ip,
-			})
-			return nil
-		})
+type DormClient struct {
+	http_client *resty.Client
+}
 
+// InitDormClient 初始化dorm客户端
+// 传入 *http.Transport 以在不同 Client 间共享连接池
+func NewDormClient(transport *http.Transport) DormClient {
+
+	http_client := resty.New().
+		SetBaseURL(common.DormBaseURL).
+		SetTimeout(common.DefaultHTTPTimeout).
+		SetRetryCount(common.DefaultRetryCount).
+		SetRetryWaitTime(common.DefaultRetryWaitTime).
+		SetHeader("User-Agent", common.UA).
+		SetTransport(transport).
+		OnBeforeRequest(common.InjectForgedIpHeaders)
+	
 	// 根据环境变量 CLIENT_HTTP_PROXY 设置代理
 	if proxyURL := common.GetProxyURL(); proxyURL != "" {
-		Dorm.SetProxy(proxyURL)
+		http_client.SetProxy(proxyURL)
 	}
+
+	return DormClient{http_client: http_client}
 }
 
 // GenerateDormSign 生成签名
@@ -60,7 +54,7 @@ func GenerateDormSign(apiPath, token string) string {
 }
 
 // DormRequest 通用请求（自动签名 + token刷新），支持 JSON body
-func DormRequest(userID, method, path string, params map[string]string, body map[string]any, result any) error {
+func (c DormClient)DormRequest(userID, method, path string, params map[string]string, body any, result any) error {
 	// 先获取系统用户信息（晚寝账号）
 	sysUser, err := model.GetSysUserByUserID(userID, common.DormSysCode)
 	if err != nil {
@@ -71,7 +65,7 @@ func DormRequest(userID, method, path string, params map[string]string, body map
 	token, err := common.GetSysCredential(sysUser.Username, common.DormSysCode)
 	if err != nil || token == nil {
 		// Redis 中没有 token，重新登录
-		loginResp, err := DormLogin(sysUser.Username, sysUser.Password)
+		loginResp, err := c.DormLogin(sysUser.Username, sysUser.Password)
 		if err != nil {
 			return fmt.Errorf("登录失败: %w", err)
 		}
@@ -82,7 +76,7 @@ func DormRequest(userID, method, path string, params map[string]string, body map
 	apiPath := parsedURL.Path
 
 	doRequest := func(tok string) (int, error) {
-		req := Dorm.R().
+		req := c.http_client.R().
 			SetHeader("FlySource-Auth", "bearer "+tok).
 			SetHeader("FlySource-sign", GenerateDormSign(apiPath, tok))
 
@@ -119,7 +113,7 @@ func DormRequest(userID, method, path string, params map[string]string, body map
 
 	// 401 则刷新 token 重试
 	if statusCode == 401 {
-		loginResp, err := DormLogin(sysUser.Username, sysUser.Password)
+		loginResp, err := c.DormLogin(sysUser.Username, sysUser.Password)
 		if err != nil {
 			return fmt.Errorf("重新登录失败: %w", err)
 		}
@@ -133,11 +127,11 @@ func DormRequest(userID, method, path string, params map[string]string, body map
 }
 
 // DormLogin 登录晚寝系统
-func DormLogin(username, password string) (*types.DormLoginResponse, error) {
+func (c DormClient)DormLogin(username, password string) (*types.DormLoginResponse, error) {
 	var result types.DormLoginResponse
 	var errResp map[string]any
 
-	resp, err := Dorm.R().
+	resp, err := c.http_client.R().
 		SetHeaders(map[string]string{
 			"Authorization": common.DormBasicAuth,
 			"Content-Type":  "application/x-www-form-urlencoded",
@@ -177,7 +171,7 @@ func DormLogin(username, password string) (*types.DormLoginResponse, error) {
 }
 
 // GetDormWechatConfig 获取微信签名配置
-func GetDormWechatConfig(username string) (*types.DormWechatConfigResponse, error) {
+func (c DormClient)GetDormWechatConfig(username string) (*types.DormWechatConfigResponse, error) {
 	// 构建页面URL（需要双重URL编码）
 	pageURL := fmt.Sprintf("https://xskq.ahut.edu.cn/wise/pages/ssgl/dormsign?taskId=%s&autoSign=1&scanSign=0&userId=%s", common.DormTaskID, username)
 	// 对页面URL进行双重编码
@@ -186,7 +180,7 @@ func GetDormWechatConfig(username string) (*types.DormWechatConfigResponse, erro
 	wechatAPIURL := fmt.Sprintf("%s?configUrl=%s", common.DormWechatConfigURL, doubleEncodedURL)
 
 	var result types.DormWechatConfigResponse
-	err := DormRequest(username, "GET", wechatAPIURL, nil, nil, &result)
+	err := c.DormRequest(username, "GET", wechatAPIURL, nil, nil, &result)
 	if err != nil {
 		return nil, err
 	}
@@ -194,14 +188,14 @@ func GetDormWechatConfig(username string) (*types.DormWechatConfigResponse, erro
 }
 
 // SendDormApiLog 发送API日志
-func SendDormApiLog(userID string) error {
-	return DormRequest(userID, "POST", common.DormApiLogURL, nil, nil, nil)
+func (c DormClient)SendDormApiLog(userID string) error {
+	return c.DormRequest(userID, "POST", common.DormApiLogURL, nil, nil, nil)
 }
 
 // DoDormSign 执行签到
-func DoDormSign(userID string, signData map[string]any) (*types.DormSignResponse, error) {
+func (c DormClient)DoDormSign(userID string, signData *types.DormSignRequest) (*types.DormSignResponse, error) {
 	var result types.DormSignResponse
-	err := DormRequest(userID, "POST", common.DormSignURL, nil, signData, &result)
+	err := c.DormRequest(userID, "POST", common.DormSignURL, nil, signData, &result)
 	if err != nil {
 		return nil, err
 	}
