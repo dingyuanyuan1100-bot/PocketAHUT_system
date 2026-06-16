@@ -1,17 +1,16 @@
 package common
 
 import (
-	"log"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/domye/campus/types"
 )
 
-func ParserJwxtGrades(htmlStr string) []types.JwxtGradeResponse {
+func ParserJwxtGrades(htmlStr string) ([]types.JwxtGradeResponse, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
 	if err != nil {
-		log.Fatal(err)
+		return nil, err
 	}
 
 	var scoreList []types.JwxtGradeResponse
@@ -38,7 +37,7 @@ func ParserJwxtGrades(htmlStr string) []types.JwxtGradeResponse {
 		scoreList = append(scoreList, score)
 	})
 
-	return scoreList
+	return scoreList, nil
 }
 
 func getText(s *goquery.Selection) string {

@@ -2,7 +2,6 @@ package common
 
 import (
 	"flag"
-	"log"
 	"os"
 	"path/filepath"
 )
@@ -35,12 +34,12 @@ func InitEnv() {
 		var err error
 		*LogDir, err = filepath.Abs(*LogDir)
 		if err != nil {
-			log.Fatal(err)
+			FatalLog("日志目录路径解析失败: " + err.Error())
 		}
 		if _, err := os.Stat(*LogDir); os.IsNotExist(err) {
 			err = os.Mkdir(*LogDir, 0777)
 			if err != nil {
-				log.Fatal(err)
+				FatalLog("创建日志目录失败: " + err.Error())
 			}
 		}
 	}
