@@ -1,8 +1,6 @@
 package controller
 
 import (
-	"strconv"
-
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/service"
@@ -21,13 +19,7 @@ import (
 // @Success 200 {object} common.Response{data=types.DormBindingResponse}
 // @Router /dorm/bind [post]
 func BindDormRoom(c *gin.Context) {
-	userIDStr := middleware.GetUserID(c)
-	if userIDStr == "" {
-		common.FailUnauthorized(c, "未登录")
-		return
-	}
-
-	userID, err := strconv.Atoi(userIDStr)
+	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
 		common.Fail(c, 400, "用户ID格式错误")
 		return
@@ -56,13 +48,7 @@ func BindDormRoom(c *gin.Context) {
 // @Success 200 {object} common.Response{data=types.DormBindingResponse}
 // @Router /dorm/binding [get]
 func GetDormBinding(c *gin.Context) {
-	userIDStr := middleware.GetUserID(c)
-	if userIDStr == "" {
-		common.FailUnauthorized(c, "未登录")
-		return
-	}
-
-	userID, err := strconv.Atoi(userIDStr)
+	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
 		common.Fail(c, 400, "用户ID格式错误")
 		return
@@ -85,13 +71,7 @@ func GetDormBinding(c *gin.Context) {
 // @Success 200 {object} common.Response
 // @Router /dorm/binding [delete]
 func DeleteDormBinding(c *gin.Context) {
-	userIDStr := middleware.GetUserID(c)
-	if userIDStr == "" {
-		common.FailUnauthorized(c, "未登录")
-		return
-	}
-
-	userID, err := strconv.Atoi(userIDStr)
+	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
 		common.Fail(c, 400, "用户ID格式错误")
 		return

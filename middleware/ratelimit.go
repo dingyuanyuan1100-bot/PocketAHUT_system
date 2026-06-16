@@ -9,6 +9,9 @@ import (
 	"golang.org/x/time/rate"
 )
 
+// maxVisitors 每个限流器最多跟踪的 IP 数量，防止恶意 IP 池耗尽内存
+const maxVisitors = 10000
+
 // IPRateLimiter 基于 IP 的令牌桶限流器
 type IPRateLimiter struct {
 	mu       sync.RWMutex
@@ -40,6 +43,13 @@ func (l *IPRateLimiter) getLimiter(ip string) *rate.Limiter {
 	// double-check
 	if limiter, exists = l.visitors[ip]; exists {
 		return limiter
+	}
+	// 超过上限时驱逐一个旧条目，防止恶意 IP 耗尽内存
+	if len(l.visitors) >= maxVisitors {
+		for k := range l.visitors {
+			delete(l.visitors, k)
+			break
+		}
 	}
 	limiter = rate.NewLimiter(l.r, l.burst)
 	l.visitors[ip] = limiter

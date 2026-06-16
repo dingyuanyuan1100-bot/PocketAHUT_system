@@ -39,7 +39,12 @@ func GetJwxtGrades(c *gin.Context) {
 		return
 	}
 
-	common.Success(c, common.ParserJwxtGrades(html))
+	grades, err := common.ParserJwxtGrades(html)
+	if err != nil {
+		common.Fail(c, 500, "解析成绩数据失败")
+		return
+	}
+	common.Success(c, grades)
 }
 
 // GetJwxtExamSchedule godoc
@@ -165,5 +170,9 @@ func GetJwxtClassSchedule(c *gin.Context) {
 		return
 	}
 	allList, err := common.ParseClassSchedule(html)
+	if err != nil {
+		common.Fail(c, 500, "解析课表数据失败")
+		return
+	}
 	common.Success(c, allList)
 }

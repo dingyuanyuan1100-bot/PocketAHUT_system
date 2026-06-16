@@ -182,17 +182,18 @@ func SysBind(c *gin.Context) {
 		return
 	}
 	sysCode := req.SysCode
-	var result any
+	var (
+		result any
+		err    error
+	)
 	switch sysCode {
 	case common.DormSysCode:
-		var err error
 		result, err = service.BindDorm(userID, req.Account, req.Password)
 		if err != nil {
 			common.Fail(c, 400, "绑定失败: "+err.Error())
 			return
 		}
 	case common.JwxtSysCode:
-		var err error
 		result, err = service.BindJwxt(userID, req.Account, req.Password)
 		if err != nil {
 			common.Fail(c, 400, "绑定失败: "+err.Error())
@@ -276,8 +277,9 @@ func SysUnbind(c *gin.Context) {
 		return
 	}
 
-	if service.DeleteSysBind(userID, req.SysCode) != nil {
-		common.Fail(c, 400, "解绑失败: ")
+	if err := service.DeleteSysBind(userID, req.SysCode); err != nil {
+		common.Fail(c, 400, "解绑失败: "+err.Error())
+		return
 	}
 
 	common.Success(c, "解绑成功")

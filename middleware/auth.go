@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/domye/campus/common"
@@ -55,4 +56,14 @@ func GetUserID(c *gin.Context) string {
 		return userID.(string)
 	}
 	return ""
+}
+
+// GetUserIDInt 从上下文获取用户 ID 并转为 int
+// 调用方需确保 userID 已通过 Auth 中间件验证
+func GetUserIDInt(c *gin.Context) (int, error) {
+	id := GetUserID(c)
+	if id == "" {
+		return 0, nil
+	}
+	return strconv.Atoi(id)
 }

@@ -20,7 +20,6 @@ func SetRouter(router *gin.Engine) {
 	// 业务路由
 	SetLaundryRouter(router)
 	SetJwxtRouter(router)
-	SetFeeRouter(router)
 	SetUserRouter(router)
 	SetDormRouter(router)
 	SetElectricityRouter(router)
