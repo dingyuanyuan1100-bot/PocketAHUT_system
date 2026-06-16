@@ -9,11 +9,15 @@ import (
 )
 
 type UserHandler struct {
-	dormService *service.DormService
+	dormService  *service.DormService
+	jwxtService  *service.JwxtService
 }
 
-func NewUserHandler(dormService *service.DormService) *UserHandler {
-	return &UserHandler{dormService: dormService}
+func NewUserHandler(dormService *service.DormService, jwxtService *service.JwxtService) *UserHandler {
+	return &UserHandler{
+		dormService: dormService,
+		jwxtService: jwxtService,
+	}
 }
 
 // @Summary 用户注册
@@ -202,7 +206,7 @@ func (h *UserHandler) SysBind(c *gin.Context) {
 			return
 		}
 	case common.JwxtSysCode:
-		result, err = service.BindJwxt(userID, req.Account, req.Password)
+		result, err = h.jwxtService.BindJwxt(userID, req.Account, req.Password)
 		if err != nil {
 			common.Fail(c, 400, "绑定失败: "+err.Error())
 			return

@@ -22,14 +22,14 @@ const (
 	SysCredentialExpiration = 7 * 24 * time.Hour
 )
 
-// GetSysCredentialKey 获取用户子系统凭证的 Redis key
-func GetSysCredentialKey(userID string) string {
+// sysCredentialKey 获取用户子系统凭证的 Redis key
+func sysCredentialKey(userID string) string {
 	return fmt.Sprintf("%s%s", SysCredentialKeyPrefix, userID)
 }
 
 // GetSysCredential 从 Redis 获取指定子系统的凭证
 func GetSysCredential(userID string, sysCode string) (*SysCredential, error) {
-	key := GetSysCredentialKey(userID)
+	key := sysCredentialKey(userID)
 
 	var creds SysCredentials
 	if err := RedisGetJSON(key, &creds); err != nil {
@@ -39,13 +39,12 @@ func GetSysCredential(userID string, sysCode string) (*SysCredential, error) {
 	return creds[sysCode], nil
 }
 
-// GetAllSysCredentials 从 Redis 获取用户所有子系统凭证
-func GetAllSysCredentials(userID string) (SysCredentials, error) {
-	key := GetSysCredentialKey(userID)
+// allSysCredentials 从 Redis 获取用户所有子系统凭证
+func allSysCredentials(userID string) (SysCredentials, error) {
+	key := sysCredentialKey(userID)
 
 	var creds SysCredentials
 	if err := RedisGetJSON(key, &creds); err != nil {
-		// key 不存在返回空 map
 		return make(SysCredentials), nil
 	}
 
@@ -54,15 +53,13 @@ func GetAllSysCredentials(userID string) (SysCredentials, error) {
 
 // SetSysCredential 设置指定子系统的凭证
 func SetSysCredential(userID, sysCode, token string) error {
-	key := GetSysCredentialKey(userID)
+	key := sysCredentialKey(userID)
 
-	// 获取现有凭证
-	creds, err := GetAllSysCredentials(userID)
+	creds, err := allSysCredentials(userID)
 	if err != nil {
 		return err
 	}
 
-	// 更新指定系统的凭证
 	now := time.Now().Unix()
 	if creds[sysCode] == nil {
 		creds[sysCode] = &SysCredential{
@@ -77,9 +74,9 @@ func SetSysCredential(userID, sysCode, token string) error {
 
 // DeleteSysCredential 删除指定子系统的凭证
 func DeleteSysCredential(userID, sysCode string) error {
-	key := GetSysCredentialKey(userID)
+	key := sysCredentialKey(userID)
 
-	creds, err := GetAllSysCredentials(userID)
+	creds, err := allSysCredentials(userID)
 	if err != nil {
 		return err
 	}
@@ -87,17 +84,10 @@ func DeleteSysCredential(userID, sysCode string) error {
 	delete(creds, sysCode)
 
 	if len(creds) == 0 {
-		// 所有凭证都已删除，删除整个 key
 		return RedisDel(key)
 	}
 
 	return RedisSetJSON(key, creds, SysCredentialExpiration)
-}
-
-// DeleteAllSysCredentials 删除用户所有子系统凭证
-func DeleteAllSysCredentials(userID string) error {
-	key := GetSysCredentialKey(userID)
-	return RedisDel(key)
 }
 
 // 电费系统公共凭证（所有人共用一个账号）
@@ -118,9 +108,4 @@ func GetElectricityCredential() (map[string]string, error) {
 // SetElectricityCredential 设置电费系统公共凭证
 func SetElectricityCredential(cookies map[string]string) error {
 	return RedisSetJSON(ElectricityCredentialKey, cookies, SysCredentialExpiration)
-}
-
-// DeleteElectricityCredential 删除电费系统公共凭证
-func DeleteElectricityCredential() error {
-	return RedisDel(ElectricityCredentialKey)
 }

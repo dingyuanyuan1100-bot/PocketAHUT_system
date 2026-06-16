@@ -109,7 +109,7 @@ func ListSysBinds(userID string) ([]model.SysUserVO, error) {
 	return vos, nil
 }
 
-// DeleteDormBind 删除系统绑定
+// DeleteSysBind 删除子系统绑定
 func DeleteSysBind(userID string, sysCode string) error {
 	return model.DeleteSysUser(userID, sysCode)
 }
@@ -142,9 +142,9 @@ func WeChatLogin(code string) (*types.WeChatLoginResponse, error) {
 		// 用户不存在，创建新用户
 		isNew = true
 		user = &model.User{
-			Username:  "wx_" + session.OpenID[:8], // 生成默认用户名
-			WeChatId:  session.OpenID,
-			Password:  "", // 微信用户不需要密码
+			Username: "wx_" + session.OpenID[:8], // 生成默认用户名
+			WeChatId: session.OpenID,
+			Password: "", // 微信用户不需要密码
 		}
 		if err := model.CreateUser(user); err != nil {
 			return nil, fmt.Errorf("创建用户失败: %v", err)
@@ -180,7 +180,10 @@ func BindWeChat(userID string, code string) error {
 	}
 
 	// 更新用户的微信 openid
-	uid, _ := strconv.Atoi(userID)
+	uid, err := strconv.Atoi(userID)
+	if err != nil {
+		return fmt.Errorf("用户ID无效: %w", err)
+	}
 	return model.UpdateUserWeChatID(uid, session.OpenID)
 }
 

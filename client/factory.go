@@ -35,3 +35,16 @@ func (f *ClientFactory) SharedTransport() *http.Transport {
 func (f *ClientFactory) NewDormClient() DormClient {
 	return NewDormClient(f.SharedTransport())
 }
+
+func (f *ClientFactory) NewLaundryClient() LaundryClient {
+	return NewLaundryClient(f.SharedTransport())
+}
+
+func (f *ClientFactory) NewElectricityClient() *ElectricityClient {
+	client := NewElectricityClient(f.SharedTransport())
+	return &client
+}
+
+func (f *ClientFactory) NewJwxtClient() JwxtClient {
+	return NewJwxtClient(f.SharedTransport())
+}

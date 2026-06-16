@@ -18,20 +18,15 @@ import (
 	"golang.org/x/net/publicsuffix"
 )
 
-// Jwxt 教务系统客户端
-var Jwxt *resty.Client
-
-// jwxtTransport 共享的连接池，给所有 jwxt 子客户端复用
-// 避免每次登录都创建新的 TCP 连接，同时保持 cookie jar 独立防止多用户 cookie 污染
-var jwxtTransport = &http.Transport{
-	MaxIdleConns:        100,
-	MaxIdleConnsPerHost: 20, // 最多 20 个连接到 jwxt.ahut.edu.cn
-	IdleConnTimeout:     90 * time.Second,
+// JwxtClient 教务系统客户端
+type JwxtClient struct {
+	http_client *resty.Client
+	transport   *http.Transport // 共享连接池，供登录临时客户端复用
 }
 
-// InitJwxtClient 初始化教务系统客户端
-func InitJwxtClient() {
-	Jwxt = resty.New().
+// NewJwxtClient 初始化教务系统客户端
+func NewJwxtClient(transport *http.Transport) JwxtClient {
+	http_client := resty.New().
 		SetBaseURL(common.JwxtBaseURL).
 		SetTimeout(15 * time.Second).
 		SetRetryCount(2).
@@ -40,11 +35,16 @@ func InitJwxtClient() {
 			"User-Agent":   common.UA,
 			"Content-Type": "application/x-www-form-urlencoded",
 		}).
-		SetTransport(jwxtTransport)
+		SetTransport(transport)
 
 	// 根据环境变量 CLIENT_HTTP_PROXY 设置代理
 	if proxyURL := common.GetProxyURL(); proxyURL != "" {
-		Jwxt.SetProxy(proxyURL)
+		http_client.SetProxy(proxyURL)
+	}
+
+	return JwxtClient{
+		http_client: http_client,
+		transport:   transport,
 	}
 }
 
@@ -53,15 +53,8 @@ func BuildEncoded(username, password string) string {
 	return common.Base64Encode(username) + "%%%" + common.Base64Encode(password)
 }
 
-// JwxtLoginResponse 登录响应
-type JwxtLoginResponse struct {
-	Success  bool
-	Username string
-	Message  string
-}
-
 // JwxtLogin 教务系统登录（重试直到获取有效 session）
-func JwxtLogin(username, password string) (*JwxtLoginResponse, error) {
+func (c *JwxtClient) JwxtLogin(username, password string) error {
 	encoded := BuildEncoded(username, password)
 
 	formData := url.Values{}
@@ -72,7 +65,7 @@ func JwxtLogin(username, password string) (*JwxtLoginResponse, error) {
 	formData.Set("pwdstr2", "")
 
 	// 创建临时客户端用于登录，使用独立的 cookie jar 避免多用户 session 污染
-	// 同时复用共享的 jwxtTransport，减少 TCP 连接建立次数
+	// 同时复用共享的 transport，减少 TCP 连接建立次数
 	jar, _ := cookiejar.New(&cookiejar.Options{
 		PublicSuffixList: publicsuffix.List,
 	})
@@ -80,7 +73,7 @@ func JwxtLogin(username, password string) (*JwxtLoginResponse, error) {
 		SetBaseURL(common.JwxtBaseURL).
 		SetTimeout(15 * time.Second).
 		SetCookieJar(jar).
-		SetTransport(jwxtTransport). // 复用共享连接池
+		SetTransport(c.transport). // 复用共享连接池
 		SetHeaders(map[string]string{
 			"User-Agent":   common.UA,
 			"Content-Type": "application/x-www-form-urlencoded",
@@ -99,7 +92,7 @@ func JwxtLogin(username, password string) (*JwxtLoginResponse, error) {
 			SetBody(formData.Encode()).
 			Post(common.JwxtLoginURL)
 		if err != nil {
-			return nil, fmt.Errorf("登录请求失败: %w", err)
+			return fmt.Errorf("登录请求失败: %w", err)
 		}
 
 		// 检查响应体是否为登录页（登录页 HTML 而非重定向）
@@ -109,7 +102,7 @@ func JwxtLogin(username, password string) (*JwxtLoginResponse, error) {
 				time.Sleep(time.Second)
 				continue
 			}
-			return nil, errors.New("多次登录失败，请稍后重试")
+			return errors.New("多次登录失败，请稍后重试")
 		}
 
 		// 检查最终 URL 是否为主页（登录成功会重定向到主页）
@@ -128,12 +121,12 @@ func JwxtLogin(username, password string) (*JwxtLoginResponse, error) {
 
 		// 既不是重定向到 xsMain.jsp，也不是登录页 — 异常状态
 		if i == 0 {
-			return nil, fmt.Errorf("登录异常，状态码: %d", resp.StatusCode())
+			return fmt.Errorf("登录异常，状态码: %d", resp.StatusCode())
 		}
 	}
 
 	if sessionID == "" {
-		return nil, errors.New("登录成功但未获取到 session")
+		return errors.New("登录成功但未获取到 session")
 	}
 
 	// 提取所有 cookie（含 SERVERID_jwxt 等负载均衡亲和性 cookie）存储为 JSON
@@ -142,19 +135,15 @@ func JwxtLogin(username, password string) (*JwxtLoginResponse, error) {
 	for _, c := range jar.Cookies(u) {
 		allCookies[c.Name] = c.Value
 	}
-	if err := storeCookies(username, allCookies); err != nil {
-		return nil, fmt.Errorf("存储凭证失败: %w", err)
+	if err := c.storeCookies(username, allCookies); err != nil {
+		return fmt.Errorf("存储凭证失败: %w", err)
 	}
 
-	return &JwxtLoginResponse{
-		Success:  true,
-		Username: username,
-		Message:  "登录成功",
-	}, nil
+	return nil
 }
 
 // storeCookies 将 cookie 字典存储到 Redis（JSON 序列化）
-func storeCookies(username string, cookies map[string]string) error {
+func (c *JwxtClient) storeCookies(username string, cookies map[string]string) error {
 	data, err := json.Marshal(cookies)
 	if err != nil {
 		return err
@@ -163,14 +152,14 @@ func storeCookies(username string, cookies map[string]string) error {
 }
 
 // updateSession 更新用户 session（仅更新 JSESSIONID 并重新存储）
-func updateSession(username, sessionID string) error {
-	oldCookies := loadCookies(username)
+func (c *JwxtClient) updateSession(username, sessionID string) error {
+	oldCookies := c.loadCookies(username)
 	oldCookies["JSESSIONID"] = sessionID
-	return storeCookies(username, oldCookies)
+	return c.storeCookies(username, oldCookies)
 }
 
 // loadCookies 从 Redis 加载 cookie 字典
-func loadCookies(username string) map[string]string {
+func (c *JwxtClient) loadCookies(username string) map[string]string {
 	cred, err := common.GetSysCredential(username, common.JwxtSysCode)
 	if err != nil || cred == nil || cred.Token == "" {
 		return nil
@@ -186,23 +175,23 @@ func loadCookies(username string) map[string]string {
 
 // ensureSession 确保用户有有效的 session，返回用户信息、sessionID 和完整 cookies
 // 返回 cookies 供上层直接传递给 doJwxtRequest，避免后续重复 loadCookies
-func ensureSession(userID string) (*model.SysUser, string, map[string]string, error) {
+func (c *JwxtClient) ensureSession(userID string) (*model.SysUser, string, map[string]string, error) {
 	sysUser, err := model.GetSysUserByUserID(userID, common.JwxtSysCode)
 	if err != nil {
 		return nil, "", nil, errors.New("未绑定教务系统")
 	}
 
-	cookies := loadCookies(sysUser.Username)
+	cookies := c.loadCookies(sysUser.Username)
 	if cookies != nil && cookies["JSESSIONID"] != "" {
 		return sysUser, cookies["JSESSIONID"], cookies, nil
 	}
 
 	// session 不存在，重新登录
-	if _, err := JwxtLogin(sysUser.Username, sysUser.Password); err != nil {
+	if err := c.JwxtLogin(sysUser.Username, sysUser.Password); err != nil {
 		return nil, "", nil, fmt.Errorf("登录失败: %w", err)
 	}
 
-	cookies = loadCookies(sysUser.Username)
+	cookies = c.loadCookies(sysUser.Username)
 	if cookies == nil || cookies["JSESSIONID"] == "" {
 		return nil, "", nil, errors.New("登录成功但无法获取凭证")
 	}
@@ -210,8 +199,8 @@ func ensureSession(userID string) (*model.SysUser, string, map[string]string, er
 }
 
 // doJwxtRequest 执行请求，携带传入的 cookies（由 ensureSession 提供），避免重复 Redis 读取
-func doJwxtRequest(username, sessionID string, cookies map[string]string, method, path string, params map[string]string) ([]byte, *http.Cookie, error) {
-	req := Jwxt.R()
+func (c *JwxtClient) doJwxtRequest(username, sessionID string, cookies map[string]string, method, path string, params map[string]string) ([]byte, *http.Cookie, error) {
+	req := c.http_client.R()
 	for name, value := range cookies {
 		req.SetCookie(&http.Cookie{Name: name, Value: value})
 	}
@@ -262,27 +251,31 @@ func isSessionExpired(body []byte) bool {
 }
 
 // JwxtRequest 通用请求（自动处理 session）
-func JwxtRequest(userID, method, path string, params map[string]string, result any) ([]byte, error) {
-	sysUser, sessionID, cookies, err := ensureSession(userID)
+func (c *JwxtClient) JwxtRequest(userID, method, path string, params map[string]string, result any) ([]byte, error) {
+	sysUser, sessionID, cookies, err := c.ensureSession(userID)
 	if err != nil {
 		return nil, err
 	}
 
-	body, newCookie, err := doJwxtRequest(sysUser.Username, sessionID, cookies, method, path, params)
+	body, newCookie, err := c.doJwxtRequest(sysUser.Username, sessionID, cookies, method, path, params)
 	if err != nil {
 		return nil, err
 	}
 
-	// session 过期重试：最多重试 3 次
-	maxRetries := 3
+	// session 过期重试（最多 5 次）
+	maxRetries := 5
 	for i := 0; i < maxRetries && isSessionExpired(body); i++ {
+		// 删除 Redis 中缓存的旧凭证，使 ensureSession 触发重新登录
+		if delErr := common.DeleteSysCredential(sysUser.Username, common.JwxtSysCode); delErr != nil {
+			common.SysError("清除过期凭证失败: " + delErr.Error())
+		}
 		var s *model.SysUser
-		s, sessionID, cookies, err = ensureSession(userID)
+		s, sessionID, cookies, err = c.ensureSession(userID)
 		if err != nil {
 			return nil, err
 		}
 		sysUser = s
-		body, newCookie, err = doJwxtRequest(sysUser.Username, sessionID, cookies, method, path, params)
+		body, newCookie, err = c.doJwxtRequest(sysUser.Username, sessionID, cookies, method, path, params)
 		if err != nil {
 			return nil, err
 		}
@@ -294,7 +287,7 @@ func JwxtRequest(userID, method, path string, params map[string]string, result a
 
 	// 更新 session（失败不应影响当前请求，但记录错误）
 	if newCookie != nil && newCookie.Value != sessionID {
-		if err := updateSession(sysUser.Username, newCookie.Value); err != nil {
+		if err := c.updateSession(sysUser.Username, newCookie.Value); err != nil {
 			common.SysError("更新教务系统 session 失败: " + err.Error())
 		}
 	}
@@ -303,14 +296,14 @@ func JwxtRequest(userID, method, path string, params map[string]string, result a
 }
 
 // JwxtLogout 教务系统登出
-func JwxtLogout(userID string) error {
-	sysUser, sessionID, cookies, err := ensureSession(userID)
+func (c *JwxtClient) JwxtLogout(userID string) error {
+	sysUser, sessionID, cookies, err := c.ensureSession(userID)
 	if err != nil {
 		return errors.New("未绑定教务系统")
 	}
 
 	// 使用 ensureSession 返回的 cookies，避免重复 loadCookies
-	req := Jwxt.R()
+	req := c.http_client.R()
 	for name, value := range cookies {
 		req.SetCookie(&http.Cookie{Name: name, Value: value})
 	}
@@ -326,8 +319,8 @@ func JwxtLogout(userID string) error {
 }
 
 // GetJwxtGrades 查询成绩
-func GetJwxtGrades(userID string, request types.JwxtGradeQueryRequest) (string, error) {
-	body, err := JwxtRequest(userID, "GET", "/kscj/cjcx_list", map[string]string{
+func (c *JwxtClient) GetJwxtGrades(userID string, request types.JwxtGradeQueryRequest) (string, error) {
+	body, err := c.JwxtRequest(userID, "GET", "/kscj/cjcx_list", map[string]string{
 		"kksj": request.Semester,
 		"kcxz": request.Type,
 		"kcmc": request.Course,
@@ -339,8 +332,9 @@ func GetJwxtGrades(userID string, request types.JwxtGradeQueryRequest) (string, 
 	return string(body), nil
 }
 
-func GetJwxtCExamSchedule(userID string, request types.JwxtExamScheduleRequest) (string, error) {
-	body, err := JwxtRequest(userID, "GET", "/xsks/xsksap_list", map[string]string{
+// GetJwxtCExamSchedule 查询C类考试安排
+func (c *JwxtClient) GetJwxtCExamSchedule(userID string, request types.JwxtExamScheduleRequest) (string, error) {
+	body, err := c.JwxtRequest(userID, "GET", "/xsks/xsksap_list", map[string]string{
 		"xnxqid": request.Semester,
 	}, nil)
 	if err != nil {
@@ -350,8 +344,9 @@ func GetJwxtCExamSchedule(userID string, request types.JwxtExamScheduleRequest) 
 	return string(body), nil
 }
 
-func GetJwxtDExamSchedule(userID string, request types.JwxtExamScheduleRequest) (string, error) {
-	body, err := JwxtRequest(userID, "GET", "/xsks/xsstk_list", map[string]string{
+// GetJwxtDExamSchedule 查询D类考试安排
+func (c *JwxtClient) GetJwxtDExamSchedule(userID string, request types.JwxtExamScheduleRequest) (string, error) {
+	body, err := c.JwxtRequest(userID, "GET", "/xsks/xsstk_list", map[string]string{
 		"xnxqid": request.Semester,
 	}, nil)
 	if err != nil {
@@ -361,8 +356,9 @@ func GetJwxtDExamSchedule(userID string, request types.JwxtExamScheduleRequest) 
 	return string(body), nil
 }
 
-func GetJwxtClassSchedule(userID string, request types.JwxtClassScheduleRequest) (string, error) {
-	body, err := JwxtRequest(userID, "GET", "xskb/xskb_list.do", map[string]string{
+// GetJwxtClassSchedule 查询课程表（整学期）
+func (c *JwxtClient) GetJwxtClassSchedule(userID string, request types.JwxtClassScheduleRequest) (string, error) {
+	body, err := c.JwxtRequest(userID, "GET", "xskb/xskb_list.do", map[string]string{
 		"xnxq01id": request.Semester,
 	}, nil)
 	if err != nil {
@@ -373,8 +369,8 @@ func GetJwxtClassSchedule(userID string, request types.JwxtClassScheduleRequest)
 }
 
 // GetJwxtWeeklySchedule 按日期查询周课表
-func GetJwxtWeeklySchedule(userID string, request types.JwxtWeeklyScheduleRequest) (string, error) {
-	body, err := JwxtRequest(userID, "POST", "/framework/main_index_loadkb.jsp", map[string]string{
+func (c *JwxtClient) GetJwxtWeeklySchedule(userID string, request types.JwxtWeeklyScheduleRequest) (string, error) {
+	body, err := c.JwxtRequest(userID, "POST", "/framework/main_index_loadkb.jsp", map[string]string{
 		"rq": request.Rq,
 	}, nil)
 	if err != nil {

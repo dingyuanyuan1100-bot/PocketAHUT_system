@@ -18,26 +18,25 @@ import (
 	"github.com/go-resty/resty/v2"
 )
 
-// Electricity 电费系统客户端
-var Electricity *resty.Client
+// ElectricityClient 电费系统客户端
+type ElectricityClient struct {
+	http_client      *resty.Client
+	loginMu          sync.Mutex
+}
 
-// InitElectricityClient 初始化电费系统客户端
-func InitElectricityClient() {
-	Electricity = resty.New().
+// NewElectricityClient 初始化电费系统客户端
+func NewElectricityClient(transport *http.Transport) ElectricityClient {
+	http_client := resty.New().
 		SetBaseURL(common.ElectricityBaseURL).
 		SetTimeout(10 * time.Second).
 		SetRetryCount(2).
 		SetRetryWaitTime(500 * time.Millisecond).
+		SetTransport(transport).
 		SetHeaders(map[string]string{
 			"User-Agent":       common.UA,
 			"Accept":           "application/json, text/javascript, */*; q=0.01",
 			"Content-Type":     "application/x-www-form-urlencoded; charset=UTF-8",
 			"X-Requested-With": "XMLHttpRequest",
-		}).
-		SetTransport(&http.Transport{
-			MaxIdleConns:        100,
-			MaxIdleConnsPerHost: 20,
-			IdleConnTimeout:     90 * time.Second,
 		}).
 		OnBeforeRequest(func(c *resty.Client, req *resty.Request) error {
 			ip := common.RandomIpAddrV4()
@@ -48,10 +47,13 @@ func InitElectricityClient() {
 			})
 			return nil
 		})
+
 	// 根据环境变量 CLIENT_HTTP_PROXY 设置代理
 	if proxyURL := common.GetProxyURL(); proxyURL != "" {
-		Electricity.SetProxy(proxyURL)
+		http_client.SetProxy(proxyURL)
 	}
+
+	return ElectricityClient{http_client: http_client}
 }
 
 // encryptElectricityPassword 加密电费系统密码
@@ -82,7 +84,7 @@ func encryptElectricityPassword(password string) (string, error) {
 }
 
 // ElectricityLogin 电费系统登录
-func ElectricityLogin(username, password string) (*types.ElectricityLoginResult, error) {
+func (c *ElectricityClient) ElectricityLogin(username, password string) (*types.ElectricityLoginResult, error) {
 	encryptedPwd, err := encryptElectricityPassword(password)
 	if err != nil {
 		return nil, fmt.Errorf("密码加密失败: %w", err)
@@ -95,7 +97,7 @@ func ElectricityLogin(username, password string) (*types.ElectricityLoginResult,
 		Data any    `json:"Data"`
 	}
 
-	resp, err := Electricity.R().
+	resp, err := c.http_client.R().
 		SetHeader("Referer", common.ElectricityBaseURL+"/Account/Login").
 		SetFormData(map[string]string{"username": username, "pwd": encryptedPwd}).
 		SetResult(&result).
@@ -122,11 +124,8 @@ func ElectricityLogin(username, password string) (*types.ElectricityLoginResult,
 	return loginResult, nil
 }
 
-// electricityLoginMu 电费系统全局登录互斥锁，防止并发重新登录
-var electricityLoginMu sync.Mutex
-
 // ensureLogin 确保 cookie 有效，无效则登录
-func ensureLogin() (map[string]string, error) {
+func (c *ElectricityClient) ensureLogin() (map[string]string, error) {
 	// 1. 无锁快速路径
 	cookies, err := common.GetElectricityCredential()
 	if err == nil && cookies != nil {
@@ -134,15 +133,15 @@ func ensureLogin() (map[string]string, error) {
 	}
 
 	// 2. 上锁后 double-check，防止并发重复登录
-	electricityLoginMu.Lock()
-	defer electricityLoginMu.Unlock()
+	c.loginMu.Lock()
+	defer c.loginMu.Unlock()
 
 	cookies, err = common.GetElectricityCredential()
 	if err == nil && cookies != nil {
 		return cookies, nil
 	}
 
-	loginResult, err := ElectricityLogin(common.ElectricityUsername, common.ElectricityPassword)
+	loginResult, err := c.ElectricityLogin(common.ElectricityUsername, common.ElectricityPassword)
 	if err != nil {
 		return nil, fmt.Errorf("登录失败: %w", err)
 	}
@@ -156,8 +155,8 @@ func ensureLogin() (map[string]string, error) {
 }
 
 // doRequest 执行单次请求
-func doRequest[T any](method, path string, body map[string]string, result *T, cookies map[string]string) error {
-	req := Electricity.R()
+func (c *ElectricityClient) doRequest(method, path string, body map[string]string, result any, cookies map[string]string) error {
+	req := c.http_client.R()
 	for name, value := range cookies {
 		req.SetCookie(&http.Cookie{Name: name, Value: value})
 	}
@@ -182,26 +181,29 @@ func doRequest[T any](method, path string, body map[string]string, result *T, co
 }
 
 // checkUnauthorized 检查响应是否未授权（Code=10001）
-func checkUnauthorized[T types.HasCode](result *T) bool {
-	return (*result).GetCode() == 10001
+func checkUnauthorized(result any) bool {
+	if r, ok := result.(types.HasCode); ok {
+		return r.GetCode() == 10001
+	}
+	return false
 }
 
-// ElectricityDoRequest 通用请求（自动登录、自动重试）
-func ElectricityDoRequest[T types.HasCode](method, path string, body map[string]string, result *T) error {
-	cookies, err := ensureLogin()
+// DoRequest 通用请求（自动登录、自动重试）
+func (c *ElectricityClient) DoRequest(method, path string, body map[string]string, result any) error {
+	cookies, err := c.ensureLogin()
 	if err != nil {
 		return err
 	}
 
 	// 第一次请求
-	if err := doRequest(method, path, body, result, cookies); err != nil {
+	if err := c.doRequest(method, path, body, result, cookies); err != nil {
 		return err
 	}
 
 	// 检查是否未授权
 	if checkUnauthorized(result) {
 		// 重新登录
-		loginResult, err := ElectricityLogin(common.ElectricityUsername, common.ElectricityPassword)
+		loginResult, err := c.ElectricityLogin(common.ElectricityUsername, common.ElectricityPassword)
 		if err != nil {
 			return fmt.Errorf("重新登录失败: %w", err)
 		}
@@ -213,7 +215,7 @@ func ElectricityDoRequest[T types.HasCode](method, path string, body map[string]
 		}
 
 		// 重试请求
-		return doRequest(method, path, body, result, loginResult.Cookies)
+		return c.doRequest(method, path, body, result, loginResult.Cookies)
 	}
 
 	return nil

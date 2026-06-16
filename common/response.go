@@ -34,8 +34,3 @@ func Fail(c *gin.Context, code int, message string) {
 func FailUnauthorized(c *gin.Context, message string) {
 	Fail(c, 401, message)
 }
-
-// FailForbidden 禁止访问
-func FailForbidden(c *gin.Context, message string) {
-	Fail(c, 403, message)
-}

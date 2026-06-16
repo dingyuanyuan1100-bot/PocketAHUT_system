@@ -7,6 +7,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+type ElectricityHandler struct {
+	service *service.ElectricityService
+}
+
+func NewElectricityHandler(electricityService *service.ElectricityService) *ElectricityHandler {
+	return &ElectricityHandler{service: electricityService}
+}
+
 // GetDormBuildingList godoc
 // @Summary 获取楼栋列表
 // @Description 根据校区获取楼栋列表
@@ -14,7 +22,7 @@ import (
 // @Param xiaoqu query string true "校区代码 (OldS=本部, NewS=东区)"
 // @Success 200 {object} common.Response{data=[]types.DormBuildingItem}
 // @Router /electricity/buildings [get]
-func GetDormBuildingList(c *gin.Context) {
+func (h *ElectricityHandler) GetDormBuildingList(c *gin.Context) {
 	xiaoqu := c.Query("xiaoqu")
 	if xiaoqu == "" {
 		common.Fail(c, 400, "缺少校区参数")
@@ -26,7 +34,7 @@ func GetDormBuildingList(c *gin.Context) {
 		return
 	}
 
-	result, err := service.GetDormBuildingList(xiaoqu)
+	result, err := h.service.GetDormBuildingList(xiaoqu)
 	if err != nil {
 		common.Fail(c, 500, "获取楼栋列表失败: "+err.Error())
 		return
@@ -42,14 +50,14 @@ func GetDormBuildingList(c *gin.Context) {
 // @Security BearerAuth
 // @Success 200 {object} common.Response{data=types.ElectricityBalanceResult}
 // @Router /electricity/balance [get]
-func GetElectricityBalance(c *gin.Context) {
+func (h *ElectricityHandler) GetElectricityBalance(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
 		common.Fail(c, 400, "用户ID格式错误")
 		return
 	}
 
-	result, err := service.GetElectricityBalanceByUser(userID)
+	result, err := h.service.GetElectricityBalanceByUser(userID)
 	if err != nil {
 		common.Fail(c, 500, "查询失败: "+err.Error())
 		return

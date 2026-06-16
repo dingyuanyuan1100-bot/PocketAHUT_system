@@ -16,9 +16,6 @@ import (
 	"github.com/go-resty/resty/v2"
 )
 
-// Dorm dorm客户端
-var Dorm *resty.Client
-
 type DormClient struct {
 	http_client *resty.Client
 }

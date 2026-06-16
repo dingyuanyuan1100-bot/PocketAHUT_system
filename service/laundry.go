@@ -6,10 +6,24 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/domye/campus/client"
 	"github.com/domye/campus/model"
 	"github.com/domye/campus/types"
 )
+
+// LaundryGateway 洗衣机查询接口
+type LaundryGateway interface {
+	QueryLaundryDevices(positionId string, page, pageSize int, floorCode string) (*types.LaundryDeviceQueryResponse, error)
+}
+
+// LaundryService 洗衣机服务
+type LaundryService struct {
+	laundry_client LaundryGateway
+}
+
+// NewLaundryService 新建洗衣机服务
+func NewLaundryService(laundry_client LaundryGateway) LaundryService {
+	return LaundryService{laundry_client: laundry_client}
+}
 
 // ==================== 校区映射 ====================
 
@@ -245,10 +259,10 @@ func extractAround(name, sep string) string {
 // ==================== 公共查询 ====================
 
 // fetchAndFilter 查询指定 floorCodes 并过滤楼栋+楼层
-func fetchAndFilter(positionId string, floorCodes []string, buildingCode string, seen map[int]bool, needFloorFilter bool, floor string) []types.LaundryDeviceItem {
+func (s LaundryService) fetchAndFilter(positionId string, floorCodes []string, buildingCode string, seen map[int]bool, needFloorFilter bool, floor string) []types.LaundryDeviceItem {
 	var matched []types.LaundryDeviceItem
 	for _, fc := range floorCodes {
-		resp, err := client.QueryLaundryDevices(positionId, 1, 200, fc)
+		resp, err := s.laundry_client.QueryLaundryDevices(positionId, 1, 200, fc)
 		if err != nil || resp == nil || resp.Data == nil {
 			continue
 		}
@@ -277,7 +291,7 @@ const j1j3PositionId = "5269"
 // ==================== 业务逻辑 ====================
 
 // QueryLaundryByUser 根据用户绑定的宿舍查询洗衣机设备
-func QueryLaundryByUser(userID int) (*types.LaundryDeviceResult, error) {
+func (s LaundryService) QueryLaundryByUser(userID int) (*types.LaundryDeviceResult, error) {
 	binding, err := model.GetDormBindingByUserID(userID)
 	if err != nil {
 		return nil, errors.New("请先绑定宿舍信息")
@@ -297,11 +311,11 @@ func QueryLaundryByUser(userID int) (*types.LaundryDeviceResult, error) {
 	needFilter := binding.LdId == "05" || binding.LdId == "06"
 
 	seen := make(map[int]bool)
-	matched := fetchAndFilter(positionId, fcs, buildingCode, seen, needFilter, floor)
+	matched := s.fetchAndFilter(positionId, fcs, buildingCode, seen, needFilter, floor)
 
 	// J1/J2/J3 一楼需额外查另一个 positionId
 	if floor == "1" && (binding.LdId == "23" || binding.LdId == "24" || binding.LdId == "25") {
-		matched = append(matched, fetchAndFilter(j1j3PositionId, fcs, buildingCode, seen, false, "")...)
+		matched = append(matched, s.fetchAndFilter(j1j3PositionId, fcs, buildingCode, seen, false, "")...)
 	}
 
 	if matched == nil {
@@ -320,7 +334,7 @@ func QueryLaundryByUser(userID int) (*types.LaundryDeviceResult, error) {
 }
 
 // QueryLaundryDevicesByFloor 按楼栋查询所有楼层设备（无需绑定）
-func QueryLaundryDevicesByFloor(xiaoqu, ldId string) (map[string][]types.LaundryDeviceItem, error) {
+func (s LaundryService) QueryLaundryDevicesByFloor(xiaoqu, ldId string) (map[string][]types.LaundryDeviceItem, error) {
 	positionId, err := getMapVal(xiaoqu, ldId+"/p")
 	if err != nil {
 		return nil, err
@@ -330,7 +344,7 @@ func QueryLaundryDevicesByFloor(xiaoqu, ldId string) (map[string][]types.Laundry
 		return nil, err
 	}
 
-	resp, err := client.QueryLaundryDevices(positionId, 1, 200, "")
+	resp, err := s.laundry_client.QueryLaundryDevices(positionId, 1, 200, "")
 	if err != nil {
 		return nil, fmt.Errorf("查询洗衣机失败: %w", err)
 	}
