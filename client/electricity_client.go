@@ -38,20 +38,9 @@ func NewElectricityClient(transport *http.Transport) ElectricityClient {
 			"Content-Type":     "application/x-www-form-urlencoded; charset=UTF-8",
 			"X-Requested-With": "XMLHttpRequest",
 		}).
-		OnBeforeRequest(func(c *resty.Client, req *resty.Request) error {
-			ip := common.RandomIpAddrV4()
-			req.SetHeaders(map[string]string{
-				"X-Forwarded-For": ip,
-				"X-Real-IP":       ip,
-				"Remote-Addr":     ip,
-			})
-			return nil
-		})
+		OnBeforeRequest(common.InjectForgedIpHeaders)
 
-	// 根据环境变量 CLIENT_HTTP_PROXY 设置代理
-	if proxyURL := common.GetProxyURL(); proxyURL != "" {
-		http_client.SetProxy(proxyURL)
-	}
+	common.SetProxyFromEnv(http_client)
 
 	return ElectricityClient{http_client: http_client}
 }

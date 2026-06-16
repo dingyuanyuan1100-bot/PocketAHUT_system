@@ -3,7 +3,6 @@ package common
 import (
 	"time"
 
-	"github.com/domye/campus/common"
 	"github.com/go-resty/resty/v2"
 )
 
@@ -23,8 +22,9 @@ func InjectForgedIpHeaders(c *resty.Client, req *resty.Request) error {
 			return nil
 }
 
-func SetProxyFromEnv(c resty.Client) resty.Client {
-		if proxyURL := common.GetProxyURL(); proxyURL != "" {
+// 根据环境变量 CLIENT_HTTP_PROXY 设置代理
+func SetProxyFromEnv(c *resty.Client) *resty.Client {
+		if proxyURL := GetProxyURL(); proxyURL != "" {
 		c.SetProxy(proxyURL)
 	}
 	

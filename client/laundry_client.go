@@ -31,10 +31,7 @@ func NewLaundryClient(transport *http.Transport) LaundryClient {
 			"User-Agent":   "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36",
 		})
 
-	// 根据环境变量 CLIENT_HTTP_PROXY 设置代理
-	if proxyURL := common.GetProxyURL(); proxyURL != "" {
-		http_client.SetProxy(proxyURL)
-	}
+	common.SetProxyFromEnv(http_client)
 
 	return LaundryClient{http_client: http_client}
 }

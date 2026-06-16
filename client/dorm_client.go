@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/domye/campus/types"
-
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/model"
 	"github.com/go-resty/resty/v2"
@@ -33,7 +32,7 @@ func NewDormClient(transport *http.Transport) DormClient {
 		SetTransport(transport).
 		OnBeforeRequest(common.InjectForgedIpHeaders)
 	
-	common.SetProxyFromEnv(*http_client)
+	common.SetProxyFromEnv(http_client)
 
 	return DormClient{http_client: http_client}
 }

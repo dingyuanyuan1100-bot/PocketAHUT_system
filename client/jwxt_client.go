@@ -37,10 +37,7 @@ func NewJwxtClient(transport *http.Transport) JwxtClient {
 		}).
 		SetTransport(transport)
 
-	// 根据环境变量 CLIENT_HTTP_PROXY 设置代理
-	if proxyURL := common.GetProxyURL(); proxyURL != "" {
-		http_client.SetProxy(proxyURL)
-	}
+	common.SetProxyFromEnv(http_client)
 
 	return JwxtClient{
 		http_client: http_client,
