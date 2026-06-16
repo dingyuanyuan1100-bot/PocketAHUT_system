@@ -191,8 +191,10 @@ func DoDormSign(userID string) (*types.DormSignResponse, error) {
 		return nil, fmt.Errorf("获取任务信息失败: %w", err)
 	}
 
-	// 2. 发送API日志（签到前）
-	_ = client.SendDormApiLog(userID)
+	// 2. 发送API日志（签到前，失败不影响签到）
+	if err := client.SendDormApiLog(userID); err != nil {
+		common.SysError("发送签到API日志失败: " + err.Error())
+	}
 
 	// 3. 获取微信签名配置
 	_, err = client.GetDormWechatConfig(userID)

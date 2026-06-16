@@ -24,14 +24,12 @@ func InitRedisClient() (err error) {
 		SysLog("REDIS_CONN_STRING 未设置，Redis 未启用")
 		return nil
 	}
-	if os.Getenv("SYNC_FREQUENCY") == "" {
-		SysLog("SYNC_FREQUENCY 未设置，使用默认值 60")
-		SyncFrequency = 60
-	}
-	SysLog("Redis已启用")
+	SysLog("Redis 连接字符串已设置，尝试连接...")
 	opt, err := redis.ParseURL(os.Getenv("REDIS_CONN_STRING"))
 	if err != nil {
-		FatalLog("无法解析 Redis 连接字符串： " + err.Error())
+		SysError("无法解析 Redis 连接字符串: " + err.Error() + "，Redis 功能将禁用")
+		RedisEnabled = false
+		return nil
 	}
 	opt.PoolSize = GetEnvOrDefault("REDIS_POOL_SIZE", 10)
 	RDB = redis.NewClient(opt)
@@ -41,13 +39,16 @@ func InitRedisClient() (err error) {
 
 	_, err = RDB.Ping(ctx).Result()
 	if err != nil {
-		FatalLog("Redis ping 测试失败：" + err.Error())
+		SysError("Redis ping 测试失败: " + err.Error() + "，Redis 功能将禁用")
+		RedisEnabled = false
+		return nil
 	}
+
 	if DebugEnabled {
 		SysLog(fmt.Sprintf("Redis已连接到 %s", opt.Addr))
 		SysLog(fmt.Sprintf("Redis 数据库: %d", opt.DB))
 	}
-	return err
+	return nil
 }
 
 // ---------- 通用 Redis 操作封装 ----------

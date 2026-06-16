@@ -16,7 +16,7 @@ var DormTaskID = "" // 晚寝签到任务ID，可从环境变量 DORM_TASK_ID �
 
 var DebugEnabled bool
 
-var SyncFrequency int // unit is second
+var SyncFrequency int = 60 // unit is second
 
 const (
 	// DormSysCode 晚寝系统代码

@@ -56,7 +56,9 @@ func Login(req *types.LoginRequest) (*types.LoginResponse, error) {
 
 	// 更新最后登录时间
 	now := time.Now().Unix()
-	_ = model.UpdateLastLoginTime(user.ID, now)
+	if err := model.UpdateLastLoginTime(user.ID, now); err != nil {
+		common.SysError("登录-更新用户登录时间失败: " + err.Error())
+	}
 	user.LastLoginAt = now
 
 	// 生成 token
@@ -156,7 +158,9 @@ func WeChatLogin(code string) (*types.WeChatLoginResponse, error) {
 
 	// 更新最后登录时间
 	now := time.Now().Unix()
-	_ = model.UpdateLastLoginTime(user.ID, now)
+	if err := model.UpdateLastLoginTime(user.ID, now); err != nil {
+		common.SysError("微信登录-更新用户登录时间失败: " + err.Error())
+	}
 	user.LastLoginAt = now
 
 	// 生成 token

@@ -100,7 +100,9 @@ func GetJwxtExamSchedule(userID string, params types.JwxtExamScheduleRequest) ([
 	})
 
 	// 写入缓存（3 小时过期）
-	_ = common.RedisSetJSON(cacheKey, allList, 3*time.Hour)
+	if err := common.RedisSetJSON(cacheKey, allList, 3*time.Hour); err != nil {
+		common.SysError("写入考试安排缓存失败: " + err.Error())
+	}
 
 	return allList, nil
 }
@@ -147,7 +149,9 @@ func GetJwxtWeeklySchedule(userID string, params types.JwxtWeeklyScheduleRequest
 	courses := common.ParseJwxtWeeklySchedule(html)
 
 	// 写入缓存（3 天过期）
-	_ = common.RedisSetJSON(cacheKey, courses, 72*time.Hour)
+	if err := common.RedisSetJSON(cacheKey, courses, 72*time.Hour); err != nil {
+		common.SysError("写入周课表缓存失败: " + err.Error())
+	}
 
 	return courses, nil
 }
@@ -199,7 +203,9 @@ func GetJwxtDailySchedule(userID string, params types.JwxtWeeklyScheduleRequest)
 	}
 
 	// 写入缓存（3 小时过期）
-	_ = common.RedisSetJSON(cacheKey, daily, 3*time.Hour)
+	if err := common.RedisSetJSON(cacheKey, daily, 3*time.Hour); err != nil {
+		common.SysError("写入当日课表缓存失败: " + err.Error())
+	}
 
 	return daily, nil
 }
