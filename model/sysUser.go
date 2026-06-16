@@ -20,11 +20,6 @@ func GetSysUserByUserID(userID, sysCode string) (*SysUser, error) {
 	return &sysUser, nil
 }
 
-// CreateSysUser 创建系统用户绑定
-func CreateSysUser(sysUser *SysUser) error {
-	return DB.Create(sysUser).Error
-}
-
 // DeleteSysUser 删除系统用户绑定
 func DeleteSysUser(userID, sysCode string) error {
 	return DB.Where("user_id = ? AND sys_code = ?", userID, sysCode).Delete(&SysUser{}).Error
@@ -40,7 +35,25 @@ func ListSysUsersByUserID(userID string) ([]SysUser, error) {
 	return sysUsers, nil
 }
 
-// UpdateSysUser 更新系统用户绑定
-func UpdateSysUser(sysUser *SysUser) error {
-	return DB.Save(sysUser).Error
+// UpsertSysUser 创建或更新子系统绑定（原子操作，避免先查后改的竞态）
+func UpsertSysUser(userID, sysCode, username, password string) error {
+	result := DB.Model(&SysUser{}).
+		Where("user_id = ? AND sys_code = ?", userID, sysCode).
+		Updates(map[string]any{
+			"username": username,
+			"password": password,
+		})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected > 0 {
+		return nil // 已存在，更新成功
+	}
+	// 不存在，创建新记录
+	return DB.Create(&SysUser{
+		UserID:   userID,
+		SysCode:  sysCode,
+		Username: username,
+		Password: password,
+	}).Error
 }

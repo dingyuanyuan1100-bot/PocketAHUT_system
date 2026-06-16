@@ -20,30 +20,9 @@ func BindJwxt(userID, username, password string) (*types.JwxtBindResponse, error
 		return nil, fmt.Errorf("登录失败: %w", err)
 	}
 
-	// 保存绑定信息
-	sysUser := &model.SysUser{
-		UserID:   userID,
-		SysCode:  common.JwxtSysCode,
-		Username: username,
-		Password: password,
-	}
-
-	// 检查是否已绑定
-	if existing, _ := model.GetSysUserByUserID(userID, common.JwxtSysCode); existing != nil {
-		// 更新绑定
-		if err := model.DB.Model(&model.SysUser{}).
-			Where("user_id = ? AND sys_code = ?", userID, common.JwxtSysCode).
-			Updates(map[string]any{
-				"username": username,
-				"password": password,
-			}).Error; err != nil {
-			return nil, fmt.Errorf("更新绑定失败: %w", err)
-		}
-	} else {
-		// 新建绑定
-		if err := model.CreateSysUser(sysUser); err != nil {
-			return nil, fmt.Errorf("保存绑定失败: %w", err)
-		}
+	// 保存绑定信息（原子创建或更新）
+	if err := model.UpsertSysUser(userID, common.JwxtSysCode, username, password); err != nil {
+		return nil, fmt.Errorf("保存绑定信息失败: %w", err)
 	}
 
 	return &types.JwxtBindResponse{
@@ -73,18 +52,34 @@ func GetJwxtExamSchedule(userID string, params types.JwxtExamScheduleRequest) ([
 		return cached, nil
 	}
 
-	CGradehtml, err := client.GetJwxtCExamSchedule(userID, params)
-	if err != nil {
-		return nil, err
+	// 并行请求两个考试安排接口，减少总等待时间
+	type examResp struct {
+		html string
+		err  error
 	}
-	dGradehtml, err := client.GetJwxtDExamSchedule(userID, params)
-	if err != nil {
-		return nil, err
+	chC := make(chan examResp, 1)
+	chD := make(chan examResp, 1)
+	go func() {
+		html, err := client.GetJwxtCExamSchedule(userID, params)
+		chC <- examResp{html, err}
+	}()
+	go func() {
+		html, err := client.GetJwxtDExamSchedule(userID, params)
+		chD <- examResp{html, err}
+	}()
+
+	rC := <-chC
+	if rC.err != nil {
+		return nil, rC.err
+	}
+	rD := <-chD
+	if rD.err != nil {
+		return nil, rD.err
 	}
 
 	// 分别解析
-	list1 := common.ParseExamSchedule(CGradehtml, common.CExamSchedule)
-	list2 := common.ParseExamSchedule(dGradehtml, common.DExamSchedule)
+	list1 := common.ParseExamSchedule(rC.html, common.CExamSchedule)
+	list2 := common.ParseExamSchedule(rD.html, common.DExamSchedule)
 
 	// 合并两个列表
 	allList := append(list1, list2...)

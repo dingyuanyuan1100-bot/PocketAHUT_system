@@ -107,22 +107,8 @@ func BindDorm(userID, username, password string) (*types.DormBindResponse, error
 		return nil, err
 	}
 
-	sysUser := &model.SysUser{
-		UserID:   userID,
-		SysCode:  common.DormSysCode,
-		Username: username,
-		Password: password,
-	}
-	if existing, _ := model.GetSysUserByUserID(userID, common.DormSysCode); existing != nil {
-		existing.Username = username
-		existing.Password = password
-		if err := model.UpdateSysUser(existing); err != nil {
-			return nil, fmt.Errorf("更新密码失败: %w", err)
-		}
-	} else {
-		if err := model.CreateSysUser(sysUser); err != nil {
-			return nil, fmt.Errorf("保存密码失败: %w", err)
-		}
+	if err := model.UpsertSysUser(userID, common.DormSysCode, username, password); err != nil {
+		return nil, fmt.Errorf("保存绑定信息失败: %w", err)
 	}
 
 	return &types.DormBindResponse{
