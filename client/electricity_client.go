@@ -177,8 +177,8 @@ func checkUnauthorized(result any) bool {
 	return false
 }
 
-// DoRequest 通用请求（自动登录、自动重试）
-func (c *ElectricityClient) DoRequest(method, path string, body map[string]string, result any) error {
+// ElectricityRequest 电费系统通用请求（自动登录、自动重试）
+func (c *ElectricityClient) ElectricityRequest(method, path string, body map[string]string, result any) error {
 	cookies, err := c.ensureLogin()
 	if err != nil {
 		return err

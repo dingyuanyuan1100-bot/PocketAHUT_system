@@ -2,26 +2,17 @@ package client
 
 import (
 	"net/http"
-	"time"
 )
 
 type ClientFactory struct {
 	sharedTransport *http.Transport
 }
 
-func NewClientFactory() *ClientFactory {
+func NewClientFactory(sharedTransport *http.Transport) *ClientFactory {
 	return &ClientFactory{
-		sharedTransport: newSharedTransport(),
+		sharedTransport: sharedTransport,
 	}
 
-}
-
-func newSharedTransport() *http.Transport {
-	return &http.Transport{
-		MaxIdleConns:        100,
-		MaxIdleConnsPerHost: 20,
-		IdleConnTimeout:     90 * time.Second,
-	}
 }
 
 func (f *ClientFactory) SharedTransport() *http.Transport {

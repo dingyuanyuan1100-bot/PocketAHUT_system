@@ -62,7 +62,14 @@ func main() {
 	server.Use(middleware.PoweredBy()) // 添加响应头 X-Powered-By
 	middleware.SetUpLogger(server)     // 访问日志中间件
 
-	clientFactory := client.NewClientFactory()
+	clientFactory := client.NewClientFactory(
+		// 共享传输层
+		&http.Transport{
+			MaxIdleConns: 100,
+			MaxIdleConnsPerHost: 20,
+			IdleConnTimeout: 90 * time.Second,
+		},
+	)
 
 	// 设置所有路由
 	router.SetRouter(server, clientFactory)
