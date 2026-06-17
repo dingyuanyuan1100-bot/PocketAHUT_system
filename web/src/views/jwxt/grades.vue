@@ -46,12 +46,12 @@
         class="grade-card fade-in-item"
         v-for="(item, index) in gradeList"
         :key="item.serial_number"
-        :style="{ animationDelay: (index % 10) * 0.06 + 's' }">
+        :style="{ animationDelay: (index % 10) * 0.06 + 's' }"
+        @click="showDetail(item)">
         <!-- 左侧分数 -->
         <view
           class="score-section"
-          :class="'level-' + getScoreLevel(displayScore(item))"
-          @click="showDetail(item)">
+          :class="'level-' + getScoreLevel(displayScore(item))">
           <text class="score-num">{{ displayScore(item) }}</text>
           <text class="score-label">{{ getScoreLabel(displayScore(item)) }}</text>
         </view>
@@ -142,43 +142,75 @@
           <text class="detail-title">{{ detailCourseName }}</text>
           <view class="detail-close" @click="showDetailModal = false">✕</view>
         </view>
+
         <view class="detail-loading" v-if="detailLoading">
           <view class="loading-spinner"></view>
           <text class="detail-loading-text">加载中...</text>
         </view>
-        <view class="detail-body" v-else-if="detailData">
-          <!-- 总成绩 -->
-          <view class="detail-total">
-            <text class="detail-total-label">总成绩</text>
-            <text class="detail-total-score" :class="'level-' + getScoreLevel(detailData.total_score)">
-              {{ detailData.total_score }}
-            </text>
-          </view>
-          <!-- 分项成绩表格 -->
-          <view class="detail-table">
-            <view class="detail-row" v-if="detailData.regular_score !== ''">
-              <text class="detail-row-label">平时成绩</text>
-              <view class="detail-row-value">
-                <text class="detail-score">{{ detailData.regular_score }}</text>
-                <text class="detail-ratio">{{ detailData.regular_ratio }}</text>
-              </view>
+
+        <block v-else-if="detailData">
+          <!-- 上方分数卡片 -->
+          <view class="detail-top">
+            <view class="score-card total-card" :class="'level-' + getScoreLevel(detailData.total_score)">
+              <text class="score-card-label">总成绩</text>
+              <text class="score-card-num">{{ detailData.total_score }}</text>
             </view>
-            <view class="detail-row" v-if="detailData.final_exam_score !== ''">
-              <text class="detail-row-label">期末成绩</text>
-              <view class="detail-row-value">
-                <text class="detail-score">{{ detailData.final_exam_score }}</text>
-                <text class="detail-ratio">{{ detailData.final_exam_ratio }}</text>
-              </view>
+            <view class="score-card" v-if="detailData.final_exam_score !== ''">
+              <text class="score-card-label">期末成绩</text>
+              <text class="score-card-num exam-color">{{ detailData.final_exam_score }}</text>
             </view>
-            <view class="detail-row" v-if="detailData.lab_score !== ''">
-              <text class="detail-row-label">实验成绩</text>
-              <view class="detail-row-value">
-                <text class="detail-score">{{ detailData.lab_score }}</text>
-                <text class="detail-ratio">{{ detailData.lab_ratio }}</text>
-              </view>
+            <view class="score-card" v-if="detailData.lab_score !== ''">
+              <text class="score-card-label">实验成绩</text>
+              <text class="score-card-num lab-color">{{ detailData.lab_score }}</text>
+            </view>
+            <view class="score-card" v-if="detailData.regular_score !== ''">
+              <text class="score-card-label">平时成绩</text>
+              <text class="score-card-num regular-color">{{ detailData.regular_score }}</text>
             </view>
           </view>
-        </view>
+
+          <!-- 下方占比柱状图 -->
+          <view class="detail-bottom">
+            <text class="ratio-title">成绩构成占比</text>
+
+            <view class="bar-row" v-if="detailData.final_exam_ratio">
+              <view class="bar-label">
+                <text>期末考核 {{ detailData.final_exam_ratio }}</text>
+                <text>得分{{ detailData.final_exam_score }}，加权{{ weightedScore(detailData.final_exam_score, detailData.final_exam_ratio) }}分</text>
+              </view>
+              <view class="bar-wrap">
+                <view class="bar-fill exam-bar" :style="{ width: ratioPercent(detailData.final_exam_ratio) }"></view>
+              </view>
+            </view>
+
+            <view class="bar-row" v-if="detailData.lab_ratio && detailData.lab_ratio !== '0%'">
+              <view class="bar-label">
+                <text>实验实训 {{ detailData.lab_ratio }}</text>
+                <text>得分{{ detailData.lab_score }}，加权{{ weightedScore(detailData.lab_score, detailData.lab_ratio) }}分</text>
+              </view>
+              <view class="bar-wrap">
+                <view class="bar-fill lab-bar" :style="{ width: ratioPercent(detailData.lab_ratio) }"></view>
+              </view>
+            </view>
+
+            <view class="bar-row" v-if="detailData.regular_ratio">
+              <view class="bar-label">
+                <text>平时分 {{ detailData.regular_ratio }}</text>
+                <text>得分{{ detailData.regular_score }}，加权{{ weightedScore(detailData.regular_score, detailData.regular_ratio) }}分</text>
+              </view>
+              <view class="bar-wrap">
+                <view class="bar-fill regular-bar" :style="{ width: ratioPercent(detailData.regular_ratio) }"></view>
+              </view>
+            </view>
+
+            <view class="bar-total">
+              <text>总分 = {{ weightedScore(detailData.final_exam_score, detailData.final_exam_ratio) }}
+                <text v-if="detailData.lab_ratio && detailData.lab_ratio !== '0%'"> + {{ weightedScore(detailData.lab_score, detailData.lab_ratio) }}</text>
+                + {{ weightedScore(detailData.regular_score, detailData.regular_ratio) }} = {{ detailData.total_score }}</text>
+            </view>
+          </view>
+        </block>
+
         <view class="detail-error" v-else-if="detailError">
           <text>{{ detailError }}</text>
         </view>
@@ -195,7 +227,7 @@ import Skeleton from "@/components/business/Skeleton.vue";
 import { jwxtApi } from "@/api";
 import { ROUTES } from "@/constants";
 import type { JwxtGrade, JwxtGradeDetail } from "@/api/types";
-import { getSemesterList } from "@/utils/semester";
+import { getCurrentSemester, getSemesterList } from "@/utils/semester";
 
 // 成绩明细状态
 const showDetailModal = ref(false);
@@ -210,13 +242,14 @@ const showTypePicker = ref(false);
 const gradeList = ref<JwxtGrade[]>([]);
 const courseName = ref("");
 
-// 学期选项（全部学期为默认）
+// 学期选项（默认当前学期）
+const currentSem = getCurrentSemester();
 const semesterOptions = [
   { value: "", label: "全部学期" },
   ...getSemesterList(8).map((sem) => ({ value: sem, label: sem }))
 ];
-const currentSemester = ref("");
-const currentSemesterName = ref("全部学期");
+const currentSemester = ref(currentSem.current);
+const currentSemesterName = ref(currentSem.current);
 
 // 课程类型选项
 const courseTypes = [
@@ -360,6 +393,24 @@ onPullDownRefresh(() => {
     uni.stopPullDownRefresh();
   });
 });
+
+// 解析比例字符串 "60%" → 数值 60
+function parseRatio(ratio: string): number {
+  return parseFloat(ratio.replace('%', '')) || 0;
+}
+
+// 计算加权分：得分 × 比例
+function weightedScore(score: string, ratio: string): string {
+  const s = parseFloat(score);
+  const r = parseRatio(ratio);
+  if (isNaN(s) || !r) return "0";
+  return (s * r / 100).toFixed(1);
+}
+
+// 比例转百分数字符串，用于条状图宽度
+function ratioPercent(ratio: string): string {
+  return ratio || "0%";
+}
 
 // 查询成绩明细
 async function showDetail(item: JwxtGrade) {
@@ -741,7 +792,7 @@ async function showDetail(item: JwxtGrade) {
   justify-content: center;
 
   .detail-content {
-    width: 560rpx;
+    width: 620rpx;
     @include linen-texture($linen-white);
     border-radius: 24rpx;
     overflow: hidden;
@@ -750,7 +801,7 @@ async function showDetail(item: JwxtGrade) {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: $spacing-md;
+      padding: $spacing-md $spacing-lg;
       border-bottom: 2rpx solid $linen-sand;
 
       .detail-title {
@@ -795,26 +846,51 @@ async function showDetail(item: JwxtGrade) {
       }
     }
 
-    .detail-body {
-      padding: $spacing-md;
+    /* 上方分数卡片 */
+    .detail-top {
+      padding: $spacing-lg;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: $spacing-sm;
 
-      .detail-total {
+      .score-card {
+        flex: 0 0 auto;
+        min-width: 120rpx;
+        padding: $spacing-md $spacing-sm;
+        @include linen-texture(rgba($charcoal, 0.03));
+        border-radius: 12rpx;
         text-align: center;
-        padding: $spacing-md 0;
-        border-bottom: 2rpx dashed $linen-sand;
-        margin-bottom: $spacing-md;
 
-        .detail-total-label {
+        &.total-card {
+          @include linen-texture(rgba($indigo-light, 0.2));
+
+          &.level-excellent { @include linen-texture(rgba($sage, 0.15)); }
+          &.level-good { @include linen-texture(rgba($indigo, 0.12)); }
+          &.level-medium { @include linen-texture(rgba($warning, 0.12)); }
+          &.level-pass { @include linen-texture(rgba($indigo-light, 0.15)); }
+          &.level-fail { @include linen-texture(rgba($error, 0.12)); }
+        }
+
+        .score-card-label {
           display: block;
           font-size: $font-size-xs;
           color: $wool-medium;
           margin-bottom: $spacing-xs;
         }
 
-        .detail-total-score {
-          font-size: 56rpx;
+        .score-card-num {
+          display: block;
+          font-size: 40rpx;
           font-weight: 700;
+          color: $charcoal;
 
+          &.exam-color { color: #2563eb; }
+          &.lab-color { color: #10b981; }
+          &.regular-color { color: #d97706; }
+        }
+
+        &.total-card .score-card-num {
           &.level-excellent { color: $sage; }
           &.level-good { color: $indigo; }
           &.level-medium { color: $warning; }
@@ -822,41 +898,62 @@ async function showDetail(item: JwxtGrade) {
           &.level-fail { color: $error; }
         }
       }
+    }
 
-      .detail-table {
-        .detail-row {
+    /* 下方占比柱状图 */
+    .detail-bottom {
+      padding: 0 $spacing-lg $spacing-lg;
+
+      .ratio-title {
+        display: block;
+        font-size: $font-size-sm;
+        font-weight: 600;
+        color: $charcoal;
+        margin-bottom: $spacing-md;
+      }
+
+      .bar-row {
+        margin-bottom: $spacing-md;
+
+        .bar-label {
           display: flex;
-          align-items: center;
           justify-content: space-between;
-          padding: $spacing-sm 0;
-          border-bottom: 2rpx solid $linen-sand;
+          margin-bottom: 6rpx;
 
-          &:last-child {
-            border-bottom: none;
+          text {
+            font-size: $font-size-xs;
+            color: $wool-medium;
           }
+        }
 
-          .detail-row-label {
-            font-size: $font-size-base;
-            color: $charcoal;
-            font-weight: 500;
+        .bar-wrap {
+          width: 100%;
+          height: 20rpx;
+          background: $linen-sand;
+          border-radius: 10rpx;
+          overflow: hidden;
+
+          .bar-fill {
+            height: 100%;
+            border-radius: 10rpx;
+            transition: width 0.3s ease;
+
+            &.exam-bar { background: #2563eb; }
+            &.lab-bar { background: #10b981; }
+            &.regular-bar { background: #d97706; }
           }
+        }
+      }
 
-          .detail-row-value {
-            display: flex;
-            align-items: baseline;
-            gap: $spacing-sm;
+      .bar-total {
+        margin-top: $spacing-md;
+        padding-top: $spacing-md;
+        border-top: 2rpx dashed $linen-sand;
 
-            .detail-score {
-              font-size: $font-size-lg;
-              font-weight: 700;
-              color: $charcoal;
-            }
-
-            .detail-ratio {
-              font-size: $font-size-xs;
-              color: $wool-medium;
-            }
-          }
+        text {
+          font-size: $font-size-xs;
+          color: $wool-medium;
+          line-height: 1.6;
         }
       }
     }
