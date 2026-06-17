@@ -29,7 +29,7 @@ func chooseDB(envName string, isLog bool) (*gorm.DB, error) {
 func InitDB() (err error) {
 	db, err := chooseDB("SQL_DSN", false)
 	if err == nil {
-		if common.DebugEnabled {
+		if env.DebugEnabled() {
 			db = db.Debug()
 		}
 		DB = db

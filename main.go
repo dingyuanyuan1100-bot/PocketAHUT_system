@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"strconv"
 	"syscall"
 	"time"
 
@@ -31,13 +30,13 @@ func main() {
 		common.FatalLog("加载初始资源错误: " + err.Error())
 		return
 	}
-	common.SysLog("ahut " + common.Version + " started")
+	common.SysLog("ahut " + common.VERSION + " started")
 
 	// 非 debug 模式下切换到 Release 模式以提升性能
 	if env.GinMode() != "debug" {
 		gin.SetMode(gin.ReleaseMode)
 	}
-	if common.DebugEnabled {
+	if env.DebugEnabled() {
 		common.SysLog("以调试模式运行")
 	}
 
@@ -65,19 +64,16 @@ func main() {
 	clientFactory := client.NewClientFactory(
 		// 共享传输层
 		&http.Transport{
-			MaxIdleConns: 100,
+			MaxIdleConns:        100,
 			MaxIdleConnsPerHost: 20,
-			IdleConnTimeout: 90 * time.Second,
+			IdleConnTimeout:     90 * time.Second,
 		},
 	)
 
 	// 设置所有路由
 	router.SetRouter(server, clientFactory)
-	// 获取监听端口：优先使用环境变量 PORT，否则使用配置中的默认端口
+	// 获取监听端口：使用环境变量 PORT，未设置时使用默认值
 	var port = env.ServerPort()
-	if port == "" {
-		port = strconv.Itoa(*env.Port)
-	}
 
 	// 输出启动成功信息（包含耗时和端口号）
 	common.LogStartupSuccess(startTime, port)
@@ -115,32 +111,16 @@ func main() {
 }
 
 func InitResources() error {
-	// 加载 .env 文件（如果存在）
-	loaded, err := env.LoadDotEnv()
-	if err != nil {
-		return err
-	}
-
 	if err := env.Init(); err != nil {
 		return err
 	}
 
-	if version := env.Version(); version != "" {
-		common.Version = version
-	}
-	if dormTaskID := env.DormTaskID(); dormTaskID != "" {
-		common.DormTaskID = dormTaskID
-	}
-	common.DebugEnabled = env.DebugEnabled()
-
-	if !loaded {
-		if common.DebugEnabled {
-			common.SysLog("未找到 .env 文件，正在使用默认环境变量。如有需要，请创建一个 .env 文件并设置相关变量。")
-		}
+	if env.EnvVersion() != common.VERSION {
+		panic("Env环境文件版本与程序版本不匹配，程序将退出。")
 	}
 
 	// Debug 模式下自动生成 Swagger 文档
-	if common.DebugEnabled {
+	if env.DebugEnabled() {
 		generateSwaggerDocs()
 	}
 
@@ -148,21 +128,19 @@ func InitResources() error {
 	logger.SetupLogger()
 
 	// 初始化主数据库（GORM 自动迁移表结构）
-	err = model.InitDB()
-	if err != nil {
+	if err := model.InitDB(); err != nil {
 		common.FatalLog("初始化数据库失败: " + err.Error())
 		return err
 	}
 
 	// 初始化 Redis 客户端（如果配置了 Redis 地址）
-	err = common.InitRedisClient()
-	if err != nil {
+	if err := common.InitRedisClient(); err != nil {
 		return err
 	}
 
 	// 初始化微信配置
 	common.InitWeChatConfig()
-	
+
 	return nil
 }
 

@@ -9,9 +9,9 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-//LogWriterMu 保护 gin.DefaultWriter/gin.DefaultErrorWriter 的并发访问
-//在日志文件轮换期间。通过writers读/写时获取RLock，
-//在交换写入器和关闭旧文件时获取锁。
+// LogWriterMu 保护 gin.DefaultWriter/gin.DefaultErrorWriter 的并发访问
+// 在日志文件轮换期间。通过writers读/写时获取RLock，
+// 在交换写入器和关闭旧文件时获取锁。
 var LogWriterMu sync.RWMutex
 
 func SysLog(s string) {
@@ -47,7 +47,7 @@ func LogStartupSuccess(startTime time.Time, port string) {
 	defer LogWriterMu.RUnlock()
 
 	fmt.Fprintf(gin.DefaultWriter, "\n")
-	fmt.Fprintf(gin.DefaultWriter, "  \033[32m%s %s\033[0m  ready in %d ms\n", SystemName, Version, durationMs)
+	fmt.Fprintf(gin.DefaultWriter, "  \033[32m%s %s\033[0m  ready in %d ms\n", SYSTEM_NAME, VERSION, durationMs)
 	fmt.Fprintf(gin.DefaultWriter, "\n")
 
 	if !IsRunningInContainer() {

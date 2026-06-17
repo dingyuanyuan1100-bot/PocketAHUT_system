@@ -8,16 +8,6 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-var jwtSecret []byte
-
-func init() {
-	secret := env.JWTSecret()
-	if secret == "" {
-		secret = "your-secret-key" // 默认密钥，生产环境请设置环境变量
-	}
-	jwtSecret = []byte(secret)
-}
-
 type Claims struct {
 	UserID   string `json:"user_id"`
 	Username string `json:"username"`
@@ -37,13 +27,13 @@ func GenerateToken(userID, username string) (string, error) {
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString(jwtSecret)
+	return token.SignedString([]byte(env.JWTSecret()))
 }
 
 // ParseToken 解析 JWT token
 func ParseToken(tokenString string) (*Claims, error) {
 	token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(token *jwt.Token) (interface{}, error) {
-		return jwtSecret, nil
+		return []byte(env.JWTSecret()), nil
 	})
 
 	if err != nil {

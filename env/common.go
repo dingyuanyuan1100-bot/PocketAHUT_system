@@ -21,14 +21,33 @@ func LoadDotEnv() (loaded bool, err error) {
 	return true, nil
 }
 
-func String(key string) string {
-	return os.Getenv(key)
+// 以 string 字符串类型 从环境变量读取配置
+//
+// 如果 necessary 设置为 true ，在找不到变量的时候将会panic
+func String(key string, necessary bool) string {
+	val := os.Getenv(key)
+	if necessary == true {
+		if val == "" {
+			panic("必须的环境变量" + key + "没有被设置")
+		}
+		
+	}
+	return val
+
 }
 
+// 以 bool 布尔类型 从环境变量读取配置
+//
+// 当且仅当环境变量的值为 `true` 或 `TRUE` 时为真
 func Bool(key string) bool {
-	return os.Getenv(key) == "true"
+	val := os.Getenv(key)
+	if val == "true" || val == "TRUE" {
+		return true
+	}
+	return false
 }
 
+// 以 int 整数类型 从环境变量读取配置 可配置默认值
 func IntOrDefault(key string, defaultValue int) int {
 	if key == "" || os.Getenv(key) == "" {
 		return defaultValue
@@ -39,4 +58,13 @@ func IntOrDefault(key string, defaultValue int) int {
 		return defaultValue
 	}
 	return num
+}
+
+// 以 string 字符串类型 从环境变量读取配置 可配置默认值
+func StringOrDefault(key string, defaultValue string) string {
+	val := os.Getenv(key)
+	if key == "" || val == "" {
+		return defaultValue
+	}
+	return val
 }

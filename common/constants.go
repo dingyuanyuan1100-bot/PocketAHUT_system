@@ -9,12 +9,10 @@ const (
 	RequestIdKey         = "X-Oneapi-Request-Id"
 	UpstreamRequestIdKey = "X-Upstream-Request-Id"
 )
-
-var Version = "v0.0.0" // 这个硬编码在构建时会自动被替换，无需手动更改
-var SystemName = "ahut"
-var DormTaskID = "" // 晚寝签到任务ID，可从环境变量 DORM_TASK_ID 加载
-
-var DebugEnabled bool
+const (
+	VERSION     = "0.0.0"
+	SYSTEM_NAME = "ahut"
+)
 
 var SyncFrequency int = 60 // unit is second
 

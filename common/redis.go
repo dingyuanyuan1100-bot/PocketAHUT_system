@@ -40,7 +40,7 @@ func InitRedisClient() (err error) {
 		return nil
 	}
 
-	if DebugEnabled {
+	if env.DebugEnabled() {
 		SysLog(fmt.Sprintf("Redis已连接到 %s", opt.Addr))
 		SysLog(fmt.Sprintf("Redis 数据库: %d", opt.DB))
 	}
