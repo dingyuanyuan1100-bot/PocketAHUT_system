@@ -64,3 +64,21 @@ export interface JwxtGradesParams {
   course?: string;
   type?: string;
 }
+
+/** 成绩明细查询参数 */
+export interface JwxtGradeDetailParams {
+  jx0404id: string;
+  cj0708id: string;
+  zcj: string;
+}
+
+/** 成绩明细响应 */
+export interface JwxtGradeDetail {
+  final_exam_score: string;
+  final_exam_ratio: string;
+  lab_score: string;
+  lab_ratio: string;
+  regular_score: string;
+  regular_ratio: string;
+  total_score: string;
+}

@@ -50,9 +50,10 @@
         <!-- 左侧分数 -->
         <view
           class="score-section"
-          :class="'level-' + getScoreLevel(item.score)">
-          <text class="score-num">{{ item.score }}</text>
-          <text class="score-label">{{ getScoreLabel(item.score) }}</text>
+          :class="'level-' + getScoreLevel(displayScore(item))"
+          @click="showDetail(item)">
+          <text class="score-num">{{ displayScore(item) }}</text>
+          <text class="score-label">{{ getScoreLabel(displayScore(item)) }}</text>
         </view>
 
         <!-- 右侧信息 -->
@@ -130,6 +131,59 @@
         </scroll-view>
       </view>
     </view>
+
+    <!-- 成绩明细弹窗 -->
+    <view
+      class="detail-modal"
+      v-if="showDetailModal"
+      @click="showDetailModal = false">
+      <view class="detail-content" @click.stop>
+        <view class="detail-header">
+          <text class="detail-title">{{ detailCourseName }}</text>
+          <view class="detail-close" @click="showDetailModal = false">✕</view>
+        </view>
+        <view class="detail-loading" v-if="detailLoading">
+          <view class="loading-spinner"></view>
+          <text class="detail-loading-text">加载中...</text>
+        </view>
+        <view class="detail-body" v-else-if="detailData">
+          <!-- 总成绩 -->
+          <view class="detail-total">
+            <text class="detail-total-label">总成绩</text>
+            <text class="detail-total-score" :class="'level-' + getScoreLevel(detailData.total_score)">
+              {{ detailData.total_score }}
+            </text>
+          </view>
+          <!-- 分项成绩表格 -->
+          <view class="detail-table">
+            <view class="detail-row" v-if="detailData.regular_score !== ''">
+              <text class="detail-row-label">平时成绩</text>
+              <view class="detail-row-value">
+                <text class="detail-score">{{ detailData.regular_score }}</text>
+                <text class="detail-ratio">{{ detailData.regular_ratio }}</text>
+              </view>
+            </view>
+            <view class="detail-row" v-if="detailData.final_exam_score !== ''">
+              <text class="detail-row-label">期末成绩</text>
+              <view class="detail-row-value">
+                <text class="detail-score">{{ detailData.final_exam_score }}</text>
+                <text class="detail-ratio">{{ detailData.final_exam_ratio }}</text>
+              </view>
+            </view>
+            <view class="detail-row" v-if="detailData.lab_score !== ''">
+              <text class="detail-row-label">实验成绩</text>
+              <view class="detail-row-value">
+                <text class="detail-score">{{ detailData.lab_score }}</text>
+                <text class="detail-ratio">{{ detailData.lab_ratio }}</text>
+              </view>
+            </view>
+          </view>
+        </view>
+        <view class="detail-error" v-else-if="detailError">
+          <text>{{ detailError }}</text>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
@@ -140,8 +194,15 @@ import NavBar from "@/components/business/NavBar.vue";
 import Skeleton from "@/components/business/Skeleton.vue";
 import { jwxtApi } from "@/api";
 import { ROUTES } from "@/constants";
-import type { JwxtGrade } from "@/api/types";
+import type { JwxtGrade, JwxtGradeDetail } from "@/api/types";
 import { getSemesterList } from "@/utils/semester";
+
+// 成绩明细状态
+const showDetailModal = ref(false);
+const detailLoading = ref(false);
+const detailData = ref<JwxtGradeDetail | null>(null);
+const detailError = ref("");
+const detailCourseName = ref("");
 
 const loading = ref(false);
 const showSemesterPicker = ref(false);
@@ -184,11 +245,12 @@ const currentTypeName = ref("全部类型");
 
 function getScoreLevel(score: string) {
   const scoreStr = score.trim();
-  if (scoreStr === "优" || scoreStr === "优秀") return "excellent";
-  if (scoreStr === "良" || scoreStr === "良好") return "good";
-  if (scoreStr === "中" || scoreStr === "中等") return "medium";
-  if (scoreStr === "及格" || scoreStr === "合格") return "pass";
-  if (scoreStr === "不及格" || scoreStr === "不合格") return "fail";
+  // 五级分制成绩
+  if (scoreStr.startsWith("优")) return "excellent";
+  if (scoreStr.startsWith("良")) return "good";
+  if (scoreStr.startsWith("中")) return "medium";
+  if (scoreStr.startsWith("及格")) return "pass";
+  if (scoreStr.startsWith("不及格")) return "fail";
 
   const num = parseFloat(score);
   if (isNaN(num)) return "unknown";
@@ -201,13 +263,12 @@ function getScoreLevel(score: string) {
 
 function getScoreLabel(score: string) {
   const scoreStr = score.trim();
-  if (scoreStr === "优") return "优秀";
-  if (scoreStr === "良") return "良好";
-  if (scoreStr === "中") return "中等";
-  if (scoreStr === "及格") return "及格";
-  if (scoreStr === "合格") return "及格";
-  if (scoreStr === "不及格" || scoreStr === "不合格") return "不及格";
-  if (["优秀", "良好", "中等"].includes(scoreStr)) return scoreStr;
+  // 五级分制成绩
+  if (scoreStr.startsWith("优")) return "优秀";
+  if (scoreStr.startsWith("良")) return "良好";
+  if (scoreStr.startsWith("中")) return "中等";
+  if (scoreStr.startsWith("及格")) return "及格";
+  if (scoreStr.startsWith("不及格")) return "不及格";
 
   const num = parseFloat(score);
   if (isNaN(num)) return "";
@@ -216,6 +277,39 @@ function getScoreLabel(score: string) {
   if (num >= 70) return "中等";
   if (num >= 60) return "及格";
   return "不及格";
+}
+
+/** GPA → 百分制成绩区间映射 */
+const GPA_RANGE_MAP: [number, string][] = [
+  [4.35, "96-100"],
+  [4.0, "90-95"],
+  [3.65, "85-89"],
+  [3.2, "80-84"],
+  [2.7, "75-79"],
+  [2.15, "70-74"],
+  [0.9, "60-69"],
+  [-Infinity, "<60"],
+];
+
+function getRangeFromGPA(gpa: string): string | null {
+  const g = parseFloat(gpa);
+  if (isNaN(g)) return null;
+  for (const [threshold, range] of GPA_RANGE_MAP) {
+    if (g >= threshold) return range;
+  }
+  return null;
+}
+
+function displayScore(item: JwxtGrade): string {
+  const score = item.score?.trim();
+  // 分数为空或"未评教"时，根据绩点显示成绩区间
+  if (!score || score === "未评教") {
+    if (item.gpa) {
+      const range = getRangeFromGPA(item.gpa);
+      if (range) return range;
+    }
+  }
+  return score;
 }
 
 function selectSemester(sem: { value: string; label: string }) {
@@ -266,6 +360,30 @@ onPullDownRefresh(() => {
     uni.stopPullDownRefresh();
   });
 });
+
+// 查询成绩明细
+async function showDetail(item: JwxtGrade) {
+  if (!item.jx0404id || !item.cj0708id) return;
+
+  showDetailModal.value = true;
+  detailLoading.value = true;
+  detailData.value = null;
+  detailError.value = "";
+  detailCourseName.value = item.course_name;
+
+  try {
+    const res = await jwxtApi.getGradeDetail({
+      jx0404id: item.jx0404id,
+      cj0708id: item.cj0708id,
+      zcj: item.zcj || ""
+    });
+    detailData.value = res;
+  } catch (error: any) {
+    detailError.value = error?.message || "查询失败";
+  } finally {
+    detailLoading.value = false;
+  }
+}
 </script>
 
 <style lang="scss" scoped>
@@ -605,6 +723,149 @@ onPullDownRefresh(() => {
           font-weight: 600;
         }
       }
+    }
+  }
+}
+
+/* 成绩明细弹窗 */
+.detail-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba($charcoal, 0.4);
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  .detail-content {
+    width: 560rpx;
+    @include linen-texture($linen-white);
+    border-radius: 24rpx;
+    overflow: hidden;
+
+    .detail-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: $spacing-md;
+      border-bottom: 2rpx solid $linen-sand;
+
+      .detail-title {
+        flex: 1;
+        font-size: $font-size-md;
+        font-weight: 600;
+        color: $charcoal;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        margin-right: $spacing-sm;
+      }
+
+      .detail-close {
+        width: 48rpx;
+        height: 48rpx;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: $font-size-base;
+        color: $wool-medium;
+      }
+    }
+
+    .detail-loading {
+      padding: $spacing-xl;
+      text-align: center;
+
+      .loading-spinner {
+        width: 48rpx;
+        height: 48rpx;
+        margin: 0 auto $spacing-sm;
+        border: 4rpx solid $linen-sand;
+        border-top-color: $terracotta;
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+      }
+
+      .detail-loading-text {
+        font-size: $font-size-sm;
+        color: $wool-medium;
+      }
+    }
+
+    .detail-body {
+      padding: $spacing-md;
+
+      .detail-total {
+        text-align: center;
+        padding: $spacing-md 0;
+        border-bottom: 2rpx dashed $linen-sand;
+        margin-bottom: $spacing-md;
+
+        .detail-total-label {
+          display: block;
+          font-size: $font-size-xs;
+          color: $wool-medium;
+          margin-bottom: $spacing-xs;
+        }
+
+        .detail-total-score {
+          font-size: 56rpx;
+          font-weight: 700;
+
+          &.level-excellent { color: $sage; }
+          &.level-good { color: $indigo; }
+          &.level-medium { color: $warning; }
+          &.level-pass { color: $indigo; }
+          &.level-fail { color: $error; }
+        }
+      }
+
+      .detail-table {
+        .detail-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: $spacing-sm 0;
+          border-bottom: 2rpx solid $linen-sand;
+
+          &:last-child {
+            border-bottom: none;
+          }
+
+          .detail-row-label {
+            font-size: $font-size-base;
+            color: $charcoal;
+            font-weight: 500;
+          }
+
+          .detail-row-value {
+            display: flex;
+            align-items: baseline;
+            gap: $spacing-sm;
+
+            .detail-score {
+              font-size: $font-size-lg;
+              font-weight: 700;
+              color: $charcoal;
+            }
+
+            .detail-ratio {
+              font-size: $font-size-xs;
+              color: $wool-medium;
+            }
+          }
+        }
+      }
+    }
+
+    .detail-error {
+      padding: $spacing-xl;
+      text-align: center;
+      font-size: $font-size-sm;
+      color: $error;
     }
   }
 }

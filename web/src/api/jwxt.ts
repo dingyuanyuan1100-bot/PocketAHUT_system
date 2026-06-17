@@ -6,7 +6,9 @@ import type {
   JwxtCourseItem,
   JwxtCourseParams,
   JwxtExamParams,
-  JwxtGradesParams
+  JwxtGradesParams,
+  JwxtGradeDetail,
+  JwxtGradeDetailParams
 } from './types'
 
 export const jwxtApi = {
@@ -28,5 +30,9 @@ export const jwxtApi = {
   
   /** 查询成绩 */
   getGrades: (params?: JwxtGradesParams) => 
-    http.get<JwxtGrade[]>('/jwxt/grades', params)
+    http.get<JwxtGrade[]>('/jwxt/grades', params),
+
+  /** 查询成绩明细 */
+  getGradeDetail: (params: JwxtGradeDetailParams) =>
+    http.get<JwxtGradeDetail>('/jwxt/grades/detail', params)
 }
