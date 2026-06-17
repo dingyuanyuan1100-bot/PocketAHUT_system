@@ -13,7 +13,7 @@ type SysUser struct {
 // GetSysUserByUserID 根据用户ID和系统代码获取系统用户
 func GetSysUserByUserID(userID, sysCode string) (*SysUser, error) {
 	var sysUser SysUser
-	err := DB.Where("user_id = ? AND sys_code = ?", userID, sysCode).First(&sysUser).Error
+	err := db.Where("user_id = ? AND sys_code = ?", userID, sysCode).First(&sysUser).Error
 	if err != nil {
 		return nil, err
 	}
@@ -22,13 +22,13 @@ func GetSysUserByUserID(userID, sysCode string) (*SysUser, error) {
 
 // DeleteSysUser 删除系统用户绑定
 func DeleteSysUser(userID, sysCode string) error {
-	return DB.Where("user_id = ? AND sys_code = ?", userID, sysCode).Delete(&SysUser{}).Error
+	return db.Where("user_id = ? AND sys_code = ?", userID, sysCode).Delete(&SysUser{}).Error
 }
 
 // ListSysUsersByUserID 获取用户绑定的所有系统
 func ListSysUsersByUserID(userID string) ([]SysUser, error) {
 	var sysUsers []SysUser
-	err := DB.Where("user_id = ?", userID).Find(&sysUsers).Error
+	err := db.Where("user_id = ?", userID).Find(&sysUsers).Error
 	if err != nil {
 		return nil, err
 	}
@@ -37,7 +37,7 @@ func ListSysUsersByUserID(userID string) ([]SysUser, error) {
 
 // UpsertSysUser 创建或更新子系统绑定（原子操作，避免先查后改的竞态）
 func UpsertSysUser(userID, sysCode, username, password string) error {
-	result := DB.Model(&SysUser{}).
+	result := db.Model(&SysUser{}).
 		Where("user_id = ? AND sys_code = ?", userID, sysCode).
 		Updates(map[string]any{
 			"username": username,
@@ -50,7 +50,7 @@ func UpsertSysUser(userID, sysCode, username, password string) error {
 		return nil // 已存在，更新成功
 	}
 	// 不存在，创建新记录
-	return DB.Create(&SysUser{
+	return db.Create(&SysUser{
 		UserID:   userID,
 		SysCode:  sysCode,
 		Username: username,

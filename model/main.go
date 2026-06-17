@@ -9,7 +9,7 @@ import (
 	"gorm.io/gorm"
 )
 
-var DB *gorm.DB
+var db *gorm.DB
 
 func chooseDB(envName string, isLog bool) (*gorm.DB, error) {
 	dsn := env.SQLDSN()
@@ -27,14 +27,14 @@ func chooseDB(envName string, isLog bool) (*gorm.DB, error) {
 }
 
 func InitDB() (err error) {
-	db, err := chooseDB("SQL_DSN", false)
+	gormDB, err := chooseDB("SQL_DSN", false)
 	if err == nil {
 		if env.DebugEnabled() {
-			db = db.Debug()
+			gormDB = gormDB.Debug()
 		}
-		DB = db
+		db = gormDB
 
-		sqlDB, err := DB.DB()
+		sqlDB, err := db.DB()
 		if err != nil {
 			return err
 		}
@@ -53,7 +53,7 @@ func InitDB() (err error) {
 
 func migrateDB() error {
 
-	err := DB.AutoMigrate(
+	err := db.AutoMigrate(
 		&User{},
 		&SysUser{},
 		&DormBinding{},

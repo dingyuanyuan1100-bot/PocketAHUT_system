@@ -16,7 +16,7 @@ type DormBinding struct {
 // GetDormBindingByUserID 根据用户ID获取宿舍绑定
 func GetDormBindingByUserID(userID int) (*DormBinding, error) {
 	var binding DormBinding
-	err := DB.Where("user_id = ?", userID).First(&binding).Error
+	err := db.Where("user_id = ?", userID).First(&binding).Error
 	if err != nil {
 		return nil, err
 	}
@@ -25,15 +25,15 @@ func GetDormBindingByUserID(userID int) (*DormBinding, error) {
 
 // CreateDormBinding 创建宿舍绑定
 func CreateDormBinding(binding *DormBinding) error {
-	return DB.Create(binding).Error
+	return db.Create(binding).Error
 }
 
 // UpdateDormBinding 更新宿舍绑定
 func UpdateDormBinding(binding *DormBinding) error {
-	return DB.Save(binding).Error
+	return db.Save(binding).Error
 }
 
 // DeleteDormBinding 删除宿舍绑定
 func DeleteDormBinding(userID int) error {
-	return DB.Where("user_id = ?", userID).Delete(&DormBinding{}).Error
+	return db.Where("user_id = ?", userID).Delete(&DormBinding{}).Error
 }

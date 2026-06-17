@@ -29,13 +29,13 @@ type SysUserVO struct {
 
 // CreateUser 创建用户
 func CreateUser(user *User) error {
-	return DB.Create(user).Error
+	return db.Create(user).Error
 }
 
 // GetUserByUsername 根据用户名查询用户
 func GetUserByUsername(username string) (*User, error) {
 	var user User
-	err := DB.Where("username = ?", username).First(&user).Error
+	err := db.Where("username = ?", username).First(&user).Error
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +45,7 @@ func GetUserByUsername(username string) (*User, error) {
 // GetUserByID 根据 ID 查询用户
 func GetUserByID(id string) (*User, error) {
 	var user User
-	err := DB.First(&user, id).Error
+	err := db.First(&user, id).Error
 	if err != nil {
 		return nil, err
 	}
@@ -54,13 +54,13 @@ func GetUserByID(id string) (*User, error) {
 
 // UpdateLastLoginTime 更新最后登录时间
 func UpdateLastLoginTime(userID int, lastLoginAt int64) error {
-	return DB.Model(&User{}).Where("id = ?", userID).Update("last_login_at", lastLoginAt).Error
+	return db.Model(&User{}).Where("id = ?", userID).Update("last_login_at", lastLoginAt).Error
 }
 
 // GetUserByWeChatID 根据微信 openid 查询用户
 func GetUserByWeChatID(wechatID string) (*User, error) {
 	var user User
-	err := DB.Where("wechat_id = ?", wechatID).First(&user).Error
+	err := db.Where("wechat_id = ?", wechatID).First(&user).Error
 	if err != nil {
 		return nil, err
 	}
@@ -69,10 +69,10 @@ func GetUserByWeChatID(wechatID string) (*User, error) {
 
 // UpdateUserWeChatID 更新用户的微信 openid
 func UpdateUserWeChatID(userID int, wechatID string) error {
-	return DB.Model(&User{}).Where("id = ?", userID).Update("wechat_id", wechatID).Error
+	return db.Model(&User{}).Where("id = ?", userID).Update("wechat_id", wechatID).Error
 }
 
 // UpdateUserQQNumber 更新用户的 QQ 号
 func UpdateUserQQNumber(userID int, qqNumber string) error {
-	return DB.Model(&User{}).Where("id = ?", userID).Update("qq_number", qqNumber).Error
+	return db.Model(&User{}).Where("id = ?", userID).Update("qq_number", qqNumber).Error
 }
