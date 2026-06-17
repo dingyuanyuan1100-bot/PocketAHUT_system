@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -142,7 +143,7 @@ func (c *JwxtClient) storeCookies(username string, cookies map[string]string) er
 	if err != nil {
 		return err
 	}
-	return common.SetSysCredential(username, common.JwxtSysCode, string(data))
+	return common.SetSysCredential(context.Background(), username, common.JwxtSysCode, string(data))
 }
 
 // updateSession 更新用户 session（仅更新 JSESSIONID 并重新存储）
@@ -154,7 +155,7 @@ func (c *JwxtClient) updateSession(username, sessionID string) error {
 
 // loadCookies 从 Redis 加载 cookie 字典
 func (c *JwxtClient) loadCookies(username string) map[string]string {
-	cred, err := common.GetSysCredential(username, common.JwxtSysCode)
+	cred, err := common.GetSysCredential(context.Background(), username, common.JwxtSysCode)
 	if err != nil || cred == nil || cred.Token == "" {
 		return nil
 	}
@@ -260,7 +261,7 @@ func (c *JwxtClient) JwxtRequest(userID, method, path string, params map[string]
 	maxRetries := 5
 	for i := 0; i < maxRetries && isSessionExpired(body); i++ {
 		// 删除 Redis 中缓存的旧凭证，使 ensureSession 触发重新登录
-		if delErr := common.DeleteSysCredential(sysUser.Username, common.JwxtSysCode); delErr != nil {
+		if delErr := common.DeleteSysCredential(context.Background(), sysUser.Username, common.JwxtSysCode); delErr != nil {
 			common.SysError("清除过期凭证失败: " + delErr.Error())
 		}
 		var s *model.SysUser
@@ -306,7 +307,7 @@ func (c *JwxtClient) JwxtLogout(userID string) error {
 	_, err = req.Get("/logout")
 
 	// 登出后清除 Redis 中的凭证
-	if delErr := common.DeleteSysCredential(sysUser.Username, common.JwxtSysCode); delErr != nil {
+	if delErr := common.DeleteSysCredential(context.Background(), sysUser.Username, common.JwxtSysCode); delErr != nil {
 		common.SysError("清除教务系统凭证失败: " + delErr.Error())
 	}
 	return err

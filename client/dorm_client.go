@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -56,7 +57,7 @@ func (c DormClient)DormRequest(userID, method, path string, params map[string]st
 	}
 
 	// 用晚寝账号查询凭证
-	token, err := common.GetSysCredential(sysUser.Username, common.DormSysCode)
+	token, err := common.GetSysCredential(context.Background(), sysUser.Username, common.DormSysCode)
 	if err != nil || token == nil {
 		// Redis 中没有 token，重新登录
 		loginResp, err := c.DormLogin(sysUser.Username, sysUser.Password)
@@ -157,7 +158,7 @@ func (c DormClient)DormLogin(username, password string) (*types.DormLoginRespons
 		return nil, errors.New("登录失败，未获取到 token")
 	}
 
-	if err := common.SetSysCredential(username, common.DormSysCode, result.RefreshToken); err != nil {
+	if err := common.SetSysCredential(context.Background(), username, common.DormSysCode, result.RefreshToken); err != nil {
 		return nil, fmt.Errorf("存储凭证失败: %w", err)
 	}
 

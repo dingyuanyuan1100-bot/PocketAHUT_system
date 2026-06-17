@@ -50,32 +50,32 @@ func InitRedisClient() (err error) {
 // ---------- 通用 Redis 操作封装 ----------
 
 // RedisGet 获取字符串值
-func RedisGet(key string) (string, error) {
+func RedisGet(ctx context.Context, key string) (string, error) {
 	if !RedisEnabled {
 		return "", fmt.Errorf("redis 未启用")
 	}
-	return RDB.Get(context.Background(), key).Result()
+	return RDB.Get(ctx, key).Result()
 }
 
 // RedisSet 设置带过期时间的值
-func RedisSet(key string, value interface{}, expiration time.Duration) error {
+func RedisSet(ctx context.Context, key string, value interface{}, expiration time.Duration) error {
 	if !RedisEnabled {
 		return fmt.Errorf("redis 未启用")
 	}
-	return RDB.Set(context.Background(), key, value, expiration).Err()
+	return RDB.Set(ctx, key, value, expiration).Err()
 }
 
 // RedisDel 删除键
-func RedisDel(key string) error {
+func RedisDel(ctx context.Context, key string) error {
 	if !RedisEnabled {
 		return fmt.Errorf("redis 未启用")
 	}
-	return RDB.Del(context.Background(), key).Err()
+	return RDB.Del(ctx, key).Err()
 }
 
 // RedisGetJSON 获取值并反序列化为 JSON 对象
-func RedisGetJSON(key string, dest interface{}) error {
-	data, err := RedisGet(key)
+func RedisGetJSON(ctx context.Context, key string, dest interface{}) error {
+	data, err := RedisGet(ctx, key)
 	if err != nil {
 		return err
 	}
@@ -83,12 +83,12 @@ func RedisGetJSON(key string, dest interface{}) error {
 }
 
 // RedisSetJSON 将对象序列化为 JSON 并存入 Redis
-func RedisSetJSON(key string, value interface{}, expiration time.Duration) error {
+func RedisSetJSON(ctx context.Context, key string, value interface{}, expiration time.Duration) error {
 	data, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
-	return RedisSet(key, data, expiration)
+	return RedisSet(ctx, key, data, expiration)
 }
 
 // ---------- 缓存键生成 ----------

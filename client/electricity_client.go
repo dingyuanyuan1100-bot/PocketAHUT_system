@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -117,7 +118,7 @@ func (c *ElectricityClient) ElectricityLogin(username, password string) (*types.
 // ensureLogin 确保 cookie 有效，无效则登录
 func (c *ElectricityClient) ensureLogin() (map[string]string, error) {
 	// 1. 无锁快速路径
-	cookies, err := common.GetElectricityCredential()
+	cookies, err := common.GetElectricityCredential(context.Background())
 	if err == nil && cookies != nil {
 		return cookies, nil
 	}
@@ -126,7 +127,7 @@ func (c *ElectricityClient) ensureLogin() (map[string]string, error) {
 	c.loginMu.Lock()
 	defer c.loginMu.Unlock()
 
-	cookies, err = common.GetElectricityCredential()
+	cookies, err = common.GetElectricityCredential(context.Background())
 	if err == nil && cookies != nil {
 		return cookies, nil
 	}
@@ -138,7 +139,7 @@ func (c *ElectricityClient) ensureLogin() (map[string]string, error) {
 	if !loginResult.Success {
 		return nil, fmt.Errorf("登录失败: %s", loginResult.Msg)
 	}
-	if err := common.SetElectricityCredential(loginResult.Cookies); err != nil {
+	if err := common.SetElectricityCredential(context.Background(), loginResult.Cookies); err != nil {
 		return nil, fmt.Errorf("保存凭证失败: %w", err)
 	}
 	return loginResult.Cookies, nil
@@ -200,7 +201,7 @@ func (c *ElectricityClient) ElectricityRequest(method, path string, body map[str
 		if !loginResult.Success {
 			return fmt.Errorf("重新登录失败: %s", loginResult.Msg)
 		}
-		if err := common.SetElectricityCredential(loginResult.Cookies); err != nil {
+		if err := common.SetElectricityCredential(context.Background(), loginResult.Cookies); err != nil {
 			return fmt.Errorf("保存凭证失败: %w", err)
 		}
 

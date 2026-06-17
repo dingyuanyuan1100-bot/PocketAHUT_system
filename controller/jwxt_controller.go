@@ -112,7 +112,7 @@ func (h *JwxtHandler) GetJwxtExamSchedule(c *gin.Context) {
 		common.Fail(c, 400, "参数错误: "+err.Error())
 		return
 	}
-	grade, err := h.service.GetJwxtExamSchedule(userID, req)
+	grade, err := h.service.GetJwxtExamSchedule(c.Request.Context(), userID, req)
 	if err != nil {
 		common.Fail(c, 400, "查询失败: "+err.Error())
 		return
@@ -146,7 +146,7 @@ func (h *JwxtHandler) GetJwxtWeeklySchedule(c *gin.Context) {
 		req.Rq = time.Now().Format("2006-01-02")
 	}
 
-	courses, err := h.service.GetJwxtWeeklySchedule(userID, req)
+	courses, err := h.service.GetJwxtWeeklySchedule(c.Request.Context(), userID, req)
 	if err != nil {
 		common.Fail(c, 400, "查询失败: "+err.Error())
 		return
@@ -180,7 +180,7 @@ func (h *JwxtHandler) GetJwxtDailySchedule(c *gin.Context) {
 		return
 	}
 
-	courses, err := h.service.GetJwxtDailySchedule(userID, req)
+	courses, err := h.service.GetJwxtDailySchedule(c.Request.Context(), userID, req)
 	if err != nil {
 		common.Fail(c, 400, "查询失败: "+err.Error())
 		return

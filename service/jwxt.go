@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"time"
@@ -73,7 +74,7 @@ func (s JwxtService) GetJwxtGradeDetail(userID string, params types.JwxtGradeDet
 }
 
 // GetJwxtExamSchedule 查询考试安排（缓存 3 小时）
-func (s JwxtService) GetJwxtExamSchedule(userID string, params types.JwxtExamScheduleRequest) ([]types.JwxtExamScheduleResponse, error) {
+func (s JwxtService) GetJwxtExamSchedule(ctx context.Context, userID string, params types.JwxtExamScheduleRequest) ([]types.JwxtExamScheduleResponse, error) {
 	sysUser, err := model.GetSysUserByUserID(userID, common.JwxtSysCode)
 	if err != nil {
 		return nil, fmt.Errorf("未绑定教务系统: %w", err)
@@ -82,7 +83,7 @@ func (s JwxtService) GetJwxtExamSchedule(userID string, params types.JwxtExamSch
 
 	// 尝试从缓存获取
 	var cached []types.JwxtExamScheduleResponse
-	if err := common.RedisGetJSON(cacheKey, &cached); err == nil && cached != nil {
+	if err := common.RedisGetJSON(ctx, cacheKey, &cached); err == nil && cached != nil {
 		return cached, nil
 	}
 
@@ -129,7 +130,7 @@ func (s JwxtService) GetJwxtExamSchedule(userID string, params types.JwxtExamSch
 	})
 
 	// 写入缓存（3 小时过期）
-	if err := common.RedisSetJSON(cacheKey, allList, 3*time.Hour); err != nil {
+	if err := common.RedisSetJSON(ctx, cacheKey, allList, 3*time.Hour); err != nil {
 		common.SysError("写入考试安排缓存失败: " + err.Error())
 	}
 
@@ -157,7 +158,7 @@ func (s JwxtService) GetJwxtClassSchedule(userID string, params types.JwxtClassS
 }
 
 // GetJwxtWeeklySchedule 按日期查询周课表（缓存 3 天）
-func (s JwxtService) GetJwxtWeeklySchedule(userID string, params types.JwxtWeeklyScheduleRequest) ([]types.JwxtCourseItem, error) {
+func (s JwxtService) GetJwxtWeeklySchedule(ctx context.Context, userID string, params types.JwxtWeeklyScheduleRequest) ([]types.JwxtCourseItem, error) {
 	sysUser, err := model.GetSysUserByUserID(userID, common.JwxtSysCode)
 	if err != nil {
 		return nil, fmt.Errorf("未绑定教务系统: %w", err)
@@ -166,7 +167,7 @@ func (s JwxtService) GetJwxtWeeklySchedule(userID string, params types.JwxtWeekl
 
 	// 尝试从缓存获取
 	var cached []types.JwxtCourseItem
-	if err := common.RedisGetJSON(cacheKey, &cached); err == nil && cached != nil {
+	if err := common.RedisGetJSON(ctx, cacheKey, &cached); err == nil && cached != nil {
 		return cached, nil
 	}
 
@@ -178,7 +179,7 @@ func (s JwxtService) GetJwxtWeeklySchedule(userID string, params types.JwxtWeekl
 	courses := common.ParseJwxtWeeklySchedule(html)
 
 	// 写入缓存（3 天过期）
-	if err := common.RedisSetJSON(cacheKey, courses, 72*time.Hour); err != nil {
+	if err := common.RedisSetJSON(ctx, cacheKey, courses, 72*time.Hour); err != nil {
 		common.SysError("写入周课表缓存失败: " + err.Error())
 	}
 
@@ -186,7 +187,7 @@ func (s JwxtService) GetJwxtWeeklySchedule(userID string, params types.JwxtWeekl
 }
 
 // GetJwxtDailySchedule 按日期查询当日课表（缓存 3 小时）
-func (s JwxtService) GetJwxtDailySchedule(userID string, params types.JwxtWeeklyScheduleRequest) ([]types.JwxtCourseItem, error) {
+func (s JwxtService) GetJwxtDailySchedule(ctx context.Context, userID string, params types.JwxtWeeklyScheduleRequest) ([]types.JwxtCourseItem, error) {
 	sysUser, err := model.GetSysUserByUserID(userID, common.JwxtSysCode)
 	if err != nil {
 		return nil, fmt.Errorf("未绑定教务系统: %w", err)
@@ -195,12 +196,12 @@ func (s JwxtService) GetJwxtDailySchedule(userID string, params types.JwxtWeekly
 
 	// 尝试从缓存获取
 	var cached []types.JwxtCourseItem
-	if err := common.RedisGetJSON(cacheKey, &cached); err == nil && cached != nil {
+	if err := common.RedisGetJSON(ctx, cacheKey, &cached); err == nil && cached != nil {
 		return cached, nil
 	}
 
 	// 先获取整周课表
-	courses, err := s.GetJwxtWeeklySchedule(userID, params)
+	courses, err := s.GetJwxtWeeklySchedule(ctx, userID, params)
 	if err != nil {
 		return nil, err
 	}
@@ -232,7 +233,7 @@ func (s JwxtService) GetJwxtDailySchedule(userID string, params types.JwxtWeekly
 	}
 
 	// 写入缓存（3 小时过期）
-	if err := common.RedisSetJSON(cacheKey, daily, 3*time.Hour); err != nil {
+	if err := common.RedisSetJSON(ctx, cacheKey, daily, 3*time.Hour); err != nil {
 		common.SysError("写入当日课表缓存失败: " + err.Error())
 	}
 
