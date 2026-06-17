@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"time"
+
+	"github.com/domye/campus/env"
 )
 
 // WeChatMiniConfig 微信小程序配置
@@ -30,8 +31,8 @@ var weChatConfig WeChatMiniConfig
 // InitWeChatConfig 初始化微信配置
 func InitWeChatConfig() {
 	weChatConfig = WeChatMiniConfig{
-		AppID:     os.Getenv("WECHAT_APPID"),
-		AppSecret: os.Getenv("WECHAT_APPSECRET"),
+		AppID:     env.WeChatAppID(),
+		AppSecret: env.WeChatAppSecret(),
 	}
 }
 

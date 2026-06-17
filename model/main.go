@@ -1,10 +1,10 @@
 package model
 
 import (
-	"os"
 	"time"
 
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/env"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
@@ -12,7 +12,7 @@ import (
 var DB *gorm.DB
 
 func chooseDB(envName string, isLog bool) (*gorm.DB, error) {
-	dsn := os.Getenv(envName)
+	dsn := env.SQLDSN()
 
 	// 使用 PostgreSQL
 	common.SysLog("使用 PostgreSQL 作为数据库")
@@ -38,9 +38,9 @@ func InitDB() (err error) {
 		if err != nil {
 			return err
 		}
-		sqlDB.SetMaxIdleConns(common.GetEnvOrDefault("SQL_MAX_IDLE_CONNS", 10))
-		sqlDB.SetMaxOpenConns(common.GetEnvOrDefault("SQL_MAX_OPEN_CONNS", 50))
-		sqlDB.SetConnMaxLifetime(time.Second * time.Duration(common.GetEnvOrDefault("SQL_MAX_LIFETIME", 1800)))
+		sqlDB.SetMaxIdleConns(env.SQLMaxIdleConns())
+		sqlDB.SetMaxOpenConns(env.SQLMaxOpenConns())
+		sqlDB.SetConnMaxLifetime(time.Second * time.Duration(env.SQLMaxLifetime()))
 
 		common.SysLog("数据库迁移已开始")
 		err = migrateDB()

@@ -2,16 +2,16 @@ package common
 
 import (
 	"errors"
-	"os"
 	"time"
 
+	"github.com/domye/campus/env"
 	"github.com/golang-jwt/jwt/v5"
 )
 
 var jwtSecret []byte
 
 func init() {
-	secret := os.Getenv("JWT_SECRET")
+	secret := env.JWTSecret()
 	if secret == "" {
 		secret = "your-secret-key" // 默认密钥，生产环境请设置环境变量
 	}

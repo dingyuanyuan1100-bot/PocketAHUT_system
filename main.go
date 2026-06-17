@@ -13,12 +13,12 @@ import (
 
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/env"
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/model"
 	"github.com/domye/campus/router"
 	"github.com/gin-gonic/gin"
-	"github.com/joho/godotenv"
 )
 
 func main() {
@@ -34,7 +34,7 @@ func main() {
 	common.SysLog("ahut " + common.Version + " started")
 
 	// 非 debug 模式下切换到 Release 模式以提升性能
-	if os.Getenv("GIN_MODE") != "debug" {
+	if env.GinMode() != "debug" {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	if common.DebugEnabled {
@@ -74,9 +74,9 @@ func main() {
 	// 设置所有路由
 	router.SetRouter(server, clientFactory)
 	// 获取监听端口：优先使用环境变量 PORT，否则使用配置中的默认端口
-	var port = os.Getenv("PORT")
+	var port = env.ServerPort()
 	if port == "" {
-		port = strconv.Itoa(*common.Port)
+		port = strconv.Itoa(*env.Port)
 	}
 
 	// 输出启动成功信息（包含耗时和端口号）
@@ -116,15 +116,28 @@ func main() {
 
 func InitResources() error {
 	// 加载 .env 文件（如果存在）
-	err := godotenv.Load(".env")
+	loaded, err := env.LoadDotEnv()
 	if err != nil {
+		return err
+	}
+
+	if err := env.Init(); err != nil {
+		return err
+	}
+
+	if version := env.Version(); version != "" {
+		common.Version = version
+	}
+	if dormTaskID := env.DormTaskID(); dormTaskID != "" {
+		common.DormTaskID = dormTaskID
+	}
+	common.DebugEnabled = env.DebugEnabled()
+
+	if !loaded {
 		if common.DebugEnabled {
 			common.SysLog("未找到 .env 文件，正在使用默认环境变量。如有需要，请创建一个 .env 文件并设置相关变量。")
 		}
 	}
-
-	// 从环境变量加载并解析所有配置项
-	common.InitEnv()
 
 	// Debug 模式下自动生成 Swagger 文档
 	if common.DebugEnabled {

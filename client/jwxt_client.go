@@ -75,10 +75,7 @@ func (c *JwxtClient) JwxtLogin(username, password string) error {
 			"User-Agent":   common.UA,
 			"Content-Type": "application/x-www-form-urlencoded",
 		})
-	// 根据环境变量 CLIENT_HTTP_PROXY 设置代理
-	if proxyURL := common.GetProxyURL(); proxyURL != "" {
-		loginClient.SetProxy(proxyURL)
-	}
+	common.SetProxyFromEnv(loginClient)
 
 	// 重试登录直到返回有效 session（最多 5 次，间隔 1 秒）
 	var sessionID string
