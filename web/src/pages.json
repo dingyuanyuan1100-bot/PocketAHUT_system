@@ -81,6 +81,12 @@
         "navigationBarTitleText": "洗衣机查询",
         "enablePullDownRefresh": true
       }
+    },
+    {
+      "path": "views/user/about",
+      "style": {
+        "navigationBarTitleText": "关于我们"
+      }
     }
   ],
   "globalStyle": {

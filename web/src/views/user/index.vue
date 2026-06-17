@@ -6,14 +6,15 @@
       <view class="header-content">
         <view class="avatar-section">
           <view class="avatar-wrapper">
-            <image 
+            <image
               v-if="avatarSrc"
-              class="avatar" 
-              :src="avatarSrc" 
-              mode="aspectFill" 
-            />
+              class="avatar"
+              :src="avatarSrc"
+              mode="aspectFill" />
             <view v-else class="avatar avatar-placeholder">
-              <text class="placeholder-text">{{ displayName.charAt(0).toUpperCase() }}</text>
+              <text class="placeholder-text">{{
+                displayName.charAt(0).toUpperCase()
+              }}</text>
             </view>
             <view class="avatar-stitch"></view>
           </view>
@@ -21,7 +22,9 @@
             <text class="name">{{ displayName }}</text>
             <view class="user-tags">
               <view class="tag">
-                <text>学号：{{ userStore.userInfo?.student_id || '未绑定' }}</text>
+                <text
+                  >学号：{{ userStore.userInfo?.student_id || "未绑定" }}</text
+                >
               </view>
             </view>
           </view>
@@ -31,9 +34,12 @@
         </view>
       </view>
     </view>
-    
+
     <!-- 设置弹窗 -->
-    <view class="modal-overlay" v-if="showSettings" @click="showSettings = false">
+    <view
+      class="modal-overlay"
+      v-if="showSettings"
+      @click="showSettings = false">
       <view class="modal-card" @click.stop>
         <view class="modal-header">
           <text class="modal-title">个人设置</text>
@@ -42,41 +48,46 @@
         <view class="modal-body">
           <view class="form-item">
             <text class="form-label">QQ号</text>
-            <input 
-              class="form-input" 
-              v-model="qqNumber" 
-              placeholder="输入QQ号设置头像" 
+            <input
+              class="form-input"
+              v-model="qqNumber"
+              placeholder="输入QQ号设置头像"
               type="number"
-              maxlength="20"
-            />
+              maxlength="20" />
             <text class="form-desc">保存后将自动使用QQ头像</text>
           </view>
           <view class="form-item">
             <text class="form-label">显示名称</text>
-            <input 
-              class="form-input" 
-              v-model="displayNameLocal" 
-              placeholder="输入自定义显示名称" 
+            <input
+              class="form-input"
+              v-model="displayNameLocal"
+              placeholder="输入自定义显示名称"
               type="text"
-              maxlength="20"
-            />
+              maxlength="20" />
             <text class="form-desc">留空则使用账号用户名</text>
           </view>
         </view>
         <view class="modal-footer">
-          <button class="btn-cancel" @click="showSettings = false" :disabled="saving">取消</button>
-          <button class="btn-save" @click="saveSettings" :disabled="saving">{{ saving ? '保存中...' : '保存' }}</button>
+          <button
+            class="btn-cancel"
+            @click="showSettings = false"
+            :disabled="saving">
+            取消
+          </button>
+          <button class="btn-save" @click="saveSettings" :disabled="saving">
+            {{ saving ? "保存中..." : "保存" }}
+          </button>
         </view>
       </view>
     </view>
-    
+
     <!-- 功能菜单 -->
     <view class="section">
       <view class="section-header">
         <text class="section-title">账号管理</text>
         <view class="stitch-line"></view>
       </view>
-      
+
       <view class="menu-list">
         <view class="menu-item" @click="navigateTo('/views/user/bind')">
           <view class="menu-icon-wrap menu-icon-terracotta">
@@ -104,15 +115,27 @@
         </view>
       </view>
     </view>
-    
+
     <view class="section">
       <view class="section-header">
         <text class="section-title">其他</text>
         <view class="stitch-line"></view>
       </view>
-      
+
       <view class="menu-list">
-        <view class="menu-item" @click="showAbout">
+        <view class="menu-item" @click="showFeedbackModal = true">
+          <view class="menu-icon-wrap menu-icon-indigo">
+            <text class="menu-icon">💬</text>
+          </view>
+          <view class="menu-content">
+            <text class="menu-label">意见反馈</text>
+            <text class="menu-desc">加入用户群，帮助我们做得更好</text>
+          </view>
+          <view class="menu-arrow">
+            <text>›</text>
+          </view>
+        </view>
+        <view class="menu-item" @click="navigateTo(ROUTES.USER_ABOUT)">
           <view class="menu-icon-wrap menu-icon-sage">
             <text class="menu-icon">ℹ️</text>
           </view>
@@ -124,29 +147,38 @@
             <text>›</text>
           </view>
         </view>
-        
-        <view class="menu-item" @click="showFeedback">
-          <view class="menu-icon-wrap menu-icon-indigo">
-            <text class="menu-icon">💬</text>
-          </view>
-          <view class="menu-content">
-            <text class="menu-label">意见反馈</text>
-            <text class="menu-desc">帮助我们做得更好</text>
-          </view>
-          <view class="menu-arrow">
-            <text>›</text>
-          </view>
+      </view>
+    </view>
+
+    <!-- 意见反馈弹窗 -->
+    <view
+      class="feedback-modal"
+      v-if="showFeedbackModal"
+      @click="showFeedbackModal = false">
+      <view class="feedback-content" @click.stop>
+        <view class="feedback-header">
+          <text class="feedback-title">意见反馈</text>
+          <view class="feedback-close" @click="showFeedbackModal = false"
+            >✕</view
+          >
+        </view>
+        <view class="feedback-body">
+          <image
+            class="qrcode-img"
+            src="https://s3.bmp.ovh/2026/06/17/yhMDUv09.webp"
+            mode="aspectFit" />
+          <text class="feedback-hint">扫码加入 QQ 群反馈问题或提出建议</text>
         </view>
       </view>
     </view>
-    
+
     <!-- 退出登录 -->
     <view class="logout-section" v-if="userStore.isLoggedIn">
       <button class="logout-btn" @click="handleLogout">
         <text>退出登录</text>
       </button>
     </view>
-    
+
     <!-- 底部版本信息 -->
     <view class="footer">
       <view class="footer-stitch"></view>
@@ -158,124 +190,113 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
-import { useUserStore } from '@/stores/user'
-import { ROUTES } from '@/constants'
-import { userApi } from '@/api'
+import { ref, computed } from "vue";
+import { onShow } from "@dcloudio/uni-app";
+import { useUserStore } from "@/stores/user";
+import { ROUTES } from "@/constants";
+import { userApi } from "@/api";
 import TabBar from "@/components/business/TabBar.vue";
 
-const userStore = useUserStore()
+const userStore = useUserStore();
 
 // ==================== 本地用户设置（显示名称，仅前端） ====================
-const DISPLAY_NAME_KEY = 'user_display_name'
+const DISPLAY_NAME_KEY = "user_display_name";
 
 /** 从服务端加载 QQ 号 */
-const qqNumber = ref(userStore.userInfo?.qq_number || '')
+const qqNumber = ref(userStore.userInfo?.qq_number || "");
 /** 从本地存储加载显示名称 */
-const displayNameLocal = ref(uni.getStorageSync(DISPLAY_NAME_KEY) || '')
+const displayNameLocal = ref(uni.getStorageSync(DISPLAY_NAME_KEY) || "");
 
-const showSettings = ref(false)
-const saving = ref(false)
+const showSettings = ref(false);
+const showFeedbackModal = ref(false);
+const saving = ref(false);
 
 /** QQ 头像 URL */
 function qqAvatar(qq: string): string {
-  if (!qq) return ''
-  return `https://q1.qlogo.cn/g?b=qq&nk=${qq}&s=100`
+  if (!qq) return "";
+  return `https://q1.qlogo.cn/g?b=qq&nk=${qq}&s=100`;
 }
 
 /** 实际显示的头像 */
 const avatarSrc = computed(() => {
-  const qq = qqNumber.value
-  if (qq) return qqAvatar(qq)
-  return userStore.userInfo?.avatar || ''
-})
+  const qq = qqNumber.value;
+  if (qq) return qqAvatar(qq);
+  return userStore.userInfo?.avatar || "";
+});
 
 /** 实际显示的昵称 */
 const displayName = computed(() => {
-  if (displayNameLocal.value) return displayNameLocal.value
-  return userStore.userInfo?.username || '未登录'
-})
+  if (displayNameLocal.value) return displayNameLocal.value;
+  return userStore.userInfo?.username || "未登录";
+});
 
 async function saveSettings() {
-  saving.value = true
+  saving.value = true;
   try {
     // 保存 QQ 号到后端
-    const user = await userApi.updateProfile({ qq_number: qqNumber.value })
+    const user = await userApi.updateProfile({ qq_number: qqNumber.value });
     // 更新 store
     if (userStore.userInfo) {
-      userStore.userInfo.qq_number = user.qq_number
+      userStore.userInfo.qq_number = user.qq_number;
     }
     // 保存显示名称到本地
-    uni.setStorageSync(DISPLAY_NAME_KEY, displayNameLocal.value)
-    showSettings.value = false
-    uni.showToast({ title: '已保存', icon: 'success' })
+    uni.setStorageSync(DISPLAY_NAME_KEY, displayNameLocal.value);
+    showSettings.value = false;
+    uni.showToast({ title: "已保存", icon: "success" });
   } catch (e: any) {
-    uni.showToast({ title: e?.message || '保存失败', icon: 'none' })
+    uni.showToast({ title: e?.message || "保存失败", icon: "none" });
   } finally {
-    saving.value = false
+    saving.value = false;
   }
 }
 
 onShow(() => {
   // 同步服务端 QQ 号到本地 ref
-  qqNumber.value = userStore.userInfo?.qq_number || ''
+  qqNumber.value = userStore.userInfo?.qq_number || "";
   // 从本地存储读取显示名称
-  displayNameLocal.value = userStore.isLoggedIn ? (uni.getStorageSync(DISPLAY_NAME_KEY) || '') : ''
-  
+  displayNameLocal.value = userStore.isLoggedIn
+    ? uni.getStorageSync(DISPLAY_NAME_KEY) || ""
+    : "";
+
   if (!userStore.isLoggedIn) {
-    uni.reLaunch({ url: ROUTES.LOGIN })
+    uni.reLaunch({ url: ROUTES.LOGIN });
   }
-})
+});
 
 function handleHeaderClick() {
   if (!userStore.isLoggedIn) {
-    uni.navigateTo({ url: '/views/login/index' })
+    uni.navigateTo({ url: "/views/login/index" });
   } else {
-    showSettings.value = true
+    showSettings.value = true;
   }
 }
 
 function navigateTo(path: string) {
-  uni.navigateTo({ url: path })
-}
-
-function showAbout() {
-  uni.showModal({
-    title: '关于校园服务',
-    content: '校园服务小程序 v1.0.0\n\n提供课表查询、成绩查询、宿舍签到、电费查询等功能。\n\n让校园生活更便捷 🎓',
-    showCancel: false,
-    confirmText: '知道了',
-    confirmColor: '#C4785A'
-  })
-}
-
-function showFeedback() {
-  uni.showToast({ title: '功能开发中', icon: 'none' })
+  uni.navigateTo({ url: path });
 }
 
 async function handleLogout() {
   uni.showModal({
-    title: '退出登录',
-    content: '确定要退出登录吗？',
-    confirmText: '确定',
-    confirmColor: '#C4785A',
+    title: "退出登录",
+    content: "确定要退出登录吗？",
+    confirmText: "确定",
+    confirmColor: "#C4785A",
     success: async (res) => {
       if (res.confirm) {
-        await userStore.logout()
+        await userStore.logout();
         // 重置本地状态
-        qqNumber.value = ''
-        displayNameLocal.value = ''
-        uni.reLaunch({ url: ROUTES.LOGIN })
+        qqNumber.value = "";
+        displayNameLocal.value = "";
+        uni.reLaunch({ url: ROUTES.LOGIN });
       }
-    }
-  })
+    },
+  });
 }
 </script>
 
 <style lang="scss" scoped>
-@import '@/uni.scss';
-@import '@/styles/mixins.scss';
+@import "@/uni.scss";
+@import "@/styles/mixins.scss";
 .page {
   min-height: 100vh;
   @include linen-texture($linen-cream);
@@ -286,29 +307,29 @@ async function handleLogout() {
 .user-header {
   position: relative;
   margin-bottom: $spacing-md;
-  
+
   .header-texture {
     height: 240rpx;
     padding-top: calc(env(safe-area-inset-top) + 20px);
     @include canvas-texture($terracotta);
     opacity: 0.9;
   }
-  
+
   .header-content {
     position: relative;
     margin: -120rpx $spacing-md 0;
     @include fabric-card;
     padding: $spacing-lg;
   }
-  
+
   .avatar-section {
     display: flex;
     align-items: center;
-    
+
     .avatar-wrapper {
       position: relative;
       margin-right: $spacing-md;
-      
+
       .avatar {
         width: 120rpx;
         height: 120rpx;
@@ -330,7 +351,7 @@ async function handleLogout() {
           color: $linen-white;
         }
       }
-      
+
       .avatar-stitch {
         position: absolute;
         top: -8rpx;
@@ -341,10 +362,10 @@ async function handleLogout() {
         border-radius: 50%;
       }
     }
-    
+
     .user-info {
       flex: 1;
-      
+
       .name {
         display: block;
         font-size: $font-size-lg;
@@ -352,16 +373,16 @@ async function handleLogout() {
         color: $charcoal;
         margin-bottom: $spacing-xs;
       }
-      
+
       .user-tags {
         display: flex;
         flex-wrap: wrap;
         gap: $spacing-xs;
-        
+
         .tag {
           @include fabric-tag($sage, $linen-white);
           padding: 6rpx 16rpx;
-          
+
           text {
             font-size: $font-size-xs;
           }
@@ -369,7 +390,7 @@ async function handleLogout() {
       }
     }
   }
-  
+
   .edit-hint {
     position: absolute;
     right: 0;
@@ -384,13 +405,13 @@ async function handleLogout() {
     justify-content: center;
     opacity: 0.6;
     transition: opacity $transition-fast;
-    
+
     .edit-icon {
       font-size: 28rpx;
       color: $wool-medium;
     }
   }
-  
+
   .user-header:active .edit-hint {
     opacity: 1;
   }
@@ -417,30 +438,30 @@ async function handleLogout() {
   @include fabric-card;
   padding: $spacing-lg;
   animation: fadeIn 0.2s ease;
-  
+
   .modal-header {
     display: flex;
     align-items: center;
     gap: $spacing-sm;
     margin-bottom: $spacing-lg;
-    
+
     .modal-title {
       font-size: $font-size-lg;
       font-weight: 700;
       color: $charcoal;
     }
-    
+
     .modal-stitch {
       flex: 1;
       height: 2rpx;
       background: linear-gradient(90deg, $wool-light 0%, transparent 100%);
     }
   }
-  
+
   .modal-body {
     .form-item {
       margin-bottom: $spacing-lg;
-      
+
       .form-label {
         display: block;
         font-size: $font-size-sm;
@@ -448,7 +469,7 @@ async function handleLogout() {
         color: $charcoal;
         margin-bottom: $spacing-xs;
       }
-      
+
       .form-input {
         width: 100%;
         height: 80rpx;
@@ -461,7 +482,7 @@ async function handleLogout() {
         color: $charcoal;
         box-sizing: border-box;
       }
-      
+
       .form-desc {
         display: block;
         font-size: 20rpx;
@@ -470,17 +491,17 @@ async function handleLogout() {
       }
     }
   }
-  
+
   .modal-footer {
     display: flex;
     gap: $spacing-md;
     margin-top: $spacing-lg;
-    
+
     .btn-cancel {
       flex: 1;
       @include stitched-button($wool-light, $charcoal);
     }
-    
+
     .btn-save {
       flex: 1;
       @include stitched-button($terracotta, $linen-white);
@@ -491,24 +512,24 @@ async function handleLogout() {
 /* 区块 */
 .section {
   margin: 0 $spacing-md $spacing-md;
-  
+
   .section-header {
     display: flex;
     align-items: center;
     gap: $spacing-sm;
     margin-bottom: $spacing-sm;
-    
+
     .section-title {
       font-size: $font-size-base;
       font-weight: 700;
       color: $charcoal;
       padding-left: 0;
-      
+
       &::before {
         display: none;
       }
     }
-    
+
     .stitch-line {
       flex: 1;
       height: 2rpx;
@@ -521,22 +542,22 @@ async function handleLogout() {
 .menu-list {
   @include fabric-card;
   overflow: hidden;
-  
+
   .menu-item {
     display: flex;
     align-items: center;
     padding: $spacing-md;
     border-bottom: 1rpx solid $linen-sand;
     transition: all $transition-fast;
-    
+
     &:last-child {
       border-bottom: none;
     }
-    
+
     &:active {
       background: rgba(0, 0, 0, 0.02);
     }
-    
+
     .menu-icon-wrap {
       width: 72rpx;
       height: 72rpx;
@@ -546,30 +567,30 @@ async function handleLogout() {
       justify-content: center;
       margin-right: $spacing-md;
       position: relative;
-      
+
       .menu-icon {
         font-size: 32rpx;
       }
-      
+
       &.menu-icon-terracotta {
         @include linen-texture(rgba($terracotta, 0.15));
         border: 1rpx solid rgba($terracotta, 0.2);
       }
-      
+
       &.menu-icon-sage {
         @include linen-texture(rgba($sage, 0.15));
         border: 1rpx solid rgba($sage, 0.2);
       }
-      
+
       &.menu-icon-indigo {
         @include linen-texture(rgba($indigo, 0.15));
         border: 1rpx solid rgba($indigo, 0.2);
       }
     }
-    
+
     .menu-content {
       flex: 1;
-      
+
       .menu-label {
         display: block;
         font-size: $font-size-base;
@@ -577,13 +598,13 @@ async function handleLogout() {
         color: $charcoal;
         margin-bottom: 4rpx;
       }
-      
+
       .menu-desc {
         font-size: $font-size-xs;
         color: $wool-medium;
       }
     }
-    
+
     .menu-arrow {
       width: 40rpx;
       height: 40rpx;
@@ -592,7 +613,7 @@ async function handleLogout() {
       display: flex;
       align-items: center;
       justify-content: center;
-      
+
       text {
         font-size: 28rpx;
         color: $wool-medium;
@@ -604,10 +625,75 @@ async function handleLogout() {
 /* 退出登录 */
 .logout-section {
   margin: $spacing-xl $spacing-md;
-  
+
   .logout-btn {
     @include stitched-button($error, $linen-white);
     width: 100%;
+  }
+}
+
+/* 意见反馈弹窗 */
+.feedback-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba($charcoal, 0.4);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: $spacing-md;
+
+  .feedback-content {
+    width: 520rpx;
+    @include linen-texture($linen-white);
+    border-radius: 24rpx;
+    overflow: hidden;
+
+    .feedback-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: $spacing-md $spacing-lg;
+      border-bottom: 2rpx solid $linen-sand;
+
+      .feedback-title {
+        font-size: $font-size-md;
+        font-weight: 600;
+        color: $charcoal;
+      }
+
+      .feedback-close {
+        width: 48rpx;
+        height: 48rpx;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: $font-size-base;
+        color: $wool-medium;
+      }
+    }
+
+    .feedback-body {
+      padding: $spacing-lg;
+      text-align: center;
+
+      .qrcode-img {
+        width: 360rpx;
+        height: 360rpx;
+        border-radius: 16rpx;
+        @include linen-texture($linen-beige);
+        margin-bottom: $spacing-md;
+      }
+
+      .feedback-hint {
+        display: block;
+        font-size: $font-size-sm;
+        color: $wool-medium;
+      }
+    }
   }
 }
 
@@ -615,7 +701,7 @@ async function handleLogout() {
 .footer {
   text-align: center;
   padding: $spacing-lg 0;
-  
+
   .footer-stitch {
     width: 120rpx;
     height: 4rpx;
@@ -623,10 +709,10 @@ async function handleLogout() {
     margin: 0 auto $spacing-md;
     border-radius: 2rpx;
     position: relative;
-    
+
     &::before,
     &::after {
-      content: '';
+      content: "";
       position: absolute;
       top: 50%;
       transform: translateY(-50%);
@@ -635,16 +721,16 @@ async function handleLogout() {
       background: $wool-light;
       border-radius: 50%;
     }
-    
+
     &::before {
       left: -6rpx;
     }
-    
+
     &::after {
       right: -6rpx;
     }
   }
-  
+
   .footer-text {
     display: block;
     font-size: $font-size-xs;
