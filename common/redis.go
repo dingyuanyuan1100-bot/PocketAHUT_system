@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"time"
 
+	"github.com/domye/campus/env"
 	"github.com/go-redis/redis/v8"
 )
 
@@ -15,19 +15,19 @@ var RedisEnabled = true
 
 // 初始化Redis客户端 该函数在init()之后被调用
 func InitRedisClient() (err error) {
-	if os.Getenv("REDIS_CONN_STRING") == "" {
+	if env.RedisConnString() == "" {
 		RedisEnabled = false
 		SysLog("REDIS_CONN_STRING 未设置，Redis 未启用")
 		return nil
 	}
 	SysLog("Redis 连接字符串已设置，尝试连接...")
-	opt, err := redis.ParseURL(os.Getenv("REDIS_CONN_STRING"))
+	opt, err := redis.ParseURL(env.RedisConnString())
 	if err != nil {
 		SysError("无法解析 Redis 连接字符串: " + err.Error() + "，Redis 功能将禁用")
 		RedisEnabled = false
 		return nil
 	}
-	opt.PoolSize = GetEnvOrDefault("REDIS_POOL_SIZE", 10)
+	opt.PoolSize = env.RedisPoolSize()
 	RDB = redis.NewClient(opt)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -40,7 +40,7 @@ func InitRedisClient() (err error) {
 		return nil
 	}
 
-	if DebugEnabled {
+	if env.DebugEnabled() {
 		SysLog(fmt.Sprintf("Redis已连接到 %s", opt.Addr))
 		SysLog(fmt.Sprintf("Redis 数据库: %d", opt.DB))
 	}

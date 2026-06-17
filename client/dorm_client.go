@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/domye/campus/types"
-
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/env"
 	"github.com/domye/campus/model"
+	"github.com/domye/campus/types"
 	"github.com/go-resty/resty/v2"
 )
 
@@ -33,10 +33,7 @@ func NewDormClient(transport *http.Transport) DormClient {
 		SetTransport(transport).
 		OnBeforeRequest(common.InjectForgedIpHeaders)
 	
-	// 根据环境变量 CLIENT_HTTP_PROXY 设置代理
-	if proxyURL := common.GetProxyURL(); proxyURL != "" {
-		http_client.SetProxy(proxyURL)
-	}
+	common.SetProxyFromEnv(http_client)
 
 	return DormClient{http_client: http_client}
 }
@@ -170,7 +167,7 @@ func (c DormClient)DormLogin(username, password string) (*types.DormLoginRespons
 // GetDormWechatConfig 获取微信签名配置
 func (c DormClient)GetDormWechatConfig(username string) (*types.DormWechatConfigResponse, error) {
 	// 构建页面URL（需要双重URL编码）
-	pageURL := fmt.Sprintf("https://xskq.ahut.edu.cn/wise/pages/ssgl/dormsign?taskId=%s&autoSign=1&scanSign=0&userId=%s", common.DormTaskID, username)
+	pageURL := fmt.Sprintf("https://xskq.ahut.edu.cn/wise/pages/ssgl/dormsign?taskId=%s&autoSign=1&scanSign=0&userId=%s", env.DormTaskID(), username)
 	// 对页面URL进行双重编码
 	doubleEncodedURL := url.QueryEscape(url.QueryEscape(pageURL))
 	// 构建微信API的完整URL

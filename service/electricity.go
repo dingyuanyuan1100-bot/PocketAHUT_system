@@ -10,7 +10,7 @@ import (
 
 // ElectricityGateway 电费系统查询接口
 type ElectricityGateway interface {
-	DoRequest(method, path string, body map[string]string, result any) error
+	ElectricityRequest(method, path string, body map[string]string, result any) error
 }
 
 // ElectricityService 电费服务
@@ -26,7 +26,7 @@ func NewElectricityService(electricity_client ElectricityGateway) ElectricitySer
 // GetDormBuildingList 获取楼栋列表
 func (s ElectricityService) GetDormBuildingList(xiaoqu string) ([]types.DormBuildingItem, error) {
 	result := &types.DormBuildingListResponse{}
-	err := s.electricity_client.DoRequest("POST", "/Charge/GetAHUTLDSelectService", map[string]string{"xiaoqu": xiaoqu}, result)
+	err := s.electricity_client.ElectricityRequest("POST", "/Charge/GetAHUTLDSelectService", map[string]string{"xiaoqu": xiaoqu}, result)
 	if err != nil {
 		return nil, fmt.Errorf("获取楼栋列表失败: %w", err)
 	}
@@ -41,7 +41,7 @@ func (s ElectricityService) GetDormBuildingList(xiaoqu string) ([]types.DormBuil
 // queryRemainAmp 查询指定类型的剩余电量
 func (s ElectricityService) queryRemainAmp(xiaoqu, ldId, roomNo, etype string) (float64, error) {
 	result := &types.ElectricityBalanceResponse{}
-	err := s.electricity_client.DoRequest("POST", "/Charge/GetIMS_AHUTService", map[string]string{
+	err := s.electricity_client.ElectricityRequest("POST", "/Charge/GetIMS_AHUTService", map[string]string{
 		"xiaoqu":  xiaoqu,
 		"ld_Id":   ldId,
 		"Room_No": roomNo,

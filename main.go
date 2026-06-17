@@ -7,18 +7,17 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"strconv"
 	"syscall"
 	"time"
 
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/env"
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/model"
 	"github.com/domye/campus/router"
 	"github.com/gin-gonic/gin"
-	"github.com/joho/godotenv"
 )
 
 func main() {
@@ -31,13 +30,13 @@ func main() {
 		common.FatalLog("加载初始资源错误: " + err.Error())
 		return
 	}
-	common.SysLog("ahut " + common.Version + " started")
+	common.SysLog("ahut " + common.VERSION + " started")
 
 	// 非 debug 模式下切换到 Release 模式以提升性能
-	if os.Getenv("GIN_MODE") != "debug" {
+	if env.GinMode() != "debug" {
 		gin.SetMode(gin.ReleaseMode)
 	}
-	if common.DebugEnabled {
+	if env.DebugEnabled() {
 		common.SysLog("以调试模式运行")
 	}
 
@@ -62,15 +61,19 @@ func main() {
 	server.Use(middleware.PoweredBy()) // 添加响应头 X-Powered-By
 	middleware.SetUpLogger(server)     // 访问日志中间件
 
-	clientFactory := client.NewClientFactory()
+	clientFactory := client.NewClientFactory(
+		// 共享传输层
+		&http.Transport{
+			MaxIdleConns:        100,
+			MaxIdleConnsPerHost: 20,
+			IdleConnTimeout:     90 * time.Second,
+		},
+	)
 
 	// 设置所有路由
 	router.SetRouter(server, clientFactory)
-	// 获取监听端口：优先使用环境变量 PORT，否则使用配置中的默认端口
-	var port = os.Getenv("PORT")
-	if port == "" {
-		port = strconv.Itoa(*common.Port)
-	}
+	// 获取监听端口：使用环境变量 PORT，未设置时使用默认值
+	var port = env.ServerPort()
 
 	// 输出启动成功信息（包含耗时和端口号）
 	common.LogStartupSuccess(startTime, port)
@@ -108,19 +111,16 @@ func main() {
 }
 
 func InitResources() error {
-	// 加载 .env 文件（如果存在）
-	err := godotenv.Load(".env")
-	if err != nil {
-		if common.DebugEnabled {
-			common.SysLog("未找到 .env 文件，正在使用默认环境变量。如有需要，请创建一个 .env 文件并设置相关变量。")
-		}
+	if err := env.Init(); err != nil {
+		return err
 	}
 
-	// 从环境变量加载并解析所有配置项
-	common.InitEnv()
+	if env.EnvVersion() != common.VERSION {
+		panic("Env环境文件版本与程序版本不匹配，程序将退出。")
+	}
 
 	// Debug 模式下自动生成 Swagger 文档
-	if common.DebugEnabled {
+	if env.DebugEnabled() {
 		generateSwaggerDocs()
 	}
 
@@ -128,21 +128,19 @@ func InitResources() error {
 	logger.SetupLogger()
 
 	// 初始化主数据库（GORM 自动迁移表结构）
-	err = model.InitDB()
-	if err != nil {
+	if err := model.InitDB(); err != nil {
 		common.FatalLog("初始化数据库失败: " + err.Error())
 		return err
 	}
 
 	// 初始化 Redis 客户端（如果配置了 Redis 地址）
-	err = common.InitRedisClient()
-	if err != nil {
+	if err := common.InitRedisClient(); err != nil {
 		return err
 	}
 
 	// 初始化微信配置
 	common.InitWeChatConfig()
-	
+
 	return nil
 }
 

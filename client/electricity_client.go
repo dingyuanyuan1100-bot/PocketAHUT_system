@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/env"
 	"github.com/domye/campus/types"
 	"github.com/go-resty/resty/v2"
 )
@@ -38,20 +39,9 @@ func NewElectricityClient(transport *http.Transport) ElectricityClient {
 			"Content-Type":     "application/x-www-form-urlencoded; charset=UTF-8",
 			"X-Requested-With": "XMLHttpRequest",
 		}).
-		OnBeforeRequest(func(c *resty.Client, req *resty.Request) error {
-			ip := common.RandomIpAddrV4()
-			req.SetHeaders(map[string]string{
-				"X-Forwarded-For": ip,
-				"X-Real-IP":       ip,
-				"Remote-Addr":     ip,
-			})
-			return nil
-		})
+		OnBeforeRequest(common.InjectForgedIpHeaders)
 
-	// 根据环境变量 CLIENT_HTTP_PROXY 设置代理
-	if proxyURL := common.GetProxyURL(); proxyURL != "" {
-		http_client.SetProxy(proxyURL)
-	}
+	common.SetProxyFromEnv(http_client)
 
 	return ElectricityClient{http_client: http_client}
 }
@@ -141,7 +131,7 @@ func (c *ElectricityClient) ensureLogin() (map[string]string, error) {
 		return cookies, nil
 	}
 
-	loginResult, err := c.ElectricityLogin(common.ElectricityUsername, common.ElectricityPassword)
+	loginResult, err := c.ElectricityLogin(env.ElectricityUsername(), env.ElectricityPassword())
 	if err != nil {
 		return nil, fmt.Errorf("登录失败: %w", err)
 	}
@@ -188,8 +178,8 @@ func checkUnauthorized(result any) bool {
 	return false
 }
 
-// DoRequest 通用请求（自动登录、自动重试）
-func (c *ElectricityClient) DoRequest(method, path string, body map[string]string, result any) error {
+// ElectricityRequest 电费系统通用请求（自动登录、自动重试）
+func (c *ElectricityClient) ElectricityRequest(method, path string, body map[string]string, result any) error {
 	cookies, err := c.ensureLogin()
 	if err != nil {
 		return err
@@ -203,7 +193,7 @@ func (c *ElectricityClient) DoRequest(method, path string, body map[string]strin
 	// 检查是否未授权
 	if checkUnauthorized(result) {
 		// 重新登录
-		loginResult, err := c.ElectricityLogin(common.ElectricityUsername, common.ElectricityPassword)
+		loginResult, err := c.ElectricityLogin(env.ElectricityUsername(), env.ElectricityPassword())
 		if err != nil {
 			return fmt.Errorf("重新登录失败: %w", err)
 		}
