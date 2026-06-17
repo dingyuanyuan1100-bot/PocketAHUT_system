@@ -10,7 +10,7 @@ const (
 	UpstreamRequestIdKey = "X-Upstream-Request-Id"
 )
 const (
-	VERSION     = "0.0.0"
+	VERSION     = "1.1.0"
 	SYSTEM_NAME = "ahut"
 )
 
