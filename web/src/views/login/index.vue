@@ -18,10 +18,10 @@
       <text class="subtitle">Campus Service</text>
     </view>
 
-    <!-- 微信登录（主要） -->
-    <view class="wechat-section">
+    <!-- 微信登录（仅小程序/App 环境） -->
+    <view class="wechat-section" v-if="canWechatLogin">
       <button class="wechat-btn" :disabled="loading" @click="handleWechatLogin">
-        <text class="wechat-icon">👤</text>
+        <text class="wechat-icon">&#x1f4f1;</text>
         <text v-if="!loading">微信一键登录</text>
         <text v-else>登录中...</text>
       </button>
@@ -98,7 +98,7 @@ import { ROUTES } from "@/constants";
 const userStore = useUserStore();
 const statusBarHeight = ref(20);
 const loading = ref(false);
-const hasAutoLogin = ref(false); // 防止重复自动登录
+const canWechatLogin = ref(false);
 
 const form = reactive({
   username: "",
@@ -106,11 +106,7 @@ const form = reactive({
 });
 
 // 微信登录
-async function handleWechatLogin(isAuto = false) {
-  // 自动登录时，如果已经尝试过就不再重复
-  if (isAuto && hasAutoLogin.value) return;
-  if (isAuto) hasAutoLogin.value = true;
-
+async function handleWechatLogin() {
   loading.value = true;
   try {
     const loginRes = await uni.login({ provider: "weixin" });
@@ -118,7 +114,6 @@ async function handleWechatLogin(isAuto = false) {
       const res = await userStore.wechatLogin(loginRes.code);
       uni.showToast({ title: "登录成功", icon: "success" });
 
-      // 新用户跳转绑定页，老用户跳转首页
       setTimeout(() => {
         if (res.is_new) {
           uni.navigateTo({ url: ROUTES.USER_BIND });
@@ -162,23 +157,16 @@ function goRegister() {
   uni.navigateTo({ url: ROUTES.REGISTER });
 }
 
-// 进入页面时自动尝试微信登录（仅真机环境）
 onMounted(() => {
   // 获取状态栏高度
   try {
     const sys = uni.getSystemInfoSync();
     statusBarHeight.value = sys.statusBarHeight || 20;
+    // uni-app 平台检测：mp-weixin / app / web
+    canWechatLogin.value = sys.uniPlatform === "mp-weixin" || sys.uniPlatform === "app";
   } catch {
     statusBarHeight.value = 20;
-  }
-
-  // 检查是否在开发工具中
-  const systemInfo = uni.getSystemInfoSync();
-  const isDevTools = systemInfo.platform === "devtools";
-
-  // 开发工具不自动登录，真机才自动登录
-  if (!isDevTools && !userStore.isLoggedIn) {
-    handleWechatLogin(true);
+    canWechatLogin.value = false;
   }
 });
 </script>
