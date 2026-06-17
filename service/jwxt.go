@@ -15,6 +15,7 @@ import (
 type JwxtGateway interface {
 	JwxtLogin(username, password string) error
 	GetJwxtGrades(userID string, request types.JwxtGradeQueryRequest) (string, error)
+	GetJwxtGradeDetail(userID string, request types.JwxtGradeDetailRequest) (string, error)
 	GetJwxtCExamSchedule(userID string, request types.JwxtExamScheduleRequest) (string, error)
 	GetJwxtDExamSchedule(userID string, request types.JwxtExamScheduleRequest) (string, error)
 	GetJwxtClassSchedule(userID string, request types.JwxtClassScheduleRequest) (string, error)
@@ -54,6 +55,21 @@ func (s JwxtService) BindJwxt(userID, username, password string) (*types.JwxtBin
 // GetJwxtGrades 查询成绩
 func (s JwxtService) GetJwxtGrades(userID string, params types.JwxtGradeQueryRequest) (string, error) {
 	return s.jwxt_client.GetJwxtGrades(userID, params)
+}
+
+// GetJwxtGradeDetail 查询成绩明细
+func (s JwxtService) GetJwxtGradeDetail(userID string, params types.JwxtGradeDetailRequest) (*types.JwxtGradeDetailResponse, error) {
+	html, err := s.jwxt_client.GetJwxtGradeDetail(userID, params)
+	if err != nil {
+		return nil, fmt.Errorf("查询成绩明细失败: %w", err)
+	}
+
+	detail, err := common.ParserJwxtGradeDetail(html)
+	if err != nil {
+		return nil, fmt.Errorf("解析成绩明细失败: %w", err)
+	}
+
+	return detail, nil
 }
 
 // GetJwxtExamSchedule 查询考试安排（缓存 3 小时）

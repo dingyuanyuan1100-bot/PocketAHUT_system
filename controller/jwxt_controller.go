@@ -52,7 +52,44 @@ func (h *JwxtHandler) GetJwxtGrades(c *gin.Context) {
 		common.Fail(c, 500, "解析成绩数据失败")
 		return
 	}
+
 	common.Success(c, grades)
+}
+
+// GetJwxtGradeDetail godoc
+// @Summary 查询成绩明细
+// @Description 查询某门课程的平时分、期末成绩等明细
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param jx0404id query string true "教学任务ID"
+// @Param cj0708id query string true "成绩记录ID"
+// @Param zcj query string true "总成绩"
+// @Success 200 {object} common.Response{data=types.JwxtGradeDetailResponse}
+// @Router /jwxt/grades/detail [get]
+func (h *JwxtHandler) GetJwxtGradeDetail(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var req types.JwxtGradeDetailRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		common.Fail(c, 400, "参数错误: "+err.Error())
+		return
+	}
+	if req.Jx0404id == "" || req.Cj0708id == "" || req.Zcj == "" {
+		common.Fail(c, 400, "参数不完整，需要 jx0404id、cj0708id、zcj")
+		return
+	}
+
+	detail, err := h.service.GetJwxtGradeDetail(userID, req)
+	if err != nil {
+		common.Fail(c, 400, "查询失败: "+err.Error())
+		return
+	}
+
+	common.Success(c, detail)
 }
 
 // GetJwxtExamSchedule godoc

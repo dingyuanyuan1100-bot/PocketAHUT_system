@@ -332,6 +332,21 @@ func (c *JwxtClient) GetJwxtGrades(userID string, request types.JwxtGradeQueryRe
 	return string(body), nil
 }
 
+// GetJwxtGradeDetail 查询成绩明细（平时分、期末成绩等）
+// 对应 /kscj/pscj_list.do 接口
+func (c *JwxtClient) GetJwxtGradeDetail(userID string, request types.JwxtGradeDetailRequest) (string, error) {
+	body, err := c.JwxtRequest(userID, "GET", "/kscj/pscj_list.do", map[string]string{
+		"jx0404id": request.Jx0404id,
+		"cj0708id": request.Cj0708id,
+		"zcj":      request.Zcj,
+	}, nil)
+	if err != nil {
+		return "", err
+	}
+
+	return string(body), nil
+}
+
 // GetJwxtCExamSchedule 查询C类考试安排
 func (c *JwxtClient) GetJwxtCExamSchedule(userID string, request types.JwxtExamScheduleRequest) (string, error) {
 	body, err := c.JwxtRequest(userID, "GET", "/xsks/xsksap_list", map[string]string{

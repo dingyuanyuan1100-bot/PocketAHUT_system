@@ -1,6 +1,7 @@
 package common
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
@@ -16,13 +17,14 @@ func ParserJwxtGrades(htmlStr string) ([]types.JwxtGradeResponse, error) {
 	var scoreList []types.JwxtGradeResponse
 	doc.Find("#dataList tr:not(:first-child)").Each(func(i int, s *goquery.Selection) {
 		td := s.Find("td")
+		scoreTag := td.Eq(5).Find("a")
 		score := types.JwxtGradeResponse{
 			SerialNumber: getText(td.Eq(0)),
 			Term:         getText(td.Eq(1)),
 			CourseCode:   getText(td.Eq(2)),
 			CourseName:   getText(td.Eq(3)),
 			GroupName:    getText(td.Eq(4)),
-			Score:        getText(td.Eq(5).Find("a")),
+			Score:        getText(scoreTag),
 			ScoreTag:     getText(td.Eq(6)),
 			Credit:       getText(td.Eq(7)),
 			TotalHours:   getText(td.Eq(8)),
@@ -34,10 +36,62 @@ func ParserJwxtGrades(htmlStr string) ([]types.JwxtGradeResponse, error) {
 			CourseNature: getText(td.Eq(14)),
 			ElectiveType: getText(td.Eq(15)),
 		}
+		// 从 <a> 链接的 href 中提取成绩明细参数
+		if href, exists := scoreTag.Attr("href"); exists {
+			score.Xs0101id = extractQueryParam(href, "xs0101id")
+			score.Jx0404id = extractQueryParam(href, "jx0404id")
+			score.Cj0708id = extractQueryParam(href, "cj0708id")
+		}
+		// zcj 与 score 一致
+		score.Zcj = score.Score
 		scoreList = append(scoreList, score)
 	})
 
 	return scoreList, nil
+}
+
+// extractQueryParam 从 URL 中提取指定查询参数的值
+func extractQueryParam(url, param string) string {
+	prefix := param + "="
+	idx := strings.Index(url, prefix)
+	if idx == -1 {
+		return ""
+	}
+	start := idx + len(prefix)
+	end := strings.IndexAny(url[start:], "& \"'")
+	if end == -1 {
+		return url[start:]
+	}
+	return url[start : start+end]
+}
+
+// ParserJwxtGradeDetail 解析成绩明细页 HTML（平时分/期末成绩明细）
+func ParserJwxtGradeDetail(htmlStr string) (*types.JwxtGradeDetailResponse, error) {
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
+	if err != nil {
+		return nil, err
+	}
+
+	var detail types.JwxtGradeDetailResponse
+
+	// #dataList 的第二行 tr 包含所有数据列
+	// 列顺序：序号 | 期末成绩 | 期末成绩比例 | 实验成绩 | 实验成绩比例 | 平时成绩 | 平时成绩比例 | 总成绩
+	tr := doc.Find("#dataList tr").Eq(1)
+	if tr.Length() == 0 {
+		return nil, fmt.Errorf("未找到成绩明细数据")
+	}
+
+	tds := tr.Find("td")
+	// 注意：第一列是序号，从 td.Eq(1) 开始是期末成绩
+	detail.FinalExamScore = getText(tds.Eq(1))
+	detail.FinalExamRatio = getText(tds.Eq(2))
+	detail.LabScore = getText(tds.Eq(3))
+	detail.LabRatio = getText(tds.Eq(4))
+	detail.RegularScore = getText(tds.Eq(5))
+	detail.RegularRatio = getText(tds.Eq(6))
+	detail.TotalScore = getText(tds.Eq(7))
+
+	return &detail, nil
 }
 
 func getText(s *goquery.Selection) string {
