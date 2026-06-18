@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/rand"
 	"time"
 
 	"github.com/domye/campus/env"
@@ -106,4 +107,19 @@ func CacheKeyJwxtWeekly(userID, date string) string {
 // CacheKeyJwxtExam 考试安排缓存键
 func CacheKeyJwxtExam(userID, semester string) string {
 	return fmt.Sprintf("cache:jwxt:exam:%s:%s", userID, semester)
+}
+
+func AddRandomTimeShift(min time.Duration, max time.Duration) time.Duration {
+	if min > max {
+		min, max = max, min
+	}
+
+	rangeDur := max - min
+
+	if rangeDur == 0 {
+		return min
+	}
+
+	shift := min + time.Duration(rand.Int63n(int64(rangeDur)+1))
+	return shift
 }

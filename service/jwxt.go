@@ -59,7 +59,10 @@ func (s JwxtService) GetJwxtGrades(userID string, params types.JwxtGradeQueryReq
 }
 
 // GetJwxtGradeDetail 查询成绩明细
-func (s JwxtService) GetJwxtGradeDetail(userID string, params types.JwxtGradeDetailRequest) (*types.JwxtGradeDetailResponse, error) {
+func (s JwxtService) GetJwxtGradeDetail(
+	userID string,
+	params types.JwxtGradeDetailRequest,
+) (*types.JwxtGradeDetailResponse, error) {
 	html, err := s.jwxt_client.GetJwxtGradeDetail(userID, params)
 	if err != nil {
 		return nil, fmt.Errorf("查询成绩明细失败: %w", err)
@@ -73,15 +76,10 @@ func (s JwxtService) GetJwxtGradeDetail(userID string, params types.JwxtGradeDet
 	return detail, nil
 }
 
-// GetJwxtExamSchedule 查询考试安排（缓存 3 小时）
+// GetJwxtExamSchedule 查询考试安排（缓存 3 小时左右）
 func (s JwxtService) GetJwxtExamSchedule(ctx context.Context, userID string, params types.JwxtExamScheduleRequest) ([]types.JwxtExamScheduleResponse, error) {
-	sysUser, err := model.GetSysUserByUserID(userID, common.JwxtSysCode)
-	if err != nil {
-		return nil, fmt.Errorf("未绑定教务系统: %w", err)
-	}
-	cacheKey := common.CacheKeyJwxtExam(sysUser.Username, params.Semester)
-
 	// 尝试从缓存获取
+	cacheKey := common.CacheKeyJwxtExam(userID, params.Semester)
 	var cached []types.JwxtExamScheduleResponse
 	if err := common.RedisGetJSON(ctx, cacheKey, &cached); err == nil && cached != nil {
 		return cached, nil
@@ -130,7 +128,12 @@ func (s JwxtService) GetJwxtExamSchedule(ctx context.Context, userID string, par
 	})
 
 	// 写入缓存（3 小时过期）
-	if err := common.RedisSetJSON(ctx, cacheKey, allList, 3*time.Hour); err != nil {
+	if err := common.RedisSetJSON(
+		ctx,
+		cacheKey,
+		allList,
+		3*time.Hour+common.AddRandomTimeShift(-30*time.Minute, 30*time.Minute),
+	); err != nil {
 		common.SysError("写入考试安排缓存失败: " + err.Error())
 	}
 
@@ -157,15 +160,10 @@ func (s JwxtService) GetJwxtClassSchedule(userID string, params types.JwxtClassS
 	return html, nil
 }
 
-// GetJwxtWeeklySchedule 按日期查询周课表（缓存 3 天）
+// GetJwxtWeeklySchedule 按日期查询周课表（缓存 3 天左右）
 func (s JwxtService) GetJwxtWeeklySchedule(ctx context.Context, userID string, params types.JwxtWeeklyScheduleRequest) ([]types.JwxtCourseItem, error) {
-	sysUser, err := model.GetSysUserByUserID(userID, common.JwxtSysCode)
-	if err != nil {
-		return nil, fmt.Errorf("未绑定教务系统: %w", err)
-	}
-	cacheKey := common.CacheKeyJwxtWeekly(sysUser.Username, params.Rq)
-
 	// 尝试从缓存获取
+	cacheKey := common.CacheKeyJwxtWeekly(userID, params.Rq)
 	var cached []types.JwxtCourseItem
 	if err := common.RedisGetJSON(ctx, cacheKey, &cached); err == nil && cached != nil {
 		return cached, nil
@@ -179,7 +177,12 @@ func (s JwxtService) GetJwxtWeeklySchedule(ctx context.Context, userID string, p
 	courses := common.ParseJwxtWeeklySchedule(html)
 
 	// 写入缓存（3 天过期）
-	if err := common.RedisSetJSON(ctx, cacheKey, courses, 72*time.Hour); err != nil {
+	if err := common.RedisSetJSON(
+		ctx,
+		cacheKey,
+		courses,
+		72*time.Hour+common.AddRandomTimeShift(-4*time.Hour, 4*time.Hour),
+	); err != nil {
 		common.SysError("写入周课表缓存失败: " + err.Error())
 	}
 
@@ -188,13 +191,8 @@ func (s JwxtService) GetJwxtWeeklySchedule(ctx context.Context, userID string, p
 
 // GetJwxtDailySchedule 按日期查询当日课表（缓存 3 小时）
 func (s JwxtService) GetJwxtDailySchedule(ctx context.Context, userID string, params types.JwxtWeeklyScheduleRequest) ([]types.JwxtCourseItem, error) {
-	sysUser, err := model.GetSysUserByUserID(userID, common.JwxtSysCode)
-	if err != nil {
-		return nil, fmt.Errorf("未绑定教务系统: %w", err)
-	}
-	cacheKey := common.CacheKeyJwxtDaily(sysUser.Username, params.Rq)
-
 	// 尝试从缓存获取
+	cacheKey := common.CacheKeyJwxtDaily(userID, params.Rq)
 	var cached []types.JwxtCourseItem
 	if err := common.RedisGetJSON(ctx, cacheKey, &cached); err == nil && cached != nil {
 		return cached, nil
@@ -233,7 +231,12 @@ func (s JwxtService) GetJwxtDailySchedule(ctx context.Context, userID string, pa
 	}
 
 	// 写入缓存（3 小时过期）
-	if err := common.RedisSetJSON(ctx, cacheKey, daily, 3*time.Hour); err != nil {
+	if err := common.RedisSetJSON(
+		ctx,
+		cacheKey,
+		daily,
+		3*time.Hour + common.AddRandomTimeShift(-30*time.Minute, 30*time.Minute),
+	); err != nil {
 		common.SysError("写入当日课表缓存失败: " + err.Error())
 	}
 

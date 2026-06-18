@@ -24,7 +24,7 @@ import (
 type JwxtClient struct {
 	http_client *resty.Client
 	transport   *http.Transport // 共享连接池，供登录临时客户端复用
-	loginGroup	singleflight.Group
+	loginGroup  singleflight.Group
 }
 
 // NewJwxtClient 初始化教务系统客户端
@@ -185,19 +185,19 @@ func (c *JwxtClient) ensureSession(userID string) (*model.SysUser, string, map[s
 	if cookies != nil && cookies["JSESSIONID"] != "" {
 		return sysUser, cookies["JSESSIONID"], cookies, nil
 	}
-	
+
 	cookies, err = c.refreshSessionSignleFlight(userID, sysUser.Username, sysUser.Password)
 	if err != nil {
 		return nil, "", nil, err
 	}
-	
+
 	return sysUser, cookies["JSESSIONID"], cookies, nil
 }
 
 // refreshSessionSignleFlight 同一时间仅能一次向学校教务系统刷新凭证
-func (c *JwxtClient)refreshSessionSignleFlight(userID string, username string, password string) (map[string]string, error) {
+func (c *JwxtClient) refreshSessionSignleFlight(userID string, username string, password string) (map[string]string, error) {
 	// 二次检查
-	v, err, shared := c.loginGroup.Do("jwxt_login:"+userID, func () (any, error) {
+	v, err, shared := c.loginGroup.Do("jwxt_login:"+userID, func() (any, error) {
 		cookies := c.loadCookies(userID)
 		if cookies != nil && cookies["JSESSIONID"] != "" {
 			return cookies, nil
@@ -209,7 +209,7 @@ func (c *JwxtClient)refreshSessionSignleFlight(userID string, username string, p
 
 		cookies = c.loadCookies(userID)
 		if cookies == nil || cookies["JSEEIONID"] == "" {
-			return nil, errors.New("登录成功但是无法获取凭证")
+			return nil, errors.New("教务系统登录成功但是无法获取凭证")
 		}
 		return cookies, nil
 	})
