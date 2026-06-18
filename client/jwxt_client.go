@@ -17,12 +17,14 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/go-resty/resty/v2"
 	"golang.org/x/net/publicsuffix"
+	"golang.org/x/sync/singleflight"
 )
 
 // JwxtClient 教务系统客户端
 type JwxtClient struct {
 	http_client *resty.Client
 	transport   *http.Transport // 共享连接池，供登录临时客户端复用
+	loginGroup	singleflight.Group
 }
 
 // NewJwxtClient 初始化教务系统客户端
@@ -51,7 +53,10 @@ func BuildEncoded(username, password string) string {
 	return common.Base64Encode(username) + "%%%" + common.Base64Encode(password)
 }
 
-// JwxtLogin 教务系统登录（重试直到获取有效 session）
+// JwxtLogin 教务系统登录
+
+// 重试直到获取有效 session
+// 会将登陆获取的cookies存进redis
 func (c *JwxtClient) JwxtLogin(username, password string) error {
 	encoded := BuildEncoded(username, password)
 
@@ -138,12 +143,12 @@ func (c *JwxtClient) JwxtLogin(username, password string) error {
 }
 
 // storeCookies 将 cookie 字典存储到 Redis（JSON 序列化）
-func (c *JwxtClient) storeCookies(username string, cookies map[string]string) error {
+func (c *JwxtClient) storeCookies(userID string, cookies map[string]string) error {
 	data, err := json.Marshal(cookies)
 	if err != nil {
 		return err
 	}
-	return common.SetSysCredential(context.Background(), username, common.JwxtSysCode, string(data))
+	return common.SetSysCredential(context.Background(), userID, common.JwxtSysCode, string(data))
 }
 
 // updateSession 更新用户 session（仅更新 JSESSIONID 并重新存储）
@@ -154,8 +159,8 @@ func (c *JwxtClient) updateSession(username, sessionID string) error {
 }
 
 // loadCookies 从 Redis 加载 cookie 字典
-func (c *JwxtClient) loadCookies(username string) map[string]string {
-	cred, err := common.GetSysCredential(context.Background(), username, common.JwxtSysCode)
+func (c *JwxtClient) loadCookies(userID string) map[string]string {
+	cred, err := common.GetSysCredential(context.Background(), userID, common.JwxtSysCode)
 	if err != nil || cred == nil || cred.Token == "" {
 		return nil
 	}
@@ -180,17 +185,40 @@ func (c *JwxtClient) ensureSession(userID string) (*model.SysUser, string, map[s
 	if cookies != nil && cookies["JSESSIONID"] != "" {
 		return sysUser, cookies["JSESSIONID"], cookies, nil
 	}
-
-	// session 不存在，重新登录
-	if err := c.JwxtLogin(sysUser.Username, sysUser.Password); err != nil {
-		return nil, "", nil, fmt.Errorf("登录失败: %w", err)
+	
+	cookies, err = c.refreshSessionSignleFlight(userID, sysUser.Username, sysUser.Password)
+	if err != nil {
+		return nil, "", nil, err
 	}
-
-	cookies = c.loadCookies(sysUser.Username)
-	if cookies == nil || cookies["JSESSIONID"] == "" {
-		return nil, "", nil, errors.New("登录成功但无法获取凭证")
-	}
+	
 	return sysUser, cookies["JSESSIONID"], cookies, nil
+}
+
+// refreshSessionSignleFlight 同一时间仅能一次向学校教务系统刷新凭证
+func (c *JwxtClient)refreshSessionSignleFlight(userID string, username string, password string) (map[string]string, error) {
+	// 二次检查
+	v, err, shared := c.loginGroup.Do("jwxt_login:"+userID, func () (any, error) {
+		cookies := c.loadCookies(userID)
+		if cookies != nil && cookies["JSESSIONID"] != "" {
+			return cookies, nil
+		}
+
+		if err := c.JwxtLogin(username, password); err != nil {
+			return nil, err
+		}
+
+		cookies = c.loadCookies(userID)
+		if cookies == nil || cookies["JSEEIONID"] == "" {
+			return nil, errors.New("登录成功但是无法获取凭证")
+		}
+		return cookies, nil
+	})
+
+	_ = shared // 或许可以拿来做日志，但是现在先置空
+	if err != nil {
+		return nil, err
+	}
+	return v.(map[string]string), nil
 }
 
 // doJwxtRequest 执行请求，携带传入的 cookies（由 ensureSession 提供），避免重复 Redis 读取
