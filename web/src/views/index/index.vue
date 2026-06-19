@@ -305,6 +305,13 @@ const menuList = [
     color: COLORS.INDIGO_LIGHT,
     path: ROUTES.LAUNDRY_HOME,
   },
+  {
+    id: 5,
+    label: "空教室查询",
+    icon: "\ue633",
+    color: COLORS.SAGE,
+    path: ROUTES.CLASSROOM_HOME,
+  },
 ];
 
 function navigateTo(path: string) {
@@ -557,14 +564,15 @@ function navigateTo(path: string) {
       color: $terracotta-light;
     }
   }
+
 }
 
 /* 功能网格 */
 .grid-items {
   @include fabric-card;
-  display: flex;
-  justify-content: space-around;
-  padding: 24rpx 16rpx;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 24rpx 8rpx;
   margin-bottom: $spacing-lg;
   position: relative;
 
@@ -585,7 +593,7 @@ function navigateTo(path: string) {
     flex-direction: column;
     align-items: center;
     gap: 12rpx;
-    padding: 12rpx 20rpx;
+    padding: 16rpx 8rpx;
     cursor: pointer;
     transition: all 0.2s ease;
     position: relative;

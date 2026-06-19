@@ -40,5 +40,6 @@ export const ROUTES = {
   JWXT_COURSE: '/views/jwxt/course',
   JWXT_GRADES: '/views/jwxt/grades',
   JWXT_EXAM: '/views/jwxt/exam',
+  CLASSROOM_HOME: '/views/classroom/index',
   USER_ABOUT: '/views/user/about',
 } as const

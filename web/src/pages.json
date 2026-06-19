@@ -76,6 +76,13 @@
       }
     },
     {
+      "path": "views/classroom/index",
+      "style": {
+        "navigationBarTitleText": "空教室查询",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
       "path": "views/laundry/index",
       "style": {
         "navigationBarTitleText": "洗衣机查询",
