@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -287,14 +286,9 @@ func (s *NewsService) GetArticleContent(articleURL string, userID string) (*type
 	}, nil
 }
 
-// getArticleViaVPN 通过指定用户的 VPN 代理获取 jwc 文章内容
+// getArticleViaVPN 通过 VPN 代理获取 jwc 文章内容
 func (s *NewsService) getArticleViaVPN(articleURL string, userID string) (*types.ArticleContent, error) {
-	// 1. 保证该用户的 VPN 已登录（若未登录则尝试用该用户的绑定凭证自动补登）
-	if err := s.vpnClient.EnsureLoggedIn(context.Background(), userID); err != nil {
-		return nil, fmt.Errorf("VPN 未登录: %w", err)
-	}
-
-	// 2. 将 articleURL 转换为 VPN 代理 URL
+	// 提取内部路径
 	internalPath := strings.TrimPrefix(articleURL, "https://jwc.ahut.edu.cn")
 	if internalPath == articleURL {
 		internalPath = strings.TrimPrefix(articleURL, "http://jwc.ahut.edu.cn")
@@ -303,29 +297,15 @@ func (s *NewsService) getArticleViaVPN(articleURL string, userID string) (*types
 		internalPath = "/" + internalPath
 	}
 
-	vpnURL, err := s.vpnClient.BuildVPNURL("jwc", internalPath)
+	// 通过 ProxiedRequest 一站式完成：登录检查 → Cookie同步 → URL转换 → 请求 → 过期重试
+	body, err := s.vpnClient.ProxiedRequest(context.Background(), "jwc", userID, "GET", internalPath, nil, nil)
 	if err != nil {
-		return nil, fmt.Errorf("构建 VPN URL 失败: %w", err)
-	}
-
-	// 3. 使用 VpnGet（基于原生 http.Client，cookie 处理更可靠）
-	fmt.Fprintf(os.Stderr, "[DIY] 开始 VpnGet, url=%s\n", vpnURL[:80])
-	body, err := s.vpnClient.VpnGet(context.Background(), userID, vpnURL)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "[DIY] VpnGet 失败: %s\n", err.Error())
 		return nil, fmt.Errorf("通过 VPN 获取文章失败: %w", err)
-	}
-	fmt.Fprintf(os.Stderr, "[DIY] VpnGet 成功, body_len=%d\n", len(body))
-
-	// 检查返回的是否是登录页
-	if strings.Contains(string(body), `name="execution"`) && strings.Contains(string(body), `name="password"`) {
-		fmt.Fprintf(os.Stderr, "[DIY] 返回了登录页\n")
-		return nil, fmt.Errorf("VPN 会话过期，请重新登录")
 	}
 
 	html := string(body)
 
-	// 5. 解析文章（与直接访问相同的解析逻辑）
+	// 解析文章（与直接访问相同的解析逻辑）
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
 	if err != nil {
 		return nil, fmt.Errorf("解析文章失败: %w", err)

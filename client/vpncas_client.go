@@ -213,6 +213,143 @@ func (c *VpnCasClient) GetHTTPClient(_ context.Context, userID string) *resty.Cl
 	return c.getOrCreateSession(userID).httpClient
 }
 
+// ProxiedRequest 通过 VPN 代理请求内部系统，业务方无需关心 VPN 细节
+// system: 系统标识，如 jwxt/jwc/www（需在 VpnHashMapping 中注册）
+// userID: 数据库用户 ID
+// method: GET/POST
+// path: 内部系统路径，如 /jsxsd/framework/xsMain.jsp
+// queryParams: URL 查询参数（可选）
+// formBody: POST 表单数据（可选）
+// 自动处理：登录检查 → Cookie 同步 → URL 转换 → 请求 → 过期重连
+func (c *VpnCasClient) ProxiedRequest(ctx context.Context, system, userID, method, path string, queryParams, formBody map[string]string) ([]byte, error) {
+	info, ok := types.VpnHashMapping[system]
+	if !ok {
+		return nil, fmt.Errorf("未知的系统标识: %s", system)
+	}
+
+	// 1. 确保 VPN 已登录
+	if err := c.EnsureLoggedIn(ctx, userID); err != nil {
+		return nil, fmt.Errorf("VPN 未登录: %w", err)
+	}
+
+	// 2. Cookie 同步（尽力而为，部分系统如 jwc 不需要）
+	syncPath := path
+	if syncPath == "" {
+		syncPath = "/"
+	}
+	c.CookieSync(ctx, userID, info.Host, info.Protocol, syncPath)
+
+	// 3. 构建 VPN URL
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	vpnURL := fmt.Sprintf("%s/%s/%s%s", VpnCasBaseURL, info.Protocol, info.Hash, path)
+	if len(queryParams) > 0 {
+		params := url.Values{}
+		for k, v := range queryParams {
+			params.Set(k, v)
+		}
+		vpnURL += "?" + params.Encode()
+	}
+
+	// 4. 发送请求（用原生 http.Client，确保 cookie 正确）
+	body, err := c.proxiedRequestOnce(ctx, userID, method, vpnURL, formBody)
+	if err != nil {
+		return nil, err
+	}
+
+	// 5. 检测登录页，自动重连重试
+	if isVpnLoginPage(body) {
+		common.SysLog(fmt.Sprintf("[VPN] ProxiedRequest 检测到登录页(system=%s, user=%s)", system, userID))
+
+		sess := c.getOrCreateSession(userID)
+		sess.resetSession(c.transport)
+
+		username, password, err := c.resolveCredentials(ctx, userID)
+		if err != nil {
+			return nil, fmt.Errorf("会话过期，获取凭证失败: %w", err)
+		}
+		if err := c.Login(ctx, userID, username, password); err != nil {
+			return nil, fmt.Errorf("重新登录失败: %w", err)
+		}
+
+		// 重试 CookieSync
+		c.CookieSync(ctx, userID, info.Host, info.Protocol, syncPath)
+
+		body, err = c.proxiedRequestOnce(ctx, userID, method, vpnURL, formBody)
+		if err != nil {
+			return nil, err
+		}
+		if isVpnLoginPage(body) {
+			return nil, fmt.Errorf("VPN 会话持续过期，请检查凭证")
+		}
+	}
+
+	return body, nil
+}
+
+// proxiedRequestOnce 执行一次代理请求（GET 或 POST）
+func (c *VpnCasClient) proxiedRequestOnce(ctx context.Context, userID, method, vpnURL string, formBody map[string]string) ([]byte, error) {
+	sess := c.getOrCreateSession(userID)
+
+	sess.mu.Lock()
+	hc := sess.nativeHttp
+	if hc == nil {
+		hc = &http.Client{
+			Timeout: 30 * time.Second,
+			Jar:     sess.cookieJar,
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				return nil
+			},
+		}
+		sess.nativeHttp = hc
+	}
+	sess.mu.Unlock()
+
+	ref := VpnCasBaseURL + "/"
+	if strings.HasPrefix(vpnURL, VpnCasBaseURL+"/") {
+		rest := vpnURL[len(VpnCasBaseURL)+1:]
+		if parts := strings.SplitN(rest, "/", 3); len(parts) >= 2 {
+			ref = VpnCasBaseURL + "/" + parts[0] + "/" + parts[1] + "/"
+		}
+	}
+
+	var req *http.Request
+	var err error
+
+	switch strings.ToUpper(method) {
+	case "GET":
+		req, err = http.NewRequestWithContext(ctx, "GET", vpnURL, nil)
+	case "POST":
+		form := url.Values{}
+		for k, v := range formBody {
+			form.Set(k, v)
+		}
+		req, err = http.NewRequestWithContext(ctx, "POST", vpnURL, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	default:
+		return nil, fmt.Errorf("不支持的请求方法: %s", method)
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("创建请求失败: %w", err)
+	}
+	req.Header.Set("User-Agent", common.UA)
+	req.Header.Set("Referer", ref)
+
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("请求失败: %w", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("读取响应失败: %w", err)
+	}
+	return body, nil
+}
+
 // VpnGet 通过指定用户的 VPN 会话发起 GET 请求（使用原生 http.Client，cookie 处理更可靠）
 // 自动处理会话过期重连
 func (c *VpnCasClient) VpnGet(ctx context.Context, userID, vpnURL string) ([]byte, error) {
