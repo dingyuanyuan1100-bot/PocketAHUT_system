@@ -42,6 +42,11 @@ const (
 	JwxtLoginURL = JwxtBaseURL + "/xk/LoginToXk"
 )
 
+const (
+	// VpnCasSysCode VPN 网关系统代码
+	VpnCasSysCode = "vpncas"
+)
+
 const UA = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Mobile Safari/537.36 MicroMessenger/8.0.38.2401(0x28002658) ProcessChannel/tools WeChat/arm64 Weixin NetType/WIFI Language/zh_CN ABI/arm64"
 
 const (

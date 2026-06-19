@@ -30,6 +30,10 @@ func SetRouter(router *gin.Engine, clientFactory *client.ClientFactory) {
 	electricityService := service.NewElectricityService(electricityClient)
 	electricityHandler := controller.NewElectricityHandler(&electricityService)
 
+	vpncasClient := clientFactory.NewVpnCasClient()
+	vpncasService := service.NewVpnCasService(vpncasClient)
+	vpncasHandler := controller.NewVpnCasHandler(vpncasService)
+
 	classroomClient := clientFactory.NewClassroomClient()
 	classroomService := service.NewClassroomService(classroomClient)
 	classroomHandler := controller.NewClassroomHandler(&classroomService)
@@ -39,11 +43,13 @@ func SetRouter(router *gin.Engine, clientFactory *client.ClientFactory) {
 	jwxtHandler := controller.NewJwxtHandler(&jwxtService)
 
 	newsService := service.NewNewsService()
+	newsService.SetVpnClient(vpncasClient) // jwc 文章通过 VPN 代理获取
 	newsHandler := controller.NewNewsHandler(newsService)
 
-	userHandler := controller.NewUserHandler(&dormService, &jwxtService)
+	userHandler := controller.NewUserHandler(&dormService, &jwxtService, &vpncasService)
 
 	// 业务路由
+	SetVpnCasRouter(router, vpncasHandler)
 	SetNewsRouter(router, newsHandler)
 	SetClassroomRouter(router, classroomHandler)
 	SetLaundryRouter(router, laundryHandler)
