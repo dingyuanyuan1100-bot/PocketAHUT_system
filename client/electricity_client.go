@@ -22,15 +22,15 @@ import (
 
 // ElectricityClient 电费系统客户端
 type ElectricityClient struct {
-	http_client      *resty.Client
-	loginMu          sync.Mutex
+	http_client *resty.Client
+	loginMu     sync.Mutex
 }
 
 // NewElectricityClient 初始化电费系统客户端
 func NewElectricityClient(transport *http.Transport) ElectricityClient {
 	http_client := resty.New().
 		SetBaseURL(common.ElectricityBaseURL).
-		SetTimeout(10 * time.Second).
+		SetTimeout(20 * time.Second).
 		SetRetryCount(2).
 		SetRetryWaitTime(500 * time.Millisecond).
 		SetTransport(transport).
