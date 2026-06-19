@@ -28,7 +28,8 @@ func DomainToVpnHash(domain string) string {
 		panic("vpn hash aes init failed: " + err.Error())
 	}
 
-	// AES-128-CFB 加密
+	// AES-128-CFB 加密（Wengine VPN 标准，必须用 CFB 以兼容）
+	//nolint:staticcheck
 	stream := cipher.NewCFBEncrypter(block, iv)
 	plaintext := rightPad([]byte(domain), 16)
 	ciphertext := make([]byte, len(plaintext))
@@ -65,7 +66,8 @@ func VpnHashToDomain(hash string) (string, error) {
 		return "", fmt.Errorf("aes 初始化失败: %w", err)
 	}
 
-	// AES-128-CFB 解密
+	// AES-128-CFB 解密（Wengine VPN 标准，必须用 CFB 以兼容）
+	//nolint:staticcheck
 	stream := cipher.NewCFBDecrypter(block, iv)
 	plaintext := make([]byte, len(ciphertext))
 	stream.XORKeyStream(plaintext, ciphertext)
@@ -100,7 +102,7 @@ func rightPad[T ~string | ~[]byte](data T, segmentSize int) T {
 	padLen := segmentSize - remain
 	result := make([]byte, len(data)+padLen)
 	copy(result, []byte(data))
-	for i := 0; i < padLen; i++ {
+	for i := range padLen {
 		result[len(data)+i] = '0'
 	}
 	return T(result)
