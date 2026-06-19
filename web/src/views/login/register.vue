@@ -1,47 +1,84 @@
 <template>
-  <view class="login-page">
-    <view class="login-header">
-      <text class="title">注册账号</text>
-      <text class="subtitle">创建您的校园服务账号</text>
+  <view class="register-page">
+    <NavBar title="注册账号" showBack />
+
+    <!-- Logo 区域 -->
+    <view class="logo-section">
+      <view class="logo-wrapper">
+        <text class="logo-icon">🎓</text>
+      </view>
+      <text class="title">创建账号</text>
+      <text class="subtitle">注册后即可使用校园服务</text>
     </view>
-    
-    <view class="login-form">
-      <view class="form-item">
-        <input 
-          v-model="form.username" 
-          class="input" 
-          type="text" 
-          placeholder="用户名（3-20字符）"
-          maxlength="20"
-        />
+
+    <!-- 表单 -->
+    <view class="form-section">
+      <view class="form-body">
+        <view class="input-group">
+          <view class="input-label">
+            <text class="label-icon">👤</text>
+            <text class="label-text">用户名</text>
+          </view>
+          <input
+            v-model="form.username"
+            class="fabric-input"
+            type="text"
+            placeholder="3-20个字符"
+            placeholder-class="input-placeholder"
+            :maxlength="20" />
+        </view>
+
+        <view class="input-group">
+          <view class="input-label">
+            <text class="label-icon">🔒</text>
+            <text class="label-text">密码</text>
+          </view>
+          <input
+            v-model="form.password"
+            class="fabric-input"
+            type="password"
+            placeholder="6-20个字符"
+            placeholder-class="input-placeholder"
+            :maxlength="20" />
+        </view>
+
+        <view class="input-group">
+          <view class="input-label">
+            <text class="label-icon">🔒</text>
+            <text class="label-text">确认密码</text>
+          </view>
+          <input
+            v-model="form.confirmPassword"
+            class="fabric-input"
+            type="password"
+            placeholder="再次输入密码"
+            placeholder-class="input-placeholder"
+            :maxlength="20" />
+        </view>
+
+        <button class="register-btn" :disabled="loading" @click="handleRegister">
+          <text v-if="!loading">注册</text>
+          <text v-else>注册中...</text>
+        </button>
       </view>
-      
-      <view class="form-item">
-        <input 
-          v-model="form.password" 
-          class="input" 
-          type="password" 
-          placeholder="密码（6-20字符）"
-          maxlength="20"
-        />
+
+      <view class="form-footer">
+        <text class="footer-text" @click="goLogin"
+          >已有账号？<text class="link">去登录</text></text
+        >
       </view>
-      
-      <view class="form-item">
-        <input 
-          v-model="form.confirmPassword" 
-          class="input" 
-          type="password" 
-          placeholder="确认密码"
-          maxlength="20"
-        />
+    </view>
+
+    <!-- 底部装饰 -->
+    <view class="bottom-decoration">
+      <view class="fabric-tag tag-1">
+        <text>学习</text>
       </view>
-      
-      <button class="btn-primary" :disabled="loading" @click="handleRegister">
-        {{ loading ? '注册中...' : '注册' }}
-      </button>
-      
-      <view class="register-link" @click="goLogin">
-        <text>已有账号？去登录</text>
+      <view class="fabric-tag tag-2">
+        <text>生活</text>
+      </view>
+      <view class="fabric-tag tag-3">
+        <text>服务</text>
       </view>
     </view>
   </view>
@@ -49,6 +86,7 @@
 
 <script setup lang="ts">
 import { ref, reactive } from 'vue'
+import NavBar from '@/components/business/NavBar.vue'
 import { useUserStore } from '@/stores/user'
 
 const userStore = useUserStore()
@@ -65,22 +103,22 @@ async function handleRegister() {
     uni.showToast({ title: '请填写完整信息', icon: 'none' })
     return
   }
-  
+
   if (form.username.length < 3) {
     uni.showToast({ title: '用户名至少3个字符', icon: 'none' })
     return
   }
-  
+
   if (form.password.length < 6) {
     uni.showToast({ title: '密码至少6个字符', icon: 'none' })
     return
   }
-  
+
   if (form.password !== form.confirmPassword) {
     uni.showToast({ title: '两次密码不一致', icon: 'none' })
     return
   }
-  
+
   loading.value = true
   try {
     await userStore.register(form.username, form.password)
@@ -101,72 +139,153 @@ function goLogin() {
 </script>
 
 <style lang="scss" scoped>
-.login-page {
+@import "@/uni.scss";
+@import "@/styles/mixins.scss";
+
+.register-page {
   min-height: 100vh;
-  padding: 100rpx 60rpx;
-  background: linear-gradient(180deg, #007AFF 0%, #0055D7 100%);
+  @include linen-texture($linen-cream);
+  padding: 0;
+  padding-bottom: $spacing-xl;
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
 }
 
-.login-header {
+/* Logo 区域 */
+.logo-section {
   text-align: center;
-  margin-bottom: 80rpx;
-  
+  padding: 0 $spacing-lg;
+  margin-top: 40rpx;
+  margin-bottom: $spacing-lg;
+
+  .logo-wrapper {
+    width: 120rpx;
+    height: 120rpx;
+    margin: 0 auto $spacing-md;
+    @include linen-texture($linen-white);
+    border-radius: 50%;
+    @include soft-shadow(8rpx, 24rpx, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 3rpx solid $linen-sand;
+  }
+
+  .logo-icon {
+    font-size: 56rpx;
+  }
+
   .title {
     display: block;
-    font-size: 48rpx;
-    font-weight: bold;
-    color: #fff;
-    margin-bottom: 16rpx;
+    font-size: $font-size-lg;
+    font-weight: 700;
+    color: $charcoal;
+    margin-bottom: $spacing-xs;
   }
-  
+
   .subtitle {
-    font-size: 28rpx;
-    color: rgba(255, 255, 255, 0.8);
+    font-size: $font-size-sm;
+    color: $wool-medium;
   }
 }
 
-.login-form {
-  background: #fff;
-  border-radius: 24rpx;
-  padding: 60rpx 40rpx;
-}
+/* 表单区域 */
+.form-section {
+  @include fabric-card;
+  margin: 0 $spacing-lg;
+  padding: $spacing-lg;
 
-.form-item {
-  margin-bottom: 32rpx;
-  
-  .input {
-    width: 100%;
-    height: 96rpx;
-    padding: 0 32rpx;
-    background: #f5f5f5;
-    border-radius: 48rpx;
-    font-size: 30rpx;
+  .form-body {
+    .input-group {
+      margin-bottom: $spacing-md;
+
+      .input-label {
+        display: flex;
+        align-items: center;
+        margin-bottom: $spacing-xs;
+
+        .label-icon {
+          font-size: 28rpx;
+          margin-right: $spacing-xs;
+        }
+
+        .label-text {
+          font-size: $font-size-sm;
+          color: $wool-dark;
+          font-weight: 500;
+        }
+      }
+    }
+
+    .fabric-input {
+      @include embroidered-input;
+      width: 100%;
+      box-sizing: border-box;
+      height: 80rpx;
+      line-height: normal;
+    }
+
+    :deep(.input-placeholder) {
+      color: $wool-medium;
+    }
+
+    .register-btn {
+      @include stitched-button($terracotta, $linen-white);
+      width: 100%;
+      margin-top: $spacing-md;
+
+      &:disabled {
+        opacity: 0.6;
+      }
+    }
+  }
+
+  .form-footer {
+    text-align: center;
+    margin-top: $spacing-md;
+    padding-top: $spacing-sm;
+    border-top: 2rpx dashed $wool-light;
+
+    .footer-text {
+      font-size: $font-size-sm;
+      color: $wool-medium;
+
+      .link {
+        color: $terracotta;
+        font-weight: 500;
+      }
+    }
   }
 }
 
-.btn-primary {
-  width: 100%;
-  height: 96rpx;
-  line-height: 96rpx;
-  background: #007AFF;
-  color: #fff;
-  font-size: 32rpx;
-  border-radius: 48rpx;
-  border: none;
-  margin-top: 40rpx;
-  
-  &[disabled] {
-    background: #ccc;
-  }
-}
+/* 底部装饰 */
+.bottom-decoration {
+  display: flex;
+  justify-content: center;
+  gap: $spacing-md;
+  margin-top: $spacing-lg;
+  padding: 0 $spacing-lg;
 
-.register-link {
-  text-align: center;
-  margin-top: 40rpx;
-  
-  text {
-    color: #007AFF;
-    font-size: 28rpx;
+  .fabric-tag {
+    @include fabric-tag;
+    padding: 12rpx 32rpx;
+
+    &.tag-1 {
+      @include fabric-tag($terracotta, $linen-white);
+    }
+
+    &.tag-2 {
+      @include fabric-tag($sage, $linen-white);
+    }
+
+    &.tag-3 {
+      @include fabric-tag($indigo, $linen-white);
+    }
+
+    text {
+      font-size: $font-size-xs;
+    }
   }
 }
 </style>

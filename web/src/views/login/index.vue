@@ -11,6 +11,11 @@
       <view class="fabric-strip strip-3"></view>
     </view>
 
+    <!-- 返回按钮 -->
+    <view class="back-home" :style="{ top: statusBarHeight + 12 + 'px' }" @click="goHome">
+      <text class="back-icon">✕</text>
+    </view>
+
     <!-- Logo 区域 -->
     <view class="logo-section">
       <view class="logo-wrapper">
@@ -159,6 +164,10 @@ function goRegister() {
   uni.navigateTo({ url: ROUTES.REGISTER });
 }
 
+function goHome() {
+  uni.reLaunch({ url: ROUTES.HOME });
+}
+
 onMounted(() => {
   // 获取状态栏高度
   try {
@@ -185,6 +194,33 @@ onMounted(() => {
   position: relative;
   overflow: hidden;
   box-sizing: border-box;
+}
+
+/* 返回主页 */
+.back-home {
+  position: absolute;
+  left: 20rpx;
+  width: 64rpx;
+  height: 64rpx;
+  @include linen-texture(rgba($linen-white, 0.9));
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  border: 1rpx solid rgba($wool-light, 0.5);
+  @include soft-shadow(4rpx, 12rpx, 0.08);
+
+  .back-icon {
+    font-size: 32rpx;
+    color: $charcoal;
+    font-weight: 300;
+  }
+
+  &:active {
+    opacity: 0.7;
+    transform: scale(0.92);
+  }
 }
 
 /* 顶部装饰 */
