@@ -76,3 +76,13 @@ func UpdateUserWeChatID(userID int, wechatID string) error {
 func UpdateUserQQNumber(userID int, qqNumber string) error {
 	return db.Model(&User{}).Where("id = ?", userID).Update("qq_number", qqNumber).Error
 }
+
+// UpdateUserUsername 更新用户用户名
+func UpdateUserUsername(userID int, username string) error {
+	return db.Model(&User{}).Where("id = ?", userID).Update("username", username).Error
+}
+
+// UpdateUserPassword 更新用户密码
+func UpdateUserPassword(userID int, hashedPassword string) error {
+	return db.Model(&User{}).Where("id = ?", userID).Update("password", hashedPassword).Error
+}

@@ -26,6 +26,7 @@ func SetUserRouter(router *gin.Engine, h *controller.UserHandler) {
 			authGroup.POST("/logout", controller.Logout)
 			authGroup.GET("/info", controller.GetUserInfo)
 			authGroup.PUT("/profile", controller.UpdateProfile)
+			authGroup.PUT("/password", controller.ChangePassword)
 			authGroup.POST("/wechat/bind", controller.WeChatBind)
 
 			// 系统绑定相关

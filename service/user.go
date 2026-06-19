@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/domye/campus/common"
@@ -85,6 +86,7 @@ func toUserVO(user *model.User) *types.UserVO {
 		StudentId:   user.StudentId,
 		WeChatId:    user.WeChatId,
 		QQNumber:    user.QQNumber,
+		HasPassword: user.Password != "",
 		CreatedAt:   user.CreatedAt,
 		LastLoginAt: user.LastLoginAt,
 	}
@@ -187,15 +189,26 @@ func BindWeChat(userID string, code string) error {
 	return model.UpdateUserWeChatID(uid, session.OpenID)
 }
 
-// UpdateProfile 更新用户资料（QQ号等）
+// UpdateProfile 更新用户资料（QQ号、用户名）
 func UpdateProfile(userID string, req *types.UpdateProfileRequest) (*types.UserVO, error) {
 	uid, err := strconv.Atoi(userID)
 	if err != nil {
 		return nil, errors.New("用户ID无效")
 	}
 
-	if err := model.UpdateUserQQNumber(uid, req.QQNumber); err != nil {
-		return nil, fmt.Errorf("更新失败: %v", err)
+	if req.QQNumber != "" {
+		if err := model.UpdateUserQQNumber(uid, req.QQNumber); err != nil {
+			return nil, fmt.Errorf("更新失败: %v", err)
+		}
+	}
+
+	if req.Username != "" {
+		if err := model.UpdateUserUsername(uid, req.Username); err != nil {
+			if isDuplicateKeyError(err) {
+				return nil, errors.New("用户名已存在")
+			}
+			return nil, fmt.Errorf("更新失败: %v", err)
+		}
 	}
 
 	user, err := model.GetUserByID(userID)
@@ -203,4 +216,51 @@ func UpdateProfile(userID string, req *types.UpdateProfileRequest) (*types.UserV
 		return nil, err
 	}
 	return toUserVO(user), nil
+}
+
+// ChangePassword 修改密码（微信用户首次设置密码无需旧密码）
+func ChangePassword(userID string, req *types.ChangePasswordRequest) error {
+	uid, err := strconv.Atoi(userID)
+	if err != nil {
+		return errors.New("用户ID无效")
+	}
+
+	user, err := model.GetUserByID(userID)
+	if err != nil {
+		return errors.New("用户不存在")
+	}
+
+	// 如果用户已有密码，需验证旧密码
+	if user.Password != "" {
+		if req.OldPassword == "" {
+			return errors.New("请输入旧密码")
+		}
+		if !common.CheckPassword(req.OldPassword, user.Password) {
+			return errors.New("旧密码错误")
+		}
+	}
+
+	// 加密新密码
+	hashedPassword, err := common.HashPassword(req.NewPassword)
+	if err != nil {
+		return fmt.Errorf("密码加密失败: %v", err)
+	}
+
+	if err := model.UpdateUserPassword(uid, hashedPassword); err != nil {
+		return fmt.Errorf("更新密码失败: %v", err)
+	}
+
+	return nil
+}
+
+// isDuplicateKeyError 判断是否为数据库唯一键冲突错误
+func isDuplicateKeyError(err error) bool {
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		return true
+	}
+	// MySQL Error 1062 / SQLite 等原始错误消息兜底
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "duplicate") ||
+		strings.Contains(msg, "1062") ||
+		strings.Contains(msg, "unique constraint")
 }

@@ -155,6 +155,34 @@ func UpdateProfile(c *gin.Context) {
 	common.Success(c, user)
 }
 
+// @Summary 修改密码
+// @Description 修改登录密码，微信用户首次设置密码可不传 old_password
+// @Tags 用户
+// @Security BearerAuth
+// @Param request body types.ChangePasswordRequest true "密码信息"
+// @Success 200 {object} common.Response{data=string}
+// @Router /user/password [put]
+func ChangePassword(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var req types.ChangePasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.Fail(c, 400, "参数错误: "+err.Error())
+		return
+	}
+
+	if err := service.ChangePassword(userID, &req); err != nil {
+		common.Fail(c, 400, err.Error())
+		return
+	}
+
+	common.Success(c, "密码修改成功")
+}
+
 // GetUserInfo godoc
 // @Summary 获取用户信息
 // @Description 获取当前登录用户的详细信息
