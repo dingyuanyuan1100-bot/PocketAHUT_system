@@ -1,44 +1,29 @@
 package types
 
-const (
-	SessionMorning   = "上午"
-	SessionAfternoon = "下午"
-	SessionEvening   = "晚上"
-	SessionAllDay    = "全天"
-)
-
 // ValidTimeSlots 合法的 timeSlot 取值
 var ValidTimeSlots = map[string]bool{
-	"1-2":   true,
-	"3-4":   true,
-	"5-6":   true,
-	"7-8":   true,
-	"9-10":  true,
-	"11-12": true,
+	"1-2":  true,
+	"3-4":  true,
+	"5-6":  true,
+	"7-8":  true,
+	"1-4":  true,
+	"5-8":  true,
+	"9-11": true,
+	"1-11": true,
 }
 
-// ValidSessions 合法的 session 取值
-var ValidSessions = map[string]bool{
-	SessionMorning:   true,
-	SessionAfternoon: true,
-	SessionEvening:   true,
-	SessionAllDay:    true,
+// CompoundTimeSlot 复合时间段映射：输入值 → 内部查询参数 + 附加检查节次
+type CompoundTimeSlot struct {
+	QueryTimeSlot string
+	CheckPeriods  []string
 }
 
-// SessionToTimeSlot 时段 → 内部查询用的 timeSlot
-var SessionToTimeSlot = map[string]string{
-	SessionMorning:   "1-2",
-	SessionAfternoon: "5-6",
-	SessionEvening:   "9-10",
-	SessionAllDay:    "1-2", // 全天查第一段，然后检查其余所有时段
-}
-
-// SessionCheckPeriods 时段 → 需要检查是否空闲的附加节次
-var SessionCheckPeriods = map[string][]string{
-	SessionMorning:   {"03", "04"},
-	SessionAfternoon: {"07", "08"},
-	SessionEvening:   {"11", "12"},
-	SessionAllDay:    {"03", "04", "05", "06", "07", "08", "09", "10", "11", "12"},
+// CompoundTimeSlots 复合时间段映射表
+var CompoundTimeSlots = map[string]CompoundTimeSlot{
+	"1-4":  {QueryTimeSlot: "1-2", CheckPeriods: []string{"03", "04"}},
+	"5-8":  {QueryTimeSlot: "5-6", CheckPeriods: []string{"07", "08"}},
+	"9-11": {QueryTimeSlot: "9-10", CheckPeriods: []string{"11"}},
+	"1-11": {QueryTimeSlot: "1-2", CheckPeriods: []string{"03", "04", "05", "06", "07", "08", "09", "10", "11"}},
 }
 
 // ClassroomFreeRequest 空教室查询请求
@@ -46,8 +31,7 @@ type ClassroomFreeRequest struct {
 	XQMC      string `form:"XQMC" binding:"required"`      // 校区名
 	LHMC      string `form:"LHMC" binding:"required"`      // 楼栋名
 	QueryDate string `form:"queryDate" binding:"required"` // 日期，如 2026-06-20
-	TimeSlot  string `form:"timeSlot"`                     // 时间段 1-2/3-4/5-6/7-8/9-10/11-12（与session二选一）
-	Session   string `form:"session"`                      // 时段 上午/下午/晚上/全天（与timeSlot二选一）
+	TimeSlot  string `form:"timeSlot" binding:"required"`  // 时间段 1-2/3-4/5-6/7-8/9-10/11-12/1-4/5-8
 	ZWS       int    `form:"ZWS"`                          // 座位数（可选，0 表示不限）
 }
 

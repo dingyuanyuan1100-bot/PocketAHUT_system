@@ -19,22 +19,20 @@ func NewClassroomService(c client.ClassroomClient) ClassroomService {
 
 // QueryFree 查询空教室并返回精简后的教室列表
 func (s *ClassroomService) QueryFree(req *types.ClassroomFreeRequest) ([]types.ClassroomRow, error) {
-	// 确定实际用于外部查询的 timeSlot
-	queryTimeSlot := req.TimeSlot
-	isSessionMode := req.Session != ""
-	if isSessionMode {
-		mapped, ok := types.SessionToTimeSlot[req.Session]
-		if !ok {
-			return nil, fmt.Errorf("不支持的时段: %s，仅支持 上午、下午、晚上、全天", req.Session)
-		}
-		queryTimeSlot = mapped
-	} else {
-		if !types.ValidTimeSlots[req.TimeSlot] {
-			return nil, fmt.Errorf("不支持的 timeSlot: %s，仅支持 1-2, 3-4, 5-6, 7-8, 9-10, 11-12", req.TimeSlot)
-		}
+	// 校验 timeSlot
+	if !types.ValidTimeSlots[req.TimeSlot] {
+		return nil, fmt.Errorf("不支持的 timeSlot: %s，仅支持 1-2, 3-4, 5-6, 7-8, 1-4, 5-8, 9-11, 1-11", req.TimeSlot)
 	}
 
-	// 调用外部 API（使用确定的 timeSlot）
+	// 确定实际用于外部查询的 timeSlot
+	queryTimeSlot := req.TimeSlot
+	var checkPeriods []string
+	if ct, ok := types.CompoundTimeSlots[req.TimeSlot]; ok {
+		queryTimeSlot = ct.QueryTimeSlot
+		checkPeriods = ct.CheckPeriods
+	}
+
+	// 调用外部 API
 	externalReq := &types.ClassroomFreeRequest{
 		XQMC:      req.XQMC,
 		LHMC:      req.LHMC,
@@ -51,12 +49,9 @@ func (s *ClassroomService) QueryFree(req *types.ClassroomFreeRequest) ([]types.C
 	rows := make([]types.ClassroomRow, 0, len(externalResp.Rows))
 
 	for _, row := range externalResp.Rows {
-		// session 模式：检查附加节次是否有课，有则跳过
-		if isSessionMode {
-			checkPeriods := types.SessionCheckPeriods[req.Session]
-			if hasOccupiedPeriod(row.TimeSlots, checkPeriods) {
-				continue
-			}
+		// 复合时间段：检查附加节次是否有课
+		if len(checkPeriods) > 0 && hasOccupiedPeriod(row.TimeSlots, checkPeriods) {
+			continue
 		}
 
 		rows = append(rows, types.ClassroomRow{

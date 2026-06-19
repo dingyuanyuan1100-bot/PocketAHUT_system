@@ -23,8 +23,7 @@ func NewClassroomHandler(s *service.ClassroomService) *ClassroomHandler {
 // @Param XQMC query string true "校区名"
 // @Param LHMC query string true "楼栋名"
 // @Param queryDate query string true "日期 (格式: 2026-06-20)"
-// @Param timeSlot query string false "时间段 (1-2, 3-4, 5-6, 7-8, 9-10, 11-12)，与session二选一"
-// @Param session query string false "时段 (上午, 下午, 晚上, 全天)，与timeSlot二选一"
+// @Param timeSlot query string true "时间段 (1-2, 3-4, 5-6, 7-8, 1-4, 5-8, 9-11, 1-11)"
 // @Param ZWS query int false "座位数 (可选)"
 // @Success 200 {object} common.Response{data=[]types.ClassroomRow}
 // @Router /classroom/free [get]
@@ -32,23 +31,6 @@ func (h *ClassroomHandler) GetFreeClassrooms(c *gin.Context) {
 	var req types.ClassroomFreeRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
-		return
-	}
-
-	// timeSlot 和 session 二选一
-	hasTimeSlot := req.TimeSlot != ""
-	hasSession := req.Session != ""
-	if !hasTimeSlot && !hasSession {
-		common.Fail(c, 400, "参数错误: timeSlot 和 session 必须传入一个")
-		return
-	}
-	if hasTimeSlot && hasSession {
-		common.Fail(c, 400, "参数错误: timeSlot 和 session 不能同时传入")
-		return
-	}
-	// 校验 session 值
-	if hasSession && !types.ValidSessions[req.Session] {
-		common.Fail(c, 400, "参数错误: 不支持的 session，仅支持 上午、下午、晚上、全天")
 		return
 	}
 
