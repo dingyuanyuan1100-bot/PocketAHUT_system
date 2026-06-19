@@ -222,7 +222,7 @@ func (c *JwxtClient) refreshSessionSignleFlight(userID string, username string, 
 }
 
 // doJwxtRequest 执行请求，携带传入的 cookies（由 ensureSession 提供），避免重复 Redis 读取
-func (c *JwxtClient) doJwxtRequest(username, sessionID string, cookies map[string]string, method, path string, params map[string]string) ([]byte, *http.Cookie, error) {
+func (c *JwxtClient) doJwxtRequest(sessionID string, cookies map[string]string, method, path string, params map[string]string) ([]byte, *http.Cookie, error) {
 	req := c.http_client.R()
 	for name, value := range cookies {
 		req.SetCookie(&http.Cookie{Name: name, Value: value})
@@ -280,7 +280,7 @@ func (c *JwxtClient) JwxtRequest(userID, method, path string, params map[string]
 		return nil, err
 	}
 
-	body, newCookie, err := c.doJwxtRequest(sysUser.Username, sessionID, cookies, method, path, params)
+	body, newCookie, err := c.doJwxtRequest(sessionID, cookies, method, path, params)
 	if err != nil {
 		return nil, err
 	}
@@ -298,7 +298,7 @@ func (c *JwxtClient) JwxtRequest(userID, method, path string, params map[string]
 			return nil, err
 		}
 		sysUser = s
-		body, newCookie, err = c.doJwxtRequest(sysUser.Username, sessionID, cookies, method, path, params)
+		body, newCookie, err = c.doJwxtRequest(sessionID, cookies, method, path, params)
 		if err != nil {
 			return nil, err
 		}
