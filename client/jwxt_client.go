@@ -208,7 +208,7 @@ func (c *JwxtClient) refreshSessionSignleFlight(userID string, username string, 
 		}
 
 		cookies = c.loadCookies(userID)
-		if cookies == nil || cookies["JSEEIONID"] == "" {
+		if cookies == nil || cookies["JSESSIONID"] == "" {
 			return nil, errors.New("教务系统登录成功但是无法获取凭证")
 		}
 		return cookies, nil
