@@ -46,7 +46,7 @@
               v-model="form.password"
               class="fabric-input"
               type="password"
-              placeholder="默认密码为8位生日"
+              :placeholder="passwordHint"
               placeholder-class="input-placeholder" />
           </view>
         </view>
@@ -96,9 +96,13 @@
           <text class="tips-title">使用说明</text>
         </view>
         <view class="tips-content">
-          <text class="tips-item">• 教务系统账号用于查询课表、成绩等</text>
-          <text class="tips-item">• 宿舍系统账号用于晚寝签到功能</text>
-          <text class="tips-item">• 账号信息仅用于登录验证，不会存储密码</text>
+          <text class="tips-item"
+            >• 教务系统：查询课表、成绩等，默认密码为 8位生日</text
+          >
+          <text class="tips-item"
+            >• 宿舍系统：晚寝签到功能，默认密码为 Ahgydx@920</text
+          >
+          <text class="tips-item">• 账号信息仅用于登录验证</text>
         </view>
       </view>
     </view>
@@ -106,7 +110,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from "vue";
+import { ref, reactive, computed, onMounted } from "vue";
 import NavBar from "@/components/business/NavBar.vue";
 import { userApi } from "@/api";
 import type { SysBindItem } from "@/api/types";
@@ -124,6 +128,12 @@ const form = reactive({
   account: "",
   password: "",
 });
+
+const passwordHint = computed(() =>
+  sysOptions[sysIndex.value].value === "jwxt"
+    ? "默认密码：8位生日"
+    : "默认密码：Ahgydx@920",
+);
 
 function getSysLabel(sysCode: string) {
   return sysOptions.find((s) => s.value === sysCode)?.label || sysCode;

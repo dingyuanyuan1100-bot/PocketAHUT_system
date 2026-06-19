@@ -38,6 +38,16 @@ export interface ApiResponse<T = unknown> {
   data: T;
 }
 
+/** 修改密码响应 */
+export interface ChangeVO {
+  message: string;
+}
+
+/** 用户视图对象（扩展后端，增加 has_password） */
+export interface UserVOWithPassword extends TypesUserVO {
+  has_password?: boolean;
+}
+
 // ==================== 前端独有的模型类型 ====================
 
 /** 已绑定的系统账号（对应 /user/sys/list 返回结构） */

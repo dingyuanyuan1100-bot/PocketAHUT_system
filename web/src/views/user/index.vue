@@ -16,7 +16,6 @@
                 displayName.charAt(0).toUpperCase()
               }}</text>
             </view>
-            <view class="avatar-stitch"></view>
           </view>
           <view class="user-info">
             <text class="name">{{ displayName }}</text>
@@ -47,6 +46,15 @@
         </view>
         <view class="modal-body">
           <view class="form-item">
+            <text class="form-label">用户名</text>
+            <input
+              class="form-input"
+              v-model="usernameLocal"
+              placeholder="输入新的用户名"
+              type="text"
+              maxlength="20" />
+          </view>
+          <view class="form-item">
             <text class="form-label">QQ号</text>
             <input
               class="form-input"
@@ -56,15 +64,33 @@
               maxlength="20" />
             <text class="form-desc">保存后将自动使用QQ头像</text>
           </view>
-          <view class="form-item">
-            <text class="form-label">显示名称</text>
+          <view class="section-divider"></view>
+          <view class="form-item" v-if="userStore.userInfo?.has_password">
+            <text class="form-label">当前密码</text>
             <input
               class="form-input"
-              v-model="displayNameLocal"
-              placeholder="输入自定义显示名称"
-              type="text"
-              maxlength="20" />
-            <text class="form-desc">留空则使用账号用户名</text>
+              v-model="oldPassword"
+              placeholder="输入当前密码"
+              type="password" />
+          </view>
+          <view class="form-item">
+            <text class="form-label">{{ userStore.userInfo?.has_password ? '新密码' : '设置密码' }}</text>
+            <input
+              class="form-input"
+              v-model="newPassword"
+              :placeholder="userStore.userInfo?.has_password ? '输入新密码' : '设置密码（至少6位）'"
+              type="password" />
+          </view>
+          <view class="form-item">
+            <text class="form-label">确认密码</text>
+            <input
+              class="form-input"
+              v-model="confirmPassword"
+              placeholder="再次输入密码"
+              type="password" />
+          </view>
+          <view class="form-tip" v-if="!userStore.userInfo?.has_password">
+            <text class="tip-text">设置密码后可使用用户名+密码登录</text>
           </view>
         </view>
         <view class="modal-footer">
@@ -199,13 +225,14 @@ import TabBar from "@/components/business/TabBar.vue";
 
 const userStore = useUserStore();
 
-// ==================== 本地用户设置（显示名称，仅前端） ====================
-const DISPLAY_NAME_KEY = "user_display_name";
-
 /** 从服务端加载 QQ 号 */
 const qqNumber = ref(userStore.userInfo?.qq_number || "");
-/** 从本地存储加载显示名称 */
-const displayNameLocal = ref(uni.getStorageSync(DISPLAY_NAME_KEY) || "");
+/** 用户名 */
+const usernameLocal = ref(userStore.userInfo?.username || "");
+/** 密码（修改用） */
+const oldPassword = ref("");
+const newPassword = ref("");
+const confirmPassword = ref("");
 
 const showSettings = ref(false);
 const showFeedbackModal = ref(false);
@@ -226,21 +253,55 @@ const avatarSrc = computed(() => {
 
 /** 实际显示的昵称 */
 const displayName = computed(() => {
-  if (displayNameLocal.value) return displayNameLocal.value;
   return userStore.userInfo?.username || "未登录";
 });
 
 async function saveSettings() {
   saving.value = true;
   try {
-    // 保存 QQ 号到后端
-    const user = await userApi.updateProfile({ qq_number: qqNumber.value });
-    // 更新 store
-    if (userStore.userInfo) {
-      userStore.userInfo.qq_number = user.qq_number;
+    // 更新用户名
+    if (usernameLocal.value && usernameLocal.value !== userStore.userInfo?.username) {
+      const user = await userApi.updateProfile({ username: usernameLocal.value });
+      if (userStore.userInfo) {
+        userStore.userInfo.username = user.username || usernameLocal.value;
+      }
     }
-    // 保存显示名称到本地
-    uni.setStorageSync(DISPLAY_NAME_KEY, displayNameLocal.value);
+
+    // 更新 QQ 号
+    if (qqNumber.value !== (userStore.userInfo?.qq_number || "")) {
+      await userApi.updateProfile({ qq_number: qqNumber.value });
+      if (userStore.userInfo) {
+        userStore.userInfo.qq_number = qqNumber.value;
+      }
+    }
+
+    // 修改/设置密码
+    if (newPassword.value) {
+      if (newPassword.value.length < 6) {
+        uni.showToast({ title: "密码至少6位", icon: "none" });
+        saving.value = false;
+        return;
+      }
+      if (newPassword.value !== confirmPassword.value) {
+        uni.showToast({ title: "两次密码不一致", icon: "none" });
+        saving.value = false;
+        return;
+      }
+      if (userStore.userInfo?.has_password && !oldPassword.value) {
+        uni.showToast({ title: "请输入当前密码", icon: "none" });
+        saving.value = false;
+        return;
+      }
+      await userApi.changePassword({
+        old_password: oldPassword.value || undefined,
+        new_password: newPassword.value,
+      });
+    }
+
+    // 清空密码字段
+    oldPassword.value = "";
+    newPassword.value = "";
+    confirmPassword.value = "";
     showSettings.value = false;
     uni.showToast({ title: "已保存", icon: "success" });
   } catch (e: any) {
@@ -251,12 +312,9 @@ async function saveSettings() {
 }
 
 onShow(() => {
-  // 同步服务端 QQ 号到本地 ref
+  // 同步服务端数据到本地 ref
   qqNumber.value = userStore.userInfo?.qq_number || "";
-  // 从本地存储读取显示名称
-  displayNameLocal.value = userStore.isLoggedIn
-    ? uni.getStorageSync(DISPLAY_NAME_KEY) || ""
-    : "";
+  usernameLocal.value = userStore.userInfo?.username || "";
 
   if (!userStore.isLoggedIn) {
     uni.reLaunch({ url: ROUTES.LOGIN });
@@ -286,7 +344,7 @@ async function handleLogout() {
         await userStore.logout();
         // 重置本地状态
         qqNumber.value = "";
-        displayNameLocal.value = "";
+        usernameLocal.value = "";
         uni.reLaunch({ url: ROUTES.LOGIN });
       }
     },
@@ -352,15 +410,7 @@ async function handleLogout() {
         }
       }
 
-      .avatar-stitch {
-        position: absolute;
-        top: -8rpx;
-        left: -8rpx;
-        right: -8rpx;
-        bottom: -8rpx;
-        border: 2rpx dashed $wool-light;
-        border-radius: 50%;
-      }
+
     }
 
     .user-info {
@@ -488,6 +538,26 @@ async function handleLogout() {
         font-size: 20rpx;
         color: $wool-medium;
         margin-top: $spacing-xs;
+      }
+
+      .form-tip {
+        background: rgba($sage, 0.08);
+        border-radius: 8rpx;
+        padding: 12rpx 16rpx;
+        margin-top: $spacing-md;
+
+        .tip-text {
+          font-size: 22rpx;
+          color: $sage;
+          line-height: 1.5;
+        }
+      }
+
+      .section-divider {
+        height: 2rpx;
+        background: $wool-light;
+        margin: $spacing-md 0 $spacing-lg;
+        opacity: 0.5;
       }
     }
   }

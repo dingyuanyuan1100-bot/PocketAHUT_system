@@ -5,12 +5,12 @@
       <text class="header-title-text">校园服务</text>
     </view>
     <!-- 公告区域 -->
-    <view class="notice-section">
+    <!-- <view class="notice-section">
       <view class="notice-content">
         <text class="notice-icon">📢</text>
         <text class="notice-text">欢迎使用校园服务小程序，祝您学习愉快！</text>
       </view>
-    </view>
+    </view> -->
     <!-- 主功能卡片（长条形） -->
     <view class="feature-cards">
       <view
@@ -202,7 +202,7 @@ const sectionTime = SECTION_TIME;
 const activeTab = ref<"today" | "tomorrow" | "exam">("today");
 
 function formatDate(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 function currentSemester(): string {
@@ -345,6 +345,7 @@ function navigateTo(path: string) {
   align-items: center;
   height: 88rpx;
   padding: 0 32rpx;
+  margin-bottom: $spacing-sm;
   @include linen-texture($linen-cream);
 
   .header-title-text {
@@ -564,7 +565,6 @@ function navigateTo(path: string) {
       color: $terracotta-light;
     }
   }
-
 }
 
 /* 功能网格 */

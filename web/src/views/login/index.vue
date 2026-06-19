@@ -1,7 +1,9 @@
 <template>
   <view class="login-page">
     <!-- 状态栏占位 -->
-    <view class="status-bar-placeholder" :style="{ height: statusBarHeight + 'px' }"></view>
+    <view
+      class="status-bar-placeholder"
+      :style="{ height: statusBarHeight + 'px' }"></view>
     <!-- 顶部装饰 -->
     <view class="header-decoration">
       <view class="fabric-strip strip-1"></view>
@@ -14,7 +16,7 @@
       <view class="logo-wrapper">
         <text class="logo-icon">🎓</text>
       </view>
-      <text class="title">校园服务</text>
+      <text class="title">口袋安工大</text>
       <text class="subtitle">Campus Service</text>
     </view>
 
@@ -163,7 +165,8 @@ onMounted(() => {
     const sys = uni.getSystemInfoSync();
     statusBarHeight.value = sys.statusBarHeight || 20;
     // uni-app 平台检测：mp-weixin / app / web
-    canWechatLogin.value = sys.uniPlatform === "mp-weixin" || sys.uniPlatform === "app";
+    canWechatLogin.value =
+      sys.uniPlatform === "mp-weixin" || sys.uniPlatform === "app";
   } catch {
     statusBarHeight.value = 20;
     canWechatLogin.value = false;

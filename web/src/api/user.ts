@@ -49,7 +49,11 @@ export const userApi = {
   getSystemStatus: (sysCode: string) =>
     http.get<string>("/user/sys/status", { sys_code: sysCode }),
 
-  /** 更新用户资料（QQ号等） */
-  updateProfile: (data: { qq_number: string }) =>
+  /** 更新用户资料（QQ号、用户名） */
+  updateProfile: (data: { qq_number?: string; username?: string }) =>
     http.put<UserVO>("/user/profile", data),
+
+  /** 修改密码 */
+  changePassword: (data: { old_password?: string; new_password: string }) =>
+    http.put<string>("/user/password", data),
 };
