@@ -85,3 +85,13 @@ func VpnHashToSystem(hash, protocol string) (key string, info VpnSystemInfo, ok 
 	}
 	return "", VpnSystemInfo{}, false
 }
+
+// VpnHashToSystemByHost 根据 host + protocol 查找对应的系统标识
+func VpnHashToSystemByHost(host, protocol string) (key string, info VpnSystemInfo, ok bool) {
+	for k, v := range VpnHashMapping {
+		if v.Host == host && v.Protocol == protocol {
+			return k, v, true
+		}
+	}
+	return "", VpnSystemInfo{}, false
+}
