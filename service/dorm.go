@@ -127,7 +127,12 @@ func (s DormService) BindDorm(userID, username, password string) (*types.DormBin
 		return nil, err
 	}
 
-	if err := model.UpsertSysUser(userID, common.DormSysCode, username, password); err != nil {
+	// 加密密码后存储
+	encryptedPwd, err := encryptSysPassword(password)
+	if err != nil {
+		return nil, fmt.Errorf("密码加密失败: %w", err)
+	}
+	if err := model.UpsertSysUser(userID, common.DormSysCode, username, encryptedPwd); err != nil {
 		return nil, fmt.Errorf("保存绑定信息失败: %w", err)
 	}
 
@@ -221,4 +226,13 @@ func (s DormService) DoDormSign(userID string) (*types.DormSignResponse, error) 
 	}
 
 	return result, nil
+}
+
+// encryptSysPassword 使用 AES-256-GCM 加密子系统密码
+func encryptSysPassword(password string) (string, error) {
+	passphrase := env.SysPasswordEncryptKey()
+	if passphrase == "" {
+		return password, nil // 未配置密钥，不加密
+	}
+	return common.EncryptSecret(password, common.DeriveKey(passphrase))
 }

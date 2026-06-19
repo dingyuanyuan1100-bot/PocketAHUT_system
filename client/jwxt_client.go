@@ -181,12 +181,18 @@ func (c *JwxtClient) ensureSession(userID string) (*model.SysUser, string, map[s
 		return nil, "", nil, errors.New("未绑定教务系统")
 	}
 
+	// 解密密码
+	plainPwd, err := decryptSysPassword(sysUser.Password)
+	if err != nil {
+		return nil, "", nil, fmt.Errorf("密码解密失败: %w", err)
+	}
+
 	cookies := c.loadCookies(sysUser.Username)
 	if cookies != nil && cookies["JSESSIONID"] != "" {
 		return sysUser, cookies["JSESSIONID"], cookies, nil
 	}
 
-	cookies, err = c.refreshSessionSignleFlight(userID, sysUser.Username, sysUser.Password)
+	cookies, err = c.refreshSessionSignleFlight(userID, sysUser.Username, plainPwd)
 	if err != nil {
 		return nil, "", nil, err
 	}
@@ -417,3 +423,5 @@ func (c *JwxtClient) GetJwxtWeeklySchedule(userID string, request types.JwxtWeek
 
 	return string(body), nil
 }
+
+

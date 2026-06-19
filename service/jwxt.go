@@ -40,8 +40,13 @@ func (s JwxtService) BindJwxt(userID, username, password string) (*types.JwxtBin
 		return nil, fmt.Errorf("登录失败: %w", err)
 	}
 
+	// 加密密码后存储
+	encryptedPwd, err := encryptSysPassword(password)
+	if err != nil {
+		return nil, fmt.Errorf("密码加密失败: %w", err)
+	}
 	// 保存绑定信息（原子创建或更新）
-	if err := model.UpsertSysUser(userID, common.JwxtSysCode, username, password); err != nil {
+	if err := model.UpsertSysUser(userID, common.JwxtSysCode, username, encryptedPwd); err != nil {
 		return nil, fmt.Errorf("保存绑定信息失败: %w", err)
 	}
 

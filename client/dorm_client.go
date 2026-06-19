@@ -56,11 +56,17 @@ func (c DormClient)DormRequest(userID, method, path string, params map[string]st
 		return errors.New("未绑定晚寝系统")
 	}
 
+	// 解密密码
+	plainPwd, err := decryptSysPassword(sysUser.Password)
+	if err != nil {
+		return fmt.Errorf("密码解密失败: %w", err)
+	}
+
 	// 用晚寝账号查询凭证
 	token, err := common.GetSysCredential(context.Background(), sysUser.Username, common.DormSysCode)
 	if err != nil || token == nil {
 		// Redis 中没有 token，重新登录
-		loginResp, err := c.DormLogin(sysUser.Username, sysUser.Password)
+		loginResp, err := c.DormLogin(sysUser.Username, plainPwd)
 		if err != nil {
 			return fmt.Errorf("登录失败: %w", err)
 		}
@@ -108,7 +114,7 @@ func (c DormClient)DormRequest(userID, method, path string, params map[string]st
 
 	// 401 则刷新 token 重试
 	if statusCode == 401 {
-		loginResp, err := c.DormLogin(sysUser.Username, sysUser.Password)
+		loginResp, err := c.DormLogin(sysUser.Username, plainPwd)
 		if err != nil {
 			return fmt.Errorf("重新登录失败: %w", err)
 		}
@@ -195,4 +201,14 @@ func (c DormClient)DoDormSign(userID string, signData *types.DormSignRequest) (*
 		return nil, err
 	}
 	return &result, nil
+}
+
+// decryptSysPassword 使用 AES-256-GCM 解密子系统密码
+// decryptSysPassword 解密子系统密码
+func decryptSysPassword(encrypted string) (string, error) {
+	passphrase := env.SysPasswordEncryptKey()
+	if passphrase == "" {
+		return encrypted, nil // 未配置密钥，视为明文
+	}
+	return common.DecryptSecret(encrypted, common.DeriveKey(passphrase))
 }
