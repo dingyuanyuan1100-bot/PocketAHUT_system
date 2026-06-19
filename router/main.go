@@ -30,6 +30,10 @@ func SetRouter(router *gin.Engine, clientFactory *client.ClientFactory) {
 	electricityService := service.NewElectricityService(electricityClient)
 	electricityHandler := controller.NewElectricityHandler(&electricityService)
 
+	classroomClient := clientFactory.NewClassroomClient()
+	classroomService := service.NewClassroomService(classroomClient)
+	classroomHandler := controller.NewClassroomHandler(&classroomService)
+
 	jwxtClient := clientFactory.NewJwxtClient()
 	jwxtService := service.NewJwxtService(&jwxtClient)
 	jwxtHandler := controller.NewJwxtHandler(&jwxtService)
@@ -37,6 +41,7 @@ func SetRouter(router *gin.Engine, clientFactory *client.ClientFactory) {
 	userHandler := controller.NewUserHandler(&dormService, &jwxtService)
 
 	// 业务路由
+	SetClassroomRouter(router, classroomHandler)
 	SetLaundryRouter(router, laundryHandler)
 	SetJwxtRouter(router, jwxtHandler)
 	SetUserRouter(router, userHandler)

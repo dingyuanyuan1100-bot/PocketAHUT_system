@@ -36,6 +36,10 @@ func (f *ClientFactory) NewElectricityClient() *ElectricityClient {
 	return &client
 }
 
+func (f *ClientFactory) NewClassroomClient() ClassroomClient {
+	return NewClassroomClient(f.SharedTransport())
+}
+
 func (f *ClientFactory) NewJwxtClient() JwxtClient {
 	return NewJwxtClient(f.SharedTransport())
 }
