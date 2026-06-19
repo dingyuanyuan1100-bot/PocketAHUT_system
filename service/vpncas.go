@@ -17,7 +17,6 @@ type VpnCasGateway interface {
 	CookieSync(ctx context.Context, userID, host, scheme, path string) (map[string]string, error)
 	BuildVPNURL(system, internalPath string) (string, error)
 	IsLoggedIn(ctx context.Context, userID string) bool
-	EnsureLoggedIn(ctx context.Context, userID string) error
 }
 
 // VpnCasService VPN 网关业务层

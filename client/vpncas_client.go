@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -10,7 +11,6 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/domye/campus/common"
@@ -24,102 +24,81 @@ import (
 // VpnCasBaseURL VPN 网关地址
 const VpnCasBaseURL = "https://vpncas.ahut.edu.cn"
 
-// vpnSession 单个用户的 VPN 会话
-type vpnSession struct {
-	mu         sync.Mutex
-	cookieJar  *cookiejar.Jar
-	httpClient *resty.Client
-	nativeHttp *http.Client // 原生 http.Client，用于 VpnGet（cookie 处理更可靠）
-	loginGroup singleflight.Group
-}
-
-// VpnCasClient VPN 网关客户端管理器
+// VpnCasClient VPN 网关客户端
 type VpnCasClient struct {
-	mu        sync.RWMutex
-	transport *http.Transport
-	sessions  map[string]*vpnSession
+	httpClient *resty.Client      // 共享 resty 客户端（无 cookie jar，cookies 来自 Redis）
+	transport  *http.Transport    // 共享连接池
+	loginGroup singleflight.Group // 防止并发重复登录
 }
 
-// NewVpnCasClient 创建 VPN 网关客户端管理器
+// NewVpnCasClient 创建 VPN 网关客户端
 func NewVpnCasClient(transport *http.Transport) *VpnCasClient {
+	client := resty.New().
+		SetTimeout(30 * time.Second).
+		SetRetryCount(2).
+		SetRetryWaitTime(500 * time.Millisecond).
+		SetHeaders(map[string]string{"User-Agent": common.UA})
+
+	common.SetProxyFromEnv(client)
+
 	return &VpnCasClient{
-		transport: transport,
-		sessions:  make(map[string]*vpnSession),
+		httpClient: client,
+		transport:  transport,
 	}
 }
 
 // ---------- 公开方法 ----------
 
-// Login 为指定用户执行 VPN CAS 登录
+// Login 执行 VPN CAS 登录，成功后将 cookies 持久化到 Redis
 func (c *VpnCasClient) Login(ctx context.Context, userID, username, password string) error {
-	sess := c.getOrCreateSession(userID)
-	_, err, _ := sess.loginGroup.Do("login", func() (any, error) {
-		sess.resetSession(c.transport)
-
-		execution, err := sess.getLoginPage(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("获取登录页失败: %w", err)
-		}
-
-		if err := sess.submitLogin(ctx, c.transport, username, password, execution); err != nil {
-			return nil, fmt.Errorf("提交登录失败: %w", err)
-		}
-
-		if !sess.hasVpnTicket() {
-			return nil, errors.New("登录成功但未获取到 VPN ticket cookie")
-		}
-		return nil, nil
-	})
-	return err
+	cookies, err := c.loginFlow(ctx, username, password)
+	if err != nil {
+		return err
+	}
+	return c.saveCookies(ctx, userID, cookies)
 }
 
-// CookieSync 同步 Cookie：获取内部系统的 JSESSIONID
+// CookieSync 同步内部系统 Cookie（自动检测会话过期并重登）
 func (c *VpnCasClient) CookieSync(ctx context.Context, userID, host, scheme, path string) (map[string]string, error) {
-	sess := c.getOrCreateSession(userID)
-	if err := c.EnsureLoggedIn(ctx, userID); err != nil {
-		return nil, err
+	cookies, err := c.loadCookies(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("VPN 未登录: %w", err)
 	}
 
-	raw, err := sess.doCookieSync(ctx, host, scheme, path)
+	if path == "" {
+		path = "/"
+	}
+
+	body, err := c.doCookieSync(ctx, cookies, host, scheme, path)
 	if err != nil {
 		return nil, err
 	}
 
-	// 检查是否被重定向到登录页
-	if isVpnLoginPage(raw) {
-		common.SysLog("[VPN] CookieSync 返回登录页，重新登录")
-		sess.resetSession(c.transport)
-
-		username, password, err := c.resolveCredentials(ctx, userID)
-		if err != nil {
-			return nil, fmt.Errorf("会话过期，获取凭证失败: %w", err)
+	// 检测登录页，自动重登
+	if isVpnLoginPage(body) {
+		common.SysLog("[VPN] CookieSync 检测到登录页，自动重新登录")
+		if err := c.reLogin(ctx, userID); err != nil {
+			return nil, fmt.Errorf("VPN 会话过期，重新登录失败: %w", err)
 		}
-		if err := c.Login(ctx, userID, username, password); err != nil {
-			return nil, fmt.Errorf("重新登录失败: %w", err)
-		}
-
-		raw, err = sess.doCookieSync(ctx, host, scheme, path)
+		cookies, _ = c.loadCookies(ctx, userID)
+		body, err = c.doCookieSync(ctx, cookies, host, scheme, path)
 		if err != nil {
 			return nil, err
 		}
-		if isVpnLoginPage(raw) {
+		if isVpnLoginPage(body) {
 			return nil, errors.New("CookieSync 持续失败，VPN 会话无效")
 		}
 	}
 
-	cookies := parseCookieSyncResponse(raw)
-
-	// 将返回的 cookie 设置到 cookieJar 中（如 JSESSIONID），供后续请求使用
-	if len(cookies) > 0 {
-		u, _ := url.Parse(VpnCasBaseURL)
-		for name, value := range cookies {
-			sess.cookieJar.SetCookies(u, []*http.Cookie{
-				{Name: name, Value: value, Path: "/", Domain: u.Host},
-			})
+	result := parseCookieSyncResponse(body)
+	if len(result) > 0 {
+		// 合并新 cookie 到 Redis
+		for k, v := range result {
+			cookies[k] = v
 		}
+		_ = c.saveCookies(ctx, userID, cookies)
 	}
-
-	return cookies, nil
+	return result, nil
 }
 
 // BuildVPNURL 根据系统标识和内部路径构建 VPN 代理 URL
@@ -139,63 +118,42 @@ func (c *VpnCasClient) GetVpnBaseURL() string {
 	return VpnCasBaseURL
 }
 
-// IsLoggedIn 检查指定用户的会话是否已登录
-func (c *VpnCasClient) IsLoggedIn(_ context.Context, userID string) bool {
-	return c.getOrCreateSession(userID).hasVpnTicket()
-}
-
-// EnsureLoggedIn 确保 VPN 会话有效，无效则自动补登
-func (c *VpnCasClient) EnsureLoggedIn(ctx context.Context, userID string) error {
-	sess := c.getOrCreateSession(userID)
-	if sess.hasVpnTicket() {
-		return nil
+// IsLoggedIn 检查 Redis 中是否存在有效的 VPN 凭证
+func (c *VpnCasClient) IsLoggedIn(ctx context.Context, userID string) bool {
+	cookies, err := c.loadCookies(ctx, userID)
+	if err != nil || len(cookies) == 0 {
+		return false
 	}
-
-	_, err, _ := sess.loginGroup.Do("relogin", func() (any, error) {
-		if sess.hasVpnTicket() {
-			return nil, nil
+	for name := range cookies {
+		if strings.Contains(name, "wengine_vpn_ticket") {
+			return true
 		}
-		username, password, err := c.resolveCredentials(ctx, userID)
-		if err != nil {
-			return nil, err
-		}
-		if err := c.Login(ctx, userID, username, password); err != nil {
-			return nil, fmt.Errorf("VPN 自动登录失败: %w", err)
-		}
-		return nil, nil
-	})
-	return err
+	}
+	return false
 }
 
-// ProxiedRequest 通过 VPN 代理请求内部系统（自动处理 Cookie 同步）
-// 适用于 jwc、www 等公开站
-// 对于 jwxt 等需要独立 session 的系统，请使用 ProxyRequest
-func (c *VpnCasClient) ProxiedRequest(ctx context.Context, system, userID, method, path string, queryParams, formBody map[string]string) ([]byte, error) {
-	return c.proxyRequest(ctx, system, userID, method, path, queryParams, formBody, true)
-}
-
-// ProxyRequest 通过 VPN 代理请求内部系统（纯代理，不做 Cookie 同步）
-// 适用于 jwxt 等自行管理 session 的系统
-// 业务方自己负责提供 JSESSIONID 等 cookie
+// ProxyRequest 通过 VPN 代理请求内部系统
+// 包含完整的登录检查、Cookie 同步、请求和过期重试
 func (c *VpnCasClient) ProxyRequest(ctx context.Context, system, userID, method, path string, queryParams, formBody map[string]string) ([]byte, error) {
-	return c.proxyRequest(ctx, system, userID, method, path, queryParams, formBody, false)
-}
-
-// proxyRequest 内部实现
-func (c *VpnCasClient) proxyRequest(ctx context.Context, system, userID, method, path string, queryParams, formBody map[string]string, doSync bool) ([]byte, error) {
 	info, ok := types.VpnHashMapping[system]
 	if !ok {
 		return nil, fmt.Errorf("未知的系统标识: %s", system)
 	}
 
-	// 1. 确保 VPN 已登录
-	if err := c.EnsureLoggedIn(ctx, userID); err != nil {
+	// 1. 确保已登录（Redis 中存有有效 VPN ticket）
+	cookies, err := c.ensureSession(ctx, userID)
+	if err != nil {
 		return nil, fmt.Errorf("VPN 未登录: %w", err)
 	}
 
-	// 2. Cookie 同步（仅在 doSync=true 时执行，适用于 jwc/www 等公开站）
-	if doSync {
-		c.ensureCookieSync(ctx, userID, info)
+	// 2. Cookie 同步（获取内部系统的 JSESSIONID）
+	syncCookies, err := c.CookieSync(ctx, userID, info.Host, info.Protocol, "/")
+	if err != nil {
+		common.SysLog(fmt.Sprintf("[VPN] CookieSync 失败(system=%s, user=%s): %v", system, userID, err))
+	} else {
+		for k, v := range syncCookies {
+			cookies[k] = v
+		}
 	}
 
 	// 3. 构建 VPN URL
@@ -211,162 +169,49 @@ func (c *VpnCasClient) proxyRequest(ctx context.Context, system, userID, method,
 		vpnURL += "?" + params.Encode()
 	}
 
-	// 4. 发送请求（用原生 http.Client，确保 cookie 正确）
-	body, err := c.doRequest(ctx, userID, method, vpnURL, formBody)
+	// 4. 发送请求
+	body, err := c.doRequest(ctx, method, vpnURL, cookies, formBody)
 	if err != nil {
 		return nil, err
 	}
 
 	// 5. 检测登录页，自动重连重试
 	if isVpnLoginPage(body) {
-		common.SysLog(fmt.Sprintf("[VPN] ProxiedRequest 检测到登录页(system=%s, user=%s)", system, userID))
+		common.SysLog(fmt.Sprintf("[VPN] 检测到登录页(system=%s, user=%s)，自动重连", system, userID))
 
-		sess := c.getOrCreateSession(userID)
-		sess.resetSession(c.transport)
+		if err := c.reLogin(ctx, userID); err != nil {
+			return nil, fmt.Errorf("VPN 重新登录失败: %w", err)
+		}
 
-		username, password, err := c.resolveCredentials(ctx, userID)
-		if err != nil {
-			return nil, fmt.Errorf("会话过期，获取凭证失败: %w", err)
-		}
-		if err := c.Login(ctx, userID, username, password); err != nil {
-			return nil, fmt.Errorf("重新登录失败: %w", err)
-		}
+		cookies, _ = c.loadCookies(ctx, userID)
 
 		// 重试 CookieSync
-		if doSync {
-			c.ensureCookieSync(ctx, userID, info)
+		syncCookies, err = c.CookieSync(ctx, userID, info.Host, info.Protocol, "/")
+		if err == nil {
+			for k, v := range syncCookies {
+				cookies[k] = v
+			}
 		}
 
-		body, err = c.doRequest(ctx, userID, method, vpnURL, formBody)
+		body, err = c.doRequest(ctx, method, vpnURL, cookies, formBody)
 		if err != nil {
 			return nil, err
 		}
 		if isVpnLoginPage(body) {
-			return nil, fmt.Errorf("VPN 会话持续过期，请检查凭证")
+			return nil, fmt.Errorf("VPN 会话持续过期，请重新绑定")
 		}
 	}
 
 	return body, nil
 }
 
-// doRequest 执行一次 VPN 代理请求（GET/POST），复用 session 的原生 http.Client
-func (c *VpnCasClient) doRequest(ctx context.Context, userID, method, vpnURL string, formBody map[string]string) ([]byte, error) {
-	sess := c.getOrCreateSession(userID)
+// ---------- CAS 登录流程 ----------
 
-	sess.mu.Lock()
-	hc := sess.nativeHttp
-	if hc == nil {
-		hc = &http.Client{
-			Timeout: 30 * time.Second,
-			Jar:     sess.cookieJar,
-			CheckRedirect: func(*http.Request, []*http.Request) error { return nil },
-		}
-		sess.nativeHttp = hc
-	}
-	sess.mu.Unlock()
-
-	ref := VpnCasBaseURL + "/"
-	if strings.HasPrefix(vpnURL, VpnCasBaseURL+"/") {
-		rest := vpnURL[len(VpnCasBaseURL)+1:]
-		if parts := strings.SplitN(rest, "/", 3); len(parts) >= 2 {
-			ref = VpnCasBaseURL + "/" + parts[0] + "/" + parts[1] + "/"
-		}
-	}
-
-	var req *http.Request
-	var err error
-	switch strings.ToUpper(method) {
-	case "GET":
-		req, err = http.NewRequestWithContext(ctx, "GET", vpnURL, nil)
-	case "POST":
-		form := url.Values{}
-		for k, v := range formBody {
-			form.Set(k, v)
-		}
-		req, err = http.NewRequestWithContext(ctx, "POST", vpnURL, strings.NewReader(form.Encode()))
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	default:
-		return nil, fmt.Errorf("不支持的请求方法: %s", method)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("创建请求失败: %w", err)
-	}
-	req.Header.Set("User-Agent", common.UA)
-	req.Header.Set("Referer", ref)
-
-	resp, err := hc.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("请求失败: %w", err)
-	}
-	defer resp.Body.Close()
-	return io.ReadAll(resp.Body)
-}
-
-// ensureCookieSync 确保 Cookie 同步成功，如果首次失败则触发路由后重试
-func (c *VpnCasClient) ensureCookieSync(ctx context.Context, userID string, info types.VpnSystemInfo) {
-	cookies, err := c.CookieSync(ctx, userID, info.Host, info.Protocol, "/")
-	if err == nil && len(cookies) > 0 {
-		return
-	}
-	common.SysLog(fmt.Sprintf("[VPN] CookieSync 首次返回空，触发路由建立: %s", info.Host))
-	rootURL := fmt.Sprintf("%s/%s/%s/", VpnCasBaseURL, info.Protocol, info.Hash)
-	c.doRequest(ctx, userID, "GET", rootURL, nil)
-	c.CookieSync(ctx, userID, info.Host, info.Protocol, "/")
-}
-
-// ---------- 会话管理 ----------
-
-func (c *VpnCasClient) getOrCreateSession(userID string) *vpnSession {
-	c.mu.RLock()
-	sess, ok := c.sessions[userID]
-	c.mu.RUnlock()
-	if ok {
-		return sess
-	}
-
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if sess, ok := c.sessions[userID]; ok {
-		return sess
-	}
-
-	sess = newVpnSession(c.transport)
-	c.sessions[userID] = sess
-	return sess
-}
-
-// resolveCredentials 从数据库获取用户 VPN 凭证
-func (c *VpnCasClient) resolveCredentials(_ context.Context, userID string) (username, password string, err error) {
-	creds, err := model.GetSysUserByUserID(userID, common.VpnCasSysCode)
-	if err != nil {
-		return "", "", fmt.Errorf("用户 %s 未绑定 VPN 账号: %w", userID, err)
-	}
-	return creds.Username, creds.Password, nil
-}
-
-// ---------- vpnSession ----------
-
-func newVpnSession(transport *http.Transport) *vpnSession {
+// loginFlow 3 步 CAS 登录，返回登录成功的 cookies
+func (c *VpnCasClient) loginFlow(ctx context.Context, username, password string) (map[string]string, error) {
 	jar, _ := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
 
-	httpClient := resty.New().
-		SetBaseURL(VpnCasBaseURL).
-		SetTimeout(30 * time.Second).
-		SetRetryCount(2).
-		SetRetryWaitTime(500 * time.Millisecond).
-		SetCookieJar(jar).
-		SetTransport(transport).
-		SetHeaders(map[string]string{"User-Agent": common.UA})
-
-	httpClient.SetRedirectPolicy(resty.FlexibleRedirectPolicy(10))
-	common.SetProxyFromEnv(httpClient)
-
-	sess := &vpnSession{
-		cookieJar:  jar,
-		httpClient: httpClient,
-	}
-
-	// 初始化 VPN 辅助 cookie
+	// 预置 VPN 辅助 cookie
 	u, _ := url.Parse(VpnCasBaseURL)
 	jar.SetCookies(u, []*http.Cookie{
 		{Name: "wrdvpn_upstream_ip", Value: "10.83.0.3"},
@@ -376,31 +221,58 @@ func newVpnSession(transport *http.Transport) *vpnSession {
 		{Name: "refresh", Value: "1"},
 	})
 
-	return sess
+	// Step 1: 获取登录页，提取 execution
+	execution, err := c.getLoginPage(ctx, jar)
+	if err != nil {
+		return nil, err
+	}
+
+	// Step 2+3: 提交登录 + ticket 验证
+	if err := c.submitLogin(ctx, jar, username, password, execution); err != nil {
+		return nil, err
+	}
+
+	// 从 jar 中提取所有 cookies
+	cookies := make(map[string]string)
+	for _, cookie := range jar.Cookies(u) {
+		cookies[cookie.Name] = cookie.Value
+	}
+
+	// 验证是否获取到 VPN ticket
+	hasTicket := false
+	for name := range cookies {
+		if strings.Contains(name, "wengine_vpn_ticket") {
+			hasTicket = true
+			break
+		}
+	}
+	if !hasTicket {
+		return nil, errors.New("登录成功但未获取到 VPN ticket cookie")
+	}
+
+	return cookies, nil
 }
 
-func (s *vpnSession) resetSession(transport *http.Transport) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	ns := newVpnSession(transport)
-	s.cookieJar = ns.cookieJar
-	s.httpClient = ns.httpClient
-	s.nativeHttp = nil
-}
-
-// getLoginPage Step 1: 获取登录页，提取 execution
-func (s *vpnSession) getLoginPage(ctx context.Context) (string, error) {
+// getLoginPage Step 1: 获取登录页，提取 execution token
+func (c *VpnCasClient) getLoginPage(ctx context.Context, jar *cookiejar.Jar) (string, error) {
 	casHash := types.VpnHashMapping["cas"].Hash
 	serviceURL := url.QueryEscape("https://vpncas.ahut.edu.cn/login?cas_login=true")
 	path := fmt.Sprintf("/https/%s/cas/login?service=%s", casHash, serviceURL)
 
-	resp, err := s.httpClient.R().
+	loginClient := resty.New().
+		SetCookieJar(jar).
+		SetTransport(c.transport).
+		SetTimeout(30 * time.Second).
+		SetHeaders(map[string]string{"User-Agent": common.UA})
+	common.SetProxyFromEnv(loginClient)
+	loginClient.SetRedirectPolicy(resty.FlexibleRedirectPolicy(10))
+
+	resp, err := loginClient.R().
 		SetContext(ctx).
 		SetHeader("Referer", VpnCasBaseURL+"/").
-		Get(path)
+		Get(VpnCasBaseURL + path)
 	if err != nil {
-		return "", fmt.Errorf("GET 登录页失败: %w", err)
+		return "", fmt.Errorf("获取登录页失败: %w", err)
 	}
 
 	re := regexp.MustCompile(`name="execution"\s+value="([^"]+)"`)
@@ -411,23 +283,24 @@ func (s *vpnSession) getLoginPage(ctx context.Context) (string, error) {
 	return matches[1], nil
 }
 
-// submitLogin Step 2+3: 提交登录，手动跟踪重定向完成 ticket 验证
-// 使用原生 http.Client（resty 的 cookie 处理在重定向时有问题）
-func (s *vpnSession) submitLogin(ctx context.Context, transport *http.Transport, username, password, execution string) error {
+// submitLogin Step 2+3: 提交登录，跟踪重定向链完成 ticket 验证
+// 使用原生 http.Client（重定向链复杂，resty 处理不完整）
+func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, username, password, execution string) error {
 	casHash := types.VpnHashMapping["cas"].Hash
 	serviceURL := url.QueryEscape("https://vpncas.ahut.edu.cn/login?cas_login=true")
 	loginURL := fmt.Sprintf("%s/https/%s/cas/login?service=%s", VpnCasBaseURL, casHash, serviceURL)
 
-	// 用原生 http.Client（与 VpnGet 共享，确保 cookie 一致）
 	hc := &http.Client{
-		Timeout: 30 * time.Second,
-		Jar:     s.cookieJar,
+		Timeout:   30 * time.Second,
+		Jar:       jar,
+		Transport: c.transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			return http.ErrUseLastResponse
+			if len(via) >= 10 {
+				return errors.New("重定向次数过多")
+			}
+			return nil
 		},
-		Transport: transport,
 	}
-	s.nativeHttp = hc
 
 	formData := url.Values{
 		"username":    {username},
@@ -451,87 +324,192 @@ func (s *vpnSession) submitLogin(ctx context.Context, transport *http.Transport,
 
 	resp, err := hc.Do(req)
 	if err != nil {
-		return fmt.Errorf("登录 POST 失败: %w", err)
+		return fmt.Errorf("登录请求失败: %w", err)
 	}
 	defer resp.Body.Close()
-	io.ReadAll(resp.Body)
+	io.Copy(io.Discard, resp.Body)
 
-	if resp.StatusCode != 302 {
-		return fmt.Errorf("登录未返回 302，状态码: %d", resp.StatusCode)
-	}
-
-	ticketURL := resp.Header.Get("Location")
-	if ticketURL == "" {
-		return fmt.Errorf("登录后未收到 Location 头")
-	}
-	if strings.HasPrefix(ticketURL, "/") {
-		ticketURL = VpnCasBaseURL + ticketURL
-	}
-
-	// 手动跟随 ticket（允许重定向）
-	hc.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		return nil // 允许所有重定向
-	}
-
-	ticketResp, err := hc.Get(ticketURL)
-	if err != nil {
-		return fmt.Errorf("ticket 验证失败: %w", err)
-	}
-	defer ticketResp.Body.Close()
-	io.ReadAll(ticketResp.Body)
-
-	// 日志
+	// 验证 cookie jar 中是否有 VPN ticket
 	u, _ := url.Parse(VpnCasBaseURL)
-	cookies := s.cookieJar.Cookies(u)
-	for _, ck := range cookies {
-		if strings.Contains(ck.Name, "ticket") || strings.Contains(ck.Name, "route") {
-			showVal := ck.Value
-			if len(showVal) > 16 {
-				showVal = showVal[:16]
-			}
-			common.SysLog(fmt.Sprintf("[VPN] cookie: %s=%s", ck.Name, showVal))
+	hasTicket := false
+	for _, cookie := range jar.Cookies(u) {
+		if strings.Contains(cookie.Name, "wengine_vpn_ticket") {
+			hasTicket = true
+			break
 		}
 	}
-	common.SysLog(fmt.Sprintf("[VPN] 登录完成, cookie数=%d", len(cookies)))
-
+	if !hasTicket {
+		return errors.New("CAS 登录后未获取到 VPN ticket cookie")
+	}
 	return nil
 }
 
-func (s *vpnSession) hasVpnTicket() bool {
-	u, _ := url.Parse(VpnCasBaseURL)
-	s.mu.Lock()
-	cookies := s.cookieJar.Cookies(u)
-	s.mu.Unlock()
-	for _, c := range cookies {
-		if strings.Contains(c.Name, "wengine_vpn_ticket") {
-			return true
+// ---------- 会话管理 ----------
+
+// reLogin 重新登录并更新 Redis 中的凭证
+func (c *VpnCasClient) reLogin(ctx context.Context, userID string) error {
+	_, err, _ := c.loginGroup.Do("relogin:"+userID, func() (any, error) {
+		if c.IsLoggedIn(ctx, userID) {
+			return nil, nil
 		}
-	}
-	return false
+		username, password, err := c.resolveCredentials(ctx, userID)
+		if err != nil {
+			return nil, fmt.Errorf("获取 VPN 凭证失败: %w", err)
+		}
+		if err := c.Login(ctx, userID, username, password); err != nil {
+			return nil, fmt.Errorf("VPN 重新登录失败: %w", err)
+		}
+		return nil, nil
+	})
+	return err
 }
 
-// doCookieSync 执行一次 Cookie 同步请求，返回响应体
-func (s *vpnSession) doCookieSync(ctx context.Context, host, scheme, path string) ([]byte, error) {
-	resp, err := s.httpClient.R().
-		SetContext(ctx).
-		SetQueryParams(map[string]string{
-			"method":        "get",
-			"host":          host,
-			"scheme":        scheme,
-			"path":          path,
-			"vpn_timestamp": fmt.Sprintf("%d", time.Now().UnixMilli()),
-		}).
-		SetHeader("Referer", VpnCasBaseURL+"/").
-		Get("/wengine-vpn/cookie")
+// ensureSession 确保用户有有效的 VPN 会话，返回 cookies
+func (c *VpnCasClient) ensureSession(ctx context.Context, userID string) (map[string]string, error) {
+	// 尝试从 Redis 加载
+	cookies, err := c.loadCookies(ctx, userID)
+	if err == nil {
+		for name := range cookies {
+			if strings.Contains(name, "wengine_vpn_ticket") {
+				return cookies, nil
+			}
+		}
+	}
+
+	// 无有效凭证，使用 singleflight 防并发重入
+	v, err, _ := c.loginGroup.Do("login:"+userID, func() (any, error) {
+		cookies, err := c.loadCookies(ctx, userID)
+		if err == nil {
+			for name := range cookies {
+				if strings.Contains(name, "wengine_vpn_ticket") {
+					return cookies, nil
+				}
+			}
+		}
+
+		username, password, err := c.resolveCredentials(ctx, userID)
+		if err != nil {
+			return nil, fmt.Errorf("获取 VPN 凭证失败: %w", err)
+		}
+
+		if err := c.Login(ctx, userID, username, password); err != nil {
+			return nil, fmt.Errorf("VPN 登录失败: %w", err)
+		}
+
+		cookies, err = c.loadCookies(ctx, userID)
+		if err != nil {
+			return nil, fmt.Errorf("登录后读取凭证失败: %w", err)
+		}
+		return cookies, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return v.(map[string]string), nil
+}
+
+// ---------- Redis 凭证管理 ----------
+
+// loadCookies 从 Redis 加载 VPN cookies
+func (c *VpnCasClient) loadCookies(ctx context.Context, userID string) (map[string]string, error) {
+	cred, err := common.GetSysCredential(ctx, userID, common.VpnCasSysCode)
+	if err != nil {
+		return nil, err
+	}
+	if cred == nil || cred.Token == "" {
+		return nil, errors.New("无 VPN 凭证")
+	}
+	var cookies map[string]string
+	if err := json.Unmarshal([]byte(cred.Token), &cookies); err != nil {
+		return nil, fmt.Errorf("解析 VPN 凭证失败: %w", err)
+	}
+	return cookies, nil
+}
+
+// saveCookies 将 VPN cookies 持久化到 Redis
+func (c *VpnCasClient) saveCookies(ctx context.Context, userID string, cookies map[string]string) error {
+	data, err := json.Marshal(cookies)
+	if err != nil {
+		return err
+	}
+	return common.SetSysCredential(ctx, userID, common.VpnCasSysCode, string(data))
+}
+
+// ---------- HTTP 请求 ----------
+
+// doCookieSync 执行一次 Cookie 同步请求
+func (c *VpnCasClient) doCookieSync(ctx context.Context, cookies map[string]string, host, scheme, path string) ([]byte, error) {
+	req := c.httpClient.R().SetContext(ctx)
+	for name, value := range cookies {
+		req.SetCookie(&http.Cookie{Name: name, Value: value})
+	}
+	req.SetHeader("Referer", VpnCasBaseURL+"/")
+
+	resp, err := req.SetQueryParams(map[string]string{
+		"method":        "get",
+		"host":          host,
+		"scheme":        scheme,
+		"path":          path,
+		"vpn_timestamp": fmt.Sprintf("%d", time.Now().UnixMilli()),
+	}).Get(VpnCasBaseURL + "/wengine-vpn/cookie")
 	if err != nil {
 		return nil, fmt.Errorf("Cookie 同步请求失败: %w", err)
 	}
 	return resp.Body(), nil
 }
 
+// doRequest 执行一次 VPN 代理请求（GET/POST），使用 resty + 按需注入 cookie
+func (c *VpnCasClient) doRequest(ctx context.Context, method, vpnURL string, cookies map[string]string, formBody map[string]string) ([]byte, error) {
+	req := c.httpClient.R().SetContext(ctx)
+	for name, value := range cookies {
+		req.SetCookie(&http.Cookie{Name: name, Value: value})
+	}
+
+	// 构造 Referer
+	ref := VpnCasBaseURL + "/"
+	if strings.HasPrefix(vpnURL, VpnCasBaseURL+"/") {
+		rest := vpnURL[len(VpnCasBaseURL)+1:]
+		if parts := strings.SplitN(rest, "/", 3); len(parts) >= 2 {
+			ref = VpnCasBaseURL + "/" + parts[0] + "/" + parts[1] + "/"
+		}
+	}
+	req.SetHeader("Referer", ref)
+
+	var resp *resty.Response
+	var err error
+
+	switch strings.ToUpper(method) {
+	case "GET":
+		resp, err = req.Get(vpnURL)
+	case "POST":
+		form := url.Values{}
+		for k, v := range formBody {
+			form.Set(k, v)
+		}
+		req.SetHeader("Content-Type", "application/x-www-form-urlencoded")
+		resp, err = req.SetBody(form.Encode()).Post(vpnURL)
+	default:
+		return nil, fmt.Errorf("不支持的请求方法: %s", method)
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("请求失败: %w", err)
+	}
+	return resp.Body(), nil
+}
+
+// resolveCredentials 从数据库获取用户的 VPN 凭证
+func (c *VpnCasClient) resolveCredentials(_ context.Context, userID string) (username, password string, err error) {
+	creds, err := model.GetSysUserByUserID(userID, common.VpnCasSysCode)
+	if err != nil {
+		return "", "", fmt.Errorf("用户 %s 未绑定 VPN 账号: %w", userID, err)
+	}
+	return creds.Username, creds.Password, nil
+}
+
 // ---------- 工具函数 ----------
 
-// isVpnLoginPage 检查响应是否为登录页
+// isVpnLoginPage 检查响应是否为 VPN 登录页
 func isVpnLoginPage(body []byte) bool {
 	s := string(body)
 	return strings.Contains(s, `name="execution"`) &&

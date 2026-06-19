@@ -297,8 +297,8 @@ func (s *NewsService) getArticleViaVPN(articleURL string, userID string) (*types
 		internalPath = "/" + internalPath
 	}
 
-	// 通过 ProxiedRequest 一站式完成：登录检查 → Cookie同步 → URL转换 → 请求 → 过期重试
-	body, err := s.vpnClient.ProxiedRequest(context.Background(), "jwc", userID, "GET", internalPath, nil, nil)
+	// 通过 ProxyRequest 一站式完成：登录检查 → Cookie同步 → URL转换 → 请求 → 过期重试
+	body, err := s.vpnClient.ProxyRequest(context.Background(), "jwc", userID, "GET", internalPath, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("通过 VPN 获取文章失败: %w", err)
 	}
