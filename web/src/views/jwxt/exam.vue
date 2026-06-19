@@ -185,6 +185,8 @@ onPullDownRefresh(() => {
 /* 考试列表 */
 .exam-list {
   padding: 0 $spacing-md;
+  margin-top: $spacing-md;
+
   .exam-item {
     @include fabric-card;
     overflow: hidden;

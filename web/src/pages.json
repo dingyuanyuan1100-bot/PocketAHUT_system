@@ -90,6 +90,18 @@
       }
     },
     {
+      "path": "views/news/index",
+      "style": {
+        "navigationBarTitleText": "校园新闻"
+      }
+    },
+    {
+      "path": "views/news/detail",
+      "style": {
+        "navigationBarTitleText": "新闻详情"
+      }
+    },
+    {
       "path": "views/user/about",
       "style": {
         "navigationBarTitleText": "关于我们"

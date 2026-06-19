@@ -451,7 +451,7 @@ async function showDetail(item: JwxtGrade) {
 /* 筛选区域 */
 .filter-section {
   padding: 0 $spacing-sm;
-  margin-bottom: $spacing-sm;
+  margin: $spacing-md 0 $spacing-sm;
 }
 
 /* 搜索栏 */

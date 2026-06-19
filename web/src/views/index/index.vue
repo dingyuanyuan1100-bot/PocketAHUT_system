@@ -312,6 +312,13 @@ const menuList = [
     color: COLORS.SAGE,
     path: ROUTES.CLASSROOM_HOME,
   },
+  {
+    id: 6,
+    label: "校园新闻",
+    icon: "\ue635",
+    color: COLORS.INDIGO,
+    path: ROUTES.NEWS_HOME,
+  },
 ];
 
 function navigateTo(path: string) {

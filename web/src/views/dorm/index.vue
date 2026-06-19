@@ -42,8 +42,6 @@
               <text class="info-value">{{ taskInfo.roomNo }}</text>
             </view>
           </view>
-
-
         </view>
 
         <view class="divider-stitch"></view>
@@ -97,7 +95,10 @@
     </view>
 
     <!-- 签到记录入口 -->
-    <view class="record-section fade-in-item" v-if="taskInfo" :style="{ animationDelay: '0.2s' }">
+    <view
+      class="record-section fade-in-item"
+      v-if="taskInfo"
+      :style="{ animationDelay: '0.2s' }">
       <view class="section-header">
         <text class="section-title">签到记录</text>
         <view class="stitch-line"></view>
@@ -189,7 +190,7 @@ onPullDownRefresh(() => {
 /* 任务卡片 */
 .task-card {
   @include fabric-card;
-  margin: 0 $spacing-md;
+  margin: $spacing-md $spacing-md 0;
   overflow: hidden;
   position: relative;
 
