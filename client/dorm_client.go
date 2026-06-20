@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/env"
+	"github.com/domye/campus/config"
 	"github.com/domye/campus/model"
 	"github.com/domye/campus/types"
 	"github.com/go-resty/resty/v2"
@@ -174,7 +174,7 @@ func (c DormClient)DormLogin(username, password string) (*types.DormLoginRespons
 // GetDormWechatConfig 获取微信签名配置
 func (c DormClient)GetDormWechatConfig(username string) (*types.DormWechatConfigResponse, error) {
 	// 构建页面URL（需要双重URL编码）
-	pageURL := fmt.Sprintf("https://xskq.ahut.edu.cn/wise/pages/ssgl/dormsign?taskId=%s&autoSign=1&scanSign=0&userId=%s", env.DormTaskID(), username)
+	pageURL := fmt.Sprintf("https://xskq.ahut.edu.cn/wise/pages/ssgl/dormsign?taskId=%s&autoSign=1&scanSign=0&userId=%s", config.DormTaskID(), username)
 	// 对页面URL进行双重编码
 	doubleEncodedURL := url.QueryEscape(url.QueryEscape(pageURL))
 	// 构建微信API的完整URL
@@ -206,7 +206,7 @@ func (c DormClient)DoDormSign(userID string, signData *types.DormSignRequest) (*
 // decryptSysPassword 使用 AES-256-GCM 解密子系统密码
 // decryptSysPassword 解密子系统密码
 func decryptSysPassword(encrypted string) (string, error) {
-	passphrase := env.SysPasswordEncryptKey()
+	passphrase := config.SysPasswordEncryptKey()
 	if passphrase == "" {
 		return encrypted, nil // 未配置密钥，视为明文
 	}

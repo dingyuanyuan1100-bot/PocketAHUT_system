@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
-	"github.com/domye/campus/env"
+	"github.com/domye/campus/config"
 	"github.com/domye/campus/types"
 	"github.com/go-resty/resty/v2"
 )
@@ -42,7 +42,7 @@ func NewNewsService() *NewsService {
 			"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
 		})
 
-	if proxyURL := env.ClientHTTPProxy(); proxyURL != "" {
+	if proxyURL := config.ClientHTTPProxy(); proxyURL != "" {
 		client.SetProxy(proxyURL)
 	}
 

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/domye/campus/env"
+	"github.com/domye/campus/config"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -27,13 +27,13 @@ func GenerateToken(userID, username string) (string, error) {
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString([]byte(env.JWTSecret()))
+	return token.SignedString([]byte(config.JWTSecret()))
 }
 
 // ParseToken 解析 JWT token
 func ParseToken(tokenString string) (*Claims, error) {
 	token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(token *jwt.Token) (interface{}, error) {
-		return []byte(env.JWTSecret()), nil
+		return []byte(config.JWTSecret()), nil
 	})
 
 	if err != nil {

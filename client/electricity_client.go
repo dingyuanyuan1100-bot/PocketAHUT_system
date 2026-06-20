@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/env"
+	"github.com/domye/campus/config"
 	"github.com/domye/campus/types"
 	"github.com/go-resty/resty/v2"
 )
@@ -132,7 +132,7 @@ func (c *ElectricityClient) ensureLogin() (map[string]string, error) {
 		return cookies, nil
 	}
 
-	loginResult, err := c.ElectricityLogin(env.ElectricityUsername(), env.ElectricityPassword())
+	loginResult, err := c.ElectricityLogin(config.ElectricityUsername(), config.ElectricityPassword())
 	if err != nil {
 		return nil, fmt.Errorf("登录失败: %w", err)
 	}
@@ -194,7 +194,7 @@ func (c *ElectricityClient) ElectricityRequest(method, path string, body map[str
 	// 检查是否未授权
 	if checkUnauthorized(result) {
 		// 重新登录
-		loginResult, err := c.ElectricityLogin(env.ElectricityUsername(), env.ElectricityPassword())
+		loginResult, err := c.ElectricityLogin(config.ElectricityUsername(), config.ElectricityPassword())
 		if err != nil {
 			return fmt.Errorf("重新登录失败: %w", err)
 		}

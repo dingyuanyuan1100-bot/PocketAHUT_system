@@ -1,0 +1,41 @@
+package config
+
+import "strings"
+
+func applyDefaults(cfg *Config) {
+	if cfg.App.GinMode == "" {
+		cfg.App.GinMode = "release"
+	}
+	if cfg.App.Port == 0 {
+		cfg.App.Port = 3000
+	}
+	if cfg.App.LogDir == "" {
+		cfg.App.LogDir = "./logs"
+	}
+	if cfg.Database.MaxIdleConns == 0 {
+		cfg.Database.MaxIdleConns = 10
+	}
+	if cfg.Database.MaxOpenConns == 0 {
+		cfg.Database.MaxOpenConns = 50
+	}
+	if cfg.Database.MaxLifetime == 0 {
+		cfg.Database.MaxLifetime = 1800
+	}
+	if cfg.Redis.PoolSize == 0 {
+		cfg.Redis.PoolSize = 10
+	}
+
+	cfg.App.GinMode = strings.ToLower(cfg.App.GinMode)
+	cfg.App.ConfigVersion = strings.TrimSpace(cfg.App.ConfigVersion)
+	cfg.Auth.JWTSecret = strings.TrimSpace(cfg.Auth.JWTSecret)
+	cfg.Dorm.TaskID = strings.TrimSpace(cfg.Dorm.TaskID)
+	cfg.Database.DSN = strings.TrimSpace(cfg.Database.DSN)
+	cfg.Electricity.Username = strings.TrimSpace(cfg.Electricity.Username)
+	cfg.Electricity.Password = strings.TrimSpace(cfg.Electricity.Password)
+	cfg.WeChat.AppID = strings.TrimSpace(cfg.WeChat.AppID)
+	cfg.WeChat.AppSecret = strings.TrimSpace(cfg.WeChat.AppSecret)
+	cfg.Redis.ConnString = strings.TrimSpace(cfg.Redis.ConnString)
+	cfg.Client.HTTPProxy = strings.TrimSpace(cfg.Client.HTTPProxy)
+	cfg.Client.SysPasswordEncryptKey = strings.TrimSpace(cfg.Client.SysPasswordEncryptKey)
+	cfg.App.LogDir = strings.TrimSpace(cfg.App.LogDir)
+}
