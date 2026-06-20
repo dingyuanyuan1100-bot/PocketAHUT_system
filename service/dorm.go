@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/domye/campus/env"
+	"github.com/domye/campus/config"
 	"github.com/domye/campus/model"
 	"github.com/domye/campus/types"
 
@@ -127,7 +127,12 @@ func (s DormService) BindDorm(userID, username, password string) (*types.DormBin
 		return nil, err
 	}
 
-	if err := model.UpsertSysUser(userID, common.DormSysCode, username, password); err != nil {
+	// 加密密码后存储
+	encryptedPwd, err := encryptSysPassword(password)
+	if err != nil {
+		return nil, fmt.Errorf("密码加密失败: %w", err)
+	}
+	if err := model.UpsertSysUser(userID, common.DormSysCode, username, encryptedPwd); err != nil {
 		return nil, fmt.Errorf("保存绑定信息失败: %w", err)
 	}
 
@@ -146,7 +151,7 @@ func (s DormService) GetDormTaskInfo(userID string) (*types.DormTaskInfo, error)
 
 	var rawResp types.DormTaskResponse
 	err := s.dorm_client.DormRequest(userID, "GET", "/api/flySource-yxgl/dormSignTask/getTaskByIdForApp", map[string]string{
-		"taskId":   env.DormTaskID(),
+		"taskId":   config.DormTaskID(),
 		"signDate": signDate,
 	}, nil, &rawResp)
 	if err != nil {
@@ -199,11 +204,11 @@ func (s DormService) DoDormSign(userID string) (*types.DormSignResponse, error) 
 
 	accuracyStr := strconv.FormatFloat(float64(randomAccuracy), 'f', 1, 32)
 
-	stuTaskId := generateStuTaskId(latStr, lngStr, accuracyStr, signDate, env.DormTaskID())
+	stuTaskId := generateStuTaskId(latStr, lngStr, accuracyStr, signDate, config.DormTaskID())
 
 	signData := types.DormSignRequest{
 		SignType:         0,
-		TaskId:           env.DormTaskID(),
+		TaskId:           config.DormTaskID(),
 		SignLat:          latStr,
 		SignLng:          lngStr,
 		LocationAccuracy: accuracyStr,
@@ -221,4 +226,13 @@ func (s DormService) DoDormSign(userID string) (*types.DormSignResponse, error) 
 	}
 
 	return result, nil
+}
+
+// encryptSysPassword 使用 AES-256-GCM 加密子系统密码
+func encryptSysPassword(password string) (string, error) {
+	passphrase := config.SysPasswordEncryptKey()
+	if passphrase == "" {
+		return password, nil // 未配置密钥，不加密
+	}
+	return common.EncryptSecret(password, common.DeriveKey(passphrase))
 }

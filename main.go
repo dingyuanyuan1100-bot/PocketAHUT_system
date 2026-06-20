@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -12,7 +13,7 @@ import (
 
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/env"
+	"github.com/domye/campus/config"
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/model"
@@ -33,10 +34,10 @@ func main() {
 	common.SysLog("ahut " + common.VERSION + " started")
 
 	// 非 debug 模式下切换到 Release 模式以提升性能
-	if env.GinMode() != "debug" {
+	if config.GinMode() != "debug" {
 		gin.SetMode(gin.ReleaseMode)
 	}
-	if env.DebugEnabled() {
+	if config.DebugEnabled() {
 		common.SysLog("以调试模式运行")
 	}
 
@@ -73,7 +74,7 @@ func main() {
 	// 设置所有路由
 	router.SetRouter(server, clientFactory)
 	// 获取监听端口：使用环境变量 PORT，未设置时使用默认值
-	var port = env.ServerPort()
+	var port = config.ServerPort()
 
 	// 输出启动成功信息（包含耗时和端口号）
 	common.LogStartupSuccess(startTime, port)
@@ -111,16 +112,17 @@ func main() {
 }
 
 func InitResources() error {
-	if err := env.Init(); err != nil {
+	if err := config.Init(); err != nil {
 		return err
 	}
 
-	if env.EnvVersion() != common.VERSION {
-		panic("Env环境文件版本与程序版本不匹配，程序将退出。")
+	if config.EnvVersion() != common.VERSION {
+		common.FatalLog("Env环境文件版本与程序版本不匹配")
+		return errors.New("Env环境文件版本与程序版本不匹配，程序将退出。")
 	}
 
 	// Debug 模式下自动生成 Swagger 文档
-	if env.DebugEnabled() {
+	if config.DebugEnabled() {
 		generateSwaggerDocs()
 	}
 

@@ -1,0 +1,157 @@
+package config
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+
+	"github.com/pelletier/go-toml/v2"
+)
+
+const defaultConfigPath = "configs/config.toml"
+
+type Config struct {
+	App         AppConfig         `toml:"app"`
+	Auth        AuthConfig        `toml:"auth"`
+	Dorm        DormConfig        `toml:"dorm"`
+	Database    DatabaseConfig    `toml:"database"`
+	Redis       RedisConfig       `toml:"redis"`
+	Client      ClientConfig      `toml:"client"`
+	Electricity ElectricityConfig `toml:"electricity"`
+	WeChat      WeChatConfig      `toml:"wechat"`
+}
+
+type AppConfig struct {
+	ConfigVersion string `toml:"config_version"`
+	GinMode       string `toml:"gin_mode"`
+	Port          int    `toml:"port"`
+	LogDir        string `toml:"log_dir"`
+	Debug         bool   `toml:"debug"`
+}
+
+type AuthConfig struct {
+	JWTSecret string `toml:"jwt_secret"`
+}
+
+type DormConfig struct {
+	TaskID string `toml:"task_id"`
+}
+
+type DatabaseConfig struct {
+	DSN                  string `toml:"dsn"`
+	MaxIdleConns         int    `toml:"max_idle_conns"`
+	MaxOpenConns         int    `toml:"max_open_conns"`
+	MaxLifetime          int    `toml:"max_lifetime"`
+	SysPasswordEncryptKey string `toml:"sys_password_encrypt_key"`
+}
+
+type RedisConfig struct {
+	ConnString string `toml:"conn_string"`
+	PoolSize   int    `toml:"pool_size"`
+}
+
+type ClientConfig struct {
+	HTTPProxy string `toml:"http_proxy"`
+}
+
+type ElectricityConfig struct {
+	Username string `toml:"username"`
+	Password string `toml:"password"`
+}
+
+type WeChatConfig struct {
+	AppID     string `toml:"app_id"`
+	AppSecret string `toml:"app_secret"`
+}
+
+var currentConfig Config
+var loadState struct {
+	sync.RWMutex
+	loaded bool
+}
+
+func markLoaded() {
+	loadState.Lock()
+	defer loadState.Unlock()
+	loadState.loaded = true
+}
+
+func ensureInitialized() {
+	loadState.RLock()
+	loaded := loadState.loaded
+	loadState.RUnlock()
+	if !loaded {
+		panic("配置尚未初始化，config.Init() 在访问配置项目前必须被调用。")
+	}
+}
+
+func loadConfig(path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("读取配置文件失败[%s]: %w", path, err)
+	}
+
+	var cfg Config
+	if err := toml.Unmarshal(data, &cfg); err != nil {
+		return fmt.Errorf("解析 TOML 配置失败[%s]: %w", path, err)
+	}
+
+	applyDefaults(&cfg)
+	if err := validateConfig(cfg); err != nil {
+		return err
+	}
+
+	currentConfig = cfg
+	markLoaded()
+	return nil
+}
+
+func validateConfig(cfg Config) error {
+	var missing []string
+
+	if cfg.App.ConfigVersion == "" {
+		missing = append(missing, "app.config_version")
+	}
+	if cfg.Auth.JWTSecret == "" {
+		missing = append(missing, "auth.jwt_secret")
+	}
+	if cfg.Dorm.TaskID == "" {
+		missing = append(missing, "dorm.task_id")
+	}
+	if cfg.Database.DSN == "" {
+		missing = append(missing, "database.dsn")
+	}
+	if cfg.Electricity.Username == "" {
+		missing = append(missing, "electricity.username")
+	}
+	if cfg.Electricity.Password == "" {
+		missing = append(missing, "electricity.password")
+	}
+	if cfg.Database.SysPasswordEncryptKey == "" {
+		missing = append(missing, "database.sys_password_encrypt_key")
+	}
+
+	if len(missing) > 0 {
+		return fmt.Errorf("配置文件缺少必须项: %s", strings.Join(missing, ", "))
+	}
+
+	if cfg.App.Port < 1 || cfg.App.Port > 65535 {
+		return fmt.Errorf("配置项 app.port 超出有效范围: %d", cfg.App.Port)
+	}
+
+	if cfg.Database.MaxIdleConns < 0 {
+		return fmt.Errorf("配置项 database.max_idle_conns 不能小于 0")
+	}
+	if cfg.Database.MaxOpenConns < 0 {
+		return fmt.Errorf("配置项 database.max_open_conns 不能小于 0")
+	}
+	if cfg.Database.MaxLifetime < 0 {
+		return fmt.Errorf("配置项 database.max_lifetime 不能小于 0")
+	}
+	if cfg.Redis.PoolSize < 0 {
+		return fmt.Errorf("配置项 redis.pool_size 不能小于 0")
+	}
+
+	return nil
+}

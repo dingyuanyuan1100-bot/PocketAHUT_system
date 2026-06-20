@@ -10,17 +10,17 @@ import (
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/domye/campus/client"
-	"github.com/domye/campus/env"
+	"github.com/domye/campus/config"
 	"github.com/domye/campus/types"
 	"github.com/go-resty/resty/v2"
 )
 
 const (
-	jwcBaseURL     = "https://jwc.ahut.edu.cn"
-	newsBaseURL    = "https://news.ahut.edu.cn"
-	academicURL    = jwcBaseURL + "/index/xytz.htm"
-	announceURL    = jwcBaseURL + "/index/fftz.htm"
-	schoolNewsURL  = newsBaseURL + "/xyyw.htm"
+	jwcBaseURL    = "https://jwc.ahut.edu.cn"
+	newsBaseURL   = "https://news.ahut.edu.cn"
+	academicURL   = jwcBaseURL + "/index/xytz.htm"
+	announceURL   = jwcBaseURL + "/index/fftz.htm"
+	schoolNewsURL = newsBaseURL + "/xyyw.htm"
 )
 
 // NewsType 新闻类别
@@ -28,7 +28,7 @@ type NewsType string
 
 const (
 	NewsAcademic     NewsType = "academic"     // 学业通知
-	NewsAnnouncement NewsType = "announcement"  // 公告通知
+	NewsAnnouncement NewsType = "announcement" // 公告通知
 	NewsSchool       NewsType = "school"       // 学校要闻
 )
 
@@ -45,7 +45,7 @@ func NewNewsService() *NewsService {
 			"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
 		})
 
-	if proxyURL := env.ClientHTTPProxy(); proxyURL != "" {
+	if proxyURL := config.ClientHTTPProxy(); proxyURL != "" {
 		client.SetProxy(proxyURL)
 	}
 
@@ -226,8 +226,8 @@ func (s *NewsService) GetArticleContent(articleURL string, userID string) (*type
 
 	// 尝试多种选择器定位正文区域（按优先级）
 	selectors := []string{
-		"#vsb_content",       // 通用高校CMS
-		"[id^=vsb_content]",  // vsb_content_7 等带编号变体
+		"#vsb_content",      // 通用高校CMS
+		"[id^=vsb_content]", // vsb_content_7 等带编号变体
 		".v_news_content",
 		"#content",
 		".content",

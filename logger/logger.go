@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/env"
+	"github.com/domye/campus/config"
 
 	"github.com/bytedance/gopkg/util/gopool"
 	"github.com/gin-gonic/gin"
@@ -43,7 +43,7 @@ func SetupLogger() {
 	defer func() {
 		setupLogWorking = false
 	}()
-	if env.LogDir() != "" {
+	if config.LogDir() != "" {
 		ok := setupLogLock.TryLock()
 		if !ok {
 			log.Println("安装日志已经在工作")
@@ -53,7 +53,7 @@ func SetupLogger() {
 			setupLogLock.Unlock()
 		}()
 
-		logPath := filepath.Join(env.LogDir(), fmt.Sprintf("ahut-%s.log", time.Now().Format("20060102150405")))
+		logPath := filepath.Join(config.LogDir(), fmt.Sprintf("ahut-%s.log", time.Now().Format("20060102150405")))
 		fd, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 		if err != nil {
 			log.Fatal("无法打开日志文件")
@@ -87,7 +87,7 @@ func LogError(ctx context.Context, msg string) {
 }
 
 func LogDebug(ctx context.Context, msg string, args ...any) {
-	if env.DebugEnabled() {
+	if config.DebugEnabled() {
 		if len(args) > 0 {
 			msg = fmt.Sprintf(msg, args...)
 		}

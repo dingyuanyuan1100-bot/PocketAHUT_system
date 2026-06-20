@@ -154,6 +154,9 @@ func (c *JwxtClient) storeCookies(userID string, cookies map[string]string) erro
 // updateSession 更新用户 session（仅更新 JSESSIONID 并重新存储）
 func (c *JwxtClient) updateSession(username, sessionID string) error {
 	oldCookies := c.loadCookies(username)
+	if oldCookies == nil {
+		oldCookies = map[string]string{}
+	}
 	oldCookies["JSESSIONID"] = sessionID
 	return c.storeCookies(username, oldCookies)
 }
@@ -175,18 +178,19 @@ func (c *JwxtClient) loadCookies(userID string) map[string]string {
 
 // ensureSession 确保用户有有效的 session，返回用户信息、sessionID 和完整 cookies
 // 返回 cookies 供上层直接传递给 doJwxtRequest，避免后续重复 loadCookies
-func (c *JwxtClient) ensureSession(userID string) (*model.SysUser, string, map[string]string, error) {
+// forceRelogin=true 时跳过 Redis 缓存，强制重新登录
+func (c *JwxtClient) ensureSession(userID string, forceRelogin bool) (*model.SysUser, string, map[string]string, error) {
 	sysUser, err := model.GetSysUserByUserID(userID, common.JwxtSysCode)
 	if err != nil {
 		return nil, "", nil, errors.New("未绑定教务系统")
 	}
 
-	cookies := c.loadCookies(sysUser.Username)
-	if cookies != nil && cookies["JSESSIONID"] != "" {
-		return sysUser, cookies["JSESSIONID"], cookies, nil
+	// 解密密码
+	plainPwd, err := decryptSysPassword(sysUser.Password)
+	if err != nil {
+		return nil, "", nil, fmt.Errorf("密码解密失败: %w", err)
 	}
-
-	cookies, err = c.refreshSessionSignleFlight(userID, sysUser.Username, sysUser.Password)
+	cookies, err := c.refreshSessionSignleFlight(userID, sysUser.Username, plainPwd, forceRelogin)
 	if err != nil {
 		return nil, "", nil, err
 	}
@@ -195,19 +199,24 @@ func (c *JwxtClient) ensureSession(userID string) (*model.SysUser, string, map[s
 }
 
 // refreshSessionSignleFlight 同一时间仅能一次向学校教务系统刷新凭证
-func (c *JwxtClient) refreshSessionSignleFlight(userID string, username string, password string) (map[string]string, error) {
-	// 二次检查
+func (c *JwxtClient) refreshSessionSignleFlight(userID string, username string, password string, forceRelogin bool) (map[string]string, error) {
 	v, err, shared := c.loginGroup.Do("jwxt_login:"+userID, func() (any, error) {
-		cookies := c.loadCookies(userID)
-		if cookies != nil && cookies["JSESSIONID"] != "" {
+		cookies := c.loadCookies(username)
+		if !forceRelogin && cookies != nil && cookies["JSESSIONID"] != "" {
 			return cookies, nil
+		}
+
+		// 在 singleflight 保护下删除过期/无效凭证，避免其他 goroutine 在
+		// storeCookies 和 loadCookies 之间插入 DeleteSysCredential 导致竞态
+		if delErr := common.DeleteSysCredential(context.Background(), username, common.JwxtSysCode); delErr != nil {
+			common.SysError("清除过期凭证失败: " + delErr.Error())
 		}
 
 		if err := c.JwxtLogin(username, password); err != nil {
 			return nil, err
 		}
 
-		cookies = c.loadCookies(userID)
+		cookies = c.loadCookies(username)
 		if cookies == nil || cookies["JSESSIONID"] == "" {
 			return nil, errors.New("教务系统登录成功但是无法获取凭证")
 		}
@@ -275,7 +284,7 @@ func isSessionExpired(body []byte) bool {
 
 // JwxtRequest 通用请求（自动处理 session）
 func (c *JwxtClient) JwxtRequest(userID, method, path string, params map[string]string, result any) ([]byte, error) {
-	sysUser, sessionID, cookies, err := c.ensureSession(userID)
+	sysUser, sessionID, cookies, err := c.ensureSession(userID, false)
 	if err != nil {
 		return nil, err
 	}
@@ -286,14 +295,12 @@ func (c *JwxtClient) JwxtRequest(userID, method, path string, params map[string]
 	}
 
 	// session 过期重试（最多 5 次）
+	// 不再手动删除 Redis 凭证，由 ensureSession → refreshSessionSignleFlight
+	// 在 singleflight 保护下统一处理删除 + 重新登录，避免并发竞态
 	maxRetries := 5
 	for i := 0; i < maxRetries && isSessionExpired(body); i++ {
-		// 删除 Redis 中缓存的旧凭证，使 ensureSession 触发重新登录
-		if delErr := common.DeleteSysCredential(context.Background(), sysUser.Username, common.JwxtSysCode); delErr != nil {
-			common.SysError("清除过期凭证失败: " + delErr.Error())
-		}
 		var s *model.SysUser
-		s, sessionID, cookies, err = c.ensureSession(userID)
+		s, sessionID, cookies, err = c.ensureSession(userID, true)
 		if err != nil {
 			return nil, err
 		}
@@ -320,7 +327,7 @@ func (c *JwxtClient) JwxtRequest(userID, method, path string, params map[string]
 
 // JwxtLogout 教务系统登出
 func (c *JwxtClient) JwxtLogout(userID string) error {
-	sysUser, sessionID, cookies, err := c.ensureSession(userID)
+	sysUser, sessionID, cookies, err := c.ensureSession(userID, false)
 	if err != nil {
 		return errors.New("未绑定教务系统")
 	}
