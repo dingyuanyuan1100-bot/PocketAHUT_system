@@ -3,6 +3,7 @@ package common
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 )
 
@@ -52,8 +53,21 @@ func allSysCredentials(ctx context.Context, userID string) (SysCredentials, erro
 	return creds, nil
 }
 
+// perUserMu 按用户粒度的互斥锁，保护 SetSysCredential / DeleteSysCredential
+// 的 read-modify-write 序列，防止多个子系统并发写入时丢失更新
+var perUserMu sync.Map
+
+func getUserCredMu(userID string) *sync.Mutex {
+	mu, _ := perUserMu.LoadOrStore(userID, &sync.Mutex{})
+	return mu.(*sync.Mutex)
+}
+
 // SetSysCredential 设置指定子系统的凭证
 func SetSysCredential(ctx context.Context, userID, sysCode, token string) error {
+	mu := getUserCredMu(userID)
+	mu.Lock()
+	defer mu.Unlock()
+
 	key := sysCredentialKey(userID)
 
 	creds, err := allSysCredentials(ctx, userID)
@@ -75,6 +89,10 @@ func SetSysCredential(ctx context.Context, userID, sysCode, token string) error 
 
 // DeleteSysCredential 删除指定子系统的凭证
 func DeleteSysCredential(ctx context.Context, userID, sysCode string) error {
+	mu := getUserCredMu(userID)
+	mu.Lock()
+	defer mu.Unlock()
+
 	key := sysCredentialKey(userID)
 
 	creds, err := allSysCredentials(ctx, userID)
