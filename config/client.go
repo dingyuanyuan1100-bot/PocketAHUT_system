@@ -24,5 +24,5 @@ func JWTSecret() string {
 // 若未设置，返回空 string，表示不启用加密。
 func SysPasswordEncryptKey() string {
 	ensureInitialized()
-	return currentConfig.Client.SysPasswordEncryptKey
+	return currentConfig.Database.SysPasswordEncryptKey
 }

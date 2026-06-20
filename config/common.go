@@ -39,10 +39,11 @@ type DormConfig struct {
 }
 
 type DatabaseConfig struct {
-	DSN          string `toml:"dsn"`
-	MaxIdleConns int    `toml:"max_idle_conns"`
-	MaxOpenConns int    `toml:"max_open_conns"`
-	MaxLifetime  int    `toml:"max_lifetime"`
+	DSN                  string `toml:"dsn"`
+	MaxIdleConns         int    `toml:"max_idle_conns"`
+	MaxOpenConns         int    `toml:"max_open_conns"`
+	MaxLifetime          int    `toml:"max_lifetime"`
+	SysPasswordEncryptKey string `toml:"sys_password_encrypt_key"`
 }
 
 type RedisConfig struct {
@@ -51,8 +52,7 @@ type RedisConfig struct {
 }
 
 type ClientConfig struct {
-	HTTPProxy             string `toml:"http_proxy"`
-	SysPasswordEncryptKey string `toml:"sys_password_encrypt_key"`
+	HTTPProxy string `toml:"http_proxy"`
 }
 
 type ElectricityConfig struct {
@@ -128,8 +128,8 @@ func validateConfig(cfg Config) error {
 	if cfg.Electricity.Password == "" {
 		missing = append(missing, "electricity.password")
 	}
-	if cfg.Client.SysPasswordEncryptKey == "" {
-		missing = append(missing, "client.sys_password_encrypt_key")
+	if cfg.Database.SysPasswordEncryptKey == "" {
+		missing = append(missing, "database.sys_password_encrypt_key")
 	}
 
 	if len(missing) > 0 {

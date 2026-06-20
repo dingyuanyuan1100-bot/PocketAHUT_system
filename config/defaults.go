@@ -36,6 +36,6 @@ func applyDefaults(cfg *Config) {
 	cfg.WeChat.AppSecret = strings.TrimSpace(cfg.WeChat.AppSecret)
 	cfg.Redis.ConnString = strings.TrimSpace(cfg.Redis.ConnString)
 	cfg.Client.HTTPProxy = strings.TrimSpace(cfg.Client.HTTPProxy)
-	cfg.Client.SysPasswordEncryptKey = strings.TrimSpace(cfg.Client.SysPasswordEncryptKey)
+	cfg.Database.SysPasswordEncryptKey = strings.TrimSpace(cfg.Database.SysPasswordEncryptKey)
 	cfg.App.LogDir = strings.TrimSpace(cfg.App.LogDir)
 }

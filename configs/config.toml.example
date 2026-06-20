@@ -16,6 +16,7 @@ dsn = "root:password@tcp(127.0.0.1:5432)"
 max_idle_conns = 10
 max_open_conns = 50
 max_lifetime = 1800
+sys_password_encrypt_key = ""
 
 [redis]
 conn_string = "redis://localhost:6379/0"
@@ -23,7 +24,7 @@ pool_size = 10
 
 [client]
 http_proxy = ""
-sys_password_encrypt_key = ""
+
 
 [electricity]
 username = ""
