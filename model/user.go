@@ -1,8 +1,10 @@
 package model
 
-import "gorm.io/gorm"
+import (
+	"context"
 
-// ========== 数据库模型 ==========
+	"gorm.io/gorm"
+)
 
 type User struct {
 	ID          int            `json:"id" gorm:"primarykey"`
@@ -16,26 +18,24 @@ type User struct {
 	LastLoginAt int64          `json:"last_login_at" gorm:"default:0;column:last_login_at"`
 }
 
-// ========== 数据库模型 ==========
-
 // SysUserVO 子系统绑定视图对象
 type SysUserVO struct {
 	UserID      string `json:"user_id"`
 	SysCode     string `json:"sys_code"`
-	Username    string `json:"username"` // 子系统用户名
+	Username    string `json:"username"`
 	CreatedAt   int    `json:"created_at"`
 	LastLoginAt int    `json:"last_login_at"`
 }
 
 // CreateUser 创建用户
-func CreateUser(user *User) error {
-	return db.Create(user).Error
+func CreateUser(ctx context.Context, user *User) error {
+	return db.WithContext(ctx).Create(user).Error
 }
 
 // GetUserByUsername 根据用户名查询用户
-func GetUserByUsername(username string) (*User, error) {
+func GetUserByUsername(ctx context.Context, username string) (*User, error) {
 	var user User
-	err := db.Where("username = ?", username).First(&user).Error
+	err := db.WithContext(ctx).Where("username = ?", username).First(&user).Error
 	if err != nil {
 		return nil, err
 	}
@@ -43,9 +43,9 @@ func GetUserByUsername(username string) (*User, error) {
 }
 
 // GetUserByID 根据 ID 查询用户
-func GetUserByID(id string) (*User, error) {
+func GetUserByID(ctx context.Context, id string) (*User, error) {
 	var user User
-	err := db.First(&user, id).Error
+	err := db.WithContext(ctx).First(&user, id).Error
 	if err != nil {
 		return nil, err
 	}
@@ -53,14 +53,14 @@ func GetUserByID(id string) (*User, error) {
 }
 
 // UpdateLastLoginTime 更新最后登录时间
-func UpdateLastLoginTime(userID int, lastLoginAt int64) error {
-	return db.Model(&User{}).Where("id = ?", userID).Update("last_login_at", lastLoginAt).Error
+func UpdateLastLoginTime(ctx context.Context, userID int, lastLoginAt int64) error {
+	return db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("last_login_at", lastLoginAt).Error
 }
 
 // GetUserByWeChatID 根据微信 openid 查询用户
-func GetUserByWeChatID(wechatID string) (*User, error) {
+func GetUserByWeChatID(ctx context.Context, wechatID string) (*User, error) {
 	var user User
-	err := db.Where("wechat_id = ?", wechatID).First(&user).Error
+	err := db.WithContext(ctx).Where("wechat_id = ?", wechatID).First(&user).Error
 	if err != nil {
 		return nil, err
 	}
@@ -68,21 +68,21 @@ func GetUserByWeChatID(wechatID string) (*User, error) {
 }
 
 // UpdateUserWeChatID 更新用户的微信 openid
-func UpdateUserWeChatID(userID int, wechatID string) error {
-	return db.Model(&User{}).Where("id = ?", userID).Update("wechat_id", wechatID).Error
+func UpdateUserWeChatID(ctx context.Context, userID int, wechatID string) error {
+	return db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("wechat_id", wechatID).Error
 }
 
 // UpdateUserQQNumber 更新用户的 QQ 号
-func UpdateUserQQNumber(userID int, qqNumber string) error {
-	return db.Model(&User{}).Where("id = ?", userID).Update("qq_number", qqNumber).Error
+func UpdateUserQQNumber(ctx context.Context, userID int, qqNumber string) error {
+	return db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("qq_number", qqNumber).Error
 }
 
 // UpdateUserUsername 更新用户用户名
-func UpdateUserUsername(userID int, username string) error {
-	return db.Model(&User{}).Where("id = ?", userID).Update("username", username).Error
+func UpdateUserUsername(ctx context.Context, userID int, username string) error {
+	return db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("username", username).Error
 }
 
 // UpdateUserPassword 更新用户密码
-func UpdateUserPassword(userID int, hashedPassword string) error {
-	return db.Model(&User{}).Where("id = ?", userID).Update("password", hashedPassword).Error
+func UpdateUserPassword(ctx context.Context, userID int, hashedPassword string) error {
+	return db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("password", hashedPassword).Error
 }

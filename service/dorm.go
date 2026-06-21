@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
@@ -28,7 +29,6 @@ func NewDormService(dorm_client DormGateway) DormService {
 	}
 }
 
-//
 type DormGateway interface {
 	DormLogin(username string, password string) (*types.DormLoginResponse, error)
 	DormRequest(userID, method, path string, params map[string]string, body any, result any) error
@@ -38,31 +38,27 @@ type DormGateway interface {
 }
 
 // BindDormRoom 绑定宿舍（用于电费查询）
-func BindDormRoom(userID int, req *types.DormBindingRequest) (*types.DormBindingResponse, error) {
-	// 验证房间号格式（必须3位数字）
+func BindDormRoom(ctx context.Context, userID int, req *types.DormBindingRequest) (*types.DormBindingResponse, error) {
 	if len(req.RoomNo) != 3 {
 		return nil, fmt.Errorf("房间号必须为3位数字")
 	}
 
-	// 检查是否已有绑定
-	existing, err := model.GetDormBindingByUserID(userID)
+	existing, err := model.GetDormBindingByUserID(ctx, userID)
 	if err == nil && existing != nil {
-		// 更新现有绑定
 		existing.Xiaoqu = req.Xiaoqu
 		existing.LdId = req.LdId
 		existing.RoomNo = req.RoomNo
-		if err := model.UpdateDormBinding(existing); err != nil {
+		if err := model.UpdateDormBinding(ctx, existing); err != nil {
 			return nil, fmt.Errorf("更新宿舍绑定失败: %w", err)
 		}
 	} else {
-		// 创建新绑定
 		binding := &model.DormBinding{
 			UserID: userID,
 			Xiaoqu: req.Xiaoqu,
 			LdId:   req.LdId,
 			RoomNo: req.RoomNo,
 		}
-		if err := model.CreateDormBinding(binding); err != nil {
+		if err := model.CreateDormBinding(ctx, binding); err != nil {
 			return nil, fmt.Errorf("创建宿舍绑定失败: %w", err)
 		}
 	}
@@ -75,8 +71,8 @@ func BindDormRoom(userID int, req *types.DormBindingRequest) (*types.DormBinding
 }
 
 // GetDormBinding 获取用户宿舍绑定
-func GetDormBinding(userID int) (*types.DormBindingResponse, error) {
-	binding, err := model.GetDormBindingByUserID(userID)
+func GetDormBinding(ctx context.Context, userID int) (*types.DormBindingResponse, error) {
+	binding, err := model.GetDormBindingByUserID(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("未绑定宿舍")
 	}
@@ -88,9 +84,9 @@ func GetDormBinding(userID int) (*types.DormBindingResponse, error) {
 	}, nil
 }
 
-// DeleteDormBinding 删除用户宿舍绑定
-func DeleteDormBindingService(userID int) error {
-	return model.DeleteDormBinding(userID)
+// DeleteDormBindingService 删除用户宿舍绑定
+func DeleteDormBindingService(ctx context.Context, userID int) error {
+	return model.DeleteDormBinding(ctx, userID)
 }
 
 // ========== 晚寝签到服务 ==========
@@ -122,7 +118,7 @@ func generateStuTaskId(lat, lng, accuracyStr, date, taskId string) string {
 }
 
 // BindDorm 绑定晚寝系统
-func (s DormService) BindDorm(userID, username, password string) (*types.DormBindResponse, error) {
+func (s DormService) BindDorm(ctx context.Context, userID, username, password string) (*types.DormBindResponse, error) {
 	loginResp, err := s.dorm_client.DormLogin(username, password)
 	if err != nil {
 		logger.Push(model.LoginLog{
@@ -142,12 +138,11 @@ func (s DormService) BindDorm(userID, username, password string) (*types.DormBin
 		Success:  1,
 	})
 
-	// 加密密码后存储
 	encryptedPwd, err := encryptSysPassword(password)
 	if err != nil {
 		return nil, fmt.Errorf("密码加密失败: %w", err)
 	}
-	if err := model.UpsertSysUser(userID, common.DormSysCode, username, encryptedPwd); err != nil {
+	if err := model.UpsertSysUser(ctx, userID, common.DormSysCode, username, encryptedPwd); err != nil {
 		return nil, fmt.Errorf("保存绑定信息失败: %w", err)
 	}
 

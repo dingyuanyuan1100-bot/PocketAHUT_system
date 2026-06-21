@@ -181,7 +181,7 @@ func (c *JwxtClient) loadCookies(userID string) map[string]string {
 // 返回 cookies 供上层直接传递给 doJwxtRequest，避免后续重复 loadCookies
 // forceRelogin=true 时跳过 Redis 缓存，强制重新登录
 func (c *JwxtClient) ensureSession(userID string, forceRelogin bool) (*model.SysUser, string, map[string]string, error) {
-	sysUser, err := model.GetSysUserByUserID(userID, common.JwxtSysCode)
+	sysUser, err := model.GetSysUserByUserID(context.Background(), userID, common.JwxtSysCode)
 	if err != nil {
 		return nil, "", nil, errors.New("未绑定教务系统")
 	}

@@ -51,7 +51,7 @@ func GenerateDormSign(apiPath, token string) string {
 // DormRequest 通用请求（自动签名 + token刷新），支持 JSON body
 func (c DormClient)DormRequest(userID, method, path string, params map[string]string, body any, result any) error {
 	// 先获取系统用户信息（晚寝账号）
-	sysUser, err := model.GetSysUserByUserID(userID, common.DormSysCode)
+	sysUser, err := model.GetSysUserByUserID(context.Background(), userID, common.DormSysCode)
 	if err != nil {
 		return errors.New("未绑定晚寝系统")
 	}

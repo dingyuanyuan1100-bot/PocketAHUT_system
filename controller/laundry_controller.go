@@ -29,7 +29,7 @@ func (h *LaundryHandler) GetLaundryStatusByUser(c *gin.Context) {
 		return
 	}
 
-	result, err := h.service.QueryLaundryByUser(userID)
+	result, err := h.service.QueryLaundryByUser(c.Request.Context(), userID)
 	if err != nil {
 		common.Fail(c, 500, "查询失败: "+err.Error())
 		return
