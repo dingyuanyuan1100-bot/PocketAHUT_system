@@ -45,11 +45,17 @@ export function clearToken() {
 
 // ---------- 类型 ----------
 
+export interface DailyCount {
+  date: string
+  count: number
+}
+
 export interface SummaryData {
   today_requests: number
   today_users: number
   today_ips: number
   hourly: number[]
+  weekly_requests: DailyCount[]
   top_paths: { path: string; count: number }[]
   top_ips: { ip: string; count: number }[]
 }

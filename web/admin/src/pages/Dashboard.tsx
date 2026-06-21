@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'motion/react'
-import { LuActivity, LuUsers, LuGlobe, LuChartBarBig } from 'react-icons/lu'
+import { LuActivity, LuUsers, LuGlobe, LuChartBarBig, LuCalendarDays } from 'react-icons/lu'
 import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts'
 import StatCard from '../components/StatCard'
 import DataTable, { type Column } from '../components/DataTable'
-import { fetchSummary, type SummaryData, type HotIPRow, fetchHotIPs } from '../api'
+import { fetchSummary, type SummaryData, type DailyCount, type HotIPRow, fetchHotIPs } from '../api'
 
 export default function Dashboard() {
   const [summary, setSummary] = useState<SummaryData | null>(null)
@@ -33,6 +33,12 @@ export default function Dashboard() {
   const hourlyData = summary.hourly.map((v, i) => ({
     hour: `${String(i).padStart(2, '0')}:00`,
     count: v,
+  }))
+
+  // 周趋势数据：将日期简化为 MM/DD
+  const weeklyData = (summary.weekly_requests || []).map((d: DailyCount) => ({
+    date: d.date.slice(5),
+    count: d.count,
   }))
 
   const topPathColumns: Column<{ path: string; count: number }>[] = [
@@ -80,6 +86,41 @@ export default function Dashboard() {
         <StatCard label="活跃用户" value={summary.today_users} icon={<LuUsers size={18} />} color="text-[#0d6efd]" />
         <StatCard label="活跃 IP" value={summary.today_ips} icon={<LuGlobe size={18} />} color="text-[#20c997]" />
         <StatCard label="今日峰值" value={Math.max(...summary.hourly)} icon={<LuChartBarBig size={18} />} color="text-[#fd7e14]" />
+      </div>
+
+      {/* Weekly trend chart */}
+      <div className="rounded-2xl bg-white border border-[#e9ecef] p-4 sm:p-6">
+        <div className="flex items-center gap-2 mb-4 sm:mb-6">
+          <LuCalendarDays size={16} className="text-[#6c757d]" />
+          <h3 className="text-sm font-semibold text-[#212529]">近 7 日请求趋势</h3>
+        </div>
+        <div className="h-48 sm:h-64">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={weeklyData} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#f1f3f5" />
+              <XAxis dataKey="date" tick={{ fill: '#6c757d', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fill: '#6c757d', fontSize: 11 }} axisLine={false} tickLine={false} width={35} />
+              <Tooltip
+                contentStyle={{
+                  background: '#fff',
+                  border: '1px solid #e9ecef',
+                  borderRadius: '12px',
+                  color: '#212529',
+                  fontSize: '13px',
+                  boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
+                }}
+              />
+              <Line
+                type="monotone"
+                dataKey="count"
+                stroke="#0d6efd"
+                strokeWidth={2}
+                dot={{ fill: '#0d6efd', r: 3, strokeWidth: 0 }}
+                activeDot={{ r: 5, fill: '#0d6efd', stroke: '#fff', strokeWidth: 2 }}
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
       </div>
 
       {/* Hourly chart */}
