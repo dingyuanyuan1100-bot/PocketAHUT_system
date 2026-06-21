@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"embed"
 	"errors"
 	"fmt"
 	"net/http"
@@ -21,6 +22,12 @@ import (
 	"github.com/domye/campus/service"
 	"github.com/gin-gonic/gin"
 )
+
+//go:embed web/admin/dist
+var adminBuildFS embed.FS
+
+//go:embed web/admin/dist/index.html
+var adminIndexPage []byte
 
 func main() {
 	// 记录启动时间，用于计算启动耗时
@@ -82,7 +89,7 @@ func main() {
 	)
 
 	// 设置所有路由
-	router.SetRouter(server, clientFactory)
+	router.SetRouter(server, clientFactory, adminBuildFS, adminIndexPage)
 	// 获取监听端口：使用环境变量 PORT，未设置时使用默认值
 	var port = config.ServerPort()
 
