@@ -86,6 +86,7 @@
 
 <script setup lang="ts">
 import { ref, reactive } from 'vue'
+import { onUnload } from '@dcloudio/uni-app'
 import NavBar from '@/components/business/NavBar.vue'
 import { useUserStore } from '@/stores/user'
 
@@ -96,6 +97,12 @@ const form = reactive({
   username: '',
   password: '',
   confirmPassword: ''
+})
+
+// 存储定时器句柄，页面卸载时清理
+let navigateTimer: ReturnType<typeof setTimeout> | null = null
+onUnload(() => {
+  if (navigateTimer) clearTimeout(navigateTimer)
 })
 
 async function handleRegister() {
@@ -123,7 +130,7 @@ async function handleRegister() {
   try {
     await userStore.register(form.username, form.password)
     uni.showToast({ title: '注册成功', icon: 'success' })
-    setTimeout(() => {
+    navigateTimer = setTimeout(() => {
       uni.navigateBack()
     }, 1000)
   } catch (error) {

@@ -16,7 +16,7 @@ export const useUserStore = defineStore("user", () => {
   async function login(username: string, password: string) {
     const res = await userApi.login({ username, password });
     token.value = res.token ?? null;
-    userInfo.value = res.user_info ?? null;
+    userInfo.value = (res.user_info as UserVO) ?? null;
     if (res.token) tokenManager.set(res.token);
     return res;
   }
@@ -25,7 +25,7 @@ export const useUserStore = defineStore("user", () => {
   async function wechatLogin(code: string): Promise<WeChatLoginResponse> {
     const res = await userApi.wechatLogin({ code });
     token.value = res.token ?? null;
-    userInfo.value = res.user_info ?? null;
+    userInfo.value = (res.user_info as UserVO) ?? null;
     isNewUser.value = res.is_new ?? false;
     if (res.token) tokenManager.set(res.token);
     return res;
@@ -61,7 +61,7 @@ export const useUserStore = defineStore("user", () => {
   // 获取用户信息
   async function fetchUserInfo() {
     const res = await userApi.getInfo();
-    userInfo.value = res;
+    userInfo.value = res as UserVO;
     return res;
   }
 

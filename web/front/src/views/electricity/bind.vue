@@ -138,9 +138,16 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
+import { onUnload } from "@dcloudio/uni-app";
 import NavBar from "@/components/business/NavBar.vue";
 import { dormApi, electricityApi } from "@/api";
 import type { DormBuildingItem } from "@/api/types";
+
+// 定时器句柄，页面卸载时清理
+let navigateTimer: ReturnType<typeof setTimeout> | null = null
+onUnload(() => {
+  if (navigateTimer) clearTimeout(navigateTimer)
+})
 
 const loading = ref(false);
 const showCampusPicker = ref(false);
@@ -231,7 +238,7 @@ async function handleBind() {
     });
 
     uni.showToast({ title: "绑定成功", icon: "success" });
-    setTimeout(() => {
+    navigateTimer = setTimeout(() => {
       uni.navigateBack();
     }, 1000);
   } catch (error) {

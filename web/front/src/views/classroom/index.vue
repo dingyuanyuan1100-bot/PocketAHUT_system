@@ -83,7 +83,7 @@
             class="tag"
             v-for="(item, i) in group.items"
             :key="i"
-            :style="'animation-delay:' + (i % 20) * 0.03 + 's'">
+            :style="{ animationDelay: (i % 20) * 0.03 + 's' }">
             <text class="tag-nm">{{ item.JSMC }}</text>
             <text class="tag-zw">{{ item.ZWS }}座</text>
           </view>

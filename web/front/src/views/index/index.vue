@@ -167,25 +167,23 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
-import { onShow, onPullDownRefresh } from "@dcloudio/uni-app";
+import { ref } from "vue";
+import { onShow, onPullDownRefresh, onUnload } from "@dcloudio/uni-app";
 import { useUserStore } from "@/stores/user";
 import { ROUTES, COLORS } from "@/constants";
 import { useSchedule } from "@/composables/useSchedule";
+import { useStatusBar } from "@/composables/useStatusBar";
 import { SECTION_TIME } from "@/constants";
 import { getCurrentSemester } from "@/utils/semester";
 import TabBar from "@/components/business/TabBar.vue";
 
-const statusBarHeight = ref(44);
+const { statusBarHeight } = useStatusBar();
 
-onMounted(() => {
-  try {
-    const sys = uni.getSystemInfoSync();
-    statusBarHeight.value = (sys.statusBarHeight || 44) + 6;
-  } catch {
-    statusBarHeight.value = 50;
-  }
-});
+// 定时器句柄，页面卸载时清理
+let navigateTimer: ReturnType<typeof setTimeout> | null = null
+onUnload(() => {
+  if (navigateTimer) clearTimeout(navigateTimer)
+})
 
 const userStore = useUserStore();
 const {
@@ -324,7 +322,7 @@ const menuList = [
 function navigateTo(path: string) {
   if (!userStore.isLoggedIn) {
     uni.showToast({ title: "请先登录", icon: "none" });
-    setTimeout(() => {
+    navigateTimer = setTimeout(() => {
       uni.navigateTo({ url: ROUTES.LOGIN });
     }, 1000);
     return;

@@ -25,11 +25,12 @@
       <text class="subtitle">Campus Service</text>
     </view>
 
+    <!-- #ifdef MP-WEIXIN || APP-PLUS -->
     <!-- 微信登录（仅小程序/App 环境） -->
-    <view class="wechat-section" v-if="canWechatLogin">
-      <button class="wechat-btn" :disabled="loading" @click="handleWechatLogin">
+    <view class="wechat-section">
+      <button class="wechat-btn" :disabled="wechatLoading" @click="handleWechatLogin">
         <text class="wechat-icon">&#x1f4f1;</text>
-        <text v-if="!loading">微信一键登录</text>
+        <text v-if="!wechatLoading">微信一键登录</text>
         <text v-else>登录中...</text>
       </button>
 
@@ -37,8 +38,9 @@
         <text class="divider-text">或使用账号登录</text>
       </view>
     </view>
+    <!-- #endif -->
 
-    <!-- 账号密码登录（备选） -->
+    <!-- 账号密码登录（通用备选） -->
     <view class="form-section">
       <view class="form-body">
         <view class="input-group">
@@ -69,8 +71,8 @@
             :maxlength="20" />
         </view>
 
-        <button class="login-btn" :disabled="loading" @click="handleLogin">
-          <text v-if="!loading">账号登录</text>
+        <button class="login-btn" :disabled="pwdLoading" @click="handleLogin">
+          <text v-if="!pwdLoading">账号登录</text>
           <text v-else>登录中...</text>
         </button>
       </view>
@@ -99,13 +101,14 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from "vue";
+import { onUnload } from "@dcloudio/uni-app";
 import { useUserStore } from "@/stores/user";
 import { ROUTES } from "@/constants";
 
 const userStore = useUserStore();
 const statusBarHeight = ref(20);
-const loading = ref(false);
-const canWechatLogin = ref(false);
+const wechatLoading = ref(false);
+const pwdLoading = ref(false);
 
 const form = reactive({
   username: "",
@@ -114,20 +117,24 @@ const form = reactive({
 
 // 微信登录
 async function handleWechatLogin() {
-  loading.value = true;
+  wechatLoading.value = true;
   try {
     const loginRes = await uni.login({ provider: "weixin" });
     if (loginRes.code) {
       const res = await userStore.wechatLogin(loginRes.code);
       uni.showToast({ title: "登录成功", icon: "success" });
 
-      setTimeout(() => {
+      // 清除可能残留的定时器
+      const timer = setTimeout(() => {
         if (res.is_new) {
           uni.navigateTo({ url: ROUTES.USER_BIND });
         } else {
           uni.reLaunch({ url: ROUTES.HOME });
         }
       }, 1000);
+
+      // 页面卸载时清除定时器
+      onUnload(() => clearTimeout(timer));
     } else {
       uni.showToast({ title: "获取授权失败", icon: "none" });
     }
@@ -135,7 +142,7 @@ async function handleWechatLogin() {
     console.log("微信登录失败", error);
     uni.showToast({ title: "登录失败，请尝试账号登录", icon: "none" });
   } finally {
-    loading.value = false;
+    wechatLoading.value = false;
   }
 }
 
@@ -146,17 +153,20 @@ async function handleLogin() {
     return;
   }
 
-  loading.value = true;
+  pwdLoading.value = true;
   try {
     await userStore.login(form.username, form.password);
     uni.showToast({ title: "登录成功", icon: "success" });
-    setTimeout(() => {
+
+    const timer = setTimeout(() => {
       uni.reLaunch({ url: ROUTES.HOME });
     }, 1000);
+
+    onUnload(() => clearTimeout(timer));
   } catch (error) {
     // 错误已在 request 中处理
   } finally {
-    loading.value = false;
+    pwdLoading.value = false;
   }
 }
 
@@ -169,16 +179,11 @@ function goHome() {
 }
 
 onMounted(() => {
-  // 获取状态栏高度
   try {
     const sys = uni.getSystemInfoSync();
     statusBarHeight.value = sys.statusBarHeight || 20;
-    // uni-app 平台检测：mp-weixin / app / web
-    canWechatLogin.value =
-      sys.uniPlatform === "mp-weixin" || sys.uniPlatform === "app";
   } catch {
     statusBarHeight.value = 20;
-    canWechatLogin.value = false;
   }
 });
 </script>

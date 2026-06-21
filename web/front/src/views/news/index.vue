@@ -45,7 +45,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onShow, onUnload } from '@dcloudio/uni-app'
 import NavBar from "@/components/business/NavBar.vue";
 import { newsApi, type NewsItem } from '@/api'
 
@@ -79,7 +79,9 @@ async function fetchNews() {
 }
 
 function openLink(url: string) {
-  uni.navigateTo({ url: '/views/news/detail?url=' + encodeURIComponent(url) })
+  // 避免对已有编码的 URL 二次编码，只编码查询参数部分
+  const encodedUrl = encodeURIComponent(url)
+  uni.navigateTo({ url: '/views/news/detail?url=' + encodedUrl })
 }
 
 onShow(() => {

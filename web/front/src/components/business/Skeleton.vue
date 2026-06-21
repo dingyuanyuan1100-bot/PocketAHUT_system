@@ -40,6 +40,8 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
+
 interface Props {
   type?: 'text' | 'card' | 'list'
   rows?: number
@@ -58,9 +60,9 @@ const props = withDefaults(defineProps<Props>(), {
   padding: '32rpx',
 })
 
-const wrapperStyle = {
+const wrapperStyle = computed(() => ({
   padding: props.padding,
-}
+}))
 
 function randomWidth(i: number): string {
   const widths = ['100%', '92%', '78%', '88%', '65%', '95%', '72%', '82%']

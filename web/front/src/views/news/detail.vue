@@ -28,6 +28,15 @@ import { newsApi, type ArticleContent } from '@/api'
 const article = reactive<ArticleContent>({ title: '', content: '' })
 const loading = ref(true)
 
+/** 安全解码 URL，避免对已解码字符串抛异常 */
+function tryDecodeURIComponent(str: string): string {
+  try {
+    return decodeURIComponent(str)
+  } catch {
+    return str
+  }
+}
+
 onLoad(async (query) => {
   const url = query?.url as string
   if (!url) {
@@ -36,7 +45,9 @@ onLoad(async (query) => {
   }
 
   try {
-    const res = await newsApi.getArticle(decodeURIComponent(url))
+    // 尝试解码，若已解码则原样传递
+    const decodedUrl = tryDecodeURIComponent(url)
+    const res = await newsApi.getArticle(decodedUrl)
     article.title = res.title
     article.content = res.content
   } catch {
@@ -78,14 +89,19 @@ onLoad(async (query) => {
     color: $charcoal;
     line-height: 1.8;
 
+    /* #ifdef H5 */
+    /* H5 端 rich-text 使用 img 标签 */
     :deep(img) {
       max-width: 100%;
       height: auto;
     }
+    /* #endif */
 
+    /* #ifdef H5 */
     :deep(p) {
       margin-bottom: $spacing-sm;
     }
+    /* #endif */
   }
 }
 

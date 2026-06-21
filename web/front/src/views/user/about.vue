@@ -8,7 +8,8 @@
         <image
           class="logo-img"
           src="https://s3.bmp.ovh/2026/06/17/dQaPnuYT.webp"
-          mode="aspectFill" />
+          mode="aspectFill"
+          lazy-load />
         <view class="circle-stitch"></view>
       </view>
       <text class="app-name">校园服务</text>

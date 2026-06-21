@@ -39,12 +39,9 @@ onHide(() => {});
   font-family: 'uicon-iconfont' !important;
   font-size: inherit;
   font-style: normal;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 }
 
 /* ==================== 全局基础样式 ==================== */
-
 page {
   @include linen-texture($linen-cream);
   font-family:

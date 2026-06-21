@@ -43,12 +43,18 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
-import { onPullDownRefresh } from "@dcloudio/uni-app";
+import { onPullDownRefresh, onUnload } from "@dcloudio/uni-app";
 import NavBar from "@/components/business/NavBar.vue";
 import Skeleton from "@/components/business/Skeleton.vue";
 import { laundryApi } from "@/api";
 import { ROUTES } from "@/constants";
 import type { LaundryDeviceVO } from "@/api";
+
+// 定时器句柄，页面卸载时清理
+let navigateTimer: ReturnType<typeof setTimeout> | null = null
+onUnload(() => {
+  if (navigateTimer) clearTimeout(navigateTimer)
+})
 
 const items = ref<LaundryDeviceVO[]>([]);
 const total = ref(0);
@@ -64,7 +70,7 @@ async function fetchLaundry() {
     const message = error?.message || "";
     if (message.includes("请先绑定宿舍")) {
       uni.showToast({ title: "请先绑定宿舍", icon: "none" });
-      setTimeout(() => {
+      navigateTimer = setTimeout(() => {
         uni.navigateTo({ url: ROUTES.ELECTRICITY_BIND });
       }, 1000);
     }

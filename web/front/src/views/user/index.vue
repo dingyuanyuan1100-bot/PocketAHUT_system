@@ -10,7 +10,8 @@
               v-if="avatarSrc"
               class="avatar"
               :src="avatarSrc"
-              mode="aspectFill" />
+              mode="aspectFill"
+              lazy-load />
             <view v-else class="avatar avatar-placeholder">
               <text class="placeholder-text">{{
                 displayName.charAt(0).toUpperCase()
@@ -115,7 +116,7 @@
       </view>
 
       <view class="menu-list">
-        <view class="menu-item" @click="navigateTo('/views/user/bind')">
+        <view class="menu-item" @click="navigateTo(ROUTES.USER_BIND)">
           <view class="menu-icon-wrap menu-icon-terracotta">
             <text class="menu-icon">🔗</text>
           </view>
@@ -127,7 +128,7 @@
             <text>›</text>
           </view>
         </view>
-        <view class="menu-item" @click="navigateTo('/views/electricity/bind')">
+        <view class="menu-item" @click="navigateTo(ROUTES.ELECTRICITY_BIND)">
           <view class="menu-icon-wrap menu-icon-sage">
             <text class="menu-icon">🏠</text>
           </view>
@@ -192,7 +193,8 @@
           <image
             class="qrcode-img"
             src="https://s3.bmp.ovh/2026/06/17/yhMDUv09.webp"
-            mode="aspectFit" />
+            mode="aspectFit"
+            lazy-load />
           <text class="feedback-hint">扫码加入 QQ 群反馈问题或提出建议</text>
         </view>
       </view>
@@ -217,7 +219,7 @@
 
 <script setup lang="ts">
 import { ref, computed } from "vue";
-import { onShow } from "@dcloudio/uni-app";
+import { onShow, onUnload } from "@dcloudio/uni-app";
 import { useUserStore } from "@/stores/user";
 import { ROUTES } from "@/constants";
 import { userApi } from "@/api";
@@ -238,17 +240,21 @@ const showSettings = ref(false);
 const showFeedbackModal = ref(false);
 const saving = ref(false);
 
+// 存储所有定时器 ID，用于页面卸载时统一清理
+const timers: ReturnType<typeof setTimeout>[] = []
+
 /** QQ 头像 URL */
 function qqAvatar(qq: string): string {
   if (!qq) return "";
   return `https://q1.qlogo.cn/g?b=qq&nk=${qq}&s=100`;
 }
 
-/** 实际显示的头像 */
+/** 实际显示的头像 — 优先 QQ 头像，其次用户头像字段 */
 const avatarSrc = computed(() => {
   const qq = qqNumber.value;
   if (qq) return qqAvatar(qq);
-  return userStore.userInfo?.avatar || "";
+  // TypesUserVO 类型中无 avatar 字段，通过类型断言获取
+  return (userStore.userInfo as any)?.avatar || "";
 });
 
 /** 实际显示的昵称 */
@@ -263,7 +269,7 @@ async function saveSettings() {
     if (usernameLocal.value && usernameLocal.value !== userStore.userInfo?.username) {
       const user = await userApi.updateProfile({ username: usernameLocal.value });
       if (userStore.userInfo) {
-        userStore.userInfo.username = user.username || usernameLocal.value;
+        (userStore.userInfo as any).username = user.username || usernameLocal.value;
       }
     }
 
@@ -271,7 +277,7 @@ async function saveSettings() {
     if (qqNumber.value !== (userStore.userInfo?.qq_number || "")) {
       await userApi.updateProfile({ qq_number: qqNumber.value });
       if (userStore.userInfo) {
-        userStore.userInfo.qq_number = qqNumber.value;
+        (userStore.userInfo as any).qq_number = qqNumber.value;
       }
     }
 
@@ -321,9 +327,15 @@ onShow(() => {
   }
 });
 
+// 页面卸载时清理所有定时器
+onUnload(() => {
+  timers.forEach(clearTimeout)
+  timers.length = 0
+})
+
 function handleHeaderClick() {
   if (!userStore.isLoggedIn) {
-    uni.navigateTo({ url: "/views/login/index" });
+    uni.navigateTo({ url: ROUTES.LOGIN });
   } else {
     showSettings.value = true;
   }
@@ -409,8 +421,6 @@ async function handleLogout() {
           color: $linen-white;
         }
       }
-
-
     }
 
     .user-info {
@@ -539,26 +549,26 @@ async function handleLogout() {
         color: $wool-medium;
         margin-top: $spacing-xs;
       }
+    }
 
-      .form-tip {
-        background: rgba($sage, 0.08);
-        border-radius: 8rpx;
-        padding: 12rpx 16rpx;
-        margin-top: $spacing-md;
+    .form-tip {
+      background: rgba($sage, 0.08);
+      border-radius: 8rpx;
+      padding: 12rpx 16rpx;
+      margin-top: $spacing-md;
 
-        .tip-text {
-          font-size: 22rpx;
-          color: $sage;
-          line-height: 1.5;
-        }
+      .tip-text {
+        font-size: 22rpx;
+        color: $sage;
+        line-height: 1.5;
       }
+    }
 
-      .section-divider {
-        height: 2rpx;
-        background: $wool-light;
-        margin: $spacing-md 0 $spacing-lg;
-        opacity: 0.5;
-      }
+    .section-divider {
+      height: 2rpx;
+      background: $wool-light;
+      margin: $spacing-md 0 $spacing-lg;
+      opacity: 0.5;
     }
   }
 

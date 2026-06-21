@@ -414,7 +414,10 @@ function ratioPercent(ratio: string): string {
 
 // 查询成绩明细
 async function showDetail(item: JwxtGrade) {
-  if (!item.jx0404id || !item.cj0708id) return;
+  if (!item.jx0404id || !item.cj0708id) {
+    uni.showToast({ title: '暂无详细成绩数据', icon: 'none' })
+    return
+  }
 
   showDetailModal.value = true;
   detailLoading.value = true;

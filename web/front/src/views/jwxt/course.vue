@@ -85,23 +85,16 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { ref, computed } from "vue";
 import { onLoad, onPullDownRefresh } from "@dcloudio/uni-app";
 import TabBar from "@/components/business/TabBar.vue";
 import Skeleton from "@/components/business/Skeleton.vue";
+import { useStatusBar } from "@/composables/useStatusBar";
+import { SECTION_TIME } from "@/constants";
 import { jwxtApi } from "@/api";
 import type { JwxtCourseItem } from "@/api/types";
 
-const statusBarHeight = ref(44);
-
-onMounted(() => {
-  try {
-    const sys = uni.getSystemInfoSync();
-    statusBarHeight.value = (sys.statusBarHeight || 44) + 6;
-  } catch {
-    statusBarHeight.value = 50;
-  }
-});
+const { statusBarHeight } = useStatusBar();
 
 const loading = ref(false);
 const weekCourses = ref<JwxtCourseItem[]>([]);
@@ -142,13 +135,20 @@ const weekLabel = computed(() => {
   return `${Math.abs(weekOffset.value)}周${weekOffset.value > 0 ? "后" : "前"}`;
 });
 
-const sectionGroups = [
-  { section: "第1,2节", time: "08:00-09:35" },
-  { section: "第3,4节", time: "10:00-11:35" },
-  { section: "第5,6节", time: "14:30-16:05" },
-  { section: "第7,8节", time: "16:30-18:05" },
-  { section: "第9,10,11节", time: "19:00-21:30" },
-];
+// 节次时间段映射，与 constants/index.ts 的 SECTION_TIME 同步
+// SECTION_TIME 格式：{ "第1,2节": "8:00" }，需补充结束时间
+const SECTION_TIME_RANGE: Record<string, string> = {
+  "第1,2节": "08:00-09:35",
+  "第3,4节": "10:00-11:35",
+  "第5,6节": "14:30-16:05",
+  "第7,8节": "16:30-18:05",
+  "第9,10,11节": "19:00-21:30",
+}
+
+const sectionGroups = Object.entries(SECTION_TIME_RANGE).map(([section, time]) => ({
+  section,
+  time,
+}))
 
 function isToday(day: number): boolean {
   const today = new Date().getDay() || 7;

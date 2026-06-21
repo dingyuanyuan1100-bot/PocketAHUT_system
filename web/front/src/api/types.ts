@@ -24,7 +24,7 @@ export type {
   TypesLoginResponse as LoginResponse,
   TypesRegisterRequest as RegisterRequest,
   TypesUnbindRequest as UnbindRequest,
-  TypesUserVO as UserVO,
+  TypesUserVO as TypesUserVO,
   TypesWeChatLoginRequest as WeChatLoginRequest,
   TypesWeChatLoginResponse as WeChatLoginResponse,
 } from "./generated/data-contracts";
@@ -43,9 +43,10 @@ export interface ChangeVO {
   message: string;
 }
 
-/** 用户视图对象（扩展后端，增加 has_password） */
-export interface UserVOWithPassword extends TypesUserVO {
+/** 用户视图对象（扩展后端生成的类型，增加前端独有字段） */
+export interface UserVO extends TypesUserVO {
   has_password?: boolean;
+  avatar?: string;
 }
 
 // ==================== 前端独有的模型类型 ====================

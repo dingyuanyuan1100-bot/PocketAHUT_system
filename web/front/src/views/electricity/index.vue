@@ -112,7 +112,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
-import { onPullDownRefresh } from "@dcloudio/uni-app";
+import { onPullDownRefresh, onUnload } from "@dcloudio/uni-app";
 import NavBar from "@/components/business/NavBar.vue";
 import { ROUTES } from "@/constants";
 import Skeleton from "@/components/business/Skeleton.vue";
@@ -124,6 +124,12 @@ const loading = ref(false);
 const result = ref<ElectricityBalanceResult | null>(null);
 const queryFailed = ref(false);
 const errorMessage = ref("");
+
+// 定时器句柄，页面卸载时清理
+let navigateTimer: ReturnType<typeof setTimeout> | null = null
+onUnload(() => {
+  if (navigateTimer) clearTimeout(navigateTimer)
+})
 
 async function queryBalance() {
   loading.value = true;
@@ -138,7 +144,7 @@ async function queryBalance() {
     if (message.includes("请先绑定")) {
       errorMessage.value = "请先绑定宿舍后查询";
       uni.showToast({ title: "请先绑定宿舍", icon: "none" });
-      setTimeout(() => {
+      navigateTimer = setTimeout(() => {
         uni.navigateTo({ url: ROUTES.ELECTRICITY_BIND });
       }, 1000);
     } else {

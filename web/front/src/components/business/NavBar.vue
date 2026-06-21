@@ -48,8 +48,15 @@ const statusBarHeight = ref(20);
 
 onMounted(() => {
   try {
+    // #ifdef MP-WEIXIN
+    // 微信小程序使用 getWindowInfo 替代已弃用的 getSystemInfoSync
+    const windowInfo = wx.getWindowInfo();
+    statusBarHeight.value = windowInfo.statusBarHeight || 20;
+    // #endif
+    // #ifndef MP-WEIXIN
     const sys = uni.getSystemInfoSync();
     statusBarHeight.value = sys.statusBarHeight || 20;
+    // #endif
   } catch {
     statusBarHeight.value = 20;
   }
