@@ -1,15 +1,16 @@
 package router
 
 import (
+	"embed"
+
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/controller"
+	"github.com/domye/campus/service"
 	"github.com/gin-gonic/gin"
 	"github.com/leehainuo/coco"
-
-	"github.com/domye/campus/service"
 )
 
-func SetRouter(router *gin.Engine, clientFactory *client.ClientFactory) {
+func SetRouter(router *gin.Engine, clientFactory *client.ClientFactory, adminFS embed.FS, adminIndexPage []byte) {
 	// API 文档 (Coco)
 	docsRouter := coco.New("docs/swagger.json",
 		coco.Title("Campus API 文档"),
@@ -55,4 +56,7 @@ func SetRouter(router *gin.Engine, clientFactory *client.ClientFactory) {
 	SetUserRouter(router, userHandler)
 	SetDormRouter(router, dormHandler)
 	SetElectricityRouter(router, electricityHandler)
+
+	// 管理后台前端（SPA，嵌在 Go 二进制中）
+	SetAdminWebRouter(router, adminFS, adminIndexPage)
 }
