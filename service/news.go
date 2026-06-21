@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -171,27 +172,30 @@ func parseSchoolNews(html string) ([]types.NewsItem, error) {
 	return list, nil
 }
 
-// GetAllNews 获取全部类别新闻，按时间降序排列
+// GetAllNews 获取全部类别新闻，按时间降序排列。
+// 某个类别获取失败不影响其他类别，但会记录错误。
 func (s *NewsService) GetAllNews() ([]types.NewsItem, error) {
 	cats := []NewsType{NewsAcademic, NewsAnnouncement, NewsSchool}
 
-	var all []types.NewsItem
+	all := make([]types.NewsItem, 0)
+	var errs []error
 	for _, cat := range cats {
 		news, err := s.GetNews(cat)
 		if err != nil {
+			errs = append(errs, fmt.Errorf("获取%s新闻失败: %w", cat, err))
 			continue
 		}
 		all = append(all, news...)
 	}
 
-	// 按日期降序排序（最新的在前）
+	if len(all) == 0 && len(errs) > 0 {
+		return nil, errors.Join(errs...)
+	}
+
 	sort.Slice(all, func(i, j int) bool {
 		return all[i].Date > all[j].Date
 	})
 
-	if all == nil {
-		all = []types.NewsItem{}
-	}
 	return all, nil
 }
 

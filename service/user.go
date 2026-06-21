@@ -28,7 +28,7 @@ func Register(ctx context.Context, req *types.RegisterRequest) (*types.UserVO, e
 	}
 
 	if err := model.CreateUser(ctx, user); err != nil {
-		if errors.Is(err, gorm.ErrDuplicatedKey) {
+		if isDuplicateKeyError(err) {
 			return nil, errors.New("用户名已存在")
 		}
 		return nil, err
@@ -125,7 +125,7 @@ func CheckBindStatus(ctx context.Context, userID, sysCode string) error {
 func WeChatLogin(ctx context.Context, code string) (*types.WeChatLoginResponse, error) {
 	session, err := common.GetWeChatOpenID(code)
 	if err != nil {
-		return nil, fmt.Errorf("微信登录失败: %v", err)
+		return nil, fmt.Errorf("微信登录失败: %w", err)
 	}
 
 	if session.OpenID == "" {
@@ -143,7 +143,7 @@ func WeChatLogin(ctx context.Context, code string) (*types.WeChatLoginResponse, 
 			Password: "",
 		}
 		if err := model.CreateUser(ctx, user); err != nil {
-			return nil, fmt.Errorf("创建用户失败: %v", err)
+			return nil, fmt.Errorf("创建用户失败: %w", err)
 		}
 	}
 
@@ -169,7 +169,7 @@ func WeChatLogin(ctx context.Context, code string) (*types.WeChatLoginResponse, 
 func BindWeChat(ctx context.Context, userID string, code string) error {
 	session, err := common.GetWeChatOpenID(code)
 	if err != nil {
-		return fmt.Errorf("获取微信信息失败: %v", err)
+		return fmt.Errorf("获取微信信息失败: %w", err)
 	}
 
 	uid, err := strconv.Atoi(userID)
@@ -188,7 +188,7 @@ func UpdateProfile(ctx context.Context, userID string, req *types.UpdateProfileR
 
 	if req.QQNumber != "" {
 		if err := model.UpdateUserQQNumber(ctx, uid, req.QQNumber); err != nil {
-			return nil, fmt.Errorf("更新失败: %v", err)
+			return nil, fmt.Errorf("更新QQ号失败: %w", err)
 		}
 	}
 
@@ -197,7 +197,7 @@ func UpdateProfile(ctx context.Context, userID string, req *types.UpdateProfileR
 			if isDuplicateKeyError(err) {
 				return nil, errors.New("用户名已存在")
 			}
-			return nil, fmt.Errorf("更新失败: %v", err)
+			return nil, fmt.Errorf("更新用户名失败: %w", err)
 		}
 	}
 
@@ -231,11 +231,11 @@ func ChangePassword(ctx context.Context, userID string, req *types.ChangePasswor
 
 	hashedPassword, err := common.HashPassword(req.NewPassword)
 	if err != nil {
-		return fmt.Errorf("密码加密失败: %v", err)
+		return fmt.Errorf("密码加密失败: %w", err)
 	}
 
 	if err := model.UpdateUserPassword(ctx, uid, hashedPassword); err != nil {
-		return fmt.Errorf("更新密码失败: %v", err)
+		return fmt.Errorf("更新密码失败: %w", err)
 	}
 
 	return nil
