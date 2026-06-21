@@ -24,7 +24,8 @@ func NewStatsService() *StatsService {
 // ---------- 概览 ----------
 
 func (s *StatsService) GetSummary(ctx context.Context) (*types.SummaryResponse, error) {
-	date := time.Now().Format("20060102")
+	now := time.Now()
+	date := now.Format("20060102")
 	resp := &types.SummaryResponse{
 		Hourly: make([]int64, 24),
 	}
@@ -57,12 +58,15 @@ func (s *StatsService) GetSummary(ctx context.Context) (*types.SummaryResponse, 
 	}
 
 	// 从 OperationLog 获取今日活跃用户数和 IP 数
-	todayStart := time.Now().Truncate(24 * time.Hour)
+	todayStart := now.Truncate(24 * time.Hour)
 	var userCount, ipCount int64
 	s.db.Model(&model.OperationLog{}).Where("created_at >= ? AND user_id != ''", todayStart).Distinct("user_id").Count(&userCount)
 	s.db.Model(&model.OperationLog{}).Where("created_at >= ?", todayStart).Distinct("ip").Count(&ipCount)
 	resp.TodayUsers = userCount
 	resp.TodayIPs = ipCount
+
+	// ---- 周趋势：近 7 天每日请求数 ----
+	resp.WeeklyRequests = s.getWeeklyCounts(ctx, now)
 
 	if resp.TopPaths == nil {
 		resp.TopPaths = []types.PathCount{}
@@ -70,7 +74,48 @@ func (s *StatsService) GetSummary(ctx context.Context) (*types.SummaryResponse, 
 	if resp.TopIPs == nil {
 		resp.TopIPs = []types.IPCount{}
 	}
+	if resp.WeeklyRequests == nil {
+		resp.WeeklyRequests = []types.DailyCount{}
+	}
 	return resp, nil
+}
+
+// getWeeklyCounts 查询近 7 天（含今天）的每日请求数
+// 今天优先走 Redis 计数器（实时），历史天数从 OperationLog 表聚合
+func (s *StatsService) getWeeklyCounts(ctx context.Context, now time.Time) []types.DailyCount {
+	result := make([]types.DailyCount, 0, 7)
+	rdb := common.RDB
+
+	for i := 6; i >= 0; i-- {
+		d := now.AddDate(0, 0, -i)
+		dateStr := d.Format("2006-01-02")
+		dateCompact := d.Format("20060102")
+		dayStart := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, d.Location())
+		dayEnd := dayStart.Add(24 * time.Hour)
+
+		var count int64
+
+		if i == 0 && rdb != nil && common.RedisEnabled {
+			// 今天：优先 Redis 实时计数
+			c, err := rdb.Get(ctx, fmt.Sprintf("stats:%s:count", dateCompact)).Int64()
+			if err == nil {
+				count = c
+			}
+		}
+
+		if count == 0 {
+			// 历史天数或 Redis 不可用时：从 OperationLog 聚合
+			s.db.Model(&model.OperationLog{}).
+				Where("created_at >= ? AND created_at < ?", dayStart, dayEnd).
+				Count(&count)
+		}
+
+		result = append(result, types.DailyCount{
+			Date:  dateStr,
+			Count: count,
+		})
+	}
+	return result
 }
 
 // ---------- 用户请求统计 ----------

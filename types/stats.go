@@ -28,12 +28,19 @@ type OperationLogQuery struct {
 // ---------- 响应结构 ----------
 
 type SummaryResponse struct {
-	TodayRequests int64            `json:"today_requests"`
-	TodayUsers    int64            `json:"today_users"`
-	TodayIPs      int64            `json:"today_ips"`
-	Hourly        []int64          `json:"hourly"`
-	TopPaths      []PathCount      `json:"top_paths"`
-	TopIPs        []IPCount        `json:"top_ips"`
+	TodayRequests  int64            `json:"today_requests"`
+	TodayUsers     int64            `json:"today_users"`
+	TodayIPs       int64            `json:"today_ips"`
+	Hourly         []int64          `json:"hourly"`
+	WeeklyRequests []DailyCount     `json:"weekly_requests"`
+	TopPaths       []PathCount      `json:"top_paths"`
+	TopIPs         []IPCount        `json:"top_ips"`
+}
+
+// DailyCount 单日请求数统计
+type DailyCount struct {
+	Date  string `json:"date"`  // 2006-01-02
+	Count int64  `json:"count"`
 }
 
 type PathCount struct {
