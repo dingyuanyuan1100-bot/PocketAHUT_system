@@ -76,12 +76,8 @@ func StatsMiddleware() gin.HandlerFunc {
 		path := c.Request.URL.Path
 		method := c.Request.Method
 
-		// 运营管理类请求不记操作日志，仅计数
-
-		if strings.HasPrefix(path, "/docs") || strings.HasPrefix(path, "/admin") {
-			if strings.HasPrefix(path, "/admin") {
-				go incrRedisCounters(userID, clientIP, path)
-			}
+		// 运营管理类请求完全不计入统计（不写日志、不入 Redis）
+		if path == "/" || strings.HasPrefix(path, "/docs") || strings.HasPrefix(path, "/admin") || strings.HasPrefix(path, "/assets") {
 			return
 		}
 
