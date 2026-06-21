@@ -119,6 +119,9 @@ func main() {
 	<-quit
 	common.SysLog("正在关闭 HTTP 服务器...")
 
+	// 优雅关闭日志缓冲协程（刷完未写入的日志）
+	logger.Stop()
+
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
