@@ -41,9 +41,13 @@ func SetRouter(router *gin.Engine, clientFactory *client.ClientFactory) {
 	newsService := service.NewNewsService()
 	newsHandler := controller.NewNewsHandler(newsService)
 
+	statsService := service.NewStatsService()
+	statsHandler := controller.NewStatsHandler(statsService)
+
 	userHandler := controller.NewUserHandler(&dormService, &jwxtService)
 
 	// 业务路由
+	SetStatsRouter(router, statsHandler)
 	SetNewsRouter(router, newsHandler)
 	SetClassroomRouter(router, classroomHandler)
 	SetLaundryRouter(router, laundryHandler)

@@ -11,6 +11,10 @@ import (
 
 var db *gorm.DB
 
+func GetDB() *gorm.DB {
+	return db
+}
+
 func chooseDB(envName string, isLog bool) (*gorm.DB, error) {
 	dsn := config.SQLDSN()
 
@@ -57,6 +61,8 @@ func migrateDB() error {
 		&User{},
 		&SysUser{},
 		&DormBinding{},
+		&LoginLog{},
+		&OperationLog{},
 	)
 	if err != nil {
 		return err

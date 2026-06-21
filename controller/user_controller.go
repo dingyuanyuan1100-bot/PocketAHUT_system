@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"strconv"
+
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/service"
@@ -9,8 +11,8 @@ import (
 )
 
 type UserHandler struct {
-	dormService  *service.DormService
-	jwxtService  *service.JwxtService
+	dormService *service.DormService
+	jwxtService *service.JwxtService
 }
 
 func NewUserHandler(dormService *service.DormService, jwxtService *service.JwxtService) *UserHandler {
@@ -39,6 +41,16 @@ func Register(c *gin.Context) {
 		return
 	}
 
+	// 记录注册日志
+	service.Rec.RecordLogin(&service.LoginParams{
+		UserID:    strconv.Itoa(user.ID),
+		Username:  user.Username,
+		IP:        c.ClientIP(),
+		UserAgent: c.Request.UserAgent(),
+		LoginType: service.LoginTypeRegister,
+		Success:   1,
+	})
+
 	common.Success(c, user)
 }
 
@@ -57,10 +69,28 @@ func Login(c *gin.Context) {
 
 	resp, err := service.Login(&req)
 	if err != nil {
+		// 记录登录失败日志
+		service.Rec.RecordLogin(&service.LoginParams{
+			Username:   req.Username,
+			IP:         c.ClientIP(),
+			UserAgent:  c.Request.UserAgent(),
+			LoginType:  service.LoginTypePassword,
+			Success:    0,
+			FailReason: err.Error(),
+		})
 		common.Fail(c, 400, err.Error())
-
 		return
 	}
+
+	// 记录登录成功日志
+	service.Rec.RecordLogin(&service.LoginParams{
+		UserID:    strconv.Itoa(resp.UserInfo.ID),
+		Username:  resp.UserInfo.Username,
+		IP:        c.ClientIP(),
+		UserAgent: c.Request.UserAgent(),
+		LoginType: service.LoginTypePassword,
+		Success:   1,
+	})
 
 	common.Success(c, resp)
 }
@@ -83,6 +113,20 @@ func WeChatLogin(c *gin.Context) {
 		common.Fail(c, 400, err.Error())
 		return
 	}
+
+	// 记录微信登录日志
+	loginType := service.LoginTypePassword
+	if resp.IsNew {
+		loginType = service.LoginTypeRegister
+	}
+	service.Rec.RecordLogin(&service.LoginParams{
+		UserID:    strconv.Itoa(resp.UserInfo.ID),
+		Username:  resp.UserInfo.Username,
+		IP:        c.ClientIP(),
+		UserAgent: c.Request.UserAgent(),
+		LoginType: loginType,
+		Success:   1,
+	})
 
 	common.Success(c, resp)
 }
@@ -243,6 +287,8 @@ func (h *UserHandler) SysBind(c *gin.Context) {
 		common.Fail(c, 400, "不支持的系统类型")
 		return
 	}
+
+	// 注入子系统账号，供 StatsMiddleware 记录到 OperationLog
 
 	common.Success(c, result)
 }

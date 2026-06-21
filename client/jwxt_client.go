@@ -213,8 +213,24 @@ func (c *JwxtClient) refreshSessionSignleFlight(userID string, username string, 
 		}
 
 		if err := c.JwxtLogin(username, password); err != nil {
+			// 记录教务系统登录失败日志
+			model.CreateLoginLog(&model.LoginLog{
+				UserID:     userID,
+				Username:   username,
+				Type:       model.LoginTypeJwxt,
+				Success:    0,
+				FailReason: err.Error(),
+			})
 			return nil, err
 		}
+
+		// 记录教务系统登录成功日志
+		model.CreateLoginLog(&model.LoginLog{
+			UserID:   userID,
+			Username: username,
+			Type:     model.LoginTypeJwxt,
+			Success:  1,
+		})
 
 		cookies = c.loadCookies(username)
 		if cookies == nil || cookies["JSESSIONID"] == "" {

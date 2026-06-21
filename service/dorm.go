@@ -124,8 +124,24 @@ func generateStuTaskId(lat, lng, accuracyStr, date, taskId string) string {
 func (s DormService) BindDorm(userID, username, password string) (*types.DormBindResponse, error) {
 	loginResp, err := s.dorm_client.DormLogin(username, password)
 	if err != nil {
+		// 记录晚寝系统登录失败日志
+		model.CreateLoginLog(&model.LoginLog{
+			UserID:     userID,
+			Username:   username,
+			Type:       model.LoginTypeDorm,
+			Success:    0,
+			FailReason: err.Error(),
+		})
 		return nil, err
 	}
+
+	// 记录晚寝系统登录成功日志
+	model.CreateLoginLog(&model.LoginLog{
+		UserID:   userID,
+		Username: username,
+		Type:     model.LoginTypeDorm,
+		Success:  1,
+	})
 
 	// 加密密码后存储
 	encryptedPwd, err := encryptSysPassword(password)

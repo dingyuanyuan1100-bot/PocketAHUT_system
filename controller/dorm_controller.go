@@ -102,7 +102,7 @@ func DeleteDormBinding(c *gin.Context) {
 // @Security BearerAuth
 // @Success 200 {object} common.Response{data=types.DormTaskInfo}
 // @Router /dorm/task [get]
-func (h *DormHandler)GetDormTaskInfo (c *gin.Context) {
+func (h *DormHandler) GetDormTaskInfo(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {
 		common.FailUnauthorized(c, "未登录")
@@ -125,7 +125,7 @@ func (h *DormHandler)GetDormTaskInfo (c *gin.Context) {
 // @Security BearerAuth
 // @Success 200 {object} common.Response{data=string}
 // @Router /dorm/sign [post]
-func (h *DormHandler)DoDormSign(c *gin.Context) {
+func (h *DormHandler) DoDormSign(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {
 		common.FailUnauthorized(c, "未登录")

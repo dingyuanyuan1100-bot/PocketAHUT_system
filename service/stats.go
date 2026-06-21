@@ -1,0 +1,355 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"time"
+
+	"github.com/domye/campus/common"
+	"github.com/domye/campus/model"
+	"github.com/domye/campus/types"
+	"gorm.io/gorm"
+)
+
+// StatsService 监控统计业务层
+type StatsService struct {
+	db *gorm.DB
+}
+
+func NewStatsService() *StatsService {
+	return &StatsService{db: model.GetDB()}
+}
+
+// ---------- 概览 ----------
+
+func (s *StatsService) GetSummary(ctx context.Context) (*types.SummaryResponse, error) {
+	date := time.Now().Format("20060102")
+	resp := &types.SummaryResponse{
+		Hourly: make([]int64, 24),
+	}
+
+	rdb := common.RDB
+	if rdb != nil && common.RedisEnabled {
+		count, _ := rdb.Get(ctx, fmt.Sprintf("stats:%s:count", date)).Int64()
+		resp.TodayRequests = count
+
+		for i := 0; i < 24; i++ {
+			h, _ := rdb.Get(ctx, fmt.Sprintf("stats:%s:pv:hour:%02d", date, i)).Int64()
+			resp.Hourly[i] = h
+		}
+
+		paths, _ := rdb.ZRevRangeWithScores(ctx, "stats:top:path", 0, 9).Result()
+		for _, z := range paths {
+			resp.TopPaths = append(resp.TopPaths, types.PathCount{
+				Path:  z.Member.(string),
+				Count: int64(z.Score),
+			})
+		}
+
+		ips, _ := rdb.ZRevRangeWithScores(ctx, "stats:top:ip", 0, 9).Result()
+		for _, z := range ips {
+			resp.TopIPs = append(resp.TopIPs, types.IPCount{
+				IP:    z.Member.(string),
+				Count: int64(z.Score),
+			})
+		}
+	}
+
+	// 从 OperationLog 获取今日活跃用户数和 IP 数
+	todayStart := time.Now().Truncate(24 * time.Hour)
+	var userCount, ipCount int64
+	s.db.Model(&model.OperationLog{}).Where("created_at >= ? AND user_id != ''", todayStart).Distinct("user_id").Count(&userCount)
+	s.db.Model(&model.OperationLog{}).Where("created_at >= ?", todayStart).Distinct("ip").Count(&ipCount)
+	resp.TodayUsers = userCount
+	resp.TodayIPs = ipCount
+
+	if resp.TopPaths == nil {
+		resp.TopPaths = []types.PathCount{}
+	}
+	if resp.TopIPs == nil {
+		resp.TopIPs = []types.IPCount{}
+	}
+	return resp, nil
+}
+
+// ---------- 用户请求统计 ----------
+
+func (s *StatsService) GetUsers(ctx context.Context, page, size int) (*types.PaginatedResponse, error) {
+	todayStart := time.Now().Truncate(24 * time.Hour)
+	offset := (page - 1) * size
+
+	type userRow struct {
+		UserID   string
+		Username string
+		Cnt      int64
+	}
+	var rows []userRow
+	s.db.Model(&model.OperationLog{}).
+		Select("user_id, username, count(*) as cnt").
+		Where("created_at >= ? AND user_id != ''", todayStart).
+		Group("user_id, username").
+		Order("cnt desc").
+		Offset(offset).Limit(size).Scan(&rows)
+
+	var total int64
+	s.db.Model(&model.OperationLog{}).
+		Where("created_at >= ? AND user_id != ''", todayStart).
+		Distinct("user_id").Count(&total)
+
+	result := make([]types.UserStatsRow, 0, len(rows))
+	for _, r := range rows {
+		var actions []string
+		s.db.Model(&model.OperationLog{}).
+			Select("distinct action").
+			Where("user_id = ? AND created_at >= ?", r.UserID, todayStart).
+			Pluck("action", &actions)
+
+		var lastReq time.Time
+		s.db.Model(&model.OperationLog{}).
+			Select("max(created_at)").
+			Where("user_id = ?", r.UserID).
+			Scan(&lastReq)
+
+		result = append(result, types.UserStatsRow{
+			UserID:       r.UserID,
+			Username:     r.Username,
+			RequestCount: r.Cnt,
+			Paths:        actions,
+			LastRequest:  lastReq.Format(time.RFC3339),
+		})
+	}
+
+	if result == nil {
+		result = []types.UserStatsRow{}
+	}
+	return &types.PaginatedResponse{Total: total, Rows: result}, nil
+}
+
+// ---------- IP 请求统计 ----------
+
+func (s *StatsService) GetIPs(ctx context.Context, page, size int) (*types.PaginatedResponse, error) {
+	todayStart := time.Now().Truncate(24 * time.Hour)
+	offset := (page - 1) * size
+
+	type ipRow struct {
+		IP  string
+		Cnt int64
+	}
+	var rows []ipRow
+	s.db.Model(&model.OperationLog{}).
+		Select("ip, count(*) as cnt").
+		Where("created_at >= ?", todayStart).
+		Group("ip").
+		Order("cnt desc").
+		Offset(offset).Limit(size).Scan(&rows)
+
+	var total int64
+	s.db.Model(&model.OperationLog{}).
+		Where("created_at >= ?", todayStart).
+		Distinct("ip").Count(&total)
+
+	result := make([]types.IPStatsRow, 0, len(rows))
+	for _, r := range rows {
+		var actions []string
+		s.db.Model(&model.OperationLog{}).
+			Select("distinct action").
+			Where("ip = ? AND created_at >= ?", r.IP, todayStart).
+			Pluck("action", &actions)
+
+		var userIDs []string
+		s.db.Model(&model.OperationLog{}).
+			Select("distinct user_id").
+			Where("ip = ? AND created_at >= ? AND user_id != ''", r.IP, todayStart).
+			Pluck("user_id", &userIDs)
+
+		var lastReq time.Time
+		s.db.Model(&model.OperationLog{}).
+			Select("max(created_at)").
+			Where("ip = ?", r.IP).
+			Scan(&lastReq)
+
+		result = append(result, types.IPStatsRow{
+			IP:           r.IP,
+			RequestCount: r.Cnt,
+			Paths:        actions,
+			UserIDs:      userIDs,
+			LastRequest:  lastReq.Format(time.RFC3339),
+		})
+	}
+
+	if result == nil {
+		result = []types.IPStatsRow{}
+	}
+	return &types.PaginatedResponse{Total: total, Rows: result}, nil
+}
+
+// ---------- 高频 IP 检测 ----------
+
+func (s *StatsService) GetHotIPs(ctx context.Context) ([]types.HotIPRow, error) {
+	rdb := common.RDB
+	if rdb == nil || !common.RedisEnabled {
+		return []types.HotIPRow{}, nil
+	}
+
+	date := time.Now().Format("20060102")
+
+	totalStr, _ := rdb.Get(ctx, fmt.Sprintf("stats:%s:count", date)).Result()
+	totalRequests := parseInt(totalStr)
+	if totalRequests == 0 {
+		totalRequests = 1
+	}
+
+	ips, _ := rdb.ZRevRangeWithScores(ctx, "stats:top:ip", 0, 19).Result()
+
+	avgPerIP := float64(totalRequests) / float64(len(ips)+1)
+	threshold := int64(math.Ceil(avgPerIP * 3))
+
+	result := make([]types.HotIPRow, 0)
+	for _, z := range ips {
+		count := int64(z.Score)
+		if count > threshold {
+			risk := "low"
+			if count > threshold*3 {
+				risk = "high"
+			} else if count > threshold*2 {
+				risk = "medium"
+			}
+			result = append(result, types.HotIPRow{
+				IP:        z.Member.(string),
+				Requests:  count,
+				Threshold: threshold,
+				Risk:      risk,
+			})
+		}
+	}
+	if result == nil {
+		result = []types.HotIPRow{}
+	}
+	return result, nil
+}
+
+// ---------- 登录日志 ----------
+
+func (s *StatsService) GetLoginLogs(ctx context.Context, q *types.LoginLogQuery) (*types.PaginatedResponse, error) {
+	offset := (q.Page - 1) * q.Size
+	query := s.db.Model(&model.LoginLog{})
+
+	if q.UserID != "" {
+		query = query.Where("user_id = ?", q.UserID)
+	}
+	if q.Success != nil {
+		query = query.Where("success = ?", *q.Success)
+	}
+	if q.Type > 0 {
+		query = query.Where("type = ?", q.Type)
+	}
+
+	var total int64
+	query.Count(&total)
+
+	var logs []model.LoginLog
+	query.Order("id desc").Offset(offset).Limit(q.Size).Find(&logs)
+
+	rows := make([]types.LoginLogRow, 0, len(logs))
+	for _, l := range logs {
+		rows = append(rows, types.LoginLogRow{
+			ID:         l.ID,
+			UserID:     l.UserID,
+			Username:   l.Username,
+			IP:         l.IP,
+			UserAgent:  l.UserAgent,
+			Type:       l.Type,
+			Success:    l.Success,
+			FailReason: l.FailReason,
+			CreatedAt:  l.CreatedAt.Format(time.RFC3339),
+		})
+	}
+	if rows == nil {
+		rows = []types.LoginLogRow{}
+	}
+	return &types.PaginatedResponse{Total: total, Rows: rows}, nil
+}
+
+// ---------- 操作日志 ----------
+
+func (s *StatsService) GetOperationLogs(ctx context.Context, q *types.OperationLogQuery) (*types.PaginatedResponse, error) {
+	offset := (q.Page - 1) * q.Size
+	query := s.db.Model(&model.OperationLog{})
+
+	if q.UserID != "" {
+		query = query.Where("user_id = ?", q.UserID)
+	}
+	if q.Action != "" {
+		query = query.Where("action = ?", q.Action)
+	}
+	if q.Type > 0 {
+		query = query.Where("type = ?", q.Type)
+	}
+
+	var total int64
+	query.Count(&total)
+
+	var logs []model.OperationLog
+	query.Order("id desc").Offset(offset).Limit(q.Size).Find(&logs)
+
+	rows := make([]types.OperationLogRow, 0, len(logs))
+	for _, l := range logs {
+		rows = append(rows, types.OperationLogRow{
+			ID:           l.ID,
+			UserID:       l.UserID,
+			Username:     l.Username,
+			IP:           l.IP,
+			Type:         l.Type,
+			Action:       l.Action,
+			Detail:       l.Detail,
+			Success:      l.Success,
+			ErrorMessage: l.ErrorMessage,
+			CreatedAt:    l.CreatedAt.Format(time.RFC3339),
+		})
+	}
+	if rows == nil {
+		rows = []types.OperationLogRow{}
+	}
+	return &types.PaginatedResponse{Total: total, Rows: rows}, nil
+}
+
+// ---------- 数据清理 ----------
+
+func (s *StatsService) StartCleanup(ctx context.Context) {
+	ticker := time.NewTicker(1 * time.Hour)
+	defer ticker.Stop()
+
+	s.doCleanup()
+
+	for {
+		select {
+		case <-ticker.C:
+			s.doCleanup()
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+func (s *StatsService) doCleanup() {
+	now := time.Now()
+	// 清理 30 天前的 login_logs
+	s.db.Exec("DELETE FROM login_logs WHERE created_at < ?", now.AddDate(0, 0, -30))
+	// 清理 30 天前的 operation_logs
+	s.db.Exec("DELETE FROM operation_logs WHERE created_at < ?", now.AddDate(0, 0, -30))
+}
+
+// ---------- 辅助方法 ----------
+
+func parseInt(s string) int64 {
+	var n int64
+	for _, c := range s {
+		if c >= '0' && c <= '9' {
+			n = n*10 + int64(c-'0')
+		} else {
+			break
+		}
+	}
+	return n
+}
