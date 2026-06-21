@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"strconv"
@@ -137,13 +138,26 @@ func WeChatLogin(ctx context.Context, code string) (*types.WeChatLoginResponse, 
 
 	if err != nil {
 		isNew = true
-		user = &model.User{
-			Username: "wx_" + session.OpenID[:8],
-			WeChatId: session.OpenID,
-			Password: "",
-		}
-		if err := model.CreateUser(ctx, user); err != nil {
-			return nil, fmt.Errorf("创建用户失败: %w", err)
+
+		// 使用 SHA256 哈希的前 12 位作为用户名后缀
+		// 哈希分布均匀，碰撞概率远低于直接截取 OpenID 前 8 位
+		hash := fmt.Sprintf("%x", sha256.Sum256([]byte(session.OpenID)))[:12]
+		baseUsername := "wx_" + hash
+		username := baseUsername
+
+		for retry := range 4 {
+			user = &model.User{
+				Username: username,
+				WeChatId: session.OpenID,
+				Password: "",
+			}
+			if err := model.CreateUser(ctx, user); err == nil {
+				break
+			}
+			if !isDuplicateKeyError(err) || retry == 3 {
+				return nil, fmt.Errorf("创建用户失败: %w", err)
+			}
+			username = baseUsername + "_" + common.GetRandomString(4)
 		}
 	}
 
