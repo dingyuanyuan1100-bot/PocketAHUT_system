@@ -2,6 +2,7 @@ package logger
 
 import (
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/domye/campus/common"
@@ -11,6 +12,23 @@ import (
 // 统一的日志缓冲通道，供中间件和业务代码使用
 var ch = make(chan any, 2048)
 
+// closeCh 关闭信号，用于优雅停止后台工作协程
+var closeCh = make(chan struct{})
+
+// wg 等待后台工作协程完成
+var wg sync.WaitGroup
+
+func init() {
+	wg.Add(1)
+	go worker()
+}
+
+// Stop 优雅关闭日志缓冲协程：等待未处理日志刷入数据库后退出。
+func Stop() {
+	close(closeCh)
+	wg.Wait()
+}
+
 // Push 推入日志条目（非阻塞，满则丢弃）
 func Push(v any) {
 	select {
@@ -19,11 +37,9 @@ func Push(v any) {
 	}
 }
 
-func init() {
-	go worker()
-}
-
 func worker() {
+	defer wg.Done()
+
 	const (
 		batchSize     = 100
 		flushInterval = 500 * time.Millisecond
@@ -50,6 +66,10 @@ func worker() {
 
 	for {
 		select {
+		case <-closeCh:
+			// 收到关闭信号，刷完缓冲区后退出
+			flush()
+			return
 		case entry := <-ch:
 			switch v := entry.(type) {
 			case model.OperationLog:

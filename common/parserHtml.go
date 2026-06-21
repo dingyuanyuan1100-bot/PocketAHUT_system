@@ -98,22 +98,26 @@ func getText(s *goquery.Selection) string {
 	return strings.TrimSpace(s.Text())
 }
 
+// ExamScheduleType 考试安排类型
+// 从 1 开始编码，避免零值为有效值
 type ExamScheduleType int
 
 const (
-	CExamSchedule ExamScheduleType = iota
-	DExamSchedule
+	CExamSchedule ExamScheduleType = iota + 1 // 1-正考安排
+	DExamSchedule                             // 2-补考安排
 )
 
+// ParseExamSchedule 解析考试安排 HTML
+// examType 为 CExamSchedule（正考）或 DExamSchedule（补考）
 func ParseExamSchedule(htmlStr string, examType ExamScheduleType) []types.JwxtExamScheduleResponse {
 	htmlStr = strings.TrimSpace(htmlStr)
 	if htmlStr == "" {
-		return []types.JwxtExamScheduleResponse{}
+		return nil
 	}
 
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
 	if err != nil {
-		return []types.JwxtExamScheduleResponse{}
+		return nil
 	}
 
 	var list []types.JwxtExamScheduleResponse
