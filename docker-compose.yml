@@ -1,0 +1,22 @@
+services:
+  campus-api:
+    build: .
+    image: campus-api:latest
+    container_name: campus-api
+    restart: unless-stopped
+
+    ports:
+      - "3000:3000"
+
+    volumes:
+      # 挂载本地配置（DSN 指向 postgres / redis 服务名）
+      - /home/xxx/campus/configs/config.toml:/app/configs/config.toml:ro
+      # 日志持久化到宿主机，方便直接 tail -f 查看
+      - /home/xxx/campus/logs:/app/logs
+
+    networks:
+      - 1panel-network
+
+networks:
+  1panel-network:
+    external: true
