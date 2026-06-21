@@ -14,7 +14,52 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// bodyWriter 捕获响应体的 ResponseWriter 包装
+// ---------- 批量日志处理器 ----------
+
+var logBatchCh = make(chan model.OperationLog, 2048) // 缓冲通道，防积压
+
+func init() {
+	go logBatchWorker()
+}
+
+func logBatchWorker() {
+	const (
+		batchSize    = 100           // 每 100 条批量写入一次
+		flushInterval = 500 * time.Millisecond // 最长 500ms 必须写入
+	)
+	buf := make([]model.OperationLog, 0, batchSize)
+	ticker := time.NewTicker(flushInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case entry := <-logBatchCh:
+			buf = append(buf, entry)
+			if len(buf) >= batchSize {
+				flushLogs(buf)
+				buf = buf[:0]
+			}
+		case <-ticker.C:
+			if len(buf) > 0 {
+				flushLogs(buf)
+				buf = buf[:0]
+			}
+		}
+	}
+}
+
+func flushLogs(logs []model.OperationLog) {
+	if len(logs) == 0 {
+		return
+	}
+	// 批量插入，丢失不影响核心业务，只记 error 不 panic
+	if err := model.BatchCreateOperationLogs(logs); err != nil {
+		common.SysError(fmt.Sprintf("批量写入操作日志失败(%d条): %v", len(logs), err))
+	}
+}
+
+// ---------- 响应体捕获 ----------
+
 type bodyWriter struct {
 	gin.ResponseWriter
 	body bytes.Buffer
@@ -25,8 +70,37 @@ func (w *bodyWriter) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
+// ---------- Redis 管道计数器 ----------
+
+func incrRedisCounters(userID, ip, path string) {
+	rdb := common.RDB
+	if rdb == nil || !common.RedisEnabled {
+		return
+	}
+
+	now := time.Now()
+	date := now.Format("20060102")
+	hour := now.Format("15")
+	ctx := context.Background()
+
+	// 用 pipeline 批量发送 INCR 命令，减少网络 RTT
+	pipe := rdb.Pipeline()
+	pipe.Incr(ctx, fmt.Sprintf("stats:%s:count", date))
+	pipe.Incr(ctx, fmt.Sprintf("stats:%s:pv:hour:%s", date, hour))
+	if userID != "" {
+		pipe.Incr(ctx, fmt.Sprintf("stats:%s:user:%s", date, userID))
+	}
+	pipe.Incr(ctx, fmt.Sprintf("stats:%s:ip:%s", date, ip))
+	pipe.Incr(ctx, fmt.Sprintf("stats:%s:path:%s", date, path))
+	pipe.ZIncrBy(ctx, "stats:top:path", 1, path)
+	pipe.ZIncrBy(ctx, "stats:top:ip", 1, ip)
+	_, _ = pipe.Exec(ctx)
+}
+
+// ---------- 中间件 ----------
+
 // StatsMiddleware 全量请求自动采集中间件
-// 自动记录每个 API 请求到 OperationLog，无需各控制器手动埋点
+// 异步批量写入 OperationLog + Redis pipeline 计数，高并发下不阻塞请求
 func StatsMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
@@ -45,68 +119,43 @@ func StatsMiddleware() gin.HandlerFunc {
 		path := c.Request.URL.Path
 		method := c.Request.Method
 
-		// 跳过文档等非业务路径
-		// 跳过文档等非业务路径
 		if strings.HasPrefix(path, "/docs") {
 			return
 		}
 
-		// 从响应体中提取业务状态码和错误信息
-		respBody := bw.body.Bytes()
-		success, errMsg := parseResponse(respBody)
+		// 提取业务状态
+		success, errMsg := parseResponse(bw.body.Bytes())
 
-		// 记录查询参数
 		queryParams := c.Request.URL.RawQuery
 		detail := fmt.Sprintf(`{"path":"%s","method":"%s"}`, path, method)
 		if queryParams != "" {
 			detail = fmt.Sprintf(`{"path":"%s","method":"%s","query":"%s"}`, path, method, queryParams)
 		}
 
-		// 解析操作类型和动作
 		opType := pathToOpType(path)
 		action := pathToAction(method, path)
 
-		// 异步写入 OperationLog + Redis 计数
-		go recordRequest(userID, username, clientIP, path, method, detail, opType, action, success, duration, errMsg)
+		// OperationLog 推入缓冲通道（非阻塞，满则丢弃）
+		select {
+		case logBatchCh <- model.OperationLog{
+			UserID:       userID,
+			Username:     username,
+			IP:           clientIP,
+			Type:         int(opType),
+			Action:       action,
+			Detail:       detail,
+			Success:      success,
+			ErrorMessage: errMsg,
+			Duration:     duration,
+			CreatedAt:    time.Now(),
+		}:
+		default:
+			// 缓冲已满，丢弃此条日志（防背压）
+		}
+
+		// Redis 计数走 pipeline（仅在压力大时丢）
+		go incrRedisCounters(userID, clientIP, path)
 	}
-}
-
-// ---------- OperationLog 写入 ----------
-
-func recordRequest(userID, username, ip, path, method, detail string, opType service.OpType, action string, success int, duration int64, errMsg string) {
-	// 写入 OperationLog
-	_ = model.CreateOperationLog(&model.OperationLog{
-		UserID:       userID,
-		Username:     username,
-		IP:           ip,
-		Type:         int(opType),
-		Action:       action,
-		Detail:       detail,
-		Success:      success,
-		ErrorMessage: errMsg,
-		Duration:     duration,
-		CreatedAt:    time.Now(),
-	})
-
-	// Redis 实时计数
-	rdb := common.RDB
-	if rdb == nil || !common.RedisEnabled {
-		return
-	}
-	now := time.Now()
-	date := now.Format("20060102")
-	hour := now.Format("15")
-	ctx := context.Background()
-
-	_ = rdb.Incr(ctx, fmt.Sprintf("stats:%s:count", date))
-	_ = rdb.Incr(ctx, fmt.Sprintf("stats:%s:pv:hour:%s", date, hour))
-	if userID != "" {
-		_ = rdb.Incr(ctx, fmt.Sprintf("stats:%s:user:%s", date, userID))
-	}
-	_ = rdb.Incr(ctx, fmt.Sprintf("stats:%s:ip:%s", date, ip))
-	_ = rdb.Incr(ctx, fmt.Sprintf("stats:%s:path:%s", date, path))
-	_ = rdb.ZIncrBy(ctx, "stats:top:path", 1, path)
-	_ = rdb.ZIncrBy(ctx, "stats:top:ip", 1, ip)
 }
 
 // ---------- URL → 操作映射 ----------
@@ -143,22 +192,17 @@ func pathToOpType(path string) service.OpType {
 }
 
 func pathToAction(method, path string) string {
-	// 去掉末尾的 /
 	path = strings.TrimSuffix(path, "/")
-	// 取最后两级路径作为动作名
 	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
 	if len(parts) <= 1 {
 		return method + "_" + path
 	}
-	// 取最后两级：user/login → user_login, jwxt/grades → jwxt_grades
 	lastTwo := strings.Join(parts[len(parts)-2:], "_")
 	return method + "_" + lastTwo
 }
 
 // ---------- 工具函数 ----------
 
-// parseResponse 从响应体中提取业务成功状态和错误信息
-// 返回 success(1/0) 和 errorMessage
 func parseResponse(body []byte) (int, string) {
 	if len(body) == 0 {
 		return 1, ""
