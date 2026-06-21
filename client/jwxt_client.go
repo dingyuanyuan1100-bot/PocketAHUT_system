@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/domye/campus/logger"
 	"github.com/domye/campus/model"
 	"github.com/domye/campus/types"
 
@@ -213,8 +214,7 @@ func (c *JwxtClient) refreshSessionSignleFlight(userID string, username string, 
 		}
 
 		if err := c.JwxtLogin(username, password); err != nil {
-			// 记录教务系统登录失败日志
-			model.CreateLoginLog(&model.LoginLog{
+			logger.Push(model.LoginLog{
 				UserID:     userID,
 				Username:   username,
 				Type:       model.LoginTypeJwxt,
@@ -224,8 +224,7 @@ func (c *JwxtClient) refreshSessionSignleFlight(userID string, username string, 
 			return nil, err
 		}
 
-		// 记录教务系统登录成功日志
-		model.CreateLoginLog(&model.LoginLog{
+		logger.Push(model.LoginLog{
 			UserID:   userID,
 			Username: username,
 			Type:     model.LoginTypeJwxt,

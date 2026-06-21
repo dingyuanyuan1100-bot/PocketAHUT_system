@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/logger"
 	"github.com/domye/campus/model"
 	"github.com/domye/campus/types"
 
@@ -124,8 +125,7 @@ func generateStuTaskId(lat, lng, accuracyStr, date, taskId string) string {
 func (s DormService) BindDorm(userID, username, password string) (*types.DormBindResponse, error) {
 	loginResp, err := s.dorm_client.DormLogin(username, password)
 	if err != nil {
-		// 记录晚寝系统登录失败日志
-		model.CreateLoginLog(&model.LoginLog{
+		logger.Push(model.LoginLog{
 			UserID:     userID,
 			Username:   username,
 			Type:       model.LoginTypeDorm,
@@ -135,8 +135,7 @@ func (s DormService) BindDorm(userID, username, password string) (*types.DormBin
 		return nil, err
 	}
 
-	// 记录晚寝系统登录成功日志
-	model.CreateLoginLog(&model.LoginLog{
+	logger.Push(model.LoginLog{
 		UserID:   userID,
 		Username: username,
 		Type:     model.LoginTypeDorm,

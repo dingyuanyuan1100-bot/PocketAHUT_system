@@ -7,6 +7,7 @@ debug = false
 
 [auth]
 jwt_secret = "replace-with-a-secure-random-string"
+admin_secret = "replace-with-a-secure-admin-secret"
 
 [dorm]
 task_id = ""

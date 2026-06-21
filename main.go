@@ -18,6 +18,7 @@ import (
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/model"
 	"github.com/domye/campus/router"
+	"github.com/domye/campus/service"
 	"github.com/gin-gonic/gin"
 )
 
@@ -44,6 +45,14 @@ func main() {
 	// 创建 Gin 引擎实例（不含默认中间件）
 	server := gin.New()
 
+	// 启动数据清理协程（后台运行）
+	shutdown := make(chan struct{})
+	statsService := service.NewStatsService()
+	go statsService.StartCleanup(shutdown)
+
+	// 优雅关闭时通知清理协程退出
+	defer close(shutdown)
+
 	// 自定义 Panic 恢复中间件，捕获异常并返回友好的错误信息
 	server.Use(gin.CustomRecovery(func(c *gin.Context, err any) {
 		common.SysLog(fmt.Sprintf("panic detected: method=%s path=%s error=%v", c.Request.Method, c.Request.URL.Path, err))
@@ -56,11 +65,12 @@ func main() {
 	}))
 
 	// 注册中间件（按执行顺序）
-	server.Use(middleware.CORS())      // CORS 跨域中间件
-	server.Use(middleware.Gzip())      // Gzip 响应压缩
-	server.Use(middleware.RequestId()) // 为每个请求生成唯一ID
-	server.Use(middleware.PoweredBy()) // 添加响应头 X-Powered-By
-	middleware.SetUpLogger(server)     // 访问日志中间件
+	server.Use(middleware.CORS())           // CORS 跨域中间件
+	server.Use(middleware.Gzip())           // Gzip 响应压缩
+	server.Use(middleware.RequestId())      // 为每个请求生成唯一ID
+	server.Use(middleware.PoweredBy())      // 添加响应头 X-Powered-By
+	middleware.SetUpLogger(server)          // 访问日志中间件
+	server.Use(middleware.StatsMiddleware()) // 全量请求采集中间件
 
 	clientFactory := client.NewClientFactory(
 		// 共享传输层
@@ -112,6 +122,11 @@ func main() {
 }
 
 func InitResources() error {
+	// 设置默认时区为中国时区
+	if loc, err := time.LoadLocation("Asia/Shanghai"); err == nil {
+		time.Local = loc
+	}
+
 	if err := config.Init(); err != nil {
 		return err
 	}

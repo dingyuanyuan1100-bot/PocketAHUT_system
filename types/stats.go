@@ -9,16 +9,20 @@ type PaginationQuery struct {
 
 type LoginLogQuery struct {
 	PaginationQuery
-	UserID  string `form:"user_id"`
-	Success *int   `form:"success"`
-	Type    int    `form:"type"`
+	UserID    string `form:"user_id"`
+	Success   *int   `form:"success"`
+	Type      int    `form:"type"`
+	StartDate string `form:"start_date"`
+	EndDate   string `form:"end_date"`
 }
 
 type OperationLogQuery struct {
 	PaginationQuery
-	UserID string `form:"user_id"`
-	Action string `form:"action"`
-	Type   int    `form:"type"`
+	UserID    string `form:"user_id"`
+	Action    string `form:"action"`
+	Type      int    `form:"type"`
+	StartDate string `form:"start_date"`
+	EndDate   string `form:"end_date"`
 }
 
 // ---------- 响应结构 ----------

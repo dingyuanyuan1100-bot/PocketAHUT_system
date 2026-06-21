@@ -49,6 +49,13 @@ func CreateLoginLog(log *LoginLog) error {
 	return db.Create(log).Error
 }
 
+func BatchCreateLoginLogs(logs []LoginLog) error {
+	if len(logs) == 0 {
+		return nil
+	}
+	return db.CreateInBatches(logs, 500).Error
+}
+
 func CreateOperationLog(log *OperationLog) error {
 	return db.Create(log).Error
 }

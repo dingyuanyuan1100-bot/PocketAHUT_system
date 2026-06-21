@@ -9,54 +9,11 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/logger"
 	"github.com/domye/campus/model"
 	"github.com/domye/campus/service"
 	"github.com/gin-gonic/gin"
 )
-
-// ---------- 批量日志处理器 ----------
-
-var logBatchCh = make(chan model.OperationLog, 2048) // 缓冲通道，防积压
-
-func init() {
-	go logBatchWorker()
-}
-
-func logBatchWorker() {
-	const (
-		batchSize    = 100           // 每 100 条批量写入一次
-		flushInterval = 500 * time.Millisecond // 最长 500ms 必须写入
-	)
-	buf := make([]model.OperationLog, 0, batchSize)
-	ticker := time.NewTicker(flushInterval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case entry := <-logBatchCh:
-			buf = append(buf, entry)
-			if len(buf) >= batchSize {
-				flushLogs(buf)
-				buf = buf[:0]
-			}
-		case <-ticker.C:
-			if len(buf) > 0 {
-				flushLogs(buf)
-				buf = buf[:0]
-			}
-		}
-	}
-}
-
-func flushLogs(logs []model.OperationLog) {
-	if len(logs) == 0 {
-		return
-	}
-	// 批量插入，丢失不影响核心业务，只记 error 不 panic
-	if err := model.BatchCreateOperationLogs(logs); err != nil {
-		common.SysError(fmt.Sprintf("批量写入操作日志失败(%d条): %v", len(logs), err))
-	}
-}
 
 // ---------- 响应体捕获 ----------
 
@@ -119,7 +76,12 @@ func StatsMiddleware() gin.HandlerFunc {
 		path := c.Request.URL.Path
 		method := c.Request.Method
 
-		if strings.HasPrefix(path, "/docs") {
+		// 运营管理类请求不记操作日志，仅计数
+
+		if strings.HasPrefix(path, "/docs") || strings.HasPrefix(path, "/admin") {
+			if strings.HasPrefix(path, "/admin") {
+				go incrRedisCounters(userID, clientIP, path)
+			}
 			return
 		}
 
@@ -135,9 +97,8 @@ func StatsMiddleware() gin.HandlerFunc {
 		opType := pathToOpType(path)
 		action := pathToAction(method, path)
 
-		// OperationLog 推入缓冲通道（非阻塞，满则丢弃）
-		select {
-		case logBatchCh <- model.OperationLog{
+		// 异步写入日志缓冲（非阻塞，满则丢弃）
+		logger.Push(model.OperationLog{
 			UserID:       userID,
 			Username:     username,
 			IP:           clientIP,
@@ -148,10 +109,7 @@ func StatsMiddleware() gin.HandlerFunc {
 			ErrorMessage: errMsg,
 			Duration:     duration,
 			CreatedAt:    time.Now(),
-		}:
-		default:
-			// 缓冲已满，丢弃此条日志（防背压）
-		}
+		})
 
 		// Redis 计数走 pipeline（仅在压力大时丢）
 		go incrRedisCounters(userID, clientIP, path)
@@ -185,7 +143,7 @@ func pathToOpType(path string) service.OpType {
 	if strings.HasPrefix(path, "/news") {
 		return service.OpTypeNews
 	}
-	if strings.HasPrefix(path, "/stats") {
+	if strings.HasPrefix(path, "/admin") {
 		return service.OpTypeUser
 	}
 	return service.OpTypeUser

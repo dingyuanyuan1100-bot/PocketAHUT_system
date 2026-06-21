@@ -38,4 +38,5 @@ func applyDefaults(cfg *Config) {
 	cfg.Client.HTTPProxy = strings.TrimSpace(cfg.Client.HTTPProxy)
 	cfg.Database.SysPasswordEncryptKey = strings.TrimSpace(cfg.Database.SysPasswordEncryptKey)
 	cfg.App.LogDir = strings.TrimSpace(cfg.App.LogDir)
+	cfg.Auth.AdminSecret = strings.TrimSpace(cfg.Auth.AdminSecret)
 }

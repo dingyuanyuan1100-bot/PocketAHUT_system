@@ -244,12 +244,18 @@ func (s *StatsService) GetLoginLogs(ctx context.Context, q *types.LoginLogQuery)
 	if q.Type > 0 {
 		query = query.Where("type = ?", q.Type)
 	}
+	if q.StartDate != "" {
+		query = query.Where("created_at >= ?", q.StartDate)
+	}
+	if q.EndDate != "" {
+		query = query.Where("created_at <= ?", q.EndDate+" 23:59:59")
+	}
 
 	var total int64
 	query.Count(&total)
 
 	var logs []model.LoginLog
-	query.Order("id desc").Offset(offset).Limit(q.Size).Find(&logs)
+	query.Order("created_at desc").Offset(offset).Limit(q.Size).Find(&logs)
 
 	rows := make([]types.LoginLogRow, 0, len(logs))
 	for _, l := range logs {
@@ -286,12 +292,18 @@ func (s *StatsService) GetOperationLogs(ctx context.Context, q *types.OperationL
 	if q.Type > 0 {
 		query = query.Where("type = ?", q.Type)
 	}
+	if q.StartDate != "" {
+		query = query.Where("created_at >= ?", q.StartDate)
+	}
+	if q.EndDate != "" {
+		query = query.Where("created_at <= ?", q.EndDate+" 23:59:59")
+	}
 
 	var total int64
 	query.Count(&total)
 
 	var logs []model.OperationLog
-	query.Order("id desc").Offset(offset).Limit(q.Size).Find(&logs)
+	query.Order("created_at desc").Offset(offset).Limit(q.Size).Find(&logs)
 
 	rows := make([]types.OperationLogRow, 0, len(logs))
 	for _, l := range logs {
@@ -316,7 +328,7 @@ func (s *StatsService) GetOperationLogs(ctx context.Context, q *types.OperationL
 
 // ---------- 数据清理 ----------
 
-func (s *StatsService) StartCleanup(ctx context.Context) {
+func (s *StatsService) StartCleanup(shutdown <-chan struct{}) {
 	ticker := time.NewTicker(1 * time.Hour)
 	defer ticker.Stop()
 
@@ -326,18 +338,35 @@ func (s *StatsService) StartCleanup(ctx context.Context) {
 		select {
 		case <-ticker.C:
 			s.doCleanup()
-		case <-ctx.Done():
+		case <-shutdown:
+			common.SysLog("日志清理协程已退出")
 			return
 		}
 	}
 }
 
 func (s *StatsService) doCleanup() {
-	now := time.Now()
-	// 清理 30 天前的 login_logs
-	s.db.Exec("DELETE FROM login_logs WHERE created_at < ?", now.AddDate(0, 0, -30))
-	// 清理 30 天前的 operation_logs
-	s.db.Exec("DELETE FROM operation_logs WHERE created_at < ?", now.AddDate(0, 0, -30))
+	cutoff := time.Now().AddDate(0, 0, -30)
+	s.batchDelete("login_logs", cutoff)
+	s.batchDelete("operation_logs", cutoff)
+}
+
+// batchDelete 分批删除，避免大表锁
+func (s *StatsService) batchDelete(table string, cutoff time.Time) {
+	const limit = 1000
+	for {
+		res := s.db.Exec(fmt.Sprintf(
+			"DELETE FROM %s WHERE created_at < ? AND ctid IN (SELECT ctid FROM %s WHERE created_at < ? LIMIT %d)",
+			table, table, limit,
+		), cutoff, cutoff)
+		if res.Error != nil {
+			common.SysError(fmt.Sprintf("清理%s失败: %v", table, res.Error))
+			return
+		}
+		if res.RowsAffected == 0 {
+			break
+		}
+	}
 }
 
 // ---------- 辅助方法 ----------

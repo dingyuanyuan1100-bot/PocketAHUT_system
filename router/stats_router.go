@@ -7,13 +7,13 @@ import (
 )
 
 func SetStatsRouter(router *gin.Engine, handler *controller.StatsHandler) {
-	stats := router.Group("/stats")
-	stats.Use(middleware.Auth())
+	admin := router.Group("/admin")
+	admin.Use(middleware.AdminAuth())
 
-	stats.GET("/summary", handler.GetSummary)
-	stats.GET("/users", handler.GetUsers)
-	stats.GET("/ips", handler.GetIPs)
-	stats.GET("/hot-ips", handler.GetHotIPs)
-	stats.GET("/login-logs", handler.GetLoginLogs)
-	stats.GET("/operation-logs", handler.GetOperationLogs)
+	admin.GET("/stats/summary", handler.GetSummary)
+	admin.GET("/stats/users", handler.GetUsers)
+	admin.GET("/stats/ips", handler.GetIPs)
+	admin.GET("/stats/hot-ips", handler.GetHotIPs)
+	admin.GET("/stats/login-logs", handler.GetLoginLogs)
+	admin.GET("/stats/operation-logs", handler.GetOperationLogs)
 }
