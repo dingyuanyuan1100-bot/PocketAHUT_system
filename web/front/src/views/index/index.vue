@@ -56,7 +56,7 @@
     <!-- 课表/考试卡片 -->
     <view class="section schedule-tab-section" v-if="userStore.isLoggedIn">
       <!-- 标签栏 -->
-      <view class="tab-bar">
+      <view class="section-tabs">
         <view
           class="tab-item"
           :class="{ active: activeTab === 'today' }"
@@ -338,6 +338,8 @@ function navigateTo(path: string) {
   min-height: 100vh;
   @include linen-texture($linen-cream);
   padding: 0 32rpx;
+  /* env(safe-area-inset-bottom) 在桌面 H5 浏览器中不可用，需提供独立 fallback */
+  padding-bottom: 180rpx;
   padding-bottom: calc(180rpx + env(safe-area-inset-bottom));
 }
 
@@ -640,7 +642,7 @@ function navigateTo(path: string) {
 
 /* 课表区域 */
 /* 标签栏 */
-.tab-bar {
+.section-tabs {
   display: flex;
   gap: 0;
   position: relative;

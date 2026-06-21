@@ -370,6 +370,7 @@ async function handleLogout() {
 .page {
   min-height: 100vh;
   @include linen-texture($linen-cream);
+  padding-bottom: 180rpx;
   padding-bottom: calc(180rpx + env(safe-area-inset-bottom));
 }
 
@@ -380,6 +381,7 @@ async function handleLogout() {
 
   .header-texture {
     height: 240rpx;
+    padding-top: 20px;
     padding-top: calc(env(safe-area-inset-top) + 20px);
     @include canvas-texture($terracotta);
     opacity: 0.9;

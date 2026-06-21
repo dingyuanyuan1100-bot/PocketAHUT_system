@@ -313,6 +313,7 @@ onPullDownRefresh(() => {
   overflow: hidden;
   position: relative;
   padding: 0 16rpx;
+  padding-bottom: 32rpx;
   padding-bottom: calc(32rpx + env(safe-area-inset-bottom));
 }
 

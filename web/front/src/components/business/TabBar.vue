@@ -83,6 +83,7 @@ function switchTab(key: string) {
   @include linen-texture($linen-white);
   border-top: 2rpx solid $wool-light;
   box-shadow: 0 -4rpx 20rpx rgba(0, 0, 0, 0.06);
+  padding-bottom: 0;
   padding-bottom: env(safe-area-inset-bottom);
 
   .tab-bar-texture {

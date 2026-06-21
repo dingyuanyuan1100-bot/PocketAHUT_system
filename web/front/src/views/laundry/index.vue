@@ -162,6 +162,7 @@ onPullDownRefresh(() => {
 
 .device-list {
   padding: 0 $spacing-md;
+  padding-bottom: 32rpx;
   padding-bottom: calc(32rpx + env(safe-area-inset-bottom));
 }
 
