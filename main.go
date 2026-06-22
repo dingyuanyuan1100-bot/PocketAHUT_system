@@ -57,6 +57,9 @@ func main() {
 	statsService := service.NewStatsService()
 	go statsService.StartCleanup(shutdown)
 
+	voteService := service.NewVoteService()
+	go voteService.StartAggregator(shutdown)
+
 	// 优雅关闭时通知清理协程退出
 	defer close(shutdown)
 
