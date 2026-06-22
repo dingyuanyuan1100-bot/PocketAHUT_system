@@ -11,8 +11,12 @@ const IPs = lazy(() => import('./pages/IPs'))
 const HotIPs = lazy(() => import('./pages/HotIPs'))
 const LoginLogs = lazy(() => import('./pages/LoginLogs'))
 const OperationLogs = lazy(() => import('./pages/OperationLogs'))
+const Windows = lazy(() => import('./pages/Windows'))
+const Dishes = lazy(() => import('./pages/Dishes'))
+const DishCategories = lazy(() => import('./pages/DishCategories'))
+const Synonyms = lazy(() => import('./pages/Synonyms'))
 
-export type PageKey = 'dashboard' | 'users' | 'ips' | 'hot-ips' | 'login-logs' | 'operation-logs'
+export type PageKey = 'dashboard' | 'users' | 'ips' | 'hot-ips' | 'login-logs' | 'operation-logs' | 'windows' | 'dishes' | 'dish-categories' | 'synonyms'
 
 const pageTitles: Record<PageKey, string> = {
   dashboard: '监控概览',
@@ -21,6 +25,10 @@ const pageTitles: Record<PageKey, string> = {
   'hot-ips': '高频检测',
   'login-logs': '登录日志',
   'operation-logs': '操作日志',
+  windows: '窗口管理',
+  dishes: '菜品管理',
+  'dish-categories': '菜品分类',
+  synonyms: '同义词管理',
 }
 
 const pageComponents: Record<PageKey, React.LazyExoticComponent<React.ComponentType<{}>>> = {
@@ -30,6 +38,10 @@ const pageComponents: Record<PageKey, React.LazyExoticComponent<React.ComponentT
   'hot-ips': HotIPs,
   'login-logs': LoginLogs,
   'operation-logs': OperationLogs,
+  windows: Windows,
+  dishes: Dishes,
+  'dish-categories': DishCategories,
+  synonyms: Synonyms,
 }
 
 export default function App() {

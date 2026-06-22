@@ -144,3 +144,120 @@ export async function fetchOperationLogs(params: Record<string, any>): Promise<P
   const { data } = await api.get('/stats/operation-logs', { params })
   return data.data
 }
+
+// ---------- 食堂管理 ----------
+
+export interface WindowRow {
+  id: number
+  cafeteria_id: number
+  campus_id: number
+  name: string
+  desc: string
+  status: number
+  created_at: string
+}
+
+export interface DishRow {
+  id: number
+  window_id: number
+  category_id: number
+  name: string
+  price: number
+  origin_price: number
+  status: number
+  tags: string
+  cafeteria_name?: string
+  window_name?: string
+  category_name?: string
+  created_at: string
+}
+
+export interface DishCategoryRow {
+  id: number
+  name: string
+  sort_order: number
+  created_at: string
+}
+
+export interface SynonymRow {
+  id: number
+  word: string
+  synonym: string
+  created_at: string
+}
+
+// 窗口
+
+export async function fetchWindows(page = 1, size = 20, params?: Record<string, any>): Promise<Paginated<WindowRow>> {
+  const { data } = await api.get('/window', { params: { page, size, ...params } })
+  return data.data
+}
+
+export async function createWindow(body: Record<string, any>): Promise<void> {
+  await api.post('/window', body)
+}
+
+export async function updateWindow(id: number, body: Record<string, any>): Promise<void> {
+  await api.put(`/window/${id}`, body)
+}
+
+export async function deleteWindow(id: number): Promise<void> {
+  await api.delete(`/window/${id}`)
+}
+
+// 菜品分类
+
+export async function fetchDishCategories(): Promise<DishCategoryRow[]> {
+  const { data } = await api.get('/dish-category')
+  return data.data
+}
+
+export async function createDishCategory(body: Record<string, any>): Promise<void> {
+  await api.post('/dish-category', body)
+}
+
+export async function updateDishCategory(id: number, body: Record<string, any>): Promise<void> {
+  await api.put(`/dish-category/${id}`, body)
+}
+
+export async function deleteDishCategory(id: number): Promise<void> {
+  await api.delete(`/dish-category/${id}`)
+}
+
+// 菜品
+
+export async function fetchDishes(page = 1, size = 20, params?: Record<string, any>): Promise<Paginated<DishRow>> {
+  const { data } = await api.get('/dish', { params: { page, size, ...params } })
+  return data.data
+}
+
+export async function createDish(body: Record<string, any>): Promise<void> {
+  await api.post('/dish', body)
+}
+
+export async function updateDish(id: number, body: Record<string, any>): Promise<void> {
+  await api.put(`/dish/${id}`, body)
+}
+
+export async function deleteDish(id: number): Promise<void> {
+  await api.delete(`/dish/${id}`)
+}
+
+// 同义词
+
+export async function fetchSynonyms(page = 1, size = 20, keyword?: string): Promise<Paginated<SynonymRow>> {
+  const { data } = await api.get('/synonym', { params: { page, size, keyword } })
+  return data.data
+}
+
+export async function createSynonym(body: Record<string, any>): Promise<void> {
+  await api.post('/synonym', body)
+}
+
+export async function updateSynonym(id: number, body: Record<string, any>): Promise<void> {
+  await api.put(`/synonym/${id}`, body)
+}
+
+export async function deleteSynonym(id: number): Promise<void> {
+  await api.delete(`/synonym/${id}`)
+}
