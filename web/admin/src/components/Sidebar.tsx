@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import clsx from 'clsx'
-import { motion } from 'motion/react'
+import { motion, AnimatePresence } from 'motion/react'
 import {
   LuLayoutDashboard,
   LuUsers,
@@ -7,8 +8,11 @@ import {
   LuTriangle,
   LuLogIn,
   LuFileText,
+  LuChartColumn,
+  LuScrollText,
   LuLogOut,
   LuX,
+  LuChevronDown,
 } from 'react-icons/lu'
 import type { PageKey } from '../App'
 
@@ -20,16 +24,61 @@ interface Props {
   onClose: () => void
 }
 
-const navItems: { key: PageKey; label: string; icon: React.ReactNode }[] = [
+interface NavItem {
+  key: PageKey
+  label: string
+  icon: React.ReactNode
+}
+
+interface NavGroup {
+  label: string
+  icon: React.ReactNode
+  children: NavItem[]
+}
+
+const topItems: NavItem[] = [
   { key: 'dashboard', label: '监控概览', icon: <LuLayoutDashboard size={20} /> },
-  { key: 'users', label: '用户统计', icon: <LuUsers size={20} /> },
-  { key: 'ips', label: 'IP 统计', icon: <LuGlobe size={20} /> },
-  { key: 'hot-ips', label: '高频检测', icon: <LuTriangle size={20} /> },
-  { key: 'login-logs', label: '登录日志', icon: <LuLogIn size={20} /> },
-  { key: 'operation-logs', label: '操作日志', icon: <LuFileText size={20} /> },
 ]
 
+const groups: NavGroup[] = [
+  {
+    label: '统计',
+    icon: <LuChartColumn size={20} />,
+    children: [
+      { key: 'users', label: '用户统计', icon: <LuUsers size={20} /> },
+      { key: 'ips', label: 'IP 统计', icon: <LuGlobe size={20} /> },
+    ],
+  },
+  {
+    label: '日志',
+    icon: <LuScrollText size={20} />,
+    children: [
+      { key: 'login-logs', label: '登录日志', icon: <LuLogIn size={20} /> },
+      { key: 'operation-logs', label: '操作日志', icon: <LuFileText size={20} /> },
+    ],
+  },
+]
+
+const bottomItems: NavItem[] = [
+  { key: 'hot-ips', label: '高频检测', icon: <LuTriangle size={20} /> },
+]
+
+function isGroupActive(group: NavGroup, current: PageKey) {
+  return group.children.some((child) => child.key === current)
+}
+
 export default function Sidebar({ current, onChange, onLogout, open, onClose }: Props) {
+  const [expanded, setExpanded] = useState<string[]>(() => {
+    // auto-expand groups whose child is active
+    return groups.filter((g) => isGroupActive(g, current)).map((g) => g.label)
+  })
+
+  const toggleGroup = (label: string) => {
+    setExpanded((prev) =>
+      prev.includes(label) ? prev.filter((l) => l !== label) : [...prev, label],
+    )
+  }
+
   return (
     <aside className="h-full w-64 flex-shrink-0 bg-white border-r border-[#e9ecef] flex flex-col">
       {/* Logo + close (mobile) */}
@@ -49,30 +98,67 @@ export default function Sidebar({ current, onChange, onLogout, open, onClose }: 
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-        {navItems.map((item) => (
-          <button
-            key={item.key}
-            onClick={() => onChange(item.key)}
-            className={clsx(
-              'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all duration-200',
-              current === item.key
-                ? 'bg-[#FFF0F5] text-[#F33B7C] font-medium'
-                : 'text-[#6c757d] hover:text-[#212529] hover:bg-[#f1f3f5]',
-            )}
-          >
-            <span className={clsx(current === item.key && 'text-[#F33B7C]')}>
-              {item.icon}
-            </span>
-            <span>{item.label}</span>
-            {current === item.key && (
-              <motion.div
-                layoutId="active-indicator"
-                className="ml-auto w-1.5 h-1.5 rounded-full bg-[#FF7FAC]"
-              />
-            )}
-          </button>
-        ))}
+      <nav className="flex-1 px-3 py-4 overflow-y-auto">
+        <div className="space-y-0.5">
+          {/* Top-level items */}
+          {topItems.map((item) => (
+            <NavButton key={item.key} item={item} current={current} onClick={onChange} />
+          ))}
+
+          {/* Grouped items */}
+          {groups.map((group) => {
+            const active = isGroupActive(group, current)
+            const open = expanded.includes(group.label)
+            return (
+              <div key={group.label} className="pt-4 first:pt-0">
+                <button
+                  onClick={() => toggleGroup(group.label)}
+                  className={clsx(
+                    'w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium tracking-wider transition-all duration-200',
+                    active
+                      ? 'text-[#F33B7C]'
+                      : 'text-[#adb5bd] hover:text-[#6c757d]',
+                  )}
+                >
+                  <span className="flex-shrink-0">{group.icon}</span>
+                  <span className="flex-1 text-left">{group.label}</span>
+                  <motion.span
+                    animate={{ rotate: open ? 0 : -90 }}
+                    transition={{ duration: 0.2 }}
+                    className="flex-shrink-0"
+                  >
+                    <LuChevronDown size={14} />
+                  </motion.span>
+                </button>
+                <AnimatePresence initial={false}>
+                  {open && (
+                    <motion.div
+                      key="content"
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.2, ease: 'easeInOut' }}
+                      className="overflow-hidden"
+                    >
+                      <div className="pl-2 mt-0.5 space-y-0.5 border-l-2 border-[#e9ecef] ml-[18px]">
+                        {group.children.map((child) => (
+                          <NavButton key={child.key} item={child} current={current} onClick={onChange} />
+                        ))}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )
+          })}
+
+          {/* Bottom-level items */}
+          <div className="pt-4">
+            {bottomItems.map((item) => (
+              <NavButton key={item.key} item={item} current={current} onClick={onChange} />
+            ))}
+          </div>
+        </div>
       </nav>
 
       {/* Logout */}
@@ -86,5 +172,33 @@ export default function Sidebar({ current, onChange, onLogout, open, onClose }: 
         </button>
       </div>
     </aside>
+  )
+}
+
+// ---- Sub-component ----
+
+function NavButton({ item, current, onClick }: { item: NavItem; current: PageKey; onClick: (key: PageKey) => void }) {
+  const isActive = current === item.key
+  return (
+    <button
+      onClick={() => onClick(item.key)}
+      className={clsx(
+        'w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm transition-all duration-200',
+        isActive
+          ? 'bg-[#FFF0F5] text-[#F33B7C] font-medium'
+          : 'text-[#6c757d] hover:text-[#212529] hover:bg-[#f1f3f5]',
+      )}
+    >
+      <span className={clsx(isActive && 'text-[#F33B7C]')}>
+        {item.icon}
+      </span>
+      <span>{item.label}</span>
+      {isActive && (
+        <motion.div
+          layoutId="active-indicator"
+          className="ml-auto w-1.5 h-1.5 rounded-full bg-[#FF7FAC]"
+        />
+      )}
+    </button>
   )
 }

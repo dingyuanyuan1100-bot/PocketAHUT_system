@@ -14,6 +14,8 @@ export default function OperationLogs() {
   const [loading, setLoading] = useState(true)
   const [filterUser, setFilterUser] = useState('')
   const [filterAction, setFilterAction] = useState('')
+  const [filterSuccess, setFilterSuccess] = useState<number | undefined>(undefined)
+  const [filterType, setFilterType] = useState<number | undefined>(undefined)
   const pageSize = 20
 
   useEffect(() => {
@@ -23,13 +25,15 @@ export default function OperationLogs() {
       size: pageSize,
       user_id: filterUser || undefined,
       action: filterAction || undefined,
+      success: filterSuccess,
+      type: filterType,
     })
       .then((res) => {
         setData(res.rows)
         setTotal(res.total)
       })
       .finally(() => setLoading(false))
-  }, [page, filterUser, filterAction])
+  }, [page, filterUser, filterAction, filterSuccess, filterType])
 
   const columns: Column<OperationLogRow>[] = [
     { key: 'id', label: 'ID', className: 'text-[#adb5bd] w-12 hidden sm:table-cell' },
@@ -96,12 +100,42 @@ export default function OperationLogs() {
             onChange={(e) => { setFilterAction(e.target.value); setPage(1) }}
             className="w-full sm:w-48 px-3 py-1.5 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm text-[#212529] placeholder-[#adb5bd] outline-none focus:border-[#FF7FAC] focus:ring-2 focus:ring-[#FF7FAC]/20 transition-all"
           />
-          {(filterUser || filterAction) && (
+          <div className="relative w-full sm:w-28">
+            <select
+              value={filterSuccess ?? ''}
+              onChange={(e) => { setFilterSuccess(e.target.value === '' ? undefined : Number(e.target.value)); setPage(1) }}
+              className="w-full appearance-none px-3 py-1.5 pr-8 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm text-[#212529] outline-none focus:border-[#FF7FAC] focus:ring-2 focus:ring-[#FF7FAC]/20 transition-all cursor-pointer"
+            >
+              <option value="">全部状态</option>
+              <option value="1">成功</option>
+              <option value="0">失败</option>
+            </select>
+            <svg className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#adb5bd]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+          </div>
+          <div className="relative w-full sm:w-28">
+            <select
+              value={filterType ?? ''}
+              onChange={(e) => { setFilterType(e.target.value === '' ? undefined : Number(e.target.value)); setPage(1) }}
+              className="w-full appearance-none px-3 py-1.5 pr-8 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm text-[#212529] outline-none focus:border-[#FF7FAC] focus:ring-2 focus:ring-[#FF7FAC]/20 transition-all cursor-pointer"
+            >
+              <option value="">全部子系统</option>
+              <option value="1">用户</option>
+              <option value="2">晚寝</option>
+              <option value="3">教务</option>
+              <option value="4">VPN</option>
+              <option value="5">电费</option>
+              <option value="6">空教室</option>
+              <option value="7">洗衣</option>
+              <option value="8">新闻</option>
+            </select>
+            <svg className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#adb5bd]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+          </div>
+          {(filterUser || filterAction || filterSuccess !== undefined || filterType !== undefined) && (
             <button
-              onClick={() => { setFilterUser(''); setFilterAction(''); setPage(1) }}
+              onClick={() => { setFilterUser(''); setFilterAction(''); setFilterSuccess(undefined); setFilterType(undefined); setPage(1) }}
               className="text-xs text-[#adb5bd] hover:text-[#6c757d] transition-colors"
             >
-              清除
+              清除筛选
             </button>
           )}
         </div>
