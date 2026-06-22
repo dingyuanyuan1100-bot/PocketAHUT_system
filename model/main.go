@@ -63,6 +63,13 @@ func migrateDB() error {
 		&DormBinding{},
 		&LoginLog{},
 		&OperationLog{},
+		&DishCategory{},
+		&Window{},
+		&Dish{},
+		&Synonym{},
+		&VoteTask{},
+		&VoteRecord{},
+		&WindowRanking{},
 	)
 	if err != nil {
 		return err
