@@ -20,6 +20,7 @@ type OperationLogQuery struct {
 	PaginationQuery
 	UserID    string `form:"user_id"`
 	Action    string `form:"action"`
+	Success   *int   `form:"success"`
 	Type      int    `form:"type"`
 	StartDate string `form:"start_date"`
 	EndDate   string `form:"end_date"`

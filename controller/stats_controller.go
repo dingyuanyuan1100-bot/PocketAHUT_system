@@ -153,6 +153,15 @@ func (h *StatsHandler) GetOperationLogs(c *gin.Context) {
 	q.StartDate = c.Query("start_date")
 	q.EndDate = c.Query("end_date")
 
+	successStr := c.Query("success")
+	if successStr == "1" || successStr == "true" {
+		v := 1
+		q.Success = &v
+	} else if successStr == "0" || successStr == "false" {
+		v := 0
+		q.Success = &v
+	}
+
 	resp, err := h.svc.GetOperationLogs(c.Request.Context(), &q)
 	if err != nil {
 		common.Fail(c, 500, err.Error())

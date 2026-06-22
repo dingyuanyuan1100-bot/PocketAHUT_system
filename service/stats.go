@@ -252,6 +252,11 @@ func (s *StatsService) GetHotIPs(ctx context.Context) ([]types.HotIPRow, error) 
 
 	result := make([]types.HotIPRow, 0)
 	for _, z := range ips {
+		ip := z.Member.(string)
+		// 排除环回地址（本地开发/测试流量，非真实用户）
+		if ip == "::1" || ip == "127.0.0.1" || ip == "localhost" {
+			continue
+		}
 		count := int64(z.Score)
 		if count > threshold {
 			risk := "low"
@@ -261,7 +266,7 @@ func (s *StatsService) GetHotIPs(ctx context.Context) ([]types.HotIPRow, error) 
 				risk = "medium"
 			}
 			result = append(result, types.HotIPRow{
-				IP:        z.Member.(string),
+				IP:        ip,
 				Requests:  count,
 				Threshold: threshold,
 				Risk:      risk,
@@ -333,6 +338,9 @@ func (s *StatsService) GetOperationLogs(ctx context.Context, q *types.OperationL
 	}
 	if q.Action != "" {
 		query = query.Where("action = ?", q.Action)
+	}
+	if q.Success != nil {
+		query = query.Where("success = ?", *q.Success)
 	}
 	if q.Type > 0 {
 		query = query.Where("type = ?", q.Type)

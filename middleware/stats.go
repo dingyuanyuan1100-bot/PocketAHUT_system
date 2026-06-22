@@ -81,6 +81,11 @@ func StatsMiddleware() gin.HandlerFunc {
 			return
 		}
 
+		// 跳过环回地址（本地开发测试产生的自请求，非真实用户流量）
+		if clientIP == "::1" || clientIP == "127.0.0.1" || clientIP == "localhost" {
+			return
+		}
+
 		// 提取业务状态
 		success, errMsg := parseResponse(bw.body.Bytes())
 
