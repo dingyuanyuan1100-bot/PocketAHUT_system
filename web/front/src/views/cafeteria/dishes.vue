@@ -10,10 +10,22 @@
       <picker :range="cafeterias" range-key="label" @change="onCafe" :key="'cf'+activeCampus">
         <view class="filter-tag" :class="{ muted: activeCafe === 0 }">{{ cafeLabel }} ▼</view>
       </picker>
+      <template v-if="activeTab === 'compare'">
+        <picker :range="catList" range-key="label" @change="onCompareCat">
+          <view class="filter-tag">{{ catLabel }} ▼</view>
+        </picker>
+        <picker :range="sortList" range-key="label" @change="onCompareSort">
+          <view class="filter-tag">{{ sortLabel }} ▼</view>
+        </picker>
+      </template>
       <view class="search-inline" v-if="activeTab === 'dishes'">
         <input v-model="keyword" placeholder="搜菜品" class="search-input" @confirm="search" />
         <text class="search-btn" @click="search">搜索</text>
       </view>
+    </view>
+    <view class="compare-extra" v-if="activeTab === 'compare'">
+      <input v-model="compareKeyword" placeholder="输入关键词" class="ce-input" @confirm="doCompare" />
+      <text class="ce-btn" @click="doCompare">比价</text>
     </view>
 
     <!-- 内容区 -->
@@ -41,6 +53,31 @@
             </view>
           </view>
           <view class="empty-box" v-else><text class="empty-ico">🍽️</text><text class="empty-txt">暂无菜品</text></view>
+        </scroll-view>
+      </template>
+
+      <template v-else-if="activeTab === 'compare'">
+        <scroll-view scroll-y class="compare-panel">
+          <view class="stats-bar" v-if="compareStats">
+            <text class="stat-item">均价 ¥{{ compareStats.avg_price.toFixed(2) }}</text>
+            <text class="stat-item">最低 ¥{{ compareStats.min_price.toFixed(2) }}</text>
+            <text class="stat-item">最高 ¥{{ compareStats.max_price.toFixed(2) }}</text>
+            <text class="stat-item">{{ compareStats.count }} 个</text>
+          </view>
+          <view class="loading-box" v-if="compareLoading"><text class="loading-text">加载中...</text></view>
+          <view class="empty-box" v-else-if="compareList.length === 0"><text class="empty-ico">🔍</text><text class="empty-txt">选择分类进行比价</text></view>
+          <view class="dish-list" v-else>
+            <view class="dish-card" v-for="item in compareList" :key="item.id" :class="{ lowest: item.is_lowest }">
+              <view class="dish-info">
+                <text class="dish-name">{{ item.name }}</text>
+                <text class="dish-cat">{{ item.cafeteria_name }} · {{ item.window_name }}</text>
+              </view>
+              <view class="dish-price">
+                <text class="price-sale" :class="{ 'is-lowest': item.is_lowest }">¥{{ item.price.toFixed(2) }}</text>
+                <text class="lowest-badge" v-if="item.is_lowest">最低价</text>
+              </view>
+            </view>
+          </view>
         </scroll-view>
       </template>
 
@@ -74,6 +111,10 @@
       <view class="bt-item" :class="{ active: activeTab === 'dishes' }" @click="switchTab('dishes')">
         <text class="bt-icon">🍽️</text>
         <text class="bt-label">菜谱</text>
+      </view>
+      <view class="bt-item" :class="{ active: activeTab === 'compare' }" @click="switchTab('compare')">
+        <text class="bt-icon">💰</text>
+        <text class="bt-label">比价</text>
       </view>
       <view class="bt-item" :class="{ active: activeTab === 'rank' }" @click="switchTab('rank')">
         <text class="bt-icon">🏆</text>
@@ -163,7 +204,7 @@ const activeCampus = ref(0)
 const cafeLabel = ref('全部食堂')
 const activeCafe = ref(0)
 const cafeterias = ref<{ value: number; label: string }[]>([{ value: 0, label: '全部食堂' }])
-const activeTab = ref<'dishes' | 'rank'>('dishes')
+const activeTab = ref<'dishes' | 'compare' | 'rank'>('dishes')
 
 // ===== 菜谱状态 =====
 const activeWindow = ref(0)
@@ -171,6 +212,16 @@ const windows = ref<{ id: number; cafeteria_id: number; name: string }[]>([])
 const dishes = ref<DishVO[]>([])
 const keyword = ref('')
 const loading = ref(false)
+
+// ===== 比价状态 =====
+const catList = ref<{ value: number; label: string }[]>([{ value: 0, label: '选择分类' }])
+const catLabel = ref('选择分类')
+const compareKeyword = ref('')
+const sortList = [{ value: 'asc', label: '价格↑' }, { value: 'desc', label: '价格↓' }]
+const sortLabel = ref('价格↑')
+const compareList = ref<DishVO[]>([])
+const compareStats = ref<{ avg_price: number; min_price: number; max_price: number; count: number } | null>(null)
+const compareLoading = ref(false)
 
 // ===== 排行状态 =====
 const rankings = ref<RankingVO[]>([])
@@ -211,6 +262,7 @@ function onCampus(e: any) {
   activeCafe.value = 0; cafeLabel.value = '全部食堂'
   activeWindow.value = 0
   updateCafeterias(); refreshCurrent()
+  if (activeTab.value === 'compare' && catLabel.value !== '选择分类') doCompare()
 }
 
 function onCafe(e: any) {
@@ -218,11 +270,13 @@ function onCafe(e: any) {
   const item = cafeterias.value[idx] || cafeterias.value[0]
   cafeLabel.value = item.label; activeCafe.value = item.value
   activeWindow.value = 0; refreshCurrent()
+  if (activeTab.value === 'compare' && catLabel.value !== '选择分类') doCompare()
 }
 
-function switchTab(tab: 'dishes' | 'rank') {
+function switchTab(tab: 'dishes' | 'compare' | 'rank') {
   activeTab.value = tab
   if (tab === 'rank') loadVoteTasks()
+  if (tab === 'compare') loadCompareCategories()
   refreshCurrent()
 }
 
@@ -230,6 +284,7 @@ function switchWindow(v: number) { activeWindow.value = v; loadDishes() }
 
 async function refreshCurrent() {
   if (activeTab.value === 'dishes') { await Promise.all([loadWindows(), loadDishes()]) }
+  else if (activeTab.value === 'compare') { /* categories loaded on tab switch */ }
   else { await loadRankings() }
 }
 
@@ -259,6 +314,40 @@ async function loadDishes() {
 }
 
 function search() { loadDishes() }
+
+// ===== 比价 =====
+
+async function loadCompareCategories() {
+  try {
+    const cats = await cafeteriaApi.getCategories()
+    catList.value = [{ value: 0, label: '选择分类' }, ...cats.map((c: any) => ({ value: c.id, label: c.name }))]
+  } catch (_) {}
+}
+
+function onCompareCat(e: any) {
+  const idx = e.detail.value
+  catLabel.value = catList.value[idx].label
+  if (idx > 0) doCompare()
+}
+
+function onCompareSort(e: any) {
+  const idx = e.detail.value
+  sortLabel.value = sortList[idx].value
+  if (catLabel.value !== '选择分类') doCompare()
+}
+
+async function doCompare() {
+  compareLoading.value = true
+  try {
+    const params: Record<string, any> = { category_id: catList.value.find(c => c.label === catLabel.value)?.value || 0, sort: sortLabel.value }
+    if (activeCampus.value > 0) params.campus_id = activeCampus.value
+    if (activeCafe.value > 0) params.cafeteria_id = activeCafe.value
+    if (compareKeyword.value) params.keyword = compareKeyword.value
+    const res = await cafeteriaApi.compare(params)
+    compareList.value = res.items
+    compareStats.value = res.stats
+  } finally { compareLoading.value = false }
+}
 
 // ===== 排行 =====
 
@@ -326,6 +415,7 @@ onShow(async () => {
   } catch (_) {}
   updateCafeterias()
   if (activeTab.value === 'dishes') { await Promise.all([loadWindows(), loadDishes()]) }
+  else if (activeTab.value === 'compare') { await loadCompareCategories() }
   else { await Promise.all([loadRankings(), loadVoteTasks()]) }
 })
 </script>
@@ -358,6 +448,17 @@ onShow(async () => {
 .price-ori { display: block; font-size: 22rpx; color: #ccc; text-decoration: line-through; text-align: right; }
 
 .rank-scroll { height: 100%; padding: 16rpx 16rpx 260rpx; }
+
+.compare-panel { height: 100%; padding: 16rpx; }
+.stats-bar { display: flex; gap: 8rpx; flex-wrap: wrap; margin-bottom: 16rpx; }
+.stat-item { background: #f0ebe3; padding: 6rpx 16rpx; border-radius: 12rpx; font-size: 22rpx; color: #5a4a3a; }
+.dish-card.lowest { border: 2rpx solid #c4785a; }
+.price-sale.is-lowest { color: #c4785a; font-size: 34rpx; }
+.lowest-badge { display: inline-block; background: #c4785a; color: #fff; padding: 2rpx 12rpx; border-radius: 8rpx; font-size: 20rpx; margin-top: 4rpx; }
+
+.compare-extra { display: flex; align-items: center; gap: 12rpx; padding: 12rpx 24rpx; background: #fff; border-bottom: 1rpx solid #eee; flex-shrink: 0; }
+.ce-input { flex: 1; background: #f5f1eb; padding: 10rpx 16rpx; border-radius: 12rpx; font-size: 26rpx; min-width: 0; }
+.ce-btn { background: #c4785a; color: #fff; padding: 10rpx 28rpx; border-radius: 12rpx; font-size: 26rpx; flex-shrink: 0; }
 
 .rank-card { background: #fff; border-radius: 16rpx; padding: 20rpx 24rpx; margin-bottom: 12rpx; display: flex; align-items: center; gap: 16rpx; box-shadow: 0 2rpx 8rpx rgba(0,0,0,0.04); }
 .rank-no { width: 48rpx; height: 48rpx; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 26rpx; font-weight: 700; flex-shrink: 0; }
