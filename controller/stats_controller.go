@@ -185,7 +185,7 @@ func getPage(c *gin.Context) int {
 func getSize(c *gin.Context) int {
 	size := 20
 	if v := c.Query("size"); v != "" {
-		if s, err := parseInt(v); err == nil && s > 0 && s <= 100 {
+		if s, err := parseInt(v); err == nil && s > 0 && s <= 500 {
 			size = s
 		}
 	}

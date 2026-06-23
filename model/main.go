@@ -74,5 +74,18 @@ func migrateDB() error {
 	if err != nil {
 		return err
 	}
+	// 同步所有自增主键的序列，防止序列落后于已有数据导致 duplicate key 错误
+	syncSequences()
 	return nil
+}
+
+func syncSequences() {
+	tables := []string{"users", "sys_users", "dorm_bindings", "login_logs", "operation_logs",
+		"dish_categories", "windows", "dishes", "synonyms", "vote_tasks", "vote_records", "window_rankings"}
+	for _, t := range tables {
+		var maxID int64
+		db.Raw("SELECT COALESCE(MAX(id), 0) FROM \"" + t + "\"").Scan(&maxID)
+		nextVal := maxID + 1
+		db.Exec("SELECT setval($1, $2, false)", t+"_id_seq", nextVal)
+	}
 }
