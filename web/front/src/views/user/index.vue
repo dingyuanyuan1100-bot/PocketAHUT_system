@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="themeStore.pageStyle"></page-meta>
   <view class="page">
     <!-- 用户信息卡片 -->
     <view class="user-header" @click="handleHeaderClick">
@@ -150,6 +151,18 @@
       </view>
 
       <view class="menu-list">
+        <view class="menu-item" @click="navigateTo(ROUTES.USER_THEME)">
+          <view class="menu-icon-wrap menu-icon-sage">
+            <text class="menu-icon">🎨</text>
+          </view>
+          <view class="menu-content">
+            <text class="menu-label">主题设置</text>
+            <text class="menu-desc">切换界面色系，自定义外观</text>
+          </view>
+          <view class="menu-arrow">
+            <text>›</text>
+          </view>
+        </view>
         <view class="menu-item" @click="showFeedbackModal = true">
           <view class="menu-icon-wrap menu-icon-indigo">
             <text class="menu-icon">💬</text>
@@ -221,11 +234,13 @@
 import { ref, computed } from "vue";
 import { onShow, onUnload } from "@dcloudio/uni-app";
 import { useUserStore } from "@/stores/user";
+import { useThemeStore } from "@/stores/theme";
 import { ROUTES } from "@/constants";
 import { userApi } from "@/api";
 import TabBar from "@/components/business/TabBar.vue";
 
 const userStore = useUserStore();
+const themeStore = useThemeStore();
 
 /** 从服务端加载 QQ 号 */
 const qqNumber = ref(userStore.userInfo?.qq_number || "");
@@ -655,18 +670,21 @@ async function handleLogout() {
       }
 
       &.menu-icon-terracotta {
-        @include linen-texture(rgba($terracotta, 0.15));
-        border: 1rpx solid rgba($terracotta, 0.2);
+        @include linen-texture;
+        background-color: #{'rgba(var(--terracotta-rgb, 196, 120, 90), 0.15)'};
+        border: 1rpx solid #{'rgba(var(--terracotta-rgb, 196, 120, 90), 0.2)'};
       }
 
       &.menu-icon-sage {
-        @include linen-texture(rgba($sage, 0.15));
-        border: 1rpx solid rgba($sage, 0.2);
+        @include linen-texture;
+        background-color: #{'rgba(var(--sage-rgb, 139, 154, 125), 0.15)'};
+        border: 1rpx solid #{'rgba(var(--sage-rgb, 139, 154, 125), 0.2)'};
       }
 
       &.menu-icon-indigo {
-        @include linen-texture(rgba($indigo, 0.15));
-        border: 1rpx solid rgba($indigo, 0.2);
+        @include linen-texture;
+        background-color: #{'rgba(var(--indigo-rgb, 91, 107, 140), 0.15)'};
+        border: 1rpx solid #{'rgba(var(--indigo-rgb, 91, 107, 140), 0.2)'};
       }
     }
 

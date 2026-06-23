@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="themeStore.pageStyle"></page-meta>
   <view class="register-page">
     <NavBar title="注册账号" showBack />
 
@@ -89,8 +90,10 @@ import { ref, reactive } from 'vue'
 import { onUnload } from '@dcloudio/uni-app'
 import NavBar from '@/components/business/NavBar.vue'
 import { useUserStore } from '@/stores/user'
+import { useThemeStore } from "@/stores/theme";
 
 const userStore = useUserStore()
+const themeStore = useThemeStore();
 const loading = ref(false)
 
 const form = reactive({

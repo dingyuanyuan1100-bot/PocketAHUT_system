@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="themeStore.pageStyle"></page-meta>
   <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
     <!-- 顶部标题栏 -->
     <view class="header-title">
@@ -176,6 +177,7 @@ import { useStatusBar } from "@/composables/useStatusBar";
 import { SECTION_TIME } from "@/constants";
 import { getCurrentSemester } from "@/utils/semester";
 import TabBar from "@/components/business/TabBar.vue";
+import { useThemeStore } from "@/stores/theme";
 
 const { statusBarHeight } = useStatusBar();
 
@@ -186,6 +188,7 @@ onUnload(() => {
 })
 
 const userStore = useUserStore();
+const themeStore = useThemeStore();
 const {
   courses: todayCourses,
   loading: scheduleLoading,
@@ -553,10 +556,11 @@ function navigateTo(path: string) {
   }
 
   .card-blue {
-    @include linen-texture(#f0f4fa);
+    @include linen-texture;
+    background-color: #{'rgba(var(--indigo-rgb, 91, 107, 140), 0.05)'};
 
     .card-icon-wrap {
-      background: rgba(91, 107, 140, 0.1);
+      background: #{'rgba(var(--indigo-rgb, 91, 107, 140), 0.1)'};
     }
     .card-title {
       color: $indigo;
@@ -567,10 +571,11 @@ function navigateTo(path: string) {
   }
 
   .card-orange {
-    @include linen-texture(#f9f0ea);
+    @include linen-texture;
+    background-color: #{'rgba(var(--terracotta-rgb, 196, 120, 90), 0.08)'};
 
     .card-icon-wrap {
-      background: rgba(196, 120, 90, 0.12);
+      background: #{'rgba(var(--terracotta-rgb, 196, 120, 90), 0.12)'};
     }
     .card-title {
       color: $terracotta-dark;
@@ -856,11 +861,12 @@ function navigateTo(path: string) {
 }
 
 /* 各配色卡片 + 时间轴圆点 */
+/* 所有卡片背景统一使用织布纹理，通过圆点和文字色区分课程类型 */
 .schedule-item:nth-child(6n + 1) .time-dot {
   background: $terracotta-light;
 }
 .schedule-item:nth-child(6n + 1) .course-card {
-  background: linear-gradient(135deg, #fdf5f0 0%, $linen-white 100%);
+  @include linen-texture($linen-white);
   .course-name {
     color: $terracotta-dark;
   }
@@ -873,7 +879,7 @@ function navigateTo(path: string) {
   background: $indigo-light;
 }
 .schedule-item:nth-child(6n + 2) .course-card {
-  background: linear-gradient(135deg, #f0f5f5 0%, $linen-white 100%);
+  @include linen-texture($linen-white);
   .course-name {
     color: $indigo;
   }
@@ -886,9 +892,9 @@ function navigateTo(path: string) {
   background: $sage;
 }
 .schedule-item:nth-child(6n + 3) .course-card {
-  background: linear-gradient(135deg, #f0f5ed 0%, $linen-white 100%);
+  @include linen-texture($linen-white);
   .course-name {
-    color: darken($sage, 10%);
+    color: $sage;
   }
   .course-room {
     color: $sage-light;
@@ -899,12 +905,12 @@ function navigateTo(path: string) {
   background: $error;
 }
 .schedule-item:nth-child(6n + 4) .course-card {
-  background: linear-gradient(135deg, #f5edf0 0%, $linen-white 100%);
+  @include linen-texture($linen-white);
   .course-name {
-    color: darken($error, 10%);
+    color: $error;
   }
   .course-room {
-    color: lighten($error, 10%);
+    color: $error;
   }
 }
 
@@ -912,25 +918,25 @@ function navigateTo(path: string) {
   background: $warning;
 }
 .schedule-item:nth-child(6n + 5) .course-card {
-  background: linear-gradient(135deg, #f5f0e8 0%, $linen-white 100%);
+  @include linen-texture($linen-white);
   .course-name {
-    color: darken($warning, 15%);
+    color: $warning;
   }
   .course-room {
-    color: lighten($warning, 5%);
+    color: $warning;
   }
 }
 
 .schedule-item:nth-child(6n + 6) .time-dot {
-  background: #7d8da8;
+  background: $indigo-light;
 }
 .schedule-item:nth-child(6n + 6) .course-card {
-  background: linear-gradient(135deg, #eef0f5 0%, $linen-white 100%);
+  @include linen-texture($linen-white);
   .course-name {
-    color: darken(#7d8da8, 15%);
+    color: $indigo;
   }
   .course-room {
-    color: #7d8da8;
+    color: $indigo-light;
   }
 }
 

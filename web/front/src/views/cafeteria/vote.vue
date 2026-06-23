@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="themeStore.pageStyle"></page-meta>
   <view class="page">
     <NavBar title="窗口打分" />
 
@@ -43,7 +44,10 @@ import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import NavBar from "@/components/business/NavBar.vue"
 import { voteApi, type VoteTaskVO } from '@/api/cafeteria'
+import { useThemeStore } from "@/stores/theme";
 
+
+const themeStore = useThemeStore();
 const tasks = ref<VoteTaskVO[]>([])
 const loading = ref(true)
 const submitting = ref(false)
@@ -86,12 +90,20 @@ async function doSubmit() {
 }
 </script>
 
-<style scoped>
-.page { min-height: 100vh; background: #f8f6f2; padding-bottom: 40rpx; }
+<style lang="scss" scoped>
+@import "@/uni.scss";
+@import "@/styles/mixins.scss";
+.page { min-height: 100vh; @include linen-texture($linen-cream); padding-bottom: 40rpx; }
 .header-tip { padding: 20rpx 32rpx 0; }
 .tip-text { font-size: 24rpx; color: #999; }
 .task-list { padding: 16rpx 32rpx; }
-.task-card { background: #fff; border-radius: 20rpx; padding: 24rpx; margin-bottom: 20rpx; box-shadow: 0 2rpx 12rpx rgba(0,0,0,0.04); }
+.task-card {
+  @include linen-texture($linen-white);
+  border-radius: 20rpx;
+  padding: 24rpx;
+  margin-bottom: 20rpx;
+  box-shadow: 0 2rpx 12rpx rgba(0,0,0,0.04);
+}
 .task-card.done { opacity: 0.6; }
 .task-pair { display: flex; align-items: center; gap: 16rpx; }
 .window-box { flex: 1; text-align: center; }
@@ -99,13 +111,13 @@ async function doSubmit() {
 .window-box.right { text-align: right; }
 .window-name { display: block; font-size: 28rpx; font-weight: 600; color: #2c2c2c; margin-bottom: 12rpx; }
 .score-label { display: block; font-size: 22rpx; color: #999; margin-bottom: 8rpx; }
-.score-input { width: 100rpx; height: 64rpx; background: #f5f1eb; border-radius: 12rpx; text-align: center; font-size: 36rpx; font-weight: 700; color: #c4785a; }
+.score-input { width: 100rpx; height: 64rpx; background: $linen-cream; border-radius: 12rpx; text-align: center; font-size: 36rpx; font-weight: 700; color: $terracotta; }
 .window-box.right .score-input { margin-left: auto; }
 .vs-box { text-align: center; }
 .vs-text { display: block; font-size: 24rpx; font-weight: 700; color: #ccc; margin-bottom: 8rpx; }
 .sum-text { display: block; font-size: 22rpx; color: #999; }
 .task-status { text-align: center; padding-top: 12rpx; font-size: 24rpx; color: #20c997; }
-.submit-btn { width: 100%; background: #c4785a; color: #fff; padding: 24rpx 0; border-radius: 16rpx; font-size: 30rpx; font-weight: 600; margin-top: 20rpx; border: none; }
+.submit-btn { width: 100%; background: $terracotta; color: #fff; padding: 24rpx 0; border-radius: 16rpx; font-size: 30rpx; font-weight: 600; margin-top: 20rpx; border: none; }
 .submit-btn[disabled] { opacity: 0.5; }
 .loading-box { padding: 80rpx 0; text-align: center; }
 .loading-text { font-size: 26rpx; color: #999; }

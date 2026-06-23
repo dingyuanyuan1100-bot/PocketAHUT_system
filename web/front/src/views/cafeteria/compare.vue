@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="themeStore.pageStyle"></page-meta>
   <view class="page">
     <NavBar title="菜品比价" />
 
@@ -50,7 +51,10 @@ import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import NavBar from "@/components/business/NavBar.vue"
 import { cafeteriaApi, type DishVO, type CompareStats, type DishCategory } from '@/api/cafeteria'
+import { useThemeStore } from "@/stores/theme";
 
+
+const themeStore = useThemeStore();
 const scopeList = [{ value: 0, label: '全校比价' }, { value: 1, label: '本部' }, { value: 2, label: '东区' }]
 const scopeLabel = ref('全校比价')
 const scopeVal = ref(0)
@@ -94,25 +98,41 @@ function onCat(e: any) { const i = e.detail.value; catLabel.value = catList.valu
 function onSort(e: any) { const i = e.detail.value; sortLabel.value = sortList[i].label; sortVal.value = sortList[i].value; doCompare() }
 </script>
 
-<style scoped>
-.page { min-height: 100vh; background: #f8f6f2; padding-bottom: 40rpx; }
-.filter-bar { background: #fff; padding: 20rpx 32rpx; border-bottom: 1rpx solid #eee; }
+<style lang="scss" scoped>
+@import "@/uni.scss";
+@import "@/styles/mixins.scss";
+.page { min-height: 100vh; @include linen-texture($linen-cream); padding-bottom: 40rpx; }
+.filter-bar { background: $linen-white; padding: 20rpx 32rpx; border-bottom: 1rpx solid #eee; }
 .filter-row { display: flex; gap: 16rpx; margin-bottom: 16rpx; flex-wrap: wrap; }
-.filter-tag { background: #f5f1eb; padding: 8rpx 20rpx; border-radius: 20rpx; font-size: 26rpx; color: #5a4a3a; }
+.filter-tag { background: $linen-cream; padding: 8rpx 20rpx; border-radius: 20rpx; font-size: 26rpx; color: #5a4a3a; }
 .search-row { display: flex; gap: 16rpx; }
-.search-input { flex: 1; background: #f5f1eb; padding: 12rpx 20rpx; border-radius: 16rpx; font-size: 26rpx; }
+.search-input { flex: 1; background: $linen-cream; padding: 12rpx 20rpx; border-radius: 16rpx; font-size: 26rpx; }
 .search-btn { background: #5b6b8c; color: #fff; padding: 12rpx 32rpx; border-radius: 16rpx; font-size: 26rpx; }
-.stats-bar { display: flex; gap: 8rpx; padding: 16rpx 32rpx; background: #f0ebe3; flex-wrap: wrap; }
-.stat-item { background: #fff; padding: 6rpx 16rpx; border-radius: 12rpx; font-size: 22rpx; color: #5a4a3a; }
+.stats-bar { display: flex; gap: 8rpx; padding: 16rpx 32rpx; background: $linen-sand; flex-wrap: wrap; }
+.stat-item {
+  @include linen-texture($linen-white);
+  padding: 6rpx 16rpx;
+  border-radius: 12rpx;
+  font-size: 22rpx;
+  color: #5a4a3a;
+}
 .dish-list { padding: 16rpx 32rpx; }
-.dish-card { background: #fff; border-radius: 16rpx; padding: 24rpx; margin-bottom: 12rpx; display: flex; justify-content: space-between; align-items: center; }
-.dish-card.lowest { border: 2rpx solid #c4785a; }
+.dish-card {
+  @include linen-texture($linen-white);
+  border-radius: 16rpx;
+  padding: 24rpx;
+  margin-bottom: 12rpx;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.dish-card.lowest { border: 2rpx solid $terracotta; }
 .dish-name { display: block; font-size: 28rpx; font-weight: 600; color: #2c2c2c; }
 .dish-meta { display: block; font-size: 22rpx; color: #999; margin-top: 4rpx; }
 .dish-right { text-align: right; }
 .price-sale { font-size: 34rpx; font-weight: 700; color: #5a4a3a; }
-.price-sale.is-lowest { color: #c4785a; font-size: 38rpx; }
-.lowest-badge { display: block; background: #c4785a; color: #fff; padding: 4rpx 12rpx; border-radius: 8rpx; font-size: 20rpx; margin-top: 4rpx; }
+.price-sale.is-lowest { color: $terracotta; font-size: 38rpx; }
+.lowest-badge { display: block; background: $terracotta; color: #fff; padding: 4rpx 12rpx; border-radius: 8rpx; font-size: 20rpx; margin-top: 4rpx; }
 .loading-box, .empty-box { padding: 80rpx 0; text-align: center; }
 .loading-text, .empty-txt { font-size: 26rpx; color: #999; }
 .empty-ico { font-size: 60rpx; display: block; margin-bottom: 16rpx; }

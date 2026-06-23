@@ -46,4 +46,5 @@ export const ROUTES = {
   CAFETERIA_DISHES: '/views/cafeteria/dishes',
   CAFETERIA_COMPARE: '/views/cafeteria/compare',
   CAFETERIA_VOTE: '/views/cafeteria/vote',
+  USER_THEME: '/views/user/theme',
 } as const

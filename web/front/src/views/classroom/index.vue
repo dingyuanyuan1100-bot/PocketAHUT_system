@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="themeStore.pageStyle"></page-meta>
   <view class="page">
     <NavBar title="空教室查询" />
 
@@ -119,6 +120,9 @@ import { ref, reactive, computed } from "vue";
 import { onPullDownRefresh } from "@dcloudio/uni-app";
 import NavBar from "@/components/business/NavBar.vue";
 import { classroomApi, type ClassroomRow } from "@/api";
+import { useThemeStore } from "@/stores/theme";
+
+const themeStore = useThemeStore();
 
 const campuses = [
   { name: "佳山校区", buildings: ["教一", "教二", "教三"] },

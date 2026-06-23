@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="themeStore.pageStyle"></page-meta>
   <view class="login-page">
     <!-- 状态栏占位 -->
     <view
@@ -104,8 +105,10 @@ import { ref, reactive, onMounted } from "vue";
 import { onUnload } from "@dcloudio/uni-app";
 import { useUserStore } from "@/stores/user";
 import { ROUTES } from "@/constants";
+import { useThemeStore } from "@/stores/theme";
 
 const userStore = useUserStore();
+const themeStore = useThemeStore();
 const statusBarHeight = ref(20);
 const wechatLoading = ref(false);
 const pwdLoading = ref(false);

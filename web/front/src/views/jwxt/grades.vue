@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="themeStore.pageStyle"></page-meta>
   <view class="page">
     <NavBar title="成绩查询" />
     <!-- 筛选栏 -->
@@ -228,6 +229,9 @@ import { jwxtApi } from "@/api";
 import { ROUTES } from "@/constants";
 import type { JwxtGrade, JwxtGradeDetail } from "@/api/types";
 import { getCurrentSemester, getSemesterList } from "@/utils/semester";
+import { useThemeStore } from "@/stores/theme";
+
+const themeStore = useThemeStore();
 
 // 成绩明细状态
 const showDetailModal = ref(false);

@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="themeStore.pageStyle"></page-meta>
   <view class="page">
     <NavBar title="绑定宿舍" />
     <!-- 绑定表单 -->
@@ -142,6 +143,9 @@ import { onUnload } from "@dcloudio/uni-app";
 import NavBar from "@/components/business/NavBar.vue";
 import { dormApi, electricityApi } from "@/api";
 import type { DormBuildingItem } from "@/api/types";
+import { useThemeStore } from "@/stores/theme";
+
+const themeStore = useThemeStore();
 
 // 定时器句柄，页面卸载时清理
 let navigateTimer: ReturnType<typeof setTimeout> | null = null

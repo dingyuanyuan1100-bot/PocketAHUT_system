@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="themeStore.pageStyle"></page-meta>
   <view class="page">
     <NavBar title="宿舍签到" />
     <!-- 任务信息卡片 -->
@@ -123,6 +124,9 @@ import ErrorState from "@/components/business/ErrorState.vue";
 import { dormApi } from "@/api";
 import { ROUTES } from "@/constants";
 import type { DormTaskInfo } from "@/api/types";
+import { useThemeStore } from "@/stores/theme";
+
+const themeStore = useThemeStore();
 
 const loading = ref(false);
 const signLoading = ref(false);

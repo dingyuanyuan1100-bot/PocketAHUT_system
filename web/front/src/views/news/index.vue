@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="themeStore.pageStyle"></page-meta>
   <view class="page">
     <NavBar title="校园新闻" />
 
@@ -47,6 +48,9 @@
 import { ref } from 'vue'
 import { onShow, onUnload } from '@dcloudio/uni-app'
 import NavBar from "@/components/business/NavBar.vue";
+import { useThemeStore } from "@/stores/theme";
+
+const themeStore = useThemeStore();
 import { newsApi, type NewsItem } from '@/api'
 
 const tabs = [

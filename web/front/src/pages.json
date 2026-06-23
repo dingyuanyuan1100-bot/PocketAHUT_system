@@ -108,6 +108,12 @@
       }
     },
     {
+      "path": "views/user/theme",
+      "style": {
+        "navigationBarTitleText": "主题设置"
+      }
+    },
+    {
       "path": "views/cafeteria/dishes",
       "style": {
         "navigationBarTitleText": "菜品查询"

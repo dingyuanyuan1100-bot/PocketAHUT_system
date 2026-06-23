@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="themeStore.pageStyle"></page-meta>
   <view class="page">
     <!-- 状态栏占位 -->
     <view class="status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
@@ -93,6 +94,9 @@ import { useStatusBar } from "@/composables/useStatusBar";
 import { SECTION_TIME } from "@/constants";
 import { jwxtApi } from "@/api";
 import type { JwxtCourseItem } from "@/api/types";
+import { useThemeStore } from "@/stores/theme";
+
+const themeStore = useThemeStore();
 
 const { statusBarHeight } = useStatusBar();
 
@@ -514,7 +518,7 @@ onPullDownRefresh(() => {
 .color-2 {
   background: #eff4ec;
   .block-name {
-    color: darken($sage, 10%);
+    color: $sage;
   }
   .block-room {
     color: $sage-light;

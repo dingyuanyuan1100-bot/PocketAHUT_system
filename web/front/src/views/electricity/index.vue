@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="themeStore.pageStyle"></page-meta>
   <view class="page">
     <NavBar title="电费查询" />
 
@@ -119,6 +120,9 @@ import Skeleton from "@/components/business/Skeleton.vue";
 import ErrorState from "@/components/business/ErrorState.vue";
 import { electricityApi } from "@/api";
 import type { ElectricityBalanceResult } from "@/api/types";
+import { useThemeStore } from "@/stores/theme";
+
+const themeStore = useThemeStore();
 
 const loading = ref(false);
 const result = ref<ElectricityBalanceResult | null>(null);

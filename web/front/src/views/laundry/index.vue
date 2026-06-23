@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="themeStore.pageStyle"></page-meta>
   <view class="page">
     <NavBar title="洗衣机查询" />
 
@@ -49,6 +50,9 @@ import Skeleton from "@/components/business/Skeleton.vue";
 import { laundryApi } from "@/api";
 import { ROUTES } from "@/constants";
 import type { LaundryDeviceVO } from "@/api";
+import { useThemeStore } from "@/stores/theme";
+
+const themeStore = useThemeStore();
 
 // 定时器句柄，页面卸载时清理
 let navigateTimer: ReturnType<typeof setTimeout> | null = null

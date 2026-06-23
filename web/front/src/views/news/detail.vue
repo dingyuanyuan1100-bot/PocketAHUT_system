@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="themeStore.pageStyle"></page-meta>
   <view class="page">
     <NavBar title="新闻详情" showBack />
 
@@ -24,7 +25,10 @@ import { ref, reactive } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import NavBar from '@/components/business/NavBar.vue'
 import { newsApi, type ArticleContent } from '@/api'
+import { useThemeStore } from "@/stores/theme";
 
+
+const themeStore = useThemeStore();
 const article = reactive<ArticleContent>({ title: '', content: '' })
 const loading = ref(true)
 

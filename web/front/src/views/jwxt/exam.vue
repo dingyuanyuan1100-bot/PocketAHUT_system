@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="themeStore.pageStyle"></page-meta>
   <view class="page">
     <NavBar title="考试安排" />
     <!-- 考试列表 -->
@@ -69,6 +70,9 @@ import { jwxtApi } from "@/api";
 import { ROUTES } from "@/constants";
 import type { JwxtExamSchedule } from "@/api/types";
 import { getCurrentSemester } from "@/utils/semester";
+import { useThemeStore } from "@/stores/theme";
+
+const themeStore = useThemeStore();
 
 const loading = ref(false);
 const rawExamList = ref<JwxtExamSchedule[]>([]);

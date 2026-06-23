@@ -3,11 +3,11 @@
 /* ==================== uView Plus 样式变量 ==================== */
 /* 注意：不要直接 import uview-plus/theme.scss，使用变量覆盖方式 */
 
-// 主色调 - 温暖的亚麻色系
-$linen-white: #FAF8F5;
-$linen-cream: #F5F1EB;
-$linen-beige: #EDE8DF;
-$linen-sand: #E0D8CA;
+// 主色调 - 温暖的亚麻色系（用 CSS 变量实现动态换肤）
+$linen-white: var(--card-bg, #FAF8F5);
+$linen-cream: var(--page-bg, #F5F1EB);
+$linen-beige: var(--card-bg-alt, #EDE8DF);
+$linen-sand: var(--border-bg, #E0D8CA);
 
 // 中性色 - 柔和的灰调
 $wool-light: #D9D4CC;
@@ -16,33 +16,33 @@ $wool-dark: #6B665E;
 $charcoal: #3D3A35;
 $espresso: #2A2724;
 
-// 点缀色 - 自然植物染
-$terracotta: #C4785A;
-$terracotta-light: #D99B7D;
-$terracotta-dark: #A65D42;
-$sage: #8B9A7D;
-$sage-light: #A8B59C;
-$indigo: #5B6B8C;
-$indigo-light: #7D8DA8;
+// 点缀色 - 自然植物染（用 CSS 变量实现动态换肤）
+$terracotta: var(--terracotta, #C4785A);
+$terracotta-light: var(--terracotta-light, #D99B7D);
+$terracotta-dark: var(--terracotta-dark, #A65D42);
+$sage: var(--sage, #8B9A7D);
+$sage-light: var(--sage-light, #A8B59C);
+$indigo: var(--indigo, #5B6B8C);
+$indigo-light: var(--indigo-light, #7D8DA8);
 
 // 功能色
-$success: #8B9A7D;
-$warning: #D4A55A;
-$error: #C4725A;
-$info: #7D8DA8;
+$success: var(--success, #8B9A7D);
+$warning: var(--warning, #D4A55A);
+$error: var(--error, #C4725A);
+$info: var(--info, #7D8DA8);
 
 /* ==================== uView Plus 主题变量覆盖 ==================== */
-$u-primary: #C4785A;
-$u-success: #8B9A7D;
-$u-warning: #D4A55A;
-$u-error: #C4725A;
-$u-info: #7D8DA8;
+$u-primary: var(--terracotta, #C4785A);
+$u-success: var(--success, #8B9A7D);
+$u-warning: var(--warning, #D4A55A);
+$u-error: var(--error, #C4725A);
+$u-info: var(--info, #7D8DA8);
 
 $u-main-color: #3D3A35;
 $u-content-color: #6B665E;
 $u-tips-color: #A8A19A;
 
-$u-bg-color: #F5F1EB;
+$u-bg-color: var(--page-bg, #F5F1EB);
 
 /* ==================== 间距系统 ==================== */
 $spacing-xs: 12rpx;

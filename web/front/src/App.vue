@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import { onLaunch, onShow, onHide } from "@dcloudio/uni-app";
 import { useUserStore } from "@/stores/user";
+import { useThemeStore, applyThemeToPage } from "@/stores/theme";
 import { ROUTES } from "@/constants";
 
 const userStore = useUserStore();
+const themeStore = useThemeStore();
 
 onLaunch(() => {
   console.log("App Launch");
+
+  // 初始化主题：将存储的主题 CSS 变量应用在 page 上
+  applyThemeToPage(themeStore.theme);
 
   if (userStore.token) {
     // 不阻塞启动，后台静默校验 token
@@ -39,6 +44,28 @@ onHide(() => {});
   font-family: 'uicon-iconfont' !important;
   font-size: inherit;
   font-style: normal;
+}
+
+/* ==================== 全局 CSS 自定义属性（默认主题：陶土暖棕） ==================== */
+page {
+  --page-bg: #F5F1EB;
+  --card-bg: #FAF8F5;
+  --card-bg-alt: #EDE8DF;
+  --border-bg: #E0D8CA;
+  --terracotta: #C4785A;
+  --terracotta-light: #D99B7D;
+  --terracotta-dark: #A65D42;
+  --terracotta-rgb: 196, 120, 90;
+  --sage: #8B9A7D;
+  --sage-light: #A8B59C;
+  --sage-rgb: 139, 154, 125;
+  --indigo: #5B6B8C;
+  --indigo-light: #7D8DA8;
+  --indigo-rgb: 91, 107, 140;
+  --success: #8B9A7D;
+  --warning: #D4A55A;
+  --error: #C4725A;
+  --info: #7D8DA8;
 }
 
 /* ==================== 全局基础样式 ==================== */

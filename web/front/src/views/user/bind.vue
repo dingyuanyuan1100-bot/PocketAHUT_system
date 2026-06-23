@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="themeStore.pageStyle"></page-meta>
   <view class="page">
     <NavBar title="绑定账号" />
     <!-- 绑定表单 -->
@@ -114,6 +115,9 @@ import { ref, reactive, computed, onMounted } from "vue";
 import NavBar from "@/components/business/NavBar.vue";
 import { userApi } from "@/api";
 import type { SysBindItem } from "@/api/types";
+import { useThemeStore } from "@/stores/theme";
+
+const themeStore = useThemeStore();
 
 const loading = ref(false);
 const sysIndex = ref(0);

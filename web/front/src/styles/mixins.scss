@@ -73,7 +73,7 @@
 
 // 布标/标签样式
 @mixin fabric-tag($bg: #C4785A, $text: #FAF8F5) {
-  background-color: darken($bg, 3%);
+  background-color: $bg;
   background-image:
     repeating-linear-gradient(
       90deg,
@@ -95,7 +95,7 @@
 
 // 缝线圆角按钮
 @mixin stitched-button($bg: #C4785A, $text: #FAF8F5) {
-  background-color: darken($bg, 3%);
+  background-color: $bg;
   background-image:
     repeating-linear-gradient(
       90deg,
@@ -127,20 +127,20 @@
 
 // 布料卡片
 @mixin fabric-card {
-  @include linen-texture(#FAF8F5);
+  @include linen-texture($linen-white);
   border-radius: 20rpx;
   @include soft-shadow;
-  border: 1rpx solid #E0D8CA;
+  border: 1rpx solid $linen-sand;
 }
 
 // 刺绣输入框
 @mixin embroidered-input {
-  background: #FAF8F5;
-  border: 2rpx solid #D9D4CC;
+  background: $linen-white;
+  border: 2rpx solid $wool-light;
   border-radius: 12rpx;
   padding: 16rpx 20rpx;
   font-size: 28rpx;
-  color: #3D3A35;
+  color: $charcoal;
   transition: all 0.2s ease;
   box-sizing: border-box;
 }

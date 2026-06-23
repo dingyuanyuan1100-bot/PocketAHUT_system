@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="themeStore.pageStyle"></page-meta>
   <view class="page">
     <NavBar title="关于我们" />
 
@@ -76,6 +77,9 @@
 
 <script setup lang="ts">
 import NavBar from "@/components/business/NavBar.vue";
+import { useThemeStore } from "@/stores/theme";
+
+const themeStore = useThemeStore();
 </script>
 
 <style lang="scss" scoped>
@@ -111,7 +115,7 @@ import NavBar from "@/components/business/NavBar.vue";
     .circle-stitch {
       position: absolute;
       inset: -8rpx;
-      border: 2rpx dashed rgba($terracotta, 0.3);
+      border: 2rpx dashed #{'rgba(var(--terracotta-rgb, 196, 120, 90), 0.3)'};
       border-radius: 50%;
       pointer-events: none;
     }
@@ -159,7 +163,7 @@ import NavBar from "@/components/business/NavBar.vue";
     top: $spacing-sm;
     left: $spacing-lg;
     font-size: 64rpx;
-    color: rgba($terracotta, 0.2);
+    color: #{'rgba(var(--terracotta-rgb, 196, 120, 90), 0.2)'};
     font-weight: 700;
     line-height: 1;
     font-family: serif;
