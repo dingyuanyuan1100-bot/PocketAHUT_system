@@ -6,6 +6,7 @@ package types
 type RegisterRequest struct {
 	Username string `json:"username" binding:"required,min=3,max=20"`
 	Password string `json:"password" binding:"required,min=6,max=20"`
+	Email	 string `json:"email"    binding:"required,email"`
 }
 
 // LoginRequest 登录请求
@@ -25,6 +26,7 @@ type UserVO struct {
 	ID          int    `json:"id"`
 	Username    string `json:"username"`
 	StudentId   string `json:"student_id"`
+	Email 		string `json:"email"`
 	WeChatId    string `json:"wechat_id"`
 	QQNumber    string `json:"qq_number"`
 	HasPassword bool   `json:"has_password"`

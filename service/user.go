@@ -81,6 +81,7 @@ func toUserVO(user *model.User) *types.UserVO {
 		ID:          user.ID,
 		Username:    user.Username,
 		StudentId:   user.StudentId,
+		Email:       user.Email,
 		WeChatId:    user.WeChatId,
 		QQNumber:    user.QQNumber,
 		HasPassword: user.Password != "",
