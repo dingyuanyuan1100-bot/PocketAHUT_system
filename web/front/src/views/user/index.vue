@@ -30,7 +30,7 @@
             </view>
           </view>
           <view class="edit-hint">
-            <text class="edit-icon">✎</text>
+            <text class="edit-icon icon icon-pencil"></text>
           </view>
         </view>
       </view>
@@ -119,7 +119,7 @@
       <view class="menu-list">
         <view class="menu-item" @click="navigateTo(ROUTES.USER_BIND)">
           <view class="menu-icon-wrap menu-icon-terracotta">
-            <text class="menu-icon">🔗</text>
+            <text class="menu-icon icon icon-link"></text>
           </view>
           <view class="menu-content">
             <text class="menu-label">绑定账号</text>
@@ -131,7 +131,7 @@
         </view>
         <view class="menu-item" @click="navigateTo(ROUTES.ELECTRICITY_BIND)">
           <view class="menu-icon-wrap menu-icon-sage">
-            <text class="menu-icon">🏠</text>
+            <text class="menu-icon icon icon-home"></text>
           </view>
           <view class="menu-content">
             <text class="menu-label">宿舍绑定</text>
@@ -153,7 +153,7 @@
       <view class="menu-list">
         <view class="menu-item" @click="navigateTo(ROUTES.USER_THEME)">
           <view class="menu-icon-wrap menu-icon-sage">
-            <text class="menu-icon">🎨</text>
+            <text class="menu-icon icon icon-palette"></text>
           </view>
           <view class="menu-content">
             <text class="menu-label">主题设置</text>
@@ -165,7 +165,7 @@
         </view>
         <view class="menu-item" @click="showFeedbackModal = true">
           <view class="menu-icon-wrap menu-icon-indigo">
-            <text class="menu-icon">💬</text>
+            <text class="menu-icon icon icon-message-circle"></text>
           </view>
           <view class="menu-content">
             <text class="menu-label">意见反馈</text>
@@ -177,7 +177,7 @@
         </view>
         <view class="menu-item" @click="navigateTo(ROUTES.USER_ABOUT)">
           <view class="menu-icon-wrap menu-icon-sage">
-            <text class="menu-icon">ℹ️</text>
+            <text class="menu-icon icon icon-info"></text>
           </view>
           <view class="menu-content">
             <text class="menu-label">关于我们</text>
@@ -199,7 +199,7 @@
         <view class="feedback-header">
           <text class="feedback-title">意见反馈</text>
           <view class="feedback-close" @click="showFeedbackModal = false"
-            >✕</view
+            ><text class="icon icon-x"></text></view
           >
         </view>
         <view class="feedback-body">
@@ -224,7 +224,7 @@
     <view class="footer">
       <view class="footer-stitch"></view>
       <text class="footer-text">校园服务 v1.0.0</text>
-      <text class="footer-text">Made with 🧶</text>
+      <text class="footer-text">Made with love</text>
     </view>
   </view>
   <TabBar />

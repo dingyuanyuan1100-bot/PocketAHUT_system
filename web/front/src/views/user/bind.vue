@@ -14,7 +14,7 @@
             :key="item.value"
             @click="sysIndex = index">
             <view class="sys-icon-wrap">
-              <text class="sys-icon">{{ item.icon }}</text>
+              <text :class="'sys-icon icon icon-' + item.icon"></text>
             </view>
             <text class="sys-label">{{ item.label }}</text>
             <view class="sys-stitch" v-if="sysIndex === index"></view>
@@ -27,7 +27,7 @@
         <view class="form-group">
           <view class="form-item">
             <view class="item-label">
-              <text class="label-icon">👤</text>
+              <text class="label-icon icon icon-user"></text>
               <text class="label-text">账号</text>
             </view>
             <input
@@ -40,7 +40,7 @@
 
           <view class="form-item">
             <view class="item-label">
-              <text class="label-icon">🔒</text>
+              <text class="label-icon icon icon-lock"></text>
               <text class="label-text">密码</text>
             </view>
             <input
@@ -71,7 +71,7 @@
           <view class="bind-texture"></view>
           <view class="bind-content">
             <view class="bind-icon-wrap">
-              <text class="bind-icon">{{ getSysIcon(item.sys_code) }}</text>
+              <text :class="'bind-icon icon icon-' + getSysIcon(item.sys_code)"></text>
             </view>
             <view class="bind-info">
               <text class="sys-name">{{ getSysLabel(item.sys_code) }}</text>
@@ -93,7 +93,7 @@
     <view class="tips-section">
       <view class="tips-card">
         <view class="tips-header">
-          <text class="tips-icon">💡</text>
+          <text class="tips-icon icon icon-lightbulb"></text>
           <text class="tips-title">使用说明</text>
         </view>
         <view class="tips-content">
@@ -124,8 +124,8 @@ const sysIndex = ref(0);
 const bindList = ref<SysBindItem[]>([]);
 
 const sysOptions = [
-  { label: "教务系统", value: "jwxt", icon: "📚" },
-  { label: "宿舍系统", value: "dorm", icon: "🏠" },
+  { label: "教务系统", value: "jwxt", icon: "book-open" },
+  { label: "宿舍系统", value: "dorm", icon: "home" },
 ];
 
 const form = reactive({
@@ -144,7 +144,7 @@ function getSysLabel(sysCode: string) {
 }
 
 function getSysIcon(sysCode: string) {
-  return sysOptions.find((s) => s.value === sysCode)?.icon || "🔗";
+  return sysOptions.find((s) => s.value === sysCode)?.icon || "link";
 }
 
 async function handleBind() {

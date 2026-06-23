@@ -10,7 +10,7 @@
 
     <!-- 空状态 -->
     <view class="empty-section" v-else-if="items.length === 0">
-      <text class="empty-icon">🧺</text>
+      <text class="empty-icon icon icon-washing-machine"></text>
       <text class="empty-text">当前楼层暂无洗衣机</text>
     </view>
 

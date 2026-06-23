@@ -1,7 +1,7 @@
 <template>
   <view class="error-state" :style="{ padding }">
     <view class="error-icon-wrap">
-      <text class="error-icon">{{ icon }}</text>
+      <text :class="'error-icon' + (icon.startsWith('icon-') ? ' icon ' + icon : '')">{{ icon.startsWith('icon-') ? '' : icon }}</text>
     </view>
     <text class="error-title">{{ title }}</text>
     <text class="error-desc" v-if="description">{{ description }}</text>

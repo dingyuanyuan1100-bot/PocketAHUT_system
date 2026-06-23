@@ -11,7 +11,7 @@
     </view>
 
     <view class="loading-box" v-if="loading"><text class="loading-text">加载中...</text></view>
-    <view class="empty-box" v-else-if="list.length === 0"><text class="empty-ico">🏆</text><text class="empty-txt">暂无排行数据</text></view>
+    <view class="empty-box" v-else-if="list.length === 0"><text class="empty-ico icon icon-trophy"></text><text class="empty-txt">暂无排行数据</text></view>
 
     <view class="rank-list" v-else>
       <view class="rank-card" v-for="item in list" :key="item.window_id">

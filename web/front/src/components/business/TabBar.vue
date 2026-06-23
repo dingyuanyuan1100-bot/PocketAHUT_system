@@ -9,7 +9,7 @@
         :class="{ 'tab-item-active': activeTab === tab.key }"
         @click="switchTab(tab.key)">
         <view class="tab-icon-wrap">
-          <text class="tab-icon">{{ tab.icon }}</text>
+          <text :class="'tab-icon icon icon-' + tab.icon"></text>
           <view class="tab-icon-active-indicator" v-if="activeTab === tab.key"></view>
         </view>
         <text class="tab-label" :class="{ 'tab-label-active': activeTab === tab.key }">
@@ -33,9 +33,9 @@ interface TabItem {
 }
 
 const tabs: TabItem[] = [
-  { key: "home", label: "首页", icon: "🏠", pagePath: ROUTES.HOME },
-  { key: "jwxt", label: "教务", icon: "📚", pagePath: ROUTES.JWXT_COURSE },
-  { key: "user", label: "我的", icon: "👤", pagePath: ROUTES.USER_HOME },
+  { key: "home", label: "首页", icon: "home", pagePath: ROUTES.HOME },
+  { key: "jwxt", label: "教务", icon: "book-open", pagePath: ROUTES.JWXT_COURSE },
+  { key: "user", label: "我的", icon: "user", pagePath: ROUTES.USER_HOME },
 ];
 
 const activeTab = ref("home");

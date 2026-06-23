@@ -6,7 +6,7 @@
     <!-- Logo 区域 -->
     <view class="logo-section">
       <view class="logo-wrapper">
-        <text class="logo-icon">🎓</text>
+        <text class="logo-icon icon icon-graduation-cap"></text>
       </view>
       <text class="title">创建账号</text>
       <text class="subtitle">注册后即可使用校园服务</text>
@@ -17,7 +17,7 @@
       <view class="form-body">
         <view class="input-group">
           <view class="input-label">
-            <text class="label-icon">👤</text>
+            <text class="label-icon icon icon-user"></text>
             <text class="label-text">用户名</text>
           </view>
           <input
@@ -31,7 +31,7 @@
 
         <view class="input-group">
           <view class="input-label">
-            <text class="label-icon">🔒</text>
+            <text class="label-icon icon icon-lock"></text>
             <text class="label-text">密码</text>
           </view>
           <input
@@ -45,7 +45,7 @@
 
         <view class="input-group">
           <view class="input-label">
-            <text class="label-icon">🔒</text>
+            <text class="label-icon icon icon-lock"></text>
             <text class="label-text">确认密码</text>
           </view>
           <input

@@ -8,7 +8,7 @@
       <view class="card-header">
         <view class="header-texture"></view>
         <view class="header-content">
-          <text class="header-icon">⚡</text>
+          <text class="header-icon icon icon-zap"></text>
           <view class="header-text">
             <text class="header-title">电费查询</text>
             <text class="header-desc">宿舍剩余电量</text>
@@ -27,7 +27,7 @@
       <view class="card-header">
         <view class="header-texture"></view>
         <view class="header-content">
-          <text class="header-icon">⚡</text>
+          <text class="header-icon icon icon-zap"></text>
           <view class="header-text">
             <text class="header-title">电费查询</text>
             <text class="header-desc">宿舍剩余电量</text>
@@ -40,7 +40,7 @@
         <view class="balance-section" v-if="result.room_remain_amp !== undefined || result.air_remain_amp !== undefined">
           <view class="balance-item fade-in-item" :style="{ animationDelay: '0.1s' }">
             <view class="balance-icon-wrap">
-              <text class="balance-icon">💡</text>
+              <text class="balance-icon icon icon-lightbulb"></text><text class="balance-icon" style="display:none"></text>
             </view>
             <view class="balance-content">
               <text class="balance-label">房间电量</text>
@@ -55,7 +55,7 @@
 
           <view class="balance-item fade-in-item" :style="{ animationDelay: '0.2s' }">
             <view class="balance-icon-wrap">
-              <text class="balance-icon">❄️</text>
+              <text class="balance-icon"><text class="balance-icon icon icon-snowflake"></text></text>
             </view>
             <view class="balance-content">
               <text class="balance-label">空调电量</text>
@@ -69,7 +69,7 @@
 
         <!-- 空结果提示 -->
         <view class="empty-section" v-if="result.room_remain_amp === undefined && result.air_remain_amp === undefined">
-          <view class="empty-icon">🔌</view>
+          <view class="empty-icon"><text class="empty-icon icon icon-plug"></text></view>
           <text class="empty-text">当前宿舍暂无电费数据</text>
           <text class="empty-desc">可能是宿舍未接入电费系统，请联系宿管</text>
         </view>
@@ -91,7 +91,7 @@
     <!-- 查询失败 -->
     <ErrorState
       v-if="queryFailed"
-      icon="⚠️"
+      icon="icon-alert-triangle"
       title="查询失败"
       :description="errorMessage"
       :showRetry="true"
@@ -103,7 +103,7 @@
     <!-- 修改绑定入口 -->
     <view class="action-card fade-in-item" :style="{ animationDelay: '0.3s' }" v-if="result">
       <view class="action-item" @click="goBindDorm">
-        <text class="action-icon">🏠</text>
+        <text class="action-icon"><text class="action-icon icon icon-home"></text></text>
         <text class="action-text">修改宿舍绑定</text>
         <text class="action-arrow">›</text>
       </view>

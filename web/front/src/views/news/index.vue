@@ -23,7 +23,7 @@
       </view>
 
       <view class="empty-box" v-else-if="list.length === 0 && !loading">
-        <text class="empty-ico">📰</text>
+        <text class="empty-ico icon icon-newspaper"></text>
         <text class="empty-txt">{{ errorMsg || '暂无新闻' }}</text>
       </view>
 

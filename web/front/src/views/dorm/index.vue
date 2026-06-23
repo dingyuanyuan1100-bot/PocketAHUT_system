@@ -8,7 +8,7 @@
         <view class="header-texture"></view>
         <view class="header-content">
           <view class="header-icon-wrap">
-            <text class="header-icon">🏠</text>
+            <text class="header-icon icon icon-home"></text>
           </view>
           <view class="header-text">
             <text class="header-title">签到任务</text>
@@ -26,7 +26,7 @@
         <view class="info-grid">
           <view class="info-item">
             <view class="info-icon-wrap">
-              <text class="info-icon">🏢</text>
+              <text class="info-icon icon icon-building"></text>
             </view>
             <view class="info-content">
               <text class="info-label">楼栋</text>
@@ -36,7 +36,7 @@
 
           <view class="info-item">
             <view class="info-icon-wrap">
-              <text class="info-icon">🚪</text>
+              <text class="info-icon icon icon-door-open"></text>
             </view>
             <view class="info-content">
               <text class="info-label">房间</text>
@@ -48,15 +48,15 @@
         <view class="divider-stitch"></view>
 
         <view class="sign-section">
-          <text class="sign-tip">📍 请确保您在宿舍范围内进行签到</text>
+          <text class="sign-tip"><text class="icon icon-map-pin"></text> 请确保您在宿舍范围内进行签到</text>
           <button
             class="sign-btn"
             :class="{ 'sign-btn-done': signed }"
             :disabled="signed || signLoading"
             @click="doSign">
             <view class="btn-content">
-              <text class="btn-icon" v-if="!signed">✓</text>
-              <text class="btn-icon" v-else>✓</text>
+              <text class="btn-icon icon icon-check" v-if="!signed"></text>
+              <text class="btn-icon icon icon-check" v-else></text>
               <text class="btn-text">{{ signed ? "已签到" : "立即签到" }}</text>
             </view>
           </button>
@@ -76,7 +76,7 @@
     <!-- 加载失败 -->
     <ErrorState
       v-else-if="fetchFailed"
-      icon="⚠️"
+      icon="icon-alert-triangle"
       title="获取任务失败"
       description="加载签到任务时出现问题，请重试"
       :showRetry="true"
@@ -86,7 +86,7 @@
     <!-- 空状态 -->
     <view class="empty-card" v-else>
       <view class="empty-icon-wrap">
-        <text class="empty-icon">⚠️</text>
+        <text class="empty-icon icon icon-alert-triangle"></text>
       </view>
       <text class="empty-title">未获取到签到任务</text>
       <text class="empty-desc">请先绑定宿舍系统账号后再进行签到</text>
@@ -106,7 +106,7 @@
       </view>
       <view class="record-card" @click="showRecords">
         <view class="record-icon-wrap">
-          <text class="record-icon">📋</text>
+          <text class="record-icon icon icon-clipboard-list"></text>
         </view>
         <text class="record-text">查看历史签到记录</text>
         <text class="record-arrow">›</text>

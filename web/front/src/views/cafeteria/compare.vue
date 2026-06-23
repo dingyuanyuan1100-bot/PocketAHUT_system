@@ -30,7 +30,7 @@
     </view>
 
     <view class="loading-box" v-if="loading"><text class="loading-text">加载中...</text></view>
-    <view class="empty-box" v-else-if="list.length === 0"><text class="empty-ico">🔍</text><text class="empty-txt">暂无数据</text></view>
+    <view class="empty-box" v-else-if="list.length === 0"><text class="empty-ico icon icon-search"></text><text class="empty-txt">暂无数据</text></view>
     <view class="dish-list" v-else>
       <view class="dish-card" v-for="item in list" :key="item.id" :class="{ lowest: item.is_lowest }">
         <view class="dish-left">

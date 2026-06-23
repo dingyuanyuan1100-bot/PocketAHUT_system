@@ -14,13 +14,13 @@
 
     <!-- 返回按钮 -->
     <view class="back-home" :style="{ top: statusBarHeight + 12 + 'px' }" @click="goHome">
-      <text class="back-icon">✕</text>
+      <text class="back-icon"><text class="back-icon icon icon-x"></text></text>
     </view>
 
     <!-- Logo 区域 -->
     <view class="logo-section">
       <view class="logo-wrapper">
-        <text class="logo-icon">🎓</text>
+        <text class="logo-icon icon icon-graduation-cap"></text>
       </view>
       <text class="title">口袋安工大</text>
       <text class="subtitle">Campus Service</text>
@@ -30,7 +30,7 @@
     <!-- 微信登录（仅小程序/App 环境） -->
     <view class="wechat-section">
       <button class="wechat-btn" :disabled="wechatLoading" @click="handleWechatLogin">
-        <text class="wechat-icon">&#x1f4f1;</text>
+        <text class="wechat-icon icon icon-smartphone"></text>
         <text v-if="!wechatLoading">微信一键登录</text>
         <text v-else>登录中...</text>
       </button>
@@ -46,7 +46,7 @@
       <view class="form-body">
         <view class="input-group">
           <view class="input-label">
-            <text class="label-icon">👤</text>
+            <text class="label-icon icon icon-user"></text>
             <text class="label-text">账号</text>
           </view>
           <input
@@ -60,7 +60,7 @@
 
         <view class="input-group">
           <view class="input-label">
-            <text class="label-icon">🔒</text>
+            <text class="label-icon icon icon-lock"></text>
             <text class="label-text">密码</text>
           </view>
           <input

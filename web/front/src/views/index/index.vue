@@ -5,20 +5,13 @@
     <view class="header-title">
       <text class="header-title-text">校园服务</text>
     </view>
-    <!-- 公告区域 -->
-    <!-- <view class="notice-section">
-      <view class="notice-content">
-        <text class="notice-icon">📢</text>
-        <text class="notice-text">欢迎使用校园服务小程序，祝您学习愉快！</text>
-      </view>
-    </view> -->
     <!-- 主功能卡片（长条形） -->
     <view class="feature-cards">
       <view
         class="feature-card card-blue"
         @click="navigateTo('/views/jwxt/course')">
         <view class="card-icon-wrap">
-          <text class="iconfont card-icon"></text>
+          <view class="card-icon lucide-icon">{{ LUCIDE_UNICODE['icon-notebook-text'] }}</view>
         </view>
         <view class="card-info">
           <text class="card-title">课程表</text>
@@ -29,7 +22,7 @@
         class="feature-card card-orange"
         @click="navigateTo('/views/electricity/index')">
         <view class="card-icon-wrap">
-          <text class="iconfont card-icon"></text>
+          <view class="card-icon lucide-icon">{{ LUCIDE_UNICODE['icon-zap'] }}</view>
         </view>
         <view class="card-info">
           <text class="card-title">电费查询</text>
@@ -46,9 +39,7 @@
         :key="item.id"
         @click="navigateTo(item.path)">
         <view class="grid-icon-wrap">
-          <text class="iconfont grid-icon" :style="{ color: item.color }">{{
-            item.icon
-          }}</text>
+            <view class="grid-icon lucide-icon" :style="{ color: item.color }">{{ LUCIDE_UNICODE[item.icon] }}</view>
         </view>
         <text class="grid-label">{{ item.label }}</text>
       </view>
@@ -86,7 +77,7 @@
         </view>
 
         <view class="schedule-empty" v-else-if="todayCourses.length === 0">
-          <text class="empty-icon">🎉</text>
+          <text class="empty-icon icon icon-party-popper"></text>
           <text class="empty-text">
             {{
               activeTab === "today"
@@ -128,7 +119,7 @@
         </view>
 
         <view class="schedule-empty" v-else-if="examList.length === 0">
-          <text class="empty-icon">✅</text>
+          <text class="empty-icon icon icon-check-circle"></text>
           <text class="empty-text">暂无考试安排</text>
         </view>
 
@@ -277,53 +268,65 @@ onPullDownRefresh(() => {
   uni.stopPullDownRefresh();
 });
 
+const LUCIDE_UNICODE: Record<string, string> = {
+  'icon-notebook-text': '\ue598',
+  'icon-zap': '\ue1b4',
+  'icon-bar-chart-3': '\ue2a3',
+  'icon-calendar-check': '\ue2b7',
+  'icon-clipboard-check': '\ue219',
+  'icon-washing-machine': '\ue590',
+  'icon-school': '\ue3e3',
+  'icon-newspaper': '\ue348',
+  'icon-fork-knife-crossed': '\ue2f7',
+}
+
 const menuList = [
   {
     id: 1,
     label: "成绩查询",
-    icon: "\ue663",
+    icon: "icon-bar-chart-3",
     color: COLORS.SAGE,
     path: ROUTES.JWXT_GRADES,
   },
   {
     id: 2,
     label: "考试安排",
-    icon: "\ue66e",
+    icon: "icon-calendar-check",
     color: COLORS.INDIGO_LIGHT,
     path: ROUTES.JWXT_EXAM,
   },
   {
     id: 3,
     label: "宿舍签到",
-    icon: "\ue965",
+    icon: "icon-clipboard-check",
     color: COLORS.TERRACOTTA,
     path: ROUTES.DORM_HOME,
   },
   {
     id: 4,
     label: "洗衣机查询",
-    icon: "\ue63b",
+    icon: "icon-washing-machine",
     color: COLORS.INDIGO_LIGHT,
     path: ROUTES.LAUNDRY_HOME,
   },
   {
     id: 5,
     label: "空教室查询",
-    icon: "\ue633",
+    icon: "icon-school",
     color: COLORS.SAGE,
     path: ROUTES.CLASSROOM_HOME,
   },
   {
     id: 6,
     label: "校园新闻",
-    icon: "\ue635",
+    icon: "icon-newspaper",
     color: COLORS.INDIGO,
     path: ROUTES.NEWS_HOME,
   },
   {
     id: 8,
     label: "食堂查询",
-    icon: "🍽️",
+    icon: "icon-fork-knife-crossed",
     color: COLORS.SAGE,
     path: ROUTES.CAFETERIA_DISHES,
   },
@@ -499,7 +502,7 @@ function navigateTo(path: string) {
     padding: 22rpx 24rpx;
     border-radius: 18rpx;
     cursor: pointer;
-    transition: all 0.25s ease;
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
     @include soft-shadow(6rpx, 18rpx, 0.06);
     border: 1rpx solid $linen-sand;
     position: relative;
@@ -589,8 +592,8 @@ function navigateTo(path: string) {
 /* 功能网格 */
 .grid-items {
   @include fabric-card;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   padding: 24rpx 8rpx;
   margin-bottom: $spacing-lg;
   position: relative;
@@ -612,11 +615,13 @@ function navigateTo(path: string) {
     flex-direction: column;
     align-items: center;
     gap: 12rpx;
-    padding: 16rpx 8rpx;
+    padding: 16rpx 0;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: transform 0.2s ease, opacity 0.2s ease;
     position: relative;
     z-index: 1;
+    width: 25%;
+    box-sizing: border-box;
 
     &:active {
       opacity: 0.7;
@@ -630,11 +635,13 @@ function navigateTo(path: string) {
       align-items: center;
       justify-content: center;
       background: $linen-beige;
-      transition: all 0.2s ease;
+      transition: transform 0.2s ease;
       border: 2rpx solid $linen-sand;
 
       .grid-icon {
         font-size: 38rpx;
+        line-height: 1;
+        text-align: center;
       }
     }
 

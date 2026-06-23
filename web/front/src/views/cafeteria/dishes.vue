@@ -53,7 +53,7 @@
               </view>
             </view>
           </view>
-          <view class="empty-box" v-else><text class="empty-ico">🍽️</text><text class="empty-txt">暂无菜品</text></view>
+          <view class="empty-box" v-else><text class="empty-ico icon icon-fork-knife-crossed"></text><text class="empty-txt">暂无菜品</text></view>
         </scroll-view>
       </template>
 
@@ -66,7 +66,7 @@
             <text class="stat-item">{{ compareStats.count }} 个</text>
           </view>
           <view class="loading-box" v-if="compareLoading"><text class="loading-text">加载中...</text></view>
-          <view class="empty-box" v-else-if="compareList.length === 0"><text class="empty-ico">🔍</text><text class="empty-txt">选择分类进行比价</text></view>
+          <view class="empty-box" v-else-if="compareList.length === 0"><text class="empty-ico icon icon-search"></text><text class="empty-txt">选择分类进行比价</text></view>
           <view class="dish-list" v-else>
             <view class="dish-card" v-for="item in compareList" :key="item.id" :class="{ lowest: item.is_lowest }">
               <view class="dish-info">
@@ -86,7 +86,7 @@
         <scroll-view scroll-y class="rank-scroll">
           <view class="loading-box" v-if="rankLoading"><text class="loading-text">加载中...</text></view>
           <view class="empty-box" v-else-if="rankings.length === 0">
-            <text class="empty-ico">🏆</text><text class="empty-txt">暂无排行数据</text>
+            <text class="empty-ico icon icon-trophy"></text><text class="empty-txt">暂无排行数据</text>
           </view>
           <view class="rank-card" v-for="item in rankings" :key="item.window_id">
             <view class="rank-no" :class="rankClass(item.rank)"><text>{{ item.rank }}</text></view>
@@ -110,15 +110,15 @@
     <!-- 底部 Tab -->
     <view class="bottom-tab">
       <view class="bt-item" :class="{ active: activeTab === 'dishes' }" @click="switchTab('dishes')">
-        <text class="bt-icon">🍽️</text>
+        <text class="bt-icon icon icon-fork-knife-crossed"></text>
         <text class="bt-label">菜谱</text>
       </view>
       <view class="bt-item" :class="{ active: activeTab === 'compare' }" @click="switchTab('compare')">
-        <text class="bt-icon">💰</text>
+        <text class="bt-icon icon icon-dollar-sign"></text>
         <text class="bt-label">比价</text>
       </view>
       <view class="bt-item" :class="{ active: activeTab === 'rank' }" @click="switchTab('rank')">
-        <text class="bt-icon">🏆</text>
+        <text class="bt-icon icon icon-trophy"></text>
         <text class="bt-label">排行</text>
       </view>
     </view>
@@ -130,7 +130,7 @@
           <text class="vp-title">窗口打分</text>
           <text class="vp-step">{{ voteIdx + 1 }} / {{ voteTaskList.length }}</text>
         </view>
-        <text class="vp-close" @click="voteDone = true">✕</text>
+        <text class="vp-close icon icon-x" @click="voteDone = true"></text>
       </view>
 
       <view class="vp-windows">

@@ -24,17 +24,17 @@
           <!-- 信息标签行 -->
           <view class="exam-tags">
             <view class="tag tag-time" v-if="extractTimeRange(item.exam_time)">
-              <text class="tag-icon">🕐</text>
+              <text class="tag-icon icon icon-clock"></text>
               <text class="tag-text">{{
                 extractTimeRange(item.exam_time)
               }}</text>
             </view>
             <view class="tag tag-room" v-if="item.exam_room">
-              <text class="tag-icon">📍</text>
+              <text class="tag-icon icon icon-map-pin"></text>
               <text class="tag-text">{{ item.exam_room }}</text>
             </view>
             <view class="tag tag-seat" v-if="item.seat_num">
-              <text class="tag-icon">💺</text>
+              <text class="tag-icon icon icon-armchair"></text>
               <text class="tag-text">{{ item.seat_num }}号</text>
             </view>
           </view>
@@ -53,7 +53,7 @@
     <!-- 空状态 -->
     <view class="empty-state" v-else>
       <view class="empty-icon-wrap">
-        <text class="empty-icon">📝</text>
+        <text class="empty-icon icon icon-file-text"></text>
       </view>
       <text class="empty-title">暂无考试安排</text>
       <text class="empty-desc">本学期暂无考试安排或请先绑定教务系统</text>

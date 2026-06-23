@@ -7,7 +7,7 @@
       <view class="card-header">
         <view class="header-texture"></view>
         <view class="header-content">
-          <text class="header-icon">🏠</text>
+          <text class="header-icon icon icon-home"></text>
           <view class="header-text">
             <text class="header-title">绑定宿舍</text>
             <text class="header-desc">绑定后可自动查询电费</text>
@@ -19,7 +19,7 @@
         <!-- 校区选择 -->
         <view class="form-item">
           <view class="item-label">
-            <text class="label-icon">🏫</text>
+            <text class="label-icon"><text class="label-icon icon icon-school"></text></text>
             <text class="label-text">校区</text>
           </view>
           <view class="picker-wrapper" @click="showCampusPicker = true">
@@ -35,7 +35,7 @@
         <!-- 楼栋选择 -->
         <view class="form-item">
           <view class="item-label">
-            <text class="label-icon">🏢</text>
+            <text class="label-icon"><text class="label-icon icon icon-building"></text></text>
             <text class="label-text">楼栋</text>
           </view>
           <view class="picker-wrapper" @click="openBuildingPicker">
@@ -51,7 +51,7 @@
         <!-- 房间号输入 -->
         <view class="form-item">
           <view class="item-label">
-            <text class="label-icon">🚪</text>
+            <text class="label-icon"><text class="label-icon icon icon-door-open"></text></text>
             <text class="label-text">房间号</text>
           </view>
           <input
@@ -83,7 +83,7 @@
       <view class="picker-content" @click.stop>
         <view class="picker-header">
           <text class="picker-title">选择校区</text>
-          <text class="picker-close" @click="showCampusPicker = false">✕</text>
+          <text class="picker-close" @click="showCampusPicker = false"><text class="icon icon-x"></text></text>
         </view>
         <view class="picker-list">
           <view
@@ -94,7 +94,7 @@
             @click="selectCampus(item)">
             <text class="item-text">{{ item.name }}</text>
             <text class="item-check" v-if="selectedCampus?.code === item.code"
-              >✓</text
+              ><text class="icon icon-check"></text></text
             >
           </view>
         </view>
@@ -110,7 +110,7 @@
         <view class="picker-header">
           <text class="picker-title">选择楼栋</text>
           <text class="picker-close" @click="showBuildingPicker = false"
-            >✕</text
+            ><text class="icon icon-x"></text></text
           >
         </view>
         <scroll-view scroll-y class="picker-scroll">
@@ -127,7 +127,7 @@
               v-else>
               <text class="item-text">{{ item.name }}</text>
               <text class="item-check" v-if="selectedBuilding?.id === item.id"
-                >✓</text
+                ><text class="icon icon-check"></text></text
               >
             </view>
           </view>

@@ -72,7 +72,7 @@
 
       <!-- 空状态 -->
       <view class="empty-overlay" v-if="weekCourses.length === 0">
-        <text class="empty-icon">📅</text>
+        <text class="empty-icon icon icon-calendar"></text>
         <text class="empty-text">本周没有课程安排</text>
       </view>
     </view>

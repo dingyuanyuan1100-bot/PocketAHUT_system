@@ -40,27 +40,27 @@
       </view>
       <view class="feature-grid">
         <view class="feature-item">
-          <text class="feature-icon">📚</text>
+          <text class="feature-icon icon icon-book-open"></text>
           <text class="feature-name">课表查询</text>
         </view>
         <view class="feature-item">
-          <text class="feature-icon">📊</text>
+          <text class="feature-icon icon icon-bar-chart-3"></text>
           <text class="feature-name">成绩查询</text>
         </view>
         <view class="feature-item">
-          <text class="feature-icon">⚡</text>
+          <text class="feature-icon icon icon-zap"></text>
           <text class="feature-name">电费查询</text>
         </view>
         <view class="feature-item">
-          <text class="feature-icon">👕</text>
+          <text class="feature-icon icon icon-shirt"></text>
           <text class="feature-name">洗衣查询</text>
         </view>
         <view class="feature-item">
-          <text class="feature-icon">📝</text>
+          <text class="feature-icon icon icon-file-text"></text>
           <text class="feature-name">宿舍签到</text>
         </view>
         <view class="feature-item">
-          <text class="feature-icon">📅</text>
+          <text class="feature-icon icon icon-calendar"></text>
           <text class="feature-name">考试安排</text>
         </view>
       </view>

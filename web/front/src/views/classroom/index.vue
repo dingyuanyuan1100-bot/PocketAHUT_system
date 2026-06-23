@@ -67,7 +67,7 @@
       </view>
 
       <view class="empty-box" v-if="list.length === 0 && !loading">
-        <text class="empty-ico">🏫</text>
+        <text class="empty-ico icon icon-school"></text>
         <text class="empty-txt">没有符合条件的空闲教室</text>
       </view>
 
@@ -97,7 +97,7 @@
       <view class="popup-bd" @click.stop>
         <view class="popup-hd">
           <text class="popup-tt">{{ popupTitle }}</text>
-          <text class="popup-x" @click="closePopup">✕</text>
+          <text class="popup-x icon icon-x" @click="closePopup"></text>
         </view>
         <scroll-view class="popup-list" scroll-y>
           <view
@@ -107,7 +107,7 @@
             :key="item"
             @click="pickItem(item)">
             <text>{{ item }}</text>
-            <text class="popup-ck" v-if="popupActive(item)">✓</text>
+            <text class="popup-ck icon icon-check" v-if="popupActive(item)"></text>
           </view>
         </scroll-view>
       </view>

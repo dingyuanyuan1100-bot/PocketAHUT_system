@@ -12,6 +12,7 @@
     "build:app": "uni build -p app"
   },
   "dependencies": {
+    "lucide-static": "^1.21.0",
     "pinia": "2.1.7",
     "uview-plus": "^3.8.49",
     "vue": "3.4.21"

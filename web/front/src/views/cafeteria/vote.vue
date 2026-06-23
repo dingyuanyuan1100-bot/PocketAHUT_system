@@ -29,7 +29,7 @@
               :disabled="task.status === 1" @input="onScoreInput(task, 'right')" />
           </view>
         </view>
-        <view class="task-status" v-if="task.status === 1">✅ 已提交</view>
+        <view class="task-status" v-if="task.status === 1"><text class="icon icon-check-circle"></text> 已提交</view>
       </view>
 
       <button class="submit-btn" @click="doSubmit" :disabled="submitting">

@@ -63,7 +63,7 @@
           </view>
           <!-- 选中标记 -->
           <view class="theme-check" v-if="themeStore.current === t.name">
-            <text class="check-icon">✓</text>
+            <text class="check-icon icon icon-check"></text>
           </view>
         </view>
       </view>

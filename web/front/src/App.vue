@@ -34,16 +34,21 @@ onHide(() => {});
 @import "@/uni.scss";
 @import "@/styles/mixins.scss";
 
-/* ==================== Iconfont 图标库 ==================== */
-@font-face {
-  font-family: 'uicon-iconfont';
-  src: url('https://at.alicdn.com/t/font_2225171_8kdcwk4po24.ttf') format('truetype');
-}
+/* ==================== Lucide 图标库 ==================== */
+@import "@/styles/lucide.css";
 
-.iconfont {
-  font-family: 'uicon-iconfont' !important;
-  font-size: inherit;
-  font-style: normal;
+/* Lucide 图标额外辅助类 */
+.icon { display: inline-flex; align-items: center; justify-content: center; }
+.icon-sm { font-size: 24rpx; }
+.icon-md { font-size: 36rpx; }
+.icon-lg { font-size: 48rpx; }
+.icon-xl { font-size: 60rpx; }
+
+/* Lucide 字体直接渲染（替代 ::before 伪元素，解决小程序兼容性） */
+.lucide-icon {
+  font-family: 'lucide' !important;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 /* ==================== 全局 CSS 自定义属性（默认主题：陶土暖棕） ==================== */

@@ -8,7 +8,7 @@
       <view class="search-bar">
         <view class="bar-texture search-texture"></view>
         <view class="bar-content">
-          <text class="bar-icon">🔍</text>
+          <text class="bar-icon icon icon-search"></text>
           <input
             v-model="courseName"
             class="search-input"
@@ -26,14 +26,14 @@
       <view class="filter-row">
         <view class="filter-bar half" @click="showSemesterPicker = true">
           <view class="bar-content">
-            <text class="bar-icon">📅</text>
+            <text class="bar-icon icon icon-calendar"></text>
             <text class="bar-value">{{ currentSemesterName }}</text>
             <text class="bar-arrow">›</text>
           </view>
         </view>
         <view class="filter-bar half" @click="showTypePicker = true">
           <view class="bar-content">
-            <text class="bar-icon">📚</text>
+            <text class="bar-icon icon icon-book-open"></text>
             <text class="bar-value">{{ currentTypeName }}</text>
             <text class="bar-arrow">›</text>
           </view>
@@ -82,7 +82,7 @@
 
     <!-- 空状态 -->
     <view class="empty-state" v-else>
-      <view class="empty-icon">📋</view>
+      <text class="empty-icon icon icon-clipboard-list"></text>
       <text class="empty-title">暂无成绩数据</text>
       <button class="empty-btn" @click="goBind">绑定账号</button>
     </view>
@@ -95,7 +95,7 @@
       <view class="picker-content" @click.stop>
         <view class="picker-header">
           <text class="picker-title">选择学期</text>
-          <view class="picker-close" @click="showSemesterPicker = false">✕</view>
+          <view class="picker-close" @click="showSemesterPicker = false"><text class="icon icon-x"></text></view>
         </view>
         <scroll-view class="picker-list scrollable" scroll-y>
           <view
@@ -118,7 +118,7 @@
       <view class="picker-content" @click.stop>
         <view class="picker-header">
           <text class="picker-title">选择课程类型</text>
-          <view class="picker-close" @click="showTypePicker = false">✕</view>
+          <view class="picker-close" @click="showTypePicker = false"><text class="icon icon-x"></text></view>
         </view>
         <scroll-view class="picker-list scrollable" scroll-y>
           <view
@@ -141,7 +141,7 @@
       <view class="detail-content" @click.stop>
         <view class="detail-header">
           <text class="detail-title">{{ detailCourseName }}</text>
-          <view class="detail-close" @click="showDetailModal = false">✕</view>
+          <view class="detail-close" @click="showDetailModal = false"><text class="icon icon-x"></text></view>
         </view>
 
         <view class="detail-loading" v-if="detailLoading">
