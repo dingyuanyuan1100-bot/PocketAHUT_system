@@ -1,6 +1,13 @@
 import type { ApiResponse } from "./types";
 import { API_BASE_URL, REQUEST_TIMEOUT } from "@/config";
 
+// ==================== 请求去重（仅限 GET） ====================
+const pendingRequests = new Map<string, Promise<any>>()
+
+function dedupKey(method: string, url: string, params?: Record<string, any>): string {
+  return `${method}:${url}:${JSON.stringify(params ?? {})}`
+}
+
 // ==================== Loading 计数器（防竞态） ====================
 let loadingCount = 0
 
@@ -119,8 +126,17 @@ export function request<T>(config: RequestConfig): Promise<T> {
     showGlobalLoading()
   }
 
+  // GET 请求去重：相同 URL+参数 仅发起一次
+  if (method === 'GET') {
+    const key = dedupKey(method, requestUrl, params)
+    const existing = pendingRequests.get(key)
+    if (existing) {
+      return existing as Promise<T>
+    }
+  }
+
   // 带重试的请求
-  return doRequest<T>(
+  const promise = doRequest<T>(
     requestUrl,
     method,
     method === "GET" ? undefined : data,
@@ -131,7 +147,20 @@ export function request<T>(config: RequestConfig): Promise<T> {
     if (showLoading) {
       hideGlobalLoading()
     }
+    // 请求完成（成功/失败）后从去重 Map 中移除
+    if (method === 'GET') {
+      const key = dedupKey(method, requestUrl, params)
+      pendingRequests.delete(key)
+    }
   })
+
+  // 记录去重映射
+  if (method === 'GET') {
+    const key = dedupKey(method, requestUrl, params)
+    pendingRequests.set(key, promise)
+  }
+
+  return promise
 }
 
 async function doRequest<T>(

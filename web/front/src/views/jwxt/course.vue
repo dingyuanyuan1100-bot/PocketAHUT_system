@@ -29,7 +29,7 @@
     <view class="grid-wrapper" v-if="!loading">
       <view
         class="schedule-grid"
-        :style="{ gridTemplateColumns: '120rpx repeat(5, 1fr)' }">
+        :style="{ gridTemplateColumns: '120rpx repeat(' + daysCount + ', 1fr)' }">
         <!-- 表头 -->
         <view class="grid-cell grid-time-header">
           <text class="header-text">节次</text>
@@ -44,7 +44,6 @@
         </view>
 
         <!-- 课表行 -->
-        <!-- 行循环：每行 6 个格子（1个时间 + 5天） -->
         <view class="grid-row" v-for="sg in sectionGroups" :key="sg.section">
           <view class="grid-cell grid-time-cell">
             <view class="time-wrap">
@@ -54,7 +53,7 @@
           </view>
           <view
             class="grid-cell grid-course-cell"
-            v-for="day in 5"
+            v-for="day in daysCount"
             :key="day"
             @click="onCellTap(day, sg.section)">
             <view
@@ -103,7 +102,16 @@ const { statusBarHeight } = useStatusBar();
 const loading = ref(false);
 const weekCourses = ref<JwxtCourseItem[]>([]);
 const weekOffset = ref(0);
-const dayNames = ["一", "二", "三", "四", "五"];
+
+/** 根据课程数据判断最大显示天数（5~7） */
+const daysCount = computed(() => {
+  const maxDay = weekCourses.value.reduce((max, c) => Math.max(max, c.day_of_week), 5)
+  return Math.max(5, Math.min(maxDay, 7))
+})
+
+const dayNames = computed(() => {
+  return ["一", "二", "三", "四", "五", "六", "七"].slice(0, daysCount.value)
+})
 
 function getMonday(offset: number = 0): Date {
   const now = new Date();
@@ -117,7 +125,7 @@ const monday = computed(() => getMonday(weekOffset.value));
 
 const dayDates = computed(() => {
   const m = monday.value;
-  return Array.from({ length: 5 }, (_, i) => {
+  return Array.from({ length: daysCount.value }, (_, i) => {
     const d = new Date(m);
     d.setDate(m.getDate() + i);
     return `${d.getMonth() + 1}/${d.getDate()}`;
@@ -128,7 +136,7 @@ const dateRange = computed(() => {
   const m = monday.value;
   const start = `${m.getMonth() + 1}月${m.getDate()}日`;
   const end = new Date(m);
-  end.setDate(m.getDate() + 4);
+  end.setDate(m.getDate() + daysCount.value - 1);
   return `${start} - ${end.getMonth() + 1}月${end.getDate()}日`;
 });
 
@@ -157,6 +165,15 @@ const sectionGroups = Object.entries(SECTION_TIME_RANGE).map(([section, time]) =
 function isToday(day: number): boolean {
   const today = new Date().getDay() || 7;
   return today === day && weekOffset.value === 0;
+}
+
+/** 取该天最大节次序号（用于计算 grid 行跨度） */
+function daySectionCount(day: number): number {
+  return new Set(
+    weekCourses.value
+      .filter((c) => c.day_of_week === day)
+      .map((c) => c.section),
+  ).size
 }
 
 function getCourses(day: number, section: string): JwxtCourseItem[] {
