@@ -1,35 +1,45 @@
-import clsx from 'clsx'
-import { motion } from 'motion/react'
+import clsx from "clsx";
+import { motion } from "framer-motion";
 import {
-  LuLayoutDashboard,
-  LuUsers,
-  LuGlobe,
-  LuTriangle,
-  LuLogIn,
   LuFileText,
+  LuGlobe,
+  LuLayoutDashboard,
+  LuLogIn,
   LuLogOut,
+  LuTriangle,
+  LuUsers,
   LuX,
-} from 'react-icons/lu'
-import type { PageKey } from '../App'
+} from "react-icons/lu";
+import type { PageKey } from "../App";
 
 interface Props {
-  current: PageKey
-  onChange: (page: PageKey) => void
-  onLogout: () => void
-  open: boolean
-  onClose: () => void
+  current: PageKey;
+  onChange: (page: PageKey) => void;
+  onLogout: () => void;
+  open: boolean;
+  onClose: () => void;
 }
 
 const navItems: { key: PageKey; label: string; icon: React.ReactNode }[] = [
-  { key: 'dashboard', label: '监控概览', icon: <LuLayoutDashboard size={20} /> },
-  { key: 'users', label: '用户统计', icon: <LuUsers size={20} /> },
-  { key: 'ips', label: 'IP 统计', icon: <LuGlobe size={20} /> },
-  { key: 'hot-ips', label: '高频检测', icon: <LuTriangle size={20} /> },
-  { key: 'login-logs', label: '登录日志', icon: <LuLogIn size={20} /> },
-  { key: 'operation-logs', label: '操作日志', icon: <LuFileText size={20} /> },
-]
+  {
+    key: "dashboard",
+    label: "监控概览",
+    icon: <LuLayoutDashboard size={20} />,
+  },
+  { key: "users", label: "用户统计", icon: <LuUsers size={20} /> },
+  { key: "ips", label: "IP 统计", icon: <LuGlobe size={20} /> },
+  { key: "hot-ips", label: "高频检测", icon: <LuTriangle size={20} /> },
+  { key: "login-logs", label: "登录日志", icon: <LuLogIn size={20} /> },
+  { key: "operation-logs", label: "操作日志", icon: <LuFileText size={20} /> },
+];
 
-export default function Sidebar({ current, onChange, onLogout, open, onClose }: Props) {
+export default function Sidebar({
+  current,
+  onChange,
+  onLogout,
+  open,
+  onClose,
+}: Props) {
   return (
     <aside className="h-full w-64 flex-shrink-0 bg-white border-r border-[#e9ecef] flex flex-col">
       {/* Logo + close (mobile) */}
@@ -55,13 +65,13 @@ export default function Sidebar({ current, onChange, onLogout, open, onClose }: 
             key={item.key}
             onClick={() => onChange(item.key)}
             className={clsx(
-              'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all duration-200',
+              "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all duration-200",
               current === item.key
-                ? 'bg-[#FFF0F5] text-[#F33B7C] font-medium'
-                : 'text-[#6c757d] hover:text-[#212529] hover:bg-[#f1f3f5]',
+                ? "bg-[#FFF0F5] text-[#F33B7C] font-medium"
+                : "text-[#6c757d] hover:text-[#212529] hover:bg-[#f1f3f5]",
             )}
           >
-            <span className={clsx(current === item.key && 'text-[#F33B7C]')}>
+            <span className={clsx(current === item.key && "text-[#F33B7C]")}>
               {item.icon}
             </span>
             <span>{item.label}</span>
@@ -86,5 +96,5 @@ export default function Sidebar({ current, onChange, onLogout, open, onClose }: 
         </button>
       </div>
     </aside>
-  )
+  );
 }

@@ -1,20 +1,20 @@
-import { motion } from 'motion/react'
+import { motion } from "framer-motion";
 
 export interface Column<T> {
-  key: string
-  label: string
-  render?: (row: T) => React.ReactNode
-  className?: string
+  key: string;
+  label: string;
+  render?: (row: T) => React.ReactNode;
+  className?: string;
 }
 
 interface Props<T> {
-  columns: Column<T>[]
-  rows: T[]
-  page: number
-  total: number
-  pageSize: number
-  onPageChange: (page: number) => void
-  loading?: boolean
+  columns: Column<T>[];
+  rows: T[];
+  page: number;
+  total: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+  loading?: boolean;
 }
 
 export default function DataTable<T extends Record<string, any>>({
@@ -26,35 +26,37 @@ export default function DataTable<T extends Record<string, any>>({
   onPageChange,
   loading,
 }: Props<T>) {
-  const totalPages = Math.ceil(total / pageSize)
+  const totalPages = Math.ceil(total / pageSize);
 
   if (loading) {
     return (
       <div className="flex items-center justify-center py-16 sm:py-20">
         <div className="w-5 h-5 sm:w-6 sm:h-6 border-2 border-[#FF7FAC]/30 border-t-[#FF7FAC] rounded-full animate-spin" />
       </div>
-    )
+    );
   }
 
   if (rows.length === 0) {
     return (
-      <div className="text-center py-16 sm:py-20 text-[#adb5bd] text-sm">暂无数据</div>
-    )
+      <div className="text-center py-16 sm:py-20 text-[#adb5bd] text-sm">
+        暂无数据
+      </div>
+    );
   }
 
   const getPageNumbers = () => {
-    const pages: number[] = []
+    const pages: number[] = [];
     if (totalPages <= 5) {
-      for (let i = 1; i <= totalPages; i++) pages.push(i)
+      for (let i = 1; i <= totalPages; i++) pages.push(i);
     } else if (page <= 3) {
-      for (let i = 1; i <= 5; i++) pages.push(i)
+      for (let i = 1; i <= 5; i++) pages.push(i);
     } else if (page >= totalPages - 2) {
-      for (let i = totalPages - 4; i <= totalPages; i++) pages.push(i)
+      for (let i = totalPages - 4; i <= totalPages; i++) pages.push(i);
     } else {
-      for (let i = page - 2; i <= page + 2; i++) pages.push(i)
+      for (let i = page - 2; i <= page + 2; i++) pages.push(i);
     }
-    return pages
-  }
+    return pages;
+  };
 
   return (
     <div>
@@ -66,7 +68,7 @@ export default function DataTable<T extends Record<string, any>>({
               {columns.map((col) => (
                 <th
                   key={col.key}
-                  className={`text-left text-xs font-medium text-[#6c757d] uppercase tracking-wider px-3 py-3 first:pl-0 last:pr-0 ${col.className || ''}`}
+                  className={`text-left text-xs font-medium text-[#6c757d] uppercase tracking-wider px-3 py-3 first:pl-0 last:pr-0 ${col.className || ""}`}
                 >
                   {col.label}
                 </th>
@@ -83,15 +85,17 @@ export default function DataTable<T extends Record<string, any>>({
                 className="border-b border-[#e9ecef] hover:bg-[#f8f9fa] transition-colors"
               >
                 {columns.map((col) => {
-                  const isHidden = col.className?.includes('hidden')
+                  const isHidden = col.className?.includes("hidden");
                   return (
                     <td
                       key={col.key}
-                      className={`px-3 py-3 text-sm text-[#495057] first:pl-0 last:pr-0 ${col.className || ''}`}
+                      className={`px-3 py-3 text-sm text-[#495057] first:pl-0 last:pr-0 ${col.className || ""}`}
                     >
-                      {col.render ? col.render(row) : String(row[col.key] ?? '-')}
+                      {col.render
+                        ? col.render(row)
+                        : String(row[col.key] ?? "-")}
                     </td>
-                  )
+                  );
                 })}
               </motion.tr>
             ))}
@@ -115,8 +119,8 @@ export default function DataTable<T extends Record<string, any>>({
               onClick={() => onPageChange(p)}
               className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg text-xs font-medium transition-all ${
                 p === page
-                  ? 'bg-[#FF7FAC] text-white shadow-sm'
-                  : 'text-[#6c757d] hover:text-[#212529] hover:bg-[#f1f3f5]'
+                  ? "bg-[#FF7FAC] text-white shadow-sm"
+                  : "text-[#6c757d] hover:text-[#212529] hover:bg-[#f1f3f5]"
               }`}
             >
               {p}
@@ -129,9 +133,11 @@ export default function DataTable<T extends Record<string, any>>({
           >
             下一页
           </button>
-          <span className="text-xs text-[#adb5bd] ml-1 sm:ml-2">共 {total} 条</span>
+          <span className="text-xs text-[#adb5bd] ml-1 sm:ml-2">
+            共 {total} 条
+          </span>
         </div>
       )}
     </div>
-  )
+  );
 }
