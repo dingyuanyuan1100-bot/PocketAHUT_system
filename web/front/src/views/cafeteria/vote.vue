@@ -1,0 +1,112 @@
+<template>
+  <view class="page">
+    <NavBar title="窗口打分" />
+
+    <view class="header-tip">
+      <text class="tip-text">每组 10 分分配给两个窗口，拖动滑块或直接填写</text>
+    </view>
+
+    <view class="loading-box" v-if="loading"><text class="loading-text">加载任务中...</text></view>
+
+    <view class="task-list" v-else>
+      <view class="task-card" v-for="task in tasks" :key="task.id" :class="{ done: task.status === 1 }">
+        <view class="task-pair">
+          <view class="window-box left">
+            <text class="window-name">{{ task.left_name }}</text>
+            <text class="score-label">得分</text>
+            <input v-model="task.score_left" class="score-input" type="number" min="0" max="10"
+              :disabled="task.status === 1" @input="onScoreInput(task, 'left')" />
+          </view>
+          <view class="vs-box">
+            <text class="vs-text">VS</text>
+            <text class="sum-text">{{ (task.score_left >= 0 ? task.score_left : 0) + (task.score_right >= 0 ? task.score_right : 0) }}/10</text>
+          </view>
+          <view class="window-box right">
+            <text class="window-name">{{ task.right_name }}</text>
+            <text class="score-label">得分</text>
+            <input v-model="task.score_right" class="score-input" type="number" min="0" max="10"
+              :disabled="task.status === 1" @input="onScoreInput(task, 'right')" />
+          </view>
+        </view>
+        <view class="task-status" v-if="task.status === 1">✅ 已提交</view>
+      </view>
+
+      <button class="submit-btn" @click="doSubmit" :disabled="submitting">
+        <text>{{ submitting ? '提交中...' : '提交已填打分' }}</text>
+      </button>
+    </view>
+  </view>
+</template>
+
+<script setup lang="ts">
+import { ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import NavBar from "@/components/business/NavBar.vue"
+import { voteApi, type VoteTaskVO } from '@/api/cafeteria'
+
+const tasks = ref<VoteTaskVO[]>([])
+const loading = ref(true)
+const submitting = ref(false)
+
+onShow(async () => {
+  await loadTasks()
+})
+
+async function loadTasks() {
+  loading.value = true
+  try {
+    const res = await voteApi.getTasks()
+    tasks.value = res.map(t => ({ ...t, score_left: t.score_left === -1 ? 0 : t.score_left, score_right: t.score_right === -1 ? 0 : t.score_right }))
+  } finally { loading.value = false }
+}
+
+function onScoreInput(task: VoteTaskVO, side: 'left' | 'right') {
+  let left = Number(task.score_left) || 0
+  let right = Number(task.score_right) || 0
+  if (left < 0) left = 0; if (left > 10) left = 10
+  if (right < 0) right = 0; if (right > 10) right = 10
+  if (side === 'left' && left + right > 10) { right = 10 - left; task.score_right = right }
+  if (side === 'right' && left + right > 10) { left = 10 - right; task.score_left = left }
+  task.score_left = left
+  task.score_right = right
+}
+
+async function doSubmit() {
+  const toSubmit = tasks.value.filter(t => t.status === 0 && (t.score_left > 0 || t.score_right > 0))
+  if (toSubmit.length === 0) { uni.showToast({ title: '没有可提交的打分', icon: 'none' }); return }
+  for (const t of toSubmit) {
+    if (t.score_left + t.score_right !== 10) { uni.showToast({ title: `${t.left_name} vs ${t.right_name} 之和需等于10`, icon: 'none' }); return }
+  }
+  submitting.value = true
+  try {
+    await voteApi.submit({ tasks: toSubmit.map(t => ({ task_id: t.id, score_left: t.score_left, score_right: t.score_right })) })
+    uni.showToast({ title: '提交成功', icon: 'success' })
+    await loadTasks()
+  } finally { submitting.value = false }
+}
+</script>
+
+<style scoped>
+.page { min-height: 100vh; background: #f8f6f2; padding-bottom: 40rpx; }
+.header-tip { padding: 20rpx 32rpx 0; }
+.tip-text { font-size: 24rpx; color: #999; }
+.task-list { padding: 16rpx 32rpx; }
+.task-card { background: #fff; border-radius: 20rpx; padding: 24rpx; margin-bottom: 20rpx; box-shadow: 0 2rpx 12rpx rgba(0,0,0,0.04); }
+.task-card.done { opacity: 0.6; }
+.task-pair { display: flex; align-items: center; gap: 16rpx; }
+.window-box { flex: 1; text-align: center; }
+.window-box.left { text-align: left; }
+.window-box.right { text-align: right; }
+.window-name { display: block; font-size: 28rpx; font-weight: 600; color: #2c2c2c; margin-bottom: 12rpx; }
+.score-label { display: block; font-size: 22rpx; color: #999; margin-bottom: 8rpx; }
+.score-input { width: 100rpx; height: 64rpx; background: #f5f1eb; border-radius: 12rpx; text-align: center; font-size: 36rpx; font-weight: 700; color: #c4785a; }
+.window-box.right .score-input { margin-left: auto; }
+.vs-box { text-align: center; }
+.vs-text { display: block; font-size: 24rpx; font-weight: 700; color: #ccc; margin-bottom: 8rpx; }
+.sum-text { display: block; font-size: 22rpx; color: #999; }
+.task-status { text-align: center; padding-top: 12rpx; font-size: 24rpx; color: #20c997; }
+.submit-btn { width: 100%; background: #c4785a; color: #fff; padding: 24rpx 0; border-radius: 16rpx; font-size: 30rpx; font-weight: 600; margin-top: 20rpx; border: none; }
+.submit-btn[disabled] { opacity: 0.5; }
+.loading-box { padding: 80rpx 0; text-align: center; }
+.loading-text { font-size: 26rpx; color: #999; }
+</style>

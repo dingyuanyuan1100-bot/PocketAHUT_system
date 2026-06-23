@@ -8,3 +8,4 @@ export * from "./jwxt";
 export * from "./laundry";
 export * from "./classroom";
 export * from "./news";
+export * from "./cafeteria";

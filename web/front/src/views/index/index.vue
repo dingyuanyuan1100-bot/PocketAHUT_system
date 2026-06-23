@@ -317,6 +317,27 @@ const menuList = [
     color: COLORS.INDIGO,
     path: ROUTES.NEWS_HOME,
   },
+  {
+    id: 7,
+    label: "菜品比价",
+    icon: "💰",
+    color: COLORS.TERRACOTTA,
+    path: ROUTES.CAFETERIA_COMPARE,
+  },
+  {
+    id: 8,
+    label: "食堂查询",
+    icon: "🍽️",
+    color: COLORS.SAGE,
+    path: ROUTES.CAFETERIA_DISHES,
+  },
+  {
+    id: 9,
+    label: "窗口打分",
+    icon: "⭐",
+    color: COLORS.INDIGO_LIGHT,
+    path: ROUTES.CAFETERIA_VOTE,
+  },
 ];
 
 function navigateTo(path: string) {

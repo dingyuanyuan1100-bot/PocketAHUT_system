@@ -43,4 +43,7 @@ export const ROUTES = {
   CLASSROOM_HOME: '/views/classroom/index',
   NEWS_HOME: '/views/news/index',
   USER_ABOUT: '/views/user/about',
+  CAFETERIA_DISHES: '/views/cafeteria/dishes',
+  CAFETERIA_COMPARE: '/views/cafeteria/compare',
+  CAFETERIA_VOTE: '/views/cafeteria/vote',
 } as const

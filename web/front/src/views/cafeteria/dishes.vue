@@ -1,0 +1,328 @@
+<template>
+  <view class="page">
+    <NavBar title="食堂查询" />
+
+    <!-- 筛选行：校区 + 食堂（两个 Tab 共用） -->
+    <view class="filter-row">
+      <picker :range="campusOptions" range-key="label" @change="onCampus" :key="'cp'">
+        <view class="filter-tag">{{ campusLabel }} ▼</view>
+      </picker>
+      <picker :range="cafeterias" range-key="label" @change="onCafe" :key="'cf'+activeCampus">
+        <view class="filter-tag" :class="{ muted: activeCafe === 0 }">{{ cafeLabel }} ▼</view>
+      </picker>
+      <view class="search-inline" v-if="activeTab === 'dishes'">
+        <input v-model="keyword" placeholder="搜菜品" class="search-input" @confirm="search" />
+        <text class="search-btn" @click="search">搜索</text>
+      </view>
+    </view>
+
+    <!-- 内容区：菜谱 / 排行 二选一 -->
+    <view class="content-wrap">
+      <!-- 菜谱 Tab -->
+      <template v-if="activeTab === 'dishes'">
+        <scroll-view scroll-y class="window-panel">
+          <view class="window-item" v-for="w in windows" :key="w.id" :class="{ active: activeWindow === w.id }" @click="switchWindow(w.id)">
+            <text class="win-name">{{ displayName(w) }}</text>
+          </view>
+          <view class="window-empty" v-if="windows.length === 0"><text>暂无窗口</text></view>
+        </scroll-view>
+        <scroll-view scroll-y class="dish-panel">
+          <view class="loading-box" v-if="loading"><text class="loading-text">加载中...</text></view>
+          <view class="dish-list" v-else-if="dishes.length > 0">
+            <view class="dish-card" v-for="d in dishes" :key="d.id">
+              <view class="dish-info">
+                <text class="dish-name">{{ d.name }}</text>
+                <text class="dish-cat">{{ d.category_name }}</text>
+                <text class="dish-tags" v-if="d.tags">{{ d.tags }}</text>
+              </view>
+              <view class="dish-price">
+                <text class="price-sale">¥{{ d.price.toFixed(2) }}</text>
+                <text class="price-ori" v-if="d.origin_price > d.price">¥{{ d.origin_price.toFixed(2) }}</text>
+              </view>
+            </view>
+          </view>
+          <view class="empty-box" v-else><text class="empty-ico">🍽️</text><text class="empty-txt">暂无菜品</text></view>
+        </scroll-view>
+      </template>
+
+      <!-- 排行 Tab -->
+      <template v-else>
+        <scroll-view scroll-y class="rank-scroll">
+          <view class="loading-box" v-if="rankLoading"><text class="loading-text">加载中...</text></view>
+          <view class="empty-box" v-else-if="rankings.length === 0"><text class="empty-ico">🏆</text><text class="empty-txt">暂无排行数据</text></view>
+          <view class="rank-card" v-for="item in rankings" :key="item.window_id">
+            <view class="rank-no" :class="rankClass(item.rank)"><text>{{ item.rank }}</text></view>
+            <view class="rank-info">
+              <text class="rank-name">{{ item.window_name }}</text>
+              <text class="rank-meta">{{ item.cafeteria_name }}</text>
+            </view>
+            <view class="rank-score-box">
+              <text class="rank-score">{{ item.bayesian_score.toFixed(1) }}</text>
+              <text class="rank-label">分</text>
+            </view>
+            <view class="rank-votes">
+              <text class="rank-vote-num">{{ item.total_votes }}</text>
+              <text class="rank-label">次</text>
+            </view>
+          </view>
+        </scroll-view>
+      </template>
+    </view>
+
+    <!-- 底部 Tab -->
+    <view class="bottom-tab">
+      <view class="bt-item" :class="{ active: activeTab === 'dishes' }" @click="switchTab('dishes')">
+        <text class="bt-icon">🍽️</text>
+        <text class="bt-label">菜谱</text>
+      </view>
+      <view class="bt-item" :class="{ active: activeTab === 'rank' }" @click="switchTab('rank')">
+        <text class="bt-icon">🏆</text>
+        <text class="bt-label">排行</text>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script setup lang="ts">
+import { ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import NavBar from "@/components/business/NavBar.vue"
+import { cafeteriaApi, voteApi, type DishVO, type RankingVO } from '@/api/cafeteria'
+import { http } from '@/api/request'
+
+const cafeNameMap: Record<number, string> = {
+  1: '一食堂', 2: '二食堂', 3: '三食堂', 4: '四食堂',
+  6: '六食堂', 7: '七食堂', 81: '八食堂一楼', 82: '八食堂二楼',
+  91: '九食堂一楼', 92: '九食堂二楼', 10: '东苑',
+  111: '西苑一楼', 112: '西苑二楼', 12: '风味食堂',
+}
+
+const campusCafeterias: Record<number, { value: number; label: string }[]> = {
+  1: [
+    { value: 1, label: '一食堂' }, { value: 2, label: '二食堂' },
+    { value: 3, label: '三食堂' }, { value: 4, label: '四食堂' },
+  ],
+  2: [
+    { value: 6, label: '六食堂' }, { value: 7, label: '七食堂' },
+    { value: 81, label: '八食堂一楼' }, { value: 82, label: '八食堂二楼' },
+    { value: 91, label: '九食堂一楼' }, { value: 92, label: '九食堂二楼' },
+    { value: 10, label: '东苑' }, { value: 111, label: '西苑一楼' },
+    { value: 112, label: '西苑二楼' }, { value: 12, label: '风味食堂' },
+  ],
+}
+
+const campusOptions = [
+  { value: 0, label: '全部校区' },
+  { value: 1, label: '本部' },
+  { value: 2, label: '东区' },
+]
+
+// 共用状态
+const campusLabel = ref('全部校区')
+const activeCampus = ref(0)
+const cafeLabel = ref('全部食堂')
+const activeCafe = ref(0)
+const cafeterias = ref<{ value: number; label: string }[]>([{ value: 0, label: '全部食堂' }])
+
+// Tab 切换
+const activeTab = ref<'dishes' | 'rank'>('dishes')
+
+// 菜谱状态
+const activeWindow = ref(0)
+const windows = ref<{ id: number; cafeteria_id: number; name: string }[]>([])
+const dishes = ref<DishVO[]>([])
+const keyword = ref('')
+const loading = ref(false)
+
+// 排行状态
+const rankings = ref<RankingVO[]>([])
+const rankLoading = ref(false)
+
+function updateCafeterias() {
+  const list: { value: number; label: string }[] = [{ value: 0, label: '全部食堂' }]
+  if (activeCampus.value === 0) {
+    ;[...(campusCafeterias[1] || []), ...(campusCafeterias[2] || [])].forEach(c => list.push(c))
+  } else {
+    ;(campusCafeterias[activeCampus.value] || []).forEach(c => list.push(c))
+  }
+  cafeterias.value = list
+}
+
+function displayName(w: { id: number; cafeteria_id: number; name: string }): string {
+  if (activeCafe.value === 0) return w.name
+  const prefix = cafeNameMap[activeCafe.value]
+  if (prefix && w.name.startsWith(prefix + '·')) return w.name.slice(prefix.length + 1)
+  return w.name
+}
+
+function onCampus(e: any) {
+  const idx = e.detail.value
+  campusLabel.value = campusOptions[idx].label
+  activeCampus.value = campusOptions[idx].value
+  activeCafe.value = 0
+  cafeLabel.value = '全部食堂'
+  activeWindow.value = 0
+  updateCafeterias()
+  refreshCurrent()
+}
+
+function onCafe(e: any) {
+  const idx = e.detail.value
+  const item = cafeterias.value[idx] || cafeterias.value[0]
+  cafeLabel.value = item.label
+  activeCafe.value = item.value
+  activeWindow.value = 0
+  refreshCurrent()
+}
+
+function switchTab(tab: 'dishes' | 'rank') {
+  activeTab.value = tab
+  refreshCurrent()
+}
+
+function switchWindow(v: number) {
+  activeWindow.value = v
+  loadDishes()
+}
+
+async function refreshCurrent() {
+  if (activeTab.value === 'dishes') {
+    await Promise.all([loadWindows(), loadDishes()])
+  } else {
+    await loadRankings()
+  }
+}
+
+// ===== 菜谱 =====
+
+async function loadWindows() {
+  try {
+    const params: Record<string, any> = {}
+    if (activeCampus.value > 0) params.campus_id = activeCampus.value
+    if (activeCafe.value > 0) params.cafeteria_id = activeCafe.value
+    const reqParams = Object.keys(params).length > 0 ? params : undefined
+    const res = await cafeteriaApi.getWindows(reqParams)
+    windows.value = (res.rows || []).map((w: any) => ({ id: w.id, cafeteria_id: w.cafeteria_id, name: w.name }))
+  } catch (_) {}
+}
+
+async function loadDishes() {
+  loading.value = true
+  try {
+    const params: Record<string, any> = {}
+    if (activeCampus.value > 0) params.campus_id = activeCampus.value
+    if (activeCafe.value > 0) params.cafeteria_id = activeCafe.value
+    if (activeWindow.value > 0) params.window_id = activeWindow.value
+    if (keyword.value) params.keyword = keyword.value
+    const res = await cafeteriaApi.getDishes(params)
+    dishes.value = res.rows
+  } finally { loading.value = false }
+}
+
+function search() { loadDishes() }
+
+// ===== 排行 =====
+
+async function loadRankings() {
+  rankLoading.value = true
+  try {
+    const params: Record<string, any> = { page: 1, size: 50 }
+    if (activeCampus.value > 0) params.campus_id = activeCampus.value
+    if (activeCafe.value > 0) params.cafeteria_id = activeCafe.value
+    const res = await voteApi.getRankings(params)
+    rankings.value = res.rows
+  } finally { rankLoading.value = false }
+}
+
+function rankClass(rank: number): string {
+  if (rank === 1) return 'gold'
+  if (rank === 2) return 'silver'
+  if (rank === 3) return 'bronze'
+  return 'normal'
+}
+
+// ===== 初始化 =====
+
+onShow(async () => {
+  try {
+    const binding = await http.get<{ xiaoqu?: string }>('/dorm/binding', undefined, { showError: false })
+    if (binding?.xiaoqu) {
+      const campusVal = binding.xiaoqu === 'OldS' ? 1 : binding.xiaoqu === 'NewS' ? 2 : 0
+      if (campusVal > 0) {
+        activeCampus.value = campusVal
+        campusLabel.value = campusOptions.find(o => o.value === campusVal)?.label || '全部校区'
+      }
+    }
+  } catch (_) {}
+  updateCafeterias()
+  if (activeTab.value === 'dishes') {
+    await Promise.all([loadWindows(), loadDishes()])
+  } else {
+    await loadRankings()
+  }
+})
+</script>
+
+<style scoped>
+.page { height: 100vh; background: #f8f6f2; display: flex; flex-direction: column; overflow: hidden; }
+
+.filter-row { background: #fff; padding: 16rpx 24rpx; display: flex; align-items: center; gap: 12rpx; border-bottom: 1rpx solid #eee; flex-shrink: 0; }
+.filter-tag { background: #f5f1eb; padding: 10rpx 20rpx; border-radius: 16rpx; font-size: 26rpx; color: #5a4a3a; white-space: nowrap; flex-shrink: 0; }
+.filter-tag.muted { color: #bbb; }
+.search-inline { flex: 1; display: flex; gap: 8rpx; min-width: 0; }
+.search-inline .search-input { flex: 1; background: #f5f1eb; padding: 10rpx 16rpx; border-radius: 12rpx; font-size: 26rpx; min-width: 0; }
+.search-inline .search-btn { background: #c4785a; color: #fff; padding: 10rpx 24rpx; border-radius: 12rpx; font-size: 24rpx; flex-shrink: 0; }
+
+/* 内容容器 */
+.content-wrap { flex: 1; display: flex; overflow: hidden; min-height: 0; }
+
+/* 左侧窗口 */
+.window-panel { width: 240rpx; background: #fff; border-right: 1rpx solid #eee; flex-shrink: 0; }
+.window-item { padding: 20rpx 16rpx; border-bottom: 1rpx solid #f5f1eb; }
+.window-item.active { background: #f8f6f2; border-left: 4rpx solid #c4785a; }
+.win-name { display: block; font-size: 26rpx; color: #2c2c2c; line-height: 1.4; }
+.window-empty { padding: 40rpx 16rpx; text-align: center; font-size: 24rpx; color: #ccc; }
+
+/* 右侧菜品 */
+.dish-panel { flex: 1; padding: 16rpx; }
+
+/* 排行列表 */
+.rank-scroll { flex: 1; padding: 16rpx; }
+.dish-card { background: #fff; border-radius: 14rpx; padding: 20rpx; margin-bottom: 12rpx; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2rpx 8rpx rgba(0,0,0,0.04); }
+.dish-name { display: block; font-size: 28rpx; font-weight: 600; color: #2c2c2c; margin-bottom: 4rpx; }
+.dish-cat { display: block; font-size: 22rpx; color: #999; }
+.dish-tags { display: inline-block; margin-top: 6rpx; background: #f0ebe3; padding: 2rpx 12rpx; border-radius: 6rpx; font-size: 20rpx; color: #8a7a6a; }
+.dish-price { text-align: right; }
+.price-sale { font-size: 32rpx; font-weight: 700; color: #c4785a; }
+.price-ori { display: block; font-size: 22rpx; color: #ccc; text-decoration: line-through; text-align: right; }
+
+/* 排行 */
+.rank-card { background: #fff; border-radius: 16rpx; padding: 20rpx 24rpx; margin-bottom: 12rpx; display: flex; align-items: center; gap: 16rpx; box-shadow: 0 2rpx 8rpx rgba(0,0,0,0.04); }
+.rank-no { width: 48rpx; height: 48rpx; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 26rpx; font-weight: 700; flex-shrink: 0; }
+.rank-no.gold { background: linear-gradient(135deg, #f7d875, #e8b830); color: #fff; }
+.rank-no.silver { background: linear-gradient(135deg, #e0e0e0, #b8b8b8); color: #fff; }
+.rank-no.bronze { background: linear-gradient(135deg, #e8c8a0, #d4a070); color: #fff; }
+.rank-no.normal { background: #f0ebe3; color: #8a7a6a; }
+.rank-info { flex: 1; }
+.rank-name { display: block; font-size: 28rpx; font-weight: 600; color: #2c2c2c; }
+.rank-meta { display: block; font-size: 22rpx; color: #999; margin-top: 4rpx; }
+.rank-score-box { text-align: center; min-width: 70rpx; }
+.rank-score { display: block; font-size: 36rpx; font-weight: 700; color: #c4785a; }
+.rank-votes { text-align: center; min-width: 50rpx; }
+.rank-vote-num { display: block; font-size: 24rpx; font-weight: 600; color: #5a4a3a; }
+.rank-label { font-size: 20rpx; color: #999; }
+
+/* 底部 Tab */
+.bottom-tab { display: flex; background: #fff; border-top: 1rpx solid #eee; flex-shrink: 0; padding-bottom: env(safe-area-inset-bottom); }
+.bt-item { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 12rpx 0; }
+.bt-item.active .bt-label { color: #c4785a; font-weight: 600; }
+.bt-icon { font-size: 40rpx; }
+.bt-label { font-size: 22rpx; color: #999; margin-top: 4rpx; }
+
+/* 通用 */
+.loading-box { padding: 60rpx 0; text-align: center; }
+.loading-text { font-size: 26rpx; color: #999; }
+.empty-box { padding: 60rpx 0; text-align: center; }
+.empty-ico { font-size: 60rpx; display: block; margin-bottom: 16rpx; }
+.empty-txt { font-size: 26rpx; color: #999; }
+</style>
