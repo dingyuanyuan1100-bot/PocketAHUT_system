@@ -637,11 +637,16 @@ function navigateTo(path: string) {
       background: $linen-beige;
       transition: transform 0.2s ease;
       border: 2rpx solid $linen-sand;
+      overflow: hidden;
+      flex-shrink: 0;
 
       .grid-icon {
         font-size: 38rpx;
         line-height: 1;
         text-align: center;
+        display: flex;
+        align-items: center;
+        justify-content: center;
       }
     }
 

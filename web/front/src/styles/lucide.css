@@ -2,7 +2,7 @@
 @font-face {
   font-family: 'lucide';
   src: url('https://cdn.jsdelivr.net/npm/lucide-static@latest/font/lucide.woff2') format('woff2');
-  font-display: swap;
+  font-display: block;
 }
 
 [class^="icon-"], [class*=" icon-"] {
