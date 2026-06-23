@@ -11,6 +11,8 @@ func SetCafeteriaRouter(router *gin.Engine, h *controller.CafeteriaHandler) {
 	customer := router.Group("/cafeteria")
 	customer.GET("/dishes", h.ListDishesCustomer)
 	customer.GET("/compare", h.Compare)
+	customer.GET("/categories", h.ListCategories)
+	customer.GET("/windows", h.ListWindows)
 
 	// 管理 API
 	admin := router.Group("/admin")
