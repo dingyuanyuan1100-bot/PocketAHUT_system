@@ -2,15 +2,12 @@ import { useState } from 'react'
 import clsx from 'clsx'
 import { motion, AnimatePresence } from 'motion/react'
 import {
-  LuLayoutDashboard,
-  LuUsers,
-  LuGlobe,
-  LuTriangle,
-  LuLogIn,
   LuFileText,
   LuChartColumn,
   LuScrollText,
   LuLogOut,
+  LuTriangle,
+  LuUsers,
   LuX,
   LuChevronDown,
   LuStore,
@@ -18,15 +15,18 @@ import {
   LuUtensils,
   LuTags,
   LuBookKey,
+  LuLogIn,
+  LuGlobe,
+  LuLayoutDashboard,
 } from 'react-icons/lu'
 import type { PageKey } from '../App'
 
 interface Props {
-  current: PageKey
-  onChange: (page: PageKey) => void
-  onLogout: () => void
-  open: boolean
-  onClose: () => void
+  current: PageKey;
+  onChange: (page: PageKey) => void;
+  onLogout: () => void;
+  open: boolean;
+  onClose: () => void;
 }
 
 interface NavItem {
@@ -187,7 +187,7 @@ export default function Sidebar({ current, onChange, onLogout, open, onClose }: 
         </button>
       </div>
     </aside>
-  )
+  );
 }
 
 // ---- Sub-component ----

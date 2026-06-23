@@ -1,13 +1,18 @@
-import { motion } from 'motion/react'
+import { motion } from "framer-motion";
 
 interface Props {
-  label: string
-  value: string | number
-  icon: React.ReactNode
-  color?: string
+  label: string;
+  value: string | number;
+  icon: React.ReactNode;
+  color?: string;
 }
 
-export default function StatCard({ label, value, icon, color = 'text-[#F33B7C]' }: Props) {
+export default function StatCard({
+  label,
+  value,
+  icon,
+  color = "text-[#F33B7C]",
+}: Props) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 16 }}
@@ -16,13 +21,19 @@ export default function StatCard({ label, value, icon, color = 'text-[#F33B7C]' 
     >
       <div className="flex items-start justify-between">
         <div className="min-w-0">
-          <p className="text-[10px] sm:text-xs text-[#6c757d] font-medium uppercase tracking-wider truncate">{label}</p>
-          <p className={`text-xl sm:text-3xl font-bold mt-1 ${color}`}>{value}</p>
+          <p className="text-[10px] sm:text-xs text-[#6c757d] font-medium uppercase tracking-wider truncate">
+            {label}
+          </p>
+          <p className={`text-xl sm:text-3xl font-bold mt-1 ${color}`}>
+            {value}
+          </p>
         </div>
-        <div className={`p-2 sm:p-2.5 rounded-xl bg-[#FFF0F5] flex-shrink-0 ${color}`}>
+        <div
+          className={`p-2 sm:p-2.5 rounded-xl bg-[#FFF0F5] flex-shrink-0 ${color}`}
+        >
           {icon}
         </div>
       </div>
     </motion.div>
-  )
+  );
 }
