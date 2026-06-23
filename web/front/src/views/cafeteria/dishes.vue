@@ -2,7 +2,7 @@
   <view class="page">
     <NavBar title="食堂查询" />
 
-    <!-- 筛选行：校区 + 食堂（两个 Tab 共用） -->
+    <!-- 筛选行 -->
     <view class="filter-row">
       <picker :range="campusOptions" range-key="label" @change="onCampus" :key="'cp'">
         <view class="filter-tag">{{ campusLabel }} ▼</view>
@@ -16,9 +16,8 @@
       </view>
     </view>
 
-    <!-- 内容区：菜谱 / 排行 二选一 -->
+    <!-- 内容区 -->
     <view class="content-wrap">
-      <!-- 菜谱 Tab -->
       <template v-if="activeTab === 'dishes'">
         <scroll-view scroll-y class="window-panel">
           <view class="window-item" v-for="w in windows" :key="w.id" :class="{ active: activeWindow === w.id }" @click="switchWindow(w.id)">
@@ -45,11 +44,12 @@
         </scroll-view>
       </template>
 
-      <!-- 排行 Tab -->
       <template v-else>
         <scroll-view scroll-y class="rank-scroll">
           <view class="loading-box" v-if="rankLoading"><text class="loading-text">加载中...</text></view>
-          <view class="empty-box" v-else-if="rankings.length === 0"><text class="empty-ico">🏆</text><text class="empty-txt">暂无排行数据</text></view>
+          <view class="empty-box" v-else-if="rankings.length === 0">
+            <text class="empty-ico">🏆</text><text class="empty-txt">暂无排行数据</text>
+          </view>
           <view class="rank-card" v-for="item in rankings" :key="item.window_id">
             <view class="rank-no" :class="rankClass(item.rank)"><text>{{ item.rank }}</text></view>
             <view class="rank-info">
@@ -80,16 +80,42 @@
         <text class="bt-label">排行</text>
       </view>
     </view>
+
+    <!-- ===== 打分浮窗（常驻底部，点击圆圈即自动提交） ===== -->
+    <view class="vote-popup" v-if="activeTab === 'rank' && !voteDone && currentTask">
+      <view class="vp-header">
+        <view class="vp-progress">
+          <text class="vp-title">窗口打分</text>
+          <text class="vp-step">{{ voteIdx + 1 }} / {{ voteTaskList.length }}</text>
+        </view>
+        <text class="vp-close" @click="voteDone = true">✕</text>
+      </view>
+
+      <view class="vp-windows">
+        <text class="vp-name left">{{ currentTask.left_name }}</text>
+        <text class="vp-vs">VS</text>
+        <text class="vp-name right">{{ currentTask.right_name }}</text>
+      </view>
+      <view class="vp-dots">
+        <view v-for="(dot, di) in dots" :key="di"
+          class="dot"
+          :class="[dot.type, { active: voteSelected === di }]"
+          :style="{ width: dot.size + 'px', height: dot.size + 'px' }"
+          @click="submitOne(di)">
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import NavBar from "@/components/business/NavBar.vue"
-import { cafeteriaApi, voteApi, type DishVO, type RankingVO } from '@/api/cafeteria'
+import { cafeteriaApi, voteApi, type DishVO, type RankingVO, type VoteTaskVO } from '@/api/cafeteria'
 import { http } from '@/api/request'
 
+// ===== 常量 =====
 const cafeNameMap: Record<number, string> = {
   1: '一食堂', 2: '二食堂', 3: '三食堂', 4: '四食堂',
   6: '六食堂', 7: '七食堂', 81: '八食堂一楼', 82: '八食堂二楼',
@@ -117,26 +143,49 @@ const campusOptions = [
   { value: 2, label: '东区' },
 ]
 
-// 共用状态
+// 圆点配置：索引 0-8 → score_left（缩小适配手机屏幕）
+const dots = [
+  { size: 36, type: 'a' }, // 10
+  { size: 32, type: 'a' }, // 9
+  { size: 28, type: 'a' }, // 8
+  { size: 24, type: 'a' }, // 7
+  { size: 18, type: 'mid' }, // 5
+  { size: 24, type: 'b' }, // 3
+  { size: 28, type: 'b' }, // 2
+  { size: 32, type: 'b' }, // 1
+  { size: 36, type: 'b' }, // 0
+]
+const dotScores = [10, 9, 8, 7, 5, 3, 2, 1, 0]
+
+// ===== 共用状态 =====
 const campusLabel = ref('全部校区')
 const activeCampus = ref(0)
 const cafeLabel = ref('全部食堂')
 const activeCafe = ref(0)
 const cafeterias = ref<{ value: number; label: string }[]>([{ value: 0, label: '全部食堂' }])
-
-// Tab 切换
 const activeTab = ref<'dishes' | 'rank'>('dishes')
 
-// 菜谱状态
+// ===== 菜谱状态 =====
 const activeWindow = ref(0)
 const windows = ref<{ id: number; cafeteria_id: number; name: string }[]>([])
 const dishes = ref<DishVO[]>([])
 const keyword = ref('')
 const loading = ref(false)
 
-// 排行状态
+// ===== 排行状态 =====
 const rankings = ref<RankingVO[]>([])
 const rankLoading = ref(false)
+
+// ===== 打分状态 =====
+const voteTaskList = ref<VoteTaskVO[]>([])
+const voteIdx = ref(0)
+const voteSelected = ref(-1)
+const submitting = ref(false)
+const voteDone = ref(false)
+
+const currentTask = computed(() => voteTaskList.value[voteIdx.value])
+const isLast = computed(() => voteIdx.value >= voteTaskList.value.length - 1)
+// ===== 校区食堂切换 =====
 
 function updateCafeterias() {
   const list: { value: number; label: string }[] = [{ value: 0, label: '全部食堂' }]
@@ -159,38 +208,29 @@ function onCampus(e: any) {
   const idx = e.detail.value
   campusLabel.value = campusOptions[idx].label
   activeCampus.value = campusOptions[idx].value
-  activeCafe.value = 0
-  cafeLabel.value = '全部食堂'
+  activeCafe.value = 0; cafeLabel.value = '全部食堂'
   activeWindow.value = 0
-  updateCafeterias()
-  refreshCurrent()
+  updateCafeterias(); refreshCurrent()
 }
 
 function onCafe(e: any) {
   const idx = e.detail.value
   const item = cafeterias.value[idx] || cafeterias.value[0]
-  cafeLabel.value = item.label
-  activeCafe.value = item.value
-  activeWindow.value = 0
-  refreshCurrent()
+  cafeLabel.value = item.label; activeCafe.value = item.value
+  activeWindow.value = 0; refreshCurrent()
 }
 
 function switchTab(tab: 'dishes' | 'rank') {
   activeTab.value = tab
+  if (tab === 'rank') loadVoteTasks()
   refreshCurrent()
 }
 
-function switchWindow(v: number) {
-  activeWindow.value = v
-  loadDishes()
-}
+function switchWindow(v: number) { activeWindow.value = v; loadDishes() }
 
 async function refreshCurrent() {
-  if (activeTab.value === 'dishes') {
-    await Promise.all([loadWindows(), loadDishes()])
-  } else {
-    await loadRankings()
-  }
+  if (activeTab.value === 'dishes') { await Promise.all([loadWindows(), loadDishes()]) }
+  else { await loadRankings() }
 }
 
 // ===== 菜谱 =====
@@ -200,8 +240,8 @@ async function loadWindows() {
     const params: Record<string, any> = {}
     if (activeCampus.value > 0) params.campus_id = activeCampus.value
     if (activeCafe.value > 0) params.cafeteria_id = activeCafe.value
-    const reqParams = Object.keys(params).length > 0 ? params : undefined
-    const res = await cafeteriaApi.getWindows(reqParams)
+    const p = Object.keys(params).length > 0 ? params : undefined
+    const res = await cafeteriaApi.getWindows(p)
     windows.value = (res.rows || []).map((w: any) => ({ id: w.id, cafeteria_id: w.cafeteria_id, name: w.name }))
   } catch (_) {}
 }
@@ -214,8 +254,7 @@ async function loadDishes() {
     if (activeCafe.value > 0) params.cafeteria_id = activeCafe.value
     if (activeWindow.value > 0) params.window_id = activeWindow.value
     if (keyword.value) params.keyword = keyword.value
-    const res = await cafeteriaApi.getDishes(params)
-    dishes.value = res.rows
+    dishes.value = (await cafeteriaApi.getDishes(params)).rows
   } finally { loading.value = false }
 }
 
@@ -229,16 +268,50 @@ async function loadRankings() {
     const params: Record<string, any> = { page: 1, size: 50 }
     if (activeCampus.value > 0) params.campus_id = activeCampus.value
     if (activeCafe.value > 0) params.cafeteria_id = activeCafe.value
-    const res = await voteApi.getRankings(params)
-    rankings.value = res.rows
+    rankings.value = (await voteApi.getRankings(params)).rows
   } finally { rankLoading.value = false }
 }
 
 function rankClass(rank: number): string {
-  if (rank === 1) return 'gold'
-  if (rank === 2) return 'silver'
-  if (rank === 3) return 'bronze'
+  if (rank === 1) return 'gold'; if (rank === 2) return 'silver'; if (rank === 3) return 'bronze'
   return 'normal'
+}
+
+// ===== 打分弹窗 =====
+
+async function loadVoteTasks() {
+  try {
+    const tasks = await voteApi.getTasks()
+    const pending = tasks.filter(t => t.status !== 1)
+    if (pending.length === 0) {
+      voteDone.value = true
+      return
+    }
+    voteDone.value = false
+    voteTaskList.value = pending
+    voteIdx.value = 0
+    voteSelected.value = -1
+  } catch (_) {}
+}
+
+async function submitOne(dotIdx: number) {
+  if (submitting.value || !currentTask.value) return
+  submitting.value = true
+  try {
+    const task = currentTask.value
+    const scoreLeft = dotScores[dotIdx]
+    await voteApi.submit({ tasks: [{ task_id: task.id, score_left: scoreLeft, score_right: 10 - scoreLeft }] })
+    
+    if (isLast.value) {
+      // 全部完成，刷新排行，弹窗自动消失（v-if 条件不再满足）
+      voteDone.value = true
+      await loadRankings()
+    } else {
+      voteIdx.value++
+    }
+  } catch (e: any) {
+    uni.showToast({ title: e.message || '提交失败', icon: 'none' })
+  } finally { submitting.value = false }
 }
 
 // ===== 初始化 =====
@@ -247,19 +320,13 @@ onShow(async () => {
   try {
     const binding = await http.get<{ xiaoqu?: string }>('/dorm/binding', undefined, { showError: false })
     if (binding?.xiaoqu) {
-      const campusVal = binding.xiaoqu === 'OldS' ? 1 : binding.xiaoqu === 'NewS' ? 2 : 0
-      if (campusVal > 0) {
-        activeCampus.value = campusVal
-        campusLabel.value = campusOptions.find(o => o.value === campusVal)?.label || '全部校区'
-      }
+      const v = binding.xiaoqu === 'OldS' ? 1 : binding.xiaoqu === 'NewS' ? 2 : 0
+      if (v > 0) { activeCampus.value = v; campusLabel.value = campusOptions.find(o => o.value === v)?.label || '全部校区' }
     }
   } catch (_) {}
   updateCafeterias()
-  if (activeTab.value === 'dishes') {
-    await Promise.all([loadWindows(), loadDishes()])
-  } else {
-    await loadRankings()
-  }
+  if (activeTab.value === 'dishes') { await Promise.all([loadWindows(), loadDishes()]) }
+  else { await Promise.all([loadRankings(), loadVoteTasks()]) }
 })
 </script>
 
@@ -273,21 +340,15 @@ onShow(async () => {
 .search-inline .search-input { flex: 1; background: #f5f1eb; padding: 10rpx 16rpx; border-radius: 12rpx; font-size: 26rpx; min-width: 0; }
 .search-inline .search-btn { background: #c4785a; color: #fff; padding: 10rpx 24rpx; border-radius: 12rpx; font-size: 24rpx; flex-shrink: 0; }
 
-/* 内容容器 */
 .content-wrap { flex: 1; display: flex; overflow: hidden; min-height: 0; }
 
-/* 左侧窗口 */
 .window-panel { width: 240rpx; background: #fff; border-right: 1rpx solid #eee; flex-shrink: 0; }
 .window-item { padding: 20rpx 16rpx; border-bottom: 1rpx solid #f5f1eb; }
 .window-item.active { background: #f8f6f2; border-left: 4rpx solid #c4785a; }
 .win-name { display: block; font-size: 26rpx; color: #2c2c2c; line-height: 1.4; }
 .window-empty { padding: 40rpx 16rpx; text-align: center; font-size: 24rpx; color: #ccc; }
 
-/* 右侧菜品 */
-.dish-panel { flex: 1; padding: 16rpx; }
-
-/* 排行列表 */
-.rank-scroll { flex: 1; padding: 16rpx; }
+.dish-panel { flex: 1; padding: 16rpx; height: 100%; }
 .dish-card { background: #fff; border-radius: 14rpx; padding: 20rpx; margin-bottom: 12rpx; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2rpx 8rpx rgba(0,0,0,0.04); }
 .dish-name { display: block; font-size: 28rpx; font-weight: 600; color: #2c2c2c; margin-bottom: 4rpx; }
 .dish-cat { display: block; font-size: 22rpx; color: #999; }
@@ -296,7 +357,8 @@ onShow(async () => {
 .price-sale { font-size: 32rpx; font-weight: 700; color: #c4785a; }
 .price-ori { display: block; font-size: 22rpx; color: #ccc; text-decoration: line-through; text-align: right; }
 
-/* 排行 */
+.rank-scroll { height: 100%; padding: 16rpx 16rpx 260rpx; }
+
 .rank-card { background: #fff; border-radius: 16rpx; padding: 20rpx 24rpx; margin-bottom: 12rpx; display: flex; align-items: center; gap: 16rpx; box-shadow: 0 2rpx 8rpx rgba(0,0,0,0.04); }
 .rank-no { width: 48rpx; height: 48rpx; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 26rpx; font-weight: 700; flex-shrink: 0; }
 .rank-no.gold { background: linear-gradient(135deg, #f7d875, #e8b830); color: #fff; }
@@ -312,6 +374,8 @@ onShow(async () => {
 .rank-vote-num { display: block; font-size: 24rpx; font-weight: 600; color: #5a4a3a; }
 .rank-label { font-size: 20rpx; color: #999; }
 
+
+
 /* 底部 Tab */
 .bottom-tab { display: flex; background: #fff; border-top: 1rpx solid #eee; flex-shrink: 0; padding-bottom: env(safe-area-inset-bottom); }
 .bt-item { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 12rpx 0; }
@@ -319,7 +383,29 @@ onShow(async () => {
 .bt-icon { font-size: 40rpx; }
 .bt-label { font-size: 22rpx; color: #999; margin-top: 4rpx; }
 
-/* 通用 */
+/* ===== 打分浮窗（常驻底部） ===== */
+.vote-popup { position: fixed; left: 24rpx; right: 24rpx; bottom: 230rpx; z-index: 999; background: #fff; border-radius: 24rpx; padding: 20rpx 24rpx 28rpx; box-shadow: 0 4rpx 24rpx rgba(0,0,0,0.12); border: 1rpx solid #eee; }
+
+.vp-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16rpx; }
+.vp-progress { display: flex; align-items: baseline; gap: 10rpx; }
+.vp-title { font-size: 26rpx; font-weight: 700; color: #2c2c2c; }
+.vp-step { font-size: 22rpx; color: #999; }
+.vp-close { font-size: 32rpx; color: #bbb; padding: 4rpx; line-height: 1; }
+.vp-windows { display: flex; align-items: center; justify-content: center; gap: 12rpx; margin-bottom: 20rpx; }
+.vp-name { font-size: 24rpx; font-weight: 600; max-width: 35%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.vp-name.left { color: #c4785a; }
+.vp-name.right { color: #5b6b8c; }
+.vp-vs { font-size: 20rpx; font-weight: 700; color: #ccc; flex-shrink: 0; }
+.vp-dots { display: flex; justify-content: center; align-items: center; gap: 6rpx; }
+.vp-loading { text-align: center; padding: 20rpx 0; font-size: 24rpx; color: #999; }
+.dot { border-radius: 50%; flex-shrink: 0; transition: all 0.15s ease; background: transparent; }
+.dot.a { border: 3px solid #c4785a; }
+.dot.mid { border: 3px solid #ccc; }
+.dot.b { border: 3px solid #5b6b8c; }
+.dot.a.active { background-color: #c4785a; }
+.dot.mid.active { background-color: #ccc; }
+.dot.b.active { background-color: #5b6b8c; }
+
 .loading-box { padding: 60rpx 0; text-align: center; }
 .loading-text { font-size: 26rpx; color: #999; }
 .empty-box { padding: 60rpx 0; text-align: center; }

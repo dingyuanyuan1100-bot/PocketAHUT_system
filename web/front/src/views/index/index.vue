@@ -331,13 +331,6 @@ const menuList = [
     color: COLORS.SAGE,
     path: ROUTES.CAFETERIA_DISHES,
   },
-  {
-    id: 9,
-    label: "窗口打分",
-    icon: "⭐",
-    color: COLORS.INDIGO_LIGHT,
-    path: ROUTES.CAFETERIA_VOTE,
-  },
 ];
 
 function navigateTo(path: string) {
