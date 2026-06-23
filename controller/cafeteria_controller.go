@@ -312,6 +312,32 @@ func (h *CafeteriaHandler) DeleteDish(c *gin.Context) {
 	common.Success(c, nil)
 }
 
+// BatchCreateDishes godoc
+// @Summary 批量导入菜品
+// @Description 同窗口批量导入菜品，减少重复操作
+// @Tags 食堂管理
+// @Security AdminAuth
+// @Param request body types.BatchCreateDishRequest true "批量菜品数据"
+// @Success 200 {object} common.Response{data=int}
+// @Router /admin/dish/batch [post]
+func (h *CafeteriaHandler) BatchCreateDishes(c *gin.Context) {
+	var req types.BatchCreateDishRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.Fail(c, 400, "参数错误: "+err.Error())
+		return
+	}
+	if len(req.Dishes) == 0 {
+		common.Fail(c, 400, "至少需要导入一条菜品")
+		return
+	}
+	count, err := h.svc.BatchCreateDishes(&req)
+	if err != nil {
+		common.Fail(c, 500, err.Error())
+		return
+	}
+	common.Success(c, map[string]int{"imported": count})
+}
+
 // ---------- 同义词 ----------
 
 // ListSynonyms godoc

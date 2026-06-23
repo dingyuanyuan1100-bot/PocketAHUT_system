@@ -66,6 +66,21 @@ type CompareStats struct {
 	Count    int     `json:"count"`
 }
 
+// BatchDishItem 批量导入单条菜品
+type BatchDishItem struct {
+	CategoryID  int     `json:"category_id"`
+	Name        string  `json:"name" binding:"required"`
+	Price       float64 `json:"price" binding:"required"`
+	OriginPrice float64 `json:"origin_price"`
+	Tags        string  `json:"tags"`
+}
+
+// BatchCreateDishRequest 批量导入请求
+type BatchCreateDishRequest struct {
+	WindowID int              `json:"window_id" binding:"required"`
+	Dishes   []BatchDishItem  `json:"dishes" binding:"required,min=1"`
+}
+
 // PaginatedRows 统一分页响应
 type PaginatedRows struct {
 	Total int64       `json:"total"`

@@ -154,6 +154,26 @@ func (s *CafeteriaService) CreateDish(d *model.Dish) error {
 	return s.db.Create(d).Error
 }
 
+// BatchCreateDishes 批量导入菜品（同窗口）
+func (s *CafeteriaService) BatchCreateDishes(req *types.BatchCreateDishRequest) (int, error) {
+	dishes := make([]model.Dish, len(req.Dishes))
+	for i, item := range req.Dishes {
+		dishes[i] = model.Dish{
+			WindowID:    req.WindowID,
+			CategoryID:  item.CategoryID,
+			Name:        item.Name,
+			Price:       item.Price,
+			OriginPrice: item.OriginPrice,
+			Tags:        item.Tags,
+			Status:      1,
+		}
+	}
+	if err := s.db.CreateInBatches(dishes, 100).Error; err != nil {
+		return 0, err
+	}
+	return len(dishes), nil
+}
+
 func (s *CafeteriaService) UpdateDish(id int, data map[string]interface{}) error {
 	return s.db.Model(&model.Dish{}).Where("id = ?", id).Updates(data).Error
 }

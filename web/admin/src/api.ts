@@ -243,6 +243,19 @@ export async function deleteDish(id: number): Promise<void> {
   await api.delete(`/dish/${id}`)
 }
 
+export interface BatchDishItem {
+  category_id: number
+  name: string
+  price: number
+  origin_price: number
+  tags: string
+}
+
+export async function batchCreateDishes(window_id: number, dishes: BatchDishItem[]): Promise<{ imported: number }> {
+  const { data } = await api.post('/dish/batch', { window_id, dishes })
+  return data.data
+}
+
 // 同义词
 
 export async function fetchSynonyms(page = 1, size = 20, keyword?: string): Promise<Paginated<SynonymRow>> {

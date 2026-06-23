@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { motion } from 'motion/react'
 import DataTable, { type Column } from '../components/DataTable'
-import { fetchDishes, createDish, updateDish, deleteDish, fetchWindows, fetchDishCategories, type DishRow, type WindowRow, type DishCategoryRow } from '../api'
+import { fetchDishes, createDish, updateDish, deleteDish, fetchWindows, fetchDishCategories, batchCreateDishes, type DishRow, type WindowRow, type DishCategoryRow, type BatchDishItem } from '../api'
 
 export default function Dishes() {
   const [data, setData] = useState<DishRow[]>([])
@@ -15,6 +15,14 @@ export default function Dishes() {
   const [showModal, setShowModal] = useState(false)
   const [editItem, setEditItem] = useState<DishRow | null>(null)
   const [form, setForm] = useState({ window_id: 0, category_id: 0, name: '', price: 0, origin_price: 0, status: 1, tags: '' })
+  const [showBatchModal, setShowBatchModal] = useState(false)
+  const [batchWindowId, setBatchWindowId] = useState(0)
+  const [batchDefaultCat, setBatchDefaultCat] = useState(0)
+  const [batchRows, setBatchRows] = useState<BatchDishItem[]>([])
+  const [batchPasteText, setBatchPasteText] = useState('')
+  const [batchImporting, setBatchImporting] = useState(false)
+  const [batchError, setBatchError] = useState('')
+  const pasteRef = useRef<HTMLTextAreaElement>(null)
   const pageSize = 20
 
   useEffect(() => { fetchDishCategories().then(setCategories); fetchWindows(1, 200).then((res) => setWindows(res.rows)) }, [])
@@ -60,6 +68,103 @@ export default function Dishes() {
     load()
   }
 
+  // ---------- 批量导入 ----------
+
+  const openBatchImport = () => {
+    setBatchWindowId(0)
+    setBatchDefaultCat(0)
+    setBatchRows([{ category_id: 0, name: '', price: 0, origin_price: 0, tags: '' }])
+    setBatchPasteText('')
+    setBatchError('')
+    setShowBatchModal(true)
+  }
+
+  const addBatchRow = () => {
+    setBatchRows([...batchRows, { category_id: batchDefaultCat, name: '', price: 0, origin_price: 0, tags: '' }])
+  }
+
+  const removeBatchRow = (idx: number) => {
+    if (batchRows.length <= 1) return
+    setBatchRows(batchRows.filter((_, i) => i !== idx))
+  }
+
+  const updateBatchRow = (idx: number, field: keyof BatchDishItem, value: string | number) => {
+    const updated = [...batchRows]
+    ;(updated[idx] as any)[field] = value
+    setBatchRows(updated)
+  }
+
+  const parsePasteText = () => {
+    const lines = batchPasteText.trim().split('\n').filter((l) => l.trim())
+    if (lines.length === 0) return
+
+    const parsed: BatchDishItem[] = []
+    for (const line of lines) {
+      const parts = line.split('|').map((s) => s.trim())
+      if (parts.length < 2) continue
+      const name = parts[0]
+      const price = parseFloat(parts[1])
+      if (!name || isNaN(price)) continue
+
+      // 尝试按名称匹配分类
+      let catId = batchDefaultCat
+      if (parts[3]) {
+        const matched = categories.find((c) => c.name === parts[3])
+        if (matched) catId = matched.id
+      }
+
+      parsed.push({
+        name,
+        price,
+        origin_price: parts[2] ? parseFloat(parts[2]) || 0 : 0,
+        category_id: catId,
+        tags: parts[4] || '',
+      })
+    }
+
+    if (parsed.length === 0) {
+      setBatchError('未能解析出有效菜品数据，请检查格式')
+      return
+    }
+
+    setBatchRows(parsed)
+    setBatchError('')
+    setBatchPasteText('')
+  }
+
+  const handleBatchImport = async () => {
+    setBatchError('')
+    if (!batchWindowId) {
+      setBatchError('请先选择窗口')
+      return
+    }
+
+    // 过滤无效行
+    const valid = batchRows.filter((r) => r.name.trim() && r.price > 0)
+    if (valid.length === 0) {
+      setBatchError('请至少填写一条有效的菜品（名称+价格）')
+      return
+    }
+
+    // 给未选分类的行用默认分类
+    const final = valid.map((r) => ({
+      ...r,
+      category_id: r.category_id || batchDefaultCat,
+    }))
+
+    setBatchImporting(true)
+    try {
+      const result = await batchCreateDishes(batchWindowId, final)
+      setShowBatchModal(false)
+      load()
+      alert(`成功导入 ${result.imported} 条菜品`)
+    } catch (e: any) {
+      setBatchError(e.response?.data?.message || e.message || '导入失败')
+    } finally {
+      setBatchImporting(false)
+    }
+  }
+
   const columns: Column<DishRow>[] = [
     { key: 'id', label: 'ID', className: 'text-[#adb5bd] w-12 hidden sm:table-cell' },
     { key: 'name', label: '菜品名称' },
@@ -98,7 +203,10 @@ export default function Dishes() {
           <h2 className="text-lg sm:text-xl font-bold text-[#212529]">菜品管理</h2>
           <p className="text-xs sm:text-sm text-[#6c757d] mt-0.5">管理食堂菜品信息与售价</p>
         </div>
-        <button onClick={openCreate} className="px-3 py-1.5 bg-[#FF7FAC] text-white text-sm rounded-lg hover:bg-[#F33B7C] transition-colors">新增</button>
+        <div className="flex gap-2">
+          <button onClick={openBatchImport} className="px-3 py-1.5 bg-[#6f42c1] text-white text-sm rounded-lg hover:bg-[#5a32a3] transition-colors">批量导入</button>
+          <button onClick={openCreate} className="px-3 py-1.5 bg-[#FF7FAC] text-white text-sm rounded-lg hover:bg-[#F33B7C] transition-colors">新增</button>
+        </div>
       </div>
       <div className="rounded-2xl bg-white border border-[#e9ecef] p-4 sm:p-6">
         <div className="flex flex-wrap items-center gap-3 mb-4">
@@ -146,6 +254,126 @@ export default function Dishes() {
             <div className="flex justify-end gap-3 mt-6">
               <button onClick={() => setShowModal(false)} className="px-4 py-2 text-sm text-[#6c757d] hover:bg-[#f1f3f5] rounded-lg transition-colors">取消</button>
               <button onClick={handleSave} className="px-4 py-2 text-sm bg-[#FF7FAC] text-white rounded-lg hover:bg-[#F33B7C] transition-colors">保存</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 批量导入弹窗 */}
+      {showBatchModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm" onClick={() => setShowBatchModal(false)}>
+          <div className="bg-white rounded-2xl p-6 w-full max-w-3xl mx-4 shadow-xl max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-bold text-[#212529] mb-4">批量导入菜品</h3>
+            <p className="text-xs text-[#6c757d] mb-4">同一窗口下的菜品一次批量添加，减少重复选择操作</p>
+
+            {/* 窗口选择 */}
+            <div className="flex items-center gap-4 mb-4">
+              <div className="flex-1">
+                <label className="text-xs text-[#6c757d] mb-1 block">目标窗口</label>
+                <select value={batchWindowId} onChange={(e) => setBatchWindowId(Number(e.target.value))}
+                  className="w-full px-3 py-2 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#6f42c1] transition-all">
+                  <option value={0}>选择窗口</option>
+                  {windows.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                </select>
+              </div>
+              <div className="w-44">
+                <label className="text-xs text-[#6c757d] mb-1 block">默认分类</label>
+                <select value={batchDefaultCat} onChange={(e) => setBatchDefaultCat(Number(e.target.value))}
+                  className="w-full px-3 py-2 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#6f42c1] transition-all">
+                  <option value={0}>不指定</option>
+                  {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </div>
+            </div>
+
+            {/* 表格批量编辑 */}
+            <div className="mb-3 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-[#e9ecef]">
+                    <th className="text-left text-xs text-[#6c757d] py-2 pr-2 w-8">#</th>
+                    <th className="text-left text-xs text-[#6c757d] py-2 pr-2 min-w-[140px]">菜品名 <span className="text-red-400">*</span></th>
+                    <th className="text-left text-xs text-[#6c757d] py-2 pr-2 w-28">分类</th>
+                    <th className="text-left text-xs text-[#6c757d] py-2 pr-2 w-20">售价 <span className="text-red-400">*</span></th>
+                    <th className="text-left text-xs text-[#6c757d] py-2 pr-2 w-20">原价</th>
+                    <th className="text-left text-xs text-[#6c757d] py-2 pr-2 min-w-[100px]">标签</th>
+                    <th className="w-8"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {batchRows.map((row, i) => (
+                    <tr key={i} className="border-b border-[#f1f3f5]">
+                      <td className="py-1.5 pr-2 text-xs text-[#adb5bd]">{i + 1}</td>
+                      <td className="py-1.5 pr-2">
+                        <input value={row.name} onChange={(e) => updateBatchRow(i, 'name', e.target.value)}
+                          placeholder="菜品名"
+                          className="w-full px-2 py-1.5 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#6f42c1] transition-all" />
+                      </td>
+                      <td className="py-1.5 pr-2">
+                        <select value={row.category_id} onChange={(e) => updateBatchRow(i, 'category_id', Number(e.target.value))}
+                          className="w-full px-2 py-1.5 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#6f42c1] transition-all">
+                          <option value={0}>默认</option>
+                          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </select>
+                      </td>
+                      <td className="py-1.5 pr-2">
+                        <input type="number" step="0.01" min="0" value={row.price || ''}
+                          onChange={(e) => updateBatchRow(i, 'price', parseFloat(e.target.value) || 0)}
+                          placeholder="0.00"
+                          className="w-full px-2 py-1.5 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#6f42c1] transition-all font-mono" />
+                      </td>
+                      <td className="py-1.5 pr-2">
+                        <input type="number" step="0.01" min="0" value={row.origin_price || ''}
+                          onChange={(e) => updateBatchRow(i, 'origin_price', parseFloat(e.target.value) || 0)}
+                          placeholder="0.00"
+                          className="w-full px-2 py-1.5 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#6f42c1] transition-all font-mono" />
+                      </td>
+                      <td className="py-1.5 pr-2">
+                        <input value={row.tags} onChange={(e) => updateBatchRow(i, 'tags', e.target.value)}
+                          placeholder="辣,招牌"
+                          className="w-full px-2 py-1.5 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#6f42c1] transition-all" />
+                      </td>
+                      <td className="py-1.5">
+                        {batchRows.length > 1 && (
+                          <button onClick={() => removeBatchRow(i)} className="text-[#dc3545] hover:text-[#a71d2a] text-lg leading-none">&times;</button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex items-center gap-3 mb-4">
+              <button onClick={addBatchRow} className="px-3 py-1.5 text-xs border border-dashed border-[#ced4da] text-[#6c757d] rounded-lg hover:border-[#6f42c1] hover:text-[#6f42c1] transition-all">+ 添加行</button>
+            </div>
+
+            {/* 粘贴批量文本 */}
+            <details className="mb-4">
+              <summary className="text-xs text-[#6c757d] cursor-pointer hover:text-[#6f42c1] select-none">粘贴批量文本快速填充</summary>
+              <div className="mt-2 flex gap-2">
+                <textarea ref={pasteRef} value={batchPasteText} onChange={(e) => setBatchPasteText(e.target.value)}
+                  placeholder={'每行一条，用 | 分隔:\n菜品名|售价|原价|分类名称|标签\n\n鱼香肉丝|12|10|荤菜|辣,招牌\n宫保鸡丁|15|12|荤菜|辣\n番茄鸡蛋|8|6|素菜'}
+                  rows={5}
+                  className="flex-1 px-3 py-2 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm font-mono outline-none focus:border-[#6f42c1] transition-all resize-none" />
+                <button onClick={parsePasteText} className="self-end px-3 py-1.5 text-xs bg-[#f1f3f5] text-[#495057] rounded-lg hover:bg-[#e9ecef] transition-colors h-fit whitespace-nowrap">解析并填充</button>
+              </div>
+            </details>
+
+            {/* 错误提示 */}
+            {batchError && (
+              <div className="mb-3 px-3 py-2 bg-[#fff5f5] border border-[#ffc9c9] rounded-lg text-xs text-[#e03131]">{batchError}</div>
+            )}
+
+            <div className="flex justify-between items-center mt-4 pt-4 border-t border-[#e9ecef]">
+              <span className="text-xs text-[#6c757d]">共 {batchRows.length} 条菜品</span>
+              <div className="flex gap-3">
+                <button onClick={() => setShowBatchModal(false)} className="px-4 py-2 text-sm text-[#6c757d] hover:bg-[#f1f3f5] rounded-lg transition-colors">取消</button>
+                <button onClick={handleBatchImport} disabled={batchImporting}
+                  className="px-4 py-2 text-sm bg-[#6f42c1] text-white rounded-lg hover:bg-[#5a32a3] disabled:opacity-50 transition-colors">
+                  {batchImporting ? '导入中...' : '批量导入'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -27,6 +27,7 @@ func SetCafeteriaRouter(router *gin.Engine, h *controller.CafeteriaHandler) {
 	admin.DELETE("/dish-category/:id", h.DeleteCategory)
 	admin.GET("/dish", h.ListDishes)
 	admin.POST("/dish", h.CreateDish)
+	admin.POST("/dish/batch", h.BatchCreateDishes)
 	admin.PUT("/dish/:id", h.UpdateDish)
 	admin.DELETE("/dish/:id", h.DeleteDish)
 	admin.GET("/synonym", h.ListSynonyms)
