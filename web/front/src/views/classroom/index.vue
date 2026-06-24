@@ -1,6 +1,6 @@
 <template>
   <page-meta :page-style="themeStore.pageStyle"></page-meta>
-  <view class="page">
+  <view class="page" :style="themeStore.rootStyle">
     <NavBar title="空教室查询" />
 
     <view class="query-bar">
@@ -71,13 +71,19 @@
         <text class="empty-txt">没有符合条件的空闲教室</text>
       </view>
 
-      <view class="floor-group" v-for="group in floorGroups" :key="group.floor" v-if="list.length > 0">
+      <view
+        class="floor-group"
+        v-for="group in floorGroups"
+        :key="group.floor"
+        v-if="list.length > 0">
         <view class="floor-hd" @click="toggleFloor(group.floor)">
           <view class="floor-hd-left">
             <text class="floor-num">{{ group.floor }}楼</text>
             <text class="floor-cnt">{{ group.items.length }}间</text>
           </view>
-          <text class="floor-arrow" :class="{ open: floorOpen(group.floor) }">›</text>
+          <text class="floor-arrow" :class="{ open: floorOpen(group.floor) }"
+            >›</text
+          >
         </view>
         <view class="tag-box" v-if="floorOpen(group.floor)">
           <view
@@ -107,7 +113,9 @@
             :key="item"
             @click="pickItem(item)">
             <text>{{ item }}</text>
-            <text class="popup-ck icon icon-check" v-if="popupActive(item)"></text>
+            <text
+              class="popup-ck icon icon-check"
+              v-if="popupActive(item)"></text>
           </view>
         </scroll-view>
       </view>
@@ -189,7 +197,10 @@ function floorOpen(floor: number): boolean {
 }
 
 // 按楼层分组
-interface FloorGroup { floor: number; items: ClassroomRow[] }
+interface FloorGroup {
+  floor: number;
+  items: ClassroomRow[];
+}
 const floorGroups = computed<FloorGroup[]>(() => {
   const map = new Map<number, ClassroomRow[]>();
   for (const item of list.value) {
@@ -431,7 +442,7 @@ onPullDownRefresh(() => {
   .result-cnt {
     font-size: 22rpx;
     color: $wool-medium;
-    background: #f0ebe3;
+    background: $linen-beige;
     padding: 4rpx 16rpx;
     border-radius: 16rpx;
   }
@@ -585,17 +596,17 @@ onPullDownRefresh(() => {
   padding: 28rpx 32rpx;
   font-size: 28rpx;
   color: $charcoal;
-  border-bottom: 1rpx solid #f5f0ea;
+  border-bottom: 1rpx solid $linen-sand;
   &:active {
-    background: #f8f4ef;
+    background: $linen-beige;
   }
   &.active {
-    background: rgba(139, 154, 125, 0.08);
-    color: #6b7a5d;
+    background: #{"rgba(var(--sage-rgb, 139, 154, 125), 0.08)"};
+    color: $sage;
     font-weight: 600;
   }
   .popup-ck {
-    color: #8b9a7d;
+    color: $sage;
     font-weight: 700;
     font-size: 28rpx;
   }

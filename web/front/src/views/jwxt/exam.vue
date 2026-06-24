@@ -1,6 +1,6 @@
 <template>
   <page-meta :page-style="themeStore.pageStyle"></page-meta>
-  <view class="page">
+  <view class="page" :style="themeStore.rootStyle">
     <NavBar title="考试安排" />
     <!-- 考试列表 -->
     <view class="exam-list" v-if="examList && examList.length">
@@ -137,9 +137,7 @@ function getCountdown(examTime: string) {
 
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const diff = Math.ceil(
-    (examDate.getTime() - today.getTime()) / 86400000,
-  );
+  const diff = Math.ceil((examDate.getTime() - today.getTime()) / 86400000);
 
   if (diff < 0) return "已结束";
   if (diff === 0) return "今天";

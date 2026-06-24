@@ -1,6 +1,6 @@
 <template>
   <page-meta :page-style="themeStore.pageStyle"></page-meta>
-  <view class="page">
+  <view class="page" :style="themeStore.rootStyle">
     <NavBar title="洗衣机查询" />
 
     <!-- 骨架屏 -->
@@ -35,7 +35,9 @@
         </view>
         <view class="device-extra" v-if="item.state === 2 && item.finishTime">
           <text class="finish-label">剩余</text>
-          <text class="finish-time">{{ minutesUntil(item.finishTime) }}分钟</text>
+          <text class="finish-time"
+            >{{ minutesUntil(item.finishTime) }}分钟</text
+          >
         </view>
       </view>
     </view>
@@ -55,10 +57,10 @@ import { useThemeStore } from "@/stores/theme";
 const themeStore = useThemeStore();
 
 // 定时器句柄，页面卸载时清理
-let navigateTimer: ReturnType<typeof setTimeout> | null = null
+let navigateTimer: ReturnType<typeof setTimeout> | null = null;
 onUnload(() => {
-  if (navigateTimer) clearTimeout(navigateTimer)
-})
+  if (navigateTimer) clearTimeout(navigateTimer);
+});
 
 const items = ref<LaundryDeviceVO[]>([]);
 const total = ref(0);

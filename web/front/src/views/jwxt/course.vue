@@ -1,6 +1,6 @@
 <template>
   <page-meta :page-style="themeStore.pageStyle"></page-meta>
-  <view class="page">
+  <view class="page" :style="themeStore.rootStyle">
     <!-- 状态栏占位 -->
     <view class="status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
 
@@ -29,7 +29,9 @@
     <view class="grid-wrapper" v-if="!loading">
       <view
         class="schedule-grid"
-        :style="{ gridTemplateColumns: '120rpx repeat(' + daysCount + ', 1fr)' }">
+        :style="{
+          gridTemplateColumns: '120rpx repeat(' + daysCount + ', 1fr)',
+        }">
         <!-- 表头 -->
         <view class="grid-cell grid-time-header">
           <text class="header-text">节次</text>
@@ -105,13 +107,16 @@ const weekOffset = ref(0);
 
 /** 根据课程数据判断最大显示天数（5~7） */
 const daysCount = computed(() => {
-  const maxDay = weekCourses.value.reduce((max, c) => Math.max(max, c.day_of_week), 5)
-  return Math.max(5, Math.min(maxDay, 7))
-})
+  const maxDay = weekCourses.value.reduce(
+    (max, c) => Math.max(max, c.day_of_week),
+    5,
+  );
+  return Math.max(5, Math.min(maxDay, 7));
+});
 
 const dayNames = computed(() => {
-  return ["一", "二", "三", "四", "五", "六", "七"].slice(0, daysCount.value)
-})
+  return ["一", "二", "三", "四", "五", "六", "七"].slice(0, daysCount.value);
+});
 
 function getMonday(offset: number = 0): Date {
   const now = new Date();
@@ -155,12 +160,14 @@ const SECTION_TIME_RANGE: Record<string, string> = {
   "第5,6节": "14:30-16:05",
   "第7,8节": "16:30-18:05",
   "第9,10,11节": "19:00-21:30",
-}
+};
 
-const sectionGroups = Object.entries(SECTION_TIME_RANGE).map(([section, time]) => ({
-  section,
-  time,
-}))
+const sectionGroups = Object.entries(SECTION_TIME_RANGE).map(
+  ([section, time]) => ({
+    section,
+    time,
+  }),
+);
 
 function isToday(day: number): boolean {
   const today = new Date().getDay() || 7;
@@ -173,7 +180,7 @@ function daySectionCount(day: number): number {
     weekCourses.value
       .filter((c) => c.day_of_week === day)
       .map((c) => c.section),
-  ).size
+  ).size;
 }
 
 function getCourses(day: number, section: string): JwxtCourseItem[] {

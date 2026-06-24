@@ -1,6 +1,6 @@
 <template>
   <page-meta :page-style="themeStore.pageStyle"></page-meta>
-  <view class="page">
+  <view class="page" :style="themeStore.rootStyle">
     <NavBar title="校园新闻" />
 
     <!-- Tab 切换栏 -->

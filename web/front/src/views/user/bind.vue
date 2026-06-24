@@ -1,6 +1,6 @@
 <template>
   <page-meta :page-style="themeStore.pageStyle"></page-meta>
-  <view class="page">
+  <view class="page" :style="themeStore.rootStyle">
     <NavBar title="绑定账号" />
     <!-- 绑定表单 -->
     <view class="form-card">
@@ -71,7 +71,10 @@
           <view class="bind-texture"></view>
           <view class="bind-content">
             <view class="bind-icon-wrap">
-              <text :class="'bind-icon icon icon-' + getSysIcon(item.sys_code)"></text>
+              <text
+                :class="
+                  'bind-icon icon icon-' + getSysIcon(item.sys_code)
+                "></text>
             </view>
             <view class="bind-info">
               <text class="sys-name">{{ getSysLabel(item.sys_code) }}</text>

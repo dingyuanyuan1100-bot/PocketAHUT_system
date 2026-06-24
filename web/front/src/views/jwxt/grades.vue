@@ -1,6 +1,6 @@
 <template>
   <page-meta :page-style="themeStore.pageStyle"></page-meta>
-  <view class="page">
+  <view class="page" :style="themeStore.rootStyle">
     <NavBar title="成绩查询" />
     <!-- 筛选栏 -->
     <view class="filter-section">
@@ -14,8 +14,7 @@
             class="search-input"
             placeholder="搜索课程名称"
             placeholder-class="placeholder-style"
-            @confirm="handleSearch"
-          />
+            @confirm="handleSearch" />
           <view class="search-btn" @click="handleSearch">
             <text>查询</text>
           </view>
@@ -54,7 +53,9 @@
           class="score-section"
           :class="'level-' + getScoreLevel(displayScore(item))">
           <text class="score-num">{{ displayScore(item) }}</text>
-          <text class="score-label">{{ getScoreLabel(displayScore(item)) }}</text>
+          <text class="score-label">{{
+            getScoreLabel(displayScore(item))
+          }}</text>
         </view>
 
         <!-- 右侧信息 -->
@@ -95,7 +96,9 @@
       <view class="picker-content" @click.stop>
         <view class="picker-header">
           <text class="picker-title">选择学期</text>
-          <view class="picker-close" @click="showSemesterPicker = false"><text class="icon icon-x"></text></view>
+          <view class="picker-close" @click="showSemesterPicker = false"
+            ><text class="icon icon-x"></text
+          ></view>
         </view>
         <scroll-view class="picker-list scrollable" scroll-y>
           <view
@@ -118,7 +121,9 @@
       <view class="picker-content" @click.stop>
         <view class="picker-header">
           <text class="picker-title">选择课程类型</text>
-          <view class="picker-close" @click="showTypePicker = false"><text class="icon icon-x"></text></view>
+          <view class="picker-close" @click="showTypePicker = false"
+            ><text class="icon icon-x"></text
+          ></view>
         </view>
         <scroll-view class="picker-list scrollable" scroll-y>
           <view
@@ -141,7 +146,9 @@
       <view class="detail-content" @click.stop>
         <view class="detail-header">
           <text class="detail-title">{{ detailCourseName }}</text>
-          <view class="detail-close" @click="showDetailModal = false"><text class="icon icon-x"></text></view>
+          <view class="detail-close" @click="showDetailModal = false"
+            ><text class="icon icon-x"></text
+          ></view>
         </view>
 
         <view class="detail-loading" v-if="detailLoading">
@@ -152,21 +159,29 @@
         <block v-else-if="detailData">
           <!-- 上方分数卡片 -->
           <view class="detail-top">
-            <view class="score-card total-card" :class="'level-' + getScoreLevel(detailData.total_score)">
+            <view
+              class="score-card total-card"
+              :class="'level-' + getScoreLevel(detailData.total_score)">
               <text class="score-card-label">总成绩</text>
               <text class="score-card-num">{{ detailData.total_score }}</text>
             </view>
             <view class="score-card" v-if="detailData.final_exam_score !== ''">
               <text class="score-card-label">期末成绩</text>
-              <text class="score-card-num exam-color">{{ detailData.final_exam_score }}</text>
+              <text class="score-card-num exam-color">{{
+                detailData.final_exam_score
+              }}</text>
             </view>
             <view class="score-card" v-if="detailData.lab_score !== ''">
               <text class="score-card-label">实验成绩</text>
-              <text class="score-card-num lab-color">{{ detailData.lab_score }}</text>
+              <text class="score-card-num lab-color">{{
+                detailData.lab_score
+              }}</text>
             </view>
             <view class="score-card" v-if="detailData.regular_score !== ''">
               <text class="score-card-label">平时成绩</text>
-              <text class="score-card-num regular-color">{{ detailData.regular_score }}</text>
+              <text class="score-card-num regular-color">{{
+                detailData.regular_score
+              }}</text>
             </view>
           </view>
 
@@ -177,37 +192,88 @@
             <view class="bar-row" v-if="detailData.final_exam_ratio">
               <view class="bar-label">
                 <text>期末考核 {{ detailData.final_exam_ratio }}</text>
-                <text>得分{{ detailData.final_exam_score }}，加权{{ weightedScore(detailData.final_exam_score, detailData.final_exam_ratio) }}分</text>
+                <text
+                  >得分{{ detailData.final_exam_score }}，加权{{
+                    weightedScore(
+                      detailData.final_exam_score,
+                      detailData.final_exam_ratio,
+                    )
+                  }}分</text
+                >
               </view>
               <view class="bar-wrap">
-                <view class="bar-fill exam-bar" :style="{ width: ratioPercent(detailData.final_exam_ratio) }"></view>
+                <view
+                  class="bar-fill exam-bar"
+                  :style="{
+                    width: ratioPercent(detailData.final_exam_ratio),
+                  }"></view>
               </view>
             </view>
 
-            <view class="bar-row" v-if="detailData.lab_ratio && detailData.lab_ratio !== '0%'">
+            <view
+              class="bar-row"
+              v-if="detailData.lab_ratio && detailData.lab_ratio !== '0%'">
               <view class="bar-label">
                 <text>实验实训 {{ detailData.lab_ratio }}</text>
-                <text>得分{{ detailData.lab_score }}，加权{{ weightedScore(detailData.lab_score, detailData.lab_ratio) }}分</text>
+                <text
+                  >得分{{ detailData.lab_score }}，加权{{
+                    weightedScore(detailData.lab_score, detailData.lab_ratio)
+                  }}分</text
+                >
               </view>
               <view class="bar-wrap">
-                <view class="bar-fill lab-bar" :style="{ width: ratioPercent(detailData.lab_ratio) }"></view>
+                <view
+                  class="bar-fill lab-bar"
+                  :style="{ width: ratioPercent(detailData.lab_ratio) }"></view>
               </view>
             </view>
 
             <view class="bar-row" v-if="detailData.regular_ratio">
               <view class="bar-label">
                 <text>平时分 {{ detailData.regular_ratio }}</text>
-                <text>得分{{ detailData.regular_score }}，加权{{ weightedScore(detailData.regular_score, detailData.regular_ratio) }}分</text>
+                <text
+                  >得分{{ detailData.regular_score }}，加权{{
+                    weightedScore(
+                      detailData.regular_score,
+                      detailData.regular_ratio,
+                    )
+                  }}分</text
+                >
               </view>
               <view class="bar-wrap">
-                <view class="bar-fill regular-bar" :style="{ width: ratioPercent(detailData.regular_ratio) }"></view>
+                <view
+                  class="bar-fill regular-bar"
+                  :style="{
+                    width: ratioPercent(detailData.regular_ratio),
+                  }"></view>
               </view>
             </view>
 
             <view class="bar-total">
-              <text>总分 = {{ weightedScore(detailData.final_exam_score, detailData.final_exam_ratio) }}
-                <text v-if="detailData.lab_ratio && detailData.lab_ratio !== '0%'"> + {{ weightedScore(detailData.lab_score, detailData.lab_ratio) }}</text>
-                + {{ weightedScore(detailData.regular_score, detailData.regular_ratio) }} = {{ detailData.total_score }}</text>
+              <text
+                >总分 =
+                {{
+                  weightedScore(
+                    detailData.final_exam_score,
+                    detailData.final_exam_ratio,
+                  )
+                }}
+                <text
+                  v-if="detailData.lab_ratio && detailData.lab_ratio !== '0%'">
+                  +
+                  {{
+                    weightedScore(detailData.lab_score, detailData.lab_ratio)
+                  }}</text
+                >
+                +
+                {{
+                  weightedScore(
+                    detailData.regular_score,
+                    detailData.regular_ratio,
+                  )
+                }}
+                = {{ detailData.total_score }}</text
+              >
             </view>
           </view>
         </block>
@@ -250,7 +316,7 @@ const courseName = ref("");
 const currentSem = getCurrentSemester();
 const semesterOptions = [
   { value: "", label: "全部学期" },
-  ...getSemesterList(8).map((sem) => ({ value: sem, label: sem }))
+  ...getSemesterList(8).map((sem) => ({ value: sem, label: sem })),
 ];
 const currentSemester = ref(currentSem.current);
 const currentSemesterName = ref(currentSem.current);
@@ -275,7 +341,7 @@ const courseTypes = [
   { value: "16", label: "通识教育" },
   { value: "17", label: "学科大类平台课" },
   { value: "18", label: "集中性实践教学环节" },
-  { value: "99", label: "其它" }
+  { value: "99", label: "其它" },
 ];
 const currentType = ref("");
 const currentTypeName = ref("全部类型");
@@ -377,7 +443,7 @@ async function fetchGrades() {
     const res = await jwxtApi.getGrades({
       semester: currentSemester.value || undefined,
       course: courseName.value || undefined,
-      type: currentType.value || undefined
+      type: currentType.value || undefined,
     });
     gradeList.value = res || [];
   } catch (error) {
@@ -400,7 +466,7 @@ onPullDownRefresh(() => {
 
 // 解析比例字符串 "60%" → 数值 60
 function parseRatio(ratio: string): number {
-  return parseFloat(ratio.replace('%', '')) || 0;
+  return parseFloat(ratio.replace("%", "")) || 0;
 }
 
 // 计算加权分：得分 × 比例
@@ -408,7 +474,7 @@ function weightedScore(score: string, ratio: string): string {
   const s = parseFloat(score);
   const r = parseRatio(ratio);
   if (isNaN(s) || !r) return "0";
-  return (s * r / 100).toFixed(1);
+  return ((s * r) / 100).toFixed(1);
 }
 
 // 比例转百分数字符串，用于条状图宽度
@@ -419,8 +485,8 @@ function ratioPercent(ratio: string): string {
 // 查询成绩明细
 async function showDetail(item: JwxtGrade) {
   if (!item.jx0404id || !item.cj0708id) {
-    uni.showToast({ title: '暂无详细成绩数据', icon: 'none' })
-    return
+    uni.showToast({ title: "暂无详细成绩数据", icon: "none" });
+    return;
   }
 
   showDetailModal.value = true;
@@ -433,7 +499,7 @@ async function showDetail(item: JwxtGrade) {
     const res = await jwxtApi.getGradeDetail({
       jx0404id: item.jx0404id,
       cj0708id: item.cj0708id,
-      zcj: item.zcj || ""
+      zcj: item.zcj || "",
     });
     detailData.value = res;
   } catch (error: any) {
@@ -872,11 +938,21 @@ async function showDetail(item: JwxtGrade) {
         &.total-card {
           @include linen-texture(rgba($indigo-light, 0.2));
 
-          &.level-excellent { @include linen-texture(rgba($sage, 0.15)); }
-          &.level-good { @include linen-texture(rgba($indigo, 0.12)); }
-          &.level-medium { @include linen-texture(rgba($warning, 0.12)); }
-          &.level-pass { @include linen-texture(rgba($indigo-light, 0.15)); }
-          &.level-fail { @include linen-texture(rgba($error, 0.12)); }
+          &.level-excellent {
+            @include linen-texture(rgba($sage, 0.15));
+          }
+          &.level-good {
+            @include linen-texture(rgba($indigo, 0.12));
+          }
+          &.level-medium {
+            @include linen-texture(rgba($warning, 0.12));
+          }
+          &.level-pass {
+            @include linen-texture(rgba($indigo-light, 0.15));
+          }
+          &.level-fail {
+            @include linen-texture(rgba($error, 0.12));
+          }
         }
 
         .score-card-label {
@@ -892,17 +968,33 @@ async function showDetail(item: JwxtGrade) {
           font-weight: 700;
           color: $charcoal;
 
-          &.exam-color { color: #2563eb; }
-          &.lab-color { color: #10b981; }
-          &.regular-color { color: #d97706; }
+          &.exam-color {
+            color: #2563eb;
+          }
+          &.lab-color {
+            color: #10b981;
+          }
+          &.regular-color {
+            color: #d97706;
+          }
         }
 
         &.total-card .score-card-num {
-          &.level-excellent { color: $sage; }
-          &.level-good { color: $indigo; }
-          &.level-medium { color: $warning; }
-          &.level-pass { color: $indigo; }
-          &.level-fail { color: $error; }
+          &.level-excellent {
+            color: $sage;
+          }
+          &.level-good {
+            color: $indigo;
+          }
+          &.level-medium {
+            color: $warning;
+          }
+          &.level-pass {
+            color: $indigo;
+          }
+          &.level-fail {
+            color: $error;
+          }
         }
       }
     }
@@ -945,9 +1037,15 @@ async function showDetail(item: JwxtGrade) {
             border-radius: 10rpx;
             transition: width 0.3s ease;
 
-            &.exam-bar { background: #2563eb; }
-            &.lab-bar { background: #10b981; }
-            &.regular-bar { background: #d97706; }
+            &.exam-bar {
+              background: #2563eb;
+            }
+            &.lab-bar {
+              background: #10b981;
+            }
+            &.regular-bar {
+              background: #d97706;
+            }
           }
         }
       }

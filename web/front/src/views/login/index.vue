@@ -1,6 +1,6 @@
 <template>
   <page-meta :page-style="themeStore.pageStyle"></page-meta>
-  <view class="login-page">
+  <view class="login-page" :style="themeStore.rootStyle">
     <!-- 状态栏占位 -->
     <view
       class="status-bar-placeholder"
@@ -13,7 +13,10 @@
     </view>
 
     <!-- 返回按钮 -->
-    <view class="back-home" :style="{ top: statusBarHeight + 12 + 'px' }" @click="goHome">
+    <view
+      class="back-home"
+      :style="{ top: statusBarHeight + 12 + 'px' }"
+      @click="goHome">
       <text class="back-icon"><text class="back-icon icon icon-x"></text></text>
     </view>
 
@@ -29,7 +32,10 @@
     <!-- #ifdef MP-WEIXIN || APP-PLUS -->
     <!-- 微信登录（仅小程序/App 环境） -->
     <view class="wechat-section">
-      <button class="wechat-btn" :disabled="wechatLoading" @click="handleWechatLogin">
+      <button
+        class="wechat-btn"
+        :disabled="wechatLoading"
+        @click="handleWechatLogin">
         <text class="wechat-icon icon icon-smartphone"></text>
         <text v-if="!wechatLoading">微信一键登录</text>
         <text v-else>登录中...</text>
@@ -246,7 +252,7 @@ onMounted(() => {
     right: -50rpx;
     height: 50rpx;
     transform: rotate(-3deg);
-    @include canvas-texture;
+    @include canvas-texture($linen-beige);
 
     &.strip-1 {
       top: -10rpx;
@@ -445,7 +451,7 @@ onMounted(() => {
   margin-top: $spacing-lg;
 
   .fabric-tag {
-    @include fabric-tag;
+    @include fabric-tag($linen-beige, $charcoal);
     padding: 12rpx 32rpx;
 
     &.tag-1 {

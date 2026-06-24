@@ -1,6 +1,6 @@
 <template>
   <page-meta :page-style="themeStore.pageStyle"></page-meta>
-  <view class="page">
+  <view class="page" :style="themeStore.rootStyle">
     <NavBar title="绑定宿舍" />
     <!-- 绑定表单 -->
     <view class="form-card">
@@ -19,7 +19,9 @@
         <!-- 校区选择 -->
         <view class="form-item">
           <view class="item-label">
-            <text class="label-icon"><text class="label-icon icon icon-school"></text></text>
+            <text class="label-icon"
+              ><text class="label-icon icon icon-school"></text
+            ></text>
             <text class="label-text">校区</text>
           </view>
           <view class="picker-wrapper" @click="showCampusPicker = true">
@@ -35,7 +37,9 @@
         <!-- 楼栋选择 -->
         <view class="form-item">
           <view class="item-label">
-            <text class="label-icon"><text class="label-icon icon icon-building"></text></text>
+            <text class="label-icon"
+              ><text class="label-icon icon icon-building"></text
+            ></text>
             <text class="label-text">楼栋</text>
           </view>
           <view class="picker-wrapper" @click="openBuildingPicker">
@@ -51,7 +55,9 @@
         <!-- 房间号输入 -->
         <view class="form-item">
           <view class="item-label">
-            <text class="label-icon"><text class="label-icon icon icon-door-open"></text></text>
+            <text class="label-icon"
+              ><text class="label-icon icon icon-door-open"></text
+            ></text>
             <text class="label-text">房间号</text>
           </view>
           <input
@@ -83,7 +89,9 @@
       <view class="picker-content" @click.stop>
         <view class="picker-header">
           <text class="picker-title">选择校区</text>
-          <text class="picker-close" @click="showCampusPicker = false"><text class="icon icon-x"></text></text>
+          <text class="picker-close" @click="showCampusPicker = false"
+            ><text class="icon icon-x"></text
+          ></text>
         </view>
         <view class="picker-list">
           <view
@@ -94,8 +102,8 @@
             @click="selectCampus(item)">
             <text class="item-text">{{ item.name }}</text>
             <text class="item-check" v-if="selectedCampus?.code === item.code"
-              ><text class="icon icon-check"></text></text
-            >
+              ><text class="icon icon-check"></text
+            ></text>
           </view>
         </view>
       </view>
@@ -110,8 +118,8 @@
         <view class="picker-header">
           <text class="picker-title">选择楼栋</text>
           <text class="picker-close" @click="showBuildingPicker = false"
-            ><text class="icon icon-x"></text></text
-          >
+            ><text class="icon icon-x"></text
+          ></text>
         </view>
         <scroll-view scroll-y class="picker-scroll">
           <view class="picker-list">
@@ -127,8 +135,8 @@
               v-else>
               <text class="item-text">{{ item.name }}</text>
               <text class="item-check" v-if="selectedBuilding?.id === item.id"
-                ><text class="icon icon-check"></text></text
-              >
+                ><text class="icon icon-check"></text
+              ></text>
             </view>
           </view>
         </scroll-view>
@@ -148,10 +156,10 @@ import { useThemeStore } from "@/stores/theme";
 const themeStore = useThemeStore();
 
 // 定时器句柄，页面卸载时清理
-let navigateTimer: ReturnType<typeof setTimeout> | null = null
+let navigateTimer: ReturnType<typeof setTimeout> | null = null;
 onUnload(() => {
-  if (navigateTimer) clearTimeout(navigateTimer)
-})
+  if (navigateTimer) clearTimeout(navigateTimer);
+});
 
 const loading = ref(false);
 const showCampusPicker = ref(false);

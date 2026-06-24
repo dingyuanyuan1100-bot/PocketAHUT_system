@@ -10,6 +10,63 @@
     <link rel="preload" href="https://cdn.jsdelivr.net/npm/lucide-static@latest/font/lucide.woff2" as="font" type="font/woff2" crossorigin />
     <!--preload-links-->
     <!--app-context-->
+    <script>
+      // 在 Vue 渲染前同步加载已存储的主题，消除页面切换时的主题色闪烁
+      (function() {
+        var themes = {
+          default: {
+            '--page-bg': '#F5F1EB', '--card-bg': '#FAF8F5', '--card-bg-alt': '#EDE8DF', '--border-bg': '#E0D8CA',
+            '--terracotta': '#C4785A', '--terracotta-light': '#D99B7D', '--terracotta-dark': '#A65D42', '--terracotta-rgb': '196, 120, 90',
+            '--sage': '#8B9A7D', '--sage-light': '#A8B59C', '--sage-rgb': '139, 154, 125',
+            '--indigo': '#5B6B8C', '--indigo-light': '#7D8DA8', '--indigo-rgb': '91, 107, 140',
+            '--success': '#8B9A7D', '--warning': '#D4A55A', '--error': '#C4725A', '--info': '#7D8DA8'
+          },
+          sage: {
+            '--page-bg': '#F0F4ED', '--card-bg': '#F7FAF5', '--card-bg-alt': '#E6EBE2', '--border-bg': '#D9E0D0',
+            '--terracotta': '#7D9B7A', '--terracotta-light': '#9BB599', '--terracotta-dark': '#5E7A5B', '--terracotta-rgb': '125, 155, 122',
+            '--sage': '#6B8F6E', '--sage-light': '#8AAA8D', '--sage-rgb': '107, 143, 110',
+            '--indigo': '#5B6B8C', '--indigo-light': '#7D8DA8', '--indigo-rgb': '91, 107, 140',
+            '--success': '#6B8F6E', '--warning': '#D4A55A', '--error': '#C4725A', '--info': '#7D8DA8'
+          },
+          indigo: {
+            '--page-bg': '#F0F2F6', '--card-bg': '#F5F6FA', '--card-bg-alt': '#E2E5ED', '--border-bg': '#D5D9E0',
+            '--terracotta': '#6B7FA8', '--terracotta-light': '#8D9EBB', '--terracotta-dark': '#4A5D82', '--terracotta-rgb': '107, 127, 168',
+            '--sage': '#7D8DA8', '--sage-light': '#9BACC4', '--sage-rgb': '125, 141, 168',
+            '--indigo': '#5B6B8C', '--indigo-light': '#7D8DA8', '--indigo-rgb': '91, 107, 140',
+            '--success': '#7D8DA8', '--warning': '#D4A55A', '--error': '#C4725A', '--info': '#6B7FA8'
+          },
+          amber: {
+            '--page-bg': '#F6F2EB', '--card-bg': '#FAF6F1', '--card-bg-alt': '#EDE6DF', '--border-bg': '#E0D8CA',
+            '--terracotta': '#C49A5A', '--terracotta-light': '#D9B87D', '--terracotta-dark': '#A67D42', '--terracotta-rgb': '196, 154, 90',
+            '--sage': '#A89B7D', '--sage-light': '#BAB09C', '--sage-rgb': '168, 155, 125',
+            '--indigo': '#8C7B5B', '--indigo-light': '#A89B7D', '--indigo-rgb': '140, 123, 91',
+            '--success': '#A89B7D', '--warning': '#D4A55A', '--error': '#C4725A', '--info': '#8C7B5B'
+          },
+          engineer: {
+            '--page-bg': '#FFFFFF', '--card-bg': '#FAFAFA', '--card-bg-alt': '#F0F0F0', '--border-bg': '#E0E0E0',
+            '--terracotta': '#003366', '--terracotta-light': '#1A4A7A', '--terracotta-dark': '#002244', '--terracotta-rgb': '0, 51, 102',
+            '--sage': '#4A90E2', '--sage-light': '#7AB5F0', '--sage-rgb': '74, 144, 226',
+            '--indigo': '#E67E22', '--indigo-light': '#F0A050', '--indigo-rgb': '230, 126, 34',
+            '--success': '#4A90E2', '--warning': '#E67E22', '--error': '#C0392B', '--info': '#003366'
+          },
+          'pink-white': {
+            '--page-bg': '#FFFFFF', '--card-bg': '#FEFCFD', '--card-bg-alt': '#F8F0F2', '--border-bg': '#E8E0E2',
+            '--terracotta': '#F0A0B4', '--terracotta-light': '#F5C0D0', '--terracotta-dark': '#D88098', '--terracotta-rgb': '240, 160, 180',
+            '--sage': '#F5C8D4', '--sage-light': '#F8DCE4', '--sage-rgb': '245, 200, 212',
+            '--indigo': '#E8A0B4', '--indigo-light': '#F0C0D0', '--indigo-rgb': '232, 160, 180',
+            '--success': '#F5C8D4', '--warning': '#E8C8A0', '--error': '#E09098', '--info': '#E8A0B4'
+          }
+        };
+        try {
+          var name = JSON.parse(localStorage.getItem('campus_theme')) || 'default';
+          var vars = themes[name] || themes.default;
+          var root = document.documentElement;
+          for (var key in vars) {
+            if (vars.hasOwnProperty(key)) root.style.setProperty(key, vars[key]);
+          }
+        } catch(e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="app"><!--app-html--></div>

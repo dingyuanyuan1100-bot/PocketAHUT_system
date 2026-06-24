@@ -1,6 +1,6 @@
 <template>
   <page-meta :page-style="themeStore.pageStyle"></page-meta>
-  <view class="page">
+  <view class="page" :style="themeStore.rootStyle">
     <NavBar title="关于我们" />
 
     <!-- Logo 区域 -->
@@ -115,7 +115,7 @@ const themeStore = useThemeStore();
     .circle-stitch {
       position: absolute;
       inset: -8rpx;
-      border: 2rpx dashed #{'rgba(var(--terracotta-rgb, 196, 120, 90), 0.3)'};
+      border: 2rpx dashed #{"rgba(var(--terracotta-rgb, 196, 120, 90), 0.3)"};
       border-radius: 50%;
       pointer-events: none;
     }
@@ -163,7 +163,7 @@ const themeStore = useThemeStore();
     top: $spacing-sm;
     left: $spacing-lg;
     font-size: 64rpx;
-    color: #{'rgba(var(--terracotta-rgb, 196, 120, 90), 0.2)'};
+    color: #{"rgba(var(--terracotta-rgb, 196, 120, 90), 0.2)"};
     font-weight: 700;
     line-height: 1;
     font-family: serif;

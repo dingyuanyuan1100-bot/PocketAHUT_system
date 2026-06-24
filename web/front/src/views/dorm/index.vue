@@ -1,6 +1,6 @@
 <template>
   <page-meta :page-style="themeStore.pageStyle"></page-meta>
-  <view class="page">
+  <view class="page" :style="themeStore.rootStyle">
     <NavBar title="宿舍签到" />
     <!-- 任务信息卡片 -->
     <view class="task-card fade-in-item" v-if="taskInfo">
@@ -48,7 +48,10 @@
         <view class="divider-stitch"></view>
 
         <view class="sign-section">
-          <text class="sign-tip"><text class="icon icon-map-pin"></text> 请确保您在宿舍范围内进行签到</text>
+          <text class="sign-tip"
+            ><text class="icon icon-map-pin"></text>
+            请确保您在宿舍范围内进行签到</text
+          >
           <button
             class="sign-btn"
             :class="{ 'sign-btn-done': signed }"
@@ -247,7 +250,7 @@ onPullDownRefresh(() => {
       }
 
       .status-tag {
-        @include fabric-tag;
+        @include fabric-tag($terracotta, $linen-white);
         padding: 8rpx 20rpx;
 
         &.status-done {

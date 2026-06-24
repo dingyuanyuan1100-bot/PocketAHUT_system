@@ -1,6 +1,6 @@
 <template>
   <page-meta :page-style="themeStore.pageStyle"></page-meta>
-  <view class="page">
+  <view class="page" :style="themeStore.rootStyle">
     <!-- 用户信息卡片 -->
     <view class="user-header" @click="handleHeaderClick">
       <view class="header-texture"></view>
@@ -23,9 +23,7 @@
             <text class="name">{{ displayName }}</text>
             <view class="user-tags">
               <view class="tag">
-                <text
-                  >UID：{{ userStore.userInfo?.id }}</text
-                >
+                <text>UID：{{ userStore.userInfo?.id }}</text>
               </view>
             </view>
           </view>
@@ -76,11 +74,17 @@
               type="password" />
           </view>
           <view class="form-item">
-            <text class="form-label">{{ userStore.userInfo?.has_password ? '新密码' : '设置密码' }}</text>
+            <text class="form-label">{{
+              userStore.userInfo?.has_password ? "新密码" : "设置密码"
+            }}</text>
             <input
               class="form-input"
               v-model="newPassword"
-              :placeholder="userStore.userInfo?.has_password ? '输入新密码' : '设置密码（至少6位）'"
+              :placeholder="
+                userStore.userInfo?.has_password
+                  ? '输入新密码'
+                  : '设置密码（至少6位）'
+              "
               type="password" />
           </view>
           <view class="form-item">
@@ -190,7 +194,9 @@
       </view>
     </view>
 
-    <FeedbackModal :visible="showFeedbackModal" @close="showFeedbackModal = false" />
+    <FeedbackModal
+      :visible="showFeedbackModal"
+      @close="showFeedbackModal = false" />
 
     <!-- 退出登录 -->
     <view class="logout-section" v-if="userStore.isLoggedIn">
@@ -236,7 +242,7 @@ const showFeedbackModal = ref(false);
 const saving = ref(false);
 
 // 存储所有定时器 ID，用于页面卸载时统一清理
-const timers: ReturnType<typeof setTimeout>[] = []
+const timers: ReturnType<typeof setTimeout>[] = [];
 
 /** QQ 头像 URL */
 function qqAvatar(qq: string): string {
@@ -261,10 +267,16 @@ async function saveSettings() {
   saving.value = true;
   try {
     // 更新用户名
-    if (usernameLocal.value && usernameLocal.value !== userStore.userInfo?.username) {
-      const user = await userApi.updateProfile({ username: usernameLocal.value });
+    if (
+      usernameLocal.value &&
+      usernameLocal.value !== userStore.userInfo?.username
+    ) {
+      const user = await userApi.updateProfile({
+        username: usernameLocal.value,
+      });
       if (userStore.userInfo) {
-        (userStore.userInfo as any).username = user.username || usernameLocal.value;
+        (userStore.userInfo as any).username =
+          user.username || usernameLocal.value;
       }
     }
 
@@ -324,9 +336,9 @@ onShow(() => {
 
 // 页面卸载时清理所有定时器
 onUnload(() => {
-  timers.forEach(clearTimeout)
-  timers.length = 0
-})
+  timers.forEach(clearTimeout);
+  timers.length = 0;
+});
 
 function handleHeaderClick() {
   if (!userStore.isLoggedIn) {
@@ -650,21 +662,21 @@ async function handleLogout() {
       }
 
       &.menu-icon-terracotta {
-        @include linen-texture;
-        background-color: #{'rgba(var(--terracotta-rgb, 196, 120, 90), 0.15)'};
-        border: 1rpx solid #{'rgba(var(--terracotta-rgb, 196, 120, 90), 0.2)'};
+        @include linen-texture($linen-beige);
+        background-color: #{"rgba(var(--terracotta-rgb, 196, 120, 90), 0.15)"};
+        border: 1rpx solid #{"rgba(var(--terracotta-rgb, 196, 120, 90), 0.2)"};
       }
 
       &.menu-icon-sage {
-        @include linen-texture;
-        background-color: #{'rgba(var(--sage-rgb, 139, 154, 125), 0.15)'};
-        border: 1rpx solid #{'rgba(var(--sage-rgb, 139, 154, 125), 0.2)'};
+        @include linen-texture($linen-beige);
+        background-color: #{"rgba(var(--sage-rgb, 139, 154, 125), 0.15)"};
+        border: 1rpx solid #{"rgba(var(--sage-rgb, 139, 154, 125), 0.2)"};
       }
 
       &.menu-icon-indigo {
-        @include linen-texture;
-        background-color: #{'rgba(var(--indigo-rgb, 91, 107, 140), 0.15)'};
-        border: 1rpx solid #{'rgba(var(--indigo-rgb, 91, 107, 140), 0.2)'};
+        @include linen-texture($linen-beige);
+        background-color: #{"rgba(var(--indigo-rgb, 91, 107, 140), 0.15)"};
+        border: 1rpx solid #{"rgba(var(--indigo-rgb, 91, 107, 140), 0.2)"};
       }
     }
 

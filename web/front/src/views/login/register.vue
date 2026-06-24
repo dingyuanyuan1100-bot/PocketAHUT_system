@@ -1,6 +1,6 @@
 <template>
   <page-meta :page-style="themeStore.pageStyle"></page-meta>
-  <view class="register-page">
+  <view class="register-page" :style="themeStore.rootStyle">
     <NavBar title="注册账号" showBack />
 
     <!-- Logo 区域 -->
@@ -57,7 +57,10 @@
             :maxlength="20" />
         </view>
 
-        <button class="register-btn" :disabled="loading" @click="handleRegister">
+        <button
+          class="register-btn"
+          :disabled="loading"
+          @click="handleRegister">
           <text v-if="!loading">注册</text>
           <text v-else>注册中...</text>
         </button>
@@ -86,65 +89,65 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive } from 'vue'
-import { onUnload } from '@dcloudio/uni-app'
-import NavBar from '@/components/business/NavBar.vue'
-import { useUserStore } from '@/stores/user'
+import { ref, reactive } from "vue";
+import { onUnload } from "@dcloudio/uni-app";
+import NavBar from "@/components/business/NavBar.vue";
+import { useUserStore } from "@/stores/user";
 import { useThemeStore } from "@/stores/theme";
 
-const userStore = useUserStore()
+const userStore = useUserStore();
 const themeStore = useThemeStore();
-const loading = ref(false)
+const loading = ref(false);
 
 const form = reactive({
-  username: '',
-  password: '',
-  confirmPassword: ''
-})
+  username: "",
+  password: "",
+  confirmPassword: "",
+});
 
 // 存储定时器句柄，页面卸载时清理
-let navigateTimer: ReturnType<typeof setTimeout> | null = null
+let navigateTimer: ReturnType<typeof setTimeout> | null = null;
 onUnload(() => {
-  if (navigateTimer) clearTimeout(navigateTimer)
-})
+  if (navigateTimer) clearTimeout(navigateTimer);
+});
 
 async function handleRegister() {
   if (!form.username || !form.password || !form.confirmPassword) {
-    uni.showToast({ title: '请填写完整信息', icon: 'none' })
-    return
+    uni.showToast({ title: "请填写完整信息", icon: "none" });
+    return;
   }
 
   if (form.username.length < 3) {
-    uni.showToast({ title: '用户名至少3个字符', icon: 'none' })
-    return
+    uni.showToast({ title: "用户名至少3个字符", icon: "none" });
+    return;
   }
 
   if (form.password.length < 6) {
-    uni.showToast({ title: '密码至少6个字符', icon: 'none' })
-    return
+    uni.showToast({ title: "密码至少6个字符", icon: "none" });
+    return;
   }
 
   if (form.password !== form.confirmPassword) {
-    uni.showToast({ title: '两次密码不一致', icon: 'none' })
-    return
+    uni.showToast({ title: "两次密码不一致", icon: "none" });
+    return;
   }
 
-  loading.value = true
+  loading.value = true;
   try {
-    await userStore.register(form.username, form.password)
-    uni.showToast({ title: '注册成功', icon: 'success' })
+    await userStore.register(form.username, form.password);
+    uni.showToast({ title: "注册成功", icon: "success" });
     navigateTimer = setTimeout(() => {
-      uni.navigateBack()
-    }, 1000)
+      uni.navigateBack();
+    }, 1000);
   } catch (error) {
     // 错误已在 request 中处理
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
 function goLogin() {
-  uni.navigateBack()
+  uni.navigateBack();
 }
 </script>
 
@@ -278,7 +281,7 @@ function goLogin() {
   padding: 0 $spacing-lg;
 
   .fabric-tag {
-    @include fabric-tag;
+    @include fabric-tag($linen-beige, $charcoal);
     padding: 12rpx 32rpx;
 
     &.tag-1 {

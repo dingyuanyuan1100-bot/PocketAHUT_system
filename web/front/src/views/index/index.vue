@@ -1,6 +1,8 @@
 <template>
   <page-meta :page-style="themeStore.pageStyle"></page-meta>
-  <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
+  <view
+    class="page"
+    :style="[themeStore.rootStyle, { paddingTop: statusBarHeight + 'px' }]">
     <!-- 顶部标题栏 -->
     <view class="header-title">
       <text class="header-title-text">校园服务</text>
@@ -11,7 +13,9 @@
         class="feature-card card-blue"
         @click="navigateTo('/views/jwxt/course')">
         <view class="card-icon-wrap">
-          <view class="card-icon lucide-icon">{{ LUCIDE_UNICODE['icon-notebook-text'] }}</view>
+          <view class="card-icon lucide-icon">{{
+            LUCIDE_UNICODE["icon-notebook-text"]
+          }}</view>
         </view>
         <view class="card-info">
           <text class="card-title">课程表</text>
@@ -22,7 +26,9 @@
         class="feature-card card-orange"
         @click="navigateTo('/views/electricity/index')">
         <view class="card-icon-wrap">
-          <view class="card-icon lucide-icon">{{ LUCIDE_UNICODE['icon-zap'] }}</view>
+          <view class="card-icon lucide-icon">{{
+            LUCIDE_UNICODE["icon-zap"]
+          }}</view>
         </view>
         <view class="card-info">
           <text class="card-title">电费查询</text>
@@ -39,7 +45,9 @@
         :key="item.id"
         @click="navigateTo(item.path)">
         <view class="grid-icon-wrap">
-            <view class="grid-icon lucide-icon" :style="{ color: item.color }">{{ LUCIDE_UNICODE[item.icon] }}</view>
+          <view class="grid-icon lucide-icon" :style="{ color: item.color }">{{
+            LUCIDE_UNICODE[item.icon]
+          }}</view>
         </view>
         <text class="grid-label">{{ item.label }}</text>
       </view>
@@ -173,10 +181,10 @@ import { useThemeStore } from "@/stores/theme";
 const { statusBarHeight } = useStatusBar();
 
 // 定时器句柄，页面卸载时清理
-let navigateTimer: ReturnType<typeof setTimeout> | null = null
+let navigateTimer: ReturnType<typeof setTimeout> | null = null;
 onUnload(() => {
-  if (navigateTimer) clearTimeout(navigateTimer)
-})
+  if (navigateTimer) clearTimeout(navigateTimer);
+});
 
 const userStore = useUserStore();
 const themeStore = useThemeStore();
@@ -269,16 +277,16 @@ onPullDownRefresh(() => {
 });
 
 const LUCIDE_UNICODE: Record<string, string> = {
-  'icon-notebook-text': '\ue598',
-  'icon-zap': '\ue1b4',
-  'icon-bar-chart-3': '\ue2a3',
-  'icon-calendar-check': '\ue2b7',
-  'icon-clipboard-check': '\ue219',
-  'icon-washing-machine': '\ue590',
-  'icon-school': '\ue3e3',
-  'icon-newspaper': '\ue348',
-  'icon-fork-knife-crossed': '\ue2f7',
-}
+  "icon-notebook-text": "\ue598",
+  "icon-zap": "\ue1b4",
+  "icon-bar-chart-3": "\ue2a3",
+  "icon-calendar-check": "\ue2b7",
+  "icon-clipboard-check": "\ue219",
+  "icon-washing-machine": "\ue590",
+  "icon-school": "\ue3e3",
+  "icon-newspaper": "\ue348",
+  "icon-fork-knife-crossed": "\ue2f7",
+};
 
 const menuList = [
   {
@@ -502,7 +510,9 @@ function navigateTo(path: string) {
     padding: 22rpx 24rpx;
     border-radius: 18rpx;
     cursor: pointer;
-    transition: transform 0.25s ease, box-shadow 0.25s ease;
+    transition:
+      transform 0.25s ease,
+      box-shadow 0.25s ease;
     @include soft-shadow(6rpx, 18rpx, 0.06);
     border: 1rpx solid $linen-sand;
     position: relative;
@@ -559,11 +569,11 @@ function navigateTo(path: string) {
   }
 
   .card-blue {
-    @include linen-texture;
-    background-color: #{'rgba(var(--indigo-rgb, 91, 107, 140), 0.05)'};
+    @include linen-texture($linen-beige);
+    background-color: #{"rgba(var(--indigo-rgb, 91, 107, 140), 0.05)"};
 
     .card-icon-wrap {
-      background: #{'rgba(var(--indigo-rgb, 91, 107, 140), 0.1)'};
+      background: #{"rgba(var(--indigo-rgb, 91, 107, 140), 0.1)"};
     }
     .card-title {
       color: $indigo;
@@ -574,11 +584,11 @@ function navigateTo(path: string) {
   }
 
   .card-orange {
-    @include linen-texture;
-    background-color: #{'rgba(var(--terracotta-rgb, 196, 120, 90), 0.08)'};
+    @include linen-texture($linen-beige);
+    background-color: #{"rgba(var(--terracotta-rgb, 196, 120, 90), 0.08)"};
 
     .card-icon-wrap {
-      background: #{'rgba(var(--terracotta-rgb, 196, 120, 90), 0.12)'};
+      background: #{"rgba(var(--terracotta-rgb, 196, 120, 90), 0.12)"};
     }
     .card-title {
       color: $terracotta-dark;
@@ -617,7 +627,9 @@ function navigateTo(path: string) {
     gap: 12rpx;
     padding: 16rpx 0;
     cursor: pointer;
-    transition: transform 0.2s ease, opacity 0.2s ease;
+    transition:
+      transform 0.2s ease,
+      opacity 0.2s ease;
     position: relative;
     z-index: 1;
     width: 25%;

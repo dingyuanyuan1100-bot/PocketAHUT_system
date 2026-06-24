@@ -38,39 +38,51 @@ onHide(() => {});
 @import "@/styles/lucide.css";
 
 /* Lucide 图标额外辅助类 */
-.icon { display: inline-flex; align-items: center; justify-content: center; }
-.icon-sm { font-size: 24rpx; }
-.icon-md { font-size: 36rpx; }
-.icon-lg { font-size: 48rpx; }
-.icon-xl { font-size: 60rpx; }
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.icon-sm {
+  font-size: 24rpx;
+}
+.icon-md {
+  font-size: 36rpx;
+}
+.icon-lg {
+  font-size: 48rpx;
+}
+.icon-xl {
+  font-size: 60rpx;
+}
 
 /* Lucide 字体直接渲染（替代 ::before 伪元素，解决小程序兼容性） */
 .lucide-icon {
-  font-family: 'lucide' !important;
+  font-family: "lucide" !important;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* ==================== 全局 CSS 自定义属性（默认主题：陶土暖棕） ==================== */
+/* ==================== 全局 CSS 自定义属性（默认主题：陶土暖棕，小程序兜底） ==================== */
 page {
-  --page-bg: #F5F1EB;
-  --card-bg: #FAF8F5;
-  --card-bg-alt: #EDE8DF;
-  --border-bg: #E0D8CA;
-  --terracotta: #C4785A;
-  --terracotta-light: #D99B7D;
-  --terracotta-dark: #A65D42;
+  --page-bg: #f5f1eb;
+  --card-bg: #faf8f5;
+  --card-bg-alt: #ede8df;
+  --border-bg: #e0d8ca;
+  --terracotta: #c4785a;
+  --terracotta-light: #d99b7d;
+  --terracotta-dark: #a65d42;
   --terracotta-rgb: 196, 120, 90;
-  --sage: #8B9A7D;
-  --sage-light: #A8B59C;
+  --sage: #8b9a7d;
+  --sage-light: #a8b59c;
   --sage-rgb: 139, 154, 125;
-  --indigo: #5B6B8C;
-  --indigo-light: #7D8DA8;
+  --indigo: #5b6b8c;
+  --indigo-light: #7d8da8;
   --indigo-rgb: 91, 107, 140;
-  --success: #8B9A7D;
-  --warning: #D4A55A;
-  --error: #C4725A;
-  --info: #7D8DA8;
+  --success: #8b9a7d;
+  --warning: #d4a55a;
+  --error: #c4725a;
+  --info: #7d8da8;
 }
 
 /* ==================== 全局基础样式 ==================== */

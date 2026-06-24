@@ -257,11 +257,18 @@ export const useThemeStore = defineStore("theme", () => {
     varsToStyle(theme.value.colors),
   );
 
+  /** 根视图样式：CSS 变量 + 直接 backgroundColor（绕过小程序 CSS 变量继承问题） */
+  const rootStyle = computed<Record<string, string>>(() => ({
+    ...varsToStyle(theme.value.colors),
+    backgroundColor: theme.value.colors['--page-bg'],
+  }));
+
   /** 适用当前主题的 CSS 字符串（用于 <page-meta page-style>） */
   const pageStyle = computed<string>(() => {
+    const bg = theme.value.colors['--page-bg'];
     return Object.entries(theme.value.colors)
       .map(([key, value]) => `${key}: ${value};`)
-      .join(" ");
+      .join(" ") + ` background-color: ${bg};`;
   });
 
   /** 切换主题 */
@@ -277,6 +284,7 @@ export const useThemeStore = defineStore("theme", () => {
     theme,
     themes,
     cssVarStyle,
+    rootStyle,
     pageStyle,
     setTheme,
   };

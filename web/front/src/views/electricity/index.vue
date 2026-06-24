@@ -1,6 +1,6 @@
 <template>
   <page-meta :page-style="themeStore.pageStyle"></page-meta>
-  <view class="page">
+  <view class="page" :style="themeStore.rootStyle">
     <NavBar title="电费查询" />
 
     <!-- 骨架屏 -->
@@ -37,15 +37,25 @@
 
       <view class="card-body">
         <!-- 电量结果 -->
-        <view class="balance-section" v-if="result.room_remain_amp !== undefined || result.air_remain_amp !== undefined">
-          <view class="balance-item fade-in-item" :style="{ animationDelay: '0.1s' }">
+        <view
+          class="balance-section"
+          v-if="
+            result.room_remain_amp !== undefined ||
+            result.air_remain_amp !== undefined
+          ">
+          <view
+            class="balance-item fade-in-item"
+            :style="{ animationDelay: '0.1s' }">
             <view class="balance-icon-wrap">
-              <text class="balance-icon icon icon-lightbulb"></text><text class="balance-icon" style="display:none"></text>
+              <text class="balance-icon icon icon-lightbulb"></text
+              ><text class="balance-icon" style="display: none"></text>
             </view>
             <view class="balance-content">
               <text class="balance-label">房间电量</text>
               <view class="balance-value">
-                <text class="balance-num">{{ result.room_remain_amp ?? 0 }}</text>
+                <text class="balance-num">{{
+                  result.room_remain_amp ?? 0
+                }}</text>
                 <text class="balance-unit">度</text>
               </view>
             </view>
@@ -53,14 +63,20 @@
 
           <view class="divider-line"></view>
 
-          <view class="balance-item fade-in-item" :style="{ animationDelay: '0.2s' }">
+          <view
+            class="balance-item fade-in-item"
+            :style="{ animationDelay: '0.2s' }">
             <view class="balance-icon-wrap">
-              <text class="balance-icon"><text class="balance-icon icon icon-snowflake"></text></text>
+              <text class="balance-icon"
+                ><text class="balance-icon icon icon-snowflake"></text
+              ></text>
             </view>
             <view class="balance-content">
               <text class="balance-label">空调电量</text>
               <view class="balance-value">
-                <text class="balance-num">{{ result.air_remain_amp ?? 0 }}</text>
+                <text class="balance-num">{{
+                  result.air_remain_amp ?? 0
+                }}</text>
                 <text class="balance-unit">度</text>
               </view>
             </view>
@@ -68,17 +84,21 @@
         </view>
 
         <!-- 空结果提示 -->
-        <view class="empty-section" v-if="result.room_remain_amp === undefined && result.air_remain_amp === undefined">
-          <view class="empty-icon"><text class="empty-icon icon icon-plug"></text></view>
+        <view
+          class="empty-section"
+          v-if="
+            result.room_remain_amp === undefined &&
+            result.air_remain_amp === undefined
+          ">
+          <view class="empty-icon"
+            ><text class="empty-icon icon icon-plug"></text
+          ></view>
           <text class="empty-text">当前宿舍暂无电费数据</text>
           <text class="empty-desc">可能是宿舍未接入电费系统，请联系宿管</text>
         </view>
 
         <!-- 刷新按钮 -->
-        <button
-          class="refresh-btn"
-          :disabled="loading"
-          @click="queryBalance">
+        <button class="refresh-btn" :disabled="loading" @click="queryBalance">
           <text v-if="!loading">刷新查询</text>
           <text v-else>查询中...</text>
         </button>
@@ -101,9 +121,14 @@
       @retry="queryBalance" />
 
     <!-- 修改绑定入口 -->
-    <view class="action-card fade-in-item" :style="{ animationDelay: '0.3s' }" v-if="result">
+    <view
+      class="action-card fade-in-item"
+      :style="{ animationDelay: '0.3s' }"
+      v-if="result">
       <view class="action-item" @click="goBindDorm">
-        <text class="action-icon"><text class="action-icon icon icon-home"></text></text>
+        <text class="action-icon"
+          ><text class="action-icon icon icon-home"></text
+        ></text>
         <text class="action-text">修改宿舍绑定</text>
         <text class="action-arrow">›</text>
       </view>
@@ -130,10 +155,10 @@ const queryFailed = ref(false);
 const errorMessage = ref("");
 
 // 定时器句柄，页面卸载时清理
-let navigateTimer: ReturnType<typeof setTimeout> | null = null
+let navigateTimer: ReturnType<typeof setTimeout> | null = null;
 onUnload(() => {
-  if (navigateTimer) clearTimeout(navigateTimer)
-})
+  if (navigateTimer) clearTimeout(navigateTimer);
+});
 
 async function queryBalance() {
   loading.value = true;
