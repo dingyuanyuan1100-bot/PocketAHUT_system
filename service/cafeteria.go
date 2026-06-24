@@ -1,8 +1,12 @@
 package service
 
 import (
+	"context"
 	"math"
+	"strings"
+	"time"
 
+	"github.com/domye/campus/common"
 	"github.com/domye/campus/model"
 	"github.com/domye/campus/types"
 	"gorm.io/gorm"
@@ -19,6 +23,13 @@ func NewCafeteriaService() *CafeteriaService {
 // ---------- 窗口 CRUD ----------
 
 func (s *CafeteriaService) ListWindows(q *types.WindowQuery) (*types.PaginatedRows, error) {
+	cacheKeyStr := common.CacheKeyCafeteriaWindows(cacheKey("windows", q))
+	ctx := context.Background()
+	var cached types.PaginatedRows
+	if cacheGetJSON(ctx, cacheKeyStr, &cached) {
+		return &cached, nil
+	}
+
 	query := s.db.Model(&model.Window{})
 	if q.CampusID > 0 {
 		query = query.Where("campus_id = ?", q.CampusID)
@@ -35,7 +46,9 @@ func (s *CafeteriaService) ListWindows(q *types.WindowQuery) (*types.PaginatedRo
 	var list []model.Window
 	query.Order("id asc").Offset((q.Page - 1) * q.Size).Limit(q.Size).Find(&list)
 
-	return &types.PaginatedRows{Total: total, Rows: list}, nil
+	result := &types.PaginatedRows{Total: total, Rows: list}
+	cacheSetJSON(ctx, cacheKeyStr, result, 5*time.Minute)
+	return result, nil
 }
 
 func (s *CafeteriaService) CreateWindow(w *model.Window) error {
@@ -53,9 +66,20 @@ func (s *CafeteriaService) DeleteWindow(id int) error {
 // ---------- 分类 CRUD ----------
 
 func (s *CafeteriaService) ListCategories() ([]model.DishCategory, error) {
+	ctx := context.Background()
+	cacheKeyStr := common.CacheKeyCafeteriaCategories()
+	var cached []model.DishCategory
+	if cacheGetJSON(ctx, cacheKeyStr, &cached) {
+		return cached, nil
+	}
+
 	var list []model.DishCategory
 	err := s.db.Order("sort_order asc, id asc").Find(&list).Error
-	return list, err
+	if err != nil {
+		return nil, err
+	}
+	cacheSetJSON(ctx, cacheKeyStr, list, 5*time.Minute)
+	return list, nil
 }
 
 func (s *CafeteriaService) CreateCategory(c *model.DishCategory) error {
@@ -73,6 +97,13 @@ func (s *CafeteriaService) DeleteCategory(id int) error {
 // ---------- 菜品 CRUD + 多条件查询 ----------
 
 func (s *CafeteriaService) ListDishes(q *types.DishQuery) (*types.PaginatedRows, error) {
+	ctx := context.Background()
+	cacheKeyStr := common.CacheKeyCafeteriaDishes(cacheKey("dishes", q))
+	var cached types.PaginatedRows
+	if cacheGetJSON(ctx, cacheKeyStr, &cached) {
+		return &cached, nil
+	}
+
 	query := s.db.Table("dishes").
 		Select(`dishes.*, windows.name as window_name, windows.cafeteria_id,
 			dish_categories.name as category_name`).
@@ -97,16 +128,16 @@ func (s *CafeteriaService) ListDishes(q *types.DishQuery) (*types.PaginatedRows,
 			Where("word ILIKE ? OR synonym ILIKE ?", "%"+q.Keyword+"%", "%"+q.Keyword+"%").
 			Pluck("synonym", &synonyms)
 		terms := append([]string{q.Keyword}, synonyms...)
-		likeClause := ""
+		var likeClause strings.Builder
 		args := make([]any, 0)
 		for i, t := range terms {
 			if i > 0 {
-				likeClause += " OR "
+				likeClause.WriteString(" OR ")
 			}
-			likeClause += "dishes.name ILIKE ?"
+			likeClause.WriteString("dishes.name ILIKE ?")
 			args = append(args, "%"+t+"%")
 		}
-		query = query.Where("("+likeClause+")", args...)
+		query = query.Where("("+likeClause.String()+")", args...)
 	}
 	if q.PriceMin > 0 {
 		query = query.Where("dishes.price >= ?", q.PriceMin)
@@ -147,7 +178,10 @@ func (s *CafeteriaService) ListDishes(q *types.DishQuery) (*types.PaginatedRows,
 			CategoryName:  r.CategoryName,
 		})
 	}
-	return &types.PaginatedRows{Total: total, Rows: rows}, nil
+
+	result := &types.PaginatedRows{Total: total, Rows: rows}
+	cacheSetJSON(ctx, cacheKeyStr, result, 2*time.Minute)
+	return result, nil
 }
 
 func (s *CafeteriaService) CreateDish(d *model.Dish) error {
@@ -213,6 +247,13 @@ func (s *CafeteriaService) DeleteSynonym(id int) error {
 // ---------- 比价 ----------
 
 func (s *CafeteriaService) Compare(q *types.CompareQuery) (*types.CompareResponse, error) {
+	ctx := context.Background()
+	cacheKeyStr := common.CacheKeyCafeteriaCompare(cacheKey("compare", q))
+	var cached types.CompareResponse
+	if cacheGetJSON(ctx, cacheKeyStr, &cached) {
+		return &cached, nil
+	}
+
 	query := s.db.Table("dishes").
 		Select(`dishes.*, windows.name as window_name, windows.cafeteria_id,
 			dish_categories.name as category_name`).
@@ -235,16 +276,16 @@ func (s *CafeteriaService) Compare(q *types.CompareQuery) (*types.CompareRespons
 			Where("word ILIKE ? OR synonym ILIKE ?", "%"+q.Keyword+"%", "%"+q.Keyword+"%").
 			Pluck("synonym", &synonyms)
 		terms := append([]string{q.Keyword}, synonyms...)
-		likeClause := ""
+		var likeClause strings.Builder
 		args := make([]any, 0)
 		for i, t := range terms {
 			if i > 0 {
-				likeClause += " OR "
+				likeClause.WriteString(" OR ")
 			}
-			likeClause += "dishes.name ILIKE ?"
+			likeClause.WriteString("dishes.name ILIKE ?")
 			args = append(args, "%"+t+"%")
 		}
-		query = query.Where("("+likeClause+")", args...)
+		query = query.Where("("+likeClause.String()+")", args...)
 	}
 
 	// 临时结构
@@ -305,5 +346,7 @@ func (s *CafeteriaService) Compare(q *types.CompareQuery) (*types.CompareRespons
 		}
 	}
 
-	return &types.CompareResponse{Items: rows, Stats: stats}, nil
+	result := &types.CompareResponse{Items: rows, Stats: stats}
+	cacheSetJSON(ctx, cacheKeyStr, result, 2*time.Minute)
+	return result, nil
 }

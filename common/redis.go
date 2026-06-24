@@ -111,6 +111,28 @@ func CacheKeyJwxtExam(userID, semester string) string {
 	return fmt.Sprintf("cache:jwxt:exam:%s:%s", userID, semester)
 }
 
+// ---------- 食堂缓存键 ----------
+
+func CacheKeyCafeteriaDishes(params string) string {
+	return fmt.Sprintf("cache:cafeteria:dishes:%s", params)
+}
+
+func CacheKeyCafeteriaCompare(params string) string {
+	return fmt.Sprintf("cache:cafeteria:compare:%s", params)
+}
+
+func CacheKeyCafeteriaWindows(params string) string {
+	return fmt.Sprintf("cache:cafeteria:windows:%s", params)
+}
+
+func CacheKeyCafeteriaCategories() string {
+	return "cache:cafeteria:categories"
+}
+
+func CacheKeyVoteRankings(params string) string {
+	return fmt.Sprintf("cache:vote:rankings:%s", params)
+}
+
 func AddRandomTimeShift(min time.Duration, max time.Duration) time.Duration {
 	if min > max {
 		min, max = max, min

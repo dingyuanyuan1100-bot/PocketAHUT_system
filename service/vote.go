@@ -204,6 +204,13 @@ func (s *VoteService) detectAndMarkInvalid(userID, date string) {
 // ---------- 排行榜 ----------
 
 func (s *VoteService) GetRankings(q *types.VoteRankingQuery) (*types.PaginatedRows, error) {
+	ctx := context.Background()
+	cacheKeyStr := common.CacheKeyVoteRankings(cacheKey("rankings", q))
+	var cached types.PaginatedRows
+	if cacheGetJSON(ctx, cacheKeyStr, &cached) {
+		return &cached, nil
+	}
+
 	query := s.db.Table("window_rankings").
 		Select(`window_rankings.*, windows.name as window_name,
 			windows.cafeteria_id`).
@@ -240,7 +247,9 @@ func (s *VoteService) GetRankings(q *types.VoteRankingQuery) (*types.PaginatedRo
 			TotalVotes:    r.TotalVotes,
 		})
 	}
-	return &types.PaginatedRows{Total: total, Rows: rows}, nil
+	result := &types.PaginatedRows{Total: total, Rows: rows}
+	cacheSetJSON(ctx, cacheKeyStr, result, 5*time.Minute)
+	return result, nil
 }
 
 // ---------- 定时聚合 ----------
