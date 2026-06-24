@@ -98,3 +98,53 @@ export function clearCache(): void {
     // 忽略
   }
 }
+
+// ==================== 内存缓存（食堂查询使用） ====================
+
+/**
+ * 简单前端内存缓存
+ * key 为 URL + params 的 hash，缓存指定时间后自动失效
+ */
+
+interface MemCacheEntry {
+  data: any
+  expireAt: number
+}
+
+const memStore = new Map<string, MemCacheEntry>()
+
+export const TTL = {
+  DISHES: 60 * 1000,      // 1 分钟
+  COMPARE: 60 * 1000,
+  CATEGORIES: 5 * 60 * 1000, // 5 分钟
+  WINDOWS: 5 * 60 * 1000,
+  RANKINGS: 5 * 60 * 1000,
+}
+
+function makeKey(url: string, params?: Record<string, any>): string {
+  if (!params) return url
+  const sorted = Object.keys(params).sort().map(k => `${k}=${params[k]}`).join('&')
+  return `${url}?${sorted}`
+}
+
+export function cacheGet<T>(url: string, params?: Record<string, any>): T | null {
+  const key = makeKey(url, params)
+  const entry = memStore.get(key)
+  if (!entry) return null
+  if (Date.now() > entry.expireAt) {
+    memStore.delete(key)
+    return null
+  }
+  return entry.data as T
+}
+
+export function cacheSet<T>(url: string, params: Record<string, any> | undefined, data: T, ttl: number) {
+  const key = makeKey(url, params)
+  memStore.set(key, { data, expireAt: Date.now() + ttl })
+}
+
+export function cacheInvalidate(prefix: string) {
+  for (const key of memStore.keys()) {
+    if (key.startsWith(prefix)) memStore.delete(key)
+  }
+}

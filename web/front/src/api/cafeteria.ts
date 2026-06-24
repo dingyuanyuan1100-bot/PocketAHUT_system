@@ -1,4 +1,5 @@
 import { http } from './request'
+import { cacheGet, cacheSet, TTL } from '@/utils/cache'
 
 export interface DishVO {
   id: number
@@ -52,24 +53,39 @@ export interface Paginated<T> {
   rows: T[]
 }
 
+async function withCache<T>(
+  url: string,
+  params: Record<string, any> | undefined,
+  ttl: number,
+  fetcher: () => Promise<T>,
+): Promise<T> {
+  const cached = cacheGet<T>(url, params)
+  if (cached !== null) return cached
+  const data = await fetcher()
+  cacheSet(url, params, data, ttl)
+  return data
+}
+
 export const cafeteriaApi = {
   /** 菜品查询 */
   getDishes: (params?: Record<string, any>) =>
-    http.get<Paginated<DishVO>>('/cafeteria/dishes', params),
+    withCache('/cafeteria/dishes', params, TTL.DISHES,
+      () => http.get<Paginated<DishVO>>('/cafeteria/dishes', params)),
 
   /** 比价 */
   compare: (params: Record<string, any>) =>
-    http.get<CompareResult>('/cafeteria/compare', params),
+    withCache('/cafeteria/compare', params, TTL.COMPARE,
+      () => http.get<CompareResult>('/cafeteria/compare', params)),
 
   /** 菜品分类列表 */
   getCategories: () =>
-    http.get<DishCategory[]>('/cafeteria/categories'),
+    withCache('/cafeteria/categories', undefined, TTL.CATEGORIES,
+      () => http.get<DishCategory[]>('/cafeteria/categories')),
 
   /** 窗口列表 */
   getWindows: (params?: Record<string, any>) =>
-    http.get<Paginated<{ id: number; name: string }>>('/cafeteria/windows', params),
-
-
+    withCache('/cafeteria/windows', params, TTL.WINDOWS,
+      () => http.get<Paginated<{ id: number; name: string }>>('/cafeteria/windows', params)),
 }
 
 export const voteApi = {
