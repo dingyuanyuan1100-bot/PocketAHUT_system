@@ -20,6 +20,7 @@ type Dependencies struct {
 	CafeteriaHandler   *controller.CafeteriaHandler
 	VoteHandler        *controller.VoteHandler
 	UserHandler        *controller.UserHandler
+	EmailVerifyHandler *controller.EmailVerifyHandler
 	AdminFS            embed.FS
 	AdminIndexPage     []byte
 }
@@ -40,6 +41,7 @@ func SetRouter(router *gin.Engine, deps Dependencies) {
 	SetLaundryRouter(router, deps.LaundryHandler)
 	SetJwxtRouter(router, deps.JwxtHandler)
 	SetUserRouter(router, deps.UserHandler)
+	SetEmailVerifyRouter(router, deps.EmailVerifyHandler)
 	SetDormRouter(router, deps.DormHandler)
 	SetElectricityRouter(router, deps.ElectricityHandler)
 	SetCafeteriaRouter(router, deps.CafeteriaHandler)

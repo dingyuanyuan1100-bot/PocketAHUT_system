@@ -120,6 +120,13 @@ func main() {
 	newsService := service.NewNewsService()
 	newsHandler := controller.NewNewsHandler(newsService)
 
+	mailVerificationService, err := service.NewVerificationMailService(clientFactory.MailClient())
+	if err != nil {
+		common.FatalLog("初始化邮箱验证码服务失败: " + err.Error())
+		return
+	}
+	emailVerifyHandler := controller.NewEmailVerifyHandler(mailVerificationService)
+
 	// statsService 已在上方初始化并用于启动后台清理协程，这里复用同一个实例，避免重复声明/重复创建。
 	statsHandler := controller.NewStatsHandler(statsService)
 
@@ -143,6 +150,7 @@ func main() {
 		CafeteriaHandler:   cafeteriaHandler,
 		VoteHandler:        voteHandler,
 		UserHandler:        userHandler,
+		EmailVerifyHandler: emailVerifyHandler,
 		AdminFS:            adminBuildFS,
 		AdminIndexPage:     adminIndexPage,
 	})

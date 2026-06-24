@@ -19,12 +19,13 @@ import (
 )
 
 const (
-	defaultVerificationSubject    = "口袋安工大 验证码"
-	verificationTemplatePath      = "templates/mail/verification_code.html"
+	defaultVerificationSubject = "口袋安工大 验证码"
+	verificationTemplatePath   = "templates/mail/verification_code.html"
 )
 
 var (
 	ErrUserEmailNotBound         = errors.New("用户未绑定邮箱")
+	ErrVerificationEmailRequired = errors.New("邮箱不能为空")
 	ErrVerificationCodeInvalid   = errors.New("验证码错误")
 	ErrVerificationCodeExpired   = errors.New("验证码已过期")
 	ErrVerificationCodeRateLimit = errors.New("验证码发送过于频繁，请稍后再试")
@@ -131,20 +132,33 @@ func (s *VerificationMailService) SendVerificationCode(ctx context.Context, user
 		return ErrUserEmailNotBound
 	}
 
-	if err := s.acquireSendPermission(ctx, userID); err != nil {
+	return s.sendVerificationCode(ctx, verificationCodeCacheKey(userID), verificationCodeRateLimitKey(userID), userEmail, strings.TrimSpace(user.Username))
+}
+
+func (s *VerificationMailService) SendVerificationCodeToEmail(ctx context.Context, email string) error {
+	normalizedEmail := normalizeVerificationEmail(email)
+	if normalizedEmail == "" {
+		return ErrVerificationEmailRequired
+	}
+
+	return s.sendVerificationCode(ctx, verificationCodeEmailCacheKey(normalizedEmail), verificationCodeEmailRateLimitKey(normalizedEmail), normalizedEmail, "")
+}
+
+func (s *VerificationMailService) sendVerificationCode(ctx context.Context, codeKey, rateLimitKey, email, username string) error {
+	if err := s.acquireSendPermission(ctx, rateLimitKey); err != nil {
 		return err
 	}
 
 	code := generateNumericVerificationCode(s.codeLength)
-	if err := s.codeStore.Set(ctx, verificationCodeCacheKey(userID), code, s.codeTTL); err != nil {
-		s.releaseSendPermission(ctx, userID)
+	if err := s.codeStore.Set(ctx, codeKey, code, s.codeTTL); err != nil {
+		s.releaseSendPermission(ctx, rateLimitKey)
 		return fmt.Errorf("保存验证码失败: %w", err)
 	}
 
 	body, err := s.renderVerificationTemplate(verificationTemplateData{
 		Code:      code,
-		Username:  strings.TrimSpace(user.Username),
-		Email:     userEmail,
+		Username:  username,
+		Email:     email,
 		ExpiresIn: int(s.codeTTL / time.Minute),
 		Year:      time.Now().Year(),
 	})
@@ -153,18 +167,45 @@ func (s *VerificationMailService) SendVerificationCode(ctx context.Context, user
 	}
 
 	_, err = s.mailGateway.Enqueue(ctx, client.MailMessage{
-		To:          []string{userEmail},
+		To:          []string{email},
 		Subject:     s.subject,
 		Body:        body,
 		ContentType: client.MailContentTypeHTML,
 	})
 	if err != nil {
-		_ = s.codeStore.Delete(ctx, verificationCodeCacheKey(userID))
-		s.releaseSendPermission(ctx, userID)
+		_ = s.codeStore.Delete(ctx, codeKey)
+		s.releaseSendPermission(ctx, rateLimitKey)
 		return fmt.Errorf("提交验证码邮件发送任务失败: %w", err)
 	}
 
-	common.SysLog(fmt.Sprintf("verification email queued: user_id=%s email=%s", userID, userEmail))
+	common.SysLog(fmt.Sprintf("verification email queued: email=%s", email))
+	return nil
+}
+
+func verifyEmailCode(ctx context.Context, email, code string) error {
+	normalizedEmail := normalizeVerificationEmail(email)
+	if normalizedEmail == "" {
+		return ErrVerificationEmailRequired
+	}
+
+	if strings.TrimSpace(code) == "" {
+		return ErrVerificationCodeInvalid
+	}
+
+	storedCode, err := redisVerificationCodeStore{}.Get(ctx, verificationCodeEmailCacheKey(normalizedEmail))
+	if err != nil {
+		return err
+	}
+
+	if storedCode != strings.TrimSpace(code) {
+		return ErrVerificationCodeInvalid
+	}
+
+	if err := (redisVerificationCodeStore{}).
+		Delete(ctx, verificationCodeEmailCacheKey(normalizedEmail)); err != nil {
+		common.SysError("删除已使用邮箱验证码失败: " + err.Error())
+	}
+
 	return nil
 }
 
@@ -177,7 +218,7 @@ func (s *VerificationMailService) acquireSendPermission(ctx context.Context, use
 		return ErrVerificationStoreDisabled
 	}
 
-	ok, err := common.RDB.SetNX(ctx, verificationCodeRateLimitKey(userID), "1", s.sendGap).Result()
+	ok, err := common.RDB.SetNX(ctx, userID, "1", s.sendGap).Result()
 	if err != nil {
 		return fmt.Errorf("校验验证码发送频率失败: %w", err)
 	}
@@ -188,12 +229,12 @@ func (s *VerificationMailService) acquireSendPermission(ctx context.Context, use
 	return nil
 }
 
-func (s *VerificationMailService) releaseSendPermission(ctx context.Context, userID string) {
+func (s *VerificationMailService) releaseSendPermission(ctx context.Context, rateLimitKey string) {
 	if !common.RedisEnabled || common.RDB == nil {
 		return
 	}
 
-	if err := common.RedisDel(ctx, verificationCodeRateLimitKey(userID)); err != nil {
+	if err := common.RedisDel(ctx, rateLimitKey); err != nil {
 		common.SysError("释放验证码发送频率限制失败: " + err.Error())
 	}
 }
@@ -227,8 +268,20 @@ func verificationCodeCacheKey(userID string) string {
 	return "verify:email:" + userID
 }
 
+func verificationCodeEmailCacheKey(email string) string {
+	return "verify:email:raw:" + email
+}
+
 func verificationCodeRateLimitKey(userID string) string {
 	return "verify:email:limit:" + userID
+}
+
+func verificationCodeEmailRateLimitKey(email string) string {
+	return "verify:email:raw:limit:" + email
+}
+
+func normalizeVerificationEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
 }
 
 func generateNumericVerificationCode(length int) string {
