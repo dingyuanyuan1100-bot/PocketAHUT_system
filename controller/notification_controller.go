@@ -19,17 +19,19 @@ func NewNotificationHandler(svc *service.NotificationService) *NotificationHandl
 
 // GetLatest godoc
 // @Summary 获取最新通知
-// @Description 获取最新一条已发布通知
+// @Description 获取最新一条已发布通知，可传 since 参数（ISO时间戳）仅返回更新的通知
 // @Tags 通知公告
+// @Param since query string false "ISO时间戳，仅返回此时间之后的通知"
 // @Success 200 {object} common.Response{data=types.LatestNotificationVO}
 // @Router /notification/latest [get]
 func (h *NotificationHandler) GetLatest(c *gin.Context) {
-	n, err := h.svc.GetLatest()
+	since := c.Query("since")
+	n, err := h.svc.GetLatest(since)
 	if err != nil {
 		common.Fail(c, 500, err.Error())
 		return
 	}
-	// n 可能为 nil（无已发布通知），透传给前端
+	// n 可能为 nil（无新通知），透传给前端
 	common.Success(c, n)
 }
 

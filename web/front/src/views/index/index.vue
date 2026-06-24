@@ -292,28 +292,47 @@ function examTimeRange(t: string): string {
 const showNotification = ref(false);
 const latestNotification = ref<LatestNotification | null>(null);
 
-const READ_NOTIFICATION_KEY = 'read_notification_id';
+const NOTIFICATION_CACHE_KEY = 'notification_cache';    // 缓存 { id, title, content, created_at }
+const NOTIFICATION_TS_KEY = 'notification_timestamp';    // 最新通知时间戳
+const READ_NOTIFICATION_KEY = 'read_notification_id';    // 已读 ID
 
 async function checkNotification() {
   try {
-    const n = await notificationApi.getLatest();
-    if (!n) return; // 无已发布通知
-    const readId = uni.getStorageSync(READ_NOTIFICATION_KEY);
-    if (readId === n.id) return; // 已读
-    latestNotification.value = n;
-    showNotification.value = true;
+    // 带上本地时间戳请求，仅当有新通知时才返回数据
+    const ts = uni.getStorageSync(NOTIFICATION_TS_KEY) as string | '';
+    const n = await notificationApi.getLatest(ts || undefined);
+
+    if (n) {
+      // 有新通知 → 缓存 + 更新戳
+      uni.setStorageSync(NOTIFICATION_CACHE_KEY, n);
+      uni.setStorageSync(NOTIFICATION_TS_KEY, n.created_at);
+
+      const readId = uni.getStorageSync(READ_NOTIFICATION_KEY);
+      if (readId === n.id) return;
+
+      latestNotification.value = n;
+      showNotification.value = true;
+    } else {
+      // 无新通知 → 读本地缓存
+      const cached = uni.getStorageSync(NOTIFICATION_CACHE_KEY) as LatestNotification | null;
+      if (!cached) return;
+
+      const readId = uni.getStorageSync(READ_NOTIFICATION_KEY);
+      if (readId === cached.id) return;
+
+      latestNotification.value = cached;
+      showNotification.value = true;
+    }
   } catch {
     // 静默失败，不影响首页加载
   }
 }
 
 function ignoreNotification() {
-  // 不写入已读，下次仍会弹窗
   showNotification.value = false;
 }
 
 function readNotification() {
-  // 标记已读，下次不再弹窗
   if (latestNotification.value) {
     uni.setStorageSync(READ_NOTIFICATION_KEY, latestNotification.value.id);
   }

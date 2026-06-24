@@ -1,13 +1,17 @@
 package service
 
 import (
+	"context"
 	"fmt"
 	"time"
 
+	"github.com/domye/campus/common"
 	"github.com/domye/campus/model"
 	"github.com/domye/campus/types"
 	"gorm.io/gorm"
 )
+
+const notificationCacheTTL = 5 * time.Minute
 
 type NotificationService struct {
 	db *gorm.DB
@@ -15,6 +19,12 @@ type NotificationService struct {
 
 func NewNotificationService() *NotificationService {
 	return &NotificationService{db: model.GetDB()}
+}
+
+func (s *NotificationService) invalidateCache(ctx context.Context) {
+	if common.RedisEnabled {
+		_ = common.RedisDel(ctx, common.CacheKeyNotificationLatest())
+	}
 }
 
 // Create 新增通知
@@ -33,6 +43,7 @@ func (s *NotificationService) Create(req *types.CreateNotificationReq) (*types.N
 	if err := s.db.Create(&n).Error; err != nil {
 		return nil, fmt.Errorf("创建通知失败: %w", err)
 	}
+	s.invalidateCache(context.Background())
 	return s.toVO(&n), nil
 }
 
@@ -49,6 +60,7 @@ func (s *NotificationService) Update(id int, req *types.UpdateNotificationReq) (
 	if err := s.db.Save(n).Error; err != nil {
 		return nil, fmt.Errorf("更新通知失败: %w", err)
 	}
+	s.invalidateCache(context.Background())
 	return s.toVO(n), nil
 }
 
@@ -57,6 +69,7 @@ func (s *NotificationService) Delete(id int) error {
 	if err := s.db.Delete(&model.Notification{}, id).Error; err != nil {
 		return fmt.Errorf("删除通知失败: %w", err)
 	}
+	s.invalidateCache(context.Background())
 	return nil
 }
 
@@ -88,18 +101,54 @@ func (s *NotificationService) List(q *types.NotificationQuery) (*types.Paginated
 }
 
 // GetLatest 获取最新一条已发布通知
-func (s *NotificationService) GetLatest() (*types.LatestNotificationVO, error) {
+// since 为 ISO 时间戳，指定后仅返回此时间之后发布的通知
+func (s *NotificationService) GetLatest(since string) (*types.LatestNotificationVO, error) {
+	ctx := context.Background()
+	cacheKey := common.CacheKeyNotificationLatest()
+
+	// 优先走 Redis 缓存
+	if common.RedisEnabled {
+		var cached types.LatestNotificationVO
+		if err := common.RedisGetJSON(ctx, cacheKey, &cached); err == nil {
+			if since == "" {
+				return &cached, nil
+			}
+			sinceTime, err := time.ParseInLocation("2006-01-02 15:04:05", since, time.Local)
+			if err != nil {
+				return &cached, nil
+			}
+			cachedTime, _ := time.ParseInLocation("2006-01-02 15:04:05", cached.CreatedAt, time.Local)
+			if !cachedTime.Before(sinceTime) {
+				return &cached, nil
+			}
+		}
+	}
+
+	// 缓存未命中 → 查数据库
+	query := s.db.Where("status = ?", "published")
+	if since != "" {
+		if t, err := time.ParseInLocation("2006-01-02 15:04:05", since, time.Local); err == nil {
+			query = query.Where("created_at >= ?", t)
+		}
+	}
+
 	var n model.Notification
-	err := s.db.Where("status = ?", "published").
-		Order("created_at DESC").
-		First(&n).Error
+	err := query.Order("created_at DESC").First(&n).Error
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return nil, nil
 		}
 		return nil, fmt.Errorf("查询最新通知失败: %w", err)
 	}
-	return s.toLatestVO(&n), nil
+
+	result := s.toLatestVO(&n)
+
+	// 回写缓存
+	if common.RedisEnabled {
+		_ = common.RedisSetJSON(ctx, cacheKey, result, notificationCacheTTL)
+	}
+
+	return result, nil
 }
 
 func (s *NotificationService) getByID(id int) (*model.Notification, error) {

@@ -129,6 +129,10 @@ func CacheKeyCafeteriaCategories() string {
 	return "cache:cafeteria:categories"
 }
 
+func CacheKeyNotificationLatest() string {
+	return "cache:notification:latest"
+}
+
 func CacheKeyVoteRankings(params string) string {
 	return fmt.Sprintf("cache:vote:rankings:%s", params)
 }
