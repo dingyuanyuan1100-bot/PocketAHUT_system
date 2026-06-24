@@ -27,6 +27,8 @@ type DishQuery struct {
 
 // CompareQuery 比价参数
 type CompareQuery struct {
+	Page        int    `form:"page"`
+	Size        int    `form:"size"`
 	CampusID    int    `form:"campus_id"`
 	CafeteriaID int    `form:"cafeteria_id"`
 	CategoryID  int    `form:"category_id"`
@@ -55,12 +57,12 @@ type DishVO struct {
 // CompareResponse 比价响应
 type CompareResponse struct {
 	Items []DishVO     `json:"items"`
+	Total int64        `json:"total"`
 	Stats CompareStats `json:"stats"`
 }
 
 // CompareStats 比价聚合统计
 type CompareStats struct {
-	AvgPrice float64 `json:"avg_price"`
 	MinPrice float64 `json:"min_price"`
 	MaxPrice float64 `json:"max_price"`
 	Count    int     `json:"count"`

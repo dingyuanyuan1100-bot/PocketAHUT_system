@@ -2,7 +2,7 @@ package service
 
 import (
 	"context"
-	"math"
+	"fmt"
 	"strings"
 	"time"
 
@@ -254,41 +254,62 @@ func (s *CafeteriaService) Compare(q *types.CompareQuery) (*types.CompareRespons
 		return &cached, nil
 	}
 
-	query := s.db.Table("dishes").
-		Select(`dishes.*, windows.name as window_name, windows.cafeteria_id,
-			dish_categories.name as category_name`).
-		Joins("LEFT JOIN windows ON windows.id = dishes.window_id").
-		Joins("LEFT JOIN dish_categories ON dish_categories.id = dishes.category_id").
-		Where("dishes.status = 1")
+	page := q.Page
+	if page < 1 {
+		page = 1
+	}
+	size := q.Size
+	if size < 1 {
+		size = 20
+	}
 
-	if q.CampusID > 0 {
-		query = query.Where("windows.campus_id = ?", q.CampusID)
+	order := "dishes.price asc"
+	if q.Sort == "desc" {
+		order = "dishes.price desc"
 	}
-	if q.CafeteriaID > 0 {
-		query = query.Where("windows.cafeteria_id = ?", q.CafeteriaID)
-	}
-	if q.CategoryID > 0 {
-		query = query.Where("dishes.category_id = ?", q.CategoryID)
-	}
-	if q.Keyword != "" {
-		var synonyms []string
-		s.db.Model(&model.Synonym{}).
-			Where("word ILIKE ? OR synonym ILIKE ?", "%"+q.Keyword+"%", "%"+q.Keyword+"%").
-			Pluck("synonym", &synonyms)
-		terms := append([]string{q.Keyword}, synonyms...)
-		var likeClause strings.Builder
-		args := make([]any, 0)
-		for i, t := range terms {
-			if i > 0 {
-				likeClause.WriteString(" OR ")
-			}
-			likeClause.WriteString("dishes.name ILIKE ?")
-			args = append(args, "%"+t+"%")
+
+	// 构建 WHERE 子句的闭包（每次调用返回独立查询链）
+	buildWhere := func(tx *gorm.DB) *gorm.DB {
+		tx = tx.Where("dishes.status = 1")
+		if q.CampusID > 0 {
+			tx = tx.Where("windows.campus_id = ?", q.CampusID)
 		}
-		query = query.Where("("+likeClause.String()+")", args...)
+		if q.CafeteriaID > 0 {
+			tx = tx.Where("windows.cafeteria_id = ?", q.CafeteriaID)
+		}
+		if q.CategoryID > 0 {
+			tx = tx.Where("dishes.category_id = ?", q.CategoryID)
+		}
+		if q.Keyword != "" {
+			var synonyms []string
+			s.db.Model(&model.Synonym{}).
+				Where("word ILIKE ? OR synonym ILIKE ?", "%"+q.Keyword+"%", "%"+q.Keyword+"%").
+				Pluck("synonym", &synonyms)
+			terms := append([]string{q.Keyword}, synonyms...)
+			var likeClause strings.Builder
+			args := make([]any, 0)
+			for i, t := range terms {
+				if i > 0 {
+					likeClause.WriteString(" OR ")
+				}
+				likeClause.WriteString("dishes.name ILIKE ?")
+				args = append(args, "%"+t+"%")
+			}
+			tx = tx.Where("("+likeClause.String()+")", args...)
+		}
+		return tx
 	}
 
-	// 临时结构
+	// 1. 总数
+	var total int64
+	if err := buildWhere(s.db.Table("dishes").
+		Joins("LEFT JOIN windows ON windows.id = dishes.window_id").
+		Joins("LEFT JOIN dish_categories ON dish_categories.id = dishes.category_id")).
+		Count(&total).Error; err != nil {
+		return nil, fmt.Errorf("查询比价总数失败: %w", err)
+	}
+
+	// 2. 查询分页数据
 	type dishRow struct {
 		model.Dish
 		WindowName   string `json:"window_name"`
@@ -296,15 +317,45 @@ func (s *CafeteriaService) Compare(q *types.CompareQuery) (*types.CompareRespons
 		CafeteriaID  int    `json:"cafeteria_id"`
 	}
 	var tmp []dishRow
-	order := "dishes.price asc"
-	if q.Sort == "desc" {
-		order = "dishes.price desc"
+	if err := buildWhere(s.db.Table("dishes").
+		Select(`dishes.*, windows.name as window_name, windows.cafeteria_id,
+			dish_categories.name as category_name`).
+		Joins("LEFT JOIN windows ON windows.id = dishes.window_id").
+		Joins("LEFT JOIN dish_categories ON dish_categories.id = dishes.category_id")).
+		Order(order).
+		Offset((page - 1) * size).
+		Limit(size).
+		Scan(&tmp).Error; err != nil {
+		return nil, fmt.Errorf("查询比价数据失败: %w", err)
 	}
-	query.Order(order).Scan(&tmp)
 
-	rows := make([]types.DishVO, 0, len(tmp))
-	for _, r := range tmp {
-		rows = append(rows, types.DishVO{
+	// 3. SQL 聚合统计
+	type statsRow struct {
+		Count    int64   `gorm:"column:count"`
+		MinPrice float64 `gorm:"column:min_price"`
+		MaxPrice float64 `gorm:"column:max_price"`
+	}
+	var sr statsRow
+	if err := buildWhere(s.db.Table("dishes").
+		Select(`COUNT(*) as count,
+			COALESCE(MIN(dishes.price),0) as min_price,
+			COALESCE(MAX(dishes.price),0) as max_price`).
+		Joins("LEFT JOIN windows ON windows.id = dishes.window_id").
+		Joins("LEFT JOIN dish_categories ON dish_categories.id = dishes.category_id")).
+		Scan(&sr).Error; err != nil {
+		return nil, fmt.Errorf("查询比价聚合失败: %w", err)
+	}
+
+	stats := types.CompareStats{
+		Count:    int(sr.Count),
+		MinPrice: sr.MinPrice,
+		MaxPrice: sr.MaxPrice,
+	}
+
+	// 当前页标记最低价
+	rows := make([]types.DishVO, len(tmp))
+	for i, r := range tmp {
+		rows[i] = types.DishVO{
 			ID:            r.ID,
 			WindowID:      r.WindowID,
 			CategoryID:    r.CategoryID,
@@ -316,37 +367,11 @@ func (s *CafeteriaService) Compare(q *types.CompareQuery) (*types.CompareRespons
 			CafeteriaName: model.CafeteriaNames[r.CafeteriaID],
 			WindowName:    r.WindowName,
 			CategoryName:  r.CategoryName,
-		})
-	}
-
-	// 聚合统计
-	var stats types.CompareStats
-	stats.Count = len(rows)
-	if stats.Count > 0 {
-		var sum float64
-		minPrice := math.MaxFloat64
-		maxPrice := 0.0
-		for _, r := range rows {
-			sum += r.Price
-			if r.Price < minPrice {
-				minPrice = r.Price
-			}
-			if r.Price > maxPrice {
-				maxPrice = r.Price
-			}
-		}
-		stats.AvgPrice = math.Round(sum/float64(stats.Count)*100) / 100
-		stats.MinPrice = minPrice
-		stats.MaxPrice = maxPrice
-
-		for i := range rows {
-			if rows[i].Price == minPrice {
-				rows[i].IsLowest = true
-			}
+			IsLowest:      r.Price == stats.MinPrice,
 		}
 	}
 
-	result := &types.CompareResponse{Items: rows, Stats: stats}
+	result := &types.CompareResponse{Items: rows, Total: total, Stats: stats}
 	cacheSetJSON(ctx, cacheKeyStr, result, 2*time.Minute)
 	return result, nil
 }

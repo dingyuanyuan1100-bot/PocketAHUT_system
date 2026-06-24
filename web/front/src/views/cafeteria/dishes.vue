@@ -26,17 +26,9 @@
           <view class="filter-tag">{{ catLabel }} ▼</view>
         </picker>
         <picker :range="sortList" range-key="label" @change="onCompareSort">
-          <view class="filter-tag">{{ sortLabel }} ▼</view>
+          <view class="filter-tag">{{ sortDisplayLabel }} ▼</view>
         </picker>
       </template>
-      <view class="search-inline" v-if="activeTab === 'dishes'">
-        <input
-          v-model="keyword"
-          placeholder="搜菜品"
-          class="search-input"
-          @confirm="search" />
-        <text class="search-btn" @click="search">搜索</text>
-      </view>
     </view>
     <view class="compare-extra" v-if="activeTab === 'compare'">
       <input
@@ -49,7 +41,7 @@
 
     <!-- 内容区 -->
     <view class="content-wrap">
-      <template v-if="activeCafe === 0 && activeTab !== 'rank'">
+      <template v-if="activeCafe === 0 && activeTab === 'dishes'">
         <view class="placeholder-prompt">
           <view class="prompt-main">
             <text class="prompt-ico icon icon-fork-knife-crossed"></text>
@@ -110,11 +102,8 @@
       </template>
 
       <template v-else-if="activeTab === 'compare'">
-        <scroll-view scroll-y class="compare-panel">
+        <scroll-view scroll-y class="compare-panel" @scrolltolower="loadMoreCompare">
           <view class="stats-bar" v-if="compareStats">
-            <text class="stat-item"
-              >均价 ¥{{ compareStats.avg_price.toFixed(2) }}</text
-            >
             <text class="stat-item"
               >最低 ¥{{ compareStats.min_price.toFixed(2) }}</text
             >
@@ -151,6 +140,12 @@
                 <text class="lowest-badge" v-if="item.is_lowest">最低价</text>
               </view>
             </view>
+            <view class="loadmore-box" v-if="compareLoadingMore"
+              ><text class="loadmore-text">加载中...</text></view
+            >
+            <view class="loadmore-box" v-else-if="compareList.length < compareTotal && compareList.length > 0"
+              ><text class="loadmore-text">上拉加载更多</text></view
+            >
           </view>
         </scroll-view>
       </template>
@@ -339,7 +334,6 @@ const activeTab = ref<"dishes" | "compare" | "rank">("dishes");
 const activeWindow = ref(0);
 const windows = ref<{ id: number; cafeteria_id: number; name: string }[]>([]);
 const dishes = ref<DishVO[]>([]);
-const keyword = ref("");
 const loading = ref(false);
 const dishPage = ref(1);
 const dishTotal = ref(0);
@@ -355,15 +349,21 @@ const sortList = [
   { value: "asc", label: "价格↑" },
   { value: "desc", label: "价格↓" },
 ];
-const sortLabel = ref("价格↑");
+const sortLabel = ref("asc");
+const sortDisplayLabel = computed(
+  () => sortList.find(s => s.value === sortLabel.value)?.label || "价格↑"
+);
+const COMPARE_PAGE_SIZE = 20;
 const compareList = ref<DishVO[]>([]);
 const compareStats = ref<{
-  avg_price: number;
   min_price: number;
   max_price: number;
   count: number;
 } | null>(null);
 const compareLoading = ref(false);
+const compareLoadingMore = ref(false);
+const comparePage = ref(1);
+const compareTotal = ref(0);
 
 // ===== 排行状态 =====
 const rankings = ref<RankingVO[]>([]);
@@ -420,8 +420,7 @@ function onCampus(e: any) {
   activeWindow.value = 0;
   updateCafeterias();
   refreshCurrent();
-  if (activeTab.value === "compare" && catLabel.value !== "选择分类")
-    doCompare();
+  if (activeTab.value === "compare") doCompare();
 }
 
 function onCafe(e: any) {
@@ -431,14 +430,16 @@ function onCafe(e: any) {
   activeCafe.value = item.value;
   activeWindow.value = 0;
   refreshCurrent();
-  if (activeTab.value === "compare" && catLabel.value !== "选择分类")
-    doCompare();
+  if (activeTab.value === "compare") doCompare();
 }
 
 function switchTab(tab: "dishes" | "compare" | "rank") {
   activeTab.value = tab;
   if (tab === "rank") loadVoteTasks();
-  if (tab === "compare") loadCompareCategories();
+  if (tab === "compare") {
+    loadCompareCategories();
+    doCompare();
+  }
   refreshCurrent();
 }
 
@@ -456,7 +457,6 @@ async function onDishScrollBottom() {
     if (activeCampus.value > 0) params.campus_id = activeCampus.value
     if (activeCafe.value > 0) params.cafeteria_id = activeCafe.value
     if (activeWindow.value > 0) params.window_id = activeWindow.value
-    if (keyword.value) params.keyword = keyword.value
     const res = await cafeteriaApi.getDishes(params)
     dishes.value.push(...res.rows)
   } catch (_) { dishPage.value-- } finally { dishLoadingMore.value = false }
@@ -464,7 +464,13 @@ async function onDishScrollBottom() {
 
 async function refreshCurrent() {
   if (activeTab.value === "dishes") {
-    await Promise.all([loadWindows(), loadDishes()]);
+    await loadWindows();
+    if (windows.value.length > 0) {
+      activeWindow.value = windows.value[0].id;
+    } else {
+      activeWindow.value = 0;
+    }
+    await loadDishes();
   } else if (activeTab.value === "compare") {
     /* categories loaded on tab switch */
   } else {
@@ -506,17 +512,12 @@ async function loadDishes() {
     if (activeCampus.value > 0) params.campus_id = activeCampus.value;
     if (activeCafe.value > 0) params.cafeteria_id = activeCafe.value;
     if (activeWindow.value > 0) params.window_id = activeWindow.value;
-    if (keyword.value) params.keyword = keyword.value;
     const res = await cafeteriaApi.getDishes(params);
     dishes.value = res.rows;
     dishTotal.value = res.total;
   } finally {
     loading.value = false;
   }
-}
-
-function search() {
-  loadDishes();
 }
 
 // ===== 比价 =====
@@ -534,7 +535,7 @@ async function loadCompareCategories() {
 function onCompareCat(e: any) {
   const idx = e.detail.value;
   catLabel.value = catList.value[idx].label;
-  if (idx > 0) doCompare();
+  doCompare();
 }
 
 function onCompareSort(e: any) {
@@ -544,10 +545,13 @@ function onCompareSort(e: any) {
 }
 
 async function doCompare() {
-  if (activeCafe.value === 0) return;
   compareLoading.value = true;
+  comparePage.value = 1;
+  compareList.value = [];
   try {
     const params: Record<string, any> = {
+      page: 1,
+      size: COMPARE_PAGE_SIZE,
       category_id:
         catList.value.find((c) => c.label === catLabel.value)?.value || 0,
       sort: sortLabel.value,
@@ -557,9 +561,33 @@ async function doCompare() {
     if (compareKeyword.value) params.keyword = compareKeyword.value;
     const res = await cafeteriaApi.compare(params);
     compareList.value = res.items;
+    compareTotal.value = res.total;
     compareStats.value = res.stats;
   } finally {
     compareLoading.value = false;
+  }
+}
+
+async function loadMoreCompare() {
+  if (compareLoadingMore.value || compareList.value.length >= compareTotal.value) return;
+  compareLoadingMore.value = true;
+  const nextPage = comparePage.value + 1;
+  try {
+    const params: Record<string, any> = {
+      page: nextPage,
+      size: COMPARE_PAGE_SIZE,
+      category_id:
+        catList.value.find((c) => c.label === catLabel.value)?.value || 0,
+      sort: sortLabel.value,
+    };
+    if (activeCampus.value > 0) params.campus_id = activeCampus.value;
+    if (activeCafe.value > 0) params.cafeteria_id = activeCafe.value;
+    if (compareKeyword.value) params.keyword = compareKeyword.value;
+    const res = await cafeteriaApi.compare(params);
+    compareList.value.push(...res.items);
+    comparePage.value = nextPage;
+  } finally {
+    compareLoadingMore.value = false;
   }
 }
 
@@ -692,28 +720,6 @@ onShow(async () => {
 }
 .filter-tag.muted {
   color: #bbb;
-}
-.search-inline {
-  flex: 1;
-  display: flex;
-  gap: 8rpx;
-  min-width: 0;
-}
-.search-inline .search-input {
-  flex: 1;
-  background: $linen-cream;
-  padding: 10rpx 16rpx;
-  border-radius: 12rpx;
-  font-size: 26rpx;
-  min-width: 0;
-}
-.search-inline .search-btn {
-  background: $terracotta;
-  color: #fff;
-  padding: 10rpx 24rpx;
-  border-radius: 12rpx;
-  font-size: 24rpx;
-  flex-shrink: 0;
 }
 
 .content-wrap {

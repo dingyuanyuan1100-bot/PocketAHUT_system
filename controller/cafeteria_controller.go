@@ -439,6 +439,8 @@ func (h *CafeteriaHandler) DeleteSynonym(c *gin.Context) {
 // @Router /cafeteria/compare [get]
 func (h *CafeteriaHandler) Compare(c *gin.Context) {
 	var q types.CompareQuery
+	q.Page = getPage(c)
+	q.Size = getSize(c)
 	q.CampusID, _ = strconv.Atoi(c.Query("campus_id"))
 	q.CafeteriaID, _ = strconv.Atoi(c.Query("cafeteria_id"))
 	q.CategoryID, _ = strconv.Atoi(c.Query("category_id"))

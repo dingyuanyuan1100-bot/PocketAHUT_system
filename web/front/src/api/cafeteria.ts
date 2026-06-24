@@ -18,7 +18,8 @@ export interface DishVO {
 
 export interface CompareResult {
   items: DishVO[]
-  stats: { avg_price: number; min_price: number; max_price: number; count: number }
+  total: number
+  stats: { min_price: number; max_price: number; count: number }
 }
 
 export interface VoteTaskVO {

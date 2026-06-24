@@ -27,7 +27,6 @@
 
     <!-- 聚合统计 -->
     <view class="stats-bar" v-if="stats">
-      <text class="stat-item">均价 ¥{{ stats.avg_price.toFixed(2) }}</text>
       <text class="stat-item">最低 ¥{{ stats.min_price.toFixed(2) }}</text>
       <text class="stat-item">最高 ¥{{ stats.max_price.toFixed(2) }}</text>
       <text class="stat-item">{{ stats.count }} 个菜品</text>
@@ -40,7 +39,7 @@
       ><text class="empty-ico icon icon-search"></text
       ><text class="empty-txt">暂无数据</text></view
     >
-    <view class="dish-list" v-else>
+    <scroll-view class="dish-list" scroll-y @scrolltolower="loadMore">
       <view
         class="dish-card"
         v-for="item in list"
@@ -59,7 +58,13 @@
           <text class="lowest-badge" v-if="item.is_lowest">最低价</text>
         </view>
       </view>
-    </view>
+      <view class="loadmore-box" v-if="loadingMore"
+        ><text class="loadmore-text">加载中...</text></view
+      >
+      <view class="loadmore-box" v-else-if="list.length < total && list.length > 0"
+        ><text class="loadmore-text">上拉加载更多</text></view
+      >
+    </scroll-view>
   </view>
 </template>
 
@@ -107,9 +112,13 @@ async function loadCategories() {
   } catch (e) {}
 }
 
+const PAGE_SIZE = 20;
 const list = ref<DishVO[]>([]);
 const stats = ref<CompareStats | null>(null);
 const loading = ref(false);
+const loadingMore = ref(false);
+const page = ref(1);
+const total = ref(0);
 const keyword = ref("");
 
 onShow(() => {
@@ -117,13 +126,13 @@ onShow(() => {
 });
 
 async function doCompare() {
-  if (!catVal.value) {
-    uni.showToast({ title: "请选择分类", icon: "none" });
-    return;
-  }
   loading.value = true;
+  page.value = 1;
+  list.value = [];
   try {
     const params: Record<string, any> = {
+      page: 1,
+      size: PAGE_SIZE,
       category_id: catVal.value,
       sort: sortVal.value,
       keyword: keyword.value,
@@ -131,9 +140,31 @@ async function doCompare() {
     if (scopeVal.value > 0) params.campus_id = scopeVal.value;
     const res = await cafeteriaApi.compare(params);
     list.value = res.items;
+    total.value = res.total;
     stats.value = res.stats;
   } finally {
     loading.value = false;
+  }
+}
+
+async function loadMore() {
+  if (loadingMore.value || list.value.length >= total.value) return;
+  loadingMore.value = true;
+  const nextPage = page.value + 1;
+  try {
+    const params: Record<string, any> = {
+      page: nextPage,
+      size: PAGE_SIZE,
+      category_id: catVal.value,
+      sort: sortVal.value,
+      keyword: keyword.value,
+    };
+    if (scopeVal.value > 0) params.campus_id = scopeVal.value;
+    const res = await cafeteriaApi.compare(params);
+    list.value.push(...res.items);
+    page.value = nextPage;
+  } finally {
+    loadingMore.value = false;
   }
 }
 
@@ -146,6 +177,7 @@ function onCat(e: any) {
   const i = e.detail.value;
   catLabel.value = catList.value[i].label;
   catVal.value = catList.value[i].value;
+  doCompare();
 }
 function onSort(e: any) {
   const i = e.detail.value;
@@ -214,6 +246,7 @@ function onSort(e: any) {
   color: #5a4a3a;
 }
 .dish-list {
+  height: calc(100vh - 280rpx);
   padding: 16rpx 32rpx;
 }
 .dish-card {
