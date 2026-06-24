@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import clsx from 'clsx'
 import { motion, AnimatePresence } from 'framer-motion'
+import { useState } from 'react'
 import {
   LuFileText,
   LuChartColumn,
@@ -19,6 +19,7 @@ import {
   LuGlobe,
   LuLayoutDashboard,
 } from 'react-icons/lu'
+
 import type { PageKey } from '../App'
 
 interface Props {

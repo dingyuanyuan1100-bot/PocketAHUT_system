@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
+
 import {
   createSynonym,
   deleteSynonym,
@@ -47,7 +48,7 @@ export default function Synonyms() {
   };
 
   const handleSave = async () => {
-    if (!form.word.trim() || !form.synonym.trim()) return;
+    if (!form.word.trim() || !form.synonym.trim()) {return;}
     if (editItem) {
       await updateSynonym(editItem.id, form);
     } else {
@@ -58,7 +59,7 @@ export default function Synonyms() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm("确定删除？")) return;
+    if (!confirm("确定删除？")) {return;}
     await deleteSynonym(id);
     load();
   };

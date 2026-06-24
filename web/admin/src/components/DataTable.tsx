@@ -47,13 +47,13 @@ export default function DataTable<T extends Record<string, any>>({
   const getPageNumbers = () => {
     const pages: number[] = [];
     if (totalPages <= 5) {
-      for (let i = 1; i <= totalPages; i++) pages.push(i);
+      for (let i = 1; i <= totalPages; i++) {pages.push(i);}
     } else if (page <= 3) {
-      for (let i = 1; i <= 5; i++) pages.push(i);
+      for (let i = 1; i <= 5; i++) {pages.push(i);}
     } else if (page >= totalPages - 2) {
-      for (let i = totalPages - 4; i <= totalPages; i++) pages.push(i);
+      for (let i = totalPages - 4; i <= totalPages; i++) {pages.push(i);}
     } else {
-      for (let i = page - 2; i <= page + 2; i++) pages.push(i);
+      for (let i = page - 2; i <= page + 2; i++) {pages.push(i);}
     }
     return pages;
   };

@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
+
 import {
   createWindow,
   deleteWindow,
@@ -91,7 +92,7 @@ export default function Windows() {
   };
 
   const handleSave = async () => {
-    if (!form.name.trim()) return;
+    if (!form.name.trim()) {return;}
     if (editItem) {
       await updateWindow(editItem.id, form);
     } else {
@@ -102,7 +103,7 @@ export default function Windows() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm("确定删除？")) return;
+    if (!confirm("确定删除？")) {return;}
     await deleteWindow(id);
     load();
   };

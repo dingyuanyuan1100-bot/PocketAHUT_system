@@ -1,8 +1,9 @@
 import { Suspense, lazy, useState } from 'react'
-import { clearToken, getToken } from './api'
-import Sidebar from './components/Sidebar'
-import PageLoading from './components/PageLoading'
 import { LuMenu, LuX } from 'react-icons/lu'
+
+import { clearToken, getToken } from './api'
+import PageLoading from './components/PageLoading'
+import Sidebar from './components/Sidebar'
 
 const LoginPage = lazy(() => import('./pages/Login'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))

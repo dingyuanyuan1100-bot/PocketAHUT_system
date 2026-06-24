@@ -18,6 +18,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+
 import {
   fetchHotIPs,
   fetchSummary,
@@ -50,7 +51,7 @@ export default function Dashboard() {
     );
   }
 
-  if (!summary) return null;
+  if (!summary) {return null;}
 
   const hourlyData = summary.hourly.map((v, i) => ({
     hour: `${String(i).padStart(2, "0")}:00`,

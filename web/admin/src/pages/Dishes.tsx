@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
-import DataTable, { type Column } from '../components/DataTable'
+import { useState, useEffect, useRef } from 'react'
+
 import { fetchDishes, createDish, updateDish, deleteDish, fetchWindows, fetchDishCategories, batchCreateDishes, type DishRow, type WindowRow, type DishCategoryRow, type BatchDishItem } from '../api'
+import DataTable, { type Column } from '../components/DataTable'
 
 const campusOptions = [
   { value: 1, label: '本部' },
@@ -74,22 +75,22 @@ export default function Dishes() {
   // 按食堂 ID 查询窗口
   const fetchWindowsByCafeteria = async (cafeteriaId: number, mode: 'create' | 'batch') => {
     if (!cafeteriaId) {
-      if (mode === 'create') setCreateWindows([])
-      else setBatchWindows([])
+      if (mode === 'create') {setCreateWindows([])}
+      else {setBatchWindows([])}
       return
     }
-    if (mode === 'create') setCreateWindowsLoading(true)
-    else setBatchWindowsLoading(true)
+    if (mode === 'create') {setCreateWindowsLoading(true)}
+    else {setBatchWindowsLoading(true)}
     try {
       const res = await fetchWindows(1, 200, { cafeteria_id: cafeteriaId })
-      if (mode === 'create') setCreateWindows(res.rows)
-      else setBatchWindows(res.rows)
+      if (mode === 'create') {setCreateWindows(res.rows)}
+      else {setBatchWindows(res.rows)}
     } catch {
-      if (mode === 'create') setCreateWindows([])
-      else setBatchWindows([])
+      if (mode === 'create') {setCreateWindows([])}
+      else {setBatchWindows([])}
     } finally {
-      if (mode === 'create') setCreateWindowsLoading(false)
-      else setBatchWindowsLoading(false)
+      if (mode === 'create') {setCreateWindowsLoading(false)}
+      else {setBatchWindowsLoading(false)}
     }
   }
 
@@ -136,13 +137,13 @@ export default function Dishes() {
       status: item.status,
       tags: item.tags || '',
     })
-    if (cafeId > 0) fetchWindowsByCafeteria(cafeId, 'create')
-    else setCreateWindows([])
+    if (cafeId > 0) {fetchWindowsByCafeteria(cafeId, 'create')}
+    else {setCreateWindows([])}
     setShowModal(true)
   }
 
   const handleSave = async () => {
-    if (!form.name.trim() || !form.window_id || !form.category_id) return
+    if (!form.name.trim() || !form.window_id || !form.category_id) {return}
     if (editItem) {
       await updateDish(editItem.id, form)
     } else {
@@ -153,7 +154,7 @@ export default function Dishes() {
   }
 
   const handleDelete = async (id: number) => {
-    if (!confirm('确定删除？')) return
+    if (!confirm('确定删除？')) {return}
     await deleteDish(id)
     load()
   }
@@ -177,7 +178,7 @@ export default function Dishes() {
   }
 
   const removeBatchRow = (idx: number) => {
-    if (batchRows.length <= 1) return
+    if (batchRows.length <= 1) {return}
     setBatchRows(batchRows.filter((_, i) => i !== idx))
   }
 
@@ -189,21 +190,21 @@ export default function Dishes() {
 
   const parsePasteText = () => {
     const lines = batchPasteText.trim().split('\n').filter((l) => l.trim())
-    if (lines.length === 0) return
+    if (lines.length === 0) {return}
 
     const parsed: BatchDishItem[] = []
     for (const line of lines) {
       const parts = line.split('|').map((s) => s.trim())
-      if (parts.length < 2) continue
+      if (parts.length < 2) {continue}
       const name = parts[0]
       const price = parseFloat(parts[1])
-      if (!name || isNaN(price)) continue
+      if (!name || isNaN(price)) {continue}
 
       // 尝试按名称匹配分类
       let catId = batchDefaultCat
       if (parts[3]) {
         const matched = categories.find((c) => c.name === parts[3])
-        if (matched) catId = matched.id
+        if (matched) {catId = matched.id}
       }
 
       parsed.push({
@@ -353,8 +354,8 @@ export default function Dishes() {
                   <select value={form.cafeteria_id} onChange={(e) => {
                     const cafeId = Number(e.target.value)
                     setForm({ ...form, cafeteria_id: cafeId, window_id: 0 })
-                    if (cafeId > 0) fetchWindowsByCafeteria(cafeId, 'create')
-                    else setCreateWindows([])
+                    if (cafeId > 0) {fetchWindowsByCafeteria(cafeId, 'create')}
+                    else {setCreateWindows([])}
                   }}
                     className="w-full appearance-none px-3 py-2 pr-8 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm text-[#212529] outline-none focus:border-[#FF7FAC] transition-all cursor-pointer">
                     <option value={0}>请选择食堂</option>
@@ -429,8 +430,8 @@ export default function Dishes() {
                     const cafeId = Number(e.target.value)
                     setBatchCafeteriaId(cafeId)
                     setBatchWindowId(0)
-                    if (cafeId > 0) fetchWindowsByCafeteria(cafeId, 'batch')
-                    else setBatchWindows([])
+                    if (cafeId > 0) {fetchWindowsByCafeteria(cafeId, 'batch')}
+                    else {setBatchWindows([])}
                   }}
                     className="w-full appearance-none px-3 py-2 pr-8 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm text-[#212529] outline-none focus:border-[#6f42c1] transition-all cursor-pointer">
                     <option value={0}>请选择食堂</option>

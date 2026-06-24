@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
+
 import {
   createDishCategory,
   deleteDishCategory,
@@ -42,7 +43,7 @@ export default function DishCategories() {
   };
 
   const handleSave = async () => {
-    if (!form.name.trim()) return;
+    if (!form.name.trim()) {return;}
     if (editItem) {
       await updateDishCategory(editItem.id, form);
     } else {
@@ -53,7 +54,7 @@ export default function DishCategories() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm("确定删除？")) return;
+    if (!confirm("确定删除？")) {return;}
     await deleteDishCategory(id);
     load();
   };
