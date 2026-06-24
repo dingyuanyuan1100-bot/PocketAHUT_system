@@ -6,6 +6,7 @@ import {
   deleteSynonym,
   fetchSynonyms,
   updateSynonym,
+  type SynonymPayload,
   type SynonymRow,
 } from "../api";
 import DataTable, { type Column } from "../components/DataTable";
@@ -18,7 +19,7 @@ export default function Synonyms() {
   const [keyword, setKeyword] = useState("");
   const [showModal, setShowModal] = useState(false);
   const [editItem, setEditItem] = useState<SynonymRow | null>(null);
-  const [form, setForm] = useState({ word: "", synonym: "" });
+  const [form, setForm] = useState<SynonymPayload>({ word: "", synonym: "" });
   const pageSize = 20;
 
   const load = useCallback(() => {

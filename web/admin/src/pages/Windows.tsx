@@ -5,6 +5,7 @@ import {
   createWindow,
   deleteWindow,
   fetchWindows,
+  type WindowPayload,
   updateWindow,
   type WindowRow,
 } from "../api";
@@ -47,7 +48,7 @@ export default function Windows() {
   );
   const [showModal, setShowModal] = useState(false);
   const [editItem, setEditItem] = useState<WindowRow | null>(null);
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<WindowPayload>({
     campus_id: 1,
     cafeteria_id: 1,
     name: "",

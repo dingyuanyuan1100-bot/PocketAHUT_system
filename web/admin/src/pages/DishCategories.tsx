@@ -5,6 +5,7 @@ import {
   createDishCategory,
   deleteDishCategory,
   fetchDishCategories,
+  type DishCategoryPayload,
   updateDishCategory,
   type DishCategoryRow,
 } from "../api";
@@ -15,7 +16,7 @@ export default function DishCategories() {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editItem, setEditItem] = useState<DishCategoryRow | null>(null);
-  const [form, setForm] = useState({ name: "", sort_order: 0 });
+  const [form, setForm] = useState<DishCategoryPayload>({ name: "", sort_order: 0 });
 
   const load = () => {
     setLoading(true);
