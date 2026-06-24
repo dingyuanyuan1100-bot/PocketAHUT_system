@@ -1,5 +1,7 @@
 package config
 
+import "time"
+
 func RedisConnString() string {
 	ensureInitialized()
 	return currentConfig.Redis.ConnString
@@ -78,4 +80,19 @@ func MailUseTLS() bool {
 func MailTimeout() int {
 	ensureInitialized()
 	return currentConfig.Mail.Timeout
+}
+
+func EmailVerifyCodeLength() int {
+	ensureInitialized()
+	return currentConfig.EmailVerify.CodeLength
+}
+
+func EmailVerifyCodeTTL() time.Duration {
+	ensureInitialized()
+	return time.Duration(currentConfig.EmailVerify.CodeTTL) * time.Second
+}
+
+func EmailVerifySendGap() time.Duration {
+	ensureInitialized()
+	return time.Duration(currentConfig.EmailVerify.SendGap) * time.Second
 }

@@ -1,0 +1,250 @@
+package service
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	htmltemplate "html/template"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/domye/campus/client"
+	"github.com/domye/campus/common"
+	"github.com/domye/campus/config"
+	"github.com/domye/campus/model"
+	"github.com/go-redis/redis/v8"
+)
+
+const (
+	defaultVerificationSubject    = "口袋安工大 验证码"
+	verificationTemplatePath      = "templates/mail/verification_code.html"
+)
+
+var (
+	ErrUserEmailNotBound         = errors.New("用户未绑定邮箱")
+	ErrVerificationCodeInvalid   = errors.New("验证码错误")
+	ErrVerificationCodeExpired   = errors.New("验证码已过期")
+	ErrVerificationCodeRateLimit = errors.New("验证码发送过于频繁，请稍后再试")
+	ErrVerificationStoreDisabled = errors.New("验证码存储未启用")
+)
+
+type UserEmailRepository interface {
+	GetUserByID(context.Context, string) (*model.User, error)
+}
+
+type VerificationCodeStore interface {
+	Set(context.Context, string, string, time.Duration) error
+	Get(context.Context, string) (string, error)
+	Delete(context.Context, string) error
+}
+
+type VerificationMailService struct {
+	mailGateway client.MailGateway
+	userRepo    UserEmailRepository
+	codeStore   VerificationCodeStore
+	tmpl        *htmltemplate.Template
+	subject     string
+	codeTTL     time.Duration
+	sendGap     time.Duration
+	codeLength  int
+}
+
+type verificationTemplateData struct {
+	Code      string
+	Username  string
+	Email     string
+	ExpiresIn int
+	Year      int
+}
+
+type modelUserEmailRepository struct{}
+
+func (modelUserEmailRepository) GetUserByID(ctx context.Context, userID string) (*model.User, error) {
+	return model.GetUserByID(ctx, userID)
+}
+
+type redisVerificationCodeStore struct{}
+
+func (redisVerificationCodeStore) Set(ctx context.Context, key, value string, ttl time.Duration) error {
+	if !common.RedisEnabled {
+		return ErrVerificationStoreDisabled
+	}
+	return common.RedisSet(ctx, key, value, ttl)
+}
+
+func (redisVerificationCodeStore) Get(ctx context.Context, key string) (string, error) {
+	if !common.RedisEnabled {
+		return "", ErrVerificationStoreDisabled
+	}
+	value, err := common.RedisGet(ctx, key)
+	if errors.Is(err, redis.Nil) {
+		return "", ErrVerificationCodeExpired
+	}
+	return value, err
+}
+
+func (redisVerificationCodeStore) Delete(ctx context.Context, key string) error {
+	if !common.RedisEnabled {
+		return ErrVerificationStoreDisabled
+	}
+	return common.RedisDel(ctx, key)
+}
+
+func NewVerificationMailService(mailGateway client.MailGateway) (*VerificationMailService, error) {
+	if mailGateway == nil {
+		return nil, fmt.Errorf("mail gateway 未初始化")
+	}
+
+	tmplBytes, err := os.ReadFile(verificationTemplatePath)
+	if err != nil {
+		return nil, fmt.Errorf("读取验证码邮件模板失败: %w", err)
+	}
+
+	tmpl, err := htmltemplate.New("verification_code_email").Parse(string(tmplBytes))
+	if err != nil {
+		return nil, fmt.Errorf("解析验证码邮件模板失败: %w", err)
+	}
+
+	return &VerificationMailService{
+		mailGateway: mailGateway,
+		userRepo:    modelUserEmailRepository{},
+		codeStore:   redisVerificationCodeStore{},
+		tmpl:        tmpl,
+		subject:     defaultVerificationSubject,
+		codeTTL:     config.EmailVerifyCodeTTL(),
+		sendGap:     config.EmailVerifySendGap(),
+		codeLength:  config.EmailVerifyCodeLength(),
+	}, nil
+}
+
+func (s *VerificationMailService) SendVerificationCode(ctx context.Context, userID string) error {
+	user, err := s.userRepo.GetUserByID(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("查询用户失败: %w", err)
+	}
+
+	userEmail := strings.TrimSpace(user.Email)
+	if userEmail == "" {
+		return ErrUserEmailNotBound
+	}
+
+	if err := s.acquireSendPermission(ctx, userID); err != nil {
+		return err
+	}
+
+	code := generateNumericVerificationCode(s.codeLength)
+	if err := s.codeStore.Set(ctx, verificationCodeCacheKey(userID), code, s.codeTTL); err != nil {
+		s.releaseSendPermission(ctx, userID)
+		return fmt.Errorf("保存验证码失败: %w", err)
+	}
+
+	body, err := s.renderVerificationTemplate(verificationTemplateData{
+		Code:      code,
+		Username:  strings.TrimSpace(user.Username),
+		Email:     userEmail,
+		ExpiresIn: int(s.codeTTL / time.Minute),
+		Year:      time.Now().Year(),
+	})
+	if err != nil {
+		return fmt.Errorf("渲染验证码邮件模板失败: %w", err)
+	}
+
+	_, err = s.mailGateway.Enqueue(ctx, client.MailMessage{
+		To:          []string{userEmail},
+		Subject:     s.subject,
+		Body:        body,
+		ContentType: client.MailContentTypeHTML,
+	})
+	if err != nil {
+		_ = s.codeStore.Delete(ctx, verificationCodeCacheKey(userID))
+		s.releaseSendPermission(ctx, userID)
+		return fmt.Errorf("提交验证码邮件发送任务失败: %w", err)
+	}
+
+	common.SysLog(fmt.Sprintf("verification email queued: user_id=%s email=%s", userID, userEmail))
+	return nil
+}
+
+func (s *VerificationMailService) acquireSendPermission(ctx context.Context, userID string) error {
+	if s.sendGap <= 0 {
+		return nil
+	}
+
+	if !common.RedisEnabled || common.RDB == nil {
+		return ErrVerificationStoreDisabled
+	}
+
+	ok, err := common.RDB.SetNX(ctx, verificationCodeRateLimitKey(userID), "1", s.sendGap).Result()
+	if err != nil {
+		return fmt.Errorf("校验验证码发送频率失败: %w", err)
+	}
+	if !ok {
+		return ErrVerificationCodeRateLimit
+	}
+
+	return nil
+}
+
+func (s *VerificationMailService) releaseSendPermission(ctx context.Context, userID string) {
+	if !common.RedisEnabled || common.RDB == nil {
+		return
+	}
+
+	if err := common.RedisDel(ctx, verificationCodeRateLimitKey(userID)); err != nil {
+		common.SysError("释放验证码发送频率限制失败: " + err.Error())
+	}
+}
+
+func (s *VerificationMailService) VerifyCode(ctx context.Context, userID, code string) error {
+	storedCode, err := s.codeStore.Get(ctx, verificationCodeCacheKey(userID))
+	if err != nil {
+		return err
+	}
+
+	if strings.TrimSpace(code) == "" || storedCode != strings.TrimSpace(code) {
+		return ErrVerificationCodeInvalid
+	}
+
+	if err := s.codeStore.Delete(ctx, verificationCodeCacheKey(userID)); err != nil {
+		common.SysError("删除已使用验证码失败: " + err.Error())
+	}
+
+	return nil
+}
+
+func (s *VerificationMailService) renderVerificationTemplate(data verificationTemplateData) (string, error) {
+	var buf bytes.Buffer
+	if err := s.tmpl.Execute(&buf, data); err != nil {
+		return "", err
+	}
+	return buf.String(), nil
+}
+
+func verificationCodeCacheKey(userID string) string {
+	return "verify:email:" + userID
+}
+
+func verificationCodeRateLimitKey(userID string) string {
+	return "verify:email:limit:" + userID
+}
+
+func generateNumericVerificationCode(length int) string {
+	if length <= 0 {
+		length = config.EmailVerifyCodeLength()
+	}
+
+	var builder strings.Builder
+	builder.Grow(length)
+	for i := 0; i < length; i++ {
+		builder.WriteString(strconv.Itoa(int(common.GetRandomString(1)[0]) % 10))
+	}
+
+	code := builder.String()
+	if len(code) < length {
+		return code + strings.Repeat("0", length-len(code))
+	}
+	return code[:length]
+}

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>验证码</title>
+  </head>
+  <body
+    style="
+      margin: 0;
+      padding: 0;
+      background: #f5f7fb;
+      font-family:
+        -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, sans-serif;
+      color: #1f2937;
+    "
+  >
+    <div style="max-width: 640px; margin: 0 auto; padding: 32px 16px">
+      <div
+        style="
+          background: #ffffff;
+          border-radius: 16px;
+          padding: 32px;
+          box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+        "
+      >
+        <h1
+          style="
+            margin: 0 0 16px;
+            font-size: 24px;
+            line-height: 1.4;
+            color: #111827;
+          "
+        >
+          邮箱验证码
+        </h1>
+        <p style="margin: 0 0 12px; font-size: 15px; line-height: 1.8">
+          {{if .Username}}{{.Username}}，你好：{{else}}你好：{{end}}
+        </p>
+        <p style="margin: 0 0 20px; font-size: 15px; line-height: 1.8">
+          你正在进行邮箱验证码校验，本次验证码如下：
+        </p>
+        <div
+          style="
+            margin: 24px 0;
+            padding: 18px 20px;
+            background: #f3f4f6;
+            border-radius: 12px;
+            text-align: center;
+            letter-spacing: 8px;
+            font-size: 32px;
+            font-weight: 700;
+            color: #111827;
+          "
+        >
+          {{.Code}}
+        </div>
+        <p
+          style="
+            margin: 0 0 12px;
+            font-size: 14px;
+            line-height: 1.8;
+            color: #4b5563;
+          "
+        >
+          验证码将在
+          <strong>{{.ExpiresIn}}</strong> 分钟后失效，请勿将验证码泄露给他人。
+        </p>
+        <p
+          style="
+            margin: 0 0 24px;
+            font-size: 14px;
+            line-height: 1.8;
+            color: #4b5563;
+          "
+        >
+          当前接收邮箱：{{.Email}}
+        </p>
+        <hr
+          style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0"
+        />
+        <p style="margin: 0; font-size: 12px; line-height: 1.8; color: #9ca3af">
+          这是一封系统自动发送的邮件，请勿直接回复。&copy; {{.Year}} 掌上安工大
+        </p>
+      </div>
+    </div>
+  </body>
+</html>

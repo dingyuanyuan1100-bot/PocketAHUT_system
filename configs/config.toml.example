@@ -41,6 +41,11 @@ from_name = "PocketAHUT"
 use_tls = true
 timeout = 10
 
+[email_verify]
+code_length = 6
+code_ttl = 600
+send_gap = 60
+
 [wechat]
 app_id = ""
 app_secret = ""

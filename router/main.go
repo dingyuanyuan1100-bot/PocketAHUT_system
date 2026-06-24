@@ -3,14 +3,28 @@ package router
 import (
 	"embed"
 
-	"github.com/domye/campus/client"
 	"github.com/domye/campus/controller"
-	"github.com/domye/campus/service"
 	"github.com/gin-gonic/gin"
 	"github.com/leehainuo/coco"
 )
 
-func SetRouter(router *gin.Engine, clientFactory *client.ClientFactory, adminFS embed.FS, adminIndexPage []byte) {
+// Dependencies 路由装配依赖集合，避免 router 直接依赖 client factory。
+type Dependencies struct {
+	DormHandler        *controller.DormHandler
+	LaundryHandler     *controller.LaundryHandler
+	ElectricityHandler *controller.ElectricityHandler
+	ClassroomHandler   *controller.ClassroomHandler
+	JwxtHandler        *controller.JwxtHandler
+	NewsHandler        *controller.NewsHandler
+	StatsHandler       *controller.StatsHandler
+	CafeteriaHandler   *controller.CafeteriaHandler
+	VoteHandler        *controller.VoteHandler
+	UserHandler        *controller.UserHandler
+	AdminFS            embed.FS
+	AdminIndexPage     []byte
+}
+
+func SetRouter(router *gin.Engine, deps Dependencies) {
 	// API 文档 (Coco)
 	docsRouter := coco.New("docs/swagger.json",
 		coco.Title("Campus API 文档"),
@@ -19,52 +33,18 @@ func SetRouter(router *gin.Engine, clientFactory *client.ClientFactory, adminFS 
 	)
 	router.GET("/docs/*any", gin.WrapH(docsRouter))
 
-	dormClient := clientFactory.NewDormClient()
-	dormService := service.NewDormService(dormClient)
-	dormHandler := controller.NewDormHandler(&dormService)
-
-	laundryClient := clientFactory.NewLaundryClient()
-	laundryService := service.NewLaundryService(laundryClient)
-	laundryHandler := controller.NewLaundryHandler(&laundryService)
-
-	electricityClient := clientFactory.NewElectricityClient()
-	electricityService := service.NewElectricityService(electricityClient)
-	electricityHandler := controller.NewElectricityHandler(&electricityService)
-
-	classroomClient := clientFactory.NewClassroomClient()
-	classroomService := service.NewClassroomService(classroomClient)
-	classroomHandler := controller.NewClassroomHandler(&classroomService)
-
-	jwxtClient := clientFactory.NewJwxtClient()
-	jwxtService := service.NewJwxtService(&jwxtClient)
-	jwxtHandler := controller.NewJwxtHandler(&jwxtService)
-
-	newsService := service.NewNewsService()
-	newsHandler := controller.NewNewsHandler(newsService)
-
-	statsService := service.NewStatsService()
-	statsHandler := controller.NewStatsHandler(statsService)
-
-	cafeteriaService := service.NewCafeteriaService()
-	cafeteriaHandler := controller.NewCafeteriaHandler(cafeteriaService)
-
-	voteService := service.NewVoteService()
-	voteHandler := controller.NewVoteHandler(voteService)
-
-	userHandler := controller.NewUserHandler(&dormService, &jwxtService)
-
 	// 业务路由
-	SetStatsRouter(router, statsHandler)
-	SetNewsRouter(router, newsHandler)
-	SetClassroomRouter(router, classroomHandler)
-	SetLaundryRouter(router, laundryHandler)
-	SetJwxtRouter(router, jwxtHandler)
-	SetUserRouter(router, userHandler)
-	SetDormRouter(router, dormHandler)
-	SetElectricityRouter(router, electricityHandler)
-	SetCafeteriaRouter(router, cafeteriaHandler)
-	SetVoteRouter(router, voteHandler)
+	SetStatsRouter(router, deps.StatsHandler)
+	SetNewsRouter(router, deps.NewsHandler)
+	SetClassroomRouter(router, deps.ClassroomHandler)
+	SetLaundryRouter(router, deps.LaundryHandler)
+	SetJwxtRouter(router, deps.JwxtHandler)
+	SetUserRouter(router, deps.UserHandler)
+	SetDormRouter(router, deps.DormHandler)
+	SetElectricityRouter(router, deps.ElectricityHandler)
+	SetCafeteriaRouter(router, deps.CafeteriaHandler)
+	SetVoteRouter(router, deps.VoteHandler)
 
 	// 管理后台前端（SPA，嵌在 Go 二进制中）
-	SetAdminWebRouter(router, adminFS, adminIndexPage)
+	SetAdminWebRouter(router, deps.AdminFS, deps.AdminIndexPage)
 }

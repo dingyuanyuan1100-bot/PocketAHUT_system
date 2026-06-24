@@ -20,6 +20,7 @@ type Config struct {
 	Client      ClientConfig      `toml:"client"`
 	Electricity ElectricityConfig `toml:"electricity"`
 	Mail        MailConfig        `toml:"mail"`
+	EmailVerify EmailVerifyConfig `toml:"email_verify"`
 	WeChat      WeChatConfig      `toml:"wechat"`
 }
 
@@ -76,6 +77,12 @@ type MailConfig struct {
 	FromName string `toml:"from_name"`
 	UseTLS   bool   `toml:"use_tls"`
 	Timeout  int    `toml:"timeout"`
+}
+
+type EmailVerifyConfig struct {
+	CodeLength int `toml:"code_length"`
+	CodeTTL    int `toml:"code_ttl"`
+	SendGap    int `toml:"send_gap"`
 }
 
 var (
@@ -187,6 +194,15 @@ func validateConfig(cfg Config) error {
 	}
 	if cfg.Mail.Timeout < 0 {
 		return fmt.Errorf("配置项 mail.timeout 不能小于 0")
+	}
+	if cfg.EmailVerify.CodeLength <= 0 {
+		return fmt.Errorf("配置项 email_verify.code_length 必须大于 0")
+	}
+	if cfg.EmailVerify.CodeTTL <= 0 {
+		return fmt.Errorf("配置项 email_verify.code_ttl 必须大于 0")
+	}
+	if cfg.EmailVerify.SendGap <= 0 {
+		return fmt.Errorf("配置项 email_verify.send_gap 必须大于 0")
 	}
 
 	return nil

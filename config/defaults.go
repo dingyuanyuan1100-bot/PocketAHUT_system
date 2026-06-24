@@ -30,6 +30,15 @@ func applyDefaults(cfg *Config) {
 	if cfg.Mail.Timeout == 0 {
 		cfg.Mail.Timeout = 10
 	}
+	if cfg.EmailVerify.CodeLength == 0 {
+		cfg.EmailVerify.CodeLength = 6
+	}
+	if cfg.EmailVerify.CodeTTL == 0 {
+		cfg.EmailVerify.CodeTTL = 600
+	}
+	if cfg.EmailVerify.SendGap == 0 {
+		cfg.EmailVerify.SendGap = 60
+	}
 
 	cfg.App.GinMode = strings.ToLower(cfg.App.GinMode)
 	cfg.App.ConfigVersion = strings.TrimSpace(cfg.App.ConfigVersion)
