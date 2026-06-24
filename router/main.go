@@ -21,7 +21,7 @@ type Dependencies struct {
 	VoteHandler         *controller.VoteHandler
 	UserHandler         *controller.UserHandler
 	EmailVerifyHandler  *controller.EmailVerifyHandler
-	notificationHandler *controller.NotificationHandler
+	NotificationHandler *controller.NotificationHandler
 	AdminFS             embed.FS
 	AdminIndexPage      []byte
 }
@@ -47,7 +47,7 @@ func SetRouter(router *gin.Engine, deps Dependencies) {
 	SetElectricityRouter(router, deps.ElectricityHandler)
 	SetCafeteriaRouter(router, deps.CafeteriaHandler)
 	SetVoteRouter(router, deps.VoteHandler)
-	SetNotificationRouter(router, deps.notificationHandler)
+	SetNotificationRouter(router, deps.NotificationHandler)
 	// 管理后台前端（SPA，嵌在 Go 二进制中）
 	SetAdminWebRouter(router, deps.AdminFS, deps.AdminIndexPage)
 }

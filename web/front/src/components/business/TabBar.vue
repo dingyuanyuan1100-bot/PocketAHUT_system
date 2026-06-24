@@ -25,14 +25,14 @@
 </template>
 
 <script setup lang="ts">
-import { storeToRefs } from "pinia";
 import { MAIN_TABS } from "@/router/navigation";
 import type { MainTabKey } from "@/router/navigation";
 
 import { useNavigationStore } from "@/stores/navigation";
 
+defineProps<{ current: MainTabKey }>();
+
 const navigationStore = useNavigationStore();
-const { activeTab } = storeToRefs(navigationStore);
 const tabs = MAIN_TABS;
 
 function switchTab(key: MainTabKey) {

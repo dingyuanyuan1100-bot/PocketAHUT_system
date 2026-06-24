@@ -138,6 +138,9 @@ func main() {
 
 	userHandler := controller.NewUserHandler(&dormService, &jwxtService)
 
+	notificationService := service.NewNotificationService()
+	notificationHandler := controller.NewNotificationHandler(notificationService)
+
 	// 设置所有路由
 	router.SetRouter(server, router.Dependencies{
 		DormHandler:        dormHandler,
@@ -151,6 +154,7 @@ func main() {
 		VoteHandler:        voteHandler,
 		UserHandler:        userHandler,
 		EmailVerifyHandler: emailVerifyHandler,
+		NotificationHandler: notificationHandler,
 		AdminFS:            adminBuildFS,
 		AdminIndexPage:     adminIndexPage,
 	})
