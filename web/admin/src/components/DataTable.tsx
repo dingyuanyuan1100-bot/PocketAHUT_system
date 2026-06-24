@@ -17,7 +17,7 @@ interface Props<T> {
   loading?: boolean;
 }
 
-export default function DataTable<T extends Record<string, any>>({
+export default function DataTable<T extends object>({
   columns,
   rows,
   page,
@@ -47,13 +47,13 @@ export default function DataTable<T extends Record<string, any>>({
   const getPageNumbers = () => {
     const pages: number[] = [];
     if (totalPages <= 5) {
-      for (let i = 1; i <= totalPages; i++) pages.push(i);
+      for (let i = 1; i <= totalPages; i++) {pages.push(i);}
     } else if (page <= 3) {
-      for (let i = 1; i <= 5; i++) pages.push(i);
+      for (let i = 1; i <= 5; i++) {pages.push(i);}
     } else if (page >= totalPages - 2) {
-      for (let i = totalPages - 4; i <= totalPages; i++) pages.push(i);
+      for (let i = totalPages - 4; i <= totalPages; i++) {pages.push(i);}
     } else {
-      for (let i = page - 2; i <= page + 2; i++) pages.push(i);
+      for (let i = page - 2; i <= page + 2; i++) {pages.push(i);}
     }
     return pages;
   };
@@ -78,14 +78,13 @@ export default function DataTable<T extends Record<string, any>>({
           <tbody>
             {rows.map((row, i) => (
               <motion.tr
-                key={row.id ?? i}
+                key={(row as { id?: React.Key }).id ?? i}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={{ delay: i * 0.02 }}
                 className="border-b border-[#e9ecef] hover:bg-[#f8f9fa] transition-colors"
               >
                 {columns.map((col) => {
-                  const isHidden = col.className?.includes("hidden");
                   return (
                     <td
                       key={col.key}
@@ -93,7 +92,7 @@ export default function DataTable<T extends Record<string, any>>({
                     >
                       {col.render
                         ? col.render(row)
-                        : String(row[col.key] ?? "-")}
+                        : String((row as Record<string, unknown>)[col.key] ?? "-")}
                     </td>
                   );
                 })}

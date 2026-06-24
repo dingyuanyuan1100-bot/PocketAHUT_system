@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import clsx from 'clsx'
 import { motion, AnimatePresence } from 'framer-motion'
+import { useState } from 'react'
 import {
   LuFileText,
   LuChartColumn,
@@ -20,14 +20,14 @@ import {
   LuLayoutDashboard,
   LuBell,
 } from 'react-icons/lu'
+
 import type { PageKey } from '../App'
 
 interface Props {
-  current: PageKey;
-  onChange: (page: PageKey) => void;
-  onLogout: () => void;
-  open: boolean;
-  onClose: () => void;
+  current: PageKey
+  onChange: (page: PageKey) => void
+  onLogout: () => void
+  onClose: () => void
 }
 
 interface NavItem {
@@ -84,7 +84,7 @@ function isGroupActive(group: NavGroup, current: PageKey) {
   return group.children.some((child) => child.key === current)
 }
 
-export default function Sidebar({ current, onChange, onLogout, open, onClose }: Props) {
+export default function Sidebar({ current, onChange, onLogout, onClose }: Props) {
   const [expanded, setExpanded] = useState<string[]>(() => {
     // auto-expand groups whose child is active
     return groups.filter((g) => isGroupActive(g, current)).map((g) => g.label)
@@ -125,7 +125,7 @@ export default function Sidebar({ current, onChange, onLogout, open, onClose }: 
           {/* Grouped items */}
           {groups.map((group) => {
             const active = isGroupActive(group, current)
-            const open = expanded.includes(group.label)
+            const isExpanded = expanded.includes(group.label)
             return (
               <div key={group.label} className="pt-4 first:pt-0">
                 <button
@@ -140,7 +140,7 @@ export default function Sidebar({ current, onChange, onLogout, open, onClose }: 
                   <span className="flex-shrink-0">{group.icon}</span>
                   <span className="flex-1 text-left">{group.label}</span>
                   <motion.span
-                    animate={{ rotate: open ? 0 : -90 }}
+                    animate={{ rotate: isExpanded ? 0 : -90 }}
                     transition={{ duration: 0.2 }}
                     className="flex-shrink-0"
                   >
@@ -148,7 +148,7 @@ export default function Sidebar({ current, onChange, onLogout, open, onClose }: 
                   </motion.span>
                 </button>
                 <AnimatePresence initial={false}>
-                  {open && (
+                  {isExpanded && (
                     <motion.div
                       key="content"
                       initial={{ height: 0, opacity: 0 }}

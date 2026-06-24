@@ -66,6 +66,7 @@ import { ref, onMounted, computed } from "vue";
 import { onPullDownRefresh } from "@dcloudio/uni-app";
 import NavBar from "@/components/business/NavBar.vue";
 import Skeleton from "@/components/business/Skeleton.vue";
+import { usePageRoute } from "@/composables/usePageRoute";
 import { jwxtApi } from "@/api";
 import { ROUTES } from "@/constants";
 import type { JwxtExamSchedule } from "@/api/types";
@@ -73,6 +74,7 @@ import { getCurrentSemester } from "@/utils/semester";
 import { useThemeStore } from "@/stores/theme";
 
 const themeStore = useThemeStore();
+usePageRoute(ROUTES.JWXT_EXAM);
 
 const loading = ref(false);
 const rawExamList = ref<JwxtExamSchedule[]>([]);

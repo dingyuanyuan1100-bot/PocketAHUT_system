@@ -12,7 +12,8 @@
             :class="{ 'sys-item-active': sysIndex === index }"
             v-for="(item, index) in sysOptions"
             :key="item.value"
-            @click="sysIndex = index">
+            @click="sysIndex = index"
+          >
             <view class="sys-icon-wrap">
               <text :class="'sys-icon icon icon-' + item.icon"></text>
             </view>
@@ -35,7 +36,8 @@
               class="fabric-input"
               type="text"
               placeholder="请输入账号"
-              placeholder-class="input-placeholder" />
+              placeholder-class="input-placeholder"
+            />
           </view>
 
           <view class="form-item">
@@ -48,7 +50,8 @@
               class="fabric-input"
               type="password"
               :placeholder="passwordHint"
-              placeholder-class="input-placeholder" />
+              placeholder-class="input-placeholder"
+            />
           </view>
         </view>
 
@@ -72,9 +75,8 @@
           <view class="bind-content">
             <view class="bind-icon-wrap">
               <text
-                :class="
-                  'bind-icon icon icon-' + getSysIcon(item.sys_code)
-                "></text>
+                :class="'bind-icon icon icon-' + getSysIcon(item.sys_code)"
+              ></text>
             </view>
             <view class="bind-info">
               <text class="sys-name">{{ getSysLabel(item.sys_code) }}</text>
@@ -116,11 +118,14 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from "vue";
 import NavBar from "@/components/business/NavBar.vue";
+import { usePageRoute } from "@/composables/usePageRoute";
 import { userApi } from "@/api";
 import type { SysBindItem } from "@/api/types";
+import { ROUTES } from "@/constants";
 import { useThemeStore } from "@/stores/theme";
 
 const themeStore = useThemeStore();
+usePageRoute(ROUTES.USER_BIND);
 
 const loading = ref(false);
 const sysIndex = ref(0);

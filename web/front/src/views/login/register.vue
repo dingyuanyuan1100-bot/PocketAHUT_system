@@ -31,6 +31,43 @@
 
         <view class="input-group">
           <view class="input-label">
+            <text class="label-icon icon icon-user"></text>
+            <text class="label-text">邮箱</text>
+          </view>
+          <input
+            v-model="form.email"
+            class="fabric-input"
+            type="text"
+            placeholder="请输入常用邮箱"
+            placeholder-class="input-placeholder" />
+        </view>
+
+        <view class="input-group">
+          <view class="input-label">
+            <text class="label-icon icon icon-lock"></text>
+            <text class="label-text">验证码</text>
+          </view>
+          <view class="verification-row">
+            <input
+              v-model="form.verifyCode"
+              class="fabric-input verification-input"
+              type="text"
+              placeholder="请输入邮箱验证码"
+              placeholder-class="input-placeholder"
+              :maxlength="6" />
+            <button
+              class="code-btn"
+              :disabled="sendingCode || countdown > 0"
+              @click="handleSendCode">
+              <text v-if="sendingCode">发送中...</text>
+              <text v-else-if="countdown > 0">{{ countdown }}s后重发</text>
+              <text v-else>发送验证码</text>
+            </button>
+          </view>
+        </view>
+
+        <view class="input-group">
+          <view class="input-label">
             <text class="label-icon icon icon-lock"></text>
             <text class="label-text">密码</text>
           </view>
@@ -98,27 +135,99 @@ import { useThemeStore } from "@/stores/theme";
 const userStore = useUserStore();
 const themeStore = useThemeStore();
 const loading = ref(false);
+const sendingCode = ref(false);
+const countdown = ref(0);
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CODE_RESEND_SECONDS = 60;
 
 const form = reactive({
   username: "",
+  email: "",
+  verifyCode: "",
   password: "",
   confirmPassword: "",
 });
 
 // 存储定时器句柄，页面卸载时清理
 let navigateTimer: ReturnType<typeof setTimeout> | null = null;
+let countdownTimer: ReturnType<typeof setInterval> | null = null;
 onUnload(() => {
   if (navigateTimer) clearTimeout(navigateTimer);
+  if (countdownTimer) clearInterval(countdownTimer);
 });
 
+function isValidEmail(email: string) {
+  return EMAIL_REGEX.test(email);
+}
+
+function startCountdown() {
+  if (countdownTimer) clearInterval(countdownTimer);
+  countdown.value = CODE_RESEND_SECONDS;
+  countdownTimer = setInterval(() => {
+    if (countdown.value <= 1) {
+      countdown.value = 0;
+      if (countdownTimer) {
+        clearInterval(countdownTimer);
+        countdownTimer = null;
+      }
+      return;
+    }
+    countdown.value -= 1;
+  }, 1000);
+}
+
+async function handleSendCode() {
+  if (!form.email) {
+    uni.showToast({ title: "请先输入邮箱", icon: "none" });
+    return;
+  }
+
+  if (!isValidEmail(form.email)) {
+    uni.showToast({ title: "邮箱格式不正确", icon: "none" });
+    return;
+  }
+
+  if (sendingCode.value || countdown.value > 0) {
+    return;
+  }
+
+  sendingCode.value = true;
+  try {
+    await userStore.sendRegisterVerificationCode(form.email);
+    uni.showToast({ title: "验证码已发送", icon: "success" });
+    startCountdown();
+  } catch (error) {
+    // 错误已在 request 中处理
+  } finally {
+    sendingCode.value = false;
+  }
+}
+
 async function handleRegister() {
-  if (!form.username || !form.password || !form.confirmPassword) {
+  if (
+    !form.username ||
+    !form.email ||
+    !form.verifyCode ||
+    !form.password ||
+    !form.confirmPassword
+  ) {
     uni.showToast({ title: "请填写完整信息", icon: "none" });
     return;
   }
 
   if (form.username.length < 3) {
     uni.showToast({ title: "用户名至少3个字符", icon: "none" });
+    return;
+  }
+
+  if (!isValidEmail(form.email)) {
+    uni.showToast({ title: "邮箱格式不正确", icon: "none" });
+    return;
+  }
+
+  if (form.verifyCode.length < 4) {
+    uni.showToast({ title: "请输入有效验证码", icon: "none" });
     return;
   }
 
@@ -134,7 +243,12 @@ async function handleRegister() {
 
   loading.value = true;
   try {
-    await userStore.register(form.username, form.password);
+    await userStore.register(
+      form.username,
+      form.password,
+      form.email,
+      form.verifyCode,
+    );
     uni.showToast({ title: "注册成功", icon: "success" });
     navigateTimer = setTimeout(() => {
       uni.navigateBack();
@@ -237,6 +351,31 @@ function goLogin() {
       box-sizing: border-box;
       height: 80rpx;
       line-height: normal;
+    }
+
+    .verification-row {
+      display: flex;
+      align-items: stretch;
+      gap: $spacing-sm;
+    }
+
+    .verification-input {
+      flex: 1;
+    }
+
+    .code-btn {
+      flex-shrink: 0;
+      min-width: 220rpx;
+      @include stitched-button($indigo, $linen-white);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 $spacing-sm;
+      font-size: $font-size-xs;
+
+      &:disabled {
+        opacity: 0.6;
+      }
     }
 
     :deep(.input-placeholder) {

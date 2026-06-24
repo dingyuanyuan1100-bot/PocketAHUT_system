@@ -1,8 +1,9 @@
 import { Suspense, lazy, useState } from 'react'
+import { LuMenu } from 'react-icons/lu'
+
 import { clearToken, getToken } from './api'
-import Sidebar from './components/Sidebar'
 import PageLoading from './components/PageLoading'
-import { LuMenu, LuX } from 'react-icons/lu'
+import Sidebar from './components/Sidebar'
 
 const LoginPage = lazy(() => import('./pages/Login'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
@@ -33,7 +34,7 @@ const pageTitles: Record<PageKey, string> = {
   notifications: '通知管理',
 }
 
-const pageComponents: Record<PageKey, React.LazyExoticComponent<React.ComponentType<{}>>> = {
+const pageComponents: Record<PageKey, React.LazyExoticComponent<React.ComponentType>> = {
   dashboard: Dashboard,
   users: Users,
   ips: IPs,
@@ -70,7 +71,6 @@ export default function App() {
           current={page}
           onChange={(p) => setPage(p)}
           onLogout={() => { clearToken(); setToken(null) }}
-          open={true}
           onClose={() => {}}
         />
       </div>
@@ -84,7 +84,6 @@ export default function App() {
               current={page}
               onChange={(p) => { setPage(p); setSidebarOpen(false) }}
               onLogout={() => { clearToken(); setToken(null) }}
-              open={true}
               onClose={() => setSidebarOpen(false)}
             />
           </div>

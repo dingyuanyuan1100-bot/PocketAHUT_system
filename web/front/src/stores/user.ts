@@ -41,9 +41,24 @@ export const useUserStore = defineStore("user", () => {
   }
 
   // 注册
-  async function register(username: string, password: string) {
-    const res = await userApi.register({ username, password });
+  async function register(
+    username: string,
+    password: string,
+    email: string,
+    verifyCode: string,
+  ) {
+    const res = await userApi.register({
+      username,
+      password,
+      email,
+      verify_code: verifyCode,
+    });
     return res;
+  }
+
+  // 发送注册邮箱验证码
+  async function sendRegisterVerificationCode(email: string) {
+    return userApi.sendRegisterVerificationCode({ email });
   }
 
   // 登出
@@ -100,6 +115,7 @@ export const useUserStore = defineStore("user", () => {
     wechatLogin,
     wechatBind,
     register,
+    sendRegisterVerificationCode,
     logout,
     fetchUserInfo,
     init,

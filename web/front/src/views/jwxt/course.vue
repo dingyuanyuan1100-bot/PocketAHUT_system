@@ -91,13 +91,15 @@ import { ref, computed } from "vue";
 import { onLoad, onPullDownRefresh } from "@dcloudio/uni-app";
 import TabBar from "@/components/business/TabBar.vue";
 import Skeleton from "@/components/business/Skeleton.vue";
+import { usePageRoute } from "@/composables/usePageRoute";
 import { useStatusBar } from "@/composables/useStatusBar";
-import { SECTION_TIME } from "@/constants";
+import { ROUTES, SECTION_TIME } from "@/constants";
 import { jwxtApi } from "@/api";
 import type { JwxtCourseItem } from "@/api/types";
 import { useThemeStore } from "@/stores/theme";
 
 const themeStore = useThemeStore();
+usePageRoute(ROUTES.JWXT_COURSE);
 
 const { statusBarHeight } = useStatusBar();
 

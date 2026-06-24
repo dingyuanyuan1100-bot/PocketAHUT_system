@@ -10,7 +10,8 @@
           class="logo-img"
           src="https://s3.bmp.ovh/2026/06/17/dQaPnuYT.webp"
           mode="aspectFill"
-          lazy-load />
+          lazy-load
+        />
         <view class="circle-stitch"></view>
       </view>
       <text class="app-name">校园服务</text>
@@ -77,9 +78,12 @@
 
 <script setup lang="ts">
 import NavBar from "@/components/business/NavBar.vue";
+import { ROUTES } from "@/constants";
+import { usePageRoute } from "@/composables/usePageRoute";
 import { useThemeStore } from "@/stores/theme";
 
 const themeStore = useThemeStore();
+usePageRoute(ROUTES.USER_ABOUT);
 </script>
 
 <style lang="scss" scoped>

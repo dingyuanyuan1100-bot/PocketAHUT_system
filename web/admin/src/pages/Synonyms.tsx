@@ -1,10 +1,12 @@
 import { motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+
 import {
   createSynonym,
   deleteSynonym,
   fetchSynonyms,
   updateSynonym,
+  type SynonymPayload,
   type SynonymRow,
 } from "../api";
 import DataTable, { type Column } from "../components/DataTable";
@@ -17,10 +19,10 @@ export default function Synonyms() {
   const [keyword, setKeyword] = useState("");
   const [showModal, setShowModal] = useState(false);
   const [editItem, setEditItem] = useState<SynonymRow | null>(null);
-  const [form, setForm] = useState({ word: "", synonym: "" });
+  const [form, setForm] = useState<SynonymPayload>({ word: "", synonym: "" });
   const pageSize = 20;
 
-  const load = () => {
+  const load = useCallback(() => {
     setLoading(true);
     fetchSynonyms(page, pageSize, keyword || undefined)
       .then((res) => {
@@ -28,11 +30,11 @@ export default function Synonyms() {
         setTotal(res.total);
       })
       .finally(() => setLoading(false));
-  };
+  }, [keyword, page, pageSize]);
 
   useEffect(() => {
     load();
-  }, [page, keyword]);
+  }, [load]);
 
   const openCreate = () => {
     setEditItem(null);
@@ -47,7 +49,9 @@ export default function Synonyms() {
   };
 
   const handleSave = async () => {
-    if (!form.word.trim() || !form.synonym.trim()) return;
+    if (!form.word.trim() || !form.synonym.trim()) {
+      return;
+    }
     if (editItem) {
       await updateSynonym(editItem.id, form);
     } else {
@@ -58,7 +62,9 @@ export default function Synonyms() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm("确定删除？")) return;
+    if (!confirm("确定删除？")) {
+      return;
+    }
     await deleteSynonym(id);
     load();
   };

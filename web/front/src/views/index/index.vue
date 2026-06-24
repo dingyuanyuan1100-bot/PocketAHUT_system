@@ -193,6 +193,7 @@ import { ref } from "vue";
 import { onShow, onPullDownRefresh, onUnload } from "@dcloudio/uni-app";
 import { useUserStore } from "@/stores/user";
 import { ROUTES, COLORS } from "@/constants";
+import { usePageRoute } from "@/composables/usePageRoute";
 import { useSchedule } from "@/composables/useSchedule";
 import { useStatusBar } from "@/composables/useStatusBar";
 import { SECTION_TIME } from "@/constants";
@@ -203,6 +204,7 @@ import { notificationApi } from "@/api";
 import type { LatestNotification } from "@/api/notification";
 
 const { statusBarHeight } = useStatusBar();
+usePageRoute(ROUTES.HOME);
 
 // 定时器句柄，页面卸载时清理
 let navigateTimer: ReturnType<typeof setTimeout> | null = null;

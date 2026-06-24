@@ -17,6 +17,10 @@ import (
 
 // Register 用户注册
 func Register(ctx context.Context, req *types.RegisterRequest) (*types.UserVO, error) {
+	if err := verifyEmailCode(ctx, req.Email, req.VerifyCode); err != nil {
+		return nil, err
+	}
+
 	hashedPassword, err := common.HashPassword(req.Password)
 	if err != nil {
 		return nil, err
@@ -26,10 +30,14 @@ func Register(ctx context.Context, req *types.RegisterRequest) (*types.UserVO, e
 	user := &model.User{
 		Username: req.Username,
 		Password: hashedPassword,
+		Email:    strings.TrimSpace(req.Email),
 	}
 
 	if err := model.CreateUser(ctx, user); err != nil {
 		if isDuplicateKeyError(err) {
+			if _, emailErr := model.GetUserByEmail(ctx, strings.TrimSpace(req.Email)); emailErr == nil {
+				return nil, errors.New("邮箱已被注册")
+			}
 			return nil, errors.New("用户名已存在")
 		}
 		return nil, err
@@ -81,6 +89,7 @@ func toUserVO(user *model.User) *types.UserVO {
 		ID:          user.ID,
 		Username:    user.Username,
 		StudentId:   user.StudentId,
+		Email:       user.Email,
 		WeChatId:    user.WeChatId,
 		QQNumber:    user.QQNumber,
 		HasPassword: user.Password != "",

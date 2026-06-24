@@ -5,6 +5,8 @@
  * 此文件只保留前端独有的辅助类型(如查询参数)。
  */
 
+import type { TypesUserVO } from "./generated/data-contracts";
+
 // ==================== 重新导出后端生成的类型 ====================
 export type {
   CommonResponse,
@@ -22,9 +24,8 @@ export type {
   TypesJwxtGradeResponse as JwxtGrade,
   TypesLoginRequest as LoginRequest,
   TypesLoginResponse as LoginResponse,
-  TypesRegisterRequest as RegisterRequest,
   TypesUnbindRequest as UnbindRequest,
-  TypesUserVO as TypesUserVO,
+  TypesUserVO,
   TypesWeChatLoginRequest as WeChatLoginRequest,
   TypesWeChatLoginResponse as WeChatLoginResponse,
 } from "./generated/data-contracts";
@@ -41,6 +42,14 @@ export interface ApiResponse<T = unknown> {
 /** 修改密码响应 */
 export interface ChangeVO {
   message: string;
+}
+
+/** 注册请求（后端已增加邮箱与验证码字段，覆盖生成类型） */
+export interface RegisterRequest {
+  username: string;
+  password: string;
+  email: string;
+  verify_code: string;
 }
 
 /** 用户视图对象（扩展后端生成的类型，增加前端独有字段） */

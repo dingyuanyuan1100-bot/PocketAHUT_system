@@ -13,6 +13,7 @@ type User struct {
 	Password    string         `json:"password" gorm:"not null;" validate:"min=6,max=20"`
 	WeChatId    string         `json:"wechat_id" gorm:"column:wechat_id;index"`
 	QQNumber    string         `json:"qq_number" gorm:"column:qq_number;default:''"`
+	Email       string         `json:"email" gorm:"column:email;type:varchar(255);uniqueIndex;"`
 	DeletedAt   gorm.DeletedAt `gorm:"index"`
 	CreatedAt   int64          `json:"created_at" gorm:"autoCreateTime;column:created_at"`
 	LastLoginAt int64          `json:"last_login_at" gorm:"default:0;column:last_login_at"`
@@ -52,6 +53,16 @@ func GetUserByID(ctx context.Context, id string) (*User, error) {
 	return &user, nil
 }
 
+// GetUserByEmail 根据 电子邮箱 查询用户
+func GetUserByEmail(ctx context.Context, email string) (*User, error) {
+	var user User
+	err := db.WithContext(ctx).Where("email = ?", email).First(&user).Error
+	if err != nil {
+		return nil, err
+	}
+	return &user, nil
+}
+
 // UpdateLastLoginTime 更新最后登录时间
 func UpdateLastLoginTime(ctx context.Context, userID int, lastLoginAt int64) error {
 	return db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("last_login_at", lastLoginAt).Error
@@ -85,4 +96,9 @@ func UpdateUserUsername(ctx context.Context, userID int, username string) error 
 // UpdateUserPassword 更新用户密码
 func UpdateUserPassword(ctx context.Context, userID int, hashedPassword string) error {
 	return db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("password", hashedPassword).Error
+}
+
+// UpdateUserEmail 更新用户邮箱
+func UpdateUserEmail(ctx context.Context, userID int, email string) error {
+	return db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("email", email).Error
 }

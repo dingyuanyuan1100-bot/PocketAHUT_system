@@ -10,9 +10,13 @@
         @click="switchTab(tab.key)">
         <view class="tab-icon-wrap">
           <text :class="'tab-icon icon icon-' + tab.icon"></text>
-          <view class="tab-icon-active-indicator" v-if="current === tab.key"></view>
+          <view
+            class="tab-icon-active-indicator"
+            v-if="current === tab.key"></view>
         </view>
-        <text class="tab-label" :class="{ 'tab-label-active': current === tab.key }">
+        <text
+          class="tab-label"
+          :class="{ 'tab-label-active': current === tab.key }">
           {{ tab.label }}
         </text>
       </view>
@@ -21,35 +25,18 @@
 </template>
 
 <script setup lang="ts">
-import { ROUTES } from "@/constants";
+import { storeToRefs } from "pinia";
+import { MAIN_TABS } from "@/router/navigation";
+import type { MainTabKey } from "@/router/navigation";
 
-interface TabItem {
-  key: string;
-  label: string;
-  icon: string;
-  pagePath: string;
-}
+import { useNavigationStore } from "@/stores/navigation";
 
-const props = defineProps<{ current: string }>();
+const navigationStore = useNavigationStore();
+const { activeTab } = storeToRefs(navigationStore);
+const tabs = MAIN_TABS;
 
-const tabs: TabItem[] = [
-  { key: "home", label: "首页", icon: "home", pagePath: ROUTES.HOME },
-  { key: "jwxt", label: "教务", icon: "book-open", pagePath: ROUTES.JWXT_COURSE },
-  { key: "user", label: "我的", icon: "user", pagePath: ROUTES.USER_HOME },
-];
-
-function switchTab(key: string) {
-  const tab = tabs.find((t) => t.key === key);
-  if (!tab) return;
-
-  const pages = getCurrentPages();
-  const page = pages[pages.length - 1];
-  const currentRoute = page?.route || "";
-
-  // 如果已经在目标页面，不跳转
-  if (currentRoute.includes(tab.pagePath)) return;
-
-  uni.reLaunch({ url: tab.pagePath });
+function switchTab(key: MainTabKey) {
+  navigationStore.goMainTab(key);
 }
 </script>
 
@@ -75,14 +62,13 @@ function switchTab(key: string) {
     left: 0;
     right: 0;
     bottom: 0;
-    background-image:
-      repeating-linear-gradient(
-        90deg,
-        transparent,
-        transparent 6rpx,
-        rgba(0, 0, 0, 0.008) 6rpx,
-        rgba(0, 0, 0, 0.008) 8rpx
-      );
+    background-image: repeating-linear-gradient(
+      90deg,
+      transparent,
+      transparent 6rpx,
+      rgba(0, 0, 0, 0.008) 6rpx,
+      rgba(0, 0, 0, 0.008) 8rpx
+    );
     pointer-events: none;
   }
 
