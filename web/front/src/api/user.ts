@@ -16,6 +16,10 @@ export const userApi = {
   /** 用户登录 */
   login: (data: LoginRequest) => http.post<LoginResponse>("/user/login", data),
 
+  /** 向邮箱发送注册验证码 */
+  sendRegisterVerificationCode: (data: { email: string }) =>
+    http.post<string>("/auth/email-verification-codes", data),
+
   /** 微信登录 */
   wechatLogin: (data: WeChatLoginRequest) =>
     http.post<WeChatLoginResponse>("/user/wechat/login", data),
