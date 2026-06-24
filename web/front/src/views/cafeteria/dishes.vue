@@ -77,7 +77,7 @@
             ><text>暂无窗口</text></view
           >
         </scroll-view>
-        <scroll-view scroll-y class="dish-panel">
+        <scroll-view scroll-y class="dish-panel" @scrolltolower="onDishScrollBottom">
           <view class="loading-box" v-if="loading"
             ><text class="loading-text">加载中...</text></view
           >
@@ -95,6 +95,12 @@
                 >
               </view>
             </view>
+            <view class="loadmore-box" v-if="dishLoadingMore"
+              ><text class="loadmore-text">加载中...</text></view
+            >
+            <view class="loadmore-box" v-else-if="dishes.length < dishTotal"
+              ><text class="loadmore-text">上拉加载更多</text></view
+            >
           </view>
           <view class="empty-box" v-else
             ><text class="empty-ico icon icon-fork-knife-crossed"></text
@@ -335,6 +341,9 @@ const windows = ref<{ id: number; cafeteria_id: number; name: string }[]>([]);
 const dishes = ref<DishVO[]>([]);
 const keyword = ref("");
 const loading = ref(false);
+const dishPage = ref(1);
+const dishTotal = ref(0);
+const dishLoadingMore = ref(false);
 
 // ===== 比价状态 =====
 const catList = ref<{ value: number; label: string }[]>([
@@ -438,6 +447,21 @@ function switchWindow(v: number) {
   loadDishes();
 }
 
+async function onDishScrollBottom() {
+  if (dishLoadingMore.value || dishes.value.length >= dishTotal.value) return
+  dishLoadingMore.value = true
+  dishPage.value++
+  try {
+    const params: Record<string, any> = { page: dishPage.value, size: 20 }
+    if (activeCampus.value > 0) params.campus_id = activeCampus.value
+    if (activeCafe.value > 0) params.cafeteria_id = activeCafe.value
+    if (activeWindow.value > 0) params.window_id = activeWindow.value
+    if (keyword.value) params.keyword = keyword.value
+    const res = await cafeteriaApi.getDishes(params)
+    dishes.value.push(...res.rows)
+  } catch (_) { dishPage.value-- } finally { dishLoadingMore.value = false }
+}
+
 async function refreshCurrent() {
   if (activeTab.value === "dishes") {
     await Promise.all([loadWindows(), loadDishes()]);
@@ -476,13 +500,16 @@ async function loadDishes() {
     return;
   }
   loading.value = true;
+  dishPage.value = 1;
   try {
-    const params: Record<string, any> = {};
+    const params: Record<string, any> = { page: 1, size: 20 };
     if (activeCampus.value > 0) params.campus_id = activeCampus.value;
     if (activeCafe.value > 0) params.cafeteria_id = activeCafe.value;
     if (activeWindow.value > 0) params.window_id = activeWindow.value;
     if (keyword.value) params.keyword = keyword.value;
-    dishes.value = (await cafeteriaApi.getDishes(params)).rows;
+    const res = await cafeteriaApi.getDishes(params);
+    dishes.value = res.rows;
+    dishTotal.value = res.total;
   } finally {
     loading.value = false;
   }
@@ -1109,4 +1136,6 @@ onShow(async () => {
   font-size: 26rpx;
   color: #999;
 }
+.loadmore-box { padding: 20rpx 0; text-align: center; }
+.loadmore-text { font-size: 24rpx; color: #ccc; }
 </style>
