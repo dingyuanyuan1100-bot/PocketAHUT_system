@@ -39,3 +39,43 @@ func WeChatAppSecret() string {
 	ensureInitialized()
 	return currentConfig.WeChat.AppSecret
 }
+
+func MailHost() string {
+	ensureInitialized()
+	return currentConfig.Mail.Host
+}
+
+func MailPort() int {
+	ensureInitialized()
+	return currentConfig.Mail.Port
+}
+
+func MailUsername() string {
+	ensureInitialized()
+	return currentConfig.Mail.Username
+}
+
+func MailPassword() string {
+	ensureInitialized()
+	return currentConfig.Mail.Password
+}
+
+func MailFrom() string {
+	ensureInitialized()
+	return currentConfig.Mail.From
+}
+
+func MailFromName() string {
+	ensureInitialized()
+	return currentConfig.Mail.FromName
+}
+
+func MailUseTLS() bool {
+	ensureInitialized()
+	return currentConfig.Mail.UseTLS
+}
+
+func MailTimeout() int {
+	ensureInitialized()
+	return currentConfig.Mail.Timeout
+}

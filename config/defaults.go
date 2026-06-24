@@ -24,6 +24,12 @@ func applyDefaults(cfg *Config) {
 	if cfg.Redis.PoolSize == 0 {
 		cfg.Redis.PoolSize = 10
 	}
+	if cfg.Mail.Port == 0 {
+		cfg.Mail.Port = 465
+	}
+	if cfg.Mail.Timeout == 0 {
+		cfg.Mail.Timeout = 10
+	}
 
 	cfg.App.GinMode = strings.ToLower(cfg.App.GinMode)
 	cfg.App.ConfigVersion = strings.TrimSpace(cfg.App.ConfigVersion)
@@ -37,6 +43,11 @@ func applyDefaults(cfg *Config) {
 	cfg.Redis.ConnString = strings.TrimSpace(cfg.Redis.ConnString)
 	cfg.Client.HTTPProxy = strings.TrimSpace(cfg.Client.HTTPProxy)
 	cfg.Database.SysPasswordEncryptKey = strings.TrimSpace(cfg.Database.SysPasswordEncryptKey)
+	cfg.Mail.Host = strings.TrimSpace(cfg.Mail.Host)
+	cfg.Mail.Username = strings.TrimSpace(cfg.Mail.Username)
+	cfg.Mail.Password = strings.TrimSpace(cfg.Mail.Password)
+	cfg.Mail.From = strings.TrimSpace(cfg.Mail.From)
+	cfg.Mail.FromName = strings.TrimSpace(cfg.Mail.FromName)
 	cfg.App.LogDir = strings.TrimSpace(cfg.App.LogDir)
 	cfg.Auth.AdminSecret = strings.TrimSpace(cfg.Auth.AdminSecret)
 }
