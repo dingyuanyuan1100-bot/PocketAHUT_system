@@ -291,6 +291,7 @@ import { ref, onMounted } from "vue";
 import { onPullDownRefresh } from "@dcloudio/uni-app";
 import NavBar from "@/components/business/NavBar.vue";
 import Skeleton from "@/components/business/Skeleton.vue";
+import { usePageRoute } from "@/composables/usePageRoute";
 import { jwxtApi } from "@/api";
 import { ROUTES } from "@/constants";
 import type { JwxtGrade, JwxtGradeDetail } from "@/api/types";
@@ -298,6 +299,7 @@ import { getCurrentSemester, getSemesterList } from "@/utils/semester";
 import { useThemeStore } from "@/stores/theme";
 
 const themeStore = useThemeStore();
+usePageRoute(ROUTES.JWXT_GRADES);
 
 // 成绩明细状态
 const showDetailModal = ref(false);

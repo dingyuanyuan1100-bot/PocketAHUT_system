@@ -21,52 +21,18 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
-import { onShow } from "@dcloudio/uni-app";
-import { ROUTES } from "@/constants";
+import { storeToRefs } from "pinia";
+import { MAIN_TABS } from "@/router/navigation";
+import type { MainTabKey } from "@/router/navigation";
 
-interface TabItem {
-  key: string;
-  label: string;
-  icon: string;
-  pagePath: string;
-}
+import { useNavigationStore } from "@/stores/navigation";
 
-const tabs: TabItem[] = [
-  { key: "home", label: "首页", icon: "home", pagePath: ROUTES.HOME },
-  { key: "jwxt", label: "教务", icon: "book-open", pagePath: ROUTES.JWXT_COURSE },
-  { key: "user", label: "我的", icon: "user", pagePath: ROUTES.USER_HOME },
-];
+const navigationStore = useNavigationStore();
+const { activeTab } = storeToRefs(navigationStore);
+const tabs = MAIN_TABS;
 
-const activeTab = ref("home");
-
-function getRouteKey(route: string): string {
-  if (route.includes("/views/index/index")) return "home";
-  if (route.includes("/views/jwxt/course")) return "jwxt";
-  if (route.includes("/views/user/index")) return "user";
-  return "home";
-}
-
-onShow(() => {
-  const pages = getCurrentPages();
-  const page = pages[pages.length - 1];
-  if (page?.route) {
-    activeTab.value = getRouteKey(page.route);
-  }
-});
-
-function switchTab(key: string) {
-  const tab = tabs.find((t) => t.key === key);
-  if (!tab) return;
-
-  const pages = getCurrentPages();
-  const page = pages[pages.length - 1];
-  const currentRoute = page?.route || "";
-
-  // 如果已经在目标页面，不跳转
-  if (currentRoute.includes(tab.pagePath)) return;
-
-  uni.reLaunch({ url: tab.pagePath });
+function switchTab(key: MainTabKey) {
+  navigationStore.goMainTab(key);
 }
 </script>
 

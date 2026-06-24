@@ -220,6 +220,7 @@ import { ref, computed } from "vue";
 import { onShow, onUnload } from "@dcloudio/uni-app";
 import { useUserStore } from "@/stores/user";
 import { useThemeStore } from "@/stores/theme";
+import { usePageRoute } from "@/composables/usePageRoute";
 import { ROUTES } from "@/constants";
 import { userApi } from "@/api";
 import TabBar from "@/components/business/TabBar.vue";
@@ -227,6 +228,7 @@ import FeedbackModal from "@/components/business/FeedbackModal.vue";
 
 const userStore = useUserStore();
 const themeStore = useThemeStore();
+usePageRoute(ROUTES.USER_HOME);
 
 /** 从服务端加载 QQ 号 */
 const qqNumber = ref(userStore.userInfo?.qq_number || "");

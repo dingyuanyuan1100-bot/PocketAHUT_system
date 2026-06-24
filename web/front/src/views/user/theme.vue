@@ -6,9 +6,15 @@
     <!-- 当前主题预览 -->
     <view class="preview-section">
       <view class="preview-card">
-        <view class="preview-header" :style="{ background: themeStore.theme.preview.primary }">
+        <view
+          class="preview-header"
+          :style="{ background: themeStore.theme.preview.primary }"
+        >
           <view class="preview-dot"></view>
-          <view class="preview-line" :style="{ background: themeStore.theme.preview.accent }"></view>
+          <view
+            class="preview-line"
+            :style="{ background: themeStore.theme.preview.accent }"
+          ></view>
         </view>
         <view class="preview-body">
           <view class="preview-row">
@@ -20,8 +26,14 @@
             <view class="preview-block light-bg"></view>
           </view>
         </view>
-        <view class="preview-footer" :style="{ background: themeStore.theme.preview.bg }">
-          <text class="preview-footer-text" :style="{ color: themeStore.theme.preview.primary }">
+        <view
+          class="preview-footer"
+          :style="{ background: themeStore.theme.preview.bg }"
+        >
+          <text
+            class="preview-footer-text"
+            :style="{ color: themeStore.theme.preview.primary }"
+          >
             {{ themeStore.theme.displayName }}
           </text>
         </view>
@@ -40,21 +52,25 @@
           v-for="t in themeStore.themes"
           :key="t.name"
           :class="{ 'theme-item-active': themeStore.current === t.name }"
-          @click="handleSelect(t.name)">
+          @click="handleSelect(t.name)"
+        >
           <!-- 主题色块 -->
           <view class="theme-colors">
             <view
               class="color-chip"
               :style="{ background: t.preview.primary }"
-              title="主色"></view>
+              title="主色"
+            ></view>
             <view
               class="color-chip"
               :style="{ background: t.preview.secondary }"
-              title="辅助色"></view>
+              title="辅助色"
+            ></view>
             <view
               class="color-chip"
               :style="{ background: t.preview.accent }"
-              title="强调色"></view>
+              title="强调色"
+            ></view>
           </view>
           <!-- 主题信息 -->
           <view class="theme-info">
@@ -76,22 +92,30 @@
         <view class="stitch-line"></view>
       </view>
       <view class="tips-card">
-        <text class="tip-text">切换主题后，色系会立即应用在支持换肤的页面上。部分页面可能仍为默认色系，后续将逐步更新。</text>
+        <text class="tip-text"
+          >切换主题后，色系会立即应用在支持换肤的页面上。部分页面可能仍为默认色系，后续将逐步更新。</text
+        >
       </view>
     </view>
   </view>
 </template>
 
 <script setup lang="ts">
+import { ROUTES } from "@/constants";
+import { usePageRoute } from "@/composables/usePageRoute";
 import { useThemeStore } from "@/stores/theme";
 import NavBar from "@/components/business/NavBar.vue";
 
 const themeStore = useThemeStore();
+usePageRoute(ROUTES.USER_THEME);
 
 function handleSelect(name: string) {
   if (name === themeStore.current) return;
   themeStore.setTheme(name);
-  uni.showToast({ title: `已切换为「${themeStore.theme.displayName}」`, icon: "success" });
+  uni.showToast({
+    title: `已切换为「${themeStore.theme.displayName}」`,
+    icon: "success",
+  });
 }
 </script>
 
@@ -153,17 +177,17 @@ function handleSelect(name: string) {
         border-radius: 12rpx;
 
         &.primary-bg {
-          background: var(--terracotta, #C4785A);
+          background: var(--terracotta, #c4785a);
           opacity: 0.9;
         }
 
         &.secondary-bg {
-          background: var(--sage, #8B9A7D);
+          background: var(--sage, #8b9a7d);
           opacity: 0.9;
         }
 
         &.accent-bg {
-          background: var(--indigo, #5B6B8C);
+          background: var(--indigo, #5b6b8c);
           opacity: 0.9;
         }
 
@@ -282,7 +306,7 @@ function handleSelect(name: string) {
     width: 44rpx;
     height: 44rpx;
     border-radius: 50%;
-    background: var(--terracotta, #C4785A);
+    background: var(--terracotta, #c4785a);
     display: flex;
     align-items: center;
     justify-content: center;
