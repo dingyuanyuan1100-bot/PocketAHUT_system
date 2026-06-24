@@ -6,13 +6,13 @@
         class="tab-item"
         v-for="(tab, index) in tabs"
         :key="tab.key"
-        :class="{ 'tab-item-active': activeTab === tab.key }"
+        :class="{ 'tab-item-active': current === tab.key }"
         @click="switchTab(tab.key)">
         <view class="tab-icon-wrap">
           <text :class="'tab-icon icon icon-' + tab.icon"></text>
-          <view class="tab-icon-active-indicator" v-if="activeTab === tab.key"></view>
+          <view class="tab-icon-active-indicator" v-if="current === tab.key"></view>
         </view>
-        <text class="tab-label" :class="{ 'tab-label-active': activeTab === tab.key }">
+        <text class="tab-label" :class="{ 'tab-label-active': current === tab.key }">
           {{ tab.label }}
         </text>
       </view>
@@ -21,8 +21,6 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
-import { onShow } from "@dcloudio/uni-app";
 import { ROUTES } from "@/constants";
 
 interface TabItem {
@@ -32,28 +30,13 @@ interface TabItem {
   pagePath: string;
 }
 
+const props = defineProps<{ current: string }>();
+
 const tabs: TabItem[] = [
   { key: "home", label: "首页", icon: "home", pagePath: ROUTES.HOME },
   { key: "jwxt", label: "教务", icon: "book-open", pagePath: ROUTES.JWXT_COURSE },
   { key: "user", label: "我的", icon: "user", pagePath: ROUTES.USER_HOME },
 ];
-
-const activeTab = ref("home");
-
-function getRouteKey(route: string): string {
-  if (route.includes("/views/index/index")) return "home";
-  if (route.includes("/views/jwxt/course")) return "jwxt";
-  if (route.includes("/views/user/index")) return "user";
-  return "home";
-}
-
-onShow(() => {
-  const pages = getCurrentPages();
-  const page = pages[pages.length - 1];
-  if (page?.route) {
-    activeTab.value = getRouteKey(page.route);
-  }
-});
 
 function switchTab(key: string) {
   const tab = tabs.find((t) => t.key === key);

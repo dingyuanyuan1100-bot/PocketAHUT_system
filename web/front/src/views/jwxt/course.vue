@@ -83,7 +83,7 @@
       <Skeleton type="text" :rows="6" padding="32rpx" />
     </view>
   </view>
-  <TabBar />
+  <TabBar current="jwxt" />
 </template>
 
 <script setup lang="ts">

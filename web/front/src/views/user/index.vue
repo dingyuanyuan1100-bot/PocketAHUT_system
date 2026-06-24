@@ -212,7 +212,7 @@
       <text class="footer-text">Made with love</text>
     </view>
   </view>
-  <TabBar />
+  <TabBar current="user" />
 </template>
 
 <script setup lang="ts">

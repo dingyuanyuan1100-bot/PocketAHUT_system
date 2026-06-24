@@ -163,7 +163,7 @@
       </view>
     </view>
   </view>
-  <TabBar />
+  <TabBar current="home" />
 </template>
 
 <script setup lang="ts">
