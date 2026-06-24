@@ -31,7 +31,19 @@
 
     <!-- 内容区 -->
     <view class="content-wrap">
-      <template v-if="activeTab === 'dishes'">
+      <template v-if="activeCafe === 0 && activeTab !== 'rank'">
+        <view class="placeholder-prompt">
+          <view class="prompt-main">
+            <text class="prompt-ico icon icon-fork-knife-crossed"></text>
+            <text class="prompt-txt">请选择具体的食堂</text>
+          </view>
+          <view class="group-invite">
+            <text class="group-ico icon icon-message-circle"></text>
+            <text class="group-txt" @click="openFeedback">欢迎加入用户群，及时反馈菜品更新迭代</text>
+          </view>
+        </view>
+      </template>
+      <template v-else-if="activeTab === 'dishes'">
         <scroll-view scroll-y class="window-panel">
           <view class="window-item" v-for="w in windows" :key="w.id" :class="{ active: activeWindow === w.id }" @click="switchWindow(w.id)">
             <text class="win-name">{{ displayName(w) }}</text>
@@ -107,6 +119,8 @@
       </template>
     </view>
 
+
+
     <!-- 底部 Tab -->
     <view class="bottom-tab">
       <view class="bt-item" :class="{ active: activeTab === 'dishes' }" @click="switchTab('dishes')">
@@ -144,6 +158,29 @@
           :class="[dot.type, { active: voteSelected === di }]"
           :style="{ width: dot.size + 'px', height: dot.size + 'px' }"
           @click="submitOne(di)">
+        </view>
+      </view>
+    </view>
+
+    <!-- 意见反馈弹窗 -->
+    <view
+      class="feedback-modal"
+      v-if="showFeedback"
+      @click="showFeedback = false">
+      <view class="feedback-content" @click.stop>
+        <view class="feedback-header">
+          <text class="feedback-title">意见反馈</text>
+          <view class="feedback-close" @click="showFeedback = false"
+            ><text class="icon icon-x"></text></view
+          >
+        </view>
+        <view class="feedback-body">
+          <image
+            class="qrcode-img"
+            src="https://s3.bmp.ovh/2026/06/17/yhMDUv09.webp"
+            mode="aspectFit"
+            lazy-load />
+          <text class="feedback-hint">扫码加入 QQ 群反馈问题或提出建议</text>
         </view>
       </view>
     </view>
@@ -238,6 +275,9 @@ const voteSelected = ref(-1)
 const submitting = ref(false)
 const voteDone = ref(false)
 
+const showFeedback = ref(false)
+function openFeedback() { showFeedback.value = true }
+
 const currentTask = computed(() => voteTaskList.value[voteIdx.value])
 const isLast = computed(() => voteIdx.value >= voteTaskList.value.length - 1)
 // ===== 校区食堂切换 =====
@@ -295,6 +335,7 @@ async function refreshCurrent() {
 // ===== 菜谱 =====
 
 async function loadWindows() {
+  if (activeCafe.value === 0) { windows.value = []; return }
   try {
     const params: Record<string, any> = {}
     if (activeCampus.value > 0) params.campus_id = activeCampus.value
@@ -306,6 +347,7 @@ async function loadWindows() {
 }
 
 async function loadDishes() {
+  if (activeCafe.value === 0) { dishes.value = []; loading.value = false; return }
   loading.value = true
   try {
     const params: Record<string, any> = {}
@@ -341,6 +383,7 @@ function onCompareSort(e: any) {
 }
 
 async function doCompare() {
+  if (activeCafe.value === 0) return
   compareLoading.value = true
   try {
     const params: Record<string, any> = { category_id: catList.value.find(c => c.label === catLabel.value)?.value || 0, sort: sortLabel.value }
@@ -530,6 +573,72 @@ onShow(async () => {
 .dot.a.active { background-color: $terracotta; }
 .dot.mid.active { background-color: #ccc; }
 .dot.b.active { background-color: #5b6b8c; }
+
+.placeholder-prompt { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 40rpx; }
+.prompt-main { display: flex; flex-direction: column; align-items: center; gap: 20rpx; }
+.prompt-ico { font-size: 80rpx; }
+.prompt-txt { font-size: 30rpx; color: #999; }
+.group-invite { display: flex; align-items: center; gap: 8rpx; padding: 14rpx 24rpx; background: rgba(139,154,125,0.08); border-radius: 12rpx; }
+.group-ico { font-size: 28rpx; color: #8b9a7d; }
+.group-txt { font-size: 24rpx; color: #8b9a7d; letter-spacing: 1rpx; }
+
+/* 意见反馈弹窗 */
+.feedback-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(44,44,44,0.4);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32rpx;
+}
+.feedback-content {
+  width: 520rpx;
+  @include linen-texture($linen-white);
+  border-radius: 24rpx;
+  overflow: hidden;
+}
+.feedback-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24rpx 32rpx;
+  border-bottom: 2rpx solid #eee;
+}
+.feedback-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #2c2c2c;
+}
+.feedback-close {
+  width: 48rpx;
+  height: 48rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28rpx;
+  color: #aaa;
+}
+.feedback-body {
+  padding: 32rpx;
+  text-align: center;
+}
+.qrcode-img {
+  width: 360rpx;
+  height: 360rpx;
+  border-radius: 16rpx;
+  @include linen-texture($linen-beige);
+  margin-bottom: 24rpx;
+}
+.feedback-hint {
+  display: block;
+  font-size: 26rpx;
+  color: #aaa;
+}
 
 .loading-box { padding: 60rpx 0; text-align: center; }
 .loading-text { font-size: 26rpx; color: #999; }
