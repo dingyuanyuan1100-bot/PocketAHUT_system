@@ -24,7 +24,7 @@
             <view class="user-tags">
               <view class="tag">
                 <text
-                  >学号：{{ userStore.userInfo?.student_id || "未绑定" }}</text
+                  >UID：{{ userStore.userInfo?.id }}</text
                 >
               </view>
             </view>
