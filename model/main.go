@@ -15,7 +15,7 @@ func GetDB() *gorm.DB {
 	return db
 }
 
-func chooseDB(envName string, isLog bool) (*gorm.DB, error) {
+func chooseDB() (*gorm.DB, error) {
 	dsn := config.SQLDSN()
 
 	// 使用 PostgreSQL
@@ -31,7 +31,7 @@ func chooseDB(envName string, isLog bool) (*gorm.DB, error) {
 }
 
 func InitDB() (err error) {
-	gormDB, err := chooseDB("SQL_DSN", false)
+	gormDB, err := chooseDB()
 	if err == nil {
 		if config.DebugEnabled() {
 			gormDB = gormDB.Debug()

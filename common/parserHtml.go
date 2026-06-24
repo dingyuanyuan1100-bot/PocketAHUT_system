@@ -165,7 +165,6 @@ func ParseClassSchedule(htmlStr string) ([]types.JwxtClassScheduleResponse, erro
 
 	var list []types.JwxtClassScheduleResponse
 	weekdays := []string{"星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"}
-	semester := strings.TrimSpace(doc.Find("#xnxq01id option[selected]").Text())
 
 	doc.Find("#kbtable tr").Each(func(rowIdx int, row *goquery.Selection) {
 		if rowIdx == 0 {
@@ -188,7 +187,7 @@ func ParseClassSchedule(htmlStr string) ([]types.JwxtClassScheduleResponse, erro
 			}
 
 			for _, block := range splitCourseBlocks(divHtml) {
-				course := parseCourseBlock(block, weekdays[colIdx], section, semester)
+				course := parseCourseBlock(block, weekdays[colIdx], section)
 				if course.CourseName != "" {
 					list = append(list, course)
 				}
@@ -231,7 +230,7 @@ func splitCourseBlocks(html string) []string {
 }
 
 // parseCourseBlock 解析单个课程块
-func parseCourseBlock(html, weekday, section, semester string) types.JwxtClassScheduleResponse {
+func parseCourseBlock(html, weekday, section string) types.JwxtClassScheduleResponse {
 	html = strings.ReplaceAll(html, "<br>", "<br/>")
 	lines := strings.Split(html, "<br/>")
 

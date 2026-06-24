@@ -113,10 +113,11 @@ func (h *StatsHandler) GetLoginLogs(c *gin.Context) {
 	q.EndDate = c.Query("end_date")
 
 	successStr := c.Query("success")
-	if successStr == "1" || successStr == "true" {
+	switch successStr {
+	case "1", "true":
 		v := 1
 		q.Success = &v
-	} else if successStr == "0" || successStr == "false" {
+	case "0", "false":
 		v := 0
 		q.Success = &v
 	}
@@ -154,10 +155,11 @@ func (h *StatsHandler) GetOperationLogs(c *gin.Context) {
 	q.EndDate = c.Query("end_date")
 
 	successStr := c.Query("success")
-	if successStr == "1" || successStr == "true" {
+	switch successStr {
+	case "1", "true":
 		v := 1
 		q.Success = &v
-	} else if successStr == "0" || successStr == "false" {
+	case "0", "false":
 		v := 0
 		q.Success = &v
 	}
