@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { motion } from 'motion/react'
+import { motion } from 'framer-motion'
 import DataTable, { type Column } from '../components/DataTable'
 import { fetchDishes, createDish, updateDish, deleteDish, fetchWindows, fetchDishCategories, batchCreateDishes, type DishRow, type WindowRow, type DishCategoryRow, type BatchDishItem } from '../api'
 
