@@ -75,12 +75,12 @@ func (h *CafeteriaHandler) CreateWindow(c *gin.Context) {
 // @Tags 食堂管理
 // @Security AdminAuth
 // @Param id path int true "窗口ID"
-// @Param request body map[string]interface{} true "更新字段"
+// @Param request body map[string]any true "更新字段"
 // @Success 200 {object} common.Response
 // @Router /admin/window/{id} [put]
 func (h *CafeteriaHandler) UpdateWindow(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
-	var data map[string]interface{}
+	var data map[string]any
 	if err := c.ShouldBindJSON(&data); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
 		return
@@ -155,12 +155,12 @@ func (h *CafeteriaHandler) CreateCategory(c *gin.Context) {
 // @Tags 食堂管理
 // @Security AdminAuth
 // @Param id path int true "分类ID"
-// @Param request body map[string]interface{} true "更新字段"
+// @Param request body map[string]any true "更新字段"
 // @Success 200 {object} common.Response
 // @Router /admin/dish-category/{id} [put]
 func (h *CafeteriaHandler) UpdateCategory(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
-	var data map[string]interface{}
+	var data map[string]any
 	if err := c.ShouldBindJSON(&data); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
 		return
@@ -277,12 +277,12 @@ func (h *CafeteriaHandler) CreateDish(c *gin.Context) {
 // @Tags 食堂管理
 // @Security AdminAuth
 // @Param id path int true "菜品ID"
-// @Param request body map[string]interface{} true "更新字段"
+// @Param request body map[string]any true "更新字段"
 // @Success 200 {object} common.Response
 // @Router /admin/dish/{id} [put]
 func (h *CafeteriaHandler) UpdateDish(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
-	var data map[string]interface{}
+	var data map[string]any
 	if err := c.ShouldBindJSON(&data); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
 		return
@@ -389,12 +389,12 @@ func (h *CafeteriaHandler) CreateSynonym(c *gin.Context) {
 // @Tags 食堂管理
 // @Security AdminAuth
 // @Param id path int true "同义词ID"
-// @Param request body map[string]interface{} true "更新字段"
+// @Param request body map[string]any true "更新字段"
 // @Success 200 {object} common.Response
 // @Router /admin/synonym/{id} [put]
 func (h *CafeteriaHandler) UpdateSynonym(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
-	var data map[string]interface{}
+	var data map[string]any
 	if err := c.ShouldBindJSON(&data); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
 		return

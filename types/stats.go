@@ -104,5 +104,5 @@ type OperationLogRow struct {
 
 type PaginatedResponse struct {
 	Total int64       `json:"total"`
-	Rows  interface{} `json:"rows"`
+	Rows  any `json:"rows"`
 }

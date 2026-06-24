@@ -291,7 +291,7 @@ func (h *UserHandler) SysBind(c *gin.Context) {
 // @Tags 用户
 // @Produce json
 // @Security BearerAuth
-// @Success 200 {object} map[string]interface{} "code=0 表示成功"
+// @Success 200 {object} map[string]any "code=0 表示成功"
 // @Router /user/sys/list [get]
 func SysList(c *gin.Context) {
 	userID := middleware.GetUserID(c)

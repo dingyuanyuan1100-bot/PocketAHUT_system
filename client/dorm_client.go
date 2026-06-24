@@ -33,7 +33,7 @@ func NewDormClient(transport *http.Transport) DormClient {
 		SetHeader("User-Agent", common.UA).
 		SetTransport(transport).
 		OnBeforeRequest(common.InjectForgedIpHeaders)
-	
+
 	common.SetProxyFromEnv(http_client)
 
 	return DormClient{http_client: http_client}
@@ -49,7 +49,7 @@ func GenerateDormSign(apiPath, token string) string {
 }
 
 // DormRequest 通用请求（自动签名 + token刷新），支持 JSON body
-func (c DormClient)DormRequest(userID, method, path string, params map[string]string, body any, result any) error {
+func (c DormClient) DormRequest(userID, method, path string, params map[string]string, body any, result any) error {
 	// 先获取系统用户信息（晚寝账号）
 	sysUser, err := model.GetSysUserByUserID(context.Background(), userID, common.DormSysCode)
 	if err != nil {
@@ -88,7 +88,7 @@ func (c DormClient)DormRequest(userID, method, path string, params map[string]st
 			req.SetBody(body)
 		}
 
-		var errResp map[string]interface{}
+		var errResp map[string]any
 		req.SetError(&errResp)
 
 		var resp *resty.Response
@@ -128,7 +128,7 @@ func (c DormClient)DormRequest(userID, method, path string, params map[string]st
 }
 
 // DormLogin 登录晚寝系统
-func (c DormClient)DormLogin(username, password string) (*types.DormLoginResponse, error) {
+func (c DormClient) DormLogin(username, password string) (*types.DormLoginResponse, error) {
 	var result types.DormLoginResponse
 	var errResp map[string]any
 
@@ -172,7 +172,7 @@ func (c DormClient)DormLogin(username, password string) (*types.DormLoginRespons
 }
 
 // GetDormWechatConfig 获取微信签名配置
-func (c DormClient)GetDormWechatConfig(username string) (*types.DormWechatConfigResponse, error) {
+func (c DormClient) GetDormWechatConfig(username string) (*types.DormWechatConfigResponse, error) {
 	// 构建页面URL（需要双重URL编码）
 	pageURL := fmt.Sprintf("https://xskq.ahut.edu.cn/wise/pages/ssgl/dormsign?taskId=%s&autoSign=1&scanSign=0&userId=%s", config.DormTaskID(), username)
 	// 对页面URL进行双重编码
@@ -189,12 +189,12 @@ func (c DormClient)GetDormWechatConfig(username string) (*types.DormWechatConfig
 }
 
 // SendDormApiLog 发送API日志
-func (c DormClient)SendDormApiLog(userID string) error {
+func (c DormClient) SendDormApiLog(userID string) error {
 	return c.DormRequest(userID, "POST", common.DormApiLogURL, nil, nil, nil)
 }
 
 // DoDormSign 执行签到
-func (c DormClient)DoDormSign(userID string, signData *types.DormSignRequest) (*types.DormSignResponse, error) {
+func (c DormClient) DoDormSign(userID string, signData *types.DormSignRequest) (*types.DormSignResponse, error) {
 	var result types.DormSignResponse
 	err := c.DormRequest(userID, "POST", common.DormSignURL, nil, signData, &result)
 	if err != nil {

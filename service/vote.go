@@ -142,7 +142,7 @@ func (s *VoteService) SubmitVotes(userID string, req *types.VoteSubmitRequest) e
 				return err
 			}
 			return tx.Model(&model.VoteTask{}).Where("id = ?", item.TaskID).
-				Updates(map[string]interface{}{
+				Updates(map[string]any{
 					"score_left":  item.ScoreLeft,
 					"score_right": item.ScoreRight,
 					"status":      1,
@@ -194,7 +194,7 @@ func (s *VoteService) detectAndMarkInvalid(userID, date string) {
 		for i, r := range records {
 			ids[i] = r.ID
 		}
-		s.db.Model(&model.VoteRecord{}).Where("id IN ?", ids).Updates(map[string]interface{}{
+		s.db.Model(&model.VoteRecord{}).Where("id IN ?", ids).Updates(map[string]any{
 			"is_valid":       0,
 			"invalid_reason": reason,
 		})

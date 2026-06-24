@@ -42,7 +42,7 @@ func (s *CafeteriaService) CreateWindow(w *model.Window) error {
 	return s.db.Create(w).Error
 }
 
-func (s *CafeteriaService) UpdateWindow(id int, data map[string]interface{}) error {
+func (s *CafeteriaService) UpdateWindow(id int, data map[string]any) error {
 	return s.db.Model(&model.Window{}).Where("id = ?", id).Updates(data).Error
 }
 
@@ -62,7 +62,7 @@ func (s *CafeteriaService) CreateCategory(c *model.DishCategory) error {
 	return s.db.Create(c).Error
 }
 
-func (s *CafeteriaService) UpdateCategory(id int, data map[string]interface{}) error {
+func (s *CafeteriaService) UpdateCategory(id int, data map[string]any) error {
 	return s.db.Model(&model.DishCategory{}).Where("id = ?", id).Updates(data).Error
 }
 
@@ -98,7 +98,7 @@ func (s *CafeteriaService) ListDishes(q *types.DishQuery) (*types.PaginatedRows,
 			Pluck("synonym", &synonyms)
 		terms := append([]string{q.Keyword}, synonyms...)
 		likeClause := ""
-		args := make([]interface{}, 0)
+		args := make([]any, 0)
 		for i, t := range terms {
 			if i > 0 {
 				likeClause += " OR "
@@ -174,7 +174,7 @@ func (s *CafeteriaService) BatchCreateDishes(req *types.BatchCreateDishRequest) 
 	return len(dishes), nil
 }
 
-func (s *CafeteriaService) UpdateDish(id int, data map[string]interface{}) error {
+func (s *CafeteriaService) UpdateDish(id int, data map[string]any) error {
 	return s.db.Model(&model.Dish{}).Where("id = ?", id).Updates(data).Error
 }
 
@@ -202,7 +202,7 @@ func (s *CafeteriaService) CreateSynonym(syn *model.Synonym) error {
 	return s.db.Create(syn).Error
 }
 
-func (s *CafeteriaService) UpdateSynonym(id int, data map[string]interface{}) error {
+func (s *CafeteriaService) UpdateSynonym(id int, data map[string]any) error {
 	return s.db.Model(&model.Synonym{}).Where("id = ?", id).Updates(data).Error
 }
 
@@ -236,7 +236,7 @@ func (s *CafeteriaService) Compare(q *types.CompareQuery) (*types.CompareRespons
 			Pluck("synonym", &synonyms)
 		terms := append([]string{q.Keyword}, synonyms...)
 		likeClause := ""
-		args := make([]interface{}, 0)
+		args := make([]any, 0)
 		for i, t := range terms {
 			if i > 0 {
 				likeClause += " OR "
