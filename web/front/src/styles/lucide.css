@@ -54,5 +54,6 @@
 .icon-medal::before { content: "\e36f"; }
 .icon-star::before { content: "\e176"; }
 .icon-notebook-text::before { content: "\e598"; }
+.icon-bell::before { content: "\e05d"; }
 .icon-calendar-check::before { content: "\e2b7"; }
 .icon-clipboard-check::before { content: "\e219"; }

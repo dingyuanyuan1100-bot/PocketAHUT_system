@@ -18,38 +18,42 @@
         :key="task.id"
         :class="{ done: task.status === 1 }">
         <view class="task-pair">
-          <view class="window-box left">
-            <text class="window-name">{{ task.left_name }}</text>
-            <text class="score-label">得分</text>
-            <input
-              v-model="task.score_left"
-              class="score-input"
-              type="number"
-              min="0"
-              max="10"
-              :disabled="task.status === 1"
-              @input="onScoreInput(task, 'left')" />
+          <view class="name-row">
+            <view class="window-name left">{{ task.left_name }}</view>
+            <view class="vs-badge">
+              <text class="vs-text">VS</text>
+            </view>
+            <view class="window-name right">{{ task.right_name }}</view>
           </view>
-          <view class="vs-box">
-            <text class="vs-text">VS</text>
+          <view class="score-row">
+            <view class="window-box left">
+              <text class="score-label">得分</text>
+              <input
+                v-model="task.score_left"
+                class="score-input"
+                type="number"
+                min="0"
+                max="10"
+                :disabled="task.status === 1"
+                @input="onScoreInput(task, 'left')" />
+            </view>
             <text class="sum-text"
               >{{
                 (task.score_left >= 0 ? task.score_left : 0) +
                 (task.score_right >= 0 ? task.score_right : 0)
               }}/10</text
             >
-          </view>
-          <view class="window-box right">
-            <text class="window-name">{{ task.right_name }}</text>
-            <text class="score-label">得分</text>
-            <input
-              v-model="task.score_right"
-              class="score-input"
-              type="number"
-              min="0"
-              max="10"
-              :disabled="task.status === 1"
-              @input="onScoreInput(task, 'right')" />
+            <view class="window-box right">
+              <text class="score-label">得分</text>
+              <input
+                v-model="task.score_right"
+                class="score-input"
+                type="number"
+                min="0"
+                max="10"
+                :disabled="task.status === 1"
+                @input="onScoreInput(task, 'right')" />
+            </view>
           </view>
         </view>
         <view class="task-status" v-if="task.status === 1"
@@ -177,31 +181,58 @@ async function doSubmit() {
 }
 .task-pair {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 16rpx;
 }
-.window-box {
-  flex: 1;
-  text-align: center;
-}
-.window-box.left {
-  text-align: left;
-}
-.window-box.right {
-  text-align: right;
+.name-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
 }
 .window-name {
-  display: block;
+  flex: 1;
   font-size: 28rpx;
   font-weight: 600;
   color: #2c2c2c;
-  margin-bottom: 12rpx;
+  word-break: break-word;
+  line-height: 1.4;
+}
+.window-name.left {
+  text-align: left;
+}
+.window-name.right {
+  text-align: right;
+}
+.vs-badge {
+  flex-shrink: 0;
+  padding: 4rpx 0;
+}
+.vs-text {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #ccc;
+}
+.score-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+.window-box {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.window-box.left {
+  justify-content: flex-start;
+}
+.window-box.right {
+  justify-content: flex-end;
 }
 .score-label {
-  display: block;
   font-size: 22rpx;
   color: #999;
-  margin-bottom: 8rpx;
+  flex-shrink: 0;
 }
 .score-input {
   width: 100rpx;
@@ -212,22 +243,10 @@ async function doSubmit() {
   font-size: 36rpx;
   font-weight: 700;
   color: $terracotta;
-}
-.window-box.right .score-input {
-  margin-left: auto;
-}
-.vs-box {
-  text-align: center;
-}
-.vs-text {
-  display: block;
-  font-size: 24rpx;
-  font-weight: 700;
-  color: #ccc;
-  margin-bottom: 8rpx;
+  flex-shrink: 0;
 }
 .sum-text {
-  display: block;
+  flex-shrink: 0;
   font-size: 22rpx;
   color: #999;
 }

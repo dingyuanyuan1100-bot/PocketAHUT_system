@@ -51,6 +51,9 @@ func SetRouter(router *gin.Engine, clientFactory *client.ClientFactory, adminFS 
 	voteService := service.NewVoteService()
 	voteHandler := controller.NewVoteHandler(voteService)
 
+	notificationService := service.NewNotificationService()
+	notificationHandler := controller.NewNotificationHandler(notificationService)
+
 	userHandler := controller.NewUserHandler(&dormService, &jwxtService)
 
 	// 业务路由
@@ -64,6 +67,7 @@ func SetRouter(router *gin.Engine, clientFactory *client.ClientFactory, adminFS 
 	SetElectricityRouter(router, electricityHandler)
 	SetCafeteriaRouter(router, cafeteriaHandler)
 	SetVoteRouter(router, voteHandler)
+	SetNotificationRouter(router, notificationHandler)
 
 	// 管理后台前端（SPA，嵌在 Go 二进制中）
 	SetAdminWebRouter(router, adminFS, adminIndexPage)

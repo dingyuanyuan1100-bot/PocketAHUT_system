@@ -163,6 +163,28 @@
       </view>
     </view>
   </view>
+
+  <!-- 通知弹窗 -->
+  <view class="notification-overlay" v-if="showNotification" @click="ignoreNotification">
+    <view class="notification-modal" @click.stop>
+      <!-- 标题 -->
+      <view class="notification-title-wrap">
+        <text class="notification-title">{{ latestNotification?.title }}</text>
+      </view>
+
+      <!-- 正文 -->
+      <view class="notification-body">
+        <text class="notification-content">{{ latestNotification?.content }}</text>
+      </view>
+
+      <!-- 操作栏 -->
+      <view class="notification-actions">
+        <view class="notification-btn notification-btn-ghost" @click="ignoreNotification">忽略</view>
+        <view class="notification-btn notification-btn-primary" @click="readNotification">已阅</view>
+      </view>
+    </view>
+  </view>
+
   <TabBar current="home" />
 </template>
 
@@ -177,6 +199,8 @@ import { SECTION_TIME } from "@/constants";
 import { getCurrentSemester } from "@/utils/semester";
 import TabBar from "@/components/business/TabBar.vue";
 import { useThemeStore } from "@/stores/theme";
+import { notificationApi } from "@/api";
+import type { LatestNotification } from "@/api/notification";
 
 const { statusBarHeight } = useStatusBar();
 
@@ -264,10 +288,44 @@ function examTimeRange(t: string): string {
   return p ? `${p.startTime}-${p.endTime}` : t;
 }
 
+// 通知弹窗
+const showNotification = ref(false);
+const latestNotification = ref<LatestNotification | null>(null);
+
+const READ_NOTIFICATION_KEY = 'read_notification_id';
+
+async function checkNotification() {
+  try {
+    const n = await notificationApi.getLatest();
+    if (!n) return; // 无已发布通知
+    const readId = uni.getStorageSync(READ_NOTIFICATION_KEY);
+    if (readId === n.id) return; // 已读
+    latestNotification.value = n;
+    showNotification.value = true;
+  } catch {
+    // 静默失败，不影响首页加载
+  }
+}
+
+function ignoreNotification() {
+  // 不写入已读，下次仍会弹窗
+  showNotification.value = false;
+}
+
+function readNotification() {
+  // 标记已读，下次不再弹窗
+  if (latestNotification.value) {
+    uni.setStorageSync(READ_NOTIFICATION_KEY, latestNotification.value.id);
+  }
+  showNotification.value = false;
+}
+
 onShow(() => {
   // 用户信息已在 App.vue 中非阻塞初始化，无需再 await
   // 直接加载课表（缓存优先）
   switchTab(activeTab.value);
+  // 非阻塞检查最新通知
+  checkNotification();
 });
 
 // 下拉刷新
@@ -279,6 +337,7 @@ onPullDownRefresh(() => {
 const LUCIDE_UNICODE: Record<string, string> = {
   "icon-notebook-text": "\ue598",
   "icon-zap": "\ue1b4",
+  "icon-bell": "\ue05d",
   "icon-bar-chart-3": "\ue2a3",
   "icon-calendar-check": "\ue2b7",
   "icon-clipboard-check": "\ue219",
@@ -1001,6 +1060,111 @@ function navigateTo(path: string) {
       color: $wool-dark;
       line-height: 1.6;
     }
+  }
+}
+
+/* ================================
+   通知弹窗
+   ================================ */
+.notification-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  background: rgba(0, 0, 0, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 56rpx;
+  animation: notiFadeIn 0.2s ease;
+}
+
+.notification-modal {
+  width: 100%;
+  max-width: 580rpx;
+  background: var(--card-bg);
+  border-radius: 24rpx;
+  box-shadow: 0 12rpx 40rpx rgba(0, 0, 0, 0.1);
+  animation: notiScaleIn 0.25s ease;
+  overflow: hidden;
+}
+
+/* 标题 — 居中醒目 */
+.notification-title-wrap {
+  padding: 36rpx 36rpx 0;
+  text-align: center;
+
+  .notification-title {
+    display: inline;
+    font-size: 36rpx;
+    font-weight: 700;
+    color: $charcoal;
+    line-height: 1.4;
+    padding-bottom: 24rpx;
+    border-bottom: 4rpx solid var(--terracotta);
+  }
+}
+
+/* 正文 — 超出可滚动 */
+.notification-body {
+  padding: 28rpx 36rpx;
+  max-height: 60vh;
+  overflow-y: scroll;
+  -webkit-overflow-scrolling: touch;
+
+  .notification-content {
+    display: block;
+    font-size: 28rpx;
+    color: $wool-dark;
+    line-height: 1.8;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+}
+
+/* 操作栏 — 分隔线 + 双按钮 */
+.notification-actions {
+  display: flex;
+  border-top: 2rpx solid var(--border-bg);
+
+  .notification-btn {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 96rpx;
+    font-size: 30rpx;
+    cursor: pointer;
+    transition: opacity 0.15s;
+
+    &:active {
+      opacity: 0.5;
+    }
+  }
+
+  .notification-btn-ghost {
+    color: var(--terracotta);
+    border-right: 2rpx solid var(--border-bg);
+  }
+
+  .notification-btn-primary {
+    color: var(--terracotta);
+    font-weight: 600;
+  }
+}
+
+@keyframes notiFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes notiScaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 </style>

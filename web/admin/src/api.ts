@@ -274,3 +274,31 @@ export async function updateSynonym(id: number, body: Record<string, any>): Prom
 export async function deleteSynonym(id: number): Promise<void> {
   await api.delete(`/synonym/${id}`)
 }
+
+// ---------- 通知管理 ----------
+
+export interface NotificationRow {
+  id: number
+  title: string
+  content: string
+  status: string
+  created_at: string
+  updated_at: string
+}
+
+export async function fetchNotifications(page = 1, size = 20, status?: string): Promise<Paginated<NotificationRow>> {
+  const { data } = await api.get('/notification', { params: { page, size, status } })
+  return data.data
+}
+
+export async function createNotification(body: Record<string, any>): Promise<void> {
+  await api.post('/notification', body)
+}
+
+export async function updateNotification(id: number, body: Record<string, any>): Promise<void> {
+  await api.put(`/notification/${id}`, body)
+}
+
+export async function deleteNotification(id: number): Promise<void> {
+  await api.delete(`/notification/${id}`)
+}

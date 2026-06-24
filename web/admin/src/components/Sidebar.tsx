@@ -18,6 +18,7 @@ import {
   LuLogIn,
   LuGlobe,
   LuLayoutDashboard,
+  LuBell,
 } from 'react-icons/lu'
 import type { PageKey } from '../App'
 
@@ -43,6 +44,7 @@ interface NavGroup {
 
 const topItems: NavItem[] = [
   { key: 'dashboard', label: '监控概览', icon: <LuLayoutDashboard size={20} /> },
+  { key: 'notifications', label: '通知管理', icon: <LuBell size={20} /> },
 ]
 
 const groups: NavGroup[] = [
