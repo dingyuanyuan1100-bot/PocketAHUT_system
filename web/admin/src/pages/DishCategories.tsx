@@ -1,9 +1,11 @@
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
+
 import {
   createDishCategory,
   deleteDishCategory,
   fetchDishCategories,
+  type DishCategoryPayload,
   updateDishCategory,
   type DishCategoryRow,
 } from "../api";
@@ -14,7 +16,7 @@ export default function DishCategories() {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editItem, setEditItem] = useState<DishCategoryRow | null>(null);
-  const [form, setForm] = useState({ name: "", sort_order: 0 });
+  const [form, setForm] = useState<DishCategoryPayload>({ name: "", sort_order: 0 });
 
   const load = () => {
     setLoading(true);
@@ -42,7 +44,7 @@ export default function DishCategories() {
   };
 
   const handleSave = async () => {
-    if (!form.name.trim()) return;
+    if (!form.name.trim()) {return;}
     if (editItem) {
       await updateDishCategory(editItem.id, form);
     } else {
@@ -53,7 +55,7 @@ export default function DishCategories() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm("确定删除？")) return;
+    if (!confirm("确定删除？")) {return;}
     await deleteDishCategory(id);
     load();
   };

@@ -1,9 +1,11 @@
 import { motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+
 import {
   createWindow,
   deleteWindow,
   fetchWindows,
+  type WindowPayload,
   updateWindow,
   type WindowRow,
 } from "../api";
@@ -46,7 +48,7 @@ export default function Windows() {
   );
   const [showModal, setShowModal] = useState(false);
   const [editItem, setEditItem] = useState<WindowRow | null>(null);
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<WindowPayload>({
     campus_id: 1,
     cafeteria_id: 1,
     name: "",
@@ -55,7 +57,7 @@ export default function Windows() {
   });
   const pageSize = 20;
 
-  const load = () => {
+  const load = useCallback(() => {
     setLoading(true);
     fetchWindows(page, pageSize, {
       campus_id: filterCampus,
@@ -66,11 +68,11 @@ export default function Windows() {
         setTotal(res.total);
       })
       .finally(() => setLoading(false));
-  };
+  }, [filterCampus, keyword, page, pageSize]);
 
   useEffect(() => {
     load();
-  }, [page, keyword, filterCampus]);
+  }, [load]);
 
   const openCreate = () => {
     setEditItem(null);
@@ -91,7 +93,9 @@ export default function Windows() {
   };
 
   const handleSave = async () => {
-    if (!form.name.trim()) return;
+    if (!form.name.trim()) {
+      return;
+    }
     if (editItem) {
       await updateWindow(editItem.id, form);
     } else {
@@ -102,7 +106,9 @@ export default function Windows() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm("确定删除？")) return;
+    if (!confirm("确定删除？")) {
+      return;
+    }
     await deleteWindow(id);
     load();
   };

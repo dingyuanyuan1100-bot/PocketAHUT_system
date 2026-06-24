@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
+
 import { fetchUsers, type UserStatsRow } from "../api";
 import DataTable, { type Column } from "../components/DataTable";
 

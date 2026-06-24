@@ -113,6 +113,23 @@ export interface Paginated<T> {
   rows: T[]
 }
 
+export interface LoginLogQuery {
+  page?: number
+  size?: number
+  user_id?: string
+  success?: number
+  type?: number
+}
+
+export interface OperationLogQuery {
+  page?: number
+  size?: number
+  user_id?: string
+  action?: string
+  success?: number
+  type?: number
+}
+
 // ---------- API ----------
 
 export async function fetchSummary(): Promise<SummaryData> {
@@ -135,12 +152,12 @@ export async function fetchHotIPs(): Promise<HotIPRow[]> {
   return data.data
 }
 
-export async function fetchLoginLogs(params: Record<string, any>): Promise<Paginated<LoginLogRow>> {
+export async function fetchLoginLogs(params: LoginLogQuery): Promise<Paginated<LoginLogRow>> {
   const { data } = await api.get('/stats/login-logs', { params })
   return data.data
 }
 
-export async function fetchOperationLogs(params: Record<string, any>): Promise<Paginated<OperationLogRow>> {
+export async function fetchOperationLogs(params: OperationLogQuery): Promise<Paginated<OperationLogRow>> {
   const { data } = await api.get('/stats/operation-logs', { params })
   return data.data
 }
@@ -186,18 +203,61 @@ export interface SynonymRow {
   created_at: string
 }
 
+export interface WindowQuery {
+  campus_id?: number
+  cafeteria_id?: number
+  keyword?: string
+}
+
+export interface WindowPayload {
+  campus_id: number
+  cafeteria_id: number
+  name: string
+  desc: string
+  status: number
+}
+
+export interface DishCategoryPayload {
+  name: string
+  sort_order: number
+}
+
+export interface DishQuery {
+  category_id?: number
+  campus_id?: number
+  cafeteria_id?: number
+  keyword?: string
+}
+
+export interface DishPayload {
+  campus_id: number
+  cafeteria_id: number
+  window_id: number
+  category_id: number
+  name: string
+  price: number
+  origin_price: number
+  status: number
+  tags: string
+}
+
+export interface SynonymPayload {
+  word: string
+  synonym: string
+}
+
 // 窗口
 
-export async function fetchWindows(page = 1, size = 20, params?: Record<string, any>): Promise<Paginated<WindowRow>> {
+export async function fetchWindows(page = 1, size = 20, params?: WindowQuery): Promise<Paginated<WindowRow>> {
   const { data } = await api.get('/window', { params: { page, size, ...params } })
   return data.data
 }
 
-export async function createWindow(body: Record<string, any>): Promise<void> {
+export async function createWindow(body: WindowPayload): Promise<void> {
   await api.post('/window', body)
 }
 
-export async function updateWindow(id: number, body: Record<string, any>): Promise<void> {
+export async function updateWindow(id: number, body: WindowPayload): Promise<void> {
   await api.put(`/window/${id}`, body)
 }
 
@@ -212,11 +272,11 @@ export async function fetchDishCategories(): Promise<DishCategoryRow[]> {
   return data.data
 }
 
-export async function createDishCategory(body: Record<string, any>): Promise<void> {
+export async function createDishCategory(body: DishCategoryPayload): Promise<void> {
   await api.post('/dish-category', body)
 }
 
-export async function updateDishCategory(id: number, body: Record<string, any>): Promise<void> {
+export async function updateDishCategory(id: number, body: DishCategoryPayload): Promise<void> {
   await api.put(`/dish-category/${id}`, body)
 }
 
@@ -226,16 +286,16 @@ export async function deleteDishCategory(id: number): Promise<void> {
 
 // 菜品
 
-export async function fetchDishes(page = 1, size = 20, params?: Record<string, any>): Promise<Paginated<DishRow>> {
+export async function fetchDishes(page = 1, size = 20, params?: DishQuery): Promise<Paginated<DishRow>> {
   const { data } = await api.get('/dish', { params: { page, size, ...params } })
   return data.data
 }
 
-export async function createDish(body: Record<string, any>): Promise<void> {
+export async function createDish(body: DishPayload): Promise<void> {
   await api.post('/dish', body)
 }
 
-export async function updateDish(id: number, body: Record<string, any>): Promise<void> {
+export async function updateDish(id: number, body: DishPayload): Promise<void> {
   await api.put(`/dish/${id}`, body)
 }
 
@@ -263,11 +323,11 @@ export async function fetchSynonyms(page = 1, size = 20, keyword?: string): Prom
   return data.data
 }
 
-export async function createSynonym(body: Record<string, any>): Promise<void> {
+export async function createSynonym(body: SynonymPayload): Promise<void> {
   await api.post('/synonym', body)
 }
 
-export async function updateSynonym(id: number, body: Record<string, any>): Promise<void> {
+export async function updateSynonym(id: number, body: SynonymPayload): Promise<void> {
   await api.put(`/synonym/${id}`, body)
 }
 
