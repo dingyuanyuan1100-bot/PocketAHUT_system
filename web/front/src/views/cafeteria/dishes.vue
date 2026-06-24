@@ -162,28 +162,7 @@
       </view>
     </view>
 
-    <!-- 意见反馈弹窗 -->
-    <view
-      class="feedback-modal"
-      v-if="showFeedback"
-      @click="showFeedback = false">
-      <view class="feedback-content" @click.stop>
-        <view class="feedback-header">
-          <text class="feedback-title">意见反馈</text>
-          <view class="feedback-close" @click="showFeedback = false"
-            ><text class="icon icon-x"></text></view
-          >
-        </view>
-        <view class="feedback-body">
-          <image
-            class="qrcode-img"
-            src="https://s3.bmp.ovh/2026/06/17/yhMDUv09.webp"
-            mode="aspectFit"
-            lazy-load />
-          <text class="feedback-hint">扫码加入 QQ 群反馈问题或提出建议</text>
-        </view>
-      </view>
-    </view>
+    <FeedbackModal :visible="showFeedback" @close="showFeedback = false" />
   </view>
 </template>
 
@@ -191,6 +170,7 @@
 import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import NavBar from "@/components/business/NavBar.vue"
+import FeedbackModal from "@/components/business/FeedbackModal.vue"
 import { cafeteriaApi, voteApi, type DishVO, type RankingVO, type VoteTaskVO } from '@/api/cafeteria'
 import { http } from '@/api/request'
 import { useThemeStore } from "@/stores/theme";
@@ -582,63 +562,7 @@ onShow(async () => {
 .group-ico { font-size: 28rpx; color: #8b9a7d; }
 .group-txt { font-size: 24rpx; color: #8b9a7d; letter-spacing: 1rpx; }
 
-/* 意见反馈弹窗 */
-.feedback-modal {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(44,44,44,0.4);
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 32rpx;
-}
-.feedback-content {
-  width: 520rpx;
-  @include linen-texture($linen-white);
-  border-radius: 24rpx;
-  overflow: hidden;
-}
-.feedback-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 24rpx 32rpx;
-  border-bottom: 2rpx solid #eee;
-}
-.feedback-title {
-  font-size: 30rpx;
-  font-weight: 600;
-  color: #2c2c2c;
-}
-.feedback-close {
-  width: 48rpx;
-  height: 48rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 28rpx;
-  color: #aaa;
-}
-.feedback-body {
-  padding: 32rpx;
-  text-align: center;
-}
-.qrcode-img {
-  width: 360rpx;
-  height: 360rpx;
-  border-radius: 16rpx;
-  @include linen-texture($linen-beige);
-  margin-bottom: 24rpx;
-}
-.feedback-hint {
-  display: block;
-  font-size: 26rpx;
-  color: #aaa;
-}
+
 
 .loading-box { padding: 60rpx 0; text-align: center; }
 .loading-text { font-size: 26rpx; color: #999; }
