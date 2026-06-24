@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { useState, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { fetchDishes, createDish, updateDish, deleteDish, fetchWindows, fetchDishCategories, batchCreateDishes, type DishRow, type WindowRow, type DishCategoryRow, type BatchDishItem } from '../api'
 import DataTable, { type Column } from '../components/DataTable'
@@ -96,7 +96,7 @@ export default function Dishes() {
 
   useEffect(() => { fetchDishCategories().then(setCategories) }, [])
 
-  const load = () => {
+  const load = useCallback(() => {
     setLoading(true)
     fetchDishes(page, pageSize, {
       category_id: filterCategory,
@@ -107,9 +107,9 @@ export default function Dishes() {
       setData(res.rows)
       setTotal(res.total)
     }).finally(() => setLoading(false))
-  }
+  }, [filterCampus, filterCafeteria, filterCategory, keyword, page, pageSize])
 
-  useEffect(() => { load() }, [page, keyword, filterCategory, filterCampus, filterCafeteria])
+  useEffect(() => { load() }, [load])
 
   const catMap = Object.fromEntries(categories.map((c) => [c.id, c.name]))
 
@@ -184,7 +184,7 @@ export default function Dishes() {
 
   const updateBatchRow = (idx: number, field: keyof BatchDishItem, value: string | number) => {
     const updated = [...batchRows]
-    ;(updated[idx] as any)[field] = value
+    updated[idx] = { ...updated[idx], [field]: value }
     setBatchRows(updated)
   }
 
@@ -252,8 +252,13 @@ export default function Dishes() {
       setShowBatchModal(false)
       load()
       alert(`成功导入 ${result.imported} 条菜品`)
-    } catch (e: any) {
-      setBatchError(e.response?.data?.message || e.message || '导入失败')
+    } catch (e: unknown) {
+      const message =
+        typeof e === 'object' && e !== null && 'response' in e
+          ? (e as { response?: { data?: { message?: string } } }).response?.data?.message
+          : undefined
+      const fallback = e instanceof Error ? e.message : '导入失败'
+      setBatchError(message || fallback)
     } finally {
       setBatchImporting(false)
     }

@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import {
   createSynonym,
@@ -21,7 +21,7 @@ export default function Synonyms() {
   const [form, setForm] = useState({ word: "", synonym: "" });
   const pageSize = 20;
 
-  const load = () => {
+  const load = useCallback(() => {
     setLoading(true);
     fetchSynonyms(page, pageSize, keyword || undefined)
       .then((res) => {
@@ -29,11 +29,11 @@ export default function Synonyms() {
         setTotal(res.total);
       })
       .finally(() => setLoading(false));
-  };
+  }, [keyword, page, pageSize]);
 
   useEffect(() => {
     load();
-  }, [page, keyword]);
+  }, [load]);
 
   const openCreate = () => {
     setEditItem(null);
@@ -48,7 +48,9 @@ export default function Synonyms() {
   };
 
   const handleSave = async () => {
-    if (!form.word.trim() || !form.synonym.trim()) {return;}
+    if (!form.word.trim() || !form.synonym.trim()) {
+      return;
+    }
     if (editItem) {
       await updateSynonym(editItem.id, form);
     } else {
@@ -59,7 +61,9 @@ export default function Synonyms() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm("确定删除？")) {return;}
+    if (!confirm("确定删除？")) {
+      return;
+    }
     await deleteSynonym(id);
     load();
   };
