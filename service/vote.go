@@ -367,12 +367,18 @@ func (s *VoteService) toTaskVO(tasks []model.VoteTask) []types.VoteTaskVO {
 		ids = append(ids, id)
 	}
 
-	// 批量查询窗口名
+	// 批量查询窗口名和食堂ID
 	var windows []model.Window
 	s.db.Where("id IN ?", ids).Find(&windows)
-	winName := make(map[int]string)
+	winInfo := make(map[int]struct {
+		Name        string
+		CafeteriaID int
+	})
 	for _, w := range windows {
-		winName[w.ID] = w.Name
+		winInfo[w.ID] = struct {
+			Name        string
+			CafeteriaID int
+		}{Name: w.Name, CafeteriaID: w.CafeteriaID}
 	}
 
 	// 按创建时间排序（与原始顺序一致）
@@ -382,12 +388,14 @@ func (s *VoteService) toTaskVO(tasks []model.VoteTask) []types.VoteTaskVO {
 
 	vo := make([]types.VoteTaskVO, len(tasks))
 	for i, t := range tasks {
+		left := winInfo[t.LeftWindowID]
+		right := winInfo[t.RightWindowID]
 		vo[i] = types.VoteTaskVO{
 			ID:            t.ID,
 			LeftWindowID:  t.LeftWindowID,
 			RightWindowID: t.RightWindowID,
-			LeftName:      winName[t.LeftWindowID],
-			RightName:     winName[t.RightWindowID],
+			LeftName:      model.CafeteriaNames[left.CafeteriaID] + "·" + left.Name,
+			RightName:     model.CafeteriaNames[right.CafeteriaID] + "·" + right.Name,
 			ScoreLeft:     t.ScoreLeft,
 			ScoreRight:    t.ScoreRight,
 			Status:        t.Status,

@@ -257,10 +257,9 @@ export const useThemeStore = defineStore("theme", () => {
     varsToStyle(theme.value.colors),
   );
 
-  /** 根视图样式：CSS 变量 + 直接 backgroundColor（绕过小程序 CSS 变量继承问题） */
+  /** 根视图样式：只含直接 CSS 属性，CSS 变量由 page-meta 注入到 page 元素 */
   const rootStyle = computed<Record<string, string>>(() => ({
-    ...varsToStyle(theme.value.colors),
-    backgroundColor: theme.value.colors['--page-bg'],
+    'background-color': theme.value.colors['--page-bg'],
   }));
 
   /** 适用当前主题的 CSS 字符串（用于 <page-meta page-style>） */
