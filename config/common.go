@@ -19,6 +19,8 @@ type Config struct {
 	Redis       RedisConfig       `toml:"redis"`
 	Client      ClientConfig      `toml:"client"`
 	Electricity ElectricityConfig `toml:"electricity"`
+	Mail        MailConfig        `toml:"mail"`
+	EmailVerify EmailVerifyConfig `toml:"email_verify"`
 	WeChat      WeChatConfig      `toml:"wechat"`
 }
 
@@ -40,10 +42,10 @@ type DormConfig struct {
 }
 
 type DatabaseConfig struct {
-	DSN                  string `toml:"dsn"`
-	MaxIdleConns         int    `toml:"max_idle_conns"`
-	MaxOpenConns         int    `toml:"max_open_conns"`
-	MaxLifetime          int    `toml:"max_lifetime"`
+	DSN                   string `toml:"dsn"`
+	MaxIdleConns          int    `toml:"max_idle_conns"`
+	MaxOpenConns          int    `toml:"max_open_conns"`
+	MaxLifetime           int    `toml:"max_lifetime"`
 	SysPasswordEncryptKey string `toml:"sys_password_encrypt_key"`
 }
 
@@ -66,11 +68,30 @@ type WeChatConfig struct {
 	AppSecret string `toml:"app_secret"`
 }
 
-var currentConfig Config
-var loadState struct {
-	sync.RWMutex
-	loaded bool
+type MailConfig struct {
+	Host     string `toml:"host"`
+	Port     int    `toml:"port"`
+	Username string `toml:"username"`
+	Password string `toml:"password"`
+	From     string `toml:"from"`
+	FromName string `toml:"from_name"`
+	UseTLS   bool   `toml:"use_tls"`
+	Timeout  int    `toml:"timeout"`
 }
+
+type EmailVerifyConfig struct {
+	CodeLength int `toml:"code_length"`
+	CodeTTL    int `toml:"code_ttl"`
+	SendGap    int `toml:"send_gap"`
+}
+
+var (
+	currentConfig Config
+	loadState     struct {
+		sync.RWMutex
+		loaded bool
+	}
+)
 
 func markLoaded() {
 	loadState.Lock()
@@ -132,6 +153,21 @@ func validateConfig(cfg Config) error {
 	if cfg.Database.SysPasswordEncryptKey == "" {
 		missing = append(missing, "database.sys_password_encrypt_key")
 	}
+	if cfg.Mail.Host == "" {
+		missing = append(missing, "mail.host")
+	}
+	if cfg.Mail.Port == 0 {
+		missing = append(missing, "mail.port")
+	}
+	if cfg.Mail.Username == "" {
+		missing = append(missing, "mail.username")
+	}
+	if cfg.Mail.Password == "" {
+		missing = append(missing, "mail.password")
+	}
+	if cfg.Mail.From == "" {
+		missing = append(missing, "mail.from")
+	}
 
 	if len(missing) > 0 {
 		return fmt.Errorf("配置文件缺少必须项: %s", strings.Join(missing, ", "))
@@ -152,6 +188,21 @@ func validateConfig(cfg Config) error {
 	}
 	if cfg.Redis.PoolSize < 0 {
 		return fmt.Errorf("配置项 redis.pool_size 不能小于 0")
+	}
+	if cfg.Mail.Port < 1 || cfg.Mail.Port > 65535 {
+		return fmt.Errorf("配置项 mail.port 超出有效范围: %d", cfg.Mail.Port)
+	}
+	if cfg.Mail.Timeout < 0 {
+		return fmt.Errorf("配置项 mail.timeout 不能小于 0")
+	}
+	if cfg.EmailVerify.CodeLength <= 0 {
+		return fmt.Errorf("配置项 email_verify.code_length 必须大于 0")
+	}
+	if cfg.EmailVerify.CodeTTL <= 0 {
+		return fmt.Errorf("配置项 email_verify.code_ttl 必须大于 0")
+	}
+	if cfg.EmailVerify.SendGap <= 0 {
+		return fmt.Errorf("配置项 email_verify.send_gap 必须大于 0")
 	}
 
 	return nil

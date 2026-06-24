@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>验证码</title>
+  </head>
+  <body
+    style="
+      margin: 0;
+      padding: 0;
+      background: #eef3fb;
+      font-family:
+        -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, sans-serif;
+      color: #17375e;
+    "
+  >
+    <div
+      style="
+        max-width: 640px;
+        margin: 0 auto;
+        padding: 32px 16px;
+        position: relative;
+      "
+    >
+      <div
+        style="
+          position: absolute;
+          top: 10px;
+          right: 24px;
+          width: 160px;
+          height: 160px;
+          border-radius: 999px;
+          background: rgba(15, 76, 151, 0.08);
+        "
+      ></div>
+      <div
+        style="
+          position: absolute;
+          top: 120px;
+          left: 0;
+          width: 110px;
+          height: 110px;
+          border-radius: 24px;
+          background: rgba(198, 146, 20, 0.08);
+          transform: rotate(18deg);
+        "
+      ></div>
+      <div
+        style="
+          position: absolute;
+          right: 12px;
+          bottom: 24px;
+          width: 180px;
+          height: 180px;
+          border-radius: 36px;
+          background: rgba(28, 100, 181, 0.06);
+          transform: rotate(-16deg);
+        "
+      ></div>
+      <div
+        style="
+          background: linear-gradient(180deg, #ffffff 0%, #f7faff 100%);
+          border-radius: 16px;
+          padding: 32px;
+          border: 1px solid #d7e4f5;
+          box-shadow: 0 10px 30px rgba(24, 71, 130, 0.1);
+          position: relative;
+          overflow: hidden;
+        "
+      >
+        <div
+          style="
+            position: absolute;
+            top: -28px;
+            right: -28px;
+            width: 140px;
+            height: 140px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.26);
+          "
+        ></div>
+        <div
+          style="
+            position: absolute;
+            left: -36px;
+            bottom: -48px;
+            width: 180px;
+            height: 180px;
+            border-radius: 999px;
+            background: rgba(15, 76, 151, 0.05);
+          "
+        ></div>
+        <h1
+          style="
+            margin: 0 0 16px;
+            font-size: 24px;
+            line-height: 1.4;
+            color: #0f4c97;
+            position: relative;
+          "
+        >
+          邮箱验证码
+        </h1>
+        <p
+          style="margin: 0 0 12px; font-size: 15px; line-height: 1.8; position: relative"
+        >
+          {{if .Username}}{{.Username}}，你好：{{else}}你好：{{end}}
+        </p>
+        <p
+          style="margin: 0 0 20px; font-size: 15px; line-height: 1.8; position: relative"
+        >
+          你正在进行邮箱验证码校验，本次验证码如下：
+        </p>
+        <div
+          style="
+            margin: 24px 0;
+            padding: 18px 20px;
+            background: linear-gradient(135deg, #0f4c97 0%, #1c64b5 100%);
+            border-radius: 12px;
+            text-align: center;
+            letter-spacing: 8px;
+            font-size: 32px;
+            font-weight: 700;
+            color: #ffffff;
+            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+            position: relative;
+          "
+        >
+          {{.Code}}
+        </div>
+        <p
+          style="
+            margin: 0 0 12px;
+            font-size: 14px;
+            line-height: 1.8;
+            color: #37577f;
+            position: relative;
+          "
+        >
+          验证码将在
+          <strong style="color: #c69214">{{.ExpiresIn}}</strong>
+          分钟后失效，请勿将验证码泄露给他人。
+        </p>
+        <p
+          style="
+            margin: 0 0 24px;
+            font-size: 14px;
+            line-height: 1.8;
+            color: #37577f;
+            position: relative;
+          "
+        >
+          当前接收邮箱：{{.Email}}
+        </p>
+        <hr
+          style="border: none; border-top: 1px solid #d7e4f5; margin: 24px 0; position: relative"
+        />
+        <p
+          style="margin: 0; font-size: 12px; line-height: 1.8; color: #6b85a6; position: relative"
+        >
+          这是一封系统自动发送的邮件，请勿直接回复。&copy; {{.Year}} 掌上安工大
+        </p>
+      </div>
+    </div>
+  </body>
+</html>
