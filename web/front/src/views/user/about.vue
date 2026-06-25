@@ -35,10 +35,7 @@
 
     <!-- 功能列表 -->
     <view class="section">
-      <view class="section-header">
-        <text class="section-title">核心功能</text>
-        <view class="stitch-line"></view>
-      </view>
+      <SectionHeader title="核心功能" />
       <view class="feature-grid">
         <view class="feature-item">
           <text class="feature-icon icon icon-book-open"></text>
@@ -78,6 +75,7 @@
 
 <script setup lang="ts">
 import NavBar from "@/components/business/NavBar.vue";
+import SectionHeader from "@/components/common/SectionHeader.vue";
 import { ROUTES } from "@/constants";
 import { usePageRoute } from "@/composables/usePageRoute";
 import { useThemeStore } from "@/stores/theme";
@@ -197,29 +195,6 @@ usePageRoute(ROUTES.USER_ABOUT);
 /* 区块 */
 .section {
   margin: 0 $spacing-md $spacing-lg;
-
-  .section-header {
-    display: flex;
-    align-items: center;
-    gap: $spacing-sm;
-    margin-bottom: $spacing-sm;
-
-    .section-title {
-      font-size: $font-size-base;
-      font-weight: 700;
-      color: $charcoal;
-
-      &::before {
-        display: none;
-      }
-    }
-
-    .stitch-line {
-      flex: 1;
-      height: 2rpx;
-      background: linear-gradient(90deg, $wool-light 0%, transparent 100%);
-    }
-  }
 }
 
 /* 功能网格 */
