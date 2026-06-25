@@ -30,6 +30,9 @@ var adminBuildFS embed.FS
 //go:embed web/admin/dist/index.html
 var adminIndexPage []byte
 
+//go:embed templates/mail/verification_code.html
+var verificationCodeTemplate []byte
+
 func main() {
 	// 记录启动时间，用于计算启动耗时
 	startTime := time.Now()
@@ -120,6 +123,7 @@ func main() {
 	newsService := service.NewNewsService()
 	newsHandler := controller.NewNewsHandler(newsService)
 
+	service.VerificationCodeTemplate = verificationCodeTemplate
 	mailVerificationService, err := service.NewVerificationMailService(clientFactory.MailClient())
 	if err != nil {
 		common.FatalLog("初始化邮箱验证码服务失败: " + err.Error())

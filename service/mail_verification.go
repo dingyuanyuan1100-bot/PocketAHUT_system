@@ -53,6 +53,10 @@ type VerificationMailService struct {
 	codeLength  int
 }
 
+// VerificationCodeTemplate 嵌入的邮件验证码模板 HTML。
+// 由 main.go 通过 go:embed 注入。
+var VerificationCodeTemplate []byte
+
 type verificationTemplateData struct {
 	Code      string
 	Username  string
@@ -99,9 +103,14 @@ func NewVerificationMailService(mailGateway client.MailGateway) (*VerificationMa
 		return nil, fmt.Errorf("mail gateway 未初始化")
 	}
 
-	tmplBytes, err := os.ReadFile(verificationTemplatePath)
-	if err != nil {
-		return nil, fmt.Errorf("读取验证码邮件模板失败: %w", err)
+	tmplBytes := VerificationCodeTemplate
+	if tmplBytes == nil {
+		// 后备：从文件读取（非 embed 场景，如本地开发直接 go run）
+		var err error
+		tmplBytes, err = os.ReadFile(verificationTemplatePath)
+		if err != nil {
+			return nil, fmt.Errorf("读取验证码邮件模板失败: %w", err)
+		}
 	}
 
 	tmpl, err := htmltemplate.New("verification_code_email").Parse(string(tmplBytes))
