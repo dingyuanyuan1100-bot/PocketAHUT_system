@@ -1,8 +1,8 @@
 .DEFAULT_GOAL := help
 
 .PHONY: help deps deps-admin deps-front admin-install front-install \
-	admin-build front-build front-build-h5 front-build-weixin front-gen-api \
-	frontend-build backend-build build build-all run clean clean-front clean-admin test fmt
+	admin-build front-build front-build-h5 front-build-app front-build-weixin front-gen-api \
+	frontend-build backend-build backend-build-cross build build-all run clean clean-front clean-admin test fmt
 
 BUILD_TOOL := go run ./build
 
@@ -36,6 +36,9 @@ front-build:
 front-build-h5:
 	$(BUILD_TOOL) front-build-h5
 
+front-build-app:
+	$(BUILD_TOOL) front-build-app
+
 front-build-weixin:
 	$(BUILD_TOOL) front-build-weixin
 
@@ -44,6 +47,9 @@ frontend-build:
 
 backend-build:
 	$(BUILD_TOOL) backend-build
+
+backend-build-cross:
+	$(BUILD_TOOL) backend-build-cross
 
 build:
 	$(BUILD_TOOL) build
