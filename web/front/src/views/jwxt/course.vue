@@ -1,102 +1,170 @@
 <template>
-  <page-meta :page-style="themeStore.pageStyle"></page-meta>
-  <view class="page" :style="themeStore.rootStyle">
+  <page-meta :page-style="themeStore.pageStyle" />
+  <view
+    class="page"
+    :style="themeStore.rootStyle"
+  >
     <!-- 状态栏占位 -->
-    <view class="status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
+    <view
+      class="status-bar"
+      :style="{ height: statusBarHeight + 'px' }"
+    />
 
     <!-- 顶部标题栏 -->
     <view class="header-title">
-      <text class="header-title-text">课程表</text>
+      <text class="header-title-text">
+        课程表
+      </text>
     </view>
 
     <!-- 周导航 -->
     <view class="week-nav">
-      <view class="nav-btn" @click="prevWeek">
-        <text class="nav-arrow">‹</text>
-        <text class="nav-label">上一周</text>
+      <view
+        class="nav-btn"
+        @click="prevWeek"
+      >
+        <text class="nav-arrow">
+          ‹
+        </text>
+        <text class="nav-label">
+          上一周
+        </text>
       </view>
-      <view class="nav-info" @click="goToday">
-        <text class="nav-week">{{ weekLabel }}</text>
-        <text class="nav-date">{{ dateRange }}</text>
+      <view
+        class="nav-info"
+        @click="goToday"
+      >
+        <text class="nav-week">
+          {{ weekLabel }}
+        </text>
+        <text class="nav-date">
+          {{ dateRange }}
+        </text>
       </view>
-      <view class="nav-btn" @click="nextWeek">
-        <text class="nav-label">下一周</text>
-        <text class="nav-arrow">›</text>
+      <view
+        class="nav-btn"
+        @click="nextWeek"
+      >
+        <text class="nav-label">
+          下一周
+        </text>
+        <text class="nav-arrow">
+          ›
+        </text>
       </view>
     </view>
 
     <!-- 课表网格 -->
-    <view class="grid-wrapper" v-if="!loading">
+    <view
+      v-if="!loading"
+      class="grid-wrapper"
+    >
       <view
         class="schedule-grid"
         :style="{
           gridTemplateColumns: '120rpx repeat(' + daysCount + ', 1fr)',
-        }">
+        }"
+      >
         <!-- 表头 -->
         <view class="grid-cell grid-time-header">
-          <text class="header-text">节次</text>
+          <text class="header-text">
+            节次
+          </text>
         </view>
         <view
-          class="grid-cell grid-day-header"
           v-for="(d, i) in dayNames"
           :key="i"
-          :class="{ 'is-today': isToday(i + 1) }">
-          <text class="day-label">{{ d }}</text>
-          <text class="day-date">{{ dayDates[i] }}</text>
+          class="grid-cell grid-day-header"
+          :class="{ 'is-today': isToday(i + 1) }"
+        >
+          <text class="day-label">
+            {{ d }}
+          </text>
+          <text class="day-date">
+            {{ dayDates[i] }}
+          </text>
         </view>
 
         <!-- 课表行 -->
-        <view class="grid-row" v-for="sg in sectionGroups" :key="sg.section">
+        <view
+          v-for="sg in sectionGroups"
+          :key="sg.section"
+          class="grid-row"
+        >
           <view class="grid-cell grid-time-cell">
             <view class="time-wrap">
-              <text class="time-label">{{ sg.section }}</text>
-              <text class="time-range">{{ sg.time }}</text>
+              <text class="time-label">
+                {{ sg.section }}
+              </text>
+              <text class="time-range">
+                {{ sg.time }}
+              </text>
             </view>
           </view>
           <view
-            class="grid-cell grid-course-cell"
             v-for="day in daysCount"
             :key="day"
-            @click="onCellTap(day, sg.section)">
+            class="grid-cell grid-course-cell"
+            @click="onCellTap(day, sg.section)"
+          >
             <view
               v-for="course in getCourses(day, sg.section)"
               :key="course.course_name"
               class="course-block"
-              :class="'color-' + (getColorIdx(course.course_name) % 6)">
-              <view class="block-stitch"></view>
-              <text class="block-name">{{ course.course_name }}</text>
-              <text class="block-room">{{ course.class_room }}</text>
+              :class="'color-' + (getColorIdx(course.course_name) % 6)"
+            >
+              <view class="block-stitch" />
+              <text class="block-name">
+                {{ course.course_name }}
+              </text>
+              <text class="block-room">
+                {{ course.class_room }}
+              </text>
             </view>
           </view>
         </view>
       </view>
 
       <!-- 空状态 -->
-      <view class="empty-overlay" v-if="weekCourses.length === 0">
-        <text class="empty-icon icon icon-calendar"></text>
-        <text class="empty-text">本周没有课程安排</text>
+      <view
+        v-if="weekCourses.length === 0"
+        class="empty-overlay"
+      >
+        <text class="empty-icon icon icon-calendar" />
+        <text class="empty-text">
+          本周没有课程安排
+        </text>
       </view>
     </view>
 
     <!-- 骨架屏 -->
-    <view class="loading-state" v-else>
-      <Skeleton type="text" :rows="6" padding="32rpx" />
+    <view
+      v-else
+      class="loading-state"
+    >
+      <Skeleton
+        type="text"
+        :rows="6"
+        padding="32rpx"
+      />
     </view>
   </view>
   <TabBar current="jwxt" />
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from "vue";
 import { onLoad, onPullDownRefresh } from "@dcloudio/uni-app";
-import TabBar from "@/components/business/TabBar.vue";
+import { ref, computed } from "vue";
+
+import { jwxtApi } from "@/api";
 import Skeleton from "@/components/business/Skeleton.vue";
+import TabBar from "@/components/business/TabBar.vue";
 import { usePageRoute } from "@/composables/usePageRoute";
 import { useStatusBar } from "@/composables/useStatusBar";
 import { ROUTES, SECTION_TIME } from "@/constants";
-import { jwxtApi } from "@/api";
-import type { JwxtCourseItem } from "@/api/types";
 import { useThemeStore } from "@/stores/theme";
+
+import type { JwxtCourseItem } from "@/api/types";
 
 const themeStore = useThemeStore();
 usePageRoute(ROUTES.JWXT_COURSE);
@@ -148,9 +216,9 @@ const dateRange = computed(() => {
 });
 
 const weekLabel = computed(() => {
-  if (weekOffset.value === 0) return "本周";
-  if (weekOffset.value === -1) return "上周";
-  if (weekOffset.value === 1) return "下周";
+  if (weekOffset.value === 0) {return "本周";}
+  if (weekOffset.value === -1) {return "上周";}
+  if (weekOffset.value === 1) {return "下周";}
   return `${Math.abs(weekOffset.value)}周${weekOffset.value > 0 ? "后" : "前"}`;
 });
 

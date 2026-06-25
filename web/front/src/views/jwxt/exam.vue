@@ -1,6 +1,9 @@
 <template>
-  <page-meta :page-style="themeStore.pageStyle"></page-meta>
-  <view class="page" :style="themeStore.rootStyle">
+  <page-meta :page-style="themeStore.pageStyle" />
+  <view
+    class="page"
+    :style="themeStore.rootStyle"
+  >
     <NavBar title="考试安排" />
 
     <!-- 考试列表 -->
@@ -42,7 +45,7 @@
               v-if="extractTimeRange(item.exam_time)"
               class="tag tag-time"
             >
-              <text class="tag-icon icon icon-clock"></text>
+              <text class="tag-icon icon icon-clock" />
               <text class="tag-text">
                 {{ extractTimeRange(item.exam_time) }}
               </text>
@@ -51,7 +54,7 @@
               v-if="item.exam_room"
               class="tag tag-room"
             >
-              <text class="tag-icon icon icon-map-pin"></text>
+              <text class="tag-icon icon icon-map-pin" />
               <text class="tag-text">
                 {{ item.exam_room }}
               </text>
@@ -60,7 +63,7 @@
               v-if="item.seat_num"
               class="tag tag-seat"
             >
-              <text class="tag-icon icon icon-armchair"></text>
+              <text class="tag-icon icon icon-armchair" />
               <text class="tag-text">
                 {{ item.seat_num }}号
               </text>
@@ -69,7 +72,7 @@
         </view>
 
         <!-- 缝线装饰 -->
-        <view class="exam-stitch"></view>
+        <view class="exam-stitch" />
       </view>
     </view>
 
@@ -107,9 +110,9 @@
 </template>
 
 <script setup lang="ts">
-import EmptyState from "@/components/common/EmptyState.vue";
 import NavBar from "@/components/business/NavBar.vue";
 import Skeleton from "@/components/business/Skeleton.vue";
+import EmptyState from "@/components/common/EmptyState.vue";
 import { useExam } from "@/composables/useExam";
 import { usePageRoute } from "@/composables/usePageRoute";
 import { ROUTES } from "@/constants";
