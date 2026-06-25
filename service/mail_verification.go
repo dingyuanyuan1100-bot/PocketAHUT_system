@@ -127,7 +127,10 @@ func (s *VerificationMailService) SendVerificationCode(ctx context.Context, user
 		return fmt.Errorf("查询用户失败: %w", err)
 	}
 
-	userEmail := strings.TrimSpace(user.Email)
+	userEmail := ""
+	if user.Email != nil {
+		userEmail = strings.TrimSpace(*user.Email)
+	}
 	if userEmail == "" {
 		return ErrUserEmailNotBound
 	}
