@@ -1,5 +1,5 @@
 <template>
-  <page-meta :page-style="themeStore.pageStyle"></page-meta>
+  <page-meta :page-style="themeStore.pageStyle" />
   <view class="page" :style="themeStore.rootStyle">
     <NavBar title="绑定账号" />
     <!-- 绑定表单 -->
@@ -8,83 +8,85 @@
         <!-- 系统选择 -->
         <view class="sys-selector">
           <view
-            class="sys-item"
-            :class="{ 'sys-item-active': sysIndex === index }"
             v-for="(item, index) in sysOptions"
             :key="item.value"
-            @click="sysIndex = index"
-          >
+            class="sys-item"
+            :class="{ 'sys-item-active': sysIndex === index }"
+            @click="sysIndex = index">
             <view class="sys-icon-wrap">
-              <text :class="'sys-icon icon icon-' + item.icon"></text>
+              <text :class="'sys-icon icon icon-' + item.icon" />
             </view>
-            <text class="sys-label">{{ item.label }}</text>
-            <view class="sys-stitch" v-if="sysIndex === index"></view>
+            <text class="sys-label">
+              {{ item.label }}
+            </text>
+            <view v-if="sysIndex === index" class="sys-stitch" />
           </view>
         </view>
 
-        <view class="divider-stitch"></view>
+        <view class="divider-stitch" />
 
         <!-- 账号密码 -->
         <view class="form-group">
           <view class="form-item">
             <view class="item-label">
-              <text class="label-icon icon icon-user"></text>
-              <text class="label-text">账号</text>
+              <text class="label-icon icon icon-user" />
+              <text class="label-text"> 账号 </text>
             </view>
             <input
               v-model="form.account"
               class="fabric-input"
               type="text"
               placeholder="请输入账号"
-              placeholder-class="input-placeholder"
-            />
+              placeholder-class="input-placeholder" />
           </view>
 
           <view class="form-item">
             <view class="item-label">
-              <text class="label-icon icon icon-lock"></text>
-              <text class="label-text">密码</text>
+              <text class="label-icon icon icon-lock" />
+              <text class="label-text"> 密码 </text>
             </view>
             <input
               v-model="form.password"
               class="fabric-input"
               type="password"
               :placeholder="passwordHint"
-              placeholder-class="input-placeholder"
-            />
+              placeholder-class="input-placeholder" />
           </view>
         </view>
 
         <button class="bind-btn" :disabled="loading" @click="handleBind">
-          <text v-if="!loading">确认绑定</text>
-          <text v-else>绑定中...</text>
+          <text v-if="!loading"> 确认绑定 </text>
+          <text v-else> 绑定中... </text>
         </button>
       </view>
     </view>
 
     <!-- 已绑定列表 -->
-    <view class="bind-section" v-if="bindList.length">
+    <view v-if="bindList.length" class="bind-section">
       <view class="section-header">
-        <text class="section-title">已绑定系统</text>
-        <view class="stitch-decoration"></view>
+        <text class="section-title"> 已绑定系统 </text>
+        <view class="stitch-decoration" />
       </view>
 
       <view class="bind-list">
-        <view class="bind-item" v-for="item in bindList" :key="item.sys_code">
-          <view class="bind-texture"></view>
+        <view v-for="item in bindList" :key="item.sys_code" class="bind-item">
+          <view class="bind-texture" />
           <view class="bind-content">
             <view class="bind-icon-wrap">
               <text
-                :class="'bind-icon icon icon-' + getSysIcon(item.sys_code)"
-              ></text>
+                :class="'bind-icon icon icon-' + getSysIcon(item.sys_code)" />
             </view>
             <view class="bind-info">
-              <text class="sys-name">{{ getSysLabel(item.sys_code) }}</text>
-              <text class="bind-account">{{ item.username }}</text>
+              <text class="sys-name">
+                {{ getSysLabel(item.sys_code) }}
+              </text>
+              <text class="bind-account">
+                {{ item.username }}
+              </text>
             </view>
             <view class="bind-status">
-              <view class="status-dot"></view>
-              <text class="status-text">已绑定</text>
+              <view class="status-dot" />
+              <text class="status-text"> 已绑定 </text>
             </view>
           </view>
           <view class="unbind-btn" @click="handleUnbind(item.sys_code)">
@@ -98,17 +100,17 @@
     <view class="tips-section">
       <view class="tips-card">
         <view class="tips-header">
-          <text class="tips-icon icon icon-lightbulb"></text>
-          <text class="tips-title">使用说明</text>
+          <text class="tips-icon icon icon-lightbulb" />
+          <text class="tips-title"> 使用说明 </text>
         </view>
         <view class="tips-content">
-          <text class="tips-item"
-            >• 教务系统：查询课表、成绩等，默认密码为 8位生日</text
-          >
-          <text class="tips-item"
-            >• 宿舍系统：晚寝签到功能，默认密码为 Ahgydx@920</text
-          >
-          <text class="tips-item">• 账号信息仅用于登录验证</text>
+          <text class="tips-item">
+            • 教务系统：查询课表、成绩等，默认密码为 8位生日
+          </text>
+          <text class="tips-item">
+            • 宿舍系统：晚寝签到功能，默认密码为 Ahgydx@920
+          </text>
+          <text class="tips-item"> • 账号信息仅用于登录验证 </text>
         </view>
       </view>
     </view>
@@ -117,12 +119,14 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from "vue";
+
+import { userApi } from "@/api";
 import NavBar from "@/components/business/NavBar.vue";
 import { usePageRoute } from "@/composables/usePageRoute";
-import { userApi } from "@/api";
-import type { SysBindItem } from "@/api/types";
 import { ROUTES } from "@/constants";
 import { useThemeStore } from "@/stores/theme";
+
+import type { SysBindItem } from "@/api/types";
 
 const themeStore = useThemeStore();
 usePageRoute(ROUTES.USER_BIND);

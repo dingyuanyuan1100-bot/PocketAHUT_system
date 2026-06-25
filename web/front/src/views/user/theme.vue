@@ -1,6 +1,9 @@
 <template>
-  <page-meta :page-style="themeStore.pageStyle"></page-meta>
-  <view class="page" :style="themeStore.rootStyle">
+  <page-meta :page-style="themeStore.pageStyle" />
+  <view
+    class="page"
+    :style="themeStore.rootStyle"
+  >
     <NavBar title="主题设置" />
 
     <!-- 当前主题预览 -->
@@ -10,20 +13,20 @@
           class="preview-header"
           :style="{ background: themeStore.theme.preview.primary }"
         >
-          <view class="preview-dot"></view>
+          <view class="preview-dot" />
           <view
             class="preview-line"
             :style="{ background: themeStore.theme.preview.accent }"
-          ></view>
+          />
         </view>
         <view class="preview-body">
           <view class="preview-row">
-            <view class="preview-block primary-bg"></view>
-            <view class="preview-block secondary-bg"></view>
+            <view class="preview-block primary-bg" />
+            <view class="preview-block secondary-bg" />
           </view>
           <view class="preview-row">
-            <view class="preview-block accent-bg"></view>
-            <view class="preview-block light-bg"></view>
+            <view class="preview-block accent-bg" />
+            <view class="preview-block light-bg" />
           </view>
         </view>
         <view
@@ -43,14 +46,16 @@
     <!-- 主题列表 -->
     <view class="section">
       <view class="section-header">
-        <text class="section-title">选择色系</text>
-        <view class="stitch-line"></view>
+        <text class="section-title">
+          选择色系
+        </text>
+        <view class="stitch-line" />
       </view>
       <view class="theme-list">
         <view
-          class="theme-item"
           v-for="t in themeStore.themes"
           :key="t.name"
+          class="theme-item"
           :class="{ 'theme-item-active': themeStore.current === t.name }"
           @click="handleSelect(t.name)"
         >
@@ -60,26 +65,33 @@
               class="color-chip"
               :style="{ background: t.preview.primary }"
               title="主色"
-            ></view>
+            />
             <view
               class="color-chip"
               :style="{ background: t.preview.secondary }"
               title="辅助色"
-            ></view>
+            />
             <view
               class="color-chip"
               :style="{ background: t.preview.accent }"
               title="强调色"
-            ></view>
+            />
           </view>
           <!-- 主题信息 -->
           <view class="theme-info">
-            <text class="theme-name">{{ t.displayName }}</text>
-            <text class="theme-desc">{{ t.desc }}</text>
+            <text class="theme-name">
+              {{ t.displayName }}
+            </text>
+            <text class="theme-desc">
+              {{ t.desc }}
+            </text>
           </view>
           <!-- 选中标记 -->
-          <view class="theme-check" v-if="themeStore.current === t.name">
-            <text class="check-icon icon icon-check"></text>
+          <view
+            v-if="themeStore.current === t.name"
+            class="theme-check"
+          >
+            <text class="check-icon icon icon-check" />
           </view>
         </view>
       </view>
@@ -88,29 +100,31 @@
     <!-- 说明 -->
     <view class="section">
       <view class="section-header">
-        <text class="section-title">说明</text>
-        <view class="stitch-line"></view>
+        <text class="section-title">
+          说明
+        </text>
+        <view class="stitch-line" />
       </view>
       <view class="tips-card">
-        <text class="tip-text"
-          >切换主题后，色系会立即应用在支持换肤的页面上。部分页面可能仍为默认色系，后续将逐步更新。</text
-        >
+        <text class="tip-text">
+          切换主题后，色系会立即应用在支持换肤的页面上。部分页面可能仍为默认色系，后续将逐步更新。
+        </text>
       </view>
     </view>
   </view>
 </template>
 
 <script setup lang="ts">
-import { ROUTES } from "@/constants";
-import { usePageRoute } from "@/composables/usePageRoute";
-import { useThemeStore } from "@/stores/theme";
 import NavBar from "@/components/business/NavBar.vue";
+import { usePageRoute } from "@/composables/usePageRoute";
+import { ROUTES } from "@/constants";
+import { useThemeStore } from "@/stores/theme";
 
 const themeStore = useThemeStore();
 usePageRoute(ROUTES.USER_THEME);
 
 function handleSelect(name: string) {
-  if (name === themeStore.current) return;
+  if (name === themeStore.current) {return;}
   themeStore.setTheme(name);
   uni.showToast({
     title: `已切换为「${themeStore.theme.displayName}」`,
