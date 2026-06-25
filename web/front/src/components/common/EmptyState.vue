@@ -1,25 +1,12 @@
 <template>
   <view class="empty-state">
-    <view
-      v-if="icon"
-      class="empty-icon-wrap"
-      :class="iconSizeClass"
-    >
-      <text
-        class="empty-icon"
-        :class="[icon, iconSizeClass]"
-      ></text>
+    <view v-if="icon" class="empty-icon-wrap" :class="iconSizeClass">
+      <text class="empty-icon" :class="[icon, iconSizeClass]"></text>
     </view>
-    <text
-      class="empty-title"
-      :class="titleSizeClass"
-    >
+    <text class="empty-title" :class="titleSizeClass">
       {{ title }}
     </text>
-    <text
-      v-if="description"
-      class="empty-desc"
-    >
+    <text v-if="description" class="empty-desc">
       {{ description }}
     </text>
     <slot name="action"></slot>
@@ -27,27 +14,27 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed } from "vue";
 
-type EmptySize = 'sm' | 'md'
+type EmptySize = "sm" | "md";
 
 interface Props {
   /** 空状态图标类名 */
-  icon?: string
+  icon?: string;
   /** 标题 */
-  title: string
+  title: string;
   /** 描述文字 */
-  description?: string
+  description?: string;
   /** 尺寸 */
-  size?: EmptySize
+  size?: EmptySize;
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  size: 'md',
-})
+  size: "md",
+});
 
-const iconSizeClass = computed(() => `icon-${props.size}`)
-const titleSizeClass = computed(() => `title-${props.size}`)
+const iconSizeClass = computed(() => `icon-${props.size}`);
+const titleSizeClass = computed(() => `title-${props.size}`);
 </script>
 
 <style lang="scss" scoped>
