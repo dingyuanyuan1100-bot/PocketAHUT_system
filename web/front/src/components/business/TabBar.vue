@@ -1,22 +1,18 @@
 <template>
-  <view class="tab-bar">
+  <view class="tab-bar" :class="{ 'tab-bar--inline': !fixed }">
     <view class="tab-bar-texture"></view>
     <view class="tab-bar-content">
       <view
         class="tab-item"
-        v-for="(tab, index) in tabs"
+        v-for="tab in resolvedTabs"
         :key="tab.key"
         :class="{ 'tab-item-active': current === tab.key }"
-        @click="switchTab(tab.key)">
+        @click="onTabClick(tab.key)">
         <view class="tab-icon-wrap">
-          <text :class="'tab-icon icon icon-' + tab.icon"></text>
-          <view
-            class="tab-icon-active-indicator"
-            v-if="current === tab.key"></view>
+          <text :class="tabIconClass(tab.icon)"></text>
+          <view class="tab-icon-active-indicator" v-if="current === tab.key"></view>
         </view>
-        <text
-          class="tab-label"
-          :class="{ 'tab-label-active': current === tab.key }">
+        <text class="tab-label" :class="{ 'tab-label-active': current === tab.key }">
           {{ tab.label }}
         </text>
       </view>
@@ -25,18 +21,61 @@
 </template>
 
 <script setup lang="ts">
-import { MAIN_TABS } from "@/router/navigation";
-import type { MainTabKey } from "@/router/navigation";
+import { computed } from 'vue'
+import { MAIN_TABS } from '@/router/navigation'
+import type { MainTabKey } from '@/router/navigation'
+import { useNavigationStore } from '@/stores/navigation'
 
-import { useNavigationStore } from "@/stores/navigation";
+export interface TabItem {
+  key: string
+  label: string
+  icon: string
+}
 
-defineProps<{ current: MainTabKey }>();
+interface Props {
+  /** 当前激活 Tab 的 key */
+  current: string
+  /**
+   * 自定义 Tab 列表
+   * 不传时使用全局导航 Tab（MAIN_TABS），点击触发页面跳转
+   * 传入时使用自定义列表，点击触发 @change 事件
+   */
+  tabs?: TabItem[]
+  /**
+   * 是否固定定位到底部
+   * 全局导航 = true，页面内子 Tab = false
+   */
+  fixed?: boolean
+}
 
-const navigationStore = useNavigationStore();
-const tabs = MAIN_TABS;
+const props = withDefaults(defineProps<Props>(), {
+  fixed: true,
+})
 
-function switchTab(key: MainTabKey) {
-  navigationStore.goMainTab(key);
+const emit = defineEmits<{
+  (e: 'change', key: string): void
+}>()
+
+const navigationStore = useNavigationStore()
+
+/** 实际渲染的 Tab 列表 */
+const resolvedTabs = computed(() => props.tabs ?? MAIN_TABS)
+
+/** 是否使用自定义 Tab */
+const isCustom = computed(() => !!props.tabs)
+
+/** 图标类名归一化 */
+function tabIconClass(icon: string): string {
+  if (icon.startsWith('icon ') || icon.startsWith('icon-')) return icon
+  return 'icon icon-' + icon
+}
+
+function onTabClick(key: string) {
+  if (isCustom.value) {
+    emit('change', key)
+  } else {
+    navigationStore.goMainTab(key as MainTabKey)
+  }
 }
 </script>
 
@@ -53,8 +92,18 @@ function switchTab(key: MainTabKey) {
   @include linen-texture($linen-white);
   border-top: 2rpx solid $wool-light;
   box-shadow: 0 -4rpx 20rpx rgba(0, 0, 0, 0.06);
-  padding-bottom: 0;
   padding-bottom: env(safe-area-inset-bottom);
+
+  /* 内联模式（页面内子 Tab）覆盖固定定位 */
+  &.tab-bar--inline {
+    position: relative;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    z-index: auto;
+    border-top: 1rpx solid #eee;
+    box-shadow: none;
+  }
 
   .tab-bar-texture {
     position: absolute;

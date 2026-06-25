@@ -108,20 +108,11 @@
     </view>
 
     <!-- ===== 底部 Tab ===== -->
-    <view class="bottom-tab">
-      <view class="bt-item" :class="{ active: activeTab === 'dishes' }" @click="switchTab('dishes')">
-        <text class="bt-icon icon icon-fork-knife-crossed"></text>
-        <text class="bt-label">菜谱</text>
-      </view>
-      <view class="bt-item" :class="{ active: activeTab === 'compare' }" @click="switchTab('compare')">
-        <text class="bt-icon icon icon-dollar-sign"></text>
-        <text class="bt-label">比价</text>
-      </view>
-      <view class="bt-item" :class="{ active: activeTab === 'rank' }" @click="switchTab('rank')">
-        <text class="bt-icon icon icon-trophy"></text>
-        <text class="bt-label">排行</text>
-      </view>
-    </view>
+    <TabBar
+      :tabs="dishSubTabs"
+      :current="activeTab"
+      :fixed="false"
+      @change="switchTab" />
 
     <!-- ===== 打分浮窗 ===== -->
     <view class="vote-popup-fixed" v-if="activeTab === 'rank' && !voteDone && currentTask">
@@ -147,11 +138,19 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import { useThemeStore } from '@/stores/theme'
 import { useCafeteria } from '@/composables/useCafeteria'
+import TabBar from '@/components/business/TabBar.vue'
 import DishCard from './components/DishCard.vue'
 import RankCard from './components/RankCard.vue'
 import VotePopup from './components/VotePopup.vue'
 
 const themeStore = useThemeStore()
+
+/** 食堂子 Tab 配置 */
+const dishSubTabs = [
+  { key: 'dishes', label: '菜谱', icon: 'icon icon-fork-knife-crossed' },
+  { key: 'compare', label: '比价', icon: 'icon icon-dollar-sign' },
+  { key: 'rank', label: '排行', icon: 'icon icon-trophy' },
+]
 
 const {
   activeTab, activeCampus, campusLabel, activeCafe, cafeLabel, cafeterias,
@@ -313,32 +312,6 @@ onShow(() => { init() })
   text-align: center;
   font-size: 24rpx;
   color: #ccc;
-}
-
-/* 底部 Tab */
-.bottom-tab {
-  display: flex;
-  background: $linen-white;
-  border-top: 1rpx solid #eee;
-  flex-shrink: 0;
-  padding-bottom: env(safe-area-inset-bottom);
-}
-.bt-item {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 12rpx 0;
-}
-.bt-item.active .bt-label {
-  color: $terracotta;
-  font-weight: 600;
-}
-.bt-icon { font-size: 40rpx; }
-.bt-label {
-  font-size: 22rpx;
-  color: #999;
-  margin-top: 4rpx;
 }
 
 /* 打分浮窗容器 */
