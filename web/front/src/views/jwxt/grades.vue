@@ -53,7 +53,7 @@
         v-for="(item, index) in grade.gradeList.value"
         :key="item.serial_number ?? index"
         class="grade-card fade-in-item"
-        :style="{ animationDelay: (index % 10) * 0.06 + 's' }"
+        :style="{ animationDelay: item.animDelay }"
         @click="grade.showDetail(item)">
         <view
           class="score-section"
