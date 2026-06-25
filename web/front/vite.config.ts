@@ -5,9 +5,11 @@ import { resolve } from 'path'
 export default defineConfig(() => {
   const platform = process.env.UNI_PLATFORM
   const isH5 = platform === 'h5'
+  const isAndroidAssetsBuild = process.env.VITE_OUTPUT === 'android-assets'
 
   return {
     plugins: [uni()],
+    base: isAndroidAssetsBuild ? './' : '/',
     resolve: {
       alias: {
         '@': resolve(__dirname, 'src')
