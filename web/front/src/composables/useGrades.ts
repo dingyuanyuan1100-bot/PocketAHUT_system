@@ -190,9 +190,12 @@ export function useGrades() {
         course: courseName.value || undefined,
         type: currentType.value || undefined,
       });
-      gradeList.value = (res || []).filter(
+      gradeList.value = ((res || []).filter(
         (item) => item.serial_number && item.serial_number !== "未查询到数据",
-      );
+      )).map((item, index) => ({
+        ...item,
+        animDelay: ((index % 10) * 0.06) + 's',
+      })) as JwxtGrade[]
     } catch {
       gradeList.value = [];
     } finally {
