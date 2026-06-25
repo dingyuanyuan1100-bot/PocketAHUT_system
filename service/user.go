@@ -27,15 +27,16 @@ func Register(ctx context.Context, req *types.RegisterRequest) (*types.UserVO, e
 	}
 
 	// 直接创建，利用数据库 unique 约束检测重名，避免先查后写的竞态条件
+	normalizedEmail := strings.TrimSpace(req.Email)
 	user := &model.User{
 		Username: req.Username,
 		Password: hashedPassword,
-		Email:    strings.TrimSpace(req.Email),
+		Email:    &normalizedEmail,
 	}
 
 	if err := model.CreateUser(ctx, user); err != nil {
 		if isDuplicateKeyError(err) {
-			if _, emailErr := model.GetUserByEmail(ctx, strings.TrimSpace(req.Email)); emailErr == nil {
+			if _, emailErr := model.GetUserByEmail(ctx, normalizedEmail); emailErr == nil {
 				return nil, errors.New("邮箱已被注册")
 			}
 			return nil, errors.New("用户名已存在")
@@ -85,11 +86,16 @@ func GetUserByID(ctx context.Context, userID string) (*types.UserVO, error) {
 
 // toUserVO 转换为视图对象
 func toUserVO(user *model.User) *types.UserVO {
+	email := ""
+	if user.Email != nil {
+		email = *user.Email
+	}
+
 	return &types.UserVO{
 		ID:          user.ID,
 		Username:    user.Username,
 		StudentId:   user.StudentId,
-		Email:       user.Email,
+		Email:       email,
 		WeChatId:    user.WeChatId,
 		QQNumber:    user.QQNumber,
 		HasPassword: user.Password != "",
@@ -160,11 +166,13 @@ func WeChatLogin(ctx context.Context, code string) (*types.WeChatLoginResponse, 
 				WeChatId: session.OpenID,
 				Password: "",
 			}
-			if err := model.CreateUser(ctx, user); err == nil {
+			// 这里应该创建一个新错误，按照go的习惯用err就会被外层覆盖了
+			createErr := model.CreateUser(ctx, user)
+			if createErr == nil {
 				break
 			}
-			if !isDuplicateKeyError(err) || retry == 3 {
-				return nil, fmt.Errorf("创建用户失败: %w", err)
+			if !isDuplicateKeyError(createErr) || retry == 3 {
+				return nil, fmt.Errorf("创建用户失败: %w", createErr)
 			}
 			username = baseUsername + "_" + common.GetRandomString(4)
 		}
