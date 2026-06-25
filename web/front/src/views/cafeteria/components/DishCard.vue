@@ -90,8 +90,10 @@ withDefaults(defineProps<Props>(), {
   color: #8a7a6a;
 }
 .dish-price {
-  text-align: right;
   flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
 }
 .price-sale {
   font-size: 32rpx;
@@ -102,14 +104,12 @@ withDefaults(defineProps<Props>(), {
   font-size: 34rpx;
 }
 .price-ori {
-  display: block;
   font-size: 22rpx;
   color: #ccc;
   text-decoration: line-through;
-  text-align: right;
 }
 .lowest-badge {
-  display: inline-block;
+  display: block;
   background: $terracotta;
   color: #fff;
   padding: 2rpx 12rpx;
