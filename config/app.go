@@ -15,7 +15,7 @@ func Init() error {
 
 	// 确保 log 文件夹存在且具备可读写权限，不存在时自动创建
 	logDir := LogDir()
-	if err := EnsureDirReadableWritable(logDir, 0775); err != nil {
+	if err := EnsureDirReadableWritable(logDir, 0o775); err != nil {
 		return err
 	}
 
@@ -44,22 +44,19 @@ func LogDir() string {
 	return currentConfig.App.LogDir
 }
 
-// EnvVersion 返回配置版本号。
-//
-func EnvVersion() string {
+// ConfigVersion 返回当前配置文件版本号。
+func ConfigVersion() string {
 	ensureInitialized()
 	return currentConfig.App.ConfigVersion
 }
 
 // DormTaskID 返回晚寝签到任务 ID。
-//
 func DormTaskID() string {
 	ensureInitialized()
 	return currentConfig.Dorm.TaskID
 }
 
 // DebugEnabled 返回是否开启调试模式。
-//
 func DebugEnabled() bool {
 	ensureInitialized()
 	return currentConfig.App.Debug

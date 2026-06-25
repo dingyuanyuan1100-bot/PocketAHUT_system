@@ -14,8 +14,8 @@
         />
         <view class="circle-stitch"></view>
       </view>
-      <text class="app-name">校园服务</text>
-      <text class="app-version">v1.0.8</text>
+      <text class="app-name">{{ APP_META.NAME }}</text>
+      <text class="app-version">v{{ APP_META.VERSION }}</text>
     </view>
 
     <!-- 主创的话 -->
@@ -78,7 +78,7 @@
 
 <script setup lang="ts">
 import NavBar from "@/components/business/NavBar.vue";
-import { ROUTES } from "@/constants";
+import { APP_META, ROUTES } from "@/constants";
 import { usePageRoute } from "@/composables/usePageRoute";
 import { useThemeStore } from "@/stores/theme";
 

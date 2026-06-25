@@ -208,7 +208,7 @@
     <!-- 底部版本信息 -->
     <view class="footer">
       <view class="footer-stitch"></view>
-      <text class="footer-text">校园服务 v1.0.0</text>
+      <text class="footer-text">{{ APP_META.NAME }} v{{ APP_META.VERSION }}</text>
       <text class="footer-text">Made with love</text>
     </view>
   </view>
@@ -221,7 +221,7 @@ import { onShow, onUnload } from "@dcloudio/uni-app";
 import { useUserStore } from "@/stores/user";
 import { useThemeStore } from "@/stores/theme";
 import { usePageRoute } from "@/composables/usePageRoute";
-import { ROUTES } from "@/constants";
+import { APP_META, ROUTES } from "@/constants";
 import { userApi } from "@/api";
 import TabBar from "@/components/business/TabBar.vue";
 import FeedbackModal from "@/components/business/FeedbackModal.vue";
