@@ -1,0 +1,38 @@
+*.iml
+.gradle
+.kotlin/
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.idea/
+.DS_Store
+/build
+/app/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Android Studio / IntelliJ generated files
+/.idea/**/workspace.xml
+/.idea/**/tasks.xml
+/.idea/**/usage.statistics.xml
+/.idea/**/dictionaries
+/.idea/**/shelf
+
+# Gradle and Kotlin caches
+**/.gradle/
+**/build/
+**/out/
+**/.cxx/
+**/.externalNativeBuild/
+
+# Signing / local machine config
+*.jks
+*.keystore
+google-services.json
+firebase-services.json

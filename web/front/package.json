@@ -8,6 +8,7 @@
     "build:mp-weixin": "uni build -p mp-weixin",
     "dev:h5": "uni",
     "build:h5": "uni build",
+    "build:android-assets": "rm -rf ../../android/app/src/main/assets/www && mkdir -p ../../android/app/src/main/assets/www && VITE_OUTPUT=android-assets uni build && cp -R dist/build/h5/. ../../android/app/src/main/assets/www/",
     "dev:app": "uni -p app",
     "build:app": "uni build -p app",
     "lint": "eslint .",
