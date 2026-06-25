@@ -40,7 +40,7 @@ func main() {
 		common.FatalLog("加载初始资源错误: " + err.Error())
 		return
 	}
-	common.SysLog("ahut " + common.VERSION + " started")
+	common.SysLog(common.SYSTEM_NAME + " " + common.APP_VERSION + " started")
 
 	// 非 debug 模式下切换到 Release 模式以提升性能
 	if config.GinMode() != "debug" {
@@ -143,20 +143,20 @@ func main() {
 
 	// 设置所有路由
 	router.SetRouter(server, router.Dependencies{
-		DormHandler:        dormHandler,
-		LaundryHandler:     laundryHandler,
-		ElectricityHandler: electricityHandler,
-		ClassroomHandler:   classroomHandler,
-		JwxtHandler:        jwxtHandler,
-		NewsHandler:        newsHandler,
-		StatsHandler:       statsHandler,
-		CafeteriaHandler:   cafeteriaHandler,
-		VoteHandler:        voteHandler,
-		UserHandler:        userHandler,
-		EmailVerifyHandler: emailVerifyHandler,
+		DormHandler:         dormHandler,
+		LaundryHandler:      laundryHandler,
+		ElectricityHandler:  electricityHandler,
+		ClassroomHandler:    classroomHandler,
+		JwxtHandler:         jwxtHandler,
+		NewsHandler:         newsHandler,
+		StatsHandler:        statsHandler,
+		CafeteriaHandler:    cafeteriaHandler,
+		VoteHandler:         voteHandler,
+		UserHandler:         userHandler,
+		EmailVerifyHandler:  emailVerifyHandler,
 		NotificationHandler: notificationHandler,
-		AdminFS:            adminBuildFS,
-		AdminIndexPage:     adminIndexPage,
+		AdminFS:             adminBuildFS,
+		AdminIndexPage:      adminIndexPage,
 	})
 	// 获取监听端口：使用环境变量 PORT，未设置时使用默认值
 	port := config.ServerPort()
@@ -214,9 +214,9 @@ func InitResources() error {
 		return err
 	}
 
-	if config.EnvVersion() != common.VERSION {
-		common.FatalLog("Env环境文件版本与程序版本不匹配")
-		return errors.New("Env环境文件版本与程序版本不匹配，程序将退出。")
+	if config.ConfigVersion() != common.CONFIG_VERSION {
+		common.FatalLog("配置文件版本与程序要求的配置版本不匹配")
+		return errors.New("配置文件版本与程序要求的配置版本不匹配，程序将退出。")
 	}
 
 	// Debug 模式下自动生成 Swagger 文档

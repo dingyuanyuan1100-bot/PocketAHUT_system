@@ -12,6 +12,12 @@ export const STORAGE_KEYS = {
   TOKEN: "campus_token",
 } as const
 
+/** 应用信息 */
+export const APP_META = {
+  NAME: "口袋安工大",
+  VERSION: "2.0.0",
+} as const
+
 /** 校区映射 */
 export const CAMPUS_MAP: Record<string, string> = {
   OldS: "本部",

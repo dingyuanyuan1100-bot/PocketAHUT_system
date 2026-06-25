@@ -9,9 +9,11 @@ const (
 	RequestIdKey         = "X-Oneapi-Request-Id"
 	UpstreamRequestIdKey = "X-Upstream-Request-Id"
 )
+
 const (
-	VERSION     = "1.1.0"
-	SYSTEM_NAME = "ahut"
+	CONFIG_VERSION = "1.1.0"
+	APP_VERSION    = "2.0.0"
+	SYSTEM_NAME    = "Pocket AHUT"
 )
 
 var SyncFrequency int = 60 // unit is second
