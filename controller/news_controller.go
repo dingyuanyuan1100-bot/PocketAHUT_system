@@ -21,6 +21,7 @@ func NewNewsHandler(svc *service.NewsService) *NewsHandler {
 // @Tags 新闻
 // @Param url query string true "文章URL"
 // @Success 200 {object} common.Response{data=types.ArticleContent}
+// @Failure 400 {object} common.Response "参数错误或获取失败"
 // @Router /news/article [get]
 func (h *NewsHandler) GetArticle(c *gin.Context) {
 	articleURL := c.Query("url")
@@ -44,6 +45,7 @@ func (h *NewsHandler) GetArticle(c *gin.Context) {
 // @Tags 新闻
 // @Param type query string false "新闻类别: academic(学业通知) / announcement(公告通知) / school(学校要闻)，不传则返回全部"
 // @Success 200 {object} common.Response{data=[]types.NewsItem}
+// @Failure 400 {object} common.Response "获取失败"
 // @Router /news [get]
 func (h *NewsHandler) GetNews(c *gin.Context) {
 	newsType := c.Query("type")

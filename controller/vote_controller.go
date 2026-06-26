@@ -22,6 +22,8 @@ func NewVoteHandler(svc *service.VoteService) *VoteHandler {
 // @Tags 打分排行
 // @Security BearerAuth
 // @Success 200 {object} common.Response{data=[]types.VoteTaskVO}
+// @Failure 401 {object} common.Response "未登录"
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /vote/tasks [get]
 func (h *VoteHandler) GetTasks(c *gin.Context) {
 	userID := middleware.GetUserID(c)
@@ -45,6 +47,8 @@ func (h *VoteHandler) GetTasks(c *gin.Context) {
 // @Security BearerAuth
 // @Param request body types.VoteSubmitRequest true "打分任务列表"
 // @Success 200 {object} common.Response
+// @Failure 400 {object} common.Response "参数错误或校验失败"
+// @Failure 401 {object} common.Response "未登录"
 // @Router /vote/submit [post]
 func (h *VoteHandler) Submit(c *gin.Context) {
 	userID := middleware.GetUserID(c)
@@ -74,11 +78,13 @@ func (h *VoteHandler) Submit(c *gin.Context) {
 // @Summary 窗口排行榜
 // @Description 获取窗口综合评分排行榜，支持按校区/食堂筛选
 // @Tags 打分排行
+// @Security BearerAuth
 // @Param campus_id query int false "校区ID"
 // @Param cafeteria_id query int false "食堂ID"
 // @Param page query int false "页码"
 // @Param size query int false "每页条数"
 // @Success 200 {object} common.Response{data=types.PaginatedRows}
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /vote/rankings [get]
 func (h *VoteHandler) GetRankings(c *gin.Context) {
 	var q types.VoteRankingQuery
@@ -101,6 +107,7 @@ func (h *VoteHandler) GetRankings(c *gin.Context) {
 // @Tags 打分排行
 // @Security AdminAuth
 // @Success 200 {object} common.Response
+// @Failure 401 {object} common.Response "未授权"
 // @Router /admin/vote/refresh-rankings [post]
 func (h *VoteHandler) RefreshRankings(c *gin.Context) {
 	h.svc.RefreshRankings()

@@ -21,6 +21,8 @@ func NewLaundryHandler(laundryService *service.LaundryService) *LaundryHandler {
 // @Tags 洗衣机
 // @Security BearerAuth
 // @Success 200 {object} common.Response{data=types.LaundryDeviceResult}
+// @Failure 400 {object} common.Response "用户ID错误"
+// @Failure 500 {object} common.Response "查询失败"
 // @Router /laundry [get]
 func (h *LaundryHandler) GetLaundryStatusByUser(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)

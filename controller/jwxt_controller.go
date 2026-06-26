@@ -24,9 +24,12 @@ func NewJwxtHandler(jwxtService *service.JwxtService) *JwxtHandler {
 // @Tags 教务系统
 // @Security BearerAuth
 // @Param semester query string false "开课学期，如 2024-2025-1"
-// @Param course query string false "课程性质"
-// @Param type query string false "课程名称，支持模糊查询"
+// @Param course query string false "课程名称，支持模糊查询"
+// @Param type query string false "课程性质，可选值：必修、选修"
 // @Success 200 {object} common.Response{data=[]types.JwxtGradeResponse}
+// @Failure 400 {object} common.Response "参数错误或查询失败"
+// @Failure 401 {object} common.Response "未登录"
+// @Failure 500 {object} common.Response "解析数据失败"
 // @Router /jwxt/grades [get]
 func (h *JwxtHandler) GetJwxtGrades(c *gin.Context) {
 	userID := middleware.GetUserID(c)
@@ -65,6 +68,8 @@ func (h *JwxtHandler) GetJwxtGrades(c *gin.Context) {
 // @Param cj0708id query string true "成绩记录ID"
 // @Param zcj query string true "总成绩"
 // @Success 200 {object} common.Response{data=types.JwxtGradeDetailResponse}
+// @Failure 400 {object} common.Response "参数错误或查询失败"
+// @Failure 401 {object} common.Response "未登录"
 // @Router /jwxt/grades/detail [get]
 func (h *JwxtHandler) GetJwxtGradeDetail(c *gin.Context) {
 	userID := middleware.GetUserID(c)
@@ -99,6 +104,8 @@ func (h *JwxtHandler) GetJwxtGradeDetail(c *gin.Context) {
 // @Security BearerAuth
 // @Param semester query string false "开课学期，如 2024-2025-1"
 // @Success 200 {object} common.Response{data=[]types.JwxtExamScheduleResponse}
+// @Failure 400 {object} common.Response "参数错误或查询失败"
+// @Failure 401 {object} common.Response "未登录"
 // @Router /jwxt/exam [get]
 func (h *JwxtHandler) GetJwxtExamSchedule(c *gin.Context) {
 	userID := middleware.GetUserID(c)
@@ -127,6 +134,8 @@ func (h *JwxtHandler) GetJwxtExamSchedule(c *gin.Context) {
 // @Security BearerAuth
 // @Param rq query string false "日期，如 2026-06-11（默认今天）"
 // @Success 200 {object} common.Response{data=[]types.JwxtCourseItem}
+// @Failure 400 {object} common.Response "参数错误或查询失败"
+// @Failure 401 {object} common.Response "未登录"
 // @Router /jwxt/weekly [get]
 func (h *JwxtHandler) GetJwxtWeeklySchedule(c *gin.Context) {
 	userID := middleware.GetUserID(c)
@@ -162,6 +171,8 @@ func (h *JwxtHandler) GetJwxtWeeklySchedule(c *gin.Context) {
 // @Security BearerAuth
 // @Param rq query string true "日期，如 2026-06-11"
 // @Success 200 {object} common.Response{data=[]types.JwxtCourseItem}
+// @Failure 400 {object} common.Response "参数错误或查询失败"
+// @Failure 401 {object} common.Response "未登录"
 // @Router /jwxt/daily [get]
 func (h *JwxtHandler) GetJwxtDailySchedule(c *gin.Context) {
 	userID := middleware.GetUserID(c)
@@ -196,6 +207,9 @@ func (h *JwxtHandler) GetJwxtDailySchedule(c *gin.Context) {
 // @Security BearerAuth
 // @Param semester query string false "开课学期，如 2024-2025-1"
 // @Success 200 {object} common.Response{data=[]types.JwxtClassScheduleResponse}
+// @Failure 400 {object} common.Response "参数错误或查询失败"
+// @Failure 401 {object} common.Response "未登录"
+// @Failure 500 {object} common.Response "解析数据失败"
 // @Router /jwxt/course [get]
 func (h *JwxtHandler) GetJwxtClassSchedule(c *gin.Context) {
 	userID := middleware.GetUserID(c)

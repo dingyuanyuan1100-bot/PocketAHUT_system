@@ -31,6 +31,7 @@ func NewCafeteriaHandler(svc *service.CafeteriaService) *CafeteriaHandler {
 // @Param cafeteria_id query int false "食堂ID"
 // @Param keyword query string false "关键词"
 // @Success 200 {object} common.Response{data=types.PaginatedRows}
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/window [get]
 func (h *CafeteriaHandler) ListWindows(c *gin.Context) {
 	var q types.WindowQuery
@@ -48,6 +49,22 @@ func (h *CafeteriaHandler) ListWindows(c *gin.Context) {
 	common.Success(c, resp)
 }
 
+// ListWindowsCustomer godoc
+// @Summary 窗口列表（客户）
+// @Description 客户端查询食堂窗口列表，同 ListWindows 逻辑
+// @Tags 食堂
+// @Param page query int false "页码"
+// @Param size query int false "每页条数"
+// @Param campus_id query int false "校区ID"
+// @Param cafeteria_id query int false "食堂ID"
+// @Param keyword query string false "关键词"
+// @Success 200 {object} common.Response{data=types.PaginatedRows}
+// @Failure 500 {object} common.Response "服务器错误"
+// @Router /cafeteria/windows [get]
+func (h *CafeteriaHandler) ListWindowsCustomer(c *gin.Context) {
+	h.ListWindows(c)
+}
+
 // CreateWindow godoc
 // @Summary 新增窗口
 // @Description 创建新的食堂窗口
@@ -55,6 +72,8 @@ func (h *CafeteriaHandler) ListWindows(c *gin.Context) {
 // @Security AdminAuth
 // @Param request body model.Window true "窗口信息"
 // @Success 200 {object} common.Response{data=model.Window}
+// @Failure 400 {object} common.Response "参数错误"
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/window [post]
 func (h *CafeteriaHandler) CreateWindow(c *gin.Context) {
 	var req model.Window
@@ -77,6 +96,8 @@ func (h *CafeteriaHandler) CreateWindow(c *gin.Context) {
 // @Param id path int true "窗口ID"
 // @Param request body map[string]any true "更新字段"
 // @Success 200 {object} common.Response
+// @Failure 400 {object} common.Response "参数错误"
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/window/{id} [put]
 func (h *CafeteriaHandler) UpdateWindow(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
@@ -100,6 +121,7 @@ func (h *CafeteriaHandler) UpdateWindow(c *gin.Context) {
 // @Security AdminAuth
 // @Param id path int true "窗口ID"
 // @Success 200 {object} common.Response
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/window/{id} [delete]
 func (h *CafeteriaHandler) DeleteWindow(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
@@ -118,6 +140,7 @@ func (h *CafeteriaHandler) DeleteWindow(c *gin.Context) {
 // @Tags 食堂管理
 // @Security AdminAuth
 // @Success 200 {object} common.Response{data=[]model.DishCategory}
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish-category [get]
 func (h *CafeteriaHandler) ListCategories(c *gin.Context) {
 	list, err := h.svc.ListCategories()
@@ -128,6 +151,17 @@ func (h *CafeteriaHandler) ListCategories(c *gin.Context) {
 	common.Success(c, list)
 }
 
+// ListCategoriesCustomer godoc
+// @Summary 菜品分类列表（客户）
+// @Description 客户端查询所有菜品分类，同 ListCategories 逻辑
+// @Tags 食堂
+// @Success 200 {object} common.Response{data=[]model.DishCategory}
+// @Failure 500 {object} common.Response "服务器错误"
+// @Router /cafeteria/categories [get]
+func (h *CafeteriaHandler) ListCategoriesCustomer(c *gin.Context) {
+	h.ListCategories(c)
+}
+
 // CreateCategory godoc
 // @Summary 新增菜品分类
 // @Description 创建菜品分类（如面食、荤菜）
@@ -135,6 +169,8 @@ func (h *CafeteriaHandler) ListCategories(c *gin.Context) {
 // @Security AdminAuth
 // @Param request body model.DishCategory true "分类信息"
 // @Success 200 {object} common.Response{data=model.DishCategory}
+// @Failure 400 {object} common.Response "参数错误"
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish-category [post]
 func (h *CafeteriaHandler) CreateCategory(c *gin.Context) {
 	var req model.DishCategory
@@ -157,6 +193,8 @@ func (h *CafeteriaHandler) CreateCategory(c *gin.Context) {
 // @Param id path int true "分类ID"
 // @Param request body map[string]any true "更新字段"
 // @Success 200 {object} common.Response
+// @Failure 400 {object} common.Response "参数错误"
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish-category/{id} [put]
 func (h *CafeteriaHandler) UpdateCategory(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
@@ -180,6 +218,7 @@ func (h *CafeteriaHandler) UpdateCategory(c *gin.Context) {
 // @Security AdminAuth
 // @Param id path int true "分类ID"
 // @Success 200 {object} common.Response
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish-category/{id} [delete]
 func (h *CafeteriaHandler) DeleteCategory(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
@@ -208,6 +247,7 @@ func (h *CafeteriaHandler) DeleteCategory(c *gin.Context) {
 // @Param price_max query number false "最高价"
 // @Param status query int false "状态 1-在售 0-下架"
 // @Success 200 {object} common.Response{data=types.PaginatedRows}
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish [get]
 func (h *CafeteriaHandler) ListDishes(c *gin.Context) {
 	var q types.DishQuery
@@ -245,6 +285,7 @@ func (h *CafeteriaHandler) ListDishes(c *gin.Context) {
 // @Param price_max query number false "最高价"
 // @Param status query int false "状态 1-在售 0-下架"
 // @Success 200 {object} common.Response{data=types.PaginatedRows}
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /cafeteria/dishes [get]
 func (h *CafeteriaHandler) ListDishesCustomer(c *gin.Context) {
 	h.ListDishes(c)
@@ -257,6 +298,8 @@ func (h *CafeteriaHandler) ListDishesCustomer(c *gin.Context) {
 // @Security AdminAuth
 // @Param request body model.Dish true "菜品信息"
 // @Success 200 {object} common.Response{data=model.Dish}
+// @Failure 400 {object} common.Response "参数错误"
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish [post]
 func (h *CafeteriaHandler) CreateDish(c *gin.Context) {
 	var req model.Dish
@@ -279,6 +322,8 @@ func (h *CafeteriaHandler) CreateDish(c *gin.Context) {
 // @Param id path int true "菜品ID"
 // @Param request body map[string]any true "更新字段"
 // @Success 200 {object} common.Response
+// @Failure 400 {object} common.Response "参数错误"
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish/{id} [put]
 func (h *CafeteriaHandler) UpdateDish(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
@@ -302,6 +347,7 @@ func (h *CafeteriaHandler) UpdateDish(c *gin.Context) {
 // @Security AdminAuth
 // @Param id path int true "菜品ID"
 // @Success 200 {object} common.Response
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish/{id} [delete]
 func (h *CafeteriaHandler) DeleteDish(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
@@ -318,7 +364,9 @@ func (h *CafeteriaHandler) DeleteDish(c *gin.Context) {
 // @Tags 食堂管理
 // @Security AdminAuth
 // @Param request body types.BatchCreateDishRequest true "批量菜品数据"
-// @Success 200 {object} common.Response{data=int}
+// @Success 200 {object} common.Response{data=object}
+// @Failure 400 {object} common.Response "参数错误"
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish/batch [post]
 func (h *CafeteriaHandler) BatchCreateDishes(c *gin.Context) {
 	var req types.BatchCreateDishRequest
@@ -349,6 +397,7 @@ func (h *CafeteriaHandler) BatchCreateDishes(c *gin.Context) {
 // @Param size query int false "每页条数"
 // @Param keyword query string false "搜索原始词或同义词"
 // @Success 200 {object} common.Response{data=types.PaginatedRows}
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/synonym [get]
 func (h *CafeteriaHandler) ListSynonyms(c *gin.Context) {
 	page := getPage(c)
@@ -369,6 +418,8 @@ func (h *CafeteriaHandler) ListSynonyms(c *gin.Context) {
 // @Security AdminAuth
 // @Param request body model.Synonym true "同义词信息"
 // @Success 200 {object} common.Response{data=model.Synonym}
+// @Failure 400 {object} common.Response "参数错误"
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/synonym [post]
 func (h *CafeteriaHandler) CreateSynonym(c *gin.Context) {
 	var req model.Synonym
@@ -391,6 +442,8 @@ func (h *CafeteriaHandler) CreateSynonym(c *gin.Context) {
 // @Param id path int true "同义词ID"
 // @Param request body map[string]any true "更新字段"
 // @Success 200 {object} common.Response
+// @Failure 400 {object} common.Response "参数错误"
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/synonym/{id} [put]
 func (h *CafeteriaHandler) UpdateSynonym(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
@@ -414,6 +467,7 @@ func (h *CafeteriaHandler) UpdateSynonym(c *gin.Context) {
 // @Security AdminAuth
 // @Param id path int true "同义词ID"
 // @Success 200 {object} common.Response
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/synonym/{id} [delete]
 func (h *CafeteriaHandler) DeleteSynonym(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
@@ -435,7 +489,10 @@ func (h *CafeteriaHandler) DeleteSynonym(c *gin.Context) {
 // @Param category_id query int true "分类ID"
 // @Param keyword query string false "菜品关键词"
 // @Param sort query string false "排序 asc/desc（默认asc）"
+// @Param page query int false "页码"
+// @Param size query int false "每页条数"
 // @Success 200 {object} common.Response{data=types.CompareResponse}
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /cafeteria/compare [get]
 func (h *CafeteriaHandler) Compare(c *gin.Context) {
 	var q types.CompareQuery

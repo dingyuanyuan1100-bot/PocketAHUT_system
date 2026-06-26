@@ -21,6 +21,8 @@ func NewElectricityHandler(electricityService *service.ElectricityService) *Elec
 // @Tags 电费
 // @Param xiaoqu query string true "校区代码 (OldS=本部, NewS=东区)"
 // @Success 200 {object} common.Response{data=[]types.DormBuildingItem}
+// @Failure 400 {object} common.Response "参数错误"
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /electricity/buildings [get]
 func (h *ElectricityHandler) GetDormBuildingList(c *gin.Context) {
 	xiaoqu := c.Query("xiaoqu")
@@ -49,6 +51,8 @@ func (h *ElectricityHandler) GetDormBuildingList(c *gin.Context) {
 // @Tags 电费
 // @Security BearerAuth
 // @Success 200 {object} common.Response{data=types.ElectricityBalanceResult}
+// @Failure 400 {object} common.Response "用户ID错误"
+// @Failure 500 {object} common.Response "查询失败"
 // @Router /electricity/balance [get]
 func (h *ElectricityHandler) GetElectricityBalance(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
