@@ -317,7 +317,7 @@ func (s *StatsService) GetLoginLogs(ctx context.Context, q *types.LoginLogQuery)
 			UserAgent:  l.UserAgent,
 			Type:       l.Type,
 			Success:    l.Success,
-			FailReason: l.FailReason,
+			FailReason: common.StringValue(l.FailReason),
 			CreatedAt:  l.CreatedAt.Format(time.RFC3339),
 		})
 	}
@@ -369,7 +369,7 @@ func (s *StatsService) GetOperationLogs(ctx context.Context, q *types.OperationL
 			Action:       l.Action,
 			Detail:       l.Detail,
 			Success:      l.Success,
-			ErrorMessage: l.ErrorMessage,
+			ErrorMessage: common.StringValue(l.ErrorMessage),
 			CreatedAt:    l.CreatedAt.Format(time.RFC3339),
 		})
 	}

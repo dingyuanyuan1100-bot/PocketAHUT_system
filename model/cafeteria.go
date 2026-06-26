@@ -59,8 +59,8 @@ var CafeteriaCampus = map[int]int{
 type DishCategory struct {
 	ID        int       `json:"id" gorm:"primaryKey;autoIncrement"`
 	Name      string    `json:"name" gorm:"size:32;not null;unique"`
-	SortOrder int       `json:"sort_order" gorm:"default:0"`
-	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
+	SortOrder int       `json:"sort_order" gorm:"not null;default:0"`
+	CreatedAt time.Time `json:"created_at" gorm:"not null;autoCreateTime"`
 }
 
 // Window 窗口（食堂下的具体档口）
@@ -69,9 +69,9 @@ type Window struct {
 	CafeteriaID int       `json:"cafeteria_id" gorm:"index;not null"`
 	CampusID    int       `json:"campus_id" gorm:"index;not null"`
 	Name        string    `json:"name" gorm:"size:64;not null"`
-	Desc        string    `json:"desc" gorm:"size:256;default:''"`
-	Status      int       `json:"status" gorm:"default:1"`
-	CreatedAt   time.Time `json:"created_at" gorm:"autoCreateTime"`
+	Desc        *string   `json:"desc" gorm:"size:256"`
+	Status      int       `json:"status" gorm:"not null;default:1"`
+	CreatedAt   time.Time `json:"created_at" gorm:"not null;autoCreateTime"`
 }
 
 // Dish 菜品
@@ -81,10 +81,10 @@ type Dish struct {
 	CategoryID  int       `json:"category_id" gorm:"index;not null"`
 	Name        string    `json:"name" gorm:"size:128;not null"`
 	Price       float64   `json:"price" gorm:"type:decimal(10,2);not null"`
-	OriginPrice float64   `json:"origin_price" gorm:"type:decimal(10,2);default:0"`
-	Status      int       `json:"status" gorm:"default:1"`
-	Tags        string    `json:"tags" gorm:"size:128;default:''"`
-	CreatedAt   time.Time `json:"created_at" gorm:"autoCreateTime"`
+	OriginPrice float64   `json:"origin_price" gorm:"type:decimal(10,2);not null;default:0"`
+	Status      int       `json:"status" gorm:"not null;default:1"`
+	Tags        *string   `json:"tags" gorm:"size:128"`
+	CreatedAt   time.Time `json:"created_at" gorm:"not null;autoCreateTime"`
 }
 
 // Synonym 同义词映射
@@ -92,5 +92,5 @@ type Synonym struct {
 	ID        int       `json:"id" gorm:"primaryKey;autoIncrement"`
 	Word      string    `json:"word" gorm:"size:64;index;not null"`
 	Synonym   string    `json:"synonym" gorm:"size:64;not null"`
-	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
+	CreatedAt time.Time `json:"created_at" gorm:"not null;autoCreateTime"`
 }

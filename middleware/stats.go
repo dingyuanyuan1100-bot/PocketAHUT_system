@@ -107,7 +107,7 @@ func StatsMiddleware() gin.HandlerFunc {
 			Action:       action,
 			Detail:       detail,
 			Success:      success,
-			ErrorMessage: errMsg,
+			ErrorMessage: common.StringPtr(errMsg),
 			Duration:     duration,
 			CreatedAt:    time.Now(),
 		})

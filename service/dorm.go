@@ -126,7 +126,7 @@ func (s DormService) BindDorm(ctx context.Context, userID, username, password st
 			Username:   username,
 			Type:       model.LoginTypeDorm,
 			Success:    0,
-			FailReason: err.Error(),
+			FailReason: common.StringPtr(err.Error()),
 		})
 		return nil, err
 	}

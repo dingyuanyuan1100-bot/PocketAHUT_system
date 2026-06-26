@@ -30,7 +30,7 @@ func Register(ctx context.Context, req *types.RegisterRequest) (*types.UserVO, e
 	normalizedEmail := strings.TrimSpace(req.Email)
 	user := &model.User{
 		Username: req.Username,
-		Password: hashedPassword,
+		Password: &hashedPassword,
 		Email:    &normalizedEmail,
 	}
 
@@ -53,8 +53,13 @@ func Login(ctx context.Context, req *types.LoginRequest) (*types.LoginResponse, 
 	if err != nil {
 		return nil, errors.New("用户名或密码错误")
 	}
+	
+	// 数据库里可能会存在为空字符串的密码，兼容一下
+	if user.Password == nil || common.StringValue(user.Password) == "" {
+		return nil, errors.New("不可登录空密码账号")
+	}
 
-	if !common.CheckPassword(req.Password, user.Password) {
+	if !common.CheckPassword(req.Password, *user.Password) {
 		return nil, errors.New("用户名或密码错误")
 	}
 
@@ -86,19 +91,14 @@ func GetUserByID(ctx context.Context, userID string) (*types.UserVO, error) {
 
 // toUserVO 转换为视图对象
 func toUserVO(user *model.User) *types.UserVO {
-	email := ""
-	if user.Email != nil {
-		email = *user.Email
-	}
-
 	return &types.UserVO{
 		ID:          user.ID,
 		Username:    user.Username,
-		StudentId:   user.StudentId,
-		Email:       email,
-		WeChatId:    user.WeChatId,
-		QQNumber:    user.QQNumber,
-		HasPassword: user.Password != "",
+		StudentId:   common.StringValue(user.StudentId),
+		Email:       common.StringValue(user.Email),
+		WeChatId:    common.StringValue(user.WeChatId),
+		QQNumber:    common.StringValue(user.QQNumber),
+		HasPassword: user.Password != nil,
 		CreatedAt:   user.CreatedAt,
 		LastLoginAt: user.LastLoginAt,
 	}
@@ -163,8 +163,8 @@ func WeChatLogin(ctx context.Context, code string) (*types.WeChatLoginResponse, 
 		for retry := range 4 {
 			user = &model.User{
 				Username: username,
-				WeChatId: session.OpenID,
-				Password: "",
+				WeChatId: &session.OpenID,
+				Password: nil,
 			}
 			// 这里应该创建一个新错误，按照go的习惯用err就会被外层覆盖了
 			createErr := model.CreateUser(ctx, user)
@@ -207,7 +207,7 @@ func BindWeChat(ctx context.Context, userID string, code string) error {
 	if err != nil {
 		return fmt.Errorf("用户ID无效: %w", err)
 	}
-	return model.UpdateUserWeChatID(ctx, uid, session.OpenID)
+	return model.UpdateUserWeChatID(ctx, uid, &session.OpenID)
 }
 
 // UpdateProfile 更新用户资料（QQ号、用户名）
@@ -217,19 +217,21 @@ func UpdateProfile(ctx context.Context, userID string, req *types.UpdateProfileR
 		return nil, errors.New("用户ID无效")
 	}
 
-	if req.QQNumber != "" {
-		if err := model.UpdateUserQQNumber(ctx, uid, req.QQNumber); err != nil {
-			return nil, fmt.Errorf("更新QQ号失败: %w", err)
-		}
+	qqNumber := common.StringPtr(req.QQNumber)
+	if err := model.UpdateUserQQNumber(ctx, uid, qqNumber); err != nil {
+		return nil, fmt.Errorf("更新QQ号失败: %w", err)
 	}
 
-	if req.Username != "" {
-		if err := model.UpdateUserUsername(ctx, uid, req.Username); err != nil {
+	userName := strings.TrimSpace(req.Username)
+	if userName != "" {
+		if err := model.UpdateUserUsername(ctx, uid, userName); err != nil {
 			if isDuplicateKeyError(err) {
 				return nil, errors.New("用户名已存在")
 			}
 			return nil, fmt.Errorf("更新用户名失败: %w", err)
 		}
+	} else {
+		return nil, errors.New("用户名不能为空")
 	}
 
 	user, err := model.GetUserByID(ctx, userID)
@@ -251,11 +253,11 @@ func ChangePassword(ctx context.Context, userID string, req *types.ChangePasswor
 		return errors.New("用户不存在")
 	}
 
-	if user.Password != "" {
+	if user.Password != nil {
 		if req.OldPassword == "" {
 			return errors.New("请输入旧密码")
 		}
-		if !common.CheckPassword(req.OldPassword, user.Password) {
+		if !common.CheckPassword(req.OldPassword, *user.Password) {
 			return errors.New("旧密码错误")
 		}
 	}

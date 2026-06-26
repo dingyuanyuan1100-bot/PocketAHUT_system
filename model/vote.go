@@ -24,18 +24,18 @@ type VoteRecord struct {
 	RightWindowID int       `json:"right_window_id" gorm:"index;not null"`
 	ScoreLeft     int       `json:"score_left" gorm:"not null"`
 	ScoreRight    int       `json:"score_right" gorm:"not null"`
-	IsValid       int       `json:"is_valid" gorm:"default:1"`
-	InvalidReason string    `json:"invalid_reason" gorm:"size:64;default:''"`
-	CreatedAt     time.Time `json:"created_at" gorm:"autoCreateTime"`
+	IsValid       int       `json:"is_valid" gorm:"not null;default:1"`
+	InvalidReason *string   `json:"invalid_reason" gorm:"size:64"`
+	CreatedAt     time.Time `json:"created_at" gorm:"not null;autoCreateTime"`
 }
 
 // WindowRanking 窗口评分统计（定时刷新）
 type WindowRanking struct {
 	ID            int       `json:"id" gorm:"primaryKey;autoIncrement"`
 	WindowID      int       `json:"window_id" gorm:"uniqueIndex;not null"`
-	AvgScore      float64   `json:"avg_score" gorm:"type:decimal(5,2);default:0"`
-	BayesianScore float64   `json:"bayesian_score" gorm:"type:decimal(5,2);default:0"`
-	TotalVotes    int       `json:"total_votes" gorm:"default:0"`
-	TotalScore    float64   `json:"total_score" gorm:"type:decimal(12,2);default:0"`
-	CalculatedAt  time.Time `json:"calculated_at" gorm:"autoCreateTime"`
+	AvgScore      float64   `json:"avg_score" gorm:"type:decimal(5,2);not null;default:0"`
+	BayesianScore float64   `json:"bayesian_score" gorm:"type:decimal(5,2);not null;default:0"`
+	TotalVotes    int       `json:"total_votes" gorm:"not null;default:0"`
+	TotalScore    float64   `json:"total_score" gorm:"type:decimal(12,2);not null;default:0"`
+	CalculatedAt  time.Time `json:"calculated_at" gorm:"not null;autoCreateTime"`
 }
