@@ -115,6 +115,7 @@ const (
 	ElectricityCredentialKey = "campus:electricity:credential"
 )
 
+
 // GetElectricityCredential 从 Redis 获取电费系统公共凭证
 func GetElectricityCredential(ctx context.Context) (map[string]string, error) {
 	var cookies map[string]string

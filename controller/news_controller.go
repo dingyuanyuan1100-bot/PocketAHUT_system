@@ -2,6 +2,7 @@ package controller
 
 import (
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/service"
 	"github.com/domye/campus/types"
 	"github.com/gin-gonic/gin"
@@ -17,8 +18,9 @@ func NewNewsHandler(svc *service.NewsService) *NewsHandler {
 
 // GetArticle godoc
 // @Summary 获取文章正文
-// @Description 根据文章URL获取完整HTML正文内容
+// @Description 根据文章URL获取完整HTML正文内容（jwc 文章需已绑定 VPN 账号）
 // @Tags 新闻
+// @Security BearerAuth
 // @Param url query string true "文章URL"
 // @Success 200 {object} common.Response{data=types.ArticleContent}
 // @Failure 400 {object} common.Response "参数错误或获取失败"
@@ -30,7 +32,10 @@ func (h *NewsHandler) GetArticle(c *gin.Context) {
 		return
 	}
 
-	content, err := h.svc.GetArticleContent(articleURL)
+	// 从 JWT 上下文获取当前用户（用于 VPN 会话隔离）
+	userID := middleware.GetUserID(c)
+
+	content, err := h.svc.GetArticleContent(articleURL, userID)
 	if err != nil {
 		common.Fail(c, 400, err.Error())
 		return

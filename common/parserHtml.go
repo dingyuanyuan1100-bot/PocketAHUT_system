@@ -2,6 +2,7 @@ package common
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
@@ -376,6 +377,225 @@ func ParseJwxtWeeklySchedule(htmlStr string) []types.JwxtCourseItem {
 	})
 
 	return courses
+}
+
+// News 解析
+
+// ParseAcademicNotifications 解析学业通知/公告通知 HTML
+func ParseAcademicNotifications(html string, baseURL string) ([]types.NewsItem, error) {
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
+	if err != nil {
+		return nil, err
+	}
+
+	var list []types.NewsItem
+	doc.Find(".scienceYield ul li").Each(func(i int, s *goquery.Selection) {
+		link := s.Find("a")
+		if link.Length() == 0 {
+			return
+		}
+
+		href, exists := link.Attr("href")
+		if !exists {
+			return
+		}
+
+		if strings.HasPrefix(href, "../") {
+			href = baseURL + "/" + strings.TrimPrefix(href, "../")
+		}
+
+		title := NormalizeText(link.Find("h3").Text())
+		if title == "" {
+			return
+		}
+
+		dateText := NormalizeText(link.Find(".time").Text())
+		dateText = strings.TrimPrefix(dateText, "图片")
+		dateText = FormatDate(dateText)
+
+		content := NormalizeText(link.Find("p").Not(".time").Text())
+
+		list = append(list, types.NewsItem{
+			Title:   title,
+			Content: content,
+			Date:    dateText,
+			Url:     href,
+		})
+	})
+
+	if list == nil {
+		list = []types.NewsItem{}
+	}
+	return list, nil
+}
+
+// ParseSchoolNews 解析学校要闻 HTML
+func ParseSchoolNews(html string, baseURL string) ([]types.NewsItem, error) {
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
+	if err != nil {
+		return nil, err
+	}
+
+	var list []types.NewsItem
+	doc.Find(".p2_left_ul li").Each(func(i int, s *goquery.Selection) {
+		link := s.Find("a")
+		if link.Length() == 0 {
+			return
+		}
+
+		href, exists := link.Attr("href")
+		if !exists {
+			return
+		}
+
+		if strings.HasPrefix(href, "info/") {
+			href = baseURL + "/" + href
+		}
+
+		title := NormalizeText(link.Find(".bt").Text())
+		if title == "" {
+			return
+		}
+
+		dateText := NormalizeText(link.Find(".p2").Text())
+		dateText = FormatDate(dateText)
+
+		content := NormalizeText(link.Find(".zy").Text())
+
+		list = append(list, types.NewsItem{
+			Title:   title,
+			Content: content,
+			Date:    dateText,
+			Url:     href,
+		})
+	})
+
+	if list == nil {
+		list = []types.NewsItem{}
+	}
+	return list, nil
+}
+
+// NormalizeText 规范化文本（去除多余空白字符）
+func NormalizeText(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	// 将连续的空白字符替换为单个空格
+	re := regexp.MustCompile(`\s+`)
+	return re.ReplaceAllString(s, " ")
+}
+
+// GetBaseURL 从文章URL中提取基础URL（协议+域名）
+func GetBaseURL(rawURL string) string {
+	// 简单提取协议和域名
+	re := regexp.MustCompile(`^(https?://[^/]+)`)
+	matches := re.FindStringSubmatch(rawURL)
+	if len(matches) > 1 {
+		return matches[1]
+	}
+	return rawURL
+}
+
+// ResolveURL 将相对路径补全为绝对路径
+func ResolveURL(src, baseURL string) string {
+	if strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") {
+		return src
+	}
+	if strings.HasPrefix(src, "/") {
+		return baseURL + src
+	}
+	return baseURL + "/" + src
+}
+
+// ParseArticleContent 解析文章正文 HTML，补全图片和链接为绝对路径，提取标题
+func ParseArticleContent(html string, articleURL string) (*types.ArticleContent, error) {
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
+	if err != nil {
+		return nil, fmt.Errorf("解析文章失败: %w", err)
+	}
+
+	baseURL := GetBaseURL(articleURL)
+
+	// 尝试多种选择器定位正文区域（按优先级）
+	selectors := []string{
+		"#vsb_content",
+		"[id^=vsb_content]",
+		".v_news_content",
+		"#content",
+		".content",
+		".article-content",
+		".main-content",
+		".text",
+		"#Zoom",
+	}
+
+	var bodySelection *goquery.Selection
+	for _, sel := range selectors {
+		selection := doc.Find(sel)
+		if selection.Length() > 0 {
+			bodySelection = selection
+			break
+		}
+	}
+
+	if bodySelection == nil {
+		return &types.ArticleContent{}, nil
+	}
+
+	// 补全正文中所有图片 src 为绝对路径
+	bodySelection.Find("img").Each(func(i int, img *goquery.Selection) {
+		src, exists := img.Attr("src")
+		if !exists || src == "" {
+			return
+		}
+		img.SetAttr("src", ResolveURL(src, baseURL))
+	})
+
+	// 补全所有链接 href
+	bodySelection.Find("a").Each(func(i int, a *goquery.Selection) {
+		href, exists := a.Attr("href")
+		if !exists || href == "" {
+			return
+		}
+		a.SetAttr("href", ResolveURL(href, baseURL))
+	})
+
+	bodyHTML, err := bodySelection.Html()
+	if err != nil {
+		return nil, fmt.Errorf("获取正文HTML失败: %w", err)
+	}
+
+	title := ""
+	titleSel := doc.Find("title")
+	if titleSel.Length() > 0 {
+		title = NormalizeText(titleSel.Text())
+	}
+
+	return &types.ArticleContent{
+		Title:   title,
+		Content: bodyHTML,
+	}, nil
+}
+
+// FormatDate 将日期从"2026年01月05日"格式转换为"2026-01-05"格式
+func FormatDate(dateStr string) string {
+	re := regexp.MustCompile(`(\d{4})年(\d{1,2})月(\d{1,2})日`)
+	matches := re.FindStringSubmatch(dateStr)
+	if len(matches) == 4 {
+		year := matches[1]
+		month := matches[2]
+		day := matches[3]
+		if len(month) == 1 {
+			month = "0" + month
+		}
+		if len(day) == 1 {
+			day = "0" + day
+		}
+		return year + "-" + month + "-" + day
+	}
+	return dateStr
 }
 
 // parseWeeklyCourseTitle 解析周课表p标签title属性中的课程信息

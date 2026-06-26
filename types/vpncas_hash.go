@@ -1,0 +1,109 @@
+package types
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"encoding/hex"
+	"fmt"
+)
+
+// VPN Hash 算法
+// 参考: https://github.com/lcandy2/webvpn-converter
+// 算法: AES-128-CFB 加密内部域名
+// 格式: hash = hex(iv) + hex(AES_CFB_encrypt(domain))[:domain.length*2]
+const (
+	vpnKeyHex = "77726476706e69737468656265737421" // key 的 hex 编码
+	vpnKey    = "wrdvpnisthebest!"                 // 16 字节密钥
+	vpnIv     = "wrdvpnisthebest!"                 // 16 字节初始向量
+)
+
+// DomainToVpnHash 内部域名 → VPN Hash
+// 使用 AES-128-CFB 加密，兼容 webvpn-converter 项目
+func DomainToVpnHash(domain string) string {
+	key := []byte(vpnKey)
+	iv := []byte(vpnIv)
+
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		panic("vpn hash aes init failed: " + err.Error())
+	}
+
+	// AES-128-CFB 加密（Wengine VPN 标准，必须用 CFB 以兼容）
+	//nolint:staticcheck
+	stream := cipher.NewCFBEncrypter(block, iv)
+	plaintext := rightPad([]byte(domain), 16)
+	ciphertext := make([]byte, len(plaintext))
+	stream.XORKeyStream(ciphertext, plaintext)
+
+	// 输出: hex(iv) + hex(ciphertext)[:domain.length*2]
+	ivHex := hex.EncodeToString(iv)
+	cipherHex := hex.EncodeToString(ciphertext)[:len(domain)*2]
+
+	return ivHex + cipherHex
+}
+
+// VpnHashToDomain VPN Hash → 内部域名
+func VpnHashToDomain(hash string) (string, error) {
+	ivHexLen := len(vpnKeyHex)
+	if len(hash) <= ivHexLen {
+		return "", fmt.Errorf("hash 长度不足: %d", len(hash))
+	}
+
+	key := []byte(vpnKey)
+	iv := []byte(vpnIv)
+	cipherHex := hash[ivHexLen:]
+	domainLen := len(cipherHex) / 2
+
+	// 补齐到 16 字节倍数
+	paddedHex := rightPad(cipherHex, 32)
+	ciphertext, err := hex.DecodeString(paddedHex)
+	if err != nil {
+		return "", fmt.Errorf("hash hex 解码失败: %w", err)
+	}
+
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return "", fmt.Errorf("aes 初始化失败: %w", err)
+	}
+
+	// AES-128-CFB 解密（Wengine VPN 标准，必须用 CFB 以兼容）
+	//nolint:staticcheck
+	stream := cipher.NewCFBDecrypter(block, iv)
+	plaintext := make([]byte, len(ciphertext))
+	stream.XORKeyStream(plaintext, ciphertext)
+
+	return string(plaintext[:domainLen]), nil
+}
+
+// MustVpnHashToDomain 不返回错误的版本
+func MustVpnHashToDomain(hash string) string {
+	d, err := VpnHashToDomain(hash)
+	if err != nil {
+		return hash
+	}
+	return d
+}
+
+// BuildVpnURL 根据内部域名、路径和协议生成完整的 VPN 代理 URL
+func BuildVpnURL(domain, path, protocol string) string {
+	hash := DomainToVpnHash(domain)
+	if len(path) > 0 && path[0] != '/' {
+		path = "/" + path
+	}
+	return fmt.Sprintf("https://vpncas.ahut.edu.cn/%s/%s%s", protocol, hash, path)
+}
+
+// rightPad 将数据补齐到 segmentSize 的倍数，填充字符 '0'
+func rightPad[T ~string | ~[]byte](data T, segmentSize int) T {
+	remain := len(data) % segmentSize
+	if remain == 0 {
+		return data
+	}
+	padLen := segmentSize - remain
+	result := make([]byte, len(data)+padLen)
+	copy(result, []byte(data))
+	for i := range padLen {
+		result[len(data)+i] = '0'
+	}
+	return T(result)
+}

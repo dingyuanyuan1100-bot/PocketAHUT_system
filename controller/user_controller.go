@@ -11,14 +11,16 @@ import (
 )
 
 type UserHandler struct {
-	dormService *service.DormService
-	jwxtService *service.JwxtService
+	dormService  *service.DormService
+	jwxtService  *service.JwxtService
+	vpnCasService *service.VpnCasService
 }
 
-func NewUserHandler(dormService *service.DormService, jwxtService *service.JwxtService) *UserHandler {
+func NewUserHandler(dormService *service.DormService, jwxtService *service.JwxtService, vpnCasService *service.VpnCasService) *UserHandler {
 	return &UserHandler{
-		dormService: dormService,
-		jwxtService: jwxtService,
+		dormService:  dormService,
+		jwxtService:  jwxtService,
+		vpnCasService: vpnCasService,
 	}
 }
 
@@ -296,6 +298,12 @@ func (h *UserHandler) SysBind(c *gin.Context) {
 		}
 	case common.JwxtSysCode:
 		result, err = h.jwxtService.BindJwxt(c.Request.Context(), userID, req.Account, req.Password)
+		if err != nil {
+			common.Fail(c, 400, "绑定失败: "+err.Error())
+			return
+		}
+	case common.VpnCasSysCode:
+		result, err = h.vpnCasService.BindVpnCas(c.Request.Context(), userID, req.Account, req.Password)
 		if err != nil {
 			common.Fail(c, 400, "绑定失败: "+err.Error())
 			return
