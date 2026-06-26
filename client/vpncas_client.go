@@ -253,21 +253,20 @@ func (c *VpnCasClient) getLoginPage(ctx context.Context, jar *cookiejar.Jar) (st
 	return matches[1], nil
 }
 
-// submitLogin Step 2+3: 提交登录表单，自动跟随重定向完成 ticket 验证
+// submitLogin Step 2+3: 提交登录表单，完成 ticket 验证
+// 先检查初始 302 中是否有 ticket（CAS 登录成功的确切信号），再跟跳收集 cookie
 func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, username, password, execution string) error {
 	casHash := types.VpnHashMapping["cas"].Hash
 	serviceURL := url.QueryEscape("https://vpncas.ahut.edu.cn/login?cas_login=true")
 	loginURL := fmt.Sprintf("%s/https/%s/cas/login?service=%s", VpnCasBaseURL, casHash, serviceURL)
 
-	hc := &http.Client{
+	// 1. 不跟随重定向，获取初始 302 响应
+	noFollow := &http.Client{
 		Timeout:   30 * time.Second,
 		Jar:       jar,
 		Transport: c.transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 10 {
-				return errors.New("重定向次数过多")
-			}
-			return nil
+			return http.ErrUseLastResponse
 		},
 	}
 
@@ -292,19 +291,76 @@ func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, user
 	req.Header.Set("Referer", loginURL)
 	req.Header.Set("Origin", VpnCasBaseURL)
 
-	resp, err := hc.Do(req)
+	resp, err := noFollow.Do(req)
 	if err != nil {
 		return fmt.Errorf("登录请求失败: %w", err)
 	}
 	defer resp.Body.Close()
-	io.Copy(io.Discard, resp.Body)
 
-	// 验证 cookie jar 中是否有 VPN ticket（自动跟随重定向后 jar 已收集所有 cookie）
+	// 2. 检查初始 302 的 Location 是否包含 ticket（唯一确切的登录成功信号）
+	location := resp.Header.Get("Location")
+	if !strings.Contains(location, "ticket=") {
+		// 读 body 提取错误信息
+		body, _ := io.ReadAll(resp.Body)
+		errMsg := extractLoginError(body)
+		if errMsg != "" {
+			return fmt.Errorf("CAS 登录失败: %s", errMsg)
+		}
+		return errors.New("CAS 登录失败，请检查账号密码")
+	}
+
+	// 3. 登录成功，完整跟跳以收集 VPN ticket 和 wrdvpn_upstream_ip 等 cookie
+	follow := &http.Client{
+		Timeout:   30 * time.Second,
+		Jar:       jar,
+		Transport: c.transport,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return errors.New("重定向次数过多")
+			}
+			return nil
+		},
+	}
+
+	// 处理相对路径
+	reqURL := location
+	if strings.HasPrefix(location, "/") {
+		reqURL = VpnCasBaseURL + location
+	}
+
+	followResp, err := follow.Get(reqURL)
+	if err != nil {
+		return fmt.Errorf("登录重定向链失败: %w", err)
+	}
+	followResp.Body.Close()
+
+	// 4. 验证最终是否获取到 VPN ticket
 	u, _ := url.Parse(VpnCasBaseURL)
 	if !hasValidTicket(cookieMap(jar.Cookies(u))) {
-		return errors.New("CAS 登录后未获取到 VPN ticket cookie")
+		return errors.New("登录成功但未获取到 VPN ticket cookie")
 	}
 	return nil
+}
+
+// extractLoginError 从 CAS 登录页中提取错误提示
+func extractLoginError(body []byte) string {
+	s := string(body)
+	// CAS 登录页常见错误提示
+	patterns := []string{
+		`class="errors"[^>]*>([^<]+)`,
+		`id="errormsg"[^>]*>([^<]+)`,
+		`<span[^>]*id="msg"[^>]*>([^<]+)`,
+		`<b>([^<]*(?:账号|密码|验证码|错误|失败)[^<]*)<`,
+	}
+	for _, p := range patterns {
+		if matches := regexp.MustCompile(p).FindStringSubmatch(s); len(matches) >= 2 {
+			msg := strings.TrimSpace(matches[1])
+			if msg != "" {
+				return msg
+			}
+		}
+	}
+	return ""
 }
 
 // cookieMap 将 http.Cookie 切片转为 map[string]string
