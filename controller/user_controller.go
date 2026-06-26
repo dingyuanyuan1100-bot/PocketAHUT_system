@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"strconv"
+
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/service"
@@ -35,11 +37,20 @@ func Register(c *gin.Context) {
 		return
 	}
 
-	user, err := service.Register(&req)
+	user, err := service.Register(c.Request.Context(), &req)
 	if err != nil {
 		common.Fail(c, 400, err.Error())
 		return
 	}
+
+	service.Rec.RecordLogin(&service.LoginParams{
+		UserID:    strconv.Itoa(user.ID),
+		Username:  user.Username,
+		IP:        c.ClientIP(),
+		UserAgent: c.Request.UserAgent(),
+		LoginType: service.LoginTypeRegister,
+		Success:   1,
+	})
 
 	common.Success(c, user)
 }
@@ -57,12 +68,28 @@ func Login(c *gin.Context) {
 		return
 	}
 
-	resp, err := service.Login(&req)
+	resp, err := service.Login(c.Request.Context(), &req)
 	if err != nil {
+		service.Rec.RecordLogin(&service.LoginParams{
+			Username:   req.Username,
+			IP:         c.ClientIP(),
+			UserAgent:  c.Request.UserAgent(),
+			LoginType:  service.LoginTypePassword,
+			Success:    0,
+			FailReason: err.Error(),
+		})
 		common.Fail(c, 400, err.Error())
-
 		return
 	}
+
+	service.Rec.RecordLogin(&service.LoginParams{
+		UserID:    strconv.Itoa(resp.UserInfo.ID),
+		Username:  resp.UserInfo.Username,
+		IP:        c.ClientIP(),
+		UserAgent: c.Request.UserAgent(),
+		LoginType: service.LoginTypePassword,
+		Success:   1,
+	})
 
 	common.Success(c, resp)
 }
@@ -80,11 +107,24 @@ func WeChatLogin(c *gin.Context) {
 		return
 	}
 
-	resp, err := service.WeChatLogin(req.Code)
+	resp, err := service.WeChatLogin(c.Request.Context(), req.Code)
 	if err != nil {
 		common.Fail(c, 400, err.Error())
 		return
 	}
+
+	loginType := service.LoginTypePassword
+	if resp.IsNew {
+		loginType = service.LoginTypeRegister
+	}
+	service.Rec.RecordLogin(&service.LoginParams{
+		UserID:    strconv.Itoa(resp.UserInfo.ID),
+		Username:  resp.UserInfo.Username,
+		IP:        c.ClientIP(),
+		UserAgent: c.Request.UserAgent(),
+		LoginType: loginType,
+		Success:   1,
+	})
 
 	common.Success(c, resp)
 }
@@ -109,7 +149,7 @@ func WeChatBind(c *gin.Context) {
 		return
 	}
 
-	if err := service.BindWeChat(userID, req.Code); err != nil {
+	if err := service.BindWeChat(c.Request.Context(), userID, req.Code); err != nil {
 		common.Fail(c, 400, "绑定失败: "+err.Error())
 		return
 	}
@@ -124,7 +164,6 @@ func WeChatBind(c *gin.Context) {
 // @Success 200 {object} common.Response{data=string}
 // @Router /user/logout [post]
 func Logout(c *gin.Context) {
-	// JWT 无状态，客户端删除 token 即可
 	common.Success(c, "退出成功")
 }
 
@@ -148,7 +187,7 @@ func UpdateProfile(c *gin.Context) {
 		return
 	}
 
-	user, err := service.UpdateProfile(userID, &req)
+	user, err := service.UpdateProfile(c.Request.Context(), userID, &req)
 	if err != nil {
 		common.Fail(c, 400, err.Error())
 		return
@@ -177,7 +216,7 @@ func ChangePassword(c *gin.Context) {
 		return
 	}
 
-	if err := service.ChangePassword(userID, &req); err != nil {
+	if err := service.ChangePassword(c.Request.Context(), userID, &req); err != nil {
 		common.Fail(c, 400, err.Error())
 		return
 	}
@@ -199,7 +238,7 @@ func GetUserInfo(c *gin.Context) {
 		return
 	}
 
-	user, err := service.GetUserByID(userID)
+	user, err := service.GetUserByID(c.Request.Context(), userID)
 	if err != nil {
 		common.Fail(c, 500, "获取用户失败"+err.Error())
 		return
@@ -230,13 +269,13 @@ func (h *UserHandler) SysBind(c *gin.Context) {
 	)
 	switch sysCode {
 	case common.DormSysCode:
-		result, err = h.dormService.BindDorm(userID, req.Account, req.Password)
+		result, err = h.dormService.BindDorm(c.Request.Context(), userID, req.Account, req.Password)
 		if err != nil {
 			common.Fail(c, 400, "绑定失败: "+err.Error())
 			return
 		}
 	case common.JwxtSysCode:
-		result, err = h.jwxtService.BindJwxt(userID, req.Account, req.Password)
+		result, err = h.jwxtService.BindJwxt(c.Request.Context(), userID, req.Account, req.Password)
 		if err != nil {
 			common.Fail(c, 400, "绑定失败: "+err.Error())
 			return
@@ -260,7 +299,7 @@ func (h *UserHandler) SysBind(c *gin.Context) {
 // @Tags 用户
 // @Produce json
 // @Security BearerAuth
-// @Success 200 {object} map[string]interface{} "code=0 表示成功"
+// @Success 200 {object} map[string]any "code=0 表示成功"
 // @Router /user/sys/list [get]
 func SysList(c *gin.Context) {
 	userID := middleware.GetUserID(c)
@@ -269,7 +308,7 @@ func SysList(c *gin.Context) {
 		return
 	}
 
-	data, err := service.ListSysBinds(userID)
+	data, err := service.ListSysBinds(c.Request.Context(), userID)
 	if err != nil {
 		common.Fail(c, 500, "获取系统列表失败: "+err.Error())
 		return
@@ -292,12 +331,12 @@ func SysStatus(c *gin.Context) {
 		return
 	}
 
-	var CheckBindStatusRequest types.CheckBindStatusRequest
-	if err := c.ShouldBindQuery(&CheckBindStatusRequest); err != nil {
+	var req types.CheckBindStatusRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
 		return
 	}
-	err := service.CheckBindStatus(userID, CheckBindStatusRequest.SysCode)
+	err := service.CheckBindStatus(c.Request.Context(), userID, req.SysCode)
 	if err != nil {
 		common.Fail(c, 400, "获取绑定状态失败: "+err.Error())
 		return
@@ -325,7 +364,7 @@ func SysUnbind(c *gin.Context) {
 		return
 	}
 
-	if err := service.DeleteSysBind(userID, req.SysCode); err != nil {
+	if err := service.DeleteSysBind(c.Request.Context(), userID, req.SysCode); err != nil {
 		common.Fail(c, 400, "解绑失败: "+err.Error())
 		return
 	}

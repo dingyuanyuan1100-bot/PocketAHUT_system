@@ -18,9 +18,6 @@ func EnsureDirReadableWritable(path string, perm os.FileMode) error {
 
 	if _, err := os.Stat(absPath); os.IsNotExist(err) {
 		return os.MkdirAll(absPath, perm)
-	} else if err != nil {
-		return err
 	}
-
-	return os.Chmod(absPath, perm)
+	return nil
 }

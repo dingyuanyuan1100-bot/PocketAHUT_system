@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -291,8 +292,8 @@ const j1j3PositionId = "5269"
 // ==================== 业务逻辑 ====================
 
 // QueryLaundryByUser 根据用户绑定的宿舍查询洗衣机设备
-func (s LaundryService) QueryLaundryByUser(userID int) (*types.LaundryDeviceResult, error) {
-	binding, err := model.GetDormBindingByUserID(userID)
+func (s LaundryService) QueryLaundryByUser(ctx context.Context, userID int) (*types.LaundryDeviceResult, error) {
+	binding, err := model.GetDormBindingByUserID(ctx, userID)
 	if err != nil {
 		return nil, errors.New("请先绑定宿舍信息")
 	}

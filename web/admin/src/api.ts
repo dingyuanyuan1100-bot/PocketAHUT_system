@@ -1,0 +1,364 @@
+import axios from 'axios'
+
+const STORAGE_KEY = 'campus_admin_token'
+
+const api = axios.create({
+  baseURL: '/admin',
+})
+
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem(STORAGE_KEY) || sessionStorage.getItem(STORAGE_KEY)
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
+
+api.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    if (err.response?.status === 401) {
+      localStorage.removeItem(STORAGE_KEY)
+      sessionStorage.removeItem(STORAGE_KEY)
+      window.location.reload()
+    }
+    return Promise.reject(err)
+  },
+)
+
+export function setToken(token: string, remember = false) {
+  if (remember) {
+    localStorage.setItem(STORAGE_KEY, token)
+  } else {
+    sessionStorage.setItem(STORAGE_KEY, token)
+  }
+}
+
+export function getToken(): string | null {
+  return localStorage.getItem(STORAGE_KEY) || sessionStorage.getItem(STORAGE_KEY)
+}
+
+export function clearToken() {
+  localStorage.removeItem(STORAGE_KEY)
+  sessionStorage.removeItem(STORAGE_KEY)
+}
+
+// ---------- 类型 ----------
+
+export interface DailyCount {
+  date: string
+  count: number
+}
+
+export interface SummaryData {
+  today_requests: number
+  today_users: number
+  today_ips: number
+  hourly: number[]
+  weekly_requests: DailyCount[]
+  top_paths: { path: string; count: number }[]
+  top_ips: { ip: string; count: number }[]
+}
+
+export interface UserStatsRow {
+  user_id: string
+  username: string
+  request_count: number
+  paths: string[]
+  last_request: string
+}
+
+export interface IPStatsRow {
+  ip: string
+  request_count: number
+  paths: string[]
+  user_ids: string[]
+  last_request: string
+}
+
+export interface HotIPRow {
+  ip: string
+  requests: number
+  threshold: number
+  risk: string
+}
+
+export interface LoginLogRow {
+  id: number
+  user_id: string
+  username: string
+  ip: string
+  user_agent: string
+  type: number
+  success: number
+  fail_reason: string
+  created_at: string
+}
+
+export interface OperationLogRow {
+  id: number
+  user_id: string
+  username: string
+  ip: string
+  type: number
+  action: string
+  detail: string
+  success: number
+  error_message: string
+  created_at: string
+}
+
+export interface Paginated<T> {
+  total: number
+  rows: T[]
+}
+
+export interface LoginLogQuery {
+  page?: number
+  size?: number
+  user_id?: string
+  success?: number
+  type?: number
+}
+
+export interface OperationLogQuery {
+  page?: number
+  size?: number
+  user_id?: string
+  action?: string
+  success?: number
+  type?: number
+}
+
+// ---------- API ----------
+
+export async function fetchSummary(): Promise<SummaryData> {
+  const { data } = await api.get('/stats/summary')
+  return data.data
+}
+
+export async function fetchUsers(page = 1, size = 20): Promise<Paginated<UserStatsRow>> {
+  const { data } = await api.get('/stats/users', { params: { page, size } })
+  return data.data
+}
+
+export async function fetchIPs(page = 1, size = 20): Promise<Paginated<IPStatsRow>> {
+  const { data } = await api.get('/stats/ips', { params: { page, size } })
+  return data.data
+}
+
+export async function fetchHotIPs(): Promise<HotIPRow[]> {
+  const { data } = await api.get('/stats/hot-ips')
+  return data.data
+}
+
+export async function fetchLoginLogs(params: LoginLogQuery): Promise<Paginated<LoginLogRow>> {
+  const { data } = await api.get('/stats/login-logs', { params })
+  return data.data
+}
+
+export async function fetchOperationLogs(params: OperationLogQuery): Promise<Paginated<OperationLogRow>> {
+  const { data } = await api.get('/stats/operation-logs', { params })
+  return data.data
+}
+
+// ---------- 食堂管理 ----------
+
+export interface WindowRow {
+  id: number
+  cafeteria_id: number
+  campus_id: number
+  name: string
+  desc: string
+  status: number
+  created_at: string
+}
+
+export interface DishRow {
+  id: number
+  window_id: number
+  category_id: number
+  name: string
+  price: number
+  origin_price: number
+  status: number
+  tags: string
+  cafeteria_name?: string
+  window_name?: string
+  category_name?: string
+  created_at: string
+}
+
+export interface DishCategoryRow {
+  id: number
+  name: string
+  sort_order: number
+  created_at: string
+}
+
+export interface SynonymRow {
+  id: number
+  word: string
+  synonym: string
+  created_at: string
+}
+
+export interface WindowQuery {
+  campus_id?: number
+  cafeteria_id?: number
+  keyword?: string
+}
+
+export interface WindowPayload {
+  campus_id: number
+  cafeteria_id: number
+  name: string
+  desc: string
+  status: number
+}
+
+export interface DishCategoryPayload {
+  name: string
+  sort_order: number
+}
+
+export interface DishQuery {
+  category_id?: number
+  campus_id?: number
+  cafeteria_id?: number
+  keyword?: string
+}
+
+export interface DishPayload {
+  campus_id: number
+  cafeteria_id: number
+  window_id: number
+  category_id: number
+  name: string
+  price: number
+  origin_price: number
+  status: number
+  tags: string
+}
+
+export interface SynonymPayload {
+  word: string
+  synonym: string
+}
+
+// 窗口
+
+export async function fetchWindows(page = 1, size = 20, params?: WindowQuery): Promise<Paginated<WindowRow>> {
+  const { data } = await api.get('/window', { params: { page, size, ...params } })
+  return data.data
+}
+
+export async function createWindow(body: WindowPayload): Promise<void> {
+  await api.post('/window', body)
+}
+
+export async function updateWindow(id: number, body: WindowPayload): Promise<void> {
+  await api.put(`/window/${id}`, body)
+}
+
+export async function deleteWindow(id: number): Promise<void> {
+  await api.delete(`/window/${id}`)
+}
+
+// 菜品分类
+
+export async function fetchDishCategories(): Promise<DishCategoryRow[]> {
+  const { data } = await api.get('/dish-category')
+  return data.data
+}
+
+export async function createDishCategory(body: DishCategoryPayload): Promise<void> {
+  await api.post('/dish-category', body)
+}
+
+export async function updateDishCategory(id: number, body: DishCategoryPayload): Promise<void> {
+  await api.put(`/dish-category/${id}`, body)
+}
+
+export async function deleteDishCategory(id: number): Promise<void> {
+  await api.delete(`/dish-category/${id}`)
+}
+
+// 菜品
+
+export async function fetchDishes(page = 1, size = 20, params?: DishQuery): Promise<Paginated<DishRow>> {
+  const { data } = await api.get('/dish', { params: { page, size, ...params } })
+  return data.data
+}
+
+export async function createDish(body: DishPayload): Promise<void> {
+  await api.post('/dish', body)
+}
+
+export async function updateDish(id: number, body: DishPayload): Promise<void> {
+  await api.put(`/dish/${id}`, body)
+}
+
+export async function deleteDish(id: number): Promise<void> {
+  await api.delete(`/dish/${id}`)
+}
+
+export interface BatchDishItem {
+  category_id: number
+  name: string
+  price: number
+  origin_price: number
+  tags: string
+}
+
+export async function batchCreateDishes(window_id: number, dishes: BatchDishItem[]): Promise<{ imported: number }> {
+  const { data } = await api.post('/dish/batch', { window_id, dishes })
+  return data.data
+}
+
+// 同义词
+
+export async function fetchSynonyms(page = 1, size = 20, keyword?: string): Promise<Paginated<SynonymRow>> {
+  const { data } = await api.get('/synonym', { params: { page, size, keyword } })
+  return data.data
+}
+
+export async function createSynonym(body: SynonymPayload): Promise<void> {
+  await api.post('/synonym', body)
+}
+
+export async function updateSynonym(id: number, body: SynonymPayload): Promise<void> {
+  await api.put(`/synonym/${id}`, body)
+}
+
+export async function deleteSynonym(id: number): Promise<void> {
+  await api.delete(`/synonym/${id}`)
+}
+
+// ---------- 通知管理 ----------
+
+export interface NotificationRow {
+  id: number
+  title: string
+  content: string
+  status: string
+  created_at: string
+  updated_at: string
+}
+
+export async function fetchNotifications(page = 1, size = 20, status?: string): Promise<Paginated<NotificationRow>> {
+  const { data } = await api.get('/notification', { params: { page, size, status } })
+  return data.data
+}
+
+export async function createNotification(body: Record<string, any>): Promise<void> {
+  await api.post('/notification', body)
+}
+
+export async function updateNotification(id: number, body: Record<string, any>): Promise<void> {
+  await api.put(`/notification/${id}`, body)
+}
+
+export async function deleteNotification(id: number): Promise<void> {
+  await api.delete(`/notification/${id}`)
+}

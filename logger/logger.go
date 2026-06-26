@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/domye/campus/common"
@@ -26,9 +27,9 @@ const (
 
 const maxLogCount = 1000000
 
-var logCount int
+var logCount atomic.Int64
 var setupLogLock sync.Mutex
-var setupLogWorking bool
+var setupLogWorking atomic.Bool
 var currentLogPath string
 var currentLogPathMu sync.RWMutex
 var currentLogFile *os.File
@@ -41,7 +42,7 @@ func GetCurrentLogPath() string {
 
 func SetupLogger() {
 	defer func() {
-		setupLogWorking = false
+		setupLogWorking.Store(false)
 	}()
 	if config.LogDir() != "" {
 		ok := setupLogLock.TryLock()
@@ -110,10 +111,12 @@ func logHelper(ctx context.Context, level string, msg string) {
 	}
 	_, _ = fmt.Fprintf(writer, "[%s] %v | %s | %s \n", level, now.Format("2006/01/02 - 15:04:05"), id, msg)
 	common.LogWriterMu.RUnlock()
-	logCount++ // 我们不需要精确计数，所以这里不加锁
-	if logCount > maxLogCount && !setupLogWorking {
-		logCount = 0
-		setupLogWorking = true
+
+	// 日志行数达到阈值后轮转日志文件（近似计数，无需精确同步）
+	cnt := logCount.Add(1)
+	if cnt > maxLogCount && !setupLogWorking.Load() {
+		logCount.Store(0)
+		setupLogWorking.Store(true)
 		gopool.Go(func() {
 			SetupLogger()
 		})

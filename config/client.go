@@ -26,3 +26,8 @@ func SysPasswordEncryptKey() string {
 	ensureInitialized()
 	return currentConfig.Database.SysPasswordEncryptKey
 }
+
+func AdminSecret() string {
+	ensureInitialized()
+	return currentConfig.Auth.AdminSecret
+}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"embed"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,12 +15,23 @@ import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/controller"
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/model"
 	"github.com/domye/campus/router"
+	"github.com/domye/campus/service"
 	"github.com/gin-gonic/gin"
 )
+
+//go:embed web/admin/dist
+var adminBuildFS embed.FS
+
+//go:embed web/admin/dist/index.html
+var adminIndexPage []byte
+
+//go:embed templates/mail/verification_code.html
+var verificationCodeTemplate []byte
 
 func main() {
 	// 记录启动时间，用于计算启动耗时
@@ -31,7 +43,7 @@ func main() {
 		common.FatalLog("加载初始资源错误: " + err.Error())
 		return
 	}
-	common.SysLog("ahut " + common.VERSION + " started")
+	common.SysLog(common.SYSTEM_NAME + " " + common.APP_VERSION + " started")
 
 	// 非 debug 模式下切换到 Release 模式以提升性能
 	if config.GinMode() != "debug" {
@@ -43,6 +55,17 @@ func main() {
 
 	// 创建 Gin 引擎实例（不含默认中间件）
 	server := gin.New()
+
+	// 启动数据清理协程（后台运行）
+	shutdown := make(chan struct{})
+	statsService := service.NewStatsService()
+	go statsService.StartCleanup(shutdown)
+
+	voteService := service.NewVoteService()
+	go voteService.StartAggregator(shutdown)
+
+	// 优雅关闭时通知清理协程退出
+	defer close(shutdown)
 
 	// 自定义 Panic 恢复中间件，捕获异常并返回友好的错误信息
 	server.Use(gin.CustomRecovery(func(c *gin.Context, err any) {
@@ -56,25 +79,91 @@ func main() {
 	}))
 
 	// 注册中间件（按执行顺序）
-	server.Use(middleware.CORS())      // CORS 跨域中间件
-	server.Use(middleware.Gzip())      // Gzip 响应压缩
-	server.Use(middleware.RequestId()) // 为每个请求生成唯一ID
-	server.Use(middleware.PoweredBy()) // 添加响应头 X-Powered-By
-	middleware.SetUpLogger(server)     // 访问日志中间件
+	server.Use(middleware.CORS())            // CORS 跨域中间件
+	server.Use(middleware.Gzip())            // Gzip 响应压缩
+	server.Use(middleware.RequestId())       // 为每个请求生成唯一ID
+	server.Use(middleware.PoweredBy())       // 添加响应头 X-Powered-By
+	middleware.SetUpLogger(server)           // 访问日志中间件
+	server.Use(middleware.StatsMiddleware()) // 全量请求采集中间件
 
-	clientFactory := client.NewClientFactory(
-		// 共享传输层
-		&http.Transport{
-			MaxIdleConns:        100,
-			MaxIdleConnsPerHost: 20,
-			IdleConnTimeout:     90 * time.Second,
-		},
-	)
+	// 共享的连接池，在各个需要http的客户端中复用
+	sharedTransport := &http.Transport{
+		MaxIdleConns:        100,
+		MaxIdleConnsPerHost: 20,
+		IdleConnTimeout:     90 * time.Second,
+	}
+
+	clientFactory := client.NewClientFactory(sharedTransport)
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = clientFactory.Close(ctx)
+	}()
+
+	dormClient := clientFactory.NewDormClient()
+	dormService := service.NewDormService(dormClient)
+	dormHandler := controller.NewDormHandler(&dormService)
+
+	laundryClient := clientFactory.NewLaundryClient()
+	laundryService := service.NewLaundryService(laundryClient)
+	laundryHandler := controller.NewLaundryHandler(&laundryService)
+
+	electricityClient := clientFactory.NewElectricityClient()
+	electricityService := service.NewElectricityService(electricityClient)
+	electricityHandler := controller.NewElectricityHandler(&electricityService)
+
+	classroomClient := clientFactory.NewClassroomClient()
+	classroomService := service.NewClassroomService(classroomClient)
+	classroomHandler := controller.NewClassroomHandler(&classroomService)
+
+	jwxtClient := clientFactory.NewJwxtClient()
+	jwxtService := service.NewJwxtService(&jwxtClient)
+	jwxtHandler := controller.NewJwxtHandler(&jwxtService)
+
+	newsService := service.NewNewsService()
+	newsHandler := controller.NewNewsHandler(newsService)
+
+	service.VerificationCodeTemplate = verificationCodeTemplate
+	mailVerificationService, err := service.NewVerificationMailService(clientFactory.MailClient())
+	if err != nil {
+		common.FatalLog("初始化邮箱验证码服务失败: " + err.Error())
+		return
+	}
+	emailVerifyHandler := controller.NewEmailVerifyHandler(mailVerificationService)
+
+	// statsService 已在上方初始化并用于启动后台清理协程，这里复用同一个实例，避免重复声明/重复创建。
+	statsHandler := controller.NewStatsHandler(statsService)
+
+	cafeteriaService := service.NewCafeteriaService()
+	cafeteriaHandler := controller.NewCafeteriaHandler(cafeteriaService)
+
+	// voteService 已在上方初始化并用于启动后台聚合协程，这里直接复用，保证后台任务与路由层使用同一服务实例。
+	voteHandler := controller.NewVoteHandler(voteService)
+
+	userHandler := controller.NewUserHandler(&dormService, &jwxtService)
+
+	notificationService := service.NewNotificationService()
+	notificationHandler := controller.NewNotificationHandler(notificationService)
 
 	// 设置所有路由
-	router.SetRouter(server, clientFactory)
+	router.SetRouter(server, router.Dependencies{
+		DormHandler:         dormHandler,
+		LaundryHandler:      laundryHandler,
+		ElectricityHandler:  electricityHandler,
+		ClassroomHandler:    classroomHandler,
+		JwxtHandler:         jwxtHandler,
+		NewsHandler:         newsHandler,
+		StatsHandler:        statsHandler,
+		CafeteriaHandler:    cafeteriaHandler,
+		VoteHandler:         voteHandler,
+		UserHandler:         userHandler,
+		EmailVerifyHandler:  emailVerifyHandler,
+		NotificationHandler: notificationHandler,
+		AdminFS:             adminBuildFS,
+		AdminIndexPage:      adminIndexPage,
+	})
 	// 获取监听端口：使用环境变量 PORT，未设置时使用默认值
-	var port = config.ServerPort()
+	port := config.ServerPort()
 
 	// 输出启动成功信息（包含耗时和端口号）
 	common.LogStartupSuccess(startTime, port)
@@ -108,17 +197,30 @@ func main() {
 	if err := httpServer.Shutdown(ctx); err != nil {
 		common.FatalLog("HTTP 服务器关闭异常: " + err.Error())
 	}
+
+	if err := clientFactory.Close(ctx); err != nil {
+		common.SysError("邮件客户端关闭异常: " + err.Error())
+	}
+
+	// 优雅关闭日志缓冲协程（刷完未写入的日志）
+	logger.Stop()
+
 	common.SysLog("HTTP 服务器已安全关闭")
 }
 
 func InitResources() error {
+	// 设置默认时区为中国时区
+	if loc, err := time.LoadLocation("Asia/Shanghai"); err == nil {
+		time.Local = loc
+	}
+
 	if err := config.Init(); err != nil {
 		return err
 	}
 
-	if config.EnvVersion() != common.VERSION {
-		common.FatalLog("Env环境文件版本与程序版本不匹配")
-		return errors.New("Env环境文件版本与程序版本不匹配，程序将退出。")
+	if config.ConfigVersion() != common.CONFIG_VERSION {
+		common.FatalLog("配置文件版本与程序要求的配置版本不匹配")
+		return errors.New("配置文件版本与程序要求的配置版本不匹配，程序将退出。")
 	}
 
 	// Debug 模式下自动生成 Swagger 文档

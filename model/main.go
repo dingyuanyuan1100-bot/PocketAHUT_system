@@ -11,7 +11,11 @@ import (
 
 var db *gorm.DB
 
-func chooseDB(envName string, isLog bool) (*gorm.DB, error) {
+func GetDB() *gorm.DB {
+	return db
+}
+
+func chooseDB() (*gorm.DB, error) {
 	dsn := config.SQLDSN()
 
 	// 使用 PostgreSQL
@@ -27,7 +31,7 @@ func chooseDB(envName string, isLog bool) (*gorm.DB, error) {
 }
 
 func InitDB() (err error) {
-	gormDB, err := chooseDB("SQL_DSN", false)
+	gormDB, err := chooseDB()
 	if err == nil {
 		if config.DebugEnabled() {
 			gormDB = gormDB.Debug()
@@ -57,9 +61,32 @@ func migrateDB() error {
 		&User{},
 		&SysUser{},
 		&DormBinding{},
+		&LoginLog{},
+		&OperationLog{},
+		&DishCategory{},
+		&Window{},
+		&Dish{},
+		&Synonym{},
+		&VoteTask{},
+		&VoteRecord{},
+		&WindowRanking{},
+		&Notification{},
 	)
 	if err != nil {
 		return err
 	}
+	// 同步所有自增主键的序列，防止序列落后于已有数据导致 duplicate key 错误
+	syncSequences()
 	return nil
+}
+
+func syncSequences() {
+	tables := []string{"users", "sys_users", "dorm_bindings", "login_logs", "operation_logs",
+		"dish_categories", "windows", "dishes", "synonyms", "vote_tasks", "vote_records", "window_rankings", "notifications"}
+	for _, t := range tables {
+		var maxID int64
+		db.Raw("SELECT COALESCE(MAX(id), 0) FROM \"" + t + "\"").Scan(&maxID)
+		nextVal := maxID + 1
+		db.Exec("SELECT setval($1, $2, false)", t+"_id_seq", nextVal)
+	}
 }

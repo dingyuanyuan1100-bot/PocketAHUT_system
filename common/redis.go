@@ -61,7 +61,7 @@ func RedisGet(ctx context.Context, key string) (string, error) {
 }
 
 // RedisSet 设置带过期时间的值
-func RedisSet(ctx context.Context, key string, value interface{}, expiration time.Duration) error {
+func RedisSet(ctx context.Context, key string, value any, expiration time.Duration) error {
 	if !RedisEnabled {
 		return fmt.Errorf("redis 未启用")
 	}
@@ -77,7 +77,7 @@ func RedisDel(ctx context.Context, key string) error {
 }
 
 // RedisGetJSON 获取值并反序列化为 JSON 对象
-func RedisGetJSON(ctx context.Context, key string, dest interface{}) error {
+func RedisGetJSON(ctx context.Context, key string, dest any) error {
 	data, err := RedisGet(ctx, key)
 	if err != nil {
 		return err
@@ -86,7 +86,7 @@ func RedisGetJSON(ctx context.Context, key string, dest interface{}) error {
 }
 
 // RedisSetJSON 将对象序列化为 JSON 并存入 Redis
-func RedisSetJSON(ctx context.Context, key string, value interface{}, expiration time.Duration) error {
+func RedisSetJSON(ctx context.Context, key string, value any, expiration time.Duration) error {
 	data, err := json.Marshal(value)
 	if err != nil {
 		return err
@@ -109,6 +109,32 @@ func CacheKeyJwxtWeekly(userID, date string) string {
 // CacheKeyJwxtExam 考试安排缓存键
 func CacheKeyJwxtExam(userID, semester string) string {
 	return fmt.Sprintf("cache:jwxt:exam:%s:%s", userID, semester)
+}
+
+// ---------- 食堂缓存键 ----------
+
+func CacheKeyCafeteriaDishes(params string) string {
+	return fmt.Sprintf("cache:cafeteria:dishes:%s", params)
+}
+
+func CacheKeyCafeteriaCompare(params string) string {
+	return fmt.Sprintf("cache:cafeteria:compare:%s", params)
+}
+
+func CacheKeyCafeteriaWindows(params string) string {
+	return fmt.Sprintf("cache:cafeteria:windows:%s", params)
+}
+
+func CacheKeyCafeteriaCategories() string {
+	return "cache:cafeteria:categories"
+}
+
+func CacheKeyNotificationLatest() string {
+	return "cache:notification:latest"
+}
+
+func CacheKeyVoteRankings(params string) string {
+	return fmt.Sprintf("cache:vote:rankings:%s", params)
 }
 
 func AddRandomTimeShift(min time.Duration, max time.Duration) time.Duration {

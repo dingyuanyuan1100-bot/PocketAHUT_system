@@ -57,7 +57,7 @@ func (h *ElectricityHandler) GetElectricityBalance(c *gin.Context) {
 		return
 	}
 
-	result, err := h.service.GetElectricityBalanceByUser(userID)
+	result, err := h.service.GetElectricityBalanceByUser(c.Request.Context(), userID)
 	if err != nil {
 		common.Fail(c, 500, "查询失败: "+err.Error())
 		return

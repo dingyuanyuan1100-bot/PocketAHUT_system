@@ -1,16 +1,19 @@
 package client
 
 import (
+	"context"
 	"net/http"
 )
 
 type ClientFactory struct {
 	sharedTransport *http.Transport
+	mailGateway     MailGateway
 }
 
 func NewClientFactory(sharedTransport *http.Transport) *ClientFactory {
 	return &ClientFactory{
 		sharedTransport: sharedTransport,
+		mailGateway:     NewMailClient(),
 	}
 
 }
@@ -46,4 +49,20 @@ func (f *ClientFactory) NewVpnCasClient() *VpnCasClient {
 
 func (f *ClientFactory) NewJwxtClient() JwxtClient {
 	return NewJwxtClient(f.SharedTransport())
+}
+
+func (f *ClientFactory) MailClient() MailGateway {
+	if f == nil {
+		return nil
+	}
+
+	return f.mailGateway
+}
+
+func (f *ClientFactory) Close(ctx context.Context) error {
+	if f == nil || f.mailGateway == nil {
+		return nil
+	}
+
+	return f.mailGateway.Close(ctx)
 }

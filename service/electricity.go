@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -63,8 +64,8 @@ func (s ElectricityService) queryRemainAmp(xiaoqu, ldId, roomNo, etype string) (
 }
 
 // GetElectricityBalanceByUser 根据用户绑定的宿舍查询电费余额
-func (s ElectricityService) GetElectricityBalanceByUser(userID int) (*types.ElectricityBalanceResult, error) {
-	binding, err := model.GetDormBindingByUserID(userID)
+func (s ElectricityService) GetElectricityBalanceByUser(ctx context.Context, userID int) (*types.ElectricityBalanceResult, error) {
+	binding, err := model.GetDormBindingByUserID(ctx, userID)
 	if err != nil {
 		return nil, errors.New("请先绑定宿舍信息")
 	}

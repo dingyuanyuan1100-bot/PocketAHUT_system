@@ -34,19 +34,21 @@ func NewJwxtService(jwxt_client JwxtGateway) JwxtService {
 }
 
 // BindJwxt 绑定教务系统
-func (s JwxtService) BindJwxt(userID, username, password string) (*types.JwxtBindResponse, error) {
-	// 尝试登录验证账号
+func (s JwxtService) BindJwxt(ctx context.Context, userID, username, password string) (*types.JwxtBindResponse, error) {
+	// 先检查上下文是否已取消
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("请求已取消: %w", err)
+	}
+
 	if err := s.jwxt_client.JwxtLogin(username, password); err != nil {
 		return nil, fmt.Errorf("登录失败: %w", err)
 	}
 
-	// 加密密码后存储
 	encryptedPwd, err := encryptSysPassword(password)
 	if err != nil {
 		return nil, fmt.Errorf("密码加密失败: %w", err)
 	}
-	// 保存绑定信息（原子创建或更新）
-	if err := model.UpsertSysUser(userID, common.JwxtSysCode, username, encryptedPwd); err != nil {
+	if err := model.UpsertSysUser(ctx, userID, common.JwxtSysCode, username, encryptedPwd); err != nil {
 		return nil, fmt.Errorf("保存绑定信息失败: %w", err)
 	}
 
@@ -91,6 +93,10 @@ func (s JwxtService) GetJwxtExamSchedule(ctx context.Context, userID string, par
 	}
 
 	// 并行请求两个考试安排接口，减少总等待时间
+	// 使用 context.WithCancel 确保任一请求失败时另一个协程及时退出
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
 	type examResp struct {
 		html string
 		err  error
@@ -99,19 +105,27 @@ func (s JwxtService) GetJwxtExamSchedule(ctx context.Context, userID string, par
 	chD := make(chan examResp, 1)
 	go func() {
 		html, err := s.jwxt_client.GetJwxtCExamSchedule(userID, params)
-		chC <- examResp{html, err}
+		select {
+		case chC <- examResp{html, err}:
+		case <-ctx.Done():
+		}
 	}()
 	go func() {
 		html, err := s.jwxt_client.GetJwxtDExamSchedule(userID, params)
-		chD <- examResp{html, err}
+		select {
+		case chD <- examResp{html, err}:
+		case <-ctx.Done():
+		}
 	}()
 
 	rC := <-chC
 	if rC.err != nil {
+		cancel()
 		return nil, rC.err
 	}
 	rD := <-chD
 	if rD.err != nil {
+		cancel()
 		return nil, rD.err
 	}
 

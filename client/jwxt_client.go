@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/domye/campus/logger"
 	"github.com/domye/campus/model"
 	"github.com/domye/campus/types"
 
@@ -180,7 +181,7 @@ func (c *JwxtClient) loadCookies(userID string) map[string]string {
 // 返回 cookies 供上层直接传递给 doJwxtRequest，避免后续重复 loadCookies
 // forceRelogin=true 时跳过 Redis 缓存，强制重新登录
 func (c *JwxtClient) ensureSession(userID string, forceRelogin bool) (*model.SysUser, string, map[string]string, error) {
-	sysUser, err := model.GetSysUserByUserID(userID, common.JwxtSysCode)
+	sysUser, err := model.GetSysUserByUserID(context.Background(), userID, common.JwxtSysCode)
 	if err != nil {
 		return nil, "", nil, errors.New("未绑定教务系统")
 	}
@@ -213,8 +214,22 @@ func (c *JwxtClient) refreshSessionSignleFlight(userID string, username string, 
 		}
 
 		if err := c.JwxtLogin(username, password); err != nil {
+			logger.Push(model.LoginLog{
+				UserID:     userID,
+				Username:   username,
+				Type:       model.LoginTypeJwxt,
+				Success:    0,
+				FailReason: err.Error(),
+			})
 			return nil, err
 		}
+
+		logger.Push(model.LoginLog{
+			UserID:   userID,
+			Username: username,
+			Type:     model.LoginTypeJwxt,
+			Success:  1,
+		})
 
 		cookies = c.loadCookies(username)
 		if cookies == nil || cookies["JSESSIONID"] == "" {

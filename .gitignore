@@ -6,6 +6,9 @@
 *.dylib
 bin/
 
+# Build Artifacts
+out/
+
 # Test binary
 *.test
 

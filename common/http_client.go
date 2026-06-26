@@ -14,7 +14,7 @@ const (
 )
 
 func InjectForgedIpHeaders(c *resty.Client, req *resty.Request) error {
-	ip := RandomIpAddrV4()
+	ip := RandomIPAddrV4()
 	req.SetHeaders(map[string]string{
 		"X-Forwarded-For": ip,
 		"X-Real-IP":       ip,
