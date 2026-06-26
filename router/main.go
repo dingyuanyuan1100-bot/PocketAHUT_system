@@ -20,7 +20,6 @@ type Dependencies struct {
 	CafeteriaHandler    *controller.CafeteriaHandler
 	VoteHandler         *controller.VoteHandler
 	UserHandler         *controller.UserHandler
-	VpnCasHandler       *controller.VpnCasHandler
 	EmailVerifyHandler  *controller.EmailVerifyHandler
 	NotificationHandler *controller.NotificationHandler
 	AdminFS             embed.FS
@@ -49,7 +48,6 @@ func SetRouter(router *gin.Engine, deps Dependencies) {
 	SetCafeteriaRouter(router, deps.CafeteriaHandler)
 	SetVoteRouter(router, deps.VoteHandler)
 	SetNotificationRouter(router, deps.NotificationHandler)
-	SetVpnCasRouter(router, deps.VpnCasHandler)
 	// 管理后台前端（SPA，嵌在 Go 二进制中）
 	SetAdminWebRouter(router, deps.AdminFS, deps.AdminIndexPage)
 }

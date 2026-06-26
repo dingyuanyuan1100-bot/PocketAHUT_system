@@ -140,7 +140,13 @@ func main() {
 	// voteService 已在上方初始化并用于启动后台聚合协程，这里直接复用，保证后台任务与路由层使用同一服务实例。
 	voteHandler := controller.NewVoteHandler(voteService)
 
-	userHandler := controller.NewUserHandler(&dormService, &jwxtService)
+	vpnCasClient := clientFactory.NewVpnCasClient()
+	vpnCasService := service.NewVpnCasService(vpnCasClient)
+
+	// 为新闻服务注入 VPN 客户端（jwc 文章访问：有 VPN 绑定用户走代理，无绑定走直连）
+	newsService.SetVpnClient(vpnCasClient)
+
+	userHandler := controller.NewUserHandler(&dormService, &jwxtService, &vpnCasService)
 
 	notificationService := service.NewNotificationService()
 	notificationHandler := controller.NewNotificationHandler(notificationService)

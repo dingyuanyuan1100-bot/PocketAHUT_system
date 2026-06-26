@@ -59,6 +59,7 @@ func (c *VpnCasClient) Login(ctx context.Context, userID, username, password str
 }
 
 // CookieSync 同步内部系统 Cookie（自动检测会话过期并重登）
+// 流程：确保 upstream_ip → 触发目标系统 VPN 会话 → Cookie 同步请求
 func (c *VpnCasClient) CookieSync(ctx context.Context, userID, host, scheme, path string) (map[string]string, error) {
 	cookies, err := c.loadCookies(ctx, userID)
 	if err != nil {
@@ -69,18 +70,28 @@ func (c *VpnCasClient) CookieSync(ctx context.Context, userID, host, scheme, pat
 		path = "/"
 	}
 
+	// 1. 确保 wrdvpn_upstream_ip 存在（Cookie 同步必需，缺省值兜底）
+	ensureUpstreamIP(cookies)
+
+	// 2. 触发目标系统的 VPN 会话初始化（首次访问必须）
+	// 文档 8a: 先 GET 目标系统 VPN URL，再调用 Cookie 同步
+	c.triggerTargetSession(ctx, cookies, host, scheme)
+
+	// 3. Cookie 同步
 	body, err := c.doCookieSync(ctx, cookies, host, scheme, path)
 	if err != nil {
 		return nil, err
 	}
 
-	// 检测登录页，自动重登
+	// 4. 检测登录页，自动重登
 	if isVpnLoginPage(body) {
 		common.SysLog("[VPN] CookieSync 检测到登录页，自动重新登录")
 		if err := c.reLogin(ctx, userID); err != nil {
 			return nil, fmt.Errorf("VPN 会话过期，重新登录失败: %w", err)
 		}
 		cookies, _ = c.loadCookies(ctx, userID)
+		ensureUpstreamIP(cookies)
+		c.triggerTargetSession(ctx, cookies, host, scheme)
 		body, err = c.doCookieSync(ctx, cookies, host, scheme, path)
 		if err != nil {
 			return nil, err
@@ -210,11 +221,10 @@ func (c *VpnCasClient) ProxyRequest(ctx context.Context, system, userID, method,
 // loginFlow 3 步 CAS 登录，返回登录成功的 cookies
 func (c *VpnCasClient) loginFlow(ctx context.Context, username, password string) (map[string]string, error) {
 	jar, _ := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
-
-	// 预置 VPN 辅助 cookie
 	u, _ := url.Parse(VpnCasBaseURL)
+
+	// 预置辅助 cookie，确保重定向链中不丢失
 	jar.SetCookies(u, []*http.Cookie{
-		{Name: "wrdvpn_upstream_ip", Value: "10.83.0.3"},
 		{Name: "show_vpn", Value: "0"},
 		{Name: "show_faq", Value: "0"},
 		{Name: "heartbeat", Value: "1"},
@@ -227,9 +237,29 @@ func (c *VpnCasClient) loginFlow(ctx context.Context, username, password string)
 		return nil, err
 	}
 
-	// Step 2+3: 提交登录 + ticket 验证
-	if err := c.submitLogin(ctx, jar, username, password, execution); err != nil {
+	// Step 2: 提交登录表单（不跟随重定向，捕获 ticket 回调 URL）
+	ticketURL, err := c.postLogin(ctx, jar, username, password, execution)
+	if err != nil {
 		return nil, err
+	}
+
+	// Step 3: 手动跟踪重定向链，捕获 wrdvpn_upstream_ip 和 VPN ticket
+	if err := c.followRedirectChain(ctx, jar, ticketURL); err != nil {
+		return nil, err
+	}
+
+	// 确保 wrdvpn_upstream_ip 存在（缺省值兜底）
+	foundUpstream := false
+	for _, cookie := range jar.Cookies(u) {
+		if cookie.Name == "wrdvpn_upstream_ip" && cookie.Value != "" {
+			foundUpstream = true
+			break
+		}
+	}
+	if !foundUpstream {
+		jar.SetCookies(u, []*http.Cookie{
+			{Name: "wrdvpn_upstream_ip", Value: "10.83.0.3"},
+		})
 	}
 
 	// 从 jar 中提取所有 cookies
@@ -283,13 +313,59 @@ func (c *VpnCasClient) getLoginPage(ctx context.Context, jar *cookiejar.Jar) (st
 	return matches[1], nil
 }
 
-// submitLogin Step 2+3: 提交登录，跟踪重定向链完成 ticket 验证
-// 使用原生 http.Client（重定向链复杂，resty 处理不完整）
-func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, username, password, execution string) error {
+// postLogin Step 2: 提交登录表单，获取 ticket 回调 URL（不跟随重定向）
+func (c *VpnCasClient) postLogin(ctx context.Context, jar *cookiejar.Jar, username, password, execution string) (string, error) {
 	casHash := types.VpnHashMapping["cas"].Hash
 	serviceURL := url.QueryEscape("https://vpncas.ahut.edu.cn/login?cas_login=true")
 	loginURL := fmt.Sprintf("%s/https/%s/cas/login?service=%s", VpnCasBaseURL, casHash, serviceURL)
 
+	hc := &http.Client{
+		Timeout:   30 * time.Second,
+		Jar:       jar,
+		Transport: c.transport,
+		// 不跟随重定向，由 followRedirectChain 手动处理
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+
+	formData := url.Values{
+		"username":    {username},
+		"password":    {password},
+		"execution":   {execution},
+		"_eventId":    {"submit"},
+		"geolocation": {""},
+		"rememberMe":  {"true"},
+		"currentMenu": {"1"},
+		"failN":       {"0"},
+		"fpVisitorId": {"go_" + fmt.Sprintf("%d", time.Now().UnixNano())},
+	}
+
+	req, err := http.NewRequestWithContext(ctx, "POST", loginURL, strings.NewReader(formData.Encode()))
+	if err != nil {
+		return "", fmt.Errorf("创建登录请求失败: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("User-Agent", common.UA)
+	req.Header.Set("Referer", loginURL)
+	req.Header.Set("Origin", VpnCasBaseURL)
+
+	resp, err := hc.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("登录请求失败: %w", err)
+	}
+	defer resp.Body.Close()
+	io.Copy(io.Discard, resp.Body)
+
+	ticketURL := resp.Header.Get("Location")
+	if !strings.Contains(ticketURL, "ticket=") {
+		return "", errors.New("CAS 登录失败，未获取到 ticket")
+	}
+	return ticketURL, nil
+}
+
+// followRedirectChain Step 3: 手动跟踪 CAS 重定向链，捕获 VPN ticket 和 wrdvpn_upstream_ip
+func (c *VpnCasClient) followRedirectChain(ctx context.Context, jar *cookiejar.Jar, startURL string) error {
 	hc := &http.Client{
 		Timeout:   30 * time.Second,
 		Jar:       jar,
@@ -302,44 +378,36 @@ func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, user
 		},
 	}
 
-	formData := url.Values{
-		"username":    {username},
-		"password":    {password},
-		"execution":   {execution},
-		"_eventId":    {"submit"},
-		"geolocation": {""},
-		"currentMenu": {"1"},
-		"failN":       {"0"},
-		"fpVisitorId": {"go_" + fmt.Sprintf("%d", time.Now().UnixNano())},
-	}
+	location := startURL
+	reqURL := startURL
+	for i := 0; i < 10; i++ {
+		if !strings.HasPrefix(location, "http") {
+			if strings.HasPrefix(location, "/") {
+				reqURL = VpnCasBaseURL + location
+			} else {
+				break
+			}
+		} else {
+			reqURL = location
+		}
 
-	req, err := http.NewRequestWithContext(ctx, "POST", loginURL, strings.NewReader(formData.Encode()))
-	if err != nil {
-		return fmt.Errorf("创建登录请求失败: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("User-Agent", common.UA)
-	req.Header.Set("Referer", loginURL)
-	req.Header.Set("Origin", VpnCasBaseURL)
+		req, err := http.NewRequestWithContext(ctx, "GET", reqURL, nil)
+		if err != nil {
+			return fmt.Errorf("重定向链请求创建失败: %w", err)
+		}
+		req.Header.Set("User-Agent", common.UA)
+		req.Header.Set("Referer", VpnCasBaseURL+"/")
 
-	resp, err := hc.Do(req)
-	if err != nil {
-		return fmt.Errorf("登录请求失败: %w", err)
-	}
-	defer resp.Body.Close()
-	io.Copy(io.Discard, resp.Body)
+		resp, err := hc.Do(req)
+		if err != nil {
+			return fmt.Errorf("重定向链请求失败: %w", err)
+		}
+		resp.Body.Close()
 
-	// 验证 cookie jar 中是否有 VPN ticket
-	u, _ := url.Parse(VpnCasBaseURL)
-	hasTicket := false
-	for _, cookie := range jar.Cookies(u) {
-		if strings.Contains(cookie.Name, "wengine_vpn_ticket") {
-			hasTicket = true
+		location = resp.Header.Get("Location")
+		if resp.StatusCode != 302 || location == "" {
 			break
 		}
-	}
-	if !hasTicket {
-		return errors.New("CAS 登录后未获取到 VPN ticket cookie")
 	}
 	return nil
 }
@@ -500,7 +568,7 @@ func (c *VpnCasClient) doRequest(ctx context.Context, method, vpnURL string, coo
 
 // resolveCredentials 从数据库获取用户的 VPN 凭证
 func (c *VpnCasClient) resolveCredentials(_ context.Context, userID string) (username, password string, err error) {
-	creds, err := model.GetSysUserByUserID(userID, common.VpnCasSysCode)
+	creds, err := model.GetSysUserByUserID(context.Background(), userID, common.VpnCasSysCode)
 	if err != nil {
 		return "", "", fmt.Errorf("用户 %s 未绑定 VPN 账号: %w", userID, err)
 	}
@@ -534,4 +602,31 @@ func parseCookieSyncResponse(raw []byte) map[string]string {
 		}
 	}
 	return result
+}
+
+// ensureUpstreamIP 确保 wrdvpn_upstream_ip 存在（Cookie 同步必需，缺省值兜底）
+func ensureUpstreamIP(cookies map[string]string) {
+	if _, ok := cookies["wrdvpn_upstream_ip"]; !ok {
+		cookies["wrdvpn_upstream_ip"] = "10.83.0.3"
+	}
+}
+
+// triggerTargetSession 触发目标系统的 VPN 会话初始化（文档 8a）
+// 首次访问目标系统前必须 GET 其 VPN URL 以触发网关建立内部会话
+func (c *VpnCasClient) triggerTargetSession(ctx context.Context, cookies map[string]string, host, scheme string) {
+	hash := types.DomainToVpnHash(host)
+	triggerURL := fmt.Sprintf("%s/%s/%s/", VpnCasBaseURL, scheme, hash)
+
+	req := c.httpClient.R().SetContext(ctx)
+	for name, value := range cookies {
+		req.SetCookie(&http.Cookie{Name: name, Value: value})
+	}
+	req.SetHeader("Referer", VpnCasBaseURL+"/")
+
+	resp, err := req.Get(triggerURL)
+	if err != nil {
+		common.SysLog(fmt.Sprintf("[VPN] 触发会话初始化失败 %s/%s: %v", scheme, hash, err))
+		return
+	}
+	_ = resp // 只需触发，不关心响应内容
 }
