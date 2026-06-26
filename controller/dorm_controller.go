@@ -25,6 +25,8 @@ func NewDormHandler(dormService *service.DormService) *DormHandler {
 // @Security BearerAuth
 // @Param request body types.DormBindingRequest true "宿舍绑定信息"
 // @Success 200 {object} common.Response{data=types.DormBindingResponse}
+// @Failure 400 {object} common.Response "参数错误或绑定失败"
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /dorm/bind [post]
 func BindDormRoom(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
@@ -54,6 +56,8 @@ func BindDormRoom(c *gin.Context) {
 // @Tags 宿舍
 // @Security BearerAuth
 // @Success 200 {object} common.Response{data=types.DormBindingResponse}
+// @Failure 400 {object} common.Response "用户ID错误"
+// @Failure 404 {object} common.Response "未找到绑定信息"
 // @Router /dorm/binding [get]
 func GetDormBinding(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
@@ -76,7 +80,9 @@ func GetDormBinding(c *gin.Context) {
 // @Description 删除当前用户的宿舍绑定信息
 // @Tags 宿舍
 // @Security BearerAuth
-// @Success 200 {object} common.Response
+// @Success 200 {object} common.Response{data=string}
+// @Failure 400 {object} common.Response "用户ID错误"
+// @Failure 500 {object} common.Response "删除失败"
 // @Router /dorm/binding [delete]
 func DeleteDormBinding(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
@@ -101,6 +107,8 @@ func DeleteDormBinding(c *gin.Context) {
 // @Tags 宿舍
 // @Security BearerAuth
 // @Success 200 {object} common.Response{data=types.DormTaskInfo}
+// @Failure 401 {object} common.Response "未登录"
+// @Failure 500 {object} common.Response "获取失败"
 // @Router /dorm/task [get]
 func (h *DormHandler) GetDormTaskInfo(c *gin.Context) {
 	userID := middleware.GetUserID(c)
@@ -124,6 +132,8 @@ func (h *DormHandler) GetDormTaskInfo(c *gin.Context) {
 // @Tags 宿舍
 // @Security BearerAuth
 // @Success 200 {object} common.Response{data=string}
+// @Failure 401 {object} common.Response "未登录"
+// @Failure 500 {object} common.Response "签到失败"
 // @Router /dorm/sign [post]
 func (h *DormHandler) DoDormSign(c *gin.Context) {
 	userID := middleware.GetUserID(c)

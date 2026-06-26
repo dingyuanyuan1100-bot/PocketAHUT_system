@@ -23,6 +23,7 @@ func NewStatsHandler(svc *service.StatsService) *StatsHandler {
 // @Tags 监控统计
 // @Security AdminAuth
 // @Success 200 {object} common.Response{data=types.SummaryResponse}
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/stats/summary [get]
 func (h *StatsHandler) GetSummary(c *gin.Context) {
 	resp, err := h.svc.GetSummary(c.Request.Context())
@@ -41,6 +42,7 @@ func (h *StatsHandler) GetSummary(c *gin.Context) {
 // @Param page query int false "页码（默认1）"
 // @Param size query int false "每页条数（默认20，最大100）"
 // @Success 200 {object} common.Response{data=types.PaginatedResponse{rows=[]types.UserStatsRow}}
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/stats/users [get]
 func (h *StatsHandler) GetUsers(c *gin.Context) {
 	page := getPage(c)
@@ -61,6 +63,7 @@ func (h *StatsHandler) GetUsers(c *gin.Context) {
 // @Param page query int false "页码（默认1）"
 // @Param size query int false "每页条数（默认20，最大100）"
 // @Success 200 {object} common.Response{data=types.PaginatedResponse{rows=[]types.IPStatsRow}}
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/stats/ips [get]
 func (h *StatsHandler) GetIPs(c *gin.Context) {
 	page := getPage(c)
@@ -79,6 +82,7 @@ func (h *StatsHandler) GetIPs(c *gin.Context) {
 // @Tags 监控统计
 // @Security AdminAuth
 // @Success 200 {object} common.Response{data=[]types.HotIPRow}
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/stats/hot-ips [get]
 func (h *StatsHandler) GetHotIPs(c *gin.Context) {
 	resp, err := h.svc.GetHotIPs(c.Request.Context())
@@ -102,6 +106,7 @@ func (h *StatsHandler) GetHotIPs(c *gin.Context) {
 // @Param start_date query string false "开始日期 (2006-01-02)"
 // @Param end_date query string false "结束日期 (2006-01-02)"
 // @Success 200 {object} common.Response{data=types.PaginatedResponse{rows=[]types.LoginLogRow}}
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/stats/login-logs [get]
 func (h *StatsHandler) GetLoginLogs(c *gin.Context) {
 	var q types.LoginLogQuery
@@ -140,9 +145,11 @@ func (h *StatsHandler) GetLoginLogs(c *gin.Context) {
 // @Param user_id query string false "用户ID"
 // @Param action query string false "操作标识（如 GET_jwxt_grades、bind、sign）"
 // @Param type query int false "子系统类型：1-用户 2-晚寝 3-教务 4-VPN 5-电费 6-空教室 7-洗衣 8-新闻"
+// @Param success query int false "状态：1-成功 0-失败"
 // @Param start_date query string false "开始日期 (2006-01-02)"
 // @Param end_date query string false "结束日期 (2006-01-02)"
 // @Success 200 {object} common.Response{data=types.PaginatedResponse{rows=[]types.OperationLogRow}}
+// @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/stats/operation-logs [get]
 func (h *StatsHandler) GetOperationLogs(c *gin.Context) {
 	var q types.OperationLogQuery
