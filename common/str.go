@@ -25,3 +25,19 @@ func GetRandomString(length int) string {
 	}
 	return string(result)
 }
+
+// StringPtr 返回字符串指针；空字符串返回 nil，用于表达可空业务字段。
+func StringPtr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// StringValue 返回字符串指针字符串字面值；nil返回""
+func StringValue(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}

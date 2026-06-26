@@ -40,18 +40,18 @@ type CompareQuery struct {
 
 // DishVO 菜品视图（含食堂名、窗口名、分类名）
 type DishVO struct {
-	ID           int     `json:"id"`
-	WindowID     int     `json:"window_id"`
-	CategoryID   int     `json:"category_id"`
-	Name         string  `json:"name"`
-	Price        float64 `json:"price"`
-	OriginPrice  float64 `json:"origin_price"`
-	Status       int     `json:"status"`
-	Tags         string  `json:"tags"`
-	CafeteriaName string `json:"cafeteria_name"`
-	WindowName   string  `json:"window_name"`
-	CategoryName string  `json:"category_name"`
-	IsLowest     bool    `json:"is_lowest,omitempty"`
+	ID            int     `json:"id"`
+	WindowID      int     `json:"window_id"`
+	CategoryID    int     `json:"category_id"`
+	Name          string  `json:"name"`
+	Price         float64 `json:"price"`
+	OriginPrice   float64 `json:"origin_price"`
+	Status        int     `json:"status"`
+	Tags          string  `json:"tags"`
+	CafeteriaName string  `json:"cafeteria_name"`
+	WindowName    string  `json:"window_name"`
+	CategoryName  string  `json:"category_name"`
+	IsLowest      bool    `json:"is_lowest,omitempty"`
 }
 
 // CompareResponse 比价响应
@@ -79,12 +79,12 @@ type BatchDishItem struct {
 
 // BatchCreateDishRequest 批量导入请求
 type BatchCreateDishRequest struct {
-	WindowID int              `json:"window_id" binding:"required"`
-	Dishes   []BatchDishItem  `json:"dishes" binding:"required,min=1"`
+	WindowID int             `json:"window_id" binding:"required"`
+	Dishes   []BatchDishItem `json:"dishes" binding:"required,min=1"`
 }
 
 // PaginatedRows 统一分页响应
 type PaginatedRows struct {
-	Total int64       `json:"total"`
-	Rows  any `json:"rows"`
+	Total int64 `json:"total"`
+	Rows  any   `json:"rows"`
 }

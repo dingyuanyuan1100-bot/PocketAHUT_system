@@ -219,7 +219,7 @@ func (c *JwxtClient) refreshSessionSignleFlight(userID string, username string, 
 				Username:   username,
 				Type:       model.LoginTypeJwxt,
 				Success:    0,
-				FailReason: err.Error(),
+				FailReason: common.StringPtr(err.Error()),
 			})
 			return nil, err
 		}

@@ -8,15 +8,15 @@ import (
 
 type User struct {
 	ID          int            `json:"id" gorm:"primarykey"`
-	StudentId   string         `json:"student_id" gorm:"column:student_id"`
-	Username    string         `json:"username" gorm:"unique;index" validate:"max=20"`
-	Password    string         `json:"password" gorm:"not null;" validate:"min=6,max=20"`
-	WeChatId    string         `json:"wechat_id" gorm:"column:wechat_id;index"`
-	QQNumber    string         `json:"qq_number" gorm:"column:qq_number;default:''"`
+	StudentId   *string        `json:"student_id" gorm:"column:student_id"`
+	Username    string         `json:"username" gorm:"unique;index;not null" validate:"max=20"`
+	Password    *string        `json:"password" gorm:"column:password"`
+	WeChatId    *string        `json:"wechat_id" gorm:"column:wechat_id;index"`
+	QQNumber    *string        `json:"qq_number" gorm:"column:qq_number"`
 	Email       *string        `json:"email" gorm:"column:email;type:varchar(255);uniqueIndex;"`
 	DeletedAt   gorm.DeletedAt `gorm:"index"`
-	CreatedAt   int64          `json:"created_at" gorm:"autoCreateTime;column:created_at"`
-	LastLoginAt int64          `json:"last_login_at" gorm:"default:0;column:last_login_at"`
+	CreatedAt   int64          `json:"created_at" gorm:"not null;autoCreateTime;column:created_at"`
+	LastLoginAt int64          `json:"last_login_at" gorm:"not null;default:0;column:last_login_at"`
 }
 
 // SysUserVO 子系统绑定视图对象
@@ -79,12 +79,12 @@ func GetUserByWeChatID(ctx context.Context, wechatID string) (*User, error) {
 }
 
 // UpdateUserWeChatID 更新用户的微信 openid
-func UpdateUserWeChatID(ctx context.Context, userID int, wechatID string) error {
+func UpdateUserWeChatID(ctx context.Context, userID int, wechatID *string) error {
 	return db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("wechat_id", wechatID).Error
 }
 
 // UpdateUserQQNumber 更新用户的 QQ 号
-func UpdateUserQQNumber(ctx context.Context, userID int, qqNumber string) error {
+func UpdateUserQQNumber(ctx context.Context, userID int, qqNumber *string) error {
 	return db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("qq_number", qqNumber).Error
 }
 
@@ -99,6 +99,6 @@ func UpdateUserPassword(ctx context.Context, userID int, hashedPassword string) 
 }
 
 // UpdateUserEmail 更新用户邮箱
-func UpdateUserEmail(ctx context.Context, userID int, email string) error {
+func UpdateUserEmail(ctx context.Context, userID int, email *string) error {
 	return db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("email", email).Error
 }

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"github.com/domye/campus/common"
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/model"
 )
@@ -68,7 +69,7 @@ func (r *Recorder) RecordLogin(p *LoginParams) {
 		UserAgent:  p.UserAgent,
 		Type:       int(p.LoginType),
 		Success:    p.Success,
-		FailReason: p.FailReason,
+		FailReason: common.StringPtr(p.FailReason),
 	})
 }
 
@@ -82,7 +83,7 @@ func (r *Recorder) RecordOp(p *OpParams) {
 		Action:       p.Action,
 		Detail:       p.Detail,
 		Success:      p.Success,
-		ErrorMessage: p.ErrorMessage,
+		ErrorMessage: common.StringPtr(p.ErrorMessage),
 	})
 }
 
