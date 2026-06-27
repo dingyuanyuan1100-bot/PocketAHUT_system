@@ -2,7 +2,6 @@ package client
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -11,26 +10,20 @@ import (
 	"strings"
 	"time"
 
-	"github.com/domye/campus/logger"
-	"github.com/domye/campus/model"
-	"github.com/domye/campus/types"
-
 	"github.com/domye/campus/common"
 	"github.com/go-resty/resty/v2"
 	"golang.org/x/net/publicsuffix"
-	"golang.org/x/sync/singleflight"
 )
 
-// JwxtClient 教务系统客户端
+// JwxtClient 教务系统 HTTP 客户端，只负责请求发送，不负责会话管理
 type JwxtClient struct {
-	http_client *resty.Client
-	transport   *http.Transport // 共享连接池，供登录临时客户端复用
-	loginGroup  singleflight.Group
+	httpClient *resty.Client
+	transport  *http.Transport
 }
 
 // NewJwxtClient 初始化教务系统客户端
 func NewJwxtClient(transport *http.Transport) JwxtClient {
-	http_client := resty.New().
+	httpClient := resty.New().
 		SetBaseURL(common.JwxtBaseURL).
 		SetTimeout(15 * time.Second).
 		SetRetryCount(2).
@@ -41,24 +34,18 @@ func NewJwxtClient(transport *http.Transport) JwxtClient {
 		}).
 		SetTransport(transport)
 
-	common.SetProxyFromEnv(http_client)
+	common.SetProxyFromEnv(httpClient)
 
 	return JwxtClient{
-		http_client: http_client,
-		transport:   transport,
+		httpClient: httpClient,
+		transport:  transport,
 	}
 }
 
-// BuildEncoded 构建登录凭证
-func BuildEncoded(sysUserAccount, password string) string {
-	return common.Base64Encode(sysUserAccount) + "%%%" + common.Base64Encode(password)
-}
+// ---------- HTTP 协议交互 ----------
 
-// JwxtLogin 教务系统登录
-
-// 重试直到获取有效 session
-// 会将登陆获取的cookies存进redis
-func (c *JwxtClient) JwxtLogin(sysUserAccount, password string) error {
+// JwxtLogin 教务系统登录，返回 session cookies（不含 Redis 持久化）
+func (c *JwxtClient) JwxtLogin(ctx context.Context, sysUserAccount, password string) (map[string]string, error) {
 	encoded := BuildEncoded(sysUserAccount, password)
 
 	formData := url.Values{}
@@ -68,23 +55,18 @@ func (c *JwxtClient) JwxtLogin(sysUserAccount, password string) error {
 	formData.Set("pwdstr1", "")
 	formData.Set("pwdstr2", "")
 
-	// 创建临时客户端用于登录，使用独立的 cookie jar 避免多用户 session 污染
-	// 同时复用共享的 transport，减少 TCP 连接建立次数
-	jar, _ := cookiejar.New(&cookiejar.Options{
-		PublicSuffixList: publicsuffix.List,
-	})
+	jar, _ := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
 	loginClient := resty.New().
 		SetBaseURL(common.JwxtBaseURL).
 		SetTimeout(15 * time.Second).
 		SetCookieJar(jar).
-		SetTransport(c.transport). // 复用共享连接池
+		SetTransport(c.transport).
 		SetHeaders(map[string]string{
 			"User-Agent":   common.UA,
 			"Content-Type": "application/x-www-form-urlencoded",
 		})
 	common.SetProxyFromEnv(loginClient)
 
-	// 重试登录直到返回有效 session（最多 5 次，间隔 1 秒）
 	var sessionID string
 	const maxRetries = 2
 	for i := range maxRetries {
@@ -93,20 +75,18 @@ func (c *JwxtClient) JwxtLogin(sysUserAccount, password string) error {
 			SetBody(formData.Encode()).
 			Post(common.JwxtLoginURL)
 		if err != nil {
-			return fmt.Errorf("登录请求失败: %w", err)
+			return nil, fmt.Errorf("登录请求失败: %w", err)
 		}
 
-		// 检查响应体是否为登录页（登录页 HTML 而非重定向）
 		bodyStr := string(resp.Body())
 		if strings.Contains(bodyStr, "<title>登录</title>") {
 			if i < maxRetries-1 {
 				time.Sleep(time.Second)
 				continue
 			}
-			return errors.New("多次登录失败，请稍后重试")
+			return nil, errors.New("多次登录失败，请稍后重试")
 		}
 
-		// 检查最终 URL 是否为主页（登录成功会重定向到主页）
 		if strings.Contains(resp.RawResponse.Request.URL.String(), "xsMain.jsp") {
 			u, _ := url.Parse(common.JwxtBaseURL)
 			for _, cookie := range jar.Cookies(u) {
@@ -120,307 +100,75 @@ func (c *JwxtClient) JwxtLogin(sysUserAccount, password string) error {
 			}
 		}
 
-		// 既不是重定向到 xsMain.jsp，也不是登录页 — 异常状态
 		if i == 0 {
-			return fmt.Errorf("登录异常，状态码: %d", resp.StatusCode())
+			return nil, fmt.Errorf("登录异常，状态码: %d", resp.StatusCode())
 		}
 	}
 
 	if sessionID == "" {
-		return errors.New("登录成功但未获取到 session")
+		return nil, errors.New("登录成功但未获取到 session")
 	}
 
-	// 提取所有 cookie（含 SERVERID_jwxt 等负载均衡亲和性 cookie）存储为 JSON
 	u, _ := url.Parse(common.JwxtBaseURL)
-	allCookies := make(map[string]string)
+	cookies := make(map[string]string, len(jar.Cookies(u)))
 	for _, c := range jar.Cookies(u) {
-		allCookies[c.Name] = c.Value
+		cookies[c.Name] = c.Value
 	}
-	if err := c.storeCookies(sysUserAccount, allCookies); err != nil {
-		return fmt.Errorf("存储凭证失败: %w", err)
-	}
-
-	return nil
+	return cookies, nil
 }
 
-// storeCookies 将 cookie 字典存储到 Redis（JSON 序列化）
-func (c *JwxtClient) storeCookies(userID string, cookies map[string]string) error {
-	data, err := json.Marshal(cookies)
-	if err != nil {
-		return err
-	}
-	return common.SetSysCredential(context.Background(), userID, common.JwxtSysCode, string(data))
-}
-
-// updateSession 更新用户 session（仅更新 JSESSIONID 并重新存储）
-func (c *JwxtClient) updateSession(username, sessionID string) error {
-	oldCookies := c.loadCookies(username)
-	if oldCookies == nil {
-		oldCookies = map[string]string{}
-	}
-	oldCookies["JSESSIONID"] = sessionID
-	return c.storeCookies(username, oldCookies)
-}
-
-// loadCookies 从 Redis 加载 cookie 字典
-func (c *JwxtClient) loadCookies(userID string) map[string]string {
-	cred, err := common.GetSysCredential(context.Background(), userID, common.JwxtSysCode)
-	if err != nil || cred == nil || cred.Token == "" {
-		return nil
-	}
-	// 尝试解析为 JSON map（新格式）
-	var cookies map[string]string
-	if err := json.Unmarshal([]byte(cred.Token), &cookies); err == nil {
-		return cookies
-	}
-	// 兼容旧格式：纯 JSESSIONID 字符串
-	return map[string]string{"JSESSIONID": cred.Token}
-}
-
-// ensureSession 确保用户有有效的 session，返回 sessionID 和完整 cookies
-// forceRelogin=true 时跳过 Redis 缓存，强制重新登录
-func (c *JwxtClient) ensureSession(sysUserAccount, password string, forceRelogin bool) (string, map[string]string, error) {
-	cookies, err := c.refreshSessionSignleFlight(sysUserAccount, password, forceRelogin)
-	if err != nil {
-		return "", nil, err
-	}
-
-	return cookies["JSESSIONID"], cookies, nil
-}
-
-// refreshSessionSignleFlight 同一时间仅能一次向学校教务系统刷新凭证
-func (c *JwxtClient) refreshSessionSignleFlight(sysUserAccount, password string, forceRelogin bool) (map[string]string, error) {
-	v, err, shared := c.loginGroup.Do("jwxt_login:"+sysUserAccount, func() (any, error) {
-		cookies := c.loadCookies(sysUserAccount)
-		if !forceRelogin && cookies != nil && cookies["JSESSIONID"] != "" {
-			return cookies, nil
-		}
-
-		// 在 singleflight 保护下删除过期/无效凭证，避免其他 goroutine 在
-		// storeCookies 和 loadCookies 之间插入 DeleteSysCredential 导致竞态
-		if delErr := common.DeleteSysCredential(context.Background(), sysUserAccount, common.JwxtSysCode); delErr != nil {
-			common.SysError("清除过期凭证失败: " + delErr.Error())
-		}
-
-		if err := c.JwxtLogin(sysUserAccount, password); err != nil {
-			logger.Push(model.LoginLog{
-				UserID:     sysUserAccount,
-				Username:   sysUserAccount,
-				Type:       model.LoginTypeJwxt,
-				Success:    0,
-				FailReason: common.StringPtr(err.Error()),
-			})
-			return nil, err
-		}
-
-		logger.Push(model.LoginLog{
-			UserID:   sysUserAccount,
-			Username: sysUserAccount,
-			Type:     model.LoginTypeJwxt,
-			Success:  1,
-		})
-
-		cookies = c.loadCookies(sysUserAccount)
-		if cookies == nil || cookies["JSESSIONID"] == "" {
-			return nil, errors.New("教务系统登录成功但是无法获取凭证")
-		}
-		return cookies, nil
-	})
-
-	_ = shared // 或许可以拿来做日志，但是现在先置空
-	if err != nil {
-		return nil, err
-	}
-	return v.(map[string]string), nil
-}
-
-// doJwxtRequest 执行请求，携带传入的 cookies（由 ensureSession 提供），避免重复 Redis 读取
-func (c *JwxtClient) doJwxtRequest(sessionID string, cookies map[string]string, method, path string, params map[string]string) ([]byte, *http.Cookie, error) {
-	req := c.http_client.R()
+// DoRequest 执行一次教务系统请求，返回响应体和更新的 JSESSIONID（如有变化）
+func (c *JwxtClient) DoRequest(ctx context.Context, cookies map[string]string, method, path string, params map[string]string) (body []byte, newSessionID string, err error) {
+	req := c.httpClient.R().SetContext(ctx)
 	for name, value := range cookies {
 		req.SetCookie(&http.Cookie{Name: name, Value: value})
 	}
-	// 确保使用最新的 JSESSIONID
-	req.SetCookie(&http.Cookie{Name: "JSESSIONID", Value: sessionID})
-
 	if params != nil {
 		req.SetQueryParams(params)
 	}
 
 	var resp *resty.Response
-	var err error
 	switch strings.ToUpper(method) {
 	case "GET":
 		resp, err = req.Get(path)
 	case "POST":
 		resp, err = req.Post(path)
 	default:
-		return nil, nil, fmt.Errorf("不支持的请求方法: %s", method)
+		return nil, "", fmt.Errorf("不支持的请求方法: %s", method)
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, "", err
 	}
 
 	for _, cookie := range resp.Cookies() {
 		if cookie.Name == "JSESSIONID" {
-			return resp.Body(), cookie, nil
+			return resp.Body(), cookie.Value, nil
 		}
 	}
-	return resp.Body(), nil, nil
+	return resp.Body(), "", nil
 }
 
-// isSessionExpired 检查响应是否表示 session 过期
-func isSessionExpired(body []byte) bool {
-	// 方式1：登录页标题特征（最稳定）
-	if strings.Contains(string(body), "<title>登录</title>") {
-		return true
-	}
-	// 方式2：强智教务登录页表单 action 特征
-	if strings.Contains(string(body), "LoginToXk") {
-		return true
-	}
-	// 方式3：其他常见登录页特征
-	if strings.Contains(string(body), "请先登录系统") {
-		return true
-	}
-	return false
-}
-
-// JwxtRequest 通用请求（自动处理 session）
-func (c *JwxtClient) JwxtRequest(sysUserAccount, password, method, path string, params map[string]string, result any) ([]byte, error) {
-	sessionID, cookies, err := c.ensureSession(sysUserAccount, password, false)
-	if err != nil {
-		return nil, err
-	}
-
-	body, newCookie, err := c.doJwxtRequest(sessionID, cookies, method, path, params)
-	if err != nil {
-		return nil, err
-	}
-
-	// session 过期重试（最多 5 次）
-	maxRetries := 5
-	for i := 0; i < maxRetries && isSessionExpired(body); i++ {
-		sessionID, cookies, err = c.ensureSession(sysUserAccount, password, true)
-		if err != nil {
-			return nil, err
-		}
-		body, newCookie, err = c.doJwxtRequest(sessionID, cookies, method, path, params)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	if isSessionExpired(body) {
-		return nil, errors.New("登录凭证异常，请重新绑定教务系统")
-	}
-
-	// 更新 session（失败不应影响当前请求，但记录错误）
-	if newCookie != nil && newCookie.Value != sessionID {
-		if err := c.updateSession(sysUserAccount, newCookie.Value); err != nil {
-			common.SysError("更新教务系统 session 失败: " + err.Error())
-		}
-	}
-
-	return body, nil
-}
-
-// JwxtLogout 教务系统登出
-func (c *JwxtClient) JwxtLogout(sysUserAccount string) error {
-	sessionID, cookies, err := c.ensureSession(sysUserAccount, "", false)
-	if err != nil {
-		return errors.New("未绑定教务系统")
-	}
-
-	// 使用 ensureSession 返回的 cookies，避免重复 loadCookies
-	req := c.http_client.R()
+// Logout 执行登出 HTTP 请求
+func (c *JwxtClient) Logout(ctx context.Context, cookies map[string]string) error {
+	req := c.httpClient.R().SetContext(ctx)
 	for name, value := range cookies {
 		req.SetCookie(&http.Cookie{Name: name, Value: value})
 	}
-	req.SetCookie(&http.Cookie{Name: "JSESSIONID", Value: sessionID})
-
-	_, err = req.Get("/logout")
-
-	// 登出后清除 Redis 中的凭证
-	if delErr := common.DeleteSysCredential(context.Background(), sysUserAccount, common.JwxtSysCode); delErr != nil {
-		common.SysError("清除教务系统凭证失败: " + delErr.Error())
-	}
+	_, err := req.Get("/logout")
 	return err
 }
 
-// GetJwxtGrades 查询成绩
-func (c *JwxtClient) GetJwxtGrades(sysUserAccount, password string, request types.JwxtGradeQueryRequest) (string, error) {
-	body, err := c.JwxtRequest(sysUserAccount, password, "GET", "/kscj/cjcx_list", map[string]string{
-		"kksj": request.Semester,
-		"kcxz": request.Type,
-		"kcmc": request.Course,
-	}, nil)
-	if err != nil {
-		return "", err
-	}
+// ---------- 工具函数 ----------
 
-	return string(body), nil
+// BuildEncoded 构建登录凭证（纯函数）
+func BuildEncoded(sysUserAccount, password string) string {
+	return common.Base64Encode(sysUserAccount) + "%%%" + common.Base64Encode(password)
 }
 
-// GetJwxtGradeDetail 查询成绩明细（平时分、期末成绩等）
-// 对应 /kscj/pscj_list.do 接口
-func (c *JwxtClient) GetJwxtGradeDetail(sysUserAccount, password string, request types.JwxtGradeDetailRequest) (string, error) {
-	body, err := c.JwxtRequest(sysUserAccount, password, "GET", "/kscj/pscj_list.do", map[string]string{
-		"jx0404id": request.Jx0404id,
-		"cj0708id": request.Cj0708id,
-		"zcj":      request.Zcj,
-	}, nil)
-	if err != nil {
-		return "", err
-	}
-
-	return string(body), nil
-}
-
-// GetJwxtCExamSchedule 查询C类考试安排
-func (c *JwxtClient) GetJwxtCExamSchedule(sysUserAccount, password string, request types.JwxtExamScheduleRequest) (string, error) {
-	body, err := c.JwxtRequest(sysUserAccount, password, "GET", "/xsks/xsksap_list", map[string]string{
-		"xnxqid": request.Semester,
-	}, nil)
-	if err != nil {
-		return "", err
-	}
-
-	return string(body), nil
-}
-
-// GetJwxtDExamSchedule 查询D类考试安排
-func (c *JwxtClient) GetJwxtDExamSchedule(sysUserAccount, password string, request types.JwxtExamScheduleRequest) (string, error) {
-	body, err := c.JwxtRequest(sysUserAccount, password, "GET", "/xsks/xsstk_list", map[string]string{
-		"xnxqid": request.Semester,
-	}, nil)
-	if err != nil {
-		return "", err
-	}
-
-	return string(body), nil
-}
-
-// GetJwxtClassSchedule 查询课程表（整学期）
-func (c *JwxtClient) GetJwxtClassSchedule(sysUserAccount, password string, request types.JwxtClassScheduleRequest) (string, error) {
-	body, err := c.JwxtRequest(sysUserAccount, password, "GET", "xskb/xskb_list.do", map[string]string{
-		"xnxq01id": request.Semester,
-	}, nil)
-	if err != nil {
-		return "", err
-	}
-
-	return string(body), nil
-}
-
-// GetJwxtWeeklySchedule 按日期查询周课表
-func (c *JwxtClient) GetJwxtWeeklySchedule(sysUserAccount, password string, request types.JwxtWeeklyScheduleRequest) (string, error) {
-	body, err := c.JwxtRequest(sysUserAccount, password, "POST", "/framework/main_index_loadkb.jsp", map[string]string{
-		"rq": request.Rq,
-	}, nil)
-	if err != nil {
-		return "", err
-	}
-
-	return string(body), nil
+// IsSessionExpired 检查响应是否表示 session 过期（响应为登录页）
+func IsSessionExpired(body []byte) bool {
+	s := string(body)
+	return strings.Contains(s, "<title>登录</title>") ||
+		strings.Contains(s, "LoginToXk") ||
+		strings.Contains(s, "请先登录系统")
 }

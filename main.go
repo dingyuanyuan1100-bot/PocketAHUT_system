@@ -143,10 +143,10 @@ func main() {
 	vpnCasClient := clientFactory.NewVpnCasClient()
 	vpnCasService := service.NewVpnCasService(vpnCasClient)
 
-	// 为新闻服务注入 VPN 客户端（jwc 文章访问：有 VPN 绑定用户走代理，无绑定走直连）
-	newsService.SetVpnClient(vpnCasClient)
+	// 为新闻服务注入 VPN 服务（jwc 文章访问：有 VPN 绑定用户走代理，无绑定走直连）
+	newsService.SetVpnClient(vpnCasService)
 
-	userHandler := controller.NewUserHandler(&dormService, &jwxtService, &vpnCasService)
+	userHandler := controller.NewUserHandler(&dormService, &jwxtService, vpnCasService)
 
 	notificationService := service.NewNotificationService()
 	notificationHandler := controller.NewNotificationHandler(notificationService)
