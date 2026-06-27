@@ -137,6 +137,20 @@ func CacheKeyVoteRankings(params string) string {
 	return fmt.Sprintf("cache:vote:rankings:%s", params)
 }
 
+// ---------- 新闻缓存键 ----------
+
+func CacheKeyNewsList(newsType string) string {
+	return fmt.Sprintf("cache:news:list:%s", newsType)
+}
+
+func CacheKeyNewsArticle(urlHash string, viaVPN bool) string {
+	suffix := "direct"
+	if viaVPN {
+		suffix = "vpn"
+	}
+	return fmt.Sprintf("cache:news:article:%s:%s", urlHash, suffix)
+}
+
 func AddRandomTimeShift(min time.Duration, max time.Duration) time.Duration {
 	if min > max {
 		min, max = max, min
