@@ -17,7 +17,7 @@ import (
 
 // VpnCasService VPN 网关业务层，负责会话管理、凭证持久化、请求重试等编排
 type VpnCasService struct {
-	vpnClient *client.VpnCasClient
+	vpnClient  *client.VpnCasClient
 	loginGroup singleflight.Group
 }
 
@@ -48,15 +48,6 @@ func (s *VpnCasService) Login(ctx context.Context, sysUserAccount, password stri
 		return err
 	}
 	return s.saveCookies(ctx, sysUserAccount, cookies)
-}
-
-// IsLoggedIn 检查 Redis 中是否存在有效的 VPN 凭证
-func (s *VpnCasService) IsLoggedIn(ctx context.Context, sysUserAccount string) bool {
-	cookies, err := s.loadCookies(ctx, sysUserAccount)
-	if err != nil {
-		return false
-	}
-	return hasVpnTicket(cookies)
 }
 
 // CookieSync 同步内部系统 Cookie（自动重新登录重试）
@@ -200,10 +191,8 @@ func (s *VpnCasService) ensureSession(ctx context.Context, sysUserAccount, passw
 }
 
 func (s *VpnCasService) reLogin(ctx context.Context, sysUserAccount, password string) error {
+
 	_, err, _ := s.loginGroup.Do("relogin:"+sysUserAccount, func() (any, error) {
-		if s.IsLoggedIn(ctx, sysUserAccount) {
-			return nil, nil
-		}
 		return nil, s.Login(ctx, sysUserAccount, password)
 	})
 	return err
