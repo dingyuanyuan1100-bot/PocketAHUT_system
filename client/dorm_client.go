@@ -48,12 +48,12 @@ func GenerateDormSign(apiPath, token string) string {
 }
 
 // DormRequest 通用请求（自动签名 + token刷新），支持 JSON body
-func (c DormClient) DormRequest(username, password, method, path string, params map[string]string, body any, result any) error {
+func (c DormClient) DormRequest(sysUserAccount, password, method, path string, params map[string]string, body any, result any) error {
 	// 用晚寝账号查询凭证
-	token, err := common.GetSysCredential(context.Background(), username, common.DormSysCode)
+	token, err := common.GetSysCredential(context.Background(), sysUserAccount, common.DormSysCode)
 	if err != nil || token == nil {
 		// Redis 中没有 token，重新登录
-		loginResp, err := c.DormLogin(username, password)
+		loginResp, err := c.DormLogin(sysUserAccount, password)
 		if err != nil {
 			return fmt.Errorf("登录失败: %w", err)
 		}
@@ -101,7 +101,7 @@ func (c DormClient) DormRequest(username, password, method, path string, params 
 
 	// 401 则刷新 token 重试
 	if statusCode == 401 {
-		loginResp, err := c.DormLogin(username, password)
+		loginResp, err := c.DormLogin(sysUserAccount, password)
 		if err != nil {
 			return fmt.Errorf("重新登录失败: %w", err)
 		}
@@ -159,16 +159,16 @@ func (c DormClient) DormLogin(sysUserAccount, password string) (*types.DormLogin
 }
 
 // GetDormWechatConfig 获取微信签名配置
-func (c DormClient) GetDormWechatConfig(username, password string) (*types.DormWechatConfigResponse, error) {
+func (c DormClient) GetDormWechatConfig(sysUserAccount, password string) (*types.DormWechatConfigResponse, error) {
 	// 构建页面URL（需要双重URL编码）
-	pageURL := fmt.Sprintf("https://xskq.ahut.edu.cn/wise/pages/ssgl/dormsign?taskId=%s&autoSign=1&scanSign=0&userId=%s", config.DormTaskID(), username)
+	pageURL := fmt.Sprintf("https://xskq.ahut.edu.cn/wise/pages/ssgl/dormsign?taskId=%s&autoSign=1&scanSign=0&userId=%s", config.DormTaskID(), sysUserAccount)
 	// 对页面URL进行双重编码
 	doubleEncodedURL := url.QueryEscape(url.QueryEscape(pageURL))
 	// 构建微信API的完整URL
 	wechatAPIURL := fmt.Sprintf("%s?configUrl=%s", common.DormWechatConfigURL, doubleEncodedURL)
 
 	var result types.DormWechatConfigResponse
-	err := c.DormRequest(username, password, "GET", wechatAPIURL, nil, nil, &result)
+	err := c.DormRequest(sysUserAccount, password, "GET", wechatAPIURL, nil, nil, &result)
 	if err != nil {
 		return nil, err
 	}
@@ -176,14 +176,14 @@ func (c DormClient) GetDormWechatConfig(username, password string) (*types.DormW
 }
 
 // SendDormApiLog 发送API日志
-func (c DormClient) SendDormApiLog(username, password string) error {
-	return c.DormRequest(username, password, "POST", common.DormApiLogURL, nil, nil, nil)
+func (c DormClient) SendDormApiLog(sysUserAccount, password string) error {
+	return c.DormRequest(sysUserAccount, password, "POST", common.DormApiLogURL, nil, nil, nil)
 }
 
 // DoDormSign 执行签到
-func (c DormClient) DoDormSign(username, password string, signData *types.DormSignRequest) (*types.DormSignResponse, error) {
+func (c DormClient) DoDormSign(sysUserAccount, password string, signData *types.DormSignRequest) (*types.DormSignResponse, error) {
 	var result types.DormSignResponse
-	err := c.DormRequest(username, password, "POST", common.DormSignURL, nil, signData, &result)
+	err := c.DormRequest(sysUserAccount, password, "POST", common.DormSignURL, nil, signData, &result)
 	if err != nil {
 		return nil, err
 	}

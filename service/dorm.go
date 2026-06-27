@@ -31,11 +31,11 @@ func NewDormService(dorm_client DormGateway) DormService {
 }
 
 type DormGateway interface {
-	DormLogin(username string, password string) (*types.DormLoginResponse, error)
-	DormRequest(username, password, method, path string, params map[string]string, body any, result any) error
-	GetDormWechatConfig(username, password string) (*types.DormWechatConfigResponse, error)
-	SendDormApiLog(username, password string) error
-	DoDormSign(username, password string, signData *types.DormSignRequest) (*types.DormSignResponse, error)
+	DormLogin(sysUserAccount string, password string) (*types.DormLoginResponse, error)
+	DormRequest(sysUserAccount, password, method, path string, params map[string]string, body any, result any) error
+	GetDormWechatConfig(sysUserAccount, password string) (*types.DormWechatConfigResponse, error)
+	SendDormApiLog(sysUserAccount, password string) error
+	DoDormSign(sysUserAccount, password string, signData *types.DormSignRequest) (*types.DormSignResponse, error)
 }
 
 // BindDormRoom 绑定宿舍（用于电费查询）
