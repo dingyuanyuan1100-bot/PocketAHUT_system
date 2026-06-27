@@ -12,7 +12,6 @@ import (
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/model"
 	"github.com/domye/campus/types"
 	"github.com/go-resty/resty/v2"
 )
@@ -49,24 +48,12 @@ func GenerateDormSign(apiPath, token string) string {
 }
 
 // DormRequest 通用请求（自动签名 + token刷新），支持 JSON body
-func (c DormClient) DormRequest(userID, method, path string, params map[string]string, body any, result any) error {
-	// 先获取系统用户信息（晚寝账号）
-	sysUser, err := model.GetSysUserByUserID(context.Background(), userID, common.DormSysCode)
-	if err != nil {
-		return errors.New("未绑定晚寝系统")
-	}
-
-	// 解密密码
-	plainPwd, err := decryptSysPassword(sysUser.Password)
-	if err != nil {
-		return fmt.Errorf("密码解密失败: %w", err)
-	}
-
+func (c DormClient) DormRequest(username, password, method, path string, params map[string]string, body any, result any) error {
 	// 用晚寝账号查询凭证
-	token, err := common.GetSysCredential(context.Background(), sysUser.Username, common.DormSysCode)
+	token, err := common.GetSysCredential(context.Background(), username, common.DormSysCode)
 	if err != nil || token == nil {
 		// Redis 中没有 token，重新登录
-		loginResp, err := c.DormLogin(sysUser.Username, plainPwd)
+		loginResp, err := c.DormLogin(username, password)
 		if err != nil {
 			return fmt.Errorf("登录失败: %w", err)
 		}
@@ -114,7 +101,7 @@ func (c DormClient) DormRequest(userID, method, path string, params map[string]s
 
 	// 401 则刷新 token 重试
 	if statusCode == 401 {
-		loginResp, err := c.DormLogin(sysUser.Username, plainPwd)
+		loginResp, err := c.DormLogin(username, password)
 		if err != nil {
 			return fmt.Errorf("重新登录失败: %w", err)
 		}
@@ -128,7 +115,7 @@ func (c DormClient) DormRequest(userID, method, path string, params map[string]s
 }
 
 // DormLogin 登录晚寝系统
-func (c DormClient) DormLogin(username, password string) (*types.DormLoginResponse, error) {
+func (c DormClient) DormLogin(sysUserAccount, password string) (*types.DormLoginResponse, error) {
 	var result types.DormLoginResponse
 	var errResp map[string]any
 
@@ -139,7 +126,7 @@ func (c DormClient) DormLogin(username, password string) (*types.DormLoginRespon
 		}).
 		SetFormData(map[string]string{
 			"tenantId":   "000000",
-			"username":   username,
+			"username":   sysUserAccount,
 			"password":   common.MD5Hash(password),
 			"type":       "account",
 			"grant_type": "password",
@@ -164,7 +151,7 @@ func (c DormClient) DormLogin(username, password string) (*types.DormLoginRespon
 		return nil, errors.New("登录失败，未获取到 token")
 	}
 
-	if err := common.SetSysCredential(context.Background(), username, common.DormSysCode, result.RefreshToken); err != nil {
+	if err := common.SetSysCredential(context.Background(), sysUserAccount, common.DormSysCode, result.RefreshToken); err != nil {
 		return nil, fmt.Errorf("存储凭证失败: %w", err)
 	}
 
@@ -172,7 +159,7 @@ func (c DormClient) DormLogin(username, password string) (*types.DormLoginRespon
 }
 
 // GetDormWechatConfig 获取微信签名配置
-func (c DormClient) GetDormWechatConfig(username string) (*types.DormWechatConfigResponse, error) {
+func (c DormClient) GetDormWechatConfig(username, password string) (*types.DormWechatConfigResponse, error) {
 	// 构建页面URL（需要双重URL编码）
 	pageURL := fmt.Sprintf("https://xskq.ahut.edu.cn/wise/pages/ssgl/dormsign?taskId=%s&autoSign=1&scanSign=0&userId=%s", config.DormTaskID(), username)
 	// 对页面URL进行双重编码
@@ -181,7 +168,7 @@ func (c DormClient) GetDormWechatConfig(username string) (*types.DormWechatConfi
 	wechatAPIURL := fmt.Sprintf("%s?configUrl=%s", common.DormWechatConfigURL, doubleEncodedURL)
 
 	var result types.DormWechatConfigResponse
-	err := c.DormRequest(username, "GET", wechatAPIURL, nil, nil, &result)
+	err := c.DormRequest(username, password, "GET", wechatAPIURL, nil, nil, &result)
 	if err != nil {
 		return nil, err
 	}
@@ -189,26 +176,18 @@ func (c DormClient) GetDormWechatConfig(username string) (*types.DormWechatConfi
 }
 
 // SendDormApiLog 发送API日志
-func (c DormClient) SendDormApiLog(userID string) error {
-	return c.DormRequest(userID, "POST", common.DormApiLogURL, nil, nil, nil)
+func (c DormClient) SendDormApiLog(username, password string) error {
+	return c.DormRequest(username, password, "POST", common.DormApiLogURL, nil, nil, nil)
 }
 
 // DoDormSign 执行签到
-func (c DormClient) DoDormSign(userID string, signData *types.DormSignRequest) (*types.DormSignResponse, error) {
+func (c DormClient) DoDormSign(username, password string, signData *types.DormSignRequest) (*types.DormSignResponse, error) {
 	var result types.DormSignResponse
-	err := c.DormRequest(userID, "POST", common.DormSignURL, nil, signData, &result)
+	err := c.DormRequest(username, password, "POST", common.DormSignURL, nil, signData, &result)
 	if err != nil {
 		return nil, err
 	}
 	return &result, nil
 }
 
-// decryptSysPassword 使用 AES-256-GCM 解密子系统密码
-// decryptSysPassword 解密子系统密码
-func decryptSysPassword(encrypted string) (string, error) {
-	passphrase := config.SysPasswordEncryptKey()
-	if passphrase == "" {
-		return encrypted, nil // 未配置密钥，视为明文
-	}
-	return common.DecryptSecret(encrypted, common.DeriveKey(passphrase))
-}
+

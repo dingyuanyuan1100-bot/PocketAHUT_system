@@ -11,6 +11,7 @@ import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/model"
 	"github.com/domye/campus/types"
 	"github.com/go-resty/resty/v2"
 )
@@ -149,8 +150,14 @@ func (s *NewsService) getArticleViaVPN(articleURL string, userID string) (*types
 		internalPath = "/" + internalPath
 	}
 
+	// 从数据库获取 VPN 凭证
+	sysUser, err := model.GetSysUserByUserID(context.Background(), userID, common.VpnCasSysCode)
+	if err != nil {
+		return nil, fmt.Errorf("未绑定 VPN 账号")
+	}
+
 	// 通过 ProxyRequest 一站式完成：登录检查 → Cookie同步 → URL转换 → 请求 → 过期重试
-	body, err := s.vpnClient.ProxyRequest(context.Background(), "jwc", userID, "GET", internalPath, nil, nil, nil)
+	body, err := s.vpnClient.ProxyRequest(context.Background(), "jwc", userID, sysUser.Username, sysUser.Password, "GET", internalPath, nil, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("通过 VPN 获取文章失败: %w", err)
 	}

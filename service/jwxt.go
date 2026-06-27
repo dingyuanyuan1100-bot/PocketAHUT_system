@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -15,17 +16,30 @@ import (
 // JwxtGateway 教务系统查询接口
 type JwxtGateway interface {
 	JwxtLogin(username, password string) error
-	GetJwxtGrades(userID string, request types.JwxtGradeQueryRequest) (string, error)
-	GetJwxtGradeDetail(userID string, request types.JwxtGradeDetailRequest) (string, error)
-	GetJwxtCExamSchedule(userID string, request types.JwxtExamScheduleRequest) (string, error)
-	GetJwxtDExamSchedule(userID string, request types.JwxtExamScheduleRequest) (string, error)
-	GetJwxtClassSchedule(userID string, request types.JwxtClassScheduleRequest) (string, error)
-	GetJwxtWeeklySchedule(userID string, request types.JwxtWeeklyScheduleRequest) (string, error)
+	GetJwxtGrades(username, password string, request types.JwxtGradeQueryRequest) (string, error)
+	GetJwxtGradeDetail(username, password string, request types.JwxtGradeDetailRequest) (string, error)
+	GetJwxtCExamSchedule(username, password string, request types.JwxtExamScheduleRequest) (string, error)
+	GetJwxtDExamSchedule(username, password string, request types.JwxtExamScheduleRequest) (string, error)
+	GetJwxtClassSchedule(username, password string, request types.JwxtClassScheduleRequest) (string, error)
+	GetJwxtWeeklySchedule(username, password string, request types.JwxtWeeklyScheduleRequest) (string, error)
 }
 
 // JwxtService 教务系统服务
 type JwxtService struct {
 	jwxt_client JwxtGateway
+}
+
+// resolveJwxtCreds 根据用户ID获取教务系统绑定账号并解密密码
+func (s JwxtService) resolveJwxtCreds(ctx context.Context, userID string) (username, password string, err error) {
+	sysUser, err := model.GetSysUserByUserID(ctx, userID, common.JwxtSysCode)
+	if err != nil {
+		return "", "", errors.New("未绑定教务系统")
+	}
+	plainPwd, err := decryptSysPassword(sysUser.Password)
+	if err != nil {
+		return "", "", fmt.Errorf("密码解密失败: %w", err)
+	}
+	return sysUser.Username, plainPwd, nil
 }
 
 // NewJwxtService 新建教务系统服务
@@ -62,7 +76,11 @@ func (s JwxtService) BindJwxt(ctx context.Context, userID, username, password st
 
 // GetJwxtGrades 查询成绩
 func (s JwxtService) GetJwxtGrades(userID string, params types.JwxtGradeQueryRequest) (string, error) {
-	return s.jwxt_client.GetJwxtGrades(userID, params)
+	username, password, err := s.resolveJwxtCreds(context.Background(), userID)
+	if err != nil {
+		return "", err
+	}
+	return s.jwxt_client.GetJwxtGrades(username, password, params)
 }
 
 // GetJwxtGradeDetail 查询成绩明细
@@ -70,7 +88,11 @@ func (s JwxtService) GetJwxtGradeDetail(
 	userID string,
 	params types.JwxtGradeDetailRequest,
 ) (*types.JwxtGradeDetailResponse, error) {
-	html, err := s.jwxt_client.GetJwxtGradeDetail(userID, params)
+	username, password, err := s.resolveJwxtCreds(context.Background(), userID)
+	if err != nil {
+		return nil, err
+	}
+	html, err := s.jwxt_client.GetJwxtGradeDetail(username, password, params)
 	if err != nil {
 		return nil, fmt.Errorf("查询成绩明细失败: %w", err)
 	}
@@ -85,6 +107,11 @@ func (s JwxtService) GetJwxtGradeDetail(
 
 // GetJwxtExamSchedule 查询考试安排（缓存 3 小时左右）
 func (s JwxtService) GetJwxtExamSchedule(ctx context.Context, userID string, params types.JwxtExamScheduleRequest) ([]types.JwxtExamScheduleResponse, error) {
+	username, password, err := s.resolveJwxtCreds(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
 	// 尝试从缓存获取
 	cacheKey := common.CacheKeyJwxtExam(userID, params.Semester)
 	var cached []types.JwxtExamScheduleResponse
@@ -104,14 +131,14 @@ func (s JwxtService) GetJwxtExamSchedule(ctx context.Context, userID string, par
 	chC := make(chan examResp, 1)
 	chD := make(chan examResp, 1)
 	go func() {
-		html, err := s.jwxt_client.GetJwxtCExamSchedule(userID, params)
+		html, err := s.jwxt_client.GetJwxtCExamSchedule(username, password, params)
 		select {
 		case chC <- examResp{html, err}:
 		case <-ctx.Done():
 		}
 	}()
 	go func() {
-		html, err := s.jwxt_client.GetJwxtDExamSchedule(userID, params)
+		html, err := s.jwxt_client.GetJwxtDExamSchedule(username, password, params)
 		select {
 		case chD <- examResp{html, err}:
 		case <-ctx.Done():
@@ -171,7 +198,11 @@ func parseExamTime(s string) (time.Time, error) {
 
 // GetJwxtClassSchedule 查询课程表
 func (s JwxtService) GetJwxtClassSchedule(userID string, params types.JwxtClassScheduleRequest) (string, error) {
-	html, err := s.jwxt_client.GetJwxtClassSchedule(userID, params)
+	username, password, err := s.resolveJwxtCreds(context.Background(), userID)
+	if err != nil {
+		return "", err
+	}
+	html, err := s.jwxt_client.GetJwxtClassSchedule(username, password, params)
 	if err != nil {
 		return "", err
 	}
@@ -181,6 +212,11 @@ func (s JwxtService) GetJwxtClassSchedule(userID string, params types.JwxtClassS
 
 // GetJwxtWeeklySchedule 按日期查询周课表（缓存 3 天左右）
 func (s JwxtService) GetJwxtWeeklySchedule(ctx context.Context, userID string, params types.JwxtWeeklyScheduleRequest) ([]types.JwxtCourseItem, error) {
+	username, password, err := s.resolveJwxtCreds(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
 	// 尝试从缓存获取
 	cacheKey := common.CacheKeyJwxtWeekly(userID, params.Rq)
 	var cached []types.JwxtCourseItem
@@ -188,7 +224,7 @@ func (s JwxtService) GetJwxtWeeklySchedule(ctx context.Context, userID string, p
 		return cached, nil
 	}
 
-	html, err := s.jwxt_client.GetJwxtWeeklySchedule(userID, params)
+	html, err := s.jwxt_client.GetJwxtWeeklySchedule(username, password, params)
 	if err != nil {
 		return nil, err
 	}
