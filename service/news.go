@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/model"
 	"github.com/domye/campus/types"
 	"github.com/go-resty/resty/v2"
 )
@@ -35,7 +35,7 @@ const (
 // NewsService 新闻服务
 type NewsService struct {
 	client    *resty.Client
-	vpnClient *client.VpnCasClient // 可选，用于通过 VPN 代理访问内部站点
+	vpnClient *VpnCasService // 可选，用于通过 VPN 代理访问内部站点
 }
 
 func NewNewsService() *NewsService {
@@ -52,8 +52,8 @@ func NewNewsService() *NewsService {
 	return &NewsService{client: client}
 }
 
-// SetVpnClient 设置 VPN 客户端，启用 VPN 代理访问
-func (s *NewsService) SetVpnClient(v *client.VpnCasClient) {
+// SetVpnClient 设置 VPN 服务，启用 VPN 代理访问
+func (s *NewsService) SetVpnClient(v *VpnCasService) {
 	s.vpnClient = v
 }
 
@@ -149,8 +149,14 @@ func (s *NewsService) getArticleViaVPN(articleURL string, userID string) (*types
 		internalPath = "/" + internalPath
 	}
 
+	// 从数据库获取 VPN 凭证
+	sysUser, err := model.GetSysUserByUserID(context.Background(), userID, common.VpnCasSysCode)
+	if err != nil {
+		return nil, fmt.Errorf("未绑定 VPN 账号")
+	}
+
 	// 通过 ProxyRequest 一站式完成：登录检查 → Cookie同步 → URL转换 → 请求 → 过期重试
-	body, err := s.vpnClient.ProxyRequest(context.Background(), "jwc", userID, "GET", internalPath, nil, nil, nil)
+	body, err := s.vpnClient.ProxyRequest(context.Background(), "jwc", sysUser.Username, sysUser.Password, "GET", internalPath, nil, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("通过 VPN 获取文章失败: %w", err)
 	}
