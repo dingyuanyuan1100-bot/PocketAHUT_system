@@ -40,6 +40,10 @@ func applyDefaults(cfg *Config) {
 		cfg.EmailVerify.SendGap = 60
 	}
 
+	if cfg.App.Timezone == "" {
+		cfg.App.Timezone = "Asia/Shanghai"
+	}
+
 	cfg.App.GinMode = strings.ToLower(cfg.App.GinMode)
 	cfg.App.ConfigVersion = strings.TrimSpace(cfg.App.ConfigVersion)
 	cfg.Auth.JWTSecret = strings.TrimSpace(cfg.Auth.JWTSecret)

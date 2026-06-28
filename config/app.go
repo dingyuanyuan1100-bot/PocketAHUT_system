@@ -61,3 +61,11 @@ func DebugEnabled() bool {
 	ensureInitialized()
 	return currentConfig.App.Debug
 }
+
+// Timezone 返回系统时区。
+//
+// 默认值为 "Asia/Shanghai"。
+func Timezone() string {
+	ensureInitialized()
+	return currentConfig.App.Timezone
+}

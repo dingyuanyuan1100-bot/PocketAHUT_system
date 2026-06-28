@@ -215,12 +215,15 @@ func main() {
 }
 
 func InitResources() error {
-	// 设置默认时区为中国时区
-	if loc, err := time.LoadLocation("Asia/Shanghai"); err == nil {
-		time.Local = loc
+	if err := config.Init(); err != nil {
+		return err
 	}
 
-	if err := config.Init(); err != nil {
+	// 设置默认时区
+	if loc, err := time.LoadLocation(config.Timezone()); err == nil {
+		time.Local = loc
+	} else {
+		common.FatalLog("加载时区配置失败: " + err.Error())
 		return err
 	}
 

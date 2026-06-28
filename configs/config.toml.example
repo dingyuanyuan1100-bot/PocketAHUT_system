@@ -4,6 +4,7 @@ gin_mode = "release"
 port = 3000
 log_dir = "./logs"
 debug = false
+timezone = "Asia/Shanghai"
 
 [auth]
 jwt_secret = "replace-with-a-secure-random-string"

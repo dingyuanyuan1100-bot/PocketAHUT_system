@@ -30,6 +30,7 @@ type AppConfig struct {
 	Port          int    `toml:"port"`
 	LogDir        string `toml:"log_dir"`
 	Debug         bool   `toml:"debug"`
+	Timezone      string `toml:"timezone"`
 }
 
 type AuthConfig struct {
