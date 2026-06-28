@@ -193,7 +193,7 @@ func (s *NewsService) getArticleDirect(articleURL string) (*types.ArticleContent
 	return common.ParseArticleContent(resp.String(), articleURL)
 }
 
-// getArticleViaVPN 通过 VPN 代理获取 jwc 文章内容
+// getArticleViaVPN 通过 VPN 代理获取 jwc 文章内容，图片转换为 base64 内嵌
 func (s *NewsService) getArticleViaVPN(articleURL string, userID string) (*types.ArticleContent, error) {
 	internalPath := strings.TrimPrefix(articleURL, "https://jwc.ahut.edu.cn")
 	if internalPath == articleURL {
@@ -213,7 +213,37 @@ func (s *NewsService) getArticleViaVPN(articleURL string, userID string) (*types
 		return nil, fmt.Errorf("通过 VPN 获取文章失败: %w", err)
 	}
 
-	return common.ParseArticleContent(string(body), articleURL)
+	// 解析文章，图片 src 补全为绝对路径
+	content, err := common.ParseArticleContent(string(body), articleURL)
+	if err != nil {
+		return nil, err
+	}
+
+	// 将正文中图片 src 的域名从 jwc.ahut.edu.cn 改为 vpncas.ahut.edu.cn（小程序可直接加载）
+	content.Content = rewriteVpnImageURLs(content.Content)
+	return content, nil
+}
+
+// rewriteVpnImageURLs 将 VPN 代理 HTML 中的图片 src 改为前端可访问的 VPN 网关 URL
+// jwc.ahut.edu.cn/https/{hash}/__local/...png?vpn-1
+//   → vpncas.ahut.edu.cn/https/{hash}/__local/...png
+func rewriteVpnImageURLs(html string) string {
+	// 替换域名
+	result := strings.ReplaceAll(html, "https://jwc.ahut.edu.cn/", "https://vpncas.ahut.edu.cn/")
+	result = strings.ReplaceAll(result, "http://jwc.ahut.edu.cn/", "https://vpncas.ahut.edu.cn/")
+
+	// 去掉 ?vpn- 追踪参数（带该参数会返回 text/html 而非图片）
+	idx := strings.Index(result, "?vpn-")
+	for idx > 0 {
+		end := strings.IndexAny(result[idx:], " \"'>")
+		if end < 0 {
+			end = len(result) - idx
+		}
+		result = result[:idx] + result[idx+end:]
+		idx = strings.Index(result, "?vpn-")
+	}
+
+	return result
 }
 
 // ---------- 工具函数 ----------
