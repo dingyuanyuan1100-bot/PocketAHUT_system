@@ -50,35 +50,18 @@ func (s *VpnCasService) Login(ctx context.Context, sysUserAccount, password stri
 	return s.saveCookies(ctx, sysUserAccount, cookies)
 }
 
-// CookieSync 同步内部系统 Cookie（自动重新登录重试）
-func (s *VpnCasService) CookieSync(ctx context.Context, sysUserAccount, password, host, scheme, path string) (map[string]string, error) {
-	cookies, err := s.loadCookies(ctx, sysUserAccount)
-	if err != nil {
-		return nil, fmt.Errorf("VPN 未登录: %w", err)
-	}
-	if path == "" {
-		path = "/"
-	}
+// ---------- 公开方法（以 userID 为入参，按需查 DB） ----------
 
-	result := s.cookieSyncWithCookies(ctx, sysUserAccount, password, cookies, host, scheme, path)
-	if result == nil {
-		if err := s.reLogin(ctx, sysUserAccount, password); err != nil {
-			return nil, fmt.Errorf("Cookie 同步失败，重新登录也失败: %w", err)
-		}
-		cookies, _ = s.loadCookies(ctx, sysUserAccount)
-		result = s.cookieSyncWithCookies(ctx, sysUserAccount, password, cookies, host, scheme, path)
-	}
-	if result == nil {
-		return nil, errors.New("Cookie 同步失败，VPN 会话无效或已过期")
-	}
-	return result, nil
-}
-
-// ProxyRequest 通过 VPN 代理请求内部系统，包含完整的会话管理和重试
-func (s *VpnCasService) ProxyRequest(ctx context.Context, system, sysUserAccount, password, method, path string, queryParams, formBody, headers map[string]string) ([]byte, error) {
+// ProxyRequest 通过 VPN 代理请求内部系统（按需解析 DB 凭证，session 有效时不查 DB）
+func (s *VpnCasService) ProxyRequest(ctx context.Context, system, userID, method, path string, queryParams, formBody, headers map[string]string) ([]byte, error) {
 	info, ok := types.VpnHashMapping[system]
 	if !ok {
 		return nil, fmt.Errorf("未知的系统标识: %s", system)
+	}
+
+	sysUserAccount, password, err := s.resolveCreds(ctx, userID)
+	if err != nil {
+		return nil, err
 	}
 
 	cookies, err := s.ensureSession(ctx, sysUserAccount, password)
@@ -113,6 +96,7 @@ func (s *VpnCasService) ProxyRequest(ctx context.Context, system, sysUserAccount
 	// 检测登录页，重连重试
 	if client.IsVpnLoginPage(body) {
 		common.SysLog(fmt.Sprintf("[VPN] 检测到登录页(system=%s, user=%s)，自动重连", system, sysUserAccount))
+		sysUserAccount, password, _ = s.resolveCreds(ctx, userID)
 
 		if err := s.reLogin(ctx, sysUserAccount, password); err != nil {
 			return nil, fmt.Errorf("VPN 重新登录失败: %w", err)
@@ -135,6 +119,48 @@ func (s *VpnCasService) ProxyRequest(ctx context.Context, system, sysUserAccount
 	}
 
 	return body, nil
+}
+
+// DownloadFile 通过 VPN 下载文件并返回原始字节（用于图片转 base64 等）
+func (s *VpnCasService) DownloadFile(ctx context.Context, fileURL, userID string) ([]byte, error) {
+	sysUserAccount, password, err := s.resolveCreds(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	cookies, err := s.ensureSession(ctx, sysUserAccount, password)
+	if err != nil {
+		return nil, fmt.Errorf("VPN 未登录: %w", err)
+	}
+
+	body, err := s.vpnClient.ProxyRequest(ctx, "GET", fileURL, cookies, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	// 检测登录页，重试一次
+	if client.IsVpnLoginPage(body) {
+		if err := s.reLogin(ctx, sysUserAccount, password); err != nil {
+			return nil, fmt.Errorf("重新登录失败: %w", err)
+		}
+		cookies, _ = s.loadCookies(ctx, sysUserAccount)
+		body, err = s.vpnClient.ProxyRequest(ctx, "GET", fileURL, cookies, nil, nil)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return body, nil
+}
+
+// ---------- 内部：凭证解析 ----------
+
+func (s *VpnCasService) resolveCreds(ctx context.Context, userID string) (sysUserAccount, password string, err error) {
+	sysUser, err := model.GetSysUserByUserID(ctx, userID, common.VpnCasSysCode)
+	if err != nil {
+		return "", "", fmt.Errorf("未绑定 VPN 账号")
+	}
+	return sysUser.Username, sysUser.Password, nil
 }
 
 // ---------- 内部：Redis 凭证管理 ----------
@@ -191,7 +217,6 @@ func (s *VpnCasService) ensureSession(ctx context.Context, sysUserAccount, passw
 }
 
 func (s *VpnCasService) reLogin(ctx context.Context, sysUserAccount, password string) error {
-
 	_, err, _ := s.loginGroup.Do("relogin:"+sysUserAccount, func() (any, error) {
 		return nil, s.Login(ctx, sysUserAccount, password)
 	})
@@ -201,7 +226,6 @@ func (s *VpnCasService) reLogin(ctx context.Context, sysUserAccount, password st
 // ---------- 内部：Cookie 同步编排 ----------
 
 func (s *VpnCasService) cookieSyncWithCookies(ctx context.Context, sysUserAccount, password string, cookies map[string]string, host, scheme, path string) map[string]string {
-	// 确保 upstream_ip 存在
 	if _, ok := cookies["wrdvpn_upstream_ip"]; !ok {
 		cookies["wrdvpn_upstream_ip"] = "10.83.0.3"
 	}
@@ -220,7 +244,6 @@ func (s *VpnCasService) cookieSyncWithCookies(ctx context.Context, sysUserAccoun
 			common.SysLog(fmt.Sprintf("[VPN] 重新登录失败: %v", rerr))
 			return nil
 		}
-		// 重试前重新加载 cookies
 		if newCookies, cerr := s.loadCookies(ctx, sysUserAccount); cerr == nil {
 			for k, v := range newCookies {
 				cookies[k] = v
