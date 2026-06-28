@@ -3,16 +3,17 @@ package service
 import (
 	"context"
 	"crypto/md5"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/model"
 	"github.com/domye/campus/types"
 	"github.com/go-resty/resty/v2"
 )
@@ -193,7 +194,7 @@ func (s *NewsService) getArticleDirect(articleURL string) (*types.ArticleContent
 	return common.ParseArticleContent(resp.String(), articleURL)
 }
 
-// getArticleViaVPN 通过 VPN 代理获取 jwc 文章内容，图片转换为 base64 内嵌
+// getArticleViaVPN 通过 VPN 代理获取 jwc 文章内容，图片转为 base64 内嵌
 func (s *NewsService) getArticleViaVPN(articleURL string, userID string) (*types.ArticleContent, error) {
 	internalPath := strings.TrimPrefix(articleURL, "https://jwc.ahut.edu.cn")
 	if internalPath == articleURL {
@@ -203,47 +204,75 @@ func (s *NewsService) getArticleViaVPN(articleURL string, userID string) (*types
 		internalPath = "/" + internalPath
 	}
 
-	sysUser, err := model.GetSysUserByUserID(context.Background(), userID, common.VpnCasSysCode)
-	if err != nil {
-		return nil, fmt.Errorf("未绑定 VPN 账号")
-	}
-
-	body, err := s.vpnClient.ProxyRequest(context.Background(), "jwc", sysUser.Username, sysUser.Password, "GET", internalPath, nil, nil, nil)
+	body, err := s.vpnClient.ProxyRequest(context.Background(), "jwc", userID, "GET", internalPath, nil, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("通过 VPN 获取文章失败: %w", err)
 	}
 
-	// 解析文章，图片 src 补全为绝对路径
 	content, err := common.ParseArticleContent(string(body), articleURL)
 	if err != nil {
 		return nil, err
 	}
 
-	// 将正文中图片 src 的域名从 jwc.ahut.edu.cn 改为 vpncas.ahut.edu.cn（小程序可直接加载）
-	content.Content = rewriteVpnImageURLs(content.Content)
+	// 将正文中 VPN 内网图片转为 base64 内嵌，前端无需 VPN 即可显示
+	content.Content, err = s.convertVpnImagesToBase64(content.Content, userID)
+	if err != nil {
+		common.SysLog(fmt.Sprintf("[News] 部分图片转 base64 失败: %v", err))
+	}
 	return content, nil
 }
 
-// rewriteVpnImageURLs 将 VPN 代理 HTML 中的图片 src 改为前端可访问的 VPN 网关 URL
-// jwc.ahut.edu.cn/https/{hash}/__local/...png?vpn-1
-//   → vpncas.ahut.edu.cn/https/{hash}/__local/...png
-func rewriteVpnImageURLs(html string) string {
-	// 替换域名
-	result := strings.ReplaceAll(html, "https://jwc.ahut.edu.cn/", "https://vpncas.ahut.edu.cn/")
-	result = strings.ReplaceAll(result, "http://jwc.ahut.edu.cn/", "https://vpncas.ahut.edu.cn/")
-
-	// 去掉 ?vpn- 追踪参数（带该参数会返回 text/html 而非图片）
-	idx := strings.Index(result, "?vpn-")
-	for idx > 0 {
-		end := strings.IndexAny(result[idx:], " \"'>")
-		if end < 0 {
-			end = len(result) - idx
-		}
-		result = result[:idx] + result[idx+end:]
-		idx = strings.Index(result, "?vpn-")
+// convertVpnImagesToBase64 将 HTML 中 VPN 代理路径的图片下载并转为 base64 内嵌
+// 匹配特征：URL 中含 /{protocol}/{hash}/ 路径
+func (s *NewsService) convertVpnImagesToBase64(html string, userID string) (string, error) {
+	re := regexp.MustCompile(`<img\s[^>]*?src="(https?://[^"]*?/https/[^"'?]+(?:\?[^"']*)?)"[^>]*?>`)
+	matches := re.FindAllStringSubmatch(html, -1)
+	if len(matches) == 0 {
+		return html, nil
 	}
 
-	return result
+	for _, m := range matches {
+		fullTag := m[0]
+		imgURL := m[1]
+
+		// 统一 domain 为 vpncas
+		imgURL = strings.Replace(imgURL, "https://jwc.ahut.edu.cn/", "https://vpncas.ahut.edu.cn/", 1)
+		imgURL = strings.Replace(imgURL, "http://jwc.ahut.edu.cn/", "https://vpncas.ahut.edu.cn/", 1)
+
+		// 去掉 ?vpn- 追踪参数
+		if idx := strings.Index(imgURL, "?vpn-"); idx > 0 {
+			imgURL = imgURL[:idx]
+		}
+
+		imgData, err := s.vpnClient.DownloadFile(context.Background(), imgURL, userID)
+		if err != nil {
+			common.SysLog(fmt.Sprintf("[News] 图片下载失败 %s: %v", imgURL, err))
+			continue
+		}
+
+		// 验证响应确实是图片（非 login page HTML）
+		if len(imgData) == 0 || imgData[0] == '<' {
+			common.SysLog(fmt.Sprintf("[News] 图片下载返回非图片内容，跳过: %s", imgURL))
+			continue
+		}
+
+		mime := "image/png"
+		u := strings.ToLower(imgURL)
+		if strings.Contains(u, ".jpg") || strings.Contains(u, ".jpeg") {
+			mime = "image/jpeg"
+		} else if strings.Contains(u, ".gif") {
+			mime = "image/gif"
+		} else if strings.Contains(u, ".webp") {
+			mime = "image/webp"
+		}
+
+		b64 := base64.StdEncoding.EncodeToString(imgData)
+		dataURI := fmt.Sprintf("data:%s;base64,%s", mime, b64)
+
+		html = strings.Replace(html, fullTag, strings.Replace(fullTag, m[1], dataURI, 1), 1)
+	}
+
+	return html, nil
 }
 
 // ---------- 工具函数 ----------
