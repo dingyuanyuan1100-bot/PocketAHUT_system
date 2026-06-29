@@ -10,27 +10,25 @@ import (
 )
 
 const (
-	appName            = "pocket-ahut"
-	outputDir          = "out"
-	binOutDir          = "out/bin"
-	adminDir           = "web/admin"
-	frontDir           = "web/front"
-	adminDistDir       = "web/admin/dist"
-	frontH5DistDir     = "web/front/dist/build/h5"
-	frontAppDistDir    = "web/front/dist/build/app"
-	frontWeixinDistDir = "web/front/dist/build/mp-weixin"
-	outDistDir         = "out/dist"
-	adminOutDir        = "out/dist/admin"
-	frontH5OutDir      = "out/dist/front-h5"
-	frontAppOutDir     = "out/dist/front-app"
-	frontWeixinOutDir  = "out/dist/front-weixin"
+	// appName 后端二进制名称。
+	appName = "pocket-ahut"
+	// outputDir 默认构建输出目录。
+	outputDir = "out"
+	// binOutDir 交叉编译产物输出目录。
+	binOutDir = "out/bin"
+	// adminDir 管理后台前端项目目录。
+	adminDir = "web/admin"
+	// adminDistDir 管理后台前端构建产物目录。
+	adminDistDir = "web/admin/dist"
 )
 
+// targetPlatform 表示一个 Go 交叉编译目标平台。
 type targetPlatform struct {
 	GOOS   string
 	GOARCH string
 }
 
+// releasePlatforms 定义发布时需要输出的目标平台集合。
 var releasePlatforms = []targetPlatform{
 	{GOOS: "linux", GOARCH: "amd64"},
 	{GOOS: "linux", GOARCH: "arm64"},
@@ -40,6 +38,7 @@ var releasePlatforms = []targetPlatform{
 	{GOOS: "windows", GOARCH: "amd64"},
 }
 
+// main 解析构建目标并分发到对应的构建任务。
 func main() {
 	if len(os.Args) < 2 {
 		printHelp()
@@ -53,22 +52,10 @@ func main() {
 		return
 	case "deps":
 		err = deps()
-	case "deps-admin", "admin-install":
+	case "admin-install":
 		err = depsAdmin()
-	case "deps-front", "front-install":
-		err = depsFront()
-	case "front-gen-api":
-		err = frontGenAPI()
 	case "admin-build":
 		err = adminBuild()
-	case "front-build", "front-build-h5":
-		err = frontBuildH5()
-	case "front-build-app":
-		err = frontBuildApp()
-	case "front-build-weixin":
-		err = frontBuildWeixin()
-	case "frontend-build":
-		err = frontendBuild()
 	case "backend-build", "build":
 		err = build()
 	case "backend-build-cross":
@@ -85,8 +72,6 @@ func main() {
 		err = rm(outputDir)
 	case "clean-admin":
 		err = rm(adminDistDir)
-	case "clean-front":
-		err = rm(filepath.Join(frontDir, "dist"))
 	default:
 		printHelp()
 		fatalf("unknown target: %s", os.Args[1])
@@ -97,100 +82,39 @@ func main() {
 	}
 }
 
+// printHelp 输出当前支持的构建目标列表。
 func printHelp() {
 	fmt.Println("Available targets:")
-	fmt.Println("  deps               - install all frontend dependencies")
+	fmt.Println("  deps               - install build dependencies")
 	fmt.Println("  admin-install      - install admin frontend dependencies")
-	fmt.Println("  front-install      - install uni-app frontend dependencies")
 	fmt.Println("  admin-build        - build admin frontend")
-	fmt.Println("  front-build-h5     - build uni-app H5 frontend")
-	fmt.Println("  front-build-app    - build uni-app App frontend")
-	fmt.Println("  front-build-weixin - build uni-app Weixin frontend")
-	fmt.Println("  frontend-build     - build all frontends")
 	fmt.Println("  backend-build      - build Go backend")
 	fmt.Printf("  backend-build-cross - build Go backend for release platforms (%s)\n", platformsLabel())
 	fmt.Println("  build              - build admin frontend + Go backend")
-	fmt.Println("  build-all          - build all frontends + cross-compiled Go backends")
+	fmt.Println("  build-all          - build admin frontend + cross-compiled Go backends")
 	fmt.Println("  run                - build admin frontend + Go backend and run it")
 	fmt.Println("  test               - run Go tests")
 	fmt.Println("  fmt                - run go fmt")
 	fmt.Println("  clean              - remove all build outputs")
 	fmt.Println("  clean-admin        - remove admin dist")
-	fmt.Println("  clean-front        - remove uni-app dist")
 }
 
+// deps 安装当前构建流程所需依赖。
 func deps() error {
-	if err := depsAdmin(); err != nil {
-		return err
-	}
-	return depsFront()
+	return depsAdmin()
 }
 
+// depsAdmin 安装管理后台前端依赖。
 func depsAdmin() error {
 	return runCmd("", "pnpm", "--dir", adminDir, "install")
 }
 
-func depsFront() error {
-	return runCmd("", "pnpm", "--dir", frontDir, "install")
-}
-
-func frontGenAPI() error {
-	return runCmd("", "pnpm", "--dir", frontDir, "gen:api")
-}
-
+// adminBuild 构建管理后台前端静态资源。
 func adminBuild() error {
-	if err := runCmd("", "pnpm", "--dir", adminDir, "build"); err != nil {
-		return err
-	}
-	if err := mkdir(outDistDir); err != nil {
-		return err
-	}
-	return cpdir(adminDistDir, adminOutDir)
+	return runCmd("", "pnpm", "--dir", adminDir, "build")
 }
 
-func frontBuildH5() error {
-	if err := runCmd("", "pnpm", "--dir", frontDir, "build:h5"); err != nil {
-		return err
-	}
-	if err := mkdir(outDistDir); err != nil {
-		return err
-	}
-	return cpdir(frontH5DistDir, frontH5OutDir)
-}
-
-func frontBuildApp() error {
-	if err := runCmd("", "pnpm", "--dir", frontDir, "build:app"); err != nil {
-		return err
-	}
-	if err := mkdir(outDistDir); err != nil {
-		return err
-	}
-	return cpdir(frontAppDistDir, frontAppOutDir)
-}
-
-func frontBuildWeixin() error {
-	if err := runCmd("", "pnpm", "--dir", frontDir, "build:mp-weixin"); err != nil {
-		return err
-	}
-	if err := mkdir(outDistDir); err != nil {
-		return err
-	}
-	return cpdir(frontWeixinDistDir, frontWeixinOutDir)
-}
-
-func frontendBuild() error {
-	if err := adminBuild(); err != nil {
-		return err
-	}
-	if err := frontBuildH5(); err != nil {
-		return err
-	}
-	if err := frontBuildApp(); err != nil {
-		return err
-	}
-	return frontBuildWeixin()
-}
-
+// build 构建当前平台的后端可执行文件，并确保前端资源已生成。
 func build() error {
 	if err := adminBuild(); err != nil {
 		return err
@@ -201,6 +125,7 @@ func build() error {
 	return runCmd("", "go", "build", "-o", appBinary(), ".")
 }
 
+// buildCross 为发布平台集合生成交叉编译产物。
 func buildCross() error {
 	if err := mkdir(binOutDir); err != nil {
 		return err
@@ -221,8 +146,9 @@ func buildCross() error {
 	return nil
 }
 
+// buildAll 构建管理后台并生成全部后端发布产物。
 func buildAll() error {
-	if err := frontendBuild(); err != nil {
+	if err := adminBuild(); err != nil {
 		return err
 	}
 	if err := buildCross(); err != nil {
@@ -231,6 +157,7 @@ func buildAll() error {
 	return nil
 }
 
+// runApp 构建当前平台产物后直接运行。
 func runApp() error {
 	if err := build(); err != nil {
 		return err
@@ -238,6 +165,7 @@ func runApp() error {
 	return runCmd("", appBinary())
 }
 
+// appBinary 返回当前平台默认输出的后端可执行文件路径。
 func appBinary() string {
 	name := appName
 	if runtime.GOOS == "windows" {
@@ -246,6 +174,7 @@ func appBinary() string {
 	return filepath.Join(outputDir, name)
 }
 
+// crossBinary 返回指定平台的交叉编译输出路径。
 func crossBinary(platform targetPlatform) string {
 	name := fmt.Sprintf("%s-%s-%s", appName, platform.GOOS, platform.GOARCH)
 	if platform.GOOS == "windows" {
@@ -254,22 +183,22 @@ func crossBinary(platform targetPlatform) string {
 	return filepath.Join(binOutDir, name)
 }
 
+// mkdir 创建目录及其父目录。
 func mkdir(path string) error {
 	return os.MkdirAll(path, 0o755)
 }
 
+// rm 删除目录或文件，忽略不存在的情况。
 func rm(path string) error {
 	return os.RemoveAll(path)
 }
 
-func cpdir(src, dst string) error {
-	return runCmd("", "go", "run", "./build/fsops", "cpdir", src, dst)
-}
-
+// runCmd 使用当前进程标准输入输出执行外部命令。
 func runCmd(dir, name string, args ...string) error {
 	return runCmdEnv(dir, nil, name, args...)
 }
 
+// runCmdEnv 在附加环境变量后执行外部命令。
 func runCmdEnv(dir string, env map[string]string, name string, args ...string) error {
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
@@ -283,6 +212,7 @@ func runCmdEnv(dir string, env map[string]string, name string, args ...string) e
 	return cmd.Run()
 }
 
+// platformsLabel 返回发布平台集合的人类可读标签。
 func platformsLabel() string {
 	parts := make([]string, 0, len(releasePlatforms))
 	for _, platform := range releasePlatforms {
@@ -291,6 +221,7 @@ func platformsLabel() string {
 	return strings.Join(parts, ", ")
 }
 
+// fatalf 输出错误信息并终止进程。
 func fatalf(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, format+"\n", args...)
 	os.Exit(1)
