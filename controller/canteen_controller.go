@@ -28,7 +28,7 @@ func NewCanteenHandler(svc *service.CanteenService) *CanteenHandler {
 // @Param page query int false "页码"
 // @Param size query int false "每页条数"
 // @Param campus_id query int false "校区ID"
-// @Param cafeteria_id query int false "食堂ID"
+// @Param canteen_id query int false "食堂ID"
 // @Param keyword query string false "关键词"
 // @Success 200 {object} common.Response{data=types.PaginatedRows}
 // @Failure 500 {object} common.Response "服务器错误"
@@ -38,7 +38,7 @@ func (h *CanteenHandler) ListWindows(c *gin.Context) {
 	q.Page = getPage(c)
 	q.Size = getSize(c)
 	q.CampusID, _ = strconv.Atoi(c.Query("campus_id"))
-	q.CafeteriaID, _ = strconv.Atoi(c.Query("cafeteria_id"))
+	q.CanteenID, _ = strconv.Atoi(c.Query("canteen_id"))
 	q.Keyword = c.Query("keyword")
 
 	resp, err := h.svc.ListWindows(&q)
@@ -48,8 +48,6 @@ func (h *CanteenHandler) ListWindows(c *gin.Context) {
 	}
 	common.Success(c, resp)
 }
-
-
 
 // CreateWindow godoc
 // @Summary 新增窗口
@@ -137,8 +135,6 @@ func (h *CanteenHandler) ListCategories(c *gin.Context) {
 	common.Success(c, list)
 }
 
-
-
 // CreateCategory godoc
 // @Summary 新增菜品分类
 // @Description 创建菜品分类（如面食、荤菜）
@@ -216,7 +212,7 @@ func (h *CanteenHandler) DeleteCategory(c *gin.Context) {
 // @Param page query int false "页码"
 // @Param size query int false "每页条数"
 // @Param campus_id query int false "校区ID"
-// @Param cafeteria_id query int false "食堂ID"
+// @Param canteen_id query int false "食堂ID"
 // @Param window_id query int false "窗口ID"
 // @Param category_id query int false "分类ID"
 // @Param keyword query string false "菜品名称关键词"
@@ -231,7 +227,7 @@ func (h *CanteenHandler) ListDishes(c *gin.Context) {
 	q.Page = getPage(c)
 	q.Size = getSize(c)
 	q.CampusID, _ = strconv.Atoi(c.Query("campus_id"))
-	q.CafeteriaID, _ = strconv.Atoi(c.Query("cafeteria_id"))
+	q.CanteenID, _ = strconv.Atoi(c.Query("canteen_id"))
 	q.WindowID, _ = strconv.Atoi(c.Query("window_id"))
 	q.CategoryID, _ = strconv.Atoi(c.Query("category_id"))
 	q.Keyword = c.Query("keyword")
@@ -246,8 +242,6 @@ func (h *CanteenHandler) ListDishes(c *gin.Context) {
 	}
 	common.Success(c, resp)
 }
-
-
 
 // CreateDish godoc
 // @Summary 新增菜品
@@ -351,7 +345,7 @@ func (h *CanteenHandler) BatchCreateDishes(c *gin.Context) {
 // @Description 同分类模糊比价，支持全校跨食堂/单食堂，按价格升降序，聚合展示均价/最高/最低价
 // @Tags 食堂
 // @Param campus_id query int false "校区ID"
-// @Param cafeteria_id query int false "食堂ID（为空则全校比价）"
+// @Param canteen_id query int false "食堂ID（为空则全校比价）"
 // @Param category_id query int true "分类ID"
 // @Param keyword query string false "菜品关键词"
 // @Param sort query string false "排序 asc/desc（默认asc）"
@@ -359,13 +353,13 @@ func (h *CanteenHandler) BatchCreateDishes(c *gin.Context) {
 // @Param size query int false "每页条数"
 // @Success 200 {object} common.Response{data=types.CompareResponse}
 // @Failure 500 {object} common.Response "服务器错误"
-// @Router /cafeteria/compare [get]
+// @Router /canteen/compare [get]
 func (h *CanteenHandler) Compare(c *gin.Context) {
 	var q types.CompareQuery
 	q.Page = getPage(c)
 	q.Size = getSize(c)
 	q.CampusID, _ = strconv.Atoi(c.Query("campus_id"))
-	q.CafeteriaID, _ = strconv.Atoi(c.Query("cafeteria_id"))
+	q.CanteenID, _ = strconv.Atoi(c.Query("canteen_id"))
 	q.CategoryID, _ = strconv.Atoi(c.Query("category_id"))
 	q.Keyword = c.Query("keyword")
 	q.Sort = c.Query("sort")

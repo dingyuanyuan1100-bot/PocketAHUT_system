@@ -4,54 +4,54 @@ package types
 
 // WindowQuery 窗口查询参数
 type WindowQuery struct {
-	Page        int    `form:"page"`
-	Size        int    `form:"size"`
-	CampusID    int    `form:"campus_id"`
-	CafeteriaID int    `form:"cafeteria_id"`
-	Keyword     string `form:"keyword"`
+	Page      int    `form:"page"`
+	Size      int    `form:"size"`
+	CampusID  int    `form:"campus_id"`
+	CanteenID int    `form:"canteen_id"`
+	Keyword   string `form:"keyword"`
 }
 
 // DishQuery 菜品查询参数
 type DishQuery struct {
-	Page        int     `form:"page"`
-	Size        int     `form:"size"`
-	CampusID    int     `form:"campus_id"`
-	CafeteriaID int     `form:"cafeteria_id"`
-	WindowID    int     `form:"window_id"`
-	CategoryID  int     `form:"category_id"`
-	Keyword     string  `form:"keyword"`
-	PriceMin    float64 `form:"price_min"`
-	PriceMax    float64 `form:"price_max"`
-	Status      int     `form:"status"`
+	Page       int     `form:"page"`
+	Size       int     `form:"size"`
+	CampusID   int     `form:"campus_id"`
+	CanteenID  int     `form:"canteen_id"`
+	WindowID   int     `form:"window_id"`
+	CategoryID int     `form:"category_id"`
+	Keyword    string  `form:"keyword"`
+	PriceMin   float64 `form:"price_min"`
+	PriceMax   float64 `form:"price_max"`
+	Status     int     `form:"status"`
 }
 
 // CompareQuery 比价参数
 type CompareQuery struct {
-	Page        int    `form:"page"`
-	Size        int    `form:"size"`
-	CampusID    int    `form:"campus_id"`
-	CafeteriaID int    `form:"cafeteria_id"`
-	CategoryID  int    `form:"category_id"`
-	Keyword     string `form:"keyword"`
-	Sort        string `form:"sort"`
+	Page       int    `form:"page"`
+	Size       int    `form:"size"`
+	CampusID   int    `form:"campus_id"`
+	CanteenID  int    `form:"canteen_id"`
+	CategoryID int    `form:"category_id"`
+	Keyword    string `form:"keyword"`
+	Sort       string `form:"sort"`
 }
 
 // ---------- 响应 ----------
 
 // DishVO 菜品视图（含食堂名、窗口名、分类名）
 type DishVO struct {
-	ID            int     `json:"id"`
-	WindowID      int     `json:"window_id"`
-	CategoryID    int     `json:"category_id"`
-	Name          string  `json:"name"`
-	Price         float64 `json:"price"`
-	OriginPrice   float64 `json:"origin_price"`
-	Status        int     `json:"status"`
-	Tags          string  `json:"tags"`
-	CafeteriaName string  `json:"cafeteria_name"`
-	WindowName    string  `json:"window_name"`
-	CategoryName  string  `json:"category_name"`
-	IsLowest      bool    `json:"is_lowest,omitempty"`
+	ID           int     `json:"id"`
+	WindowID     int     `json:"window_id"`
+	CategoryID   int     `json:"category_id"`
+	Name         string  `json:"name"`
+	Price        float64 `json:"price"`
+	OriginPrice  float64 `json:"origin_price"`
+	Status       int     `json:"status"`
+	Tags         string  `json:"tags"`
+	CanteenName  string  `json:"canteen_name"`
+	WindowName   string  `json:"window_name"`
+	CategoryName string  `json:"category_name"`
+	IsLowest     bool    `json:"is_lowest,omitempty"`
 }
 
 // CompareResponse 比价响应

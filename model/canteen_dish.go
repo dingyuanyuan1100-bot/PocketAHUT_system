@@ -12,13 +12,13 @@ type DishCategory struct {
 
 // Window 窗口（食堂下的具体档口）
 type Window struct {
-	ID          int       `json:"id" gorm:"primaryKey;autoIncrement"`
-	CafeteriaID int       `json:"cafeteria_id" gorm:"index;not null"`
-	CampusID    int       `json:"campus_id" gorm:"index;not null"`
-	Name        string    `json:"name" gorm:"size:64;not null"`
-	Desc        *string   `json:"desc" gorm:"size:256"`
-	Status      int       `json:"status" gorm:"not null;default:1"`
-	CreatedAt   time.Time `json:"created_at" gorm:"not null;autoCreateTime"`
+	ID        int       `json:"id" gorm:"primaryKey;autoIncrement"`
+	CanteenID int       `json:"canteen_id" gorm:"column:canteen_id;index;not null"`
+	CampusID  int       `json:"campus_id" gorm:"index;not null"`
+	Name      string    `json:"name" gorm:"size:64;not null"`
+	Desc      *string   `json:"desc" gorm:"size:256"`
+	Status    int       `json:"status" gorm:"not null;default:1"`
+	CreatedAt time.Time `json:"created_at" gorm:"not null;autoCreateTime"`
 }
 
 // Dish 菜品
@@ -33,4 +33,3 @@ type Dish struct {
 	Tags        *string   `json:"tags" gorm:"size:128"`
 	CreatedAt   time.Time `json:"created_at" gorm:"not null;autoCreateTime"`
 }
-

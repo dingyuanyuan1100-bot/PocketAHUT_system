@@ -23,7 +23,7 @@ type dishRow struct {
 	model.Dish
 	WindowName   string `json:"window_name"`
 	CategoryName string `json:"category_name"`
-	CafeteriaID  int    `json:"cafeteria_id"`
+	CanteenID    int    `json:"canteen_id"`
 }
 
 type CanteenService struct {
@@ -48,8 +48,8 @@ func (s *CanteenService) ListWindows(q *types.WindowQuery) (*types.PaginatedRows
 	if q.CampusID > 0 {
 		query = query.Where("campus_id = ?", q.CampusID)
 	}
-	if q.CafeteriaID > 0 {
-		query = query.Where("cafeteria_id = ?", q.CafeteriaID)
+	if q.CanteenID > 0 {
+		query = query.Where("canteen_id = ?", q.CanteenID)
 	}
 	if q.Keyword != "" {
 		query = query.Where("name ILIKE ?", "%"+q.Keyword+"%")
@@ -115,8 +115,8 @@ func (s *CanteenService) buildDishFilter(tx *gorm.DB, q *types.DishQuery) *gorm.
 	if q.CampusID > 0 {
 		tx = tx.Where("windows.campus_id = ?", q.CampusID)
 	}
-	if q.CafeteriaID > 0 {
-		tx = tx.Where("windows.cafeteria_id = ?", q.CafeteriaID)
+	if q.CanteenID > 0 {
+		tx = tx.Where("windows.canteen_id = ?", q.CanteenID)
 	}
 	if q.WindowID > 0 {
 		tx = tx.Where("dishes.window_id = ?", q.WindowID)
@@ -147,7 +147,7 @@ func (s *CanteenService) ListDishes(q *types.DishQuery) (*types.PaginatedRows, e
 		return &cached, nil
 	}
 
-	// count 仅需 JOIN windows（用于 campus_id/cafeteria_id 过滤），无需 dish_categories
+	// count 仅需 JOIN windows（用于 campus_id/canteen_id 过滤），无需 dish_categories
 	countQuery := s.db.Table("dishes").
 		Joins("LEFT JOIN windows ON windows.id = dishes.window_id")
 	countQuery = s.buildDishFilter(countQuery, q)
@@ -157,7 +157,7 @@ func (s *CanteenService) ListDishes(q *types.DishQuery) (*types.PaginatedRows, e
 
 	// data 查询需要完整 JOIN 获取关联名称
 	dataQuery := s.db.Table("dishes").
-		Select(`dishes.*, windows.name as window_name, windows.cafeteria_id,
+		Select(`dishes.*, windows.name as window_name, windows.canteen_id,
 			dish_categories.name as category_name`).
 		Joins("LEFT JOIN windows ON windows.id = dishes.window_id").
 		Joins("LEFT JOIN dish_categories ON dish_categories.id = dishes.category_id")
@@ -169,17 +169,17 @@ func (s *CanteenService) ListDishes(q *types.DishQuery) (*types.PaginatedRows, e
 	rows := make([]types.DishVO, 0, len(tmp))
 	for _, r := range tmp {
 		rows = append(rows, types.DishVO{
-			ID:            r.ID,
-			WindowID:      r.WindowID,
-			CategoryID:    r.CategoryID,
-			Name:          r.Name,
-			Price:         r.Price,
-			OriginPrice:   r.OriginPrice,
-			Status:        r.Status,
-			Tags:          common.StringValue(r.Tags),
-			CafeteriaName: model.CafeteriaNames[r.CafeteriaID],
-			WindowName:    r.WindowName,
-			CategoryName:  r.CategoryName,
+			ID:           r.ID,
+			WindowID:     r.WindowID,
+			CategoryID:   r.CategoryID,
+			Name:         r.Name,
+			Price:        r.Price,
+			OriginPrice:  r.OriginPrice,
+			Status:       r.Status,
+			Tags:         common.StringValue(r.Tags),
+			CanteenName:  model.CanteenNames[r.CanteenID],
+			WindowName:   r.WindowName,
+			CategoryName: r.CategoryName,
 		})
 	}
 
@@ -228,8 +228,8 @@ func (s *CanteenService) buildCompareFilter(tx *gorm.DB, q *types.CompareQuery) 
 	if q.CampusID > 0 {
 		tx = tx.Where("windows.campus_id = ?", q.CampusID)
 	}
-	if q.CafeteriaID > 0 {
-		tx = tx.Where("windows.cafeteria_id = ?", q.CafeteriaID)
+	if q.CanteenID > 0 {
+		tx = tx.Where("windows.canteen_id = ?", q.CanteenID)
 	}
 	if q.CategoryID > 0 {
 		tx = tx.Where("dishes.category_id = ?", q.CategoryID)
@@ -282,7 +282,7 @@ func (s *CanteenService) Compare(q *types.CompareQuery) (*types.CompareResponse,
 	// 2. 分页数据
 	var tmp []dishRow
 	if err := s.db.Table("dishes").
-		Select(`dishes.*, windows.name as window_name, windows.cafeteria_id,
+		Select(`dishes.*, windows.name as window_name, windows.canteen_id,
 			dish_categories.name as category_name`).
 		Joins("LEFT JOIN windows ON windows.id = dishes.window_id").
 		Joins("LEFT JOIN dish_categories ON dish_categories.id = dishes.category_id").
@@ -304,18 +304,18 @@ func (s *CanteenService) Compare(q *types.CompareQuery) (*types.CompareResponse,
 	rows := make([]types.DishVO, len(tmp))
 	for i, r := range tmp {
 		rows[i] = types.DishVO{
-			ID:            r.ID,
-			WindowID:      r.WindowID,
-			CategoryID:    r.CategoryID,
-			Name:          r.Name,
-			Price:         r.Price,
-			OriginPrice:   r.OriginPrice,
-			Status:        r.Status,
-			Tags:          common.StringValue(r.Tags),
-			CafeteriaName: model.CafeteriaNames[r.CafeteriaID],
-			WindowName:    r.WindowName,
-			CategoryName:  r.CategoryName,
-			IsLowest:      r.Price == stats.MinPrice,
+			ID:           r.ID,
+			WindowID:     r.WindowID,
+			CategoryID:   r.CategoryID,
+			Name:         r.Name,
+			Price:        r.Price,
+			OriginPrice:  r.OriginPrice,
+			Status:       r.Status,
+			Tags:         common.StringValue(r.Tags),
+			CanteenName:  model.CanteenNames[r.CanteenID],
+			WindowName:   r.WindowName,
+			CategoryName: r.CategoryName,
+			IsLowest:     r.Price == stats.MinPrice,
 		}
 	}
 
