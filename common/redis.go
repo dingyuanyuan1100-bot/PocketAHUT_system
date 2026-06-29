@@ -133,10 +133,6 @@ func CacheKeyNotificationLatest() string {
 	return "cache:notification:latest"
 }
 
-func CacheKeyVoteRankings(params string) string {
-	return fmt.Sprintf("cache:vote:rankings:%s", params)
-}
-
 // ---------- 新闻缓存键 ----------
 
 func CacheKeyNewsList(newsType string) string {

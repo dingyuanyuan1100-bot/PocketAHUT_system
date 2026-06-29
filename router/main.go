@@ -18,7 +18,7 @@ type Dependencies struct {
 	NewsHandler         *controller.NewsHandler
 	StatsHandler        *controller.StatsHandler
 	CafeteriaHandler    *controller.CafeteriaHandler
-	VoteHandler         *controller.VoteHandler
+
 	UserHandler         *controller.UserHandler
 	EmailVerifyHandler  *controller.EmailVerifyHandler
 	NotificationHandler *controller.NotificationHandler
@@ -46,7 +46,6 @@ func SetRouter(router *gin.Engine, deps Dependencies) {
 	SetDormRouter(router, deps.DormHandler)
 	SetElectricityRouter(router, deps.ElectricityHandler)
 	SetCafeteriaRouter(router, deps.CafeteriaHandler)
-	SetVoteRouter(router, deps.VoteHandler)
 	SetNotificationRouter(router, deps.NotificationHandler)
 	// 管理后台前端（SPA，嵌在 Go 二进制中）
 	SetAdminWebRouter(router, deps.AdminFS, deps.AdminIndexPage)

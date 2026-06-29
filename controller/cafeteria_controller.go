@@ -49,21 +49,7 @@ func (h *CafeteriaHandler) ListWindows(c *gin.Context) {
 	common.Success(c, resp)
 }
 
-// ListWindowsCustomer godoc
-// @Summary 窗口列表（客户）
-// @Description 客户端查询食堂窗口列表，同 ListWindows 逻辑
-// @Tags 食堂
-// @Param page query int false "页码"
-// @Param size query int false "每页条数"
-// @Param campus_id query int false "校区ID"
-// @Param cafeteria_id query int false "食堂ID"
-// @Param keyword query string false "关键词"
-// @Success 200 {object} common.Response{data=types.PaginatedRows}
-// @Failure 500 {object} common.Response "服务器错误"
-// @Router /cafeteria/windows [get]
-func (h *CafeteriaHandler) ListWindowsCustomer(c *gin.Context) {
-	h.ListWindows(c)
-}
+
 
 // CreateWindow godoc
 // @Summary 新增窗口
@@ -151,16 +137,7 @@ func (h *CafeteriaHandler) ListCategories(c *gin.Context) {
 	common.Success(c, list)
 }
 
-// ListCategoriesCustomer godoc
-// @Summary 菜品分类列表（客户）
-// @Description 客户端查询所有菜品分类，同 ListCategories 逻辑
-// @Tags 食堂
-// @Success 200 {object} common.Response{data=[]model.DishCategory}
-// @Failure 500 {object} common.Response "服务器错误"
-// @Router /cafeteria/categories [get]
-func (h *CafeteriaHandler) ListCategoriesCustomer(c *gin.Context) {
-	h.ListCategories(c)
-}
+
 
 // CreateCategory godoc
 // @Summary 新增菜品分类
@@ -270,26 +247,7 @@ func (h *CafeteriaHandler) ListDishes(c *gin.Context) {
 	common.Success(c, resp)
 }
 
-// ListDishesCustomer godoc
-// @Summary 菜品查询（客户）
-// @Description 客户端多条件查询菜品，同 ListDishes 逻辑
-// @Tags 食堂
-// @Param page query int false "页码"
-// @Param size query int false "每页条数"
-// @Param campus_id query int false "校区ID"
-// @Param cafeteria_id query int false "食堂ID"
-// @Param window_id query int false "窗口ID"
-// @Param category_id query int false "分类ID"
-// @Param keyword query string false "菜品名称关键词"
-// @Param price_min query number false "最低价"
-// @Param price_max query number false "最高价"
-// @Param status query int false "状态 1-在售 0-下架"
-// @Success 200 {object} common.Response{data=types.PaginatedRows}
-// @Failure 500 {object} common.Response "服务器错误"
-// @Router /cafeteria/dishes [get]
-func (h *CafeteriaHandler) ListDishesCustomer(c *gin.Context) {
-	h.ListDishes(c)
-}
+
 
 // CreateDish godoc
 // @Summary 新增菜品
@@ -384,98 +342,6 @@ func (h *CafeteriaHandler) BatchCreateDishes(c *gin.Context) {
 		return
 	}
 	common.Success(c, map[string]int{"imported": count})
-}
-
-// ---------- 同义词 ----------
-
-// ListSynonyms godoc
-// @Summary 同义词列表
-// @Description 查询同义词映射列表，支持关键词搜索和分页
-// @Tags 食堂管理
-// @Security AdminAuth
-// @Param page query int false "页码"
-// @Param size query int false "每页条数"
-// @Param keyword query string false "搜索原始词或同义词"
-// @Success 200 {object} common.Response{data=types.PaginatedRows}
-// @Failure 500 {object} common.Response "服务器错误"
-// @Router /admin/synonym [get]
-func (h *CafeteriaHandler) ListSynonyms(c *gin.Context) {
-	page := getPage(c)
-	size := getSize(c)
-	keyword := c.Query("keyword")
-	resp, err := h.svc.ListSynonyms(page, size, keyword)
-	if err != nil {
-		common.Fail(c, 500, err.Error())
-		return
-	}
-	common.Success(c, resp)
-}
-
-// CreateSynonym godoc
-// @Summary 新增同义词
-// @Description 创建食材同义词映射
-// @Tags 食堂管理
-// @Security AdminAuth
-// @Param request body model.Synonym true "同义词信息"
-// @Success 200 {object} common.Response{data=model.Synonym}
-// @Failure 400 {object} common.Response "参数错误"
-// @Failure 500 {object} common.Response "服务器错误"
-// @Router /admin/synonym [post]
-func (h *CafeteriaHandler) CreateSynonym(c *gin.Context) {
-	var req model.Synonym
-	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
-		return
-	}
-	if err := h.svc.CreateSynonym(&req); err != nil {
-		common.Fail(c, 500, err.Error())
-		return
-	}
-	common.Success(c, req)
-}
-
-// UpdateSynonym godoc
-// @Summary 编辑同义词
-// @Description 更新同义词映射
-// @Tags 食堂管理
-// @Security AdminAuth
-// @Param id path int true "同义词ID"
-// @Param request body map[string]any true "更新字段"
-// @Success 200 {object} common.Response
-// @Failure 400 {object} common.Response "参数错误"
-// @Failure 500 {object} common.Response "服务器错误"
-// @Router /admin/synonym/{id} [put]
-func (h *CafeteriaHandler) UpdateSynonym(c *gin.Context) {
-	id, _ := strconv.Atoi(c.Param("id"))
-	var data map[string]any
-	if err := c.ShouldBindJSON(&data); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
-		return
-	}
-	delete(data, "id")
-	if err := h.svc.UpdateSynonym(id, data); err != nil {
-		common.Fail(c, 500, err.Error())
-		return
-	}
-	common.Success(c, nil)
-}
-
-// DeleteSynonym godoc
-// @Summary 删除同义词
-// @Description 删除同义词映射
-// @Tags 食堂管理
-// @Security AdminAuth
-// @Param id path int true "同义词ID"
-// @Success 200 {object} common.Response
-// @Failure 500 {object} common.Response "服务器错误"
-// @Router /admin/synonym/{id} [delete]
-func (h *CafeteriaHandler) DeleteSynonym(c *gin.Context) {
-	id, _ := strconv.Atoi(c.Param("id"))
-	if err := h.svc.DeleteSynonym(id); err != nil {
-		common.Fail(c, 500, err.Error())
-		return
-	}
-	common.Success(c, nil)
 }
 
 // ---------- 比价 ----------

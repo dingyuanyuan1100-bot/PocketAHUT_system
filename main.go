@@ -61,9 +61,6 @@ func main() {
 	statsService := service.NewStatsService()
 	go statsService.StartCleanup(shutdown)
 
-	voteService := service.NewVoteService()
-	go voteService.StartAggregator(shutdown)
-
 	// 优雅关闭时通知清理协程退出
 	defer close(shutdown)
 
@@ -137,9 +134,6 @@ func main() {
 	cafeteriaService := service.NewCafeteriaService()
 	cafeteriaHandler := controller.NewCafeteriaHandler(cafeteriaService)
 
-	// voteService 已在上方初始化并用于启动后台聚合协程，这里直接复用，保证后台任务与路由层使用同一服务实例。
-	voteHandler := controller.NewVoteHandler(voteService)
-
 	vpnCasClient := clientFactory.NewVpnCasClient()
 	vpnCasService := service.NewVpnCasService(vpnCasClient)
 
@@ -161,7 +155,6 @@ func main() {
 		NewsHandler:         newsHandler,
 		StatsHandler:        statsHandler,
 		CafeteriaHandler:    cafeteriaHandler,
-		VoteHandler:         voteHandler,
 		UserHandler:         userHandler,
 		EmailVerifyHandler:  emailVerifyHandler,
 		NotificationHandler: notificationHandler,
