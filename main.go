@@ -131,8 +131,8 @@ func main() {
 	// statsService 已在上方初始化并用于启动后台清理协程，这里复用同一个实例，避免重复声明/重复创建。
 	statsHandler := controller.NewStatsHandler(statsService)
 
-	cafeteriaService := service.NewCafeteriaService()
-	cafeteriaHandler := controller.NewCafeteriaHandler(cafeteriaService)
+	canteenService := service.NewCanteenService()
+	canteenHandler := controller.NewCanteenHandler(canteenService)
 
 	vpnCasClient := clientFactory.NewVpnCasClient()
 	vpnCasService := service.NewVpnCasService(vpnCasClient)
@@ -154,7 +154,7 @@ func main() {
 		JwxtHandler:         jwxtHandler,
 		NewsHandler:         newsHandler,
 		StatsHandler:        statsHandler,
-		CafeteriaHandler:    cafeteriaHandler,
+		CanteenHandler:    canteenHandler,
 		UserHandler:         userHandler,
 		EmailVerifyHandler:  emailVerifyHandler,
 		NotificationHandler: notificationHandler,

@@ -10,12 +10,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type CafeteriaHandler struct {
-	svc *service.CafeteriaService
+type CanteenHandler struct {
+	svc *service.CanteenService
 }
 
-func NewCafeteriaHandler(svc *service.CafeteriaService) *CafeteriaHandler {
-	return &CafeteriaHandler{svc: svc}
+func NewCanteenHandler(svc *service.CanteenService) *CanteenHandler {
+	return &CanteenHandler{svc: svc}
 }
 
 // ---------- 窗口 ----------
@@ -33,7 +33,7 @@ func NewCafeteriaHandler(svc *service.CafeteriaService) *CafeteriaHandler {
 // @Success 200 {object} common.Response{data=types.PaginatedRows}
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/window [get]
-func (h *CafeteriaHandler) ListWindows(c *gin.Context) {
+func (h *CanteenHandler) ListWindows(c *gin.Context) {
 	var q types.WindowQuery
 	q.Page = getPage(c)
 	q.Size = getSize(c)
@@ -61,7 +61,7 @@ func (h *CafeteriaHandler) ListWindows(c *gin.Context) {
 // @Failure 400 {object} common.Response "参数错误"
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/window [post]
-func (h *CafeteriaHandler) CreateWindow(c *gin.Context) {
+func (h *CanteenHandler) CreateWindow(c *gin.Context) {
 	var req model.Window
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
@@ -85,7 +85,7 @@ func (h *CafeteriaHandler) CreateWindow(c *gin.Context) {
 // @Failure 400 {object} common.Response "参数错误"
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/window/{id} [put]
-func (h *CafeteriaHandler) UpdateWindow(c *gin.Context) {
+func (h *CanteenHandler) UpdateWindow(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
 	var data map[string]any
 	if err := c.ShouldBindJSON(&data); err != nil {
@@ -109,7 +109,7 @@ func (h *CafeteriaHandler) UpdateWindow(c *gin.Context) {
 // @Success 200 {object} common.Response
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/window/{id} [delete]
-func (h *CafeteriaHandler) DeleteWindow(c *gin.Context) {
+func (h *CanteenHandler) DeleteWindow(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
 	if err := h.svc.DeleteWindow(id); err != nil {
 		common.Fail(c, 500, err.Error())
@@ -128,7 +128,7 @@ func (h *CafeteriaHandler) DeleteWindow(c *gin.Context) {
 // @Success 200 {object} common.Response{data=[]model.DishCategory}
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish-category [get]
-func (h *CafeteriaHandler) ListCategories(c *gin.Context) {
+func (h *CanteenHandler) ListCategories(c *gin.Context) {
 	list, err := h.svc.ListCategories()
 	if err != nil {
 		common.Fail(c, 500, err.Error())
@@ -149,7 +149,7 @@ func (h *CafeteriaHandler) ListCategories(c *gin.Context) {
 // @Failure 400 {object} common.Response "参数错误"
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish-category [post]
-func (h *CafeteriaHandler) CreateCategory(c *gin.Context) {
+func (h *CanteenHandler) CreateCategory(c *gin.Context) {
 	var req model.DishCategory
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
@@ -173,7 +173,7 @@ func (h *CafeteriaHandler) CreateCategory(c *gin.Context) {
 // @Failure 400 {object} common.Response "参数错误"
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish-category/{id} [put]
-func (h *CafeteriaHandler) UpdateCategory(c *gin.Context) {
+func (h *CanteenHandler) UpdateCategory(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
 	var data map[string]any
 	if err := c.ShouldBindJSON(&data); err != nil {
@@ -197,7 +197,7 @@ func (h *CafeteriaHandler) UpdateCategory(c *gin.Context) {
 // @Success 200 {object} common.Response
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish-category/{id} [delete]
-func (h *CafeteriaHandler) DeleteCategory(c *gin.Context) {
+func (h *CanteenHandler) DeleteCategory(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
 	if err := h.svc.DeleteCategory(id); err != nil {
 		common.Fail(c, 500, err.Error())
@@ -226,7 +226,7 @@ func (h *CafeteriaHandler) DeleteCategory(c *gin.Context) {
 // @Success 200 {object} common.Response{data=types.PaginatedRows}
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish [get]
-func (h *CafeteriaHandler) ListDishes(c *gin.Context) {
+func (h *CanteenHandler) ListDishes(c *gin.Context) {
 	var q types.DishQuery
 	q.Page = getPage(c)
 	q.Size = getSize(c)
@@ -259,7 +259,7 @@ func (h *CafeteriaHandler) ListDishes(c *gin.Context) {
 // @Failure 400 {object} common.Response "参数错误"
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish [post]
-func (h *CafeteriaHandler) CreateDish(c *gin.Context) {
+func (h *CanteenHandler) CreateDish(c *gin.Context) {
 	var req model.Dish
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
@@ -283,7 +283,7 @@ func (h *CafeteriaHandler) CreateDish(c *gin.Context) {
 // @Failure 400 {object} common.Response "参数错误"
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish/{id} [put]
-func (h *CafeteriaHandler) UpdateDish(c *gin.Context) {
+func (h *CanteenHandler) UpdateDish(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
 	var data map[string]any
 	if err := c.ShouldBindJSON(&data); err != nil {
@@ -307,7 +307,7 @@ func (h *CafeteriaHandler) UpdateDish(c *gin.Context) {
 // @Success 200 {object} common.Response
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish/{id} [delete]
-func (h *CafeteriaHandler) DeleteDish(c *gin.Context) {
+func (h *CanteenHandler) DeleteDish(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
 	if err := h.svc.DeleteDish(id); err != nil {
 		common.Fail(c, 500, err.Error())
@@ -326,7 +326,7 @@ func (h *CafeteriaHandler) DeleteDish(c *gin.Context) {
 // @Failure 400 {object} common.Response "参数错误"
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish/batch [post]
-func (h *CafeteriaHandler) BatchCreateDishes(c *gin.Context) {
+func (h *CanteenHandler) BatchCreateDishes(c *gin.Context) {
 	var req types.BatchCreateDishRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
@@ -360,7 +360,7 @@ func (h *CafeteriaHandler) BatchCreateDishes(c *gin.Context) {
 // @Success 200 {object} common.Response{data=types.CompareResponse}
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /cafeteria/compare [get]
-func (h *CafeteriaHandler) Compare(c *gin.Context) {
+func (h *CanteenHandler) Compare(c *gin.Context) {
 	var q types.CompareQuery
 	q.Page = getPage(c)
 	q.Size = getSize(c)

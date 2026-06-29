@@ -113,20 +113,20 @@ func CacheKeyJwxtExam(userID, semester string) string {
 
 // ---------- 食堂缓存键 ----------
 
-func CacheKeyCafeteriaDishes(params string) string {
-	return fmt.Sprintf("cache:cafeteria:dishes:%s", params)
+func CacheKeyCanteenDishes(params string) string {
+	return fmt.Sprintf("cache:canteen:dishes:%s", params)
 }
 
-func CacheKeyCafeteriaCompare(params string) string {
-	return fmt.Sprintf("cache:cafeteria:compare:%s", params)
+func CacheKeyCanteenCompare(params string) string {
+	return fmt.Sprintf("cache:canteen:compare:%s", params)
 }
 
-func CacheKeyCafeteriaWindows(params string) string {
-	return fmt.Sprintf("cache:cafeteria:windows:%s", params)
+func CacheKeyCanteenWindows(params string) string {
+	return fmt.Sprintf("cache:canteen:windows:%s", params)
 }
 
-func CacheKeyCafeteriaCategories() string {
-	return "cache:cafeteria:categories"
+func CacheKeyCanteenCategories() string {
+	return "cache:canteen:categories"
 }
 
 func CacheKeyNotificationLatest() string {

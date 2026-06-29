@@ -6,9 +6,9 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func SetCafeteriaRouter(router *gin.Engine, h *controller.CafeteriaHandler) {
+func SetCanteenRouter(router *gin.Engine, h *controller.CanteenHandler) {
 	// 客户 API（公开数据，直接使用 admin handler）
-	customer := router.Group("/cafeteria")
+	customer := router.Group("/canteen")
 	customer.GET("/dishes", h.ListDishes)
 	customer.GET("/compare", h.Compare)
 	customer.GET("/categories", h.ListCategories)

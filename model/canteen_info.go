@@ -6,7 +6,7 @@ const (
 	CampusEast = 2 // 东区
 )
 
-// CafeteriaID 食堂常量（食堂不用独立表，直接以 int 标识）
+// CanteenID 食堂常量（食堂不用独立表，直接以 int 标识）
 const (
 	CafeOne   = 1  // 一食堂 — 本部
 	CafeTwo   = 2  // 二食堂 — 本部

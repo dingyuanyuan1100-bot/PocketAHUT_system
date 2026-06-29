@@ -17,7 +17,7 @@ type Dependencies struct {
 	JwxtHandler         *controller.JwxtHandler
 	NewsHandler         *controller.NewsHandler
 	StatsHandler        *controller.StatsHandler
-	CafeteriaHandler    *controller.CafeteriaHandler
+	CanteenHandler    *controller.CanteenHandler
 
 	UserHandler         *controller.UserHandler
 	EmailVerifyHandler  *controller.EmailVerifyHandler
@@ -45,7 +45,7 @@ func SetRouter(router *gin.Engine, deps Dependencies) {
 	SetEmailVerifyRouter(router, deps.EmailVerifyHandler)
 	SetDormRouter(router, deps.DormHandler)
 	SetElectricityRouter(router, deps.ElectricityHandler)
-	SetCafeteriaRouter(router, deps.CafeteriaHandler)
+	SetCanteenRouter(router, deps.CanteenHandler)
 	SetNotificationRouter(router, deps.NotificationHandler)
 	// 管理后台前端（SPA，嵌在 Go 二进制中）
 	SetAdminWebRouter(router, deps.AdminFS, deps.AdminIndexPage)

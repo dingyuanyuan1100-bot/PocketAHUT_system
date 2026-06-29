@@ -26,18 +26,18 @@ type dishRow struct {
 	CafeteriaID  int    `json:"cafeteria_id"`
 }
 
-type CafeteriaService struct {
+type CanteenService struct {
 	db *gorm.DB
 }
 
-func NewCafeteriaService() *CafeteriaService {
-	return &CafeteriaService{db: model.GetDB()}
+func NewCanteenService() *CanteenService {
+	return &CanteenService{db: model.GetDB()}
 }
 
 // ---------- 窗口 CRUD ----------
 
-func (s *CafeteriaService) ListWindows(q *types.WindowQuery) (*types.PaginatedRows, error) {
-	cacheKeyStr := common.CacheKeyCafeteriaWindows(cacheKey("windows", q))
+func (s *CanteenService) ListWindows(q *types.WindowQuery) (*types.PaginatedRows, error) {
+	cacheKeyStr := common.CacheKeyCanteenWindows(cacheKey("windows", q))
 	ctx := context.Background()
 	var cached types.PaginatedRows
 	if cacheGetJSON(ctx, cacheKeyStr, &cached) {
@@ -65,23 +65,23 @@ func (s *CafeteriaService) ListWindows(q *types.WindowQuery) (*types.PaginatedRo
 	return result, nil
 }
 
-func (s *CafeteriaService) CreateWindow(w *model.Window) error {
+func (s *CanteenService) CreateWindow(w *model.Window) error {
 	return s.db.Create(w).Error
 }
 
-func (s *CafeteriaService) UpdateWindow(id int, data map[string]any) error {
+func (s *CanteenService) UpdateWindow(id int, data map[string]any) error {
 	return s.db.Model(&model.Window{}).Where("id = ?", id).Updates(data).Error
 }
 
-func (s *CafeteriaService) DeleteWindow(id int) error {
+func (s *CanteenService) DeleteWindow(id int) error {
 	return s.db.Delete(&model.Window{}, id).Error
 }
 
 // ---------- 分类 CRUD ----------
 
-func (s *CafeteriaService) ListCategories() ([]model.DishCategory, error) {
+func (s *CanteenService) ListCategories() ([]model.DishCategory, error) {
 	ctx := context.Background()
-	cacheKeyStr := common.CacheKeyCafeteriaCategories()
+	cacheKeyStr := common.CacheKeyCanteenCategories()
 	var cached []model.DishCategory
 	if cacheGetJSON(ctx, cacheKeyStr, &cached) {
 		return cached, nil
@@ -96,22 +96,22 @@ func (s *CafeteriaService) ListCategories() ([]model.DishCategory, error) {
 	return list, nil
 }
 
-func (s *CafeteriaService) CreateCategory(c *model.DishCategory) error {
+func (s *CanteenService) CreateCategory(c *model.DishCategory) error {
 	return s.db.Create(c).Error
 }
 
-func (s *CafeteriaService) UpdateCategory(id int, data map[string]any) error {
+func (s *CanteenService) UpdateCategory(id int, data map[string]any) error {
 	return s.db.Model(&model.DishCategory{}).Where("id = ?", id).Updates(data).Error
 }
 
-func (s *CafeteriaService) DeleteCategory(id int) error {
+func (s *CanteenService) DeleteCategory(id int) error {
 	return s.db.Delete(&model.DishCategory{}, id).Error
 }
 
 // ---------- 菜品 CRUD + 多条件查询 ----------
 
 // buildDishFilter 构建菜品查询的 WHERE 条件（不指定 Select/JOIN，用于 count 和 data 复用）
-func (s *CafeteriaService) buildDishFilter(tx *gorm.DB, q *types.DishQuery) *gorm.DB {
+func (s *CanteenService) buildDishFilter(tx *gorm.DB, q *types.DishQuery) *gorm.DB {
 	if q.CampusID > 0 {
 		tx = tx.Where("windows.campus_id = ?", q.CampusID)
 	}
@@ -139,9 +139,9 @@ func (s *CafeteriaService) buildDishFilter(tx *gorm.DB, q *types.DishQuery) *gor
 	return tx
 }
 
-func (s *CafeteriaService) ListDishes(q *types.DishQuery) (*types.PaginatedRows, error) {
+func (s *CanteenService) ListDishes(q *types.DishQuery) (*types.PaginatedRows, error) {
 	ctx := context.Background()
-	cacheKeyStr := common.CacheKeyCafeteriaDishes(cacheKey("dishes", q))
+	cacheKeyStr := common.CacheKeyCanteenDishes(cacheKey("dishes", q))
 	var cached types.PaginatedRows
 	if cacheGetJSON(ctx, cacheKeyStr, &cached) {
 		return &cached, nil
@@ -188,12 +188,12 @@ func (s *CafeteriaService) ListDishes(q *types.DishQuery) (*types.PaginatedRows,
 	return result, nil
 }
 
-func (s *CafeteriaService) CreateDish(d *model.Dish) error {
+func (s *CanteenService) CreateDish(d *model.Dish) error {
 	return s.db.Create(d).Error
 }
 
 // BatchCreateDishes 批量导入菜品（同窗口）
-func (s *CafeteriaService) BatchCreateDishes(req *types.BatchCreateDishRequest) (int, error) {
+func (s *CanteenService) BatchCreateDishes(req *types.BatchCreateDishRequest) (int, error) {
 	dishes := make([]model.Dish, len(req.Dishes))
 	for i, item := range req.Dishes {
 		dishes[i] = model.Dish{
@@ -212,18 +212,18 @@ func (s *CafeteriaService) BatchCreateDishes(req *types.BatchCreateDishRequest) 
 	return len(dishes), nil
 }
 
-func (s *CafeteriaService) UpdateDish(id int, data map[string]any) error {
+func (s *CanteenService) UpdateDish(id int, data map[string]any) error {
 	return s.db.Model(&model.Dish{}).Where("id = ?", id).Updates(data).Error
 }
 
-func (s *CafeteriaService) DeleteDish(id int) error {
+func (s *CanteenService) DeleteDish(id int) error {
 	return s.db.Delete(&model.Dish{}, id).Error
 }
 
 // ---------- 比价 ----------
 
 // buildCompareFilter 构建比价 WHERE 条件
-func (s *CafeteriaService) buildCompareFilter(tx *gorm.DB, q *types.CompareQuery) *gorm.DB {
+func (s *CanteenService) buildCompareFilter(tx *gorm.DB, q *types.CompareQuery) *gorm.DB {
 	tx = tx.Where("dishes.status = 1")
 	if q.CampusID > 0 {
 		tx = tx.Where("windows.campus_id = ?", q.CampusID)
@@ -240,9 +240,9 @@ func (s *CafeteriaService) buildCompareFilter(tx *gorm.DB, q *types.CompareQuery
 	return tx
 }
 
-func (s *CafeteriaService) Compare(q *types.CompareQuery) (*types.CompareResponse, error) {
+func (s *CanteenService) Compare(q *types.CompareQuery) (*types.CompareResponse, error) {
 	ctx := context.Background()
-	cacheKeyStr := common.CacheKeyCafeteriaCompare(cacheKey("compare", q))
+	cacheKeyStr := common.CacheKeyCanteenCompare(cacheKey("compare", q))
 	var cached types.CompareResponse
 	if cacheGetJSON(ctx, cacheKeyStr, &cached) {
 		return &cached, nil
