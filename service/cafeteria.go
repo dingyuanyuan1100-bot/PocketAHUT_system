@@ -110,6 +110,35 @@ func (s *CafeteriaService) DeleteCategory(id int) error {
 
 // ---------- 菜品 CRUD + 多条件查询 ----------
 
+// buildDishFilter 构建菜品查询的 WHERE 条件（不指定 Select/JOIN，用于 count 和 data 复用）
+func (s *CafeteriaService) buildDishFilter(tx *gorm.DB, q *types.DishQuery) *gorm.DB {
+	if q.CampusID > 0 {
+		tx = tx.Where("windows.campus_id = ?", q.CampusID)
+	}
+	if q.CafeteriaID > 0 {
+		tx = tx.Where("windows.cafeteria_id = ?", q.CafeteriaID)
+	}
+	if q.WindowID > 0 {
+		tx = tx.Where("dishes.window_id = ?", q.WindowID)
+	}
+	if q.CategoryID > 0 {
+		tx = tx.Where("dishes.category_id = ?", q.CategoryID)
+	}
+	if q.Keyword != "" {
+		tx = tx.Where("dishes.name ILIKE ?", "%"+q.Keyword+"%")
+	}
+	if q.PriceMin > 0 {
+		tx = tx.Where("dishes.price >= ?", q.PriceMin)
+	}
+	if q.PriceMax > 0 {
+		tx = tx.Where("dishes.price <= ?", q.PriceMax)
+	}
+	if q.Status > 0 {
+		tx = tx.Where("dishes.status = ?", q.Status)
+	}
+	return tx
+}
+
 func (s *CafeteriaService) ListDishes(q *types.DishQuery) (*types.PaginatedRows, error) {
 	ctx := context.Background()
 	cacheKeyStr := common.CacheKeyCafeteriaDishes(cacheKey("dishes", q))
@@ -118,43 +147,24 @@ func (s *CafeteriaService) ListDishes(q *types.DishQuery) (*types.PaginatedRows,
 		return &cached, nil
 	}
 
-	query := s.db.Table("dishes").
+	// count 仅需 JOIN windows（用于 campus_id/cafeteria_id 过滤），无需 dish_categories
+	countQuery := s.db.Table("dishes").
+		Joins("LEFT JOIN windows ON windows.id = dishes.window_id")
+	countQuery = s.buildDishFilter(countQuery, q)
+
+	var total int64
+	countQuery.Count(&total)
+
+	// data 查询需要完整 JOIN 获取关联名称
+	dataQuery := s.db.Table("dishes").
 		Select(`dishes.*, windows.name as window_name, windows.cafeteria_id,
 			dish_categories.name as category_name`).
 		Joins("LEFT JOIN windows ON windows.id = dishes.window_id").
 		Joins("LEFT JOIN dish_categories ON dish_categories.id = dishes.category_id")
-
-	if q.CampusID > 0 {
-		query = query.Where("windows.campus_id = ?", q.CampusID)
-	}
-	if q.CafeteriaID > 0 {
-		query = query.Where("windows.cafeteria_id = ?", q.CafeteriaID)
-	}
-	if q.WindowID > 0 {
-		query = query.Where("dishes.window_id = ?", q.WindowID)
-	}
-	if q.CategoryID > 0 {
-		query = query.Where("dishes.category_id = ?", q.CategoryID)
-	}
-	if q.Keyword != "" {
-		query = query.Where("dishes.name ILIKE ?", "%"+q.Keyword+"%")
-	}
-	if q.PriceMin > 0 {
-		query = query.Where("dishes.price >= ?", q.PriceMin)
-	}
-	if q.PriceMax > 0 {
-		query = query.Where("dishes.price <= ?", q.PriceMax)
-	}
-	if q.Status > 0 {
-		query = query.Where("dishes.status = ?", q.Status)
-	}
-
-	var total int64
-	query.Count(&total)
-
+	dataQuery = s.buildDishFilter(dataQuery, q)
 
 	var tmp []dishRow
-	query.Order("dishes.id asc").Offset((q.Page - 1) * q.Size).Limit(q.Size).Scan(&tmp)
+	dataQuery.Order("dishes.id asc").Offset((q.Page - 1) * q.Size).Limit(q.Size).Scan(&tmp)
 
 	rows := make([]types.DishVO, 0, len(tmp))
 	for _, r := range tmp {
@@ -212,14 +222,9 @@ func (s *CafeteriaService) DeleteDish(id int) error {
 
 // ---------- 比价 ----------
 
-// buildCompareQuery 构建比价基础查询链（每次调用返回独立 *gorm.DB，避免 GORM 链式调用累加问题）
-func (s *CafeteriaService) buildCompareQuery(q *types.CompareQuery, selectStr string) *gorm.DB {
-	tx := s.db.Table("dishes").
-		Select(selectStr).
-		Joins("LEFT JOIN windows ON windows.id = dishes.window_id").
-		Joins("LEFT JOIN dish_categories ON dish_categories.id = dishes.category_id").
-		Where("dishes.status = 1")
-
+// buildCompareFilter 构建比价 WHERE 条件
+func (s *CafeteriaService) buildCompareFilter(tx *gorm.DB, q *types.CompareQuery) *gorm.DB {
+	tx = tx.Where("dishes.status = 1")
 	if q.CampusID > 0 {
 		tx = tx.Where("windows.campus_id = ?", q.CampusID)
 	}
@@ -257,35 +262,36 @@ func (s *CafeteriaService) Compare(q *types.CompareQuery) (*types.CompareRespons
 		order = "dishes.price desc"
 	}
 
-	// 1. 总数
-	var total int64
-	if err := s.buildCompareQuery(q, "dishes.id").Count(&total).Error; err != nil {
-		return nil, fmt.Errorf("查询比价总数失败: %w", err)
-	}
-
-	// 2. 查询分页数据
-	var tmp []dishRow
-	if err := s.buildCompareQuery(q, `dishes.*, windows.name as window_name, windows.cafeteria_id,
-			dish_categories.name as category_name`).
-		Order(order).
-		Offset((page - 1) * size).
-		Limit(size).
-		Scan(&tmp).Error; err != nil {
-		return nil, fmt.Errorf("查询比价数据失败: %w", err)
-	}
-
-	// 3. SQL 聚合统计
+	// 1. 聚合统计 + 总数（合并为一次查询，比分开 count 少一次 JOIN）
 	type statsRow struct {
 		Count    int64   `gorm:"column:count"`
 		MinPrice float64 `gorm:"column:min_price"`
 		MaxPrice float64 `gorm:"column:max_price"`
 	}
 	var sr statsRow
-	if err := s.buildCompareQuery(q, `COUNT(*) as count,
+	if err := s.db.Table("dishes").
+		Select(`COUNT(*) as count,
 			COALESCE(MIN(dishes.price),0) as min_price,
 			COALESCE(MAX(dishes.price),0) as max_price`).
+		Joins("LEFT JOIN windows ON windows.id = dishes.window_id").
+		Scopes(func(tx *gorm.DB) *gorm.DB { return s.buildCompareFilter(tx, q) }).
 		Scan(&sr).Error; err != nil {
 		return nil, fmt.Errorf("查询比价聚合失败: %w", err)
+	}
+
+	// 2. 分页数据
+	var tmp []dishRow
+	if err := s.db.Table("dishes").
+		Select(`dishes.*, windows.name as window_name, windows.cafeteria_id,
+			dish_categories.name as category_name`).
+		Joins("LEFT JOIN windows ON windows.id = dishes.window_id").
+		Joins("LEFT JOIN dish_categories ON dish_categories.id = dishes.category_id").
+		Scopes(func(tx *gorm.DB) *gorm.DB { return s.buildCompareFilter(tx, q) }).
+		Order(order).
+		Offset((page - 1) * size).
+		Limit(size).
+		Scan(&tmp).Error; err != nil {
+		return nil, fmt.Errorf("查询比价数据失败: %w", err)
 	}
 
 	stats := types.CompareStats{
@@ -313,7 +319,7 @@ func (s *CafeteriaService) Compare(q *types.CompareQuery) (*types.CompareRespons
 		}
 	}
 
-	result := &types.CompareResponse{Items: rows, Total: total, Stats: stats}
+	result := &types.CompareResponse{Items: rows, Total: sr.Count, Stats: stats}
 	cacheSetJSON(ctx, cacheKeyStr, result, cacheTTLCompare)
 	return result, nil
 }
