@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 )
 
+// main 提供轻量级文件系统操作命令，供构建脚本复用。
 func main() {
 	if len(os.Args) < 3 {
 		fatal("usage: go run ./build/fsops <mkdir|rm|cpdir> <args...>")
@@ -35,6 +36,7 @@ func main() {
 	}
 }
 
+// copyDir 将源目录完整复制到目标目录；源目录不存在时直接返回。
 func copyDir(src, dst string) error {
 	info, err := os.Stat(src)
 	if err != nil {
@@ -73,6 +75,7 @@ func copyDir(src, dst string) error {
 	})
 }
 
+// copyFile 将单个文件复制到目标位置，并保留原文件权限。
 func copyFile(src, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
@@ -99,12 +102,14 @@ func copyFile(src, dst string) error {
 	return err
 }
 
+// must 在出现错误时立即终止进程。
 func must(err error) {
 	if err != nil {
 		fatal(err.Error())
 	}
 }
 
+// fatal 输出错误信息并以非零状态码退出。
 func fatal(msg string) {
 	fmt.Fprintln(os.Stderr, msg)
 	os.Exit(1)
