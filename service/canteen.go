@@ -37,10 +37,10 @@ func NewCanteenService() *CanteenService {
 // ---------- 窗口 CRUD ----------
 
 func (s *CanteenService) ListWindows(q *types.WindowQuery) (*types.PaginatedRows, error) {
-	cacheKeyStr := common.CacheKeyCanteenWindows(cacheKey("windows", q))
+	cacheKeyStr := common.CacheKeyCanteenWindows(common.CacheKey("windows", q))
 	ctx := context.Background()
 	var cached types.PaginatedRows
-	if cacheGetJSON(ctx, cacheKeyStr, &cached) {
+	if common.CacheGetJSON(ctx, cacheKeyStr, &cached) {
 		return &cached, nil
 	}
 
@@ -61,7 +61,7 @@ func (s *CanteenService) ListWindows(q *types.WindowQuery) (*types.PaginatedRows
 	query.Order("id asc").Offset((q.Page - 1) * q.Size).Limit(q.Size).Find(&list)
 
 	result := &types.PaginatedRows{Total: total, Rows: list}
-	cacheSetJSON(ctx, cacheKeyStr, result, cacheTTLWindows)
+	common.CacheSetJSON(ctx, cacheKeyStr, result, cacheTTLWindows)
 	return result, nil
 }
 
@@ -83,7 +83,7 @@ func (s *CanteenService) ListCategories() ([]model.DishCategory, error) {
 	ctx := context.Background()
 	cacheKeyStr := common.CacheKeyCanteenCategories()
 	var cached []model.DishCategory
-	if cacheGetJSON(ctx, cacheKeyStr, &cached) {
+	if common.CacheGetJSON(ctx, cacheKeyStr, &cached) {
 		return cached, nil
 	}
 
@@ -92,7 +92,7 @@ func (s *CanteenService) ListCategories() ([]model.DishCategory, error) {
 	if err != nil {
 		return nil, err
 	}
-	cacheSetJSON(ctx, cacheKeyStr, list, cacheTTLCategories)
+	common.CacheSetJSON(ctx, cacheKeyStr, list, cacheTTLCategories)
 	return list, nil
 }
 
@@ -141,9 +141,9 @@ func (s *CanteenService) buildDishFilter(tx *gorm.DB, q *types.DishQuery) *gorm.
 
 func (s *CanteenService) ListDishes(q *types.DishQuery) (*types.PaginatedRows, error) {
 	ctx := context.Background()
-	cacheKeyStr := common.CacheKeyCanteenDishes(cacheKey("dishes", q))
+	cacheKeyStr := common.CacheKeyCanteenDishes(common.CacheKey("dishes", q))
 	var cached types.PaginatedRows
-	if cacheGetJSON(ctx, cacheKeyStr, &cached) {
+	if common.CacheGetJSON(ctx, cacheKeyStr, &cached) {
 		return &cached, nil
 	}
 
@@ -184,7 +184,7 @@ func (s *CanteenService) ListDishes(q *types.DishQuery) (*types.PaginatedRows, e
 	}
 
 	result := &types.PaginatedRows{Total: total, Rows: rows}
-	cacheSetJSON(ctx, cacheKeyStr, result, cacheTTLDishes)
+	common.CacheSetJSON(ctx, cacheKeyStr, result, cacheTTLDishes)
 	return result, nil
 }
 
@@ -242,9 +242,9 @@ func (s *CanteenService) buildCompareFilter(tx *gorm.DB, q *types.CompareQuery) 
 
 func (s *CanteenService) Compare(q *types.CompareQuery) (*types.CompareResponse, error) {
 	ctx := context.Background()
-	cacheKeyStr := common.CacheKeyCanteenCompare(cacheKey("compare", q))
+	cacheKeyStr := common.CacheKeyCanteenCompare(common.CacheKey("compare", q))
 	var cached types.CompareResponse
-	if cacheGetJSON(ctx, cacheKeyStr, &cached) {
+	if common.CacheGetJSON(ctx, cacheKeyStr, &cached) {
 		return &cached, nil
 	}
 
@@ -320,6 +320,6 @@ func (s *CanteenService) Compare(q *types.CompareQuery) (*types.CompareResponse,
 	}
 
 	result := &types.CompareResponse{Items: rows, Total: sr.Count, Stats: stats}
-	cacheSetJSON(ctx, cacheKeyStr, result, cacheTTLCompare)
+	common.CacheSetJSON(ctx, cacheKeyStr, result, cacheTTLCompare)
 	return result, nil
 }

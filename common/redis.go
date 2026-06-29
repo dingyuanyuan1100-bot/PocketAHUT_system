@@ -2,6 +2,8 @@ package common
 
 import (
 	"context"
+	"crypto/md5"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"math/rand"
@@ -145,6 +147,32 @@ func CacheKeyNewsArticle(urlHash string, viaVPN bool) string {
 		suffix = "vpn"
 	}
 	return fmt.Sprintf("cache:news:article:%s:%s", urlHash, suffix)
+}
+
+// CacheKey 将任意参数序列化为 MD5 字符串，用于生成缓存键后缀
+func CacheKey(prefix string, params any) string {
+	b, _ := json.Marshal(params)
+	h := md5.Sum(b)
+	return fmt.Sprintf("%s:%s", prefix, hex.EncodeToString(h[:]))
+}
+
+// CacheGetJSON 从 Redis 获取并反序列化；Redis 未启用或出错返回 false
+func CacheGetJSON(ctx context.Context, key string, dest any) bool {
+	if !RedisEnabled {
+		return false
+	}
+	if err := RedisGetJSON(ctx, key, dest); err != nil {
+		return false
+	}
+	return true
+}
+
+// CacheSetJSON 将对象序列化为 JSON 并存入 Redis；Redis 未启用时静默跳过
+func CacheSetJSON(ctx context.Context, key string, val any, ttl time.Duration) {
+	if !RedisEnabled {
+		return
+	}
+	_ = RedisSetJSON(ctx, key, val, ttl)
 }
 
 func AddRandomTimeShift(min time.Duration, max time.Duration) time.Duration {
