@@ -42,6 +42,12 @@ var CanteenNames = map[int]string{
 	CafeFlavor: "风味食堂",
 }
 
+// CampusNames 校区名称映射
+var CampusNames = map[int]string{
+	CampusMain: "本部",
+	CampusEast: "东区",
+}
+
 // CanteenCampus 食堂所属校区映射
 var CanteenCampus = map[int]int{
 	CafeOne: CampusMain, CafeTwo: CampusMain, CafeThree: CampusMain, CafeFour: CampusMain,

@@ -142,6 +142,9 @@ func main() {
 
 	userHandler := controller.NewUserHandler(&dormService, &jwxtService, vpnCasService)
 
+	commentService := service.NewCommentService(model.GetDB())
+	commentHandler := controller.NewCommentHandler(commentService)
+
 	notificationService := service.NewNotificationService()
 	notificationHandler := controller.NewNotificationHandler(notificationService)
 
@@ -154,10 +157,11 @@ func main() {
 		JwxtHandler:         jwxtHandler,
 		NewsHandler:         newsHandler,
 		StatsHandler:        statsHandler,
-		CanteenHandler:    canteenHandler,
+		CanteenHandler:      canteenHandler,
 		UserHandler:         userHandler,
 		EmailVerifyHandler:  emailVerifyHandler,
 		NotificationHandler: notificationHandler,
+		CommentHandler:      commentHandler,
 		AdminFS:             adminBuildFS,
 		AdminIndexPage:      adminIndexPage,
 	})

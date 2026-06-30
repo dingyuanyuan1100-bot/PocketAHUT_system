@@ -17,8 +17,9 @@ const Dishes = lazy(() => import('./pages/Dishes'))
 const DishCategories = lazy(() => import('./pages/DishCategories'))
 const Synonyms = lazy(() => import('./pages/Synonyms'))
 const Notifications = lazy(() => import('./pages/Notifications'))
+const Comments = lazy(() => import('./pages/Comments'))
 
-export type PageKey = 'dashboard' | 'users' | 'ips' | 'hot-ips' | 'login-logs' | 'operation-logs' | 'windows' | 'dishes' | 'dish-categories' | 'synonyms' | 'notifications'
+export type PageKey = 'dashboard' | 'users' | 'ips' | 'hot-ips' | 'login-logs' | 'operation-logs' | 'windows' | 'dishes' | 'dish-categories' | 'synonyms' | 'notifications' | 'comments'
 
 const pageTitles: Record<PageKey, string> = {
   dashboard: '监控概览',
@@ -32,6 +33,7 @@ const pageTitles: Record<PageKey, string> = {
   'dish-categories': '菜品分类',
   synonyms: '同义词管理',
   notifications: '通知管理',
+  comments: '评论管理',
 }
 
 const pageComponents: Record<PageKey, React.LazyExoticComponent<React.ComponentType>> = {
@@ -46,6 +48,7 @@ const pageComponents: Record<PageKey, React.LazyExoticComponent<React.ComponentT
   'dish-categories': DishCategories,
   synonyms: Synonyms,
   notifications: Notifications,
+  comments: Comments,
 }
 
 export default function App() {

@@ -68,6 +68,7 @@ func migrateDB() error {
 		&Dish{},
 
 		&Notification{},
+		&Comment{},
 	)
 	if err != nil {
 		return err
@@ -79,7 +80,8 @@ func migrateDB() error {
 
 func syncSequences() {
 	tables := []string{"users", "sys_users", "dorm_bindings", "login_logs", "operation_logs",
-		"dish_categories", "windows", "dishes", "notifications"}
+		"dish_categories", "windows", "dishes", "notifications", "comments",
+	}
 	for _, t := range tables {
 		var maxID int64
 		db.Raw("SELECT COALESCE(MAX(id), 0) FROM \"" + t + "\"").Scan(&maxID)

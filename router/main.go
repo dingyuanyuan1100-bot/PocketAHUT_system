@@ -17,11 +17,12 @@ type Dependencies struct {
 	JwxtHandler         *controller.JwxtHandler
 	NewsHandler         *controller.NewsHandler
 	StatsHandler        *controller.StatsHandler
-	CanteenHandler    *controller.CanteenHandler
+	CanteenHandler      *controller.CanteenHandler
 
 	UserHandler         *controller.UserHandler
 	EmailVerifyHandler  *controller.EmailVerifyHandler
 	NotificationHandler *controller.NotificationHandler
+	CommentHandler      *controller.CommentHandler
 	AdminFS             embed.FS
 	AdminIndexPage      []byte
 }
@@ -47,6 +48,7 @@ func SetRouter(router *gin.Engine, deps Dependencies) {
 	SetElectricityRouter(router, deps.ElectricityHandler)
 	SetCanteenRouter(router, deps.CanteenHandler)
 	SetNotificationRouter(router, deps.NotificationHandler)
+	SetCommentRouter(router, deps.CommentHandler)
 	// 管理后台前端（SPA，嵌在 Go 二进制中）
 	SetAdminWebRouter(router, deps.AdminFS, deps.AdminIndexPage)
 }
