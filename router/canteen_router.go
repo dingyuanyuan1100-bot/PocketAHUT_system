@@ -6,13 +6,13 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func SetCafeteriaRouter(router *gin.Engine, h *controller.CafeteriaHandler) {
-	// 客户 API（公开数据）
-	customer := router.Group("/cafeteria")
-	customer.GET("/dishes", h.ListDishesCustomer)
+func SetCanteenRouter(router *gin.Engine, h *controller.CanteenHandler) {
+	// 客户 API（公开数据，直接使用 admin handler）
+	customer := router.Group("/canteen")
+	customer.GET("/dishes", h.ListDishes)
 	customer.GET("/compare", h.Compare)
-	customer.GET("/categories", h.ListCategoriesCustomer)
-	customer.GET("/windows", h.ListWindowsCustomer)
+	customer.GET("/categories", h.ListCategories)
+	customer.GET("/windows", h.ListWindows)
 
 	// 管理 API
 	admin := router.Group("/admin")
@@ -30,8 +30,4 @@ func SetCafeteriaRouter(router *gin.Engine, h *controller.CafeteriaHandler) {
 	admin.POST("/dish/batch", h.BatchCreateDishes)
 	admin.PUT("/dish/:id", h.UpdateDish)
 	admin.DELETE("/dish/:id", h.DeleteDish)
-	admin.GET("/synonym", h.ListSynonyms)
-	admin.POST("/synonym", h.CreateSynonym)
-	admin.PUT("/synonym/:id", h.UpdateSynonym)
-	admin.DELETE("/synonym/:id", h.DeleteSynonym)
 }

@@ -335,6 +335,36 @@ export async function deleteSynonym(id: number): Promise<void> {
   await api.delete(`/synonym/${id}`)
 }
 
+// ---------- 评论管理 ----------
+
+export interface CommentRow {
+  id: number
+  user_id: number
+  username: string
+  content: string
+  status: number
+  created_at: string
+  window_id: number
+  window_name?: string
+  canteen_name?: string
+  campus_name?: string
+}
+
+export async function fetchComments(page = 1, size = 20, status?: number): Promise<Paginated<CommentRow>> {
+  const params: Record<string, any> = { page, size }
+  if (status !== undefined) params.status = status
+  const { data } = await api.get('/comments', { params })
+  return data.data
+}
+
+export async function approveComment(commentId: number, status: number): Promise<void> {
+  await api.post(`/window/0/comments/${commentId}/approve`, { status })
+}
+
+export async function deleteComment(commentId: number): Promise<void> {
+  await api.delete(`/window/0/comments/${commentId}`)
+}
+
 // ---------- 通知管理 ----------
 
 export interface NotificationRow {

@@ -1,0 +1,179 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/domye/campus/model"
+	"gorm.io/gorm"
+)
+
+type CommentVO struct {
+	ID        int       `json:"id"`
+	UserID    int       `json:"user_id"`
+	Username  string    `json:"username"`
+	Content   string    `json:"content"`
+	Status    int       `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
+	IsOwner   bool      `json:"is_owner"`
+}
+
+type RandomCommentVO struct {
+	ID          int       `json:"id"`
+	Content     string    `json:"content"`
+	Username    string    `json:"username"`
+	WindowID    int       `json:"window_id"`
+	WindowName  string    `json:"window_name"`
+	CanteenName string    `json:"canteen_name"`
+	CampusName  string    `json:"campus_name"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+type CommentService struct {
+	db *gorm.DB
+}
+
+func NewCommentService(db *gorm.DB) *CommentService {
+	return &CommentService{db: db}
+}
+
+func (s *CommentService) Create(ctx context.Context, windowID, userID int, content string) (*model.Comment, error) {
+	if content == "" {
+		return nil, fmt.Errorf("评论内容不能为空")
+	}
+	comment := &model.Comment{
+		WindowID: windowID,
+		UserID:   userID,
+		Content:  content,
+		Status:   model.CommentStatusPending,
+	}
+	if err := s.db.WithContext(ctx).Create(comment).Error; err != nil {
+		return nil, fmt.Errorf("发表评论失败: %w", err)
+	}
+	return comment, nil
+}
+
+func (s *CommentService) ListByWindow(ctx context.Context, windowID, page, size, currentUserID int) (total int64, list []CommentVO, err error) {
+	if page < 1 {
+		page = 1
+	}
+	if size < 1 {
+		size = 20
+	}
+
+	query := s.db.WithContext(ctx).Model(&model.Comment{}).
+		Where("window_id = ? AND status = ?", windowID, model.CommentStatusApproved)
+
+	if err := query.Count(&total).Error; err != nil {
+		return 0, nil, err
+	}
+
+	var comments []model.Comment
+	if err := query.Order("created_at desc").
+		Offset((page - 1) * size).Limit(size).
+		Find(&comments).Error; err != nil {
+		return 0, nil, err
+	}
+
+	list = make([]CommentVO, len(comments))
+	for i, c := range comments {
+		username, _ := s.getUsername(ctx, c.UserID)
+		list[i] = CommentVO{
+			ID:        c.ID,
+			UserID:    c.UserID,
+			Username:  username,
+			Content:   c.Content,
+			Status:    c.Status,
+			CreatedAt: c.CreatedAt,
+			IsOwner:   c.UserID == currentUserID,
+		}
+	}
+	return total, list, nil
+}
+
+func (s *CommentService) Delete(ctx context.Context, commentID, userID int) error {
+	result := s.db.WithContext(ctx).Where("id = ? AND user_id = ?", commentID, userID).Delete(&model.Comment{})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("评论不存在或无权删除")
+	}
+	return nil
+}
+
+func (s *CommentService) AdminDelete(ctx context.Context, commentID int) error {
+	result := s.db.WithContext(ctx).Delete(&model.Comment{}, commentID)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("评论不存在")
+	}
+	return nil
+}
+
+func (s *CommentService) AdminApprove(ctx context.Context, commentID int, status int) error {
+	if status != model.CommentStatusApproved && status != model.CommentStatusRejected {
+		return fmt.Errorf("无效的审核状态")
+	}
+	result := s.db.WithContext(ctx).Model(&model.Comment{}).
+		Where("id = ? AND status = ?", commentID, model.CommentStatusPending).
+		Update("status", status)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("评论不存在或已审核")
+	}
+	return nil
+}
+
+func (s *CommentService) Random(ctx context.Context, limit int) ([]RandomCommentVO, error) {
+	if limit < 1 {
+		limit = 5
+	}
+
+	type row struct {
+		model.Comment
+		WindowName string `gorm:"column:window_name"`
+		CanteenID  int    `gorm:"column:canteen_id"`
+		CampusID   int    `gorm:"column:campus_id"`
+	}
+
+	var rows []row
+	if err := s.db.WithContext(ctx).Table("comments").
+		Select(`comments.*, windows.name as window_name, windows.canteen_id, windows.campus_id`).
+		Joins("LEFT JOIN windows ON windows.id = comments.window_id").
+		Where("windows.id IS NOT NULL AND comments.status = ?", model.CommentStatusApproved).
+		Order("RANDOM()").
+		Limit(limit).
+		Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+
+	result := make([]RandomCommentVO, len(rows))
+	for i, r := range rows {
+		username, _ := s.getUsername(ctx, r.UserID)
+		result[i] = RandomCommentVO{
+			ID:          r.ID,
+			Content:     r.Content,
+			Username:    username,
+			WindowID:    r.WindowID,
+			WindowName:  r.WindowName,
+			CanteenName: model.CanteenNames[r.CanteenID],
+			CampusName:  model.CampusNames[r.CampusID],
+			CreatedAt:   r.CreatedAt,
+		}
+	}
+	return result, nil
+}
+
+func (s *CommentService) getUsername(ctx context.Context, userID int) (string, error) {
+	user, err := model.GetUserByID(ctx, fmt.Sprintf("%d", userID))
+	if err != nil {
+		return "匿名用户", nil
+	}
+	return user.Username, nil
+}

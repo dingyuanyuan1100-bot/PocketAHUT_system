@@ -181,26 +181,6 @@ func (h *StatsHandler) GetOperationLogs(c *gin.Context) {
 
 // ---------- 辅助函数 ----------
 
-func getPage(c *gin.Context) int {
-	page := 1
-	if v := c.Query("page"); v != "" {
-		if p, err := parseInt(v); err == nil && p > 0 {
-			page = p
-		}
-	}
-	return page
-}
-
-func getSize(c *gin.Context) int {
-	size := 20
-	if v := c.Query("size"); v != "" {
-		if s, err := parseInt(v); err == nil && s > 0 && s <= 500 {
-			size = s
-		}
-	}
-	return size
-}
-
 func parseIntQuery(v string) int {
 	if v == "" {
 		return 0

@@ -61,9 +61,6 @@ func main() {
 	statsService := service.NewStatsService()
 	go statsService.StartCleanup(shutdown)
 
-	voteService := service.NewVoteService()
-	go voteService.StartAggregator(shutdown)
-
 	// 优雅关闭时通知清理协程退出
 	defer close(shutdown)
 
@@ -134,11 +131,8 @@ func main() {
 	// statsService 已在上方初始化并用于启动后台清理协程，这里复用同一个实例，避免重复声明/重复创建。
 	statsHandler := controller.NewStatsHandler(statsService)
 
-	cafeteriaService := service.NewCafeteriaService()
-	cafeteriaHandler := controller.NewCafeteriaHandler(cafeteriaService)
-
-	// voteService 已在上方初始化并用于启动后台聚合协程，这里直接复用，保证后台任务与路由层使用同一服务实例。
-	voteHandler := controller.NewVoteHandler(voteService)
+	canteenService := service.NewCanteenService()
+	canteenHandler := controller.NewCanteenHandler(canteenService)
 
 	vpnCasClient := clientFactory.NewVpnCasClient()
 	vpnCasService := service.NewVpnCasService(vpnCasClient)
@@ -147,6 +141,9 @@ func main() {
 	newsService.SetVpnClient(vpnCasService)
 
 	userHandler := controller.NewUserHandler(&dormService, &jwxtService, vpnCasService)
+
+	commentService := service.NewCommentService(model.GetDB())
+	commentHandler := controller.NewCommentHandler(commentService)
 
 	notificationService := service.NewNotificationService()
 	notificationHandler := controller.NewNotificationHandler(notificationService)
@@ -160,11 +157,11 @@ func main() {
 		JwxtHandler:         jwxtHandler,
 		NewsHandler:         newsHandler,
 		StatsHandler:        statsHandler,
-		CafeteriaHandler:    cafeteriaHandler,
-		VoteHandler:         voteHandler,
+		CanteenHandler:      canteenHandler,
 		UserHandler:         userHandler,
 		EmailVerifyHandler:  emailVerifyHandler,
 		NotificationHandler: notificationHandler,
+		CommentHandler:      commentHandler,
 		AdminFS:             adminBuildFS,
 		AdminIndexPage:      adminIndexPage,
 	})
