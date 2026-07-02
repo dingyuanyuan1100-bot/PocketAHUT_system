@@ -90,7 +90,11 @@ func main() {
 		IdleConnTimeout:     90 * time.Second,
 	}
 
-	clientFactory := client.NewClientFactory(sharedTransport)
+	clientFactory, err := client.NewClientFactory(sharedTransport)
+	if err != nil {
+		common.FatalLog("初始化客户端工厂失败: " + err.Error())
+		return
+	}
 	defer func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()

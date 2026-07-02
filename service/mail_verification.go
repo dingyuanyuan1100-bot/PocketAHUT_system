@@ -14,6 +14,7 @@ import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/mail"
 	"github.com/domye/campus/model"
 	"github.com/go-redis/redis/v8"
 )
@@ -182,7 +183,7 @@ func (s *VerificationMailService) sendVerificationCode(ctx context.Context, code
 		To:          []string{email},
 		Subject:     s.subject,
 		Body:        body,
-		ContentType: client.MailContentTypeHTML,
+		ContentType: mail.ContentTypeHTML,
 	})
 	if err != nil {
 		_ = s.codeStore.Delete(ctx, codeKey)
