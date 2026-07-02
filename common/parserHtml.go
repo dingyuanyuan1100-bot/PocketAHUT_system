@@ -598,6 +598,81 @@ func FormatDate(dateStr string) string {
 	return dateStr
 }
 
+// ParserTrainingPlan 解析培养方案 HTML 表格，返回课程条目列表
+// 注意：带 rowspan 的课程体系列在后续行中不存在，需根据 TD 数量判断偏移
+func ParserTrainingPlan(htmlStr string) ([]types.JwxtTrainingPlanItem, error) {
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
+	if err != nil {
+		return nil, err
+	}
+
+	var items []types.JwxtTrainingPlanItem
+	var currentSystem string
+
+	// 查找主表格 #mxh 中的所有行
+	doc.Find("#mxh tr").Each(func(index int, tr *goquery.Selection) {
+		// 跳过前两行表头
+		if index < 2 {
+			return
+		}
+
+		tds := tr.Find("td")
+		if tds.Length() < 10 {
+			return
+		}
+
+		// 跳过小计行
+		firstText := strings.TrimSpace(tds.First().Text())
+		if firstText == "小计" {
+			return
+		}
+
+		// 列偏移：课程体系列带 rowspan 时该列不存在，TD 数为 15（无课程体系列）
+		// 完整行 16 个 TD（有课程体系列），偏移量 offset = 0
+		// 后续行 15 个 TD（无课程体系列），偏移量 offset = -1
+		offset := 0
+		if tds.Length() == 15 {
+			offset = -1
+		}
+
+		// 只有完整行（16TD）才包含课程体系列
+		if offset == 0 {
+			systemText := getText(tds.Eq(0))
+			if systemText != "" {
+				// 去除 (应修 X / 已修 Y) 后缀
+				if idx := strings.Index(systemText, "(应修"); idx != -1 {
+					systemText = strings.TrimSpace(systemText[:idx])
+				} else if idx := strings.Index(systemText, "（应修"); idx != -1 {
+					systemText = strings.TrimSpace(systemText[:idx])
+				}
+				currentSystem = systemText
+			}
+		}
+
+		// 字段映射（偏移后）：
+		// 16TD: 0=课程体系 1=选课组 2=课程编号 3=课程名称 4=完成情况 5=课程性质 6=课程属性 7=学分 ... 14=总学时 15=开设学期
+		// 15TD: 0=选课组    1=课程编号 2=课程名称 3=完成情况 4=课程性质 5=课程属性 6=学分 ... 13=总学时 14=开设学期
+		item := types.JwxtTrainingPlanItem{
+			CourseSystem: currentSystem,
+			CourseID:     getText(tds.Eq(2 + offset)),
+			CourseName:   getText(tds.Eq(3 + offset)),
+			Completion:   getText(tds.Eq(4 + offset)),
+			CourseNature: getText(tds.Eq(5 + offset)),
+			CourseAttr:   getText(tds.Eq(6 + offset)),
+			Credit:       getText(tds.Eq(7 + offset)),
+			TotalHours:   getText(tds.Eq(14 + offset)),
+			Semester:     getText(tds.Eq(15 + offset)),
+		}
+
+		// 仅保留有课程名称的有效行
+		if item.CourseName != "" {
+			items = append(items, item)
+		}
+	})
+
+	return items, nil
+}
+
 // parseWeeklyCourseTitle 解析周课表p标签title属性中的课程信息
 func parseWeeklyCourseTitle(title string, dayOfWeek int, section string) types.JwxtCourseItem {
 	item := types.JwxtCourseItem{

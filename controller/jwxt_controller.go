@@ -200,6 +200,60 @@ func (h *JwxtHandler) GetJwxtDailySchedule(c *gin.Context) {
 	common.Success(c, courses)
 }
 
+// GetJwxtTrainingPlan godoc
+// @Summary 查询培养方案
+// @Description 查询教务系统培养方案，支持按课程体系/属性/名称/学期筛选与分页
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param course_system query string false "课程体系"
+// @Param course_attr query string false "课程属性（必修/选修）"
+// @Param course_name query string false "课程名称（模糊搜索）"
+// @Param semester query string false "开设学期"
+// @Param page query int false "页码（默认 1）"
+// @Param size query int false "每页条数（默认 20，最大 100）"
+// @Success 200 {object} common.Response{data=map[string]any}
+// @Failure 400 {object} common.Response "查询失败"
+// @Failure 401 {object} common.Response "未登录"
+// @Router /jwxt/training-plan [get]
+func (h *JwxtHandler) GetJwxtTrainingPlan(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var filter types.JwxtTrainingPlanFilter
+	if err := c.ShouldBindQuery(&filter); err != nil {
+		common.Fail(c, 400, "参数错误: "+err.Error())
+		return
+	}
+
+	all, err := h.service.GetJwxtTrainingPlan(c.Request.Context(), userID, filter)
+	if err != nil {
+		common.Fail(c, 400, "查询失败: "+err.Error())
+		return
+	}
+
+	// 分页
+	page := getPage(c)
+	size := getSize(c)
+	total := len(all)
+	start := (page - 1) * size
+	if start >= total {
+		common.Success(c, map[string]any{"total": total, "rows": []types.JwxtTrainingPlanItem{}})
+		return
+	}
+	end := start + size
+	if end > total {
+		end = total
+	}
+
+	common.Success(c, map[string]any{
+		"total": total,
+		"rows":  all[start:end],
+	})
+}
+
 // GetJwxtClassSchedule godoc
 // @Summary 查询课程表
 // @Description 查询整个学期的课程表

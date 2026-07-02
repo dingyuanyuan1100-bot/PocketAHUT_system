@@ -92,6 +92,27 @@ type JwxtWeeklyScheduleRequest struct {
 	Rq string `form:"rq"` // 日期，如 2026-06-11
 }
 
+// JwxtTrainingPlanItem 培养方案课程条目
+type JwxtTrainingPlanItem struct {
+	CourseSystem string `json:"course_system"` // 课程体系 (通识教育/专业教育/专业选修课等)
+	CourseID     string `json:"course_id"`     // 课程编号
+	CourseName   string `json:"course_name"`   // 课程名称
+	Completion   string `json:"completion"`    // 完成情况 (已修(XX) 或空)
+	CourseNature string `json:"course_nature"` // 课程性质
+	CourseAttr   string `json:"course_attr"`   // 课程属性 (必修/选修)
+	Credit       string `json:"credit"`        // 学分
+	TotalHours   string `json:"total_hours"`   // 总学时
+	Semester     string `json:"semester"`      // 开设学期
+}
+
+// JwxtTrainingPlanFilter 培养方案筛选参数
+type JwxtTrainingPlanFilter struct {
+	CourseSystem string `form:"course_system"` // 课程体系
+	CourseAttr   string `form:"course_attr"`   // 课程属性 (必修/选修)
+	CourseName   string `form:"course_name"`   // 课程名称（模糊搜索）
+	Semester     string `form:"semester"`      // 开设学期
+}
+
 // JwxtCourseItem 周课表中某一门课
 type JwxtCourseItem struct {
 	DayOfWeek  int    `json:"day_of_week"` // 星期（1=星期一 ... 7=星期日）
