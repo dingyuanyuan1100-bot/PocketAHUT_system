@@ -227,6 +227,70 @@ func (s JwxtService) GetJwxtGrades(userID string, params types.JwxtGradeQueryReq
 	return string(body), nil
 }
 
+// buildPlanScoreMap 从培养方案缓存（或拉取）构建课程名→分数映射
+func (s JwxtService) buildPlanScoreMap(ctx context.Context, userID string) map[string]string {
+	cacheKey := common.CacheKeyJwxtTrainingPlan(userID)
+	var items []types.JwxtTrainingPlanItem
+	if !common.CacheGetJSON(ctx, cacheKey, &items) {
+		var err error
+		items, err = s.GetJwxtTrainingPlan(ctx, userID, types.JwxtTrainingPlanFilter{})
+		if err != nil || len(items) == 0 {
+			return nil
+		}
+	}
+
+	m := make(map[string]string, len(items))
+	for _, item := range items {
+		if !strings.HasPrefix(item.Completion, "已修(") || !strings.HasSuffix(item.Completion, ")") {
+			continue
+		}
+		score := strings.TrimSuffix(strings.TrimPrefix(item.Completion, "已修("), ")")
+		if score != "" {
+			m[item.CourseName] = score
+		}
+	}
+	return m
+}
+
+// GetJwxtGradesWithPlan 查询成绩，空分数用培养方案数据交叉填充
+func (s JwxtService) GetJwxtGradesWithPlan(ctx context.Context, userID string, params types.JwxtGradeQueryRequest) ([]types.JwxtGradeResponse, error) {
+	html, err := s.GetJwxtGrades(userID, params)
+	if err != nil {
+		return nil, err
+	}
+
+	grades, err := common.ParserJwxtGrades(html)
+	if err != nil {
+		return nil, err
+	}
+
+	// 检查是否有空分数需要填充
+	needsEnrich := false
+	for i := range grades {
+		if grades[i].Score == "" {
+			needsEnrich = true
+			break
+		}
+	}
+	if !needsEnrich {
+		return grades, nil
+	}
+
+	planScores := s.buildPlanScoreMap(ctx, userID)
+	if len(planScores) == 0 {
+		return grades, nil
+	}
+
+	for i := range grades {
+		if grades[i].Score == "" {
+			if s, ok := planScores[grades[i].CourseName]; ok {
+				grades[i].Score = s
+			}
+		}
+	}
+	return grades, nil
+}
+
 // GetJwxtGradeDetail 查询成绩明细
 func (s JwxtService) GetJwxtGradeDetail(userID string, params types.JwxtGradeDetailRequest) (*types.JwxtGradeDetailResponse, error) {
 	sysUserAccount, password, err := s.resolveJwxtCreds(context.Background(), userID)
@@ -323,6 +387,63 @@ func parseExamTime(s string) (time.Time, error) {
 }
 
 // ---------- 课表查询 ----------
+
+// GetJwxtTrainingPlan 查询培养方案，支持缓存和筛选
+// 返回全量筛选后的数据，分页由 caller 处理
+func (s JwxtService) GetJwxtTrainingPlan(ctx context.Context, userID string, filter types.JwxtTrainingPlanFilter) ([]types.JwxtTrainingPlanItem, error) {
+	// 1. 尝试读缓存
+	cacheKey := common.CacheKeyJwxtTrainingPlan(userID)
+	var allItems []types.JwxtTrainingPlanItem
+	if common.CacheGetJSON(ctx, cacheKey, &allItems) {
+		// 缓存命中，直接筛选
+		return filterItems(allItems, filter), nil
+	}
+
+	// 2. 缓存未命中，从教务系统抓取
+	sysUserAccount, password, err := s.resolveJwxtCreds(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	body, err := s.JwxtRequest(ctx, sysUserAccount, password, "GET", "/pyfa/topyfamx", nil)
+	if err != nil {
+		return nil, err
+	}
+
+	allItems, err = common.ParserTrainingPlan(string(body))
+	if err != nil {
+		return nil, fmt.Errorf("解析培养方案失败: %w", err)
+	}
+
+	// 3. 写入缓存（24h + 随机偏移防雪崩）
+	common.CacheSetJSON(ctx, cacheKey, allItems, 8*time.Hour+common.AddRandomTimeShift(-2*time.Hour, 2*time.Hour))
+
+	return filterItems(allItems, filter), nil
+}
+
+// filterItems 通用筛选逻辑
+func filterItems(items []types.JwxtTrainingPlanItem, filter types.JwxtTrainingPlanFilter) []types.JwxtTrainingPlanItem {
+	if filter.CourseSystem == "" && filter.CourseAttr == "" && filter.CourseName == "" && filter.Semester == "" {
+		return items
+	}
+	var filtered []types.JwxtTrainingPlanItem
+	for _, item := range items {
+		if filter.CourseSystem != "" && item.CourseSystem != filter.CourseSystem {
+			continue
+		}
+		if filter.CourseAttr != "" && item.CourseAttr != filter.CourseAttr {
+			continue
+		}
+		if filter.CourseName != "" && !strings.Contains(strings.ToLower(item.CourseName), strings.ToLower(filter.CourseName)) {
+			continue
+		}
+		if filter.Semester != "" && item.Semester != filter.Semester {
+			continue
+		}
+		filtered = append(filtered, item)
+	}
+	return filtered
+}
 
 // GetJwxtClassSchedule 查询课程表（整学期）
 func (s JwxtService) GetJwxtClassSchedule(userID string, params types.JwxtClassScheduleRequest) (string, error) {
