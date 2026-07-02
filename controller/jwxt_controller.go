@@ -20,7 +20,7 @@ func NewJwxtHandler(jwxtService *service.JwxtService) *JwxtHandler {
 
 // GetJwxtGrades godoc
 // @Summary 查询成绩
-// @Description 查询教务系统成绩
+// @Description 查询教务系统成绩（若含未评教则用培养方案数据交叉校验）
 // @Tags 教务系统
 // @Security BearerAuth
 // @Param semester query string false "开课学期，如 2024-2025-1"
@@ -44,15 +44,9 @@ func (h *JwxtHandler) GetJwxtGrades(c *gin.Context) {
 		return
 	}
 
-	html, err := h.service.GetJwxtGrades(userID, req)
+	grades, err := h.service.GetJwxtGradesWithPlan(c.Request.Context(), userID, req)
 	if err != nil {
 		common.Fail(c, 400, "查询失败: "+err.Error())
-		return
-	}
-
-	grades, err := common.ParserJwxtGrades(html)
-	if err != nil {
-		common.Fail(c, 500, "解析成绩数据失败")
 		return
 	}
 

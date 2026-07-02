@@ -227,6 +227,70 @@ func (s JwxtService) GetJwxtGrades(userID string, params types.JwxtGradeQueryReq
 	return string(body), nil
 }
 
+// buildPlanScoreMap 从培养方案缓存（或拉取）构建课程名→分数映射
+func (s JwxtService) buildPlanScoreMap(ctx context.Context, userID string) map[string]string {
+	cacheKey := common.CacheKeyJwxtTrainingPlan(userID)
+	var items []types.JwxtTrainingPlanItem
+	if !common.CacheGetJSON(ctx, cacheKey, &items) {
+		var err error
+		items, err = s.GetJwxtTrainingPlan(ctx, userID, types.JwxtTrainingPlanFilter{})
+		if err != nil || len(items) == 0 {
+			return nil
+		}
+	}
+
+	m := make(map[string]string, len(items))
+	for _, item := range items {
+		if !strings.HasPrefix(item.Completion, "已修(") || !strings.HasSuffix(item.Completion, ")") {
+			continue
+		}
+		score := strings.TrimSuffix(strings.TrimPrefix(item.Completion, "已修("), ")")
+		if score != "" {
+			m[item.CourseName] = score
+		}
+	}
+	return m
+}
+
+// GetJwxtGradesWithPlan 查询成绩，空分数用培养方案数据交叉填充
+func (s JwxtService) GetJwxtGradesWithPlan(ctx context.Context, userID string, params types.JwxtGradeQueryRequest) ([]types.JwxtGradeResponse, error) {
+	html, err := s.GetJwxtGrades(userID, params)
+	if err != nil {
+		return nil, err
+	}
+
+	grades, err := common.ParserJwxtGrades(html)
+	if err != nil {
+		return nil, err
+	}
+
+	// 检查是否有空分数需要填充
+	needsEnrich := false
+	for i := range grades {
+		if grades[i].Score == "" {
+			needsEnrich = true
+			break
+		}
+	}
+	if !needsEnrich {
+		return grades, nil
+	}
+
+	planScores := s.buildPlanScoreMap(ctx, userID)
+	if len(planScores) == 0 {
+		return grades, nil
+	}
+
+	for i := range grades {
+		if grades[i].Score == "" {
+			if s, ok := planScores[grades[i].CourseName]; ok {
+				grades[i].Score = s
+			}
+		}
+	}
+	return grades, nil
+}
+
 // GetJwxtGradeDetail 查询成绩明细
 func (s JwxtService) GetJwxtGradeDetail(userID string, params types.JwxtGradeDetailRequest) (*types.JwxtGradeDetailResponse, error) {
 	sysUserAccount, password, err := s.resolveJwxtCreds(context.Background(), userID)
