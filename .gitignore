@@ -57,3 +57,4 @@ android/local.properties
 *.lock
 *.bin
 *.properties
+configs/mail.toml

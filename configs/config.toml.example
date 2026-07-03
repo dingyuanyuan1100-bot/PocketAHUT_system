@@ -50,3 +50,8 @@ send_gap = 60
 [wechat]
 app_id = ""
 app_secret = ""
+
+[scheduler]
+enabled = true            # 调度器开关
+air_threshold = 10.0      # 空调低电量阈值（度）
+room_threshold = 5.0      # 房间低电量阈值（度）
