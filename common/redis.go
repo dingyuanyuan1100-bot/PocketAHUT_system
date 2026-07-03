@@ -118,6 +118,11 @@ func CacheKeyJwxtTrainingPlan(userID string) string {
 	return fmt.Sprintf("cache:jwxt:training:%s", userID)
 }
 
+// CacheKeyJwxtTextbook 教材查询缓存键
+func CacheKeyJwxtTextbook(userID, semester string) string {
+	return fmt.Sprintf("cache:jwxt:textbook:%s:%s", userID, semester)
+}
+
 // ---------- 食堂缓存键 ----------
 
 func CacheKeyCanteenDishes(params string) string {

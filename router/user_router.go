@@ -28,6 +28,7 @@ func SetUserRouter(router *gin.Engine, h *controller.UserHandler) {
 			authGroup.PUT("/profile", controller.UpdateProfile)
 			authGroup.PUT("/password", controller.ChangePassword)
 			authGroup.POST("/wechat/bind", controller.WeChatBind)
+			authGroup.POST("/email/bind", controller.BindEmail)
 
 			// 系统绑定相关
 			sysGroup := authGroup.Group("/sys")

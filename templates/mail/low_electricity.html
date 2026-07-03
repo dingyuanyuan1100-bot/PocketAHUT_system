@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>电费低余额提醒</title>
+  </head>
+  <body
+    style="
+      margin: 0;
+      padding: 0;
+      background: #eef3fb;
+      font-family:
+        -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, sans-serif;
+      color: #17375e;
+    "
+  >
+    <div
+      style="
+        max-width: 640px;
+        margin: 0 auto;
+        padding: 32px 16px;
+        position: relative;
+      "
+    >
+      <div
+        style="
+          position: absolute;
+          top: 10px;
+          right: 24px;
+          width: 160px;
+          height: 160px;
+          border-radius: 999px;
+          background: rgba(15, 76, 151, 0.08);
+        "
+      ></div>
+      <div
+        style="
+          position: absolute;
+          top: 120px;
+          left: 0;
+          width: 110px;
+          height: 110px;
+          border-radius: 24px;
+          background: rgba(198, 146, 20, 0.08);
+          transform: rotate(18deg);
+        "
+      ></div>
+      <div
+        style="
+          position: absolute;
+          right: 12px;
+          bottom: 24px;
+          width: 180px;
+          height: 180px;
+          border-radius: 36px;
+          background: rgba(28, 100, 181, 0.06);
+          transform: rotate(-16deg);
+        "
+      ></div>
+      <div
+        style="
+          background: linear-gradient(180deg, #ffffff 0%, #f7faff 100%);
+          border-radius: 16px;
+          padding: 32px;
+          border: 1px solid #d7e4f5;
+          box-shadow: 0 10px 30px rgba(24, 71, 130, 0.1);
+          position: relative;
+          overflow: hidden;
+        "
+      >
+        <div
+          style="
+            position: absolute;
+            top: -28px;
+            right: -28px;
+            width: 140px;
+            height: 140px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.26);
+          "
+        ></div>
+        <div
+          style="
+            position: absolute;
+            left: -36px;
+            bottom: -48px;
+            width: 180px;
+            height: 180px;
+            border-radius: 999px;
+            background: rgba(15, 76, 151, 0.05);
+          "
+        ></div>
+        <h1
+          style="
+            margin: 0 0 16px;
+            font-size: 24px;
+            line-height: 1.4;
+            color: #c0392b;
+            position: relative;
+          "
+        >
+          ⚠️ 电费低余额提醒
+        </h1>
+        <p
+          style="margin: 0 0 12px; font-size: 15px; line-height: 1.8; position: relative"
+        >
+          {{.Username}}，你好：
+        </p>
+        <p
+          style="margin: 0 0 20px; font-size: 15px; line-height: 1.8; position: relative"
+        >
+          你的宿舍 <strong>{{.DormAddr}}</strong> 当前电费余额较低，请及时充值以免影响正常用电。
+        </p>
+
+        <div
+          style="
+            margin: 24px 0;
+            padding: 20px;
+            background: #fdf2f2;
+            border-radius: 12px;
+            border: 1px solid #f5c6cb;
+            position: relative;
+          "
+        >
+          <table style="width: 100%; border-collapse: collapse; font-size: 15px">
+            <tr>
+              <td style="padding: 8px 12px; color: #37577f; width: 50%; border-bottom: 1px solid #e8edf5">空调用电</td>
+              <td style="padding: 8px 12px; font-weight: 700; text-align: right; border-bottom: 1px solid #e8edf5">
+                <span style="color: {{if lt .AirRemainAmp .ThresholdAir}}#c0392b{{else}}#27ae60{{end}}; font-size: 20px">
+                  {{.AirRemainAmpFormatted}}
+                </span>
+                <span style="color: #6b85a6; font-size: 13px"> 度</span>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 8px 12px; color: #37577f; width: 50%">房间用电</td>
+              <td style="padding: 8px 12px; font-weight: 700; text-align: right">
+                <span style="color: {{if lt .RoomRemainAmp .ThresholdRoom}}#c0392b{{else}}#27ae60{{end}}; font-size: 20px">
+                  {{.RoomRemainAmpFormatted}}
+                </span>
+                <span style="color: #6b85a6; font-size: 13px"> 度</span>
+              </td>
+            </tr>
+          </table>
+        </div>
+
+        <p
+          style="
+            margin: 0 0 12px;
+            font-size: 14px;
+            line-height: 1.8;
+            color: #37577f;
+            position: relative;
+          "
+        >
+          低电量阈值：空调用电 <strong style="color: #c69214">{{.ThresholdAirFormatted}}</strong> 度，房间用电 <strong style="color: #c69214">{{.ThresholdRoomFormatted}}</strong> 度
+        </p>
+        <p
+          style="
+            margin: 0 0 24px;
+            font-size: 14px;
+            line-height: 1.8;
+            color: #37577f;
+            position: relative;
+          "
+        >
+          当前接收邮箱：{{.Email}}
+        </p>
+        <hr
+          style="border: none; border-top: 1px solid #d7e4f5; margin: 24px 0; position: relative"
+        />
+        <p
+          style="margin: 0; font-size: 12px; line-height: 1.8; color: #6b85a6; position: relative"
+        >
+          这是一封系统自动发送的邮件，请勿直接回复。&copy; {{.Year}} 口袋安工大
+        </p>
+      </div>
+    </div>
+  </body>
+</html>
