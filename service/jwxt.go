@@ -290,6 +290,35 @@ func (s JwxtService) GetJwxtGradesWithPlan(ctx context.Context, userID string, p
 	return grades, nil
 }
 
+// GetJwxtTextbooks 查询教材（缓存 6 小时 + 随机偏移）
+func (s JwxtService) GetJwxtTextbooks(ctx context.Context, userID string, params types.JwxtTextbookRequest) ([]types.JwxtTextbookItem, error) {
+	sysUserAccount, password, err := s.resolveJwxtCreds(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	cacheKey := common.CacheKeyJwxtTextbook(userID, params.Xnxqid)
+	var cached []types.JwxtTextbookItem
+	if common.CacheGetJSON(ctx, cacheKey, &cached) {
+		return cached, nil
+	}
+
+	body, err := s.JwxtRequest(ctx, sysUserAccount, password, "POST", "/nxsjc/xsjcqr", map[string]string{
+		"xnxqid": params.Xnxqid,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("查询教材失败: %w", err)
+	}
+
+	items := common.ParseJwxtTextbooks(string(body))
+	if items == nil {
+		return nil, errors.New("解析教材数据失败")
+	}
+
+	common.CacheSetJSON(ctx, cacheKey, items, 6*time.Hour+common.AddRandomTimeShift(-1*time.Hour, 1*time.Hour))
+	return items, nil
+}
+
 // GetJwxtGradeDetail 查询成绩明细
 func (s JwxtService) GetJwxtGradeDetail(userID string, params types.JwxtGradeDetailRequest) (*types.JwxtGradeDetailResponse, error) {
 	sysUserAccount, password, err := s.resolveJwxtCreds(context.Background(), userID)

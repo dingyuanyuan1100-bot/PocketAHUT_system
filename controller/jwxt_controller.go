@@ -18,6 +18,41 @@ func NewJwxtHandler(jwxtService *service.JwxtService) *JwxtHandler {
 	return &JwxtHandler{service: jwxtService}
 }
 
+// GetJwxtTextbooks godoc
+// @Summary 查询教材
+// @Description 查询教务系统教材确认信息
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param xnxqid query string true "开课学期，如 2025-2026-1"
+// @Success 200 {object} common.Response{data=[]types.JwxtTextbookItem}
+// @Failure 400 {object} common.Response "参数错误或查询失败"
+// @Failure 401 {object} common.Response "未登录"
+// @Router /jwxt/textbooks [get]
+func (h *JwxtHandler) GetJwxtTextbooks(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var req types.JwxtTextbookRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		common.Fail(c, 400, "参数错误: "+err.Error())
+		return
+	}
+	if req.Xnxqid == "" {
+		req.Xnxqid = common.GetCurrentSemester()
+	}
+
+	items, err := h.service.GetJwxtTextbooks(c.Request.Context(), userID, req)
+	if err != nil {
+		common.Fail(c, 400, "查询失败: "+err.Error())
+		return
+	}
+
+	common.Success(c, items)
+}
+
 // GetJwxtGrades godoc
 // @Summary 查询成绩
 // @Description 查询教务系统成绩（若含未评教则用培养方案数据交叉校验）
