@@ -69,6 +69,7 @@ func migrateDB() error {
 
 		&Notification{},
 		&Comment{},
+		&UserTaskConfig{},
 	)
 	if err != nil {
 		return err
@@ -81,6 +82,7 @@ func migrateDB() error {
 func syncSequences() {
 	tables := []string{"users", "sys_users", "dorm_bindings", "login_logs", "operation_logs",
 		"dish_categories", "windows", "dishes", "notifications", "comments",
+		"user_task_configs",
 	}
 	for _, t := range tables {
 		var maxID int64

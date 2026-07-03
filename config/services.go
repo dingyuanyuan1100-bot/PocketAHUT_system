@@ -96,3 +96,18 @@ func EmailVerifySendGap() time.Duration {
 	ensureInitialized()
 	return time.Duration(currentConfig.EmailVerify.SendGap) * time.Second
 }
+
+func SchedulerEnabled() bool {
+	ensureInitialized()
+	return currentConfig.Scheduler.Enabled
+}
+
+func AirThreshold() float64 {
+	ensureInitialized()
+	return currentConfig.Scheduler.AirThreshold
+}
+
+func RoomThreshold() float64 {
+	ensureInitialized()
+	return currentConfig.Scheduler.RoomThreshold
+}

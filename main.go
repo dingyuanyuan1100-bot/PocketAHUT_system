@@ -33,6 +33,12 @@ var adminIndexPage []byte
 //go:embed templates/mail/verification_code.html
 var verificationCodeTemplate []byte
 
+//go:embed templates/mail/low_electricity.html
+var lowElectricityTemplate []byte
+
+//go:embed templates/mail/grade_update.html
+var gradeUpdateTemplate []byte
+
 func main() {
 	// 记录启动时间，用于计算启动耗时
 	startTime := time.Now()
@@ -152,6 +158,21 @@ func main() {
 	notificationService := service.NewNotificationService()
 	notificationHandler := controller.NewNotificationHandler(notificationService)
 
+	taskHandler := controller.NewTaskHandler()
+
+	// 定时任务调度器
+	if config.SchedulerEnabled() {
+		scheduler := service.NewScheduler(&electricityService, &jwxtService, clientFactory.MailClient())
+		if err := scheduler.SetElectricityTemplate(lowElectricityTemplate); err != nil {
+			common.SysError(err.Error())
+		}
+		if err := scheduler.SetGradeTemplate(gradeUpdateTemplate); err != nil {
+			common.SysError(err.Error())
+		}
+		controller.SetGlobalScheduler(scheduler)
+		go scheduler.Start(context.Background())
+	}
+
 	// 设置所有路由
 	router.SetRouter(server, router.Dependencies{
 		DormHandler:         dormHandler,
@@ -166,6 +187,7 @@ func main() {
 		EmailVerifyHandler:  emailVerifyHandler,
 		NotificationHandler: notificationHandler,
 		CommentHandler:      commentHandler,
+		TaskHandler:         taskHandler,
 		AdminFS:             adminBuildFS,
 		AdminIndexPage:      adminIndexPage,
 	})

@@ -21,6 +21,7 @@ type Config struct {
 	Electricity ElectricityConfig `toml:"electricity"`
 	Mail        MailConfig        `toml:"mail"`
 	EmailVerify EmailVerifyConfig `toml:"email_verify"`
+	Scheduler   SchedulerConfig   `toml:"scheduler"`
 	WeChat      WeChatConfig      `toml:"wechat"`
 }
 
@@ -84,6 +85,12 @@ type EmailVerifyConfig struct {
 	CodeLength int `toml:"code_length"`
 	CodeTTL    int `toml:"code_ttl"`
 	SendGap    int `toml:"send_gap"`
+}
+
+type SchedulerConfig struct {
+	Enabled       bool    `toml:"enabled"`
+	AirThreshold  float64 `toml:"air_threshold"`
+	RoomThreshold float64 `toml:"room_threshold"`
 }
 
 var (

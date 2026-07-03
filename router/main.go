@@ -10,19 +10,20 @@ import (
 
 // Dependencies 路由装配依赖集合，避免 router 直接依赖 client factory。
 type Dependencies struct {
-	DormHandler         *controller.DormHandler
-	LaundryHandler      *controller.LaundryHandler
-	ElectricityHandler  *controller.ElectricityHandler
-	ClassroomHandler    *controller.ClassroomHandler
-	JwxtHandler         *controller.JwxtHandler
-	NewsHandler         *controller.NewsHandler
-	StatsHandler        *controller.StatsHandler
-	CanteenHandler      *controller.CanteenHandler
+	DormHandler        *controller.DormHandler
+	LaundryHandler     *controller.LaundryHandler
+	ElectricityHandler *controller.ElectricityHandler
+	ClassroomHandler   *controller.ClassroomHandler
+	JwxtHandler        *controller.JwxtHandler
+	NewsHandler        *controller.NewsHandler
+	StatsHandler       *controller.StatsHandler
+	CanteenHandler     *controller.CanteenHandler
 
 	UserHandler         *controller.UserHandler
 	EmailVerifyHandler  *controller.EmailVerifyHandler
 	NotificationHandler *controller.NotificationHandler
 	CommentHandler      *controller.CommentHandler
+	TaskHandler         *controller.TaskHandler
 	AdminFS             embed.FS
 	AdminIndexPage      []byte
 }
@@ -49,6 +50,7 @@ func SetRouter(router *gin.Engine, deps Dependencies) {
 	SetCanteenRouter(router, deps.CanteenHandler)
 	SetNotificationRouter(router, deps.NotificationHandler)
 	SetCommentRouter(router, deps.CommentHandler)
+	SetTaskRouter(router, deps.TaskHandler)
 	// 管理后台前端（SPA，嵌在 Go 二进制中）
 	SetAdminWebRouter(router, deps.AdminFS, deps.AdminIndexPage)
 }

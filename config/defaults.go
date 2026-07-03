@@ -63,4 +63,11 @@ func applyDefaults(cfg *Config) {
 	cfg.Mail.FromName = strings.TrimSpace(cfg.Mail.FromName)
 	cfg.App.LogDir = strings.TrimSpace(cfg.App.LogDir)
 	cfg.Auth.AdminSecret = strings.TrimSpace(cfg.Auth.AdminSecret)
+
+	if cfg.Scheduler.AirThreshold == 0 {
+		cfg.Scheduler.AirThreshold = 10.0
+	}
+	if cfg.Scheduler.RoomThreshold == 0 {
+		cfg.Scheduler.RoomThreshold = 5.0
+	}
 }
