@@ -14,7 +14,6 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
 
-	"github.com/bytedance/gopkg/util/gopool"
 	"github.com/gin-gonic/gin"
 )
 
@@ -117,8 +116,6 @@ func logHelper(ctx context.Context, level string, msg string) {
 	if cnt > maxLogCount && !setupLogWorking.Load() {
 		logCount.Store(0)
 		setupLogWorking.Store(true)
-		gopool.Go(func() {
-			SetupLogger()
-		})
+		go SetupLogger()
 	}
 }
