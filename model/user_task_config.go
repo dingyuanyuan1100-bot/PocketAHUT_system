@@ -62,16 +62,6 @@ func GetGradeConfigsByOffset(ctx context.Context, offset int) ([]UserTaskConfig,
 	return configs, err
 }
 
-// TaskConfigExists 检查某用户是否已有某类型任务配置
-func TaskConfigExists(ctx context.Context, userID int, taskType string) (bool, error) {
-	var count int64
-	err := db.WithContext(ctx).
-		Model(&UserTaskConfig{}).
-		Where("user_id = ? AND task_type = ?", userID, taskType).
-		Count(&count).Error
-	return count > 0, err
-}
-
 // GetTaskConfig 获取单个任务配置
 func GetTaskConfig(ctx context.Context, userID int, taskType string) (*UserTaskConfig, error) {
 	var cfg UserTaskConfig
@@ -82,13 +72,6 @@ func GetTaskConfig(ctx context.Context, userID int, taskType string) (*UserTaskC
 		return nil, err
 	}
 	return &cfg, nil
-}
-
-// UserHasDormBinding 检查用户是否有宿舍绑定（电费前置条件）
-func UserHasDormBinding(ctx context.Context, userID int) bool {
-	var count int64
-	db.WithContext(ctx).Model(&DormBinding{}).Where("user_id = ?", userID).Count(&count)
-	return count > 0
 }
 
 // UserHasJwxtBinding 检查用户是否有教务绑定（成绩前置条件）

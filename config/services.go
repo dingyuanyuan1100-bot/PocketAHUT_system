@@ -42,46 +42,6 @@ func WeChatAppSecret() string {
 	return currentConfig.WeChat.AppSecret
 }
 
-func MailHost() string {
-	ensureInitialized()
-	return currentConfig.Mail.Host
-}
-
-func MailPort() int {
-	ensureInitialized()
-	return currentConfig.Mail.Port
-}
-
-func MailUsername() string {
-	ensureInitialized()
-	return currentConfig.Mail.Username
-}
-
-func MailPassword() string {
-	ensureInitialized()
-	return currentConfig.Mail.Password
-}
-
-func MailFrom() string {
-	ensureInitialized()
-	return currentConfig.Mail.From
-}
-
-func MailFromName() string {
-	ensureInitialized()
-	return currentConfig.Mail.FromName
-}
-
-func MailUseTLS() bool {
-	ensureInitialized()
-	return currentConfig.Mail.UseTLS
-}
-
-func MailTimeout() int {
-	ensureInitialized()
-	return currentConfig.Mail.Timeout
-}
-
 func EmailVerifyCodeLength() int {
 	ensureInitialized()
 	return currentConfig.EmailVerify.CodeLength
@@ -110,4 +70,14 @@ func AirThreshold() float64 {
 func RoomThreshold() float64 {
 	ensureInitialized()
 	return currentConfig.Scheduler.RoomThreshold
+}
+
+func AutoDisableGradeDays() int {
+	ensureInitialized()
+	return currentConfig.Scheduler.AutoDisableGradeDays
+}
+
+func AutoDisableElectricityDays() int {
+	ensureInitialized()
+	return currentConfig.Scheduler.AutoDisableElectricityDays
 }

@@ -70,4 +70,10 @@ func applyDefaults(cfg *Config) {
 	if cfg.Scheduler.RoomThreshold == 0 {
 		cfg.Scheduler.RoomThreshold = 5.0
 	}
+	if cfg.Scheduler.AutoDisableGradeDays == 0 {
+		cfg.Scheduler.AutoDisableGradeDays = 7
+	}
+	if cfg.Scheduler.AutoDisableElectricityDays == 0 {
+		cfg.Scheduler.AutoDisableElectricityDays = 15
+	}
 }
