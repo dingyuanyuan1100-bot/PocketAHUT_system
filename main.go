@@ -137,6 +137,7 @@ func main() {
 		return
 	}
 	emailVerifyHandler := controller.NewEmailVerifyHandler(mailVerificationService)
+	authHandler := controller.NewAuthHandler(mailVerificationService)
 
 	// statsService 已在上方初始化并用于启动后台清理协程，这里复用同一个实例，避免重复声明/重复创建。
 	statsHandler := controller.NewStatsHandler(statsService)
@@ -185,6 +186,7 @@ func main() {
 		CanteenHandler:      canteenHandler,
 		UserHandler:         userHandler,
 		EmailVerifyHandler:  emailVerifyHandler,
+		AuthHandler:         authHandler,
 		NotificationHandler: notificationHandler,
 		CommentHandler:      commentHandler,
 		TaskHandler:         taskHandler,

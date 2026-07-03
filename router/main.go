@@ -21,6 +21,7 @@ type Dependencies struct {
 
 	UserHandler         *controller.UserHandler
 	EmailVerifyHandler  *controller.EmailVerifyHandler
+	AuthHandler         *controller.AuthHandler
 	NotificationHandler *controller.NotificationHandler
 	CommentHandler      *controller.CommentHandler
 	TaskHandler         *controller.TaskHandler
@@ -45,6 +46,7 @@ func SetRouter(router *gin.Engine, deps Dependencies) {
 	SetJwxtRouter(router, deps.JwxtHandler)
 	SetUserRouter(router, deps.UserHandler)
 	SetEmailVerifyRouter(router, deps.EmailVerifyHandler)
+	SetAuthRouter(router, deps.AuthHandler)
 	SetDormRouter(router, deps.DormHandler)
 	SetElectricityRouter(router, deps.ElectricityHandler)
 	SetCanteenRouter(router, deps.CanteenHandler)

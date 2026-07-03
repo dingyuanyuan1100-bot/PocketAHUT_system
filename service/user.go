@@ -230,8 +230,6 @@ func UpdateProfile(ctx context.Context, userID string, req *types.UpdateProfileR
 			}
 			return nil, fmt.Errorf("更新用户名失败: %w", err)
 		}
-	} else {
-		return nil, errors.New("用户名不能为空")
 	}
 
 	user, err := model.GetUserByID(ctx, userID)
@@ -269,6 +267,51 @@ func ChangePassword(ctx context.Context, userID string, req *types.ChangePasswor
 
 	if err := model.UpdateUserPassword(ctx, uid, hashedPassword); err != nil {
 		return fmt.Errorf("更新密码失败: %w", err)
+	}
+
+	return nil
+}
+
+// ForgotPasswordReset 忘记密码重置：验证邮箱验证码后重置密码
+func ForgotPasswordReset(ctx context.Context, email, code, newPassword string) error {
+	if err := verifyEmailCode(ctx, email, code); err != nil {
+		return err
+	}
+
+	user, err := model.GetUserByEmail(ctx, email)
+	if err != nil {
+		return errors.New("该邮箱未注册")
+	}
+
+	hashedPassword, err := common.HashPassword(newPassword)
+	if err != nil {
+		return fmt.Errorf("密码加密失败: %w", err)
+	}
+
+	if err := model.UpdateUserPassword(ctx, user.ID, hashedPassword); err != nil {
+		return fmt.Errorf("重置密码失败: %w", err)
+	}
+
+	return nil
+}
+
+// BindEmail 绑定邮箱：验证验证码后更新用户邮箱
+func BindEmail(ctx context.Context, userID string, email, code string) error {
+	if err := verifyEmailCode(ctx, email, code); err != nil {
+		return err
+	}
+
+	uid, err := strconv.Atoi(userID)
+	if err != nil {
+		return errors.New("用户ID无效")
+	}
+
+	normalizedEmail := strings.TrimSpace(email)
+	if err := model.UpdateUserEmail(ctx, uid, &normalizedEmail); err != nil {
+		if isDuplicateKeyError(err) {
+			return errors.New("该邮箱已被其他账号绑定")
+		}
+		return fmt.Errorf("绑定邮箱失败: %w", err)
 	}
 
 	return nil

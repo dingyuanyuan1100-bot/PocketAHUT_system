@@ -372,6 +372,37 @@ func SysStatus(c *gin.Context) {
 	common.Success(c, "绑定成功")
 }
 
+// BindEmail godoc
+// @Summary 绑定邮箱
+// @Description 验证邮箱验证码后绑定邮箱到当前账号
+// @Tags 用户
+// @Security BearerAuth
+// @Param request body types.BindEmailRequest true "绑定信息"
+// @Success 200 {object} common.Response{data=string}
+// @Failure 400 {object} common.Response "参数错误或绑定失败"
+// @Failure 401 {object} common.Response "未登录"
+// @Router /user/email/bind [post]
+func BindEmail(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var req types.BindEmailRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.Fail(c, 400, "参数错误: "+err.Error())
+		return
+	}
+
+	if err := service.BindEmail(c.Request.Context(), userID, req.Email, req.VerifyCode); err != nil {
+		common.Fail(c, 400, err.Error())
+		return
+	}
+
+	common.Success(c, "邮箱绑定成功")
+}
+
 // SysUnbind godoc
 // @Summary 系统解绑
 // @Description 解绑第三方系统账号
