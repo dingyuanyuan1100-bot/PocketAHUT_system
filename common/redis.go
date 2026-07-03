@@ -5,6 +5,7 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand"
 	"time"
@@ -76,6 +77,11 @@ func RedisDel(ctx context.Context, key string) error {
 		return fmt.Errorf("redis 未启用")
 	}
 	return RDB.Del(ctx, key).Err()
+}
+
+// RedisIsNil 判断错误是否为 redis 键不存在
+func RedisIsNil(err error) bool {
+	return errors.Is(err, redis.Nil)
 }
 
 // RedisGetJSON 获取值并反序列化为 JSON 对象

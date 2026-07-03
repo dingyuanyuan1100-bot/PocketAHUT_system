@@ -18,7 +18,7 @@ type UserTaskConfig struct {
 	PushTime string `json:"push_time,omitempty" gorm:"size:5;index;comment:电费推送时间 HH:MM"`
 
 	// 成绩专有字段
-	CheckOffset int `json:"check_offset,omitempty" gorm:"default:0;comment:成绩检查偏移分钟 0~239"`
+	CheckOffset int `json:"check_offset,omitempty" gorm:"default:180;comment:成绩检查间隔（分钟），首次启用时 3~5 小时随机"`
 
 	CreatedAt int64 `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt int64 `json:"updated_at" gorm:"autoUpdateTime"`
@@ -53,13 +53,21 @@ func GetElectricityConfigsByPushTime(ctx context.Context, hhmm string) ([]UserTa
 	return configs, err
 }
 
-// GetGradeConfigsByOffset 获取指定偏移的已启用成绩配置
-func GetGradeConfigsByOffset(ctx context.Context, offset int) ([]UserTaskConfig, error) {
+// GetEnabledGradeConfigs 获取所有已启用的成绩配置
+func GetEnabledGradeConfigs(ctx context.Context) ([]UserTaskConfig, error) {
 	var configs []UserTaskConfig
 	err := db.WithContext(ctx).
-		Where("task_type = ? AND enabled = true AND check_offset = ?", "grade", offset).
+		Where("task_type = ? AND enabled = true", "grade").
 		Find(&configs).Error
 	return configs, err
+}
+
+// UpdateTaskConfigCheckTime 更新成绩任务的上次检查时间（updated_at）
+func UpdateTaskConfigCheckTime(ctx context.Context, id int) error {
+	return db.WithContext(ctx).
+		Model(&UserTaskConfig{}).
+		Where("id = ?", id).
+		UpdateColumn("updated_at", time.Now().Unix()).Error
 }
 
 // GetTaskConfig 获取单个任务配置
@@ -120,9 +128,9 @@ func RandomPushTimeInWindow(window string) string {
 	return formatTime(h, m)
 }
 
-// RandomCheckOffset 随机分配成绩检查偏移（0~239）
-func RandomCheckOffset() int {
-	return int(time.Now().UnixNano() % 240)
+// DefaultGradeInterval 随机分配成绩检查间隔（180~300 分钟，即 3~5 小时）
+func DefaultGradeInterval() int {
+	return 180 + int(time.Now().UnixNano()%121)
 }
 
 func formatTime(h, m int) string {

@@ -147,14 +147,14 @@ func (h *TaskHandler) UpsertGradeTask(c *gin.Context) {
 		Enabled:  req.Enabled,
 	}
 
-	// 如果已有配置，保留原有 check_offset，只更新 enabled
+	// 如果已有配置，保留原有间隔，只更新 enabled
 	existing, err := model.GetTaskConfig(c.Request.Context(), userID, "grade")
 	if err == nil && existing != nil {
 		cfg.ID = existing.ID
 		cfg.CheckOffset = existing.CheckOffset
 	} else {
-		// 首次启用，分配随机偏移
-		cfg.CheckOffset = model.RandomCheckOffset()
+		// 首次启用，随机分配 3~5 小时检查间隔
+		cfg.CheckOffset = model.DefaultGradeInterval()
 	}
 
 	if err := model.UpsertTaskConfig(c.Request.Context(), cfg); err != nil {

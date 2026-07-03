@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	htmltemplate "html/template"
+	"sort"
 	"strconv"
 	"time"
 
@@ -96,16 +97,24 @@ func (s *Scheduler) runTick(ctx context.Context) {
 		}
 	}
 
-	// 成绩任务：按 check_offset 匹配
-	offset := (now.Hour()*60 + now.Minute()) % 240
-	cfgs, err = model.GetGradeConfigsByOffset(ctx, offset)
+	// 成绩任务：按间隔分钟匹配（check_offset 作为分钟间隔）
+	gradeCfgs, err := model.GetEnabledGradeConfigs(ctx)
 	if err != nil {
 		common.SysError("scheduler: 查询成绩配置失败: " + err.Error())
 	} else {
-		for _, cfg := range cfgs {
-			s.dispatch(ctx, cfg)
+		unixNow := time.Now().Unix()
+		for _, cfg := range gradeCfgs {
+			elapsed := unixNow - cfg.UpdatedAt
+			interval := int64(cfg.CheckOffset) * 60
+			if interval <= 0 {
+				interval = 3600 // 默认 60 分钟
+			}
+			if elapsed >= interval {
+				s.dispatch(ctx, cfg)
+			}
 		}
 	}
+
 }
 
 func (s *Scheduler) dispatch(ctx context.Context, cfg model.UserTaskConfig) {
@@ -145,6 +154,7 @@ func (s *Scheduler) dispatch(ctx context.Context, cfg model.UserTaskConfig) {
 func (s *Scheduler) executeElectricity(ctx context.Context, cfg model.UserTaskConfig) error {
 	balance, err := s.electricityService.GetElectricityBalanceByUser(ctx, cfg.UserID)
 	if err != nil {
+		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
 		return fmt.Errorf("电费查询失败: %w", err)
 	}
 
@@ -155,11 +165,13 @@ func (s *Scheduler) executeElectricity(ctx context.Context, cfg model.UserTaskCo
 
 	user, err := model.GetUserByID(ctx, fmt.Sprintf("%d", cfg.UserID))
 	if err != nil || user.Email == nil || *user.Email == "" {
+		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
 		return fmt.Errorf("用户无邮箱")
 	}
 
 	dorm, err := model.GetDormBindingByUserID(ctx, cfg.UserID)
 	if err != nil {
+		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
 		return fmt.Errorf("获取宿舍绑定失败: %w", err)
 	}
 
@@ -169,6 +181,7 @@ func (s *Scheduler) executeElectricity(ctx context.Context, cfg model.UserTaskCo
 		Body:        s.renderElectricityBody(user, dorm, balance),
 		ContentType: "text/html",
 	}); err != nil {
+		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
 		return fmt.Errorf("邮件发送失败: %w", err)
 	}
 
@@ -179,12 +192,18 @@ func (s *Scheduler) executeElectricity(ctx context.Context, cfg model.UserTaskCo
 // ---------- 成绩任务 ----------
 
 func (s *Scheduler) executeGrade(ctx context.Context, cfg model.UserTaskConfig) error {
+	if !model.UserHasJwxtBinding(ctx, cfg.UserID) {
+		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
+		return fmt.Errorf("用户未绑定教务系统")
+	}
+
 	uid := fmt.Sprintf("%d", cfg.UserID)
 
 	grades, err := s.jwxtService.GetJwxtGradesWithPlan(ctx, uid, types.JwxtGradeQueryRequest{
 		Semester: common.GetCurrentSemester(),
 	})
 	if err != nil {
+		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
 		return fmt.Errorf("成绩查询失败: %w", err)
 	}
 
@@ -192,19 +211,30 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg model.UserTaskConfig) 
 	cacheKey := fmt.Sprintf("task:grade:snapshot:%d", cfg.UserID)
 	oldHash, err := common.RedisGet(ctx, cacheKey)
 	if err != nil {
-		_ = common.RedisSet(ctx, cacheKey, hash, 0)
-		return fmt.Errorf("成绩缓存已初始化")
+		if common.RedisIsNil(err) {
+			if err := common.RedisSet(ctx, cacheKey, hash, 180*24*time.Hour); err != nil {
+				return fmt.Errorf("成绩快照写入失败: %w", err)
+			}
+			s.checkAutoDisable(ctx, cfg.UserID, cfg.TaskType, s.gradeDisableDays)
+			_ = model.UpdateTaskConfigCheckTime(ctx, cfg.ID)
+			return fmt.Errorf("成绩缓存已初始化")
+		}
+		return fmt.Errorf("读取成绩缓存失败: %w", err)
 	}
 
 	if oldHash == hash {
 		s.checkAutoDisable(ctx, cfg.UserID, cfg.TaskType, s.gradeDisableDays)
+		_ = model.UpdateTaskConfigCheckTime(ctx, cfg.ID)
 		return fmt.Errorf("成绩无变化")
 	}
 
-	_ = common.RedisSet(ctx, cacheKey, hash, 0)
+	if err := common.RedisSet(ctx, cacheKey, hash, 180*24*time.Hour); err != nil {
+		return fmt.Errorf("成绩快照写入失败: %w", err)
+	}
 
 	user, err := model.GetUserByID(ctx, uid)
 	if err != nil || user.Email == nil || *user.Email == "" {
+		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
 		return fmt.Errorf("用户无邮箱")
 	}
 
@@ -214,10 +244,12 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg model.UserTaskConfig) 
 		Body:        s.renderGradeBody(user, grades, common.GetCurrentSemester()),
 		ContentType: "text/html",
 	}); err != nil {
+		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
 		return fmt.Errorf("邮件发送失败: %w", err)
 	}
 
 	s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
+	_ = model.UpdateTaskConfigCheckTime(ctx, cfg.ID)
 	return nil
 }
 
@@ -234,53 +266,44 @@ func (s *Scheduler) TestExecuteElectricity(ctx context.Context, userID int) erro
 // TestExecuteGrade 手动触发成绩提醒测试
 // force=true 时强制发送（跳过 hash 比对）
 func (s *Scheduler) TestExecuteGrade(ctx context.Context, userID int, force bool) error {
-	if force {
-		// 强制模式：清掉缓存，下次 executeGrade 会视为首次运行
-		_ = common.RedisDel(ctx, fmt.Sprintf("task:grade:snapshot:%d", userID))
-	}
-
 	cfg := model.UserTaskConfig{UserID: userID, TaskType: "grade"}
-	uid := fmt.Sprintf("%d", userID)
 
 	if !model.UserHasJwxtBinding(ctx, userID) {
 		return fmt.Errorf("用户 %d 未绑定教务系统", userID)
 	}
 
-	// 先查一次成绩确保有数据
-	grades, err := s.jwxtService.GetJwxtGradesWithPlan(ctx, uid, types.JwxtGradeQueryRequest{
-		Semester: common.GetCurrentSemester(),
-	})
-	if err != nil {
-		return fmt.Errorf("成绩查询失败: %w", err)
-	}
-
 	if force {
-		// 强制发送：跳过所有判断直接发邮件
-		user, err := model.GetUserByID(ctx, uid)
-		if err != nil || user.Email == nil || *user.Email == "" {
-			return fmt.Errorf("用户无邮箱")
-		}
-		if err := s.mailGW.Send(ctx, client.MailMessage{
-			To:          []string{*user.Email},
-			Subject:     "口袋安工大 · 成绩更新提醒",
-			Body:        s.renderGradeBody(user, grades, common.GetCurrentSemester()),
-			ContentType: "text/html",
-		}); err != nil {
-			return fmt.Errorf("邮件发送失败: %w", err)
-		}
-		s.updateLastSent(ctx, userID, "grade")
-		return nil
+		// 强制模式：清掉缓存，走标准 executeGrade 会视为首次运行并发送邮件
+		_ = common.RedisDel(ctx, fmt.Sprintf("task:grade:snapshot:%d", userID))
 	}
 
-	// 非强制：走标准 executeGrade 逻辑
+	// 非强制：走标准 executeGrade 逻辑；强制模式通过清缓存确保发送
 	if err := s.executeGrade(ctx, cfg); err != nil {
 		return err
 	}
 	return nil
 }
 
+type gradeHashItem struct {
+	CourseName string `json:"course_name"`
+	Score      string `json:"score"`
+	Credit     string `json:"credit"`
+}
+
+// gradeHash 基于稳定字段计算成绩快照 hash，降低因 HTML 链接参数、行顺序抖动导致的误判
 func gradeHash(grades []types.JwxtGradeResponse) string {
-	data, _ := json.Marshal(grades)
+	items := make([]gradeHashItem, 0, len(grades))
+	for _, g := range grades {
+		items = append(items, gradeHashItem{
+			CourseName: g.CourseName,
+			Score:      g.Score,
+			Credit:     g.Credit,
+		})
+	}
+	sort.Slice(items, func(i, j int) bool {
+		return items[i].CourseName < items[j].CourseName
+	})
+	data, _ := json.Marshal(items)
 	h := sha256.Sum256(data)
 	return hex.EncodeToString(h[:])
 }
@@ -288,18 +311,18 @@ func gradeHash(grades []types.JwxtGradeResponse) string {
 // ---------- 模板渲染 ----------
 
 type electricityTmplData struct {
-	Username             string
-	DormAddr             string
-	AirRemainAmp         float64
-	AirRemainAmpFormatted string
-	RoomRemainAmp        float64
+	Username               string
+	DormAddr               string
+	AirRemainAmp           float64
+	AirRemainAmpFormatted  string
+	RoomRemainAmp          float64
 	RoomRemainAmpFormatted string
-	ThresholdAir          float64
-	ThresholdAirFormatted   string
-	ThresholdRoom         float64
-	ThresholdRoomFormatted  string
-	Email                string
-	Year                 int
+	ThresholdAir           float64
+	ThresholdAirFormatted  string
+	ThresholdRoom          float64
+	ThresholdRoomFormatted string
+	Email                  string
+	Year                   int
 }
 
 type gradeCourseItem struct {
@@ -320,18 +343,18 @@ type gradeTmplData struct {
 
 func (s *Scheduler) renderElectricityBody(user *model.User, dorm *model.DormBinding, balance *types.ElectricityBalanceResult) string {
 	data := electricityTmplData{
-		Username:              user.Username,
-		DormAddr:              fmt.Sprintf("%s-%s-%s", dorm.Xiaoqu, dorm.LdId, dorm.RoomNo),
-		AirRemainAmp:          balance.AirRemainAmp,
-		AirRemainAmpFormatted: fmt.Sprintf("%.2f", balance.AirRemainAmp),
-		RoomRemainAmp:         balance.RoomRemainAmp,
+		Username:               user.Username,
+		DormAddr:               fmt.Sprintf("%s-%s-%s", dorm.Xiaoqu, dorm.LdId, dorm.RoomNo),
+		AirRemainAmp:           balance.AirRemainAmp,
+		AirRemainAmpFormatted:  fmt.Sprintf("%.2f", balance.AirRemainAmp),
+		RoomRemainAmp:          balance.RoomRemainAmp,
 		RoomRemainAmpFormatted: fmt.Sprintf("%.2f", balance.RoomRemainAmp),
-		ThresholdAir:             s.airThreshold,
-		ThresholdAirFormatted:    fmt.Sprintf("%.1f", s.airThreshold),
-		ThresholdRoom:            s.roomThreshold,
-		ThresholdRoomFormatted:   fmt.Sprintf("%.1f", s.roomThreshold),
-		Email:                 *user.Email,
-		Year:                  time.Now().Year(),
+		ThresholdAir:           s.airThreshold,
+		ThresholdAirFormatted:  fmt.Sprintf("%.1f", s.airThreshold),
+		ThresholdRoom:          s.roomThreshold,
+		ThresholdRoomFormatted: fmt.Sprintf("%.1f", s.roomThreshold),
+		Email:                  *user.Email,
+		Year:                   time.Now().Year(),
 	}
 
 	if s.electricityTmpl != nil {
@@ -456,12 +479,14 @@ func (s *Scheduler) checkAutoDisable(ctx context.Context, userID int, taskType s
 <p style="color:#6b85a6;font-size:12px">这是一封系统自动发送的邮件，请勿直接回复。</p>`,
 		daysStr, taskName)
 
-	_ = s.mailGW.Send(ctx, client.MailMessage{
+	if err := s.mailGW.Send(ctx, client.MailMessage{
 		To:          []string{*user.Email},
 		Subject:     "口袋安工大 · 定时任务已自动关闭",
 		Body:        body,
 		ContentType: "text/html",
-	})
+	}); err != nil {
+		common.SysError(fmt.Sprintf("scheduler: user=%d %s 自动关闭通知邮件发送失败: %v", userID, taskType, err))
+	}
 
 	common.SysLog(fmt.Sprintf("scheduler: user=%d %s 自动关闭（%d天未触发）", userID, taskType, maxDays))
 }
