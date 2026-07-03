@@ -57,30 +57,6 @@ export interface SummaryData {
   hourly: number[]
   weekly_requests: DailyCount[]
   top_paths: { path: string; count: number }[]
-  top_ips: { ip: string; count: number }[]
-}
-
-export interface UserStatsRow {
-  user_id: string
-  username: string
-  request_count: number
-  paths: string[]
-  last_request: string
-}
-
-export interface IPStatsRow {
-  ip: string
-  request_count: number
-  paths: string[]
-  user_ids: string[]
-  last_request: string
-}
-
-export interface HotIPRow {
-  ip: string
-  requests: number
-  threshold: number
-  risk: string
 }
 
 export interface LoginLogRow {
@@ -134,21 +110,6 @@ export interface OperationLogQuery {
 
 export async function fetchSummary(): Promise<SummaryData> {
   const { data } = await api.get('/stats/summary')
-  return data.data
-}
-
-export async function fetchUsers(page = 1, size = 20): Promise<Paginated<UserStatsRow>> {
-  const { data } = await api.get('/stats/users', { params: { page, size } })
-  return data.data
-}
-
-export async function fetchIPs(page = 1, size = 20): Promise<Paginated<IPStatsRow>> {
-  const { data } = await api.get('/stats/ips', { params: { page, size } })
-  return data.data
-}
-
-export async function fetchHotIPs(): Promise<HotIPRow[]> {
-  const { data } = await api.get('/stats/hot-ips')
   return data.data
 }
 

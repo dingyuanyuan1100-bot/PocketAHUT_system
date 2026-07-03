@@ -114,7 +114,8 @@ func ensureInitialized() {
 	loaded := loadState.loaded
 	loadState.RUnlock()
 	if !loaded {
-		panic("配置尚未初始化，config.Init() 在访问配置项目前必须被调用。")
+		_, _ = fmt.Fprintf(os.Stderr, "[FATAL] 配置尚未初始化，config.Init() 在访问配置项目前必须被调用。\n")
+		os.Exit(1)
 	}
 }
 

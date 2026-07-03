@@ -2,7 +2,6 @@ package common
 
 import (
 	"fmt"
-	"os"
 	"sync"
 	"time"
 
@@ -33,7 +32,8 @@ func FatalLog(v ...any) {
 	LogWriterMu.RLock()
 	_, _ = fmt.Fprintf(gin.DefaultErrorWriter, "[FATAL] %v | %v \n", t.Format("2006/01/02 - 15:04:05"), v)
 	LogWriterMu.RUnlock()
-	os.Exit(1)
+	// 使用 panic 而非 os.Exit(1)，确保 defer 链被执行
+	panic(fmt.Sprint(v...))
 }
 
 func LogStartupSuccess(startTime time.Time, port string) {

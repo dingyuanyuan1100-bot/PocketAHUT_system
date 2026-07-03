@@ -236,6 +236,9 @@ func main() {
 	// 优雅关闭日志缓冲协程（刷完未写入的日志）
 	logger.Stop()
 
+	// 释放 Redis 连接
+	common.CloseRedis()
+
 	common.SysLog("HTTP 服务器已安全关闭")
 }
 

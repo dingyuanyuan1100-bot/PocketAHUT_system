@@ -20,6 +20,13 @@ var (
 )
 
 // 初始化Redis客户端 该函数在init()之后被调用
+// CloseRedis 释放 Redis 连接
+func CloseRedis() {
+	if RDB != nil {
+		_ = RDB.Close()
+	}
+}
+
 func InitRedisClient() (err error) {
 	if config.RedisConnString() == "" {
 		RedisEnabled = false
