@@ -51,7 +51,7 @@ func (f *ClientFactory) NewVpnCasClient() *VpnCasClient {
 	return NewVpnCasClient(f.SharedTransport())
 }
 
-func (f *ClientFactory) NewJwxtClient() JwxtClient {
+func (f *ClientFactory) NewJwxtClient() *JwxtClient {
 	return NewJwxtClient(f.SharedTransport())
 }
 
