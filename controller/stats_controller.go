@@ -1,7 +1,7 @@
 package controller
 
 import (
-	"fmt"
+	"strconv"
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/service"
@@ -46,7 +46,7 @@ func (h *StatsHandler) GetSummary(c *gin.Context) {
 // @Param success query int false "状态：1-成功 0-失败"
 // @Param start_date query string false "开始日期 (2006-01-02)"
 // @Param end_date query string false "结束日期 (2006-01-02)"
-// @Success 200 {object} common.Response{data=types.PaginatedResponse{rows=[]types.LoginLogRow}}
+// @Success 200 {object} common.Response{data=types.PaginatedRows{rows=[]types.LoginLogRow}}
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/stats/login-logs [get]
 func (h *StatsHandler) GetLoginLogs(c *gin.Context) {
@@ -89,7 +89,7 @@ func (h *StatsHandler) GetLoginLogs(c *gin.Context) {
 // @Param success query int false "状态：1-成功 0-失败"
 // @Param start_date query string false "开始日期 (2006-01-02)"
 // @Param end_date query string false "结束日期 (2006-01-02)"
-// @Success 200 {object} common.Response{data=types.PaginatedResponse{rows=[]types.OperationLogRow}}
+// @Success 200 {object} common.Response{data=types.PaginatedRows{rows=[]types.OperationLogRow}}
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/stats/operation-logs [get]
 func (h *StatsHandler) GetOperationLogs(c *gin.Context) {
@@ -126,21 +126,9 @@ func parseIntQuery(v string) int {
 	if v == "" {
 		return 0
 	}
-	n, err := parseInt(v)
+	n, err := strconv.Atoi(v)
 	if err != nil {
 		return 0
 	}
 	return n
-}
-
-func parseInt(s string) (int, error) {
-	n := 0
-	for _, c := range s {
-		if c >= '0' && c <= '9' {
-			n = n*10 + int(c-'0')
-		} else {
-			return 0, fmt.Errorf("invalid int: %s", s)
-		}
-	}
-	return n, nil
 }

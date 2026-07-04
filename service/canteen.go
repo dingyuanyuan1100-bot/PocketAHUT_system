@@ -34,6 +34,30 @@ func NewCanteenService() *CanteenService {
 	return &CanteenService{db: model.GetDB()}
 }
 
+// ---------- 缓存失效 ----------
+
+func (s *CanteenService) invalidateWindowsCache() {
+	if !common.RedisEnabled || common.RDB == nil {
+		return
+	}
+	_ = common.RedisDelByPrefix(context.Background(), "cache:canteen:windows")
+}
+
+func (s *CanteenService) invalidateCategoriesCache() {
+	if !common.RedisEnabled || common.RDB == nil {
+		return
+	}
+	_ = common.RedisDel(context.Background(), common.CacheKeyCanteenCategories())
+}
+
+func (s *CanteenService) invalidateDishesCache() {
+	if !common.RedisEnabled || common.RDB == nil {
+		return
+	}
+	_ = common.RedisDelByPrefix(context.Background(), "cache:canteen:dishes")
+	_ = common.RedisDelByPrefix(context.Background(), "cache:canteen:compare")
+}
+
 // ---------- 窗口 CRUD ----------
 
 func (s *CanteenService) ListWindows(q *types.WindowQuery) (*types.PaginatedRows, error) {
@@ -66,15 +90,27 @@ func (s *CanteenService) ListWindows(q *types.WindowQuery) (*types.PaginatedRows
 }
 
 func (s *CanteenService) CreateWindow(w *model.Window) error {
-	return s.db.Create(w).Error
+	if err := s.db.Create(w).Error; err != nil {
+		return err
+	}
+	s.invalidateWindowsCache()
+	return nil
 }
 
 func (s *CanteenService) UpdateWindow(id int, data map[string]any) error {
-	return s.db.Model(&model.Window{}).Where("id = ?", id).Updates(data).Error
+	if err := s.db.Model(&model.Window{}).Where("id = ?", id).Updates(data).Error; err != nil {
+		return err
+	}
+	s.invalidateWindowsCache()
+	return nil
 }
 
 func (s *CanteenService) DeleteWindow(id int) error {
-	return s.db.Delete(&model.Window{}, id).Error
+	if err := s.db.Delete(&model.Window{}, id).Error; err != nil {
+		return err
+	}
+	s.invalidateWindowsCache()
+	return nil
 }
 
 // ---------- 分类 CRUD ----------
@@ -97,15 +133,27 @@ func (s *CanteenService) ListCategories() ([]model.DishCategory, error) {
 }
 
 func (s *CanteenService) CreateCategory(c *model.DishCategory) error {
-	return s.db.Create(c).Error
+	if err := s.db.Create(c).Error; err != nil {
+		return err
+	}
+	s.invalidateCategoriesCache()
+	return nil
 }
 
 func (s *CanteenService) UpdateCategory(id int, data map[string]any) error {
-	return s.db.Model(&model.DishCategory{}).Where("id = ?", id).Updates(data).Error
+	if err := s.db.Model(&model.DishCategory{}).Where("id = ?", id).Updates(data).Error; err != nil {
+		return err
+	}
+	s.invalidateCategoriesCache()
+	return nil
 }
 
 func (s *CanteenService) DeleteCategory(id int) error {
-	return s.db.Delete(&model.DishCategory{}, id).Error
+	if err := s.db.Delete(&model.DishCategory{}, id).Error; err != nil {
+		return err
+	}
+	s.invalidateCategoriesCache()
+	return nil
 }
 
 // ---------- 菜品 CRUD + 多条件查询 ----------
@@ -189,7 +237,11 @@ func (s *CanteenService) ListDishes(q *types.DishQuery) (*types.PaginatedRows, e
 }
 
 func (s *CanteenService) CreateDish(d *model.Dish) error {
-	return s.db.Create(d).Error
+	if err := s.db.Create(d).Error; err != nil {
+		return err
+	}
+	s.invalidateDishesCache()
+	return nil
 }
 
 // BatchCreateDishes 批量导入菜品（同窗口）
@@ -209,15 +261,24 @@ func (s *CanteenService) BatchCreateDishes(req *types.BatchCreateDishRequest) (i
 	if err := s.db.CreateInBatches(dishes, 100).Error; err != nil {
 		return 0, err
 	}
+	s.invalidateDishesCache()
 	return len(dishes), nil
 }
 
 func (s *CanteenService) UpdateDish(id int, data map[string]any) error {
-	return s.db.Model(&model.Dish{}).Where("id = ?", id).Updates(data).Error
+	if err := s.db.Model(&model.Dish{}).Where("id = ?", id).Updates(data).Error; err != nil {
+		return err
+	}
+	s.invalidateDishesCache()
+	return nil
 }
 
 func (s *CanteenService) DeleteDish(id int) error {
-	return s.db.Delete(&model.Dish{}, id).Error
+	if err := s.db.Delete(&model.Dish{}, id).Error; err != nil {
+		return err
+	}
+	s.invalidateDishesCache()
+	return nil
 }
 
 // ---------- 比价 ----------

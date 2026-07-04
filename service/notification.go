@@ -28,7 +28,7 @@ func (s *NotificationService) invalidateCache(ctx context.Context) {
 }
 
 // Create 新增通知
-func (s *NotificationService) Create(req *types.CreateNotificationReq) (*types.NotificationVO, error) {
+func (s *NotificationService) Create(ctx context.Context, req *types.CreateNotificationReq) (*types.NotificationVO, error) {
 	now := time.Now()
 	n := model.Notification{
 		Title:     req.Title,
@@ -40,15 +40,15 @@ func (s *NotificationService) Create(req *types.CreateNotificationReq) (*types.N
 	if n.Status == "" {
 		n.Status = "draft"
 	}
-	if err := s.db.Create(&n).Error; err != nil {
+	if err := s.db.WithContext(ctx).Create(&n).Error; err != nil {
 		return nil, fmt.Errorf("创建通知失败: %w", err)
 	}
-	s.invalidateCache(context.Background())
+	s.invalidateCache(ctx)
 	return s.toVO(&n), nil
 }
 
 // Update 编辑通知
-func (s *NotificationService) Update(id int, req *types.UpdateNotificationReq) (*types.NotificationVO, error) {
+func (s *NotificationService) Update(ctx context.Context, id int, req *types.UpdateNotificationReq) (*types.NotificationVO, error) {
 	n, err := s.getByID(id)
 	if err != nil {
 		return nil, err
@@ -57,25 +57,25 @@ func (s *NotificationService) Update(id int, req *types.UpdateNotificationReq) (
 	n.Content = req.Content
 	n.Status = req.Status
 	n.UpdatedAt = time.Now()
-	if err := s.db.Save(n).Error; err != nil {
+	if err := s.db.WithContext(ctx).Save(n).Error; err != nil {
 		return nil, fmt.Errorf("更新通知失败: %w", err)
 	}
-	s.invalidateCache(context.Background())
+	s.invalidateCache(ctx)
 	return s.toVO(n), nil
 }
 
 // Delete 删除通知
-func (s *NotificationService) Delete(id int) error {
-	if err := s.db.Delete(&model.Notification{}, id).Error; err != nil {
+func (s *NotificationService) Delete(ctx context.Context, id int) error {
+	if err := s.db.WithContext(ctx).Delete(&model.Notification{}, id).Error; err != nil {
 		return fmt.Errorf("删除通知失败: %w", err)
 	}
-	s.invalidateCache(context.Background())
+	s.invalidateCache(ctx)
 	return nil
 }
 
 // List 通知列表（分页 + 状态筛选）
-func (s *NotificationService) List(q *types.NotificationQuery) (*types.PaginatedRows, error) {
-	query := s.db.Model(&model.Notification{})
+func (s *NotificationService) List(ctx context.Context, q *types.NotificationQuery) (*types.PaginatedRows, error) {
+	query := s.db.WithContext(ctx).Model(&model.Notification{})
 	if q.Status != "" {
 		query = query.Where("status = ?", q.Status)
 	}
@@ -102,8 +102,7 @@ func (s *NotificationService) List(q *types.NotificationQuery) (*types.Paginated
 
 // GetLatest 获取最新一条已发布通知
 // since 为 ISO 时间戳，指定后仅返回此时间之后发布的通知
-func (s *NotificationService) GetLatest(since string) (*types.LatestNotificationVO, error) {
-	ctx := context.Background()
+func (s *NotificationService) GetLatest(ctx context.Context, since string) (*types.LatestNotificationVO, error) {
 	cacheKey := common.CacheKeyNotificationLatest()
 
 	// 优先走 Redis 缓存
@@ -125,7 +124,7 @@ func (s *NotificationService) GetLatest(since string) (*types.LatestNotification
 	}
 
 	// 缓存未命中 → 查数据库
-	query := s.db.Where("status = ?", "published")
+	query := s.db.WithContext(ctx).Where("status = ?", "published")
 	if since != "" {
 		if t, err := time.ParseInLocation("2006-01-02 15:04:05", since, time.Local); err == nil {
 			query = query.Where("created_at >= ?", t)

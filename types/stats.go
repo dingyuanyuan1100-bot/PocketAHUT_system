@@ -75,7 +75,4 @@ type OperationLogRow struct {
 	CreatedAt    string `json:"created_at"`
 }
 
-type PaginatedResponse struct {
-	Total int64       `json:"total"`
-	Rows  any `json:"rows"`
-}
+

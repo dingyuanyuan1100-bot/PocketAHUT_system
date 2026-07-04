@@ -86,6 +86,21 @@ func RedisDel(ctx context.Context, key string) error {
 	return RDB.Del(ctx, key).Err()
 }
 
+// RedisDelByPrefix 使用 Lua 脚本按前缀批量删除键
+func RedisDelByPrefix(ctx context.Context, prefix string) error {
+	if !RedisEnabled {
+		return nil
+	}
+	script := `
+local keys = redis.call("KEYS", ARGV[1])
+if #keys > 0 then
+	return redis.call("DEL", unpack(keys))
+end
+return 0
+`
+	return RDB.Eval(ctx, script, nil, prefix+"*").Err()
+}
+
 // RedisIsNil 判断错误是否为 redis 键不存在
 func RedisIsNil(err error) bool {
 	return errors.Is(err, redis.Nil)

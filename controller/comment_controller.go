@@ -1,12 +1,10 @@
 package controller
 
 import (
-	"fmt"
 	"strconv"
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/model"
 	"github.com/domye/campus/service"
 	"github.com/gin-gonic/gin"
 )
@@ -127,72 +125,14 @@ func (h *CommentHandler) AdminApprove(c *gin.Context) {
 func (h *CommentHandler) AdminList(c *gin.Context) {
 	page := getPage(c)
 	size := getSize(c)
-	db := model.GetDB().WithContext(c.Request.Context())
+	status := c.Query("status")
 
-	countQ := db.Model(&model.Comment{}).Joins("LEFT JOIN windows ON windows.id = comments.window_id")
-	if s := c.Query("status"); s != "" {
-		if v, e := strconv.Atoi(s); e == nil {
-			countQ = countQ.Where("comments.status = ?", v)
-		}
-	}
-	var total int64
-	if err := countQ.Count(&total).Error; err != nil {
+	total, rows, err := h.svc.AdminList(c.Request.Context(), page, size, status)
+	if err != nil {
 		common.Fail(c, 500, err.Error())
 		return
 	}
-
-	type row struct {
-		model.Comment
-		WindowName string `json:"window_name"`
-		CanteenID  int    `json:"canteen_id"`
-		CampusID   int    `json:"campus_id"`
-	}
-	dataQ := db.Model(&model.Comment{}).
-		Select(`comments.*, windows.name as window_name, windows.canteen_id, windows.campus_id`).
-		Joins("LEFT JOIN windows ON windows.id = comments.window_id")
-	if s := c.Query("status"); s != "" {
-		if v, e := strconv.Atoi(s); e == nil {
-			dataQ = dataQ.Where("comments.status = ?", v)
-		}
-	}
-	var rows []row
-	if err := dataQ.Order("comments.created_at desc").Offset((page - 1) * size).Limit(size).Scan(&rows).Error; err != nil {
-		common.Fail(c, 500, err.Error())
-		return
-	}
-
-	type vo struct {
-		ID          int    `json:"id"`
-		UserID      int    `json:"user_id"`
-		Username    string `json:"username"`
-		Content     string `json:"content"`
-		Status      int    `json:"status"`
-		CreatedAt   string `json:"created_at"`
-		WindowID    int    `json:"window_id"`
-		WindowName  string `json:"window_name"`
-		CanteenName string `json:"canteen_name"`
-		CampusName  string `json:"campus_name"`
-	}
-	result := make([]vo, len(rows))
-	for i, r := range rows {
-		uname := "匿名用户"
-		if u, e := model.GetUserByID(c.Request.Context(), fmt.Sprintf("%d", r.UserID)); e == nil {
-			uname = u.Username
-		}
-		result[i] = vo{
-			ID:          r.ID,
-			UserID:      r.UserID,
-			Username:    uname,
-			Content:     r.Content,
-			Status:      r.Status,
-			CreatedAt:   r.CreatedAt.Format("2006-01-02 15:04:05"),
-			WindowID:    r.WindowID,
-			WindowName:  r.WindowName,
-			CanteenName: model.CanteenNames[r.CanteenID],
-			CampusName:  model.CampusNames[r.CampusID],
-		}
-	}
-	common.Success(c, map[string]any{"total": total, "rows": result})
+	common.Success(c, map[string]any{"total": total, "rows": rows})
 }
 
 // Random 随机获取已通过评论

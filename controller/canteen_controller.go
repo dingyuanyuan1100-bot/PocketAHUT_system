@@ -84,7 +84,11 @@ func (h *CanteenHandler) CreateWindow(c *gin.Context) {
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/window/{id} [put]
 func (h *CanteenHandler) UpdateWindow(c *gin.Context) {
-	id, _ := strconv.Atoi(c.Param("id"))
+	id := getPathInt(c, "id")
+	if id <= 0 {
+		common.Fail(c, 400, "无效的窗口ID")
+		return
+	}
 	var data map[string]any
 	if err := c.ShouldBindJSON(&data); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
@@ -108,7 +112,11 @@ func (h *CanteenHandler) UpdateWindow(c *gin.Context) {
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/window/{id} [delete]
 func (h *CanteenHandler) DeleteWindow(c *gin.Context) {
-	id, _ := strconv.Atoi(c.Param("id"))
+	id := getPathInt(c, "id")
+	if id <= 0 {
+		common.Fail(c, 400, "无效的窗口ID")
+		return
+	}
 	if err := h.svc.DeleteWindow(id); err != nil {
 		common.Fail(c, 500, err.Error())
 		return
@@ -170,7 +178,11 @@ func (h *CanteenHandler) CreateCategory(c *gin.Context) {
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish-category/{id} [put]
 func (h *CanteenHandler) UpdateCategory(c *gin.Context) {
-	id, _ := strconv.Atoi(c.Param("id"))
+	id := getPathInt(c, "id")
+	if id <= 0 {
+		common.Fail(c, 400, "无效的分类ID")
+		return
+	}
 	var data map[string]any
 	if err := c.ShouldBindJSON(&data); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
@@ -194,7 +206,11 @@ func (h *CanteenHandler) UpdateCategory(c *gin.Context) {
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish-category/{id} [delete]
 func (h *CanteenHandler) DeleteCategory(c *gin.Context) {
-	id, _ := strconv.Atoi(c.Param("id"))
+	id := getPathInt(c, "id")
+	if id <= 0 {
+		common.Fail(c, 400, "无效的分类ID")
+		return
+	}
 	if err := h.svc.DeleteCategory(id); err != nil {
 		common.Fail(c, 500, err.Error())
 		return
@@ -278,7 +294,11 @@ func (h *CanteenHandler) CreateDish(c *gin.Context) {
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish/{id} [put]
 func (h *CanteenHandler) UpdateDish(c *gin.Context) {
-	id, _ := strconv.Atoi(c.Param("id"))
+	id := getPathInt(c, "id")
+	if id <= 0 {
+		common.Fail(c, 400, "无效的菜品ID")
+		return
+	}
 	var data map[string]any
 	if err := c.ShouldBindJSON(&data); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
@@ -302,7 +322,11 @@ func (h *CanteenHandler) UpdateDish(c *gin.Context) {
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish/{id} [delete]
 func (h *CanteenHandler) DeleteDish(c *gin.Context) {
-	id, _ := strconv.Atoi(c.Param("id"))
+	id := getPathInt(c, "id")
+	if id <= 0 {
+		common.Fail(c, 400, "无效的菜品ID")
+		return
+	}
 	if err := h.svc.DeleteDish(id); err != nil {
 		common.Fail(c, 500, err.Error())
 		return

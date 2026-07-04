@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/domye/campus/model"
@@ -137,6 +138,87 @@ func (s *CommentService) AdminApprove(ctx context.Context, commentID int, status
 		return fmt.Errorf("评论不存在或已审核")
 	}
 	return nil
+}
+
+// AdminListVO 管理后台评论列表视图
+// 本结构仅在 AdminList 内部使用，不暴露给外部包
+
+type adminCommentRow struct {
+	model.Comment
+	WindowName string `gorm:"column:window_name"`
+	CanteenID  int    `gorm:"column:canteen_id"`
+	CampusID   int    `gorm:"column:campus_id"`
+}
+
+type AdminListRow struct {
+	ID          int    `json:"id"`
+	UserID      int    `json:"user_id"`
+	Username    string `json:"username"`
+	Content     string `json:"content"`
+	Status      int    `json:"status"`
+	CreatedAt   string `json:"created_at"`
+	WindowID    int    `json:"window_id"`
+	WindowName  string `json:"window_name"`
+	CanteenName string `json:"canteen_name"`
+	CampusName  string `json:"campus_name"`
+}
+
+// AdminList 管理后台评论列表（分页 + 状态筛选）
+func (s *CommentService) AdminList(ctx context.Context, page, size int, statusFilter string) (total int64, rows []AdminListRow, err error) {
+	if page < 1 {
+		page = 1
+	}
+	if size < 1 || size > 100 {
+		size = 20
+	}
+
+	countQ := s.db.WithContext(ctx).Model(&model.Comment{}).
+		Joins("LEFT JOIN windows ON windows.id = comments.window_id")
+	if v, e := strconv.Atoi(statusFilter); e == nil {
+		countQ = countQ.Where("comments.status = ?", v)
+	}
+	if err := countQ.Count(&total).Error; err != nil {
+		return 0, nil, err
+	}
+
+	var tmp []adminCommentRow
+	dataQ := s.db.WithContext(ctx).Table("comments").
+		Select(`comments.*, windows.name as window_name, windows.canteen_id, windows.campus_id`).
+		Joins("LEFT JOIN windows ON windows.id = comments.window_id")
+	if v, e := strconv.Atoi(statusFilter); e == nil {
+		dataQ = dataQ.Where("comments.status = ?", v)
+	}
+	if err := dataQ.Order("comments.created_at desc").Offset((page - 1) * size).Limit(size).Scan(&tmp).Error; err != nil {
+		return 0, nil, err
+	}
+
+	// 批量加载用户名，避免 N+1
+	userIDs := make([]int, len(tmp))
+	for i, r := range tmp {
+		userIDs[i] = r.UserID
+	}
+	userMap, _ := model.GetUsersByIDs(ctx, userIDs)
+
+	rows = make([]AdminListRow, len(tmp))
+	for i, r := range tmp {
+		username := "匿名用户"
+		if u, ok := userMap[r.UserID]; ok {
+			username = u.Username
+		}
+		rows[i] = AdminListRow{
+			ID:          r.ID,
+			UserID:      r.UserID,
+			Username:    username,
+			Content:     r.Content,
+			Status:      r.Status,
+			CreatedAt:   r.CreatedAt.Format("2006-01-02 15:04:05"),
+			WindowID:    r.WindowID,
+			WindowName:  r.WindowName,
+			CanteenName: model.CanteenNames[r.CanteenID],
+			CampusName:  model.CampusNames[r.CampusID],
+		}
+	}
+	return total, rows, nil
 }
 
 func (s *CommentService) Random(ctx context.Context, limit int) ([]RandomCommentVO, error) {

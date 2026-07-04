@@ -26,7 +26,7 @@ func NewNotificationHandler(svc *service.NotificationService) *NotificationHandl
 // @Router /notification/latest [get]
 func (h *NotificationHandler) GetLatest(c *gin.Context) {
 	since := c.Query("since")
-	n, err := h.svc.GetLatest(since)
+	n, err := h.svc.GetLatest(c.Request.Context(), since)
 	if err != nil {
 		common.Fail(c, 500, err.Error())
 		return
@@ -51,7 +51,7 @@ func (h *NotificationHandler) List(c *gin.Context) {
 	q.Size = getSize(c)
 	q.Status = c.Query("status")
 
-	resp, err := h.svc.List(&q)
+	resp, err := h.svc.List(c.Request.Context(), &q)
 	if err != nil {
 		common.Fail(c, 500, err.Error())
 		return
@@ -81,7 +81,7 @@ func (h *NotificationHandler) Create(c *gin.Context) {
 		common.Fail(c, 400, "内容不能为空")
 		return
 	}
-	n, err := h.svc.Create(&req)
+	n, err := h.svc.Create(c.Request.Context(), &req)
 	if err != nil {
 		common.Fail(c, 500, err.Error())
 		return
@@ -117,7 +117,7 @@ func (h *NotificationHandler) Update(c *gin.Context) {
 		common.Fail(c, 400, "内容不能为空")
 		return
 	}
-	n, err := h.svc.Update(id, &req)
+	n, err := h.svc.Update(c.Request.Context(), id, &req)
 	if err != nil {
 		common.Fail(c, 500, err.Error())
 		return
@@ -139,7 +139,7 @@ func (h *NotificationHandler) Delete(c *gin.Context) {
 		common.Fail(c, 400, "无效的通知ID")
 		return
 	}
-	if err := h.svc.Delete(id); err != nil {
+	if err := h.svc.Delete(c.Request.Context(), id); err != nil {
 		common.Fail(c, 500, err.Error())
 		return
 	}

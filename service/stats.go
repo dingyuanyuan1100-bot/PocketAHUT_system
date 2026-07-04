@@ -49,7 +49,7 @@ func (s *StatsService) GetSummary(ctx context.Context) (*types.SummaryResponse, 
 	}
 
 	// 从 OperationLog 获取今日活跃用户数和 IP 数
-	todayStart := now.Truncate(24 * time.Hour)
+	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	var userCount, ipCount int64
 	s.db.Model(&model.OperationLog{}).Where("created_at >= ? AND user_id != ''", todayStart).Distinct("user_id").Count(&userCount)
 	s.db.Model(&model.OperationLog{}).Where("created_at >= ?", todayStart).Distinct("ip").Count(&ipCount)
@@ -110,7 +110,7 @@ func (s *StatsService) getWeeklyCounts(ctx context.Context, now time.Time) []typ
 
 // ---------- 登录日志 ----------
 
-func (s *StatsService) GetLoginLogs(ctx context.Context, q *types.LoginLogQuery) (*types.PaginatedResponse, error) {
+func (s *StatsService) GetLoginLogs(ctx context.Context, q *types.LoginLogQuery) (*types.PaginatedRows, error) {
 	offset := (q.Page - 1) * q.Size
 	query := s.db.Model(&model.LoginLog{})
 
@@ -153,12 +153,12 @@ func (s *StatsService) GetLoginLogs(ctx context.Context, q *types.LoginLogQuery)
 	if rows == nil {
 		rows = []types.LoginLogRow{}
 	}
-	return &types.PaginatedResponse{Total: total, Rows: rows}, nil
+	return &types.PaginatedRows{Total: total, Rows: rows}, nil
 }
 
 // ---------- 操作日志 ----------
 
-func (s *StatsService) GetOperationLogs(ctx context.Context, q *types.OperationLogQuery) (*types.PaginatedResponse, error) {
+func (s *StatsService) GetOperationLogs(ctx context.Context, q *types.OperationLogQuery) (*types.PaginatedRows, error) {
 	offset := (q.Page - 1) * q.Size
 	query := s.db.Model(&model.OperationLog{})
 
@@ -205,7 +205,7 @@ func (s *StatsService) GetOperationLogs(ctx context.Context, q *types.OperationL
 	if rows == nil {
 		rows = []types.OperationLogRow{}
 	}
-	return &types.PaginatedResponse{Total: total, Rows: rows}, nil
+	return &types.PaginatedRows{Total: total, Rows: rows}, nil
 }
 
 // ---------- 数据清理 ----------
