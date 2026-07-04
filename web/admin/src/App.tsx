@@ -7,9 +7,6 @@ import Sidebar from './components/Sidebar'
 
 const LoginPage = lazy(() => import('./pages/Login'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
-const Users = lazy(() => import('./pages/Users'))
-const IPs = lazy(() => import('./pages/IPs'))
-const HotIPs = lazy(() => import('./pages/HotIPs'))
 const LoginLogs = lazy(() => import('./pages/LoginLogs'))
 const OperationLogs = lazy(() => import('./pages/OperationLogs'))
 const Windows = lazy(() => import('./pages/Windows'))
@@ -19,13 +16,10 @@ const Synonyms = lazy(() => import('./pages/Synonyms'))
 const Notifications = lazy(() => import('./pages/Notifications'))
 const Comments = lazy(() => import('./pages/Comments'))
 
-export type PageKey = 'dashboard' | 'users' | 'ips' | 'hot-ips' | 'login-logs' | 'operation-logs' | 'windows' | 'dishes' | 'dish-categories' | 'synonyms' | 'notifications' | 'comments'
+export type PageKey = 'dashboard' | 'login-logs' | 'operation-logs' | 'windows' | 'dishes' | 'dish-categories' | 'synonyms' | 'notifications' | 'comments'
 
 const pageTitles: Record<PageKey, string> = {
   dashboard: '监控概览',
-  users: '用户统计',
-  ips: 'IP 统计',
-  'hot-ips': '高频检测',
   'login-logs': '登录日志',
   'operation-logs': '操作日志',
   windows: '窗口管理',
@@ -38,9 +32,6 @@ const pageTitles: Record<PageKey, string> = {
 
 const pageComponents: Record<PageKey, React.LazyExoticComponent<React.ComponentType>> = {
   dashboard: Dashboard,
-  users: Users,
-  ips: IPs,
-  'hot-ips': HotIPs,
   'login-logs': LoginLogs,
   'operation-logs': OperationLogs,
   windows: Windows,

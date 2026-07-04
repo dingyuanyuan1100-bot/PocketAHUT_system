@@ -35,7 +35,7 @@ func (h *NewsHandler) GetArticle(c *gin.Context) {
 	// 从 JWT 上下文获取当前用户（用于 VPN 会话隔离）
 	userID := middleware.GetUserID(c)
 
-	content, err := h.svc.GetArticleContent(articleURL, userID)
+	content, err := h.svc.GetArticleContent(c.Request.Context(), articleURL, userID)
 	if err != nil {
 		common.Fail(c, 400, err.Error())
 		return
@@ -59,9 +59,9 @@ func (h *NewsHandler) GetNews(c *gin.Context) {
 	var err error
 
 	if newsType == "" {
-		news, err = h.svc.GetAllNews()
+		news, err = h.svc.GetAllNews(c.Request.Context())
 	} else {
-		news, err = h.svc.GetNews(service.NewsType(newsType))
+		news, err = h.svc.GetNews(c.Request.Context(), service.NewsType(newsType))
 	}
 
 	if err != nil {

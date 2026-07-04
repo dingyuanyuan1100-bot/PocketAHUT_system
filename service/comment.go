@@ -77,8 +77,17 @@ func (s *CommentService) ListByWindow(ctx context.Context, windowID, page, size,
 	}
 
 	list = make([]CommentVO, len(comments))
+	// 批量加载用户名，避免 N+1 查询
+	userIDs := make([]int, len(comments))
 	for i, c := range comments {
-		username, _ := s.getUsername(ctx, c.UserID)
+		userIDs[i] = c.UserID
+	}
+	userMap, _ := model.GetUsersByIDs(ctx, userIDs)
+	for i, c := range comments {
+		username := "匿名用户"
+		if u, ok := userMap[c.UserID]; ok {
+			username = u.Username
+		}
 		list[i] = CommentVO{
 			ID:        c.ID,
 			UserID:    c.UserID,
@@ -154,8 +163,17 @@ func (s *CommentService) Random(ctx context.Context, limit int) ([]RandomComment
 	}
 
 	result := make([]RandomCommentVO, len(rows))
+	// 批量加载用户名，避免 N+1 查询
+	userIDs := make([]int, len(rows))
 	for i, r := range rows {
-		username, _ := s.getUsername(ctx, r.UserID)
+		userIDs[i] = r.UserID
+	}
+	userMap, _ := model.GetUsersByIDs(ctx, userIDs)
+	for i, r := range rows {
+		username := "匿名用户"
+		if u, ok := userMap[r.UserID]; ok {
+			username = u.Username
+		}
 		result[i] = RandomCommentVO{
 			ID:          r.ID,
 			Content:     r.Content,
@@ -170,10 +188,4 @@ func (s *CommentService) Random(ctx context.Context, limit int) ([]RandomComment
 	return result, nil
 }
 
-func (s *CommentService) getUsername(ctx context.Context, userID int) (string, error) {
-	user, err := model.GetUserByID(ctx, fmt.Sprintf("%d", userID))
-	if err != nil {
-		return "匿名用户", nil
-	}
-	return user.Username, nil
-}
+
