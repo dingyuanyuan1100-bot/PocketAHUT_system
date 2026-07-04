@@ -26,6 +26,7 @@ pool_size = 10
 
 [client]
 http_proxy = ""
+jwxt_vpn_enabled = false   # 教务系统是否走 VPN CAS 代理
 
 
 [electricity]

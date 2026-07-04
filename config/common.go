@@ -57,7 +57,8 @@ type RedisConfig struct {
 }
 
 type ClientConfig struct {
-	HTTPProxy string `toml:"http_proxy"`
+	HTTPProxy      string `toml:"http_proxy"`
+	JwxtVpnEnabled bool   `toml:"jwxt_vpn_enabled"`
 }
 
 type ElectricityConfig struct {

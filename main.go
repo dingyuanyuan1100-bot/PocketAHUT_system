@@ -124,7 +124,7 @@ func main() {
 	classroomHandler := controller.NewClassroomHandler(&classroomService)
 
 	jwxtClient := clientFactory.NewJwxtClient()
-	jwxtService := service.NewJwxtService(&jwxtClient)
+	jwxtService := service.NewJwxtService(jwxtClient)
 	jwxtHandler := controller.NewJwxtHandler(&jwxtService)
 
 	newsService := service.NewNewsService()
