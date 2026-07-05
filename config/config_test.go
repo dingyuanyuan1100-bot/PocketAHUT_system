@@ -1,0 +1,177 @@
+package config
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+)
+
+func fullTestConfig() Config {
+	return Config{
+		App: AppConfig{
+			ConfigVersion: "v-test",
+			GinMode:       "DEBUG",
+			Port:          8088,
+			LogDir:        "./test-logs",
+			Debug:         true,
+			Timezone:      "UTC",
+		},
+		Auth: AuthConfig{
+			JWTSecret:   "jwt-secret",
+			AdminSecret: "admin-secret",
+		},
+		Dorm: DormConfig{TaskID: "dorm-task"},
+		Database: DatabaseConfig{
+			DSN:                   "postgres://user:pass@localhost:5432/campus_test",
+			MaxIdleConns:          3,
+			MaxOpenConns:          9,
+			MaxLifetime:           120,
+			SysPasswordEncryptKey: "sys-key",
+		},
+		Redis: RedisConfig{
+			ConnString: "redis://localhost:6379/15",
+			PoolSize:   6,
+		},
+		Client: ClientConfig{HTTPProxy: "http://127.0.0.1:7890"},
+		Electricity: ElectricityConfig{
+			Username: "electric-user",
+			Password: "electric-pass",
+		},
+		Mail: MailConfig{
+			Host:     "smtp.example.com",
+			Port:     2525,
+			Username: "mailer",
+			Password: "mail-pass",
+			From:     "noreply@example.com",
+			FromName: "Campus",
+			UseTLS:   true,
+			Timeout:  20,
+		},
+		EmailVerify: EmailVerifyConfig{
+			CodeLength: 8,
+			CodeTTL:    900,
+			SendGap:    120,
+		},
+		WeChat: WeChatConfig{
+			AppID:     "wx-app-id",
+			AppSecret: "wx-secret",
+		},
+	}
+}
+
+func TestSetForTestingExposesAppAndAuthGetters(t *testing.T) {
+	SetForTesting(fullTestConfig())
+
+	require.Equal(t, "v-test", ConfigVersion())
+	require.Equal(t, "debug", GinMode())
+	require.Equal(t, "8088", ServerPort())
+	require.Equal(t, "./test-logs", LogDir())
+	require.True(t, DebugEnabled())
+	require.Equal(t, "UTC", Timezone())
+	require.Equal(t, "dorm-task", DormTaskID())
+	require.Equal(t, "jwt-secret", JWTSecret())
+	require.Equal(t, "admin-secret", AdminSecret())
+}
+
+func TestSetForTestingExposesClientAndServiceGetters(t *testing.T) {
+	SetForTesting(fullTestConfig())
+
+	require.Equal(t, "http://127.0.0.1:7890", ClientHTTPProxy())
+	require.Equal(t, "electric-user", ElectricityUsername())
+	require.Equal(t, "electric-pass", ElectricityPassword())
+	require.Equal(t, "redis://localhost:6379/15", RedisConnString())
+	require.Equal(t, 6, RedisPoolSize())
+	require.Equal(t, "postgres://user:pass@localhost:5432/campus_test", SQLDSN())
+	require.Equal(t, 3, SQLMaxIdleConns())
+	require.Equal(t, 9, SQLMaxOpenConns())
+	require.Equal(t, 120, SQLMaxLifetime())
+	require.Equal(t, "sys-key", SysPasswordEncryptKey())
+	require.Equal(t, "wx-app-id", WeChatAppID())
+	require.Equal(t, "wx-secret", WeChatAppSecret())
+}
+
+func TestSetForTestingExposesMailAndEmailVerifyGetters(t *testing.T) {
+	SetForTesting(fullTestConfig())
+
+	require.Equal(t, "smtp.example.com", MailHost())
+	require.Equal(t, 2525, MailPort())
+	require.Equal(t, "mailer", MailUsername())
+	require.Equal(t, "mail-pass", MailPassword())
+	require.Equal(t, "noreply@example.com", MailFrom())
+	require.Equal(t, "Campus", MailFromName())
+	require.True(t, MailUseTLS())
+	require.Equal(t, 20, MailTimeout())
+	require.Equal(t, 8, EmailVerifyCodeLength())
+	require.Equal(t, 900*time.Second, EmailVerifyCodeTTL())
+	require.Equal(t, 120*time.Second, EmailVerifySendGap())
+}
+
+func TestSetForTestingAppliesDefaultsAndTrimsValues(t *testing.T) {
+	SetForTesting(Config{
+		App: AppConfig{
+			ConfigVersion: "  v-trimmed  ",
+			GinMode:       "RELEASE",
+			LogDir:        "  ./logs-with-space  ",
+		},
+		Auth: AuthConfig{
+			JWTSecret:   "  jwt-secret  ",
+			AdminSecret: "  admin-secret  ",
+		},
+		Dorm: DormConfig{TaskID: "  dorm-task  "},
+		Database: DatabaseConfig{
+			DSN:                   "  dsn  ",
+			SysPasswordEncryptKey: "  sys-key  ",
+		},
+		Redis: RedisConfig{ConnString: "  redis://localhost:6379/15  "},
+		Client: ClientConfig{
+			HTTPProxy: "  http://proxy.local  ",
+		},
+		Electricity: ElectricityConfig{
+			Username: "  electric-user  ",
+			Password: "  electric-pass  ",
+		},
+		Mail: MailConfig{
+			Host:     "  smtp.example.com  ",
+			Username: "  mailer  ",
+			Password: "  mail-pass  ",
+			From:     "  noreply@example.com  ",
+			FromName: "  Campus  ",
+		},
+		WeChat: WeChatConfig{
+			AppID:     "  wx-app-id  ",
+			AppSecret: "  wx-secret  ",
+		},
+	})
+
+	require.Equal(t, "v-trimmed", ConfigVersion())
+	require.Equal(t, "release", GinMode())
+	require.Equal(t, "3000", ServerPort())
+	require.Equal(t, "./logs-with-space", LogDir())
+	require.Equal(t, "Asia/Shanghai", Timezone())
+	require.Equal(t, "jwt-secret", JWTSecret())
+	require.Equal(t, "admin-secret", AdminSecret())
+	require.Equal(t, "dorm-task", DormTaskID())
+	require.Equal(t, "dsn", SQLDSN())
+	require.Equal(t, 10, SQLMaxIdleConns())
+	require.Equal(t, 50, SQLMaxOpenConns())
+	require.Equal(t, 1800, SQLMaxLifetime())
+	require.Equal(t, "sys-key", SysPasswordEncryptKey())
+	require.Equal(t, "redis://localhost:6379/15", RedisConnString())
+	require.Equal(t, 10, RedisPoolSize())
+	require.Equal(t, "http://proxy.local", ClientHTTPProxy())
+	require.Equal(t, "electric-user", ElectricityUsername())
+	require.Equal(t, "electric-pass", ElectricityPassword())
+	require.Equal(t, "smtp.example.com", MailHost())
+	require.Equal(t, 465, MailPort())
+	require.Equal(t, "mailer", MailUsername())
+	require.Equal(t, "mail-pass", MailPassword())
+	require.Equal(t, "noreply@example.com", MailFrom())
+	require.Equal(t, "Campus", MailFromName())
+	require.Equal(t, 10, MailTimeout())
+	require.Equal(t, 6, EmailVerifyCodeLength())
+	require.Equal(t, 600*time.Second, EmailVerifyCodeTTL())
+	require.Equal(t, 60*time.Second, EmailVerifySendGap())
+	require.Equal(t, "wx-app-id", WeChatAppID())
+	require.Equal(t, "wx-secret", WeChatAppSecret())
+}
