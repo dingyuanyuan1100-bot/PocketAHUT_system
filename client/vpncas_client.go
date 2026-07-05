@@ -2,7 +2,6 @@ package client
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,7 +16,6 @@ import (
 	"github.com/domye/campus/types"
 	"github.com/go-resty/resty/v2"
 	"golang.org/x/net/publicsuffix"
-	"golang.org/x/sync/singleflight"
 )
 
 // VpnCasBaseURL VPN 网关地址
@@ -228,111 +226,6 @@ func ParseCookieSyncResponse(raw []byte) map[string]string {
 		}
 	}
 	return result
-}
-
-// ---------- 会话管理（通用） ----------
-
-var vpnSessionGroup singleflight.Group
-
-// HasValidTicket 检查 VPN ticket 值是否有效（长度 >= 8 说明不是占位符）
-// isVpnCookieKey 判断 key 是否属于 VPN 网关管理的 cookie
-func isVpnCookieKey(key string) bool {
-	return strings.Contains(key, "wengine_vpn_ticket") ||
-		strings.Contains(key, "wrdvpn_upstream_ip") ||
-		strings.Contains(key, "show_vpn") ||
-		strings.Contains(key, "show_faq") ||
-		key == "route" ||
-		key == "heartbeat" ||
-		key == "refresh"
-}
-
-func HasValidTicket(cookies map[string]string) bool {
-	for name, value := range cookies {
-		if strings.Contains(name, "wengine_vpn_ticket") {
-			return len(value) >= 8
-		}
-	}
-	return false
-}
-
-// EnsureSession 确保证有效的 VPN 会话（带 Redis 缓存 + singleflight 防并发）
-func (c *VpnCasClient) EnsureSession(ctx context.Context, username, password string) (map[string]string, error) {
-	v, err, _ := vpnSessionGroup.Do("vpn_login:"+username, func() (any, error) {
-		cookies, err := loadVpnCookies(ctx, username)
-		if err == nil && HasValidTicket(cookies) {
-			return cookies, nil
-		}
-		newCookies, err := c.LoginFlow(ctx, username, password)
-		if err != nil {
-			return nil, fmt.Errorf("VPN CAS 登录失败: %w", err)
-		}
-		if saveErr := saveVpnCookies(ctx, username, newCookies); saveErr != nil {
-			common.SysLog(fmt.Sprintf("[VpnCas] 保存凭证失败: %v", saveErr))
-		}
-		return newCookies, nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return v.(map[string]string), nil
-}
-
-// CookieSync 执行目标系统的 Cookie 同步，自动处理 VPN 会话过期并重试
-func (c *VpnCasClient) CookieSync(ctx context.Context, vpnCookies map[string]string, host, scheme, vpnUser, vpnPass string) map[string]string {
-	c.TriggerSession(ctx, vpnCookies, host, scheme)
-
-	body, err := c.CookieSyncRequest(ctx, vpnCookies, host, scheme, "/")
-	if err != nil {
-		return nil
-	}
-
-	if len(body) == 0 || IsVpnLoginPage(body) {
-		_ = common.DeleteSysCredential(ctx, vpnUser, common.VpnCasSysCode)
-		newCookies, loginErr := c.LoginFlow(ctx, vpnUser, vpnPass)
-		if loginErr != nil {
-			return nil
-		}
-		for k, v := range newCookies {
-			vpnCookies[k] = v
-		}
-		_ = saveVpnCookies(ctx, vpnUser, newCookies)
-
-		c.TriggerSession(ctx, vpnCookies, host, scheme)
-		body, err = c.CookieSyncRequest(ctx, vpnCookies, host, scheme, "/")
-		if err != nil || len(body) == 0 {
-			return nil
-		}
-	}
-
-	return ParseCookieSyncResponse(body)
-}
-
-// loadVpnCookies 从 Redis 加载 VPN 凭证
-func loadVpnCookies(ctx context.Context, username string) (map[string]string, error) {
-	cred, err := common.GetSysCredential(ctx, username, common.VpnCasSysCode)
-	if err != nil {
-		return nil, err
-	}
-	if cred == nil || cred.Token == "" {
-		return nil, errors.New("无 VPN 凭证")
-	}
-	var cookies map[string]string
-	if err := json.Unmarshal([]byte(cred.Token), &cookies); err != nil {
-		return nil, fmt.Errorf("解析 VPN 凭证失败: %w", err)
-	}
-	if _, ok := cookies["wrdvpn_upstream_ip"]; !ok {
-		cookies["wrdvpn_upstream_ip"] = "10.83.0.3"
-	}
-	return cookies, nil
-}
-
-// saveVpnCookies 将 VPN 凭证保存到 Redis
-func saveVpnCookies(ctx context.Context, username string, cookies map[string]string) error {
-	data, err := json.Marshal(cookies)
-	if err != nil {
-		return err
-	}
-	return common.SetSysCredential(ctx, username, common.VpnCasSysCode, string(data))
 }
 
 // ---------- CAS 登录流程（内部） ----------

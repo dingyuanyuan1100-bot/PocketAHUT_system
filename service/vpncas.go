@@ -50,6 +50,23 @@ func (s *VpnCasService) Login(ctx context.Context, sysUserAccount, password stri
 	return s.saveCookies(ctx, sysUserAccount, cookies)
 }
 
+// ---------- 公开方法 ----------
+
+// EnsureSession 确保有效的 VPN 会话（含 singleflight 防并发），返回当前 cookies
+func (s *VpnCasService) EnsureSession(ctx context.Context, sysUserAccount, password string) (map[string]string, error) {
+	return s.ensureSession(ctx, sysUserAccount, password)
+}
+
+// SyncCookies 针对目标系统执行 Cookie 同步，自动处理 VPN 会话过期并重试
+func (s *VpnCasService) SyncCookies(ctx context.Context, sysUserAccount, password string, cookies map[string]string, host, scheme, path string) map[string]string {
+	return s.cookieSyncWithCookies(ctx, sysUserAccount, password, cookies, host, scheme, path)
+}
+
+// Client 返回底层 HTTP 客户端（仅限特定编排场景使用）
+func (s *VpnCasService) Client() *client.VpnCasClient {
+	return s.vpnClient
+}
+
 // ---------- 公开方法（以 userID 为入参，按需查 DB） ----------
 
 // ProxyRequest 通过 VPN 代理请求内部系统（按需解析 DB 凭证，session 有效时不查 DB）
