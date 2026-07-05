@@ -123,8 +123,11 @@ func main() {
 	classroomService := service.NewClassroomService(classroomClient)
 	classroomHandler := controller.NewClassroomHandler(&classroomService)
 
+	vpnCasClient := clientFactory.NewVpnCasClient()
+	vpnCasService := service.NewVpnCasService(vpnCasClient)
+
 	jwxtClient := clientFactory.NewJwxtClient()
-	jwxtService := service.NewJwxtService(jwxtClient)
+	jwxtService := service.NewJwxtService(jwxtClient, vpnCasService)
 	jwxtHandler := controller.NewJwxtHandler(&jwxtService)
 
 	newsService := service.NewNewsService()
@@ -144,9 +147,6 @@ func main() {
 
 	canteenService := service.NewCanteenService()
 	canteenHandler := controller.NewCanteenHandler(canteenService)
-
-	vpnCasClient := clientFactory.NewVpnCasClient()
-	vpnCasService := service.NewVpnCasService(vpnCasClient)
 
 	// 为新闻服务注入 VPN 服务（jwc 文章访问：有 VPN 绑定用户走代理，无绑定走直连）
 	newsService.SetVpnClient(vpnCasService)

@@ -5,15 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/domye/campus/logger"
-	"github.com/domye/campus/types"
-
+	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/logger"
 	"github.com/domye/campus/model"
+	"github.com/domye/campus/types"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -29,12 +30,14 @@ type JwxtGateway interface {
 
 // JwxtService 教务系统业务层，负责会话管理和请求编排
 type JwxtService struct {
-	jwxtClient JwxtGateway
+	jwxtClient    JwxtGateway
+	vpnCasService *VpnCasService // nil 表示直连模式
 }
 
 // NewJwxtService 新建教务系统服务
-func NewJwxtService(jwxtClient JwxtGateway) JwxtService {
-	return JwxtService{jwxtClient: jwxtClient}
+// vpnCasService 为 nil 时走直连，非 nil 时走 VPN 代理
+func NewJwxtService(jwxtClient JwxtGateway, vpnCasService *VpnCasService) JwxtService {
+	return JwxtService{jwxtClient: jwxtClient, vpnCasService: vpnCasService}
 }
 
 // resolveJwxtCreds 根据用户ID获取教务系统绑定账号并解密密码
@@ -48,6 +51,114 @@ func (s JwxtService) resolveJwxtCreds(ctx context.Context, userID string) (sysUs
 		return "", "", fmt.Errorf("密码解密失败: %w", err)
 	}
 	return sysUser.Username, plainPwd, nil
+}
+
+// resolveVPNCreds 查找教务系统用户名对应的 VPN 凭证
+func (s JwxtService) resolveVPNCreds(ctx context.Context, sysUserAccount string) (string, string, error) {
+	var vpnUser model.SysUser
+	err := model.GetDB().WithContext(ctx).
+		Where("username = ? AND sys_code = ?", sysUserAccount, common.VpnCasSysCode).
+		First(&vpnUser).Error
+	if err != nil {
+		return "", "", fmt.Errorf("VPN 未绑定: %w", err)
+	}
+	return vpnUser.Username, vpnUser.Password, nil
+}
+
+// buildJwxtVPNURL 构建 jwxt 的 VPN 代理 URL（补充 /jsxsd 前缀 + 查询参数）
+func buildJwxtVPNURL(path string, params map[string]string) string {
+	info := types.VpnHashMapping["jwxt"]
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	if !strings.HasPrefix(path, "/jsxsd") {
+		path = "/jsxsd" + path
+	}
+	u := fmt.Sprintf("%s/%s/%s%s", client.VpnCasBaseURL, info.Protocol, info.Hash, path)
+	if len(params) > 0 {
+		q := url.Values{}
+		for k, v := range params {
+			q.Set(k, v)
+		}
+		u += "?" + q.Encode()
+	}
+	return u
+}
+
+// mergeCookieMaps 合并多个 cookie map（后者覆盖前者）
+func mergeCookieMaps(maps ...map[string]string) map[string]string {
+	total := 0
+	for _, m := range maps {
+		total += len(m)
+	}
+	r := make(map[string]string, total)
+	for _, m := range maps {
+		for k, v := range m {
+			r[k] = v
+		}
+	}
+	return r
+}
+
+// jwxtLoginViaVPN 通过 VPN 代理完成教务系统登录，返回合并后的 cookies
+func (s JwxtService) jwxtLoginViaVPN(ctx context.Context, sysUserAccount, password string) (map[string]string, error) {
+	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx, sysUserAccount)
+	if err != nil {
+		return nil, err
+	}
+
+	vpnClient := s.vpnCasService.Client()
+
+	vpnCookies, err := s.vpnCasService.EnsureSession(ctx, vpnUser, vpnPass)
+	if err != nil {
+		return nil, fmt.Errorf("VPN 登录失败: %w", err)
+	}
+
+	preAuthCookies := s.vpnCasService.SyncCookies(ctx, vpnUser, vpnPass, vpnCookies, "jwxt.ahut.edu.cn", "http", "/")
+	if preAuthCookies == nil || preAuthCookies["JSESSIONID"] == "" {
+		return nil, errors.New("VPN Cookie 同步失败")
+	}
+
+	// 通过 VPN 提交教务系统登录表单
+	loginBody, err := vpnClient.ProxyRequest(ctx, "POST",
+		buildJwxtVPNURL("/jsxsd/xk/LoginToXk", nil), vpnCookies,
+		map[string]string{
+			"userAccount": sysUserAccount, "userPassword": "",
+			"encoded": client.BuildEncoded(sysUserAccount, password),
+			"pwdstr1": "", "pwdstr2": "",
+		}, nil)
+	if err != nil {
+		return nil, fmt.Errorf("登录请求失败: %w", err)
+	}
+
+	// VPN 会话过期时清除缓存后重试
+	if client.IsVpnLoginPage(loginBody) {
+		_ = common.DeleteSysCredential(ctx, vpnUser, common.VpnCasSysCode)
+		if vpnCookies, err = s.vpnCasService.EnsureSession(ctx, vpnUser, vpnPass); err != nil {
+			return nil, fmt.Errorf("VPN 重新登录失败: %w", err)
+		}
+		loginBody, err = vpnClient.ProxyRequest(ctx, "POST",
+			buildJwxtVPNURL("/jsxsd/xk/LoginToXk", nil), vpnCookies,
+			map[string]string{
+				"userAccount": sysUserAccount, "userPassword": "",
+				"encoded": client.BuildEncoded(sysUserAccount, password),
+				"pwdstr1": "", "pwdstr2": "",
+			}, nil)
+		if err != nil {
+			return nil, fmt.Errorf("重试登录失败: %w", err)
+		}
+	}
+
+	// 验证登录结果
+	bodyStr := string(loginBody)
+	if strings.Contains(bodyStr, "<title>登录</title>") && !strings.Contains(bodyStr, "xsMain.jsp") {
+		return nil, errors.New("教务系统登录失败，请检查密码")
+	}
+
+	// 获取登录后的 session
+	postAuthCookies := s.vpnCasService.SyncCookies(ctx, vpnUser, vpnPass, vpnCookies, "jwxt.ahut.edu.cn", "http", "/")
+
+	return mergeCookieMaps(vpnCookies, preAuthCookies, postAuthCookies), nil
 }
 
 // ---------- 会话管理 ----------
@@ -129,8 +240,21 @@ func (s JwxtService) ensureSession(ctx context.Context, sysUserAccount, password
 	return cookies["JSESSIONID"], cookies, nil
 }
 
-// JwxtRequest 通用请求（自动 session 管理 + 重试）
-func (s JwxtService) JwxtRequest(ctx context.Context, sysUserAccount, password, method, path string, params map[string]string) ([]byte, error) {
+// JwxtRequest 通用请求（自动 session 管理 + 重试，VPN/直连自适应）
+func (s JwxtService) JwxtRequest(ctx context.Context, userID, method, path string, params map[string]string) ([]byte, error) {
+	if s.vpnCasService != nil {
+		return s.jwxtRequestViaVPN(ctx, userID, method, path, params)
+	}
+	return s.jwxtRequestDirect(ctx, userID, method, path, params)
+}
+
+// jwxtRequestDirect 直连模式请求
+func (s JwxtService) jwxtRequestDirect(ctx context.Context, userID, method, path string, params map[string]string) ([]byte, error) {
+	sysUserAccount, password, err := s.resolveJwxtCreds(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
 	sessionID, cookies, err := s.ensureSession(ctx, sysUserAccount, password, false)
 	if err != nil {
 		return nil, err
@@ -166,6 +290,51 @@ func (s JwxtService) JwxtRequest(ctx context.Context, sysUserAccount, password, 
 	return body, nil
 }
 
+// jwxtRequestViaVPN 通过 VPN 代理请求教务系统
+// 使用 EnsureSession + 直接 ProxyRequest，跳过每次请求的 cookie 同步以降低延迟、避免高并发阻塞
+func (s JwxtService) jwxtRequestViaVPN(ctx context.Context, userID, method, path string, params map[string]string) ([]byte, error) {
+	sysUserAccount, password, err := s.resolveJwxtCreds(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx, sysUserAccount)
+	if err != nil {
+		return nil, err
+	}
+
+	vpnClient := s.vpnCasService.Client()
+
+	for i := 0; i < 5; i++ {
+		// singleflight 保护的 VPN 会话确保（不包含 cookie 同步）
+		vpnCookies, err := s.vpnCasService.EnsureSession(ctx, vpnUser, vpnPass)
+		if err != nil {
+			return nil, err
+		}
+
+		vpnURL := buildJwxtVPNURL(path, params)
+		body, err := vpnClient.ProxyRequest(ctx, method, vpnURL, vpnCookies, nil, nil)
+		if err != nil {
+			return nil, err
+		}
+
+		// VPN 登录页 → 会话过期，清除后重试
+		if client.IsVpnLoginPage(body) {
+			_ = common.DeleteSysCredential(ctx, vpnUser, common.VpnCasSysCode)
+			continue
+		}
+
+		if !clientIsSessionExpired(body) {
+			return body, nil
+		}
+
+		// jwxt session 过期，通过 VPN 重新登录教务系统
+		if _, err := s.jwxtLoginViaVPN(ctx, sysUserAccount, password); err != nil {
+			return nil, err
+		}
+	}
+	return nil, errors.New("登录凭证异常，请重新绑定教务系统")
+}
+
 // clientIsSessionExpired 检查 jwxt 响应是否表示 session 过期
 func clientIsSessionExpired(body []byte) bool {
 	s := string(body)
@@ -182,9 +351,16 @@ func (s JwxtService) BindJwxt(ctx context.Context, userID, sysUserAccount, passw
 		return nil, fmt.Errorf("请求已取消: %w", err)
 	}
 
-	cookies, err := s.jwxtClient.JwxtLogin(ctx, sysUserAccount, password)
-	if err != nil {
-		return nil, fmt.Errorf("登录失败: %w", err)
+	var cookies map[string]string
+	var loginErr error
+
+	if s.vpnCasService != nil {
+		cookies, loginErr = s.jwxtLoginViaVPN(ctx, sysUserAccount, password)
+	} else {
+		cookies, loginErr = s.jwxtClient.JwxtLogin(ctx, sysUserAccount, password)
+	}
+	if loginErr != nil {
+		return nil, fmt.Errorf("登录失败: %w", loginErr)
 	}
 
 	// 保存 session 到 Redis
@@ -212,11 +388,7 @@ func (s JwxtService) BindJwxt(ctx context.Context, userID, sysUserAccount, passw
 
 // GetJwxtGrades 查询成绩
 func (s JwxtService) GetJwxtGrades(userID string, params types.JwxtGradeQueryRequest) (string, error) {
-	sysUserAccount, password, err := s.resolveJwxtCreds(context.Background(), userID)
-	if err != nil {
-		return "", err
-	}
-	body, err := s.JwxtRequest(context.Background(), sysUserAccount, password, "GET", "/kscj/cjcx_list", map[string]string{
+	body, err := s.JwxtRequest(context.Background(), userID, "GET", "/kscj/cjcx_list", map[string]string{
 		"kksj": params.Semester,
 		"kcxz": params.Type,
 		"kcmc": params.Course,
@@ -292,18 +464,13 @@ func (s JwxtService) GetJwxtGradesWithPlan(ctx context.Context, userID string, p
 
 // GetJwxtTextbooks 查询教材（缓存 6 小时 + 随机偏移）
 func (s JwxtService) GetJwxtTextbooks(ctx context.Context, userID string, params types.JwxtTextbookRequest) ([]types.JwxtTextbookItem, error) {
-	sysUserAccount, password, err := s.resolveJwxtCreds(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-
 	cacheKey := common.CacheKeyJwxtTextbook(userID, params.Xnxqid)
 	var cached []types.JwxtTextbookItem
 	if common.CacheGetJSON(ctx, cacheKey, &cached) {
 		return cached, nil
 	}
 
-	body, err := s.JwxtRequest(ctx, sysUserAccount, password, "POST", "/nxsjc/xsjcqr", map[string]string{
+	body, err := s.JwxtRequest(ctx, userID, "POST", "/nxsjc/xsjcqr", map[string]string{
 		"xnxqid": params.Xnxqid,
 	})
 	if err != nil {
@@ -321,11 +488,7 @@ func (s JwxtService) GetJwxtTextbooks(ctx context.Context, userID string, params
 
 // GetJwxtGradeDetail 查询成绩明细
 func (s JwxtService) GetJwxtGradeDetail(userID string, params types.JwxtGradeDetailRequest) (*types.JwxtGradeDetailResponse, error) {
-	sysUserAccount, password, err := s.resolveJwxtCreds(context.Background(), userID)
-	if err != nil {
-		return nil, err
-	}
-	body, err := s.JwxtRequest(context.Background(), sysUserAccount, password, "GET", "/kscj/pscj_list.do", map[string]string{
+	body, err := s.JwxtRequest(context.Background(), userID, "GET", "/kscj/pscj_list.do", map[string]string{
 		"jx0404id": params.Jx0404id,
 		"cj0708id": params.Cj0708id,
 		"zcj":      params.Zcj,
@@ -343,11 +506,6 @@ func (s JwxtService) GetJwxtGradeDetail(userID string, params types.JwxtGradeDet
 
 // GetJwxtExamSchedule 查询考试安排（缓存 3 小时左右）
 func (s JwxtService) GetJwxtExamSchedule(ctx context.Context, userID string, params types.JwxtExamScheduleRequest) ([]types.JwxtExamScheduleResponse, error) {
-	sysUserAccount, password, err := s.resolveJwxtCreds(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-
 	cacheKey := common.CacheKeyJwxtExam(userID, params.Semester)
 	var cached []types.JwxtExamScheduleResponse
 	if err := common.RedisGetJSON(ctx, cacheKey, &cached); err == nil && cached != nil {
@@ -364,14 +522,14 @@ func (s JwxtService) GetJwxtExamSchedule(ctx context.Context, userID string, par
 	chC := make(chan examResp, 1)
 	chD := make(chan examResp, 1)
 	go func() {
-		body, err := s.JwxtRequest(ctx, sysUserAccount, password, "GET", "/xsks/xsksap_list", map[string]string{"xnxqid": params.Semester})
+		body, err := s.JwxtRequest(ctx, userID, "GET", "/xsks/xsksap_list", map[string]string{"xnxqid": params.Semester})
 		select {
 		case chC <- examResp{body, err}:
 		case <-ctx.Done():
 		}
 	}()
 	go func() {
-		body, err := s.JwxtRequest(ctx, sysUserAccount, password, "GET", "/xsks/xsstk_list", map[string]string{"xnxqid": params.Semester})
+		body, err := s.JwxtRequest(ctx, userID, "GET", "/xsks/xsstk_list", map[string]string{"xnxqid": params.Semester})
 		select {
 		case chD <- examResp{body, err}:
 		case <-ctx.Done():
@@ -428,12 +586,7 @@ func (s JwxtService) GetJwxtTrainingPlan(ctx context.Context, userID string, fil
 	}
 
 	// 2. 缓存未命中，从教务系统抓取
-	sysUserAccount, password, err := s.resolveJwxtCreds(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-
-	body, err := s.JwxtRequest(ctx, sysUserAccount, password, "GET", "/pyfa/topyfamx", nil)
+	body, err := s.JwxtRequest(ctx, userID, "GET", "/pyfa/topyfamx", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -475,11 +628,7 @@ func filterItems(items []types.JwxtTrainingPlanItem, filter types.JwxtTrainingPl
 
 // GetJwxtClassSchedule 查询课程表（整学期）
 func (s JwxtService) GetJwxtClassSchedule(userID string, params types.JwxtClassScheduleRequest) (string, error) {
-	sysUserAccount, password, err := s.resolveJwxtCreds(context.Background(), userID)
-	if err != nil {
-		return "", err
-	}
-	body, err := s.JwxtRequest(context.Background(), sysUserAccount, password, "GET", "xskb/xskb_list.do", map[string]string{"xnxq01id": params.Semester})
+	body, err := s.JwxtRequest(context.Background(), userID, "GET", "xskb/xskb_list.do", map[string]string{"xnxq01id": params.Semester})
 	if err != nil {
 		return "", err
 	}
@@ -488,18 +637,13 @@ func (s JwxtService) GetJwxtClassSchedule(userID string, params types.JwxtClassS
 
 // GetJwxtWeeklySchedule 按日期查询周课表（缓存 3 天左右）
 func (s JwxtService) GetJwxtWeeklySchedule(ctx context.Context, userID string, params types.JwxtWeeklyScheduleRequest) ([]types.JwxtCourseItem, error) {
-	sysUserAccount, password, err := s.resolveJwxtCreds(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-
 	cacheKey := common.CacheKeyJwxtWeekly(userID, params.Rq)
 	var cached []types.JwxtCourseItem
 	if err := common.RedisGetJSON(ctx, cacheKey, &cached); err == nil && cached != nil {
 		return cached, nil
 	}
 
-	body, err := s.JwxtRequest(ctx, sysUserAccount, password, "POST", "/framework/main_index_loadkb.jsp", map[string]string{"rq": params.Rq})
+	body, err := s.JwxtRequest(ctx, userID, "POST", "/framework/main_index_loadkb.jsp", map[string]string{"rq": params.Rq})
 	if err != nil {
 		return nil, err
 	}
