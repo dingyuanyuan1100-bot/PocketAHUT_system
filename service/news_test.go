@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -35,7 +36,7 @@ func TestConvertVpnImagesToBase64ReturnsOriginalWhenNoVpnImage(t *testing.T) {
 	svc := &NewsService{}
 	html := `<article><p>content</p><img src="/static/logo.png"></article>`
 
-	got, err := svc.convertVpnImagesToBase64(html, "user-42")
+	got, err := svc.convertVpnImagesToBase64(context.Background(), html, "user-42")
 
 	require.NoError(t, err)
 	require.Equal(t, html, got)

@@ -33,7 +33,7 @@ func fullTestConfig() Config {
 			ConnString: "redis://localhost:6379/15",
 			PoolSize:   6,
 		},
-		Client: ClientConfig{HTTPProxy: "http://127.0.0.1:7890"},
+		Client: ClientConfig{HTTPProxy: "http://127.0.0.1:7890", JwxtVpnEnabled: true},
 		Electricity: ElectricityConfig{
 			Username: "electric-user",
 			Password: "electric-pass",
@@ -52,6 +52,13 @@ func fullTestConfig() Config {
 			CodeLength: 8,
 			CodeTTL:    900,
 			SendGap:    120,
+		},
+		Scheduler: SchedulerConfig{
+			Enabled:                    true,
+			AirThreshold:               11.5,
+			RoomThreshold:              6.5,
+			AutoDisableGradeDays:       8,
+			AutoDisableElectricityDays: 16,
 		},
 		WeChat: WeChatConfig{
 			AppID:     "wx-app-id",
@@ -78,6 +85,7 @@ func TestSetForTestingExposesClientAndServiceGetters(t *testing.T) {
 	SetForTesting(fullTestConfig())
 
 	require.Equal(t, "http://127.0.0.1:7890", ClientHTTPProxy())
+	require.True(t, JwxtVpnEnabled())
 	require.Equal(t, "electric-user", ElectricityUsername())
 	require.Equal(t, "electric-pass", ElectricityPassword())
 	require.Equal(t, "redis://localhost:6379/15", RedisConnString())
@@ -91,20 +99,17 @@ func TestSetForTestingExposesClientAndServiceGetters(t *testing.T) {
 	require.Equal(t, "wx-secret", WeChatAppSecret())
 }
 
-func TestSetForTestingExposesMailAndEmailVerifyGetters(t *testing.T) {
+func TestSetForTestingExposesEmailVerifyAndSchedulerGetters(t *testing.T) {
 	SetForTesting(fullTestConfig())
 
-	require.Equal(t, "smtp.example.com", MailHost())
-	require.Equal(t, 2525, MailPort())
-	require.Equal(t, "mailer", MailUsername())
-	require.Equal(t, "mail-pass", MailPassword())
-	require.Equal(t, "noreply@example.com", MailFrom())
-	require.Equal(t, "Campus", MailFromName())
-	require.True(t, MailUseTLS())
-	require.Equal(t, 20, MailTimeout())
 	require.Equal(t, 8, EmailVerifyCodeLength())
 	require.Equal(t, 900*time.Second, EmailVerifyCodeTTL())
 	require.Equal(t, 120*time.Second, EmailVerifySendGap())
+	require.True(t, SchedulerEnabled())
+	require.Equal(t, 11.5, AirThreshold())
+	require.Equal(t, 6.5, RoomThreshold())
+	require.Equal(t, 8, AutoDisableGradeDays())
+	require.Equal(t, 16, AutoDisableElectricityDays())
 }
 
 func TestSetForTestingAppliesDefaultsAndTrimsValues(t *testing.T) {
@@ -160,18 +165,24 @@ func TestSetForTestingAppliesDefaultsAndTrimsValues(t *testing.T) {
 	require.Equal(t, "redis://localhost:6379/15", RedisConnString())
 	require.Equal(t, 10, RedisPoolSize())
 	require.Equal(t, "http://proxy.local", ClientHTTPProxy())
+	require.False(t, JwxtVpnEnabled())
 	require.Equal(t, "electric-user", ElectricityUsername())
 	require.Equal(t, "electric-pass", ElectricityPassword())
-	require.Equal(t, "smtp.example.com", MailHost())
-	require.Equal(t, 465, MailPort())
-	require.Equal(t, "mailer", MailUsername())
-	require.Equal(t, "mail-pass", MailPassword())
-	require.Equal(t, "noreply@example.com", MailFrom())
-	require.Equal(t, "Campus", MailFromName())
-	require.Equal(t, 10, MailTimeout())
+	require.Equal(t, "smtp.example.com", currentConfig.Mail.Host)
+	require.Equal(t, 465, currentConfig.Mail.Port)
+	require.Equal(t, "mailer", currentConfig.Mail.Username)
+	require.Equal(t, "mail-pass", currentConfig.Mail.Password)
+	require.Equal(t, "noreply@example.com", currentConfig.Mail.From)
+	require.Equal(t, "Campus", currentConfig.Mail.FromName)
+	require.Equal(t, 10, currentConfig.Mail.Timeout)
 	require.Equal(t, 6, EmailVerifyCodeLength())
 	require.Equal(t, 600*time.Second, EmailVerifyCodeTTL())
 	require.Equal(t, 60*time.Second, EmailVerifySendGap())
+	require.False(t, SchedulerEnabled())
+	require.Equal(t, 10.0, AirThreshold())
+	require.Equal(t, 5.0, RoomThreshold())
+	require.Equal(t, 7, AutoDisableGradeDays())
+	require.Equal(t, 15, AutoDisableElectricityDays())
 	require.Equal(t, "wx-app-id", WeChatAppID())
 	require.Equal(t, "wx-secret", WeChatAppSecret())
 }

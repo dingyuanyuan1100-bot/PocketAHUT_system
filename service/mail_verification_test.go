@@ -12,6 +12,7 @@ import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/mail"
 	"github.com/domye/campus/model"
 	"github.com/stretchr/testify/require"
 )
@@ -251,7 +252,7 @@ func TestSendVerificationCodeToEmailStoresCodeAndEnqueuesMail(t *testing.T) {
 	require.Equal(t, 5*time.Minute, store.setCalls[0].ttl)
 	require.Equal(t, []string{"user@example.com"}, queued.To)
 	require.Equal(t, "test subject", queued.Subject)
-	require.Equal(t, client.MailContentTypeHTML, queued.ContentType)
+	require.Equal(t, mail.ContentTypeHTML, queued.ContentType)
 	require.True(t, strings.Contains(queued.Body, "email=user@example.com"))
 	require.True(t, strings.Contains(queued.Body, "expires=5"))
 }

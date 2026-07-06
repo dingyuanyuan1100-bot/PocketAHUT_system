@@ -38,31 +38,21 @@ func TestGetSizeUsesDefaultForMissingInvalidNonPositiveAndOversizedValues(t *tes
 	require.Equal(t, 20, getSize(newStatsQueryContext("size=abc")))
 	require.Equal(t, 20, getSize(newStatsQueryContext("size=0")))
 	require.Equal(t, 20, getSize(newStatsQueryContext("size=-1")))
-	require.Equal(t, 20, getSize(newStatsQueryContext("size=501")))
+	require.Equal(t, 20, getSize(newStatsQueryContext("size=101")))
 }
 
 func TestGetSizeAcceptsValuesWithinLimit(t *testing.T) {
 	require.Equal(t, 50, getSize(newStatsQueryContext("size=50")))
-	require.Equal(t, 500, getSize(newStatsQueryContext("size=500")))
+	require.Equal(t, 100, getSize(newStatsQueryContext("size=100")))
 }
 
 func TestParseIntQueryReturnsZeroForEmptyAndInvalidValues(t *testing.T) {
 	require.Equal(t, 0, parseIntQuery(""))
 	require.Equal(t, 0, parseIntQuery("abc"))
-	require.Equal(t, 0, parseIntQuery("-1"))
 }
 
-func TestParseIntAndParseIntQueryParseDigits(t *testing.T) {
+func TestParseIntQueryParsesDigits(t *testing.T) {
 	require.Equal(t, 42, parseIntQuery("42"))
-
-	n, err := parseInt("0012")
-	require.NoError(t, err)
-	require.Equal(t, 12, n)
-
-	n, err = parseInt("")
-	require.NoError(t, err)
-	require.Equal(t, 0, n)
-
-	_, err = parseInt("12a")
-	require.ErrorContains(t, err, "invalid int")
+	require.Equal(t, 12, parseIntQuery("0012"))
+	require.Equal(t, -1, parseIntQuery("-1"))
 }

@@ -38,7 +38,7 @@ func TestIncrRedisCountersReturnsWhenRedisIsDisabled(t *testing.T) {
 	common.RedisEnabled = false
 
 	require.NotPanics(t, func() {
-		incrRedisCounters("42", "203.0.113.10", "/user/profile")
+		incrRedisCounters("/user/profile")
 	})
 }
 
