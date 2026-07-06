@@ -117,6 +117,60 @@ func newVerificationMailServiceForTest(t *testing.T, store *mockVerificationCode
 	}
 }
 
+func disableRedisForVerificationTest(t *testing.T) {
+	t.Helper()
+	oldEnabled := common.RedisEnabled
+	oldRDB := common.RDB
+	common.RedisEnabled = false
+	common.RDB = nil
+	t.Cleanup(func() {
+		common.RedisEnabled = oldEnabled
+		common.RDB = oldRDB
+	})
+}
+
+func TestNewVerificationMailServiceRequiresGateway(t *testing.T) {
+	ensureServiceTestConfig(t)
+
+	svc, err := NewVerificationMailService(nil)
+
+	require.Nil(t, svc)
+	require.Error(t, err)
+}
+
+func TestNewVerificationMailServiceParsesEmbeddedTemplate(t *testing.T) {
+	ensureServiceTestConfig(t)
+	oldTemplate := VerificationCodeTemplate
+	VerificationCodeTemplate = []byte("code={{.Code}};email={{.Email}}")
+	t.Cleanup(func() {
+		VerificationCodeTemplate = oldTemplate
+	})
+
+	svc, err := NewVerificationMailService(&mockMailGateway{})
+	require.NoError(t, err)
+
+	body, err := svc.renderVerificationTemplate(verificationTemplateData{
+		Code:  "123456",
+		Email: "tester@example.com",
+	})
+	require.NoError(t, err)
+	require.Equal(t, "code=123456;email=tester@example.com", body)
+}
+
+func TestNewVerificationMailServiceRejectsInvalidEmbeddedTemplate(t *testing.T) {
+	ensureServiceTestConfig(t)
+	oldTemplate := VerificationCodeTemplate
+	VerificationCodeTemplate = []byte("{{")
+	t.Cleanup(func() {
+		VerificationCodeTemplate = oldTemplate
+	})
+
+	svc, err := NewVerificationMailService(&mockMailGateway{})
+
+	require.Nil(t, svc)
+	require.Error(t, err)
+}
+
 // TestNormalizeVerificationEmail 验证邮箱会被去除首尾空白并统一转成小写。
 func TestNormalizeVerificationEmail(t *testing.T) {
 	require.Equal(t, "user@example.com", normalizeVerificationEmail("  User@Example.com  "))
@@ -148,6 +202,35 @@ func TestSendVerificationCodeToEmailRequiresEmail(t *testing.T) {
 	svc := newVerificationMailServiceForTest(t, &mockVerificationCodeStore{}, &mockMailGateway{})
 	err := svc.SendVerificationCodeToEmail(context.Background(), "   ")
 	require.ErrorIs(t, err, ErrVerificationEmailRequired)
+}
+
+func TestAcquireSendPermissionSkipsWhenSendGapDisabled(t *testing.T) {
+	disableRedisForVerificationTest(t)
+	svc := newVerificationMailServiceForTest(t, &mockVerificationCodeStore{}, &mockMailGateway{})
+	svc.sendGap = 0
+
+	err := svc.acquireSendPermission(context.Background(), verificationCodeRateLimitKey("42"))
+
+	require.NoError(t, err)
+}
+
+func TestAcquireSendPermissionRequiresRedisWhenSendGapEnabled(t *testing.T) {
+	disableRedisForVerificationTest(t)
+	svc := newVerificationMailServiceForTest(t, &mockVerificationCodeStore{}, &mockMailGateway{})
+	svc.sendGap = time.Minute
+
+	err := svc.acquireSendPermission(context.Background(), verificationCodeRateLimitKey("42"))
+
+	require.ErrorIs(t, err, ErrVerificationStoreDisabled)
+}
+
+func TestReleaseSendPermissionIgnoresDisabledRedis(t *testing.T) {
+	disableRedisForVerificationTest(t)
+	svc := newVerificationMailServiceForTest(t, &mockVerificationCodeStore{}, &mockMailGateway{})
+
+	require.NotPanics(t, func() {
+		svc.releaseSendPermission(context.Background(), verificationCodeRateLimitKey("42"))
+	})
 }
 
 // TestSendVerificationCodeToEmailStoresCodeAndEnqueuesMail 验证成功发送时会缓存验证码并创建邮件任务。
@@ -209,6 +292,19 @@ func TestVerifyCodeRejectsMismatchedCode(t *testing.T) {
 	require.ErrorIs(t, err, ErrVerificationCodeInvalid)
 }
 
+func TestVerifyCodeReturnsStoreReadError(t *testing.T) {
+	storeErr := errors.New("store unavailable")
+	store := &mockVerificationCodeStore{getFn: func(context.Context, string) (string, error) {
+		return "", storeErr
+	}}
+	svc := newVerificationMailServiceForTest(t, store, &mockMailGateway{})
+
+	err := svc.VerifyCode(context.Background(), "42", "123456")
+
+	require.ErrorIs(t, err, storeErr)
+	require.Empty(t, store.deleteCalls)
+}
+
 // TestVerifyCodeDeletesCodeAfterSuccess 验证验证码校验成功后会删除缓存，防止重复使用。
 func TestVerifyCodeDeletesCodeAfterSuccess(t *testing.T) {
 	store := &mockVerificationCodeStore{getFn: func(context.Context, string) (string, error) {
@@ -217,6 +313,23 @@ func TestVerifyCodeDeletesCodeAfterSuccess(t *testing.T) {
 	svc := newVerificationMailServiceForTest(t, store, &mockMailGateway{})
 
 	err := svc.VerifyCode(context.Background(), "42", "123456")
+	require.NoError(t, err)
+	require.Equal(t, []string{verificationCodeCacheKey("42")}, store.deleteCalls)
+}
+
+func TestVerifyCodeIgnoresDeleteFailureAfterSuccess(t *testing.T) {
+	store := &mockVerificationCodeStore{
+		getFn: func(context.Context, string) (string, error) {
+			return "123456", nil
+		},
+		deleteFn: func(context.Context, string) error {
+			return errors.New("delete failed")
+		},
+	}
+	svc := newVerificationMailServiceForTest(t, store, &mockMailGateway{})
+
+	err := svc.VerifyCode(context.Background(), "42", "123456")
+
 	require.NoError(t, err)
 	require.Equal(t, []string{verificationCodeCacheKey("42")}, store.deleteCalls)
 }
