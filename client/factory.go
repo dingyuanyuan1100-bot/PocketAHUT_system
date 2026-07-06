@@ -10,12 +10,16 @@ type ClientFactory struct {
 	mailGateway     MailGateway
 }
 
-func NewClientFactory(sharedTransport *http.Transport) *ClientFactory {
-	return &ClientFactory{
-		sharedTransport: sharedTransport,
-		mailGateway:     NewMailClient(),
+func NewClientFactory(sharedTransport *http.Transport) (*ClientFactory, error) {
+	mailGateway, err := NewMailClient()
+	if err != nil {
+		return nil, err
 	}
 
+	return &ClientFactory{
+		sharedTransport: sharedTransport,
+		mailGateway:     mailGateway,
+	}, nil
 }
 
 func (f *ClientFactory) SharedTransport() *http.Transport {
@@ -47,7 +51,7 @@ func (f *ClientFactory) NewVpnCasClient() *VpnCasClient {
 	return NewVpnCasClient(f.SharedTransport())
 }
 
-func (f *ClientFactory) NewJwxtClient() JwxtClient {
+func (f *ClientFactory) NewJwxtClient() *JwxtClient {
 	return NewJwxtClient(f.SharedTransport())
 }
 

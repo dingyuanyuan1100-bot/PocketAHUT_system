@@ -1,0 +1,27 @@
+# 邮件模块独立配置
+# 支持多账号，加权轮询发送
+
+[[accounts]]
+name = "第一"
+weight = 1
+host = "smtp.163.com"
+port = 465
+username = "xxxx@163.com"
+password = "xxxx"
+from = "xxxx@163.com"
+from_name = "PocketAHUT"
+use_tls = true
+timeout = 10
+
+
+# [[accounts]]
+# name = "第一"
+# weight = 1
+# host = "smtp.163.com"
+# port = 465
+# username = "xxxx@163.com"
+# password = "xxxx"
+# from = "xxxx@163.com"
+# from_name = "PocketAHUT"
+# use_tls = true
+# timeout = 10

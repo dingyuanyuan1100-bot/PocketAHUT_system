@@ -27,9 +27,12 @@ func (w *bodyWriter) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
+// statsSem 限制并发 Redis 统计协程数，防止高并发下 goroutine 泄漏
+var statsSem = make(chan struct{}, 200)
+
 // ---------- Redis 管道计数器 ----------
 
-func incrRedisCounters(userID, ip, path string) {
+func incrRedisCounters(path string) {
 	rdb := common.RDB
 	if rdb == nil || !common.RedisEnabled {
 		return
@@ -44,13 +47,8 @@ func incrRedisCounters(userID, ip, path string) {
 	pipe := rdb.Pipeline()
 	pipe.Incr(ctx, fmt.Sprintf("stats:%s:count", date))
 	pipe.Incr(ctx, fmt.Sprintf("stats:%s:pv:hour:%s", date, hour))
-	if userID != "" {
-		pipe.Incr(ctx, fmt.Sprintf("stats:%s:user:%s", date, userID))
-	}
-	pipe.Incr(ctx, fmt.Sprintf("stats:%s:ip:%s", date, ip))
 	pipe.Incr(ctx, fmt.Sprintf("stats:%s:path:%s", date, path))
 	pipe.ZIncrBy(ctx, "stats:top:path", 1, path)
-	pipe.ZIncrBy(ctx, "stats:top:ip", 1, ip)
 	_, _ = pipe.Exec(ctx)
 }
 
@@ -81,11 +79,6 @@ func StatsMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		// 跳过环回地址（本地开发测试产生的自请求，非真实用户流量）
-		if clientIP == "::1" || clientIP == "127.0.0.1" || clientIP == "localhost" {
-			return
-		}
-
 		// 提取业务状态
 		success, errMsg := parseResponse(bw.body.Bytes())
 
@@ -112,8 +105,16 @@ func StatsMiddleware() gin.HandlerFunc {
 			CreatedAt:    time.Now(),
 		})
 
-		// Redis 计数走 pipeline（仅在压力大时丢）
-		go incrRedisCounters(userID, clientIP, path)
+		// Redis 计数走 pipeline，通过信号量限制并发 goroutine 数
+		select {
+		case statsSem <- struct{}{}:
+			go func() {
+				defer func() { <-statsSem }()
+				incrRedisCounters(path)
+			}()
+		default:
+			// 信号量已满，丢弃此次计数防止 goroutine 泄漏
+		}
 	}
 }
 

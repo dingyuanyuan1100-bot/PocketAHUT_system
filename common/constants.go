@@ -12,7 +12,7 @@ const (
 
 const (
 	CONFIG_VERSION = "1.1.0"
-	APP_VERSION    = "2.0.0"
+	APP_VERSION    = "2.0.2"
 	SYSTEM_NAME    = "Pocket AHUT"
 )
 

@@ -70,10 +70,10 @@ func (s *NewsService) SetVpnClient(v *VpnCasService) {
 // ---------- 新闻列表 ----------
 
 // GetNews 获取指定类别的新闻列表（含缓存）
-func (s *NewsService) GetNews(newsType NewsType) ([]types.NewsItem, error) {
+func (s *NewsService) GetNews(ctx context.Context, newsType NewsType) ([]types.NewsItem, error) {
 	cacheKey := common.CacheKeyNewsList(string(newsType))
 	var cached []types.NewsItem
-	if err := common.RedisGetJSON(context.Background(), cacheKey, &cached); err == nil && cached != nil {
+	if err := common.RedisGetJSON(ctx, cacheKey, &cached); err == nil && cached != nil {
 		return cached, nil
 	}
 
@@ -82,7 +82,7 @@ func (s *NewsService) GetNews(newsType NewsType) ([]types.NewsItem, error) {
 		return nil, err
 	}
 
-	_ = common.RedisSetJSON(context.Background(), cacheKey, news, newsListCacheTTL+common.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
+	_ = common.RedisSetJSON(ctx, cacheKey, news, newsListCacheTTL+common.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
 	return news, nil
 }
 
@@ -120,13 +120,13 @@ func (s *NewsService) fetchNews(newsType NewsType) ([]types.NewsItem, error) {
 }
 
 // GetAllNews 获取全部类别新闻，按时间降序排列
-func (s *NewsService) GetAllNews() ([]types.NewsItem, error) {
+func (s *NewsService) GetAllNews(ctx context.Context) ([]types.NewsItem, error) {
 	cats := []NewsType{NewsAcademic, NewsAnnouncement, NewsSchool}
 
 	all := make([]types.NewsItem, 0)
 	var errs []error
 	for _, cat := range cats {
-		news, err := s.GetNews(cat)
+		news, err := s.GetNews(ctx, cat)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("获取%s新闻失败: %w", cat, err))
 			continue
@@ -149,14 +149,14 @@ func (s *NewsService) GetAllNews() ([]types.NewsItem, error) {
 
 // GetArticleContent 获取文章正文，缓存区分 VPN 和直连来源
 // userID 为空或未绑定 VPN 时走直连；已绑定 VPN 的 jwc 文章走 VPN 代理
-func (s *NewsService) GetArticleContent(articleURL string, userID string) (*types.ArticleContent, error) {
+func (s *NewsService) GetArticleContent(ctx context.Context, articleURL string, userID string) (*types.ArticleContent, error) {
 	viaVPN := s.vpnClient != nil && strings.Contains(articleURL, "jwc.ahut.edu.cn/new-article.jsp") && userID != ""
 
 	urlHash := md5Hash(articleURL)
 	cacheKey := common.CacheKeyNewsArticle(urlHash, viaVPN)
 
 	var cached types.ArticleContent
-	if err := common.RedisGetJSON(context.Background(), cacheKey, &cached); err == nil && cached.Title != "" {
+	if err := common.RedisGetJSON(ctx, cacheKey, &cached); err == nil && cached.Title != "" {
 		return &cached, nil
 	}
 
@@ -164,7 +164,7 @@ func (s *NewsService) GetArticleContent(articleURL string, userID string) (*type
 	var err error
 
 	if viaVPN {
-		content, err = s.getArticleViaVPN(articleURL, userID)
+		content, err = s.getArticleViaVPN(ctx, articleURL, userID)
 		if err != nil {
 			// VPN 失败时按直连重试，但直连结果不覆盖 VPN 缓存
 			common.SysLog(fmt.Sprintf("[News] VPN 获取文章失败，回退到直连: %v", err))
@@ -181,7 +181,7 @@ func (s *NewsService) GetArticleContent(articleURL string, userID string) (*type
 		}
 	}
 
-	_ = common.RedisSetJSON(context.Background(), cacheKey, content, articleCacheTTL+common.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter))
+	_ = common.RedisSetJSON(ctx, cacheKey, content, articleCacheTTL+common.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter))
 	return content, nil
 }
 
@@ -195,7 +195,7 @@ func (s *NewsService) getArticleDirect(articleURL string) (*types.ArticleContent
 }
 
 // getArticleViaVPN 通过 VPN 代理获取 jwc 文章内容，图片转为 base64 内嵌
-func (s *NewsService) getArticleViaVPN(articleURL string, userID string) (*types.ArticleContent, error) {
+func (s *NewsService) getArticleViaVPN(ctx context.Context, articleURL string, userID string) (*types.ArticleContent, error) {
 	internalPath := strings.TrimPrefix(articleURL, "https://jwc.ahut.edu.cn")
 	if internalPath == articleURL {
 		internalPath = strings.TrimPrefix(articleURL, "http://jwc.ahut.edu.cn")
@@ -204,7 +204,7 @@ func (s *NewsService) getArticleViaVPN(articleURL string, userID string) (*types
 		internalPath = "/" + internalPath
 	}
 
-	body, err := s.vpnClient.ProxyRequest(context.Background(), "jwc", userID, "GET", internalPath, nil, nil, nil)
+	body, err := s.vpnClient.ProxyRequest(ctx, "jwc", userID, "GET", internalPath, nil, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("通过 VPN 获取文章失败: %w", err)
 	}
@@ -215,7 +215,7 @@ func (s *NewsService) getArticleViaVPN(articleURL string, userID string) (*types
 	}
 
 	// 将正文中 VPN 内网图片转为 base64 内嵌，前端无需 VPN 即可显示
-	content.Content, err = s.convertVpnImagesToBase64(content.Content, userID)
+	content.Content, err = s.convertVpnImagesToBase64(ctx, content.Content, userID)
 	if err != nil {
 		common.SysLog(fmt.Sprintf("[News] 部分图片转 base64 失败: %v", err))
 	}
@@ -224,7 +224,7 @@ func (s *NewsService) getArticleViaVPN(articleURL string, userID string) (*types
 
 // convertVpnImagesToBase64 将 HTML 中 VPN 代理路径的图片下载并转为 base64 内嵌
 // 匹配特征：URL 中含 /{protocol}/{hash}/ 路径
-func (s *NewsService) convertVpnImagesToBase64(html string, userID string) (string, error) {
+func (s *NewsService) convertVpnImagesToBase64(ctx context.Context, html string, userID string) (string, error) {
 	re := regexp.MustCompile(`<img\s[^>]*?src="(https?://[^"]*?/https/[^"'?]+(?:\?[^"']*)?)"[^>]*?>`)
 	matches := re.FindAllStringSubmatch(html, -1)
 	if len(matches) == 0 {
@@ -244,7 +244,7 @@ func (s *NewsService) convertVpnImagesToBase64(html string, userID string) (stri
 			imgURL = imgURL[:idx]
 		}
 
-		imgData, err := s.vpnClient.DownloadFile(context.Background(), imgURL, userID)
+		imgData, err := s.vpnClient.DownloadFile(ctx, imgURL, userID)
 		if err != nil {
 			common.SysLog(fmt.Sprintf("[News] 图片下载失败 %s: %v", imgURL, err))
 			continue

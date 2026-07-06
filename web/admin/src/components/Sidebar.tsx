@@ -3,11 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useState } from 'react'
 import {
   LuFileText,
-  LuChartColumn,
   LuScrollText,
   LuLogOut,
-  LuTriangle,
-  LuUsers,
   LuX,
   LuChevronDown,
   LuStore,
@@ -16,9 +13,9 @@ import {
   LuTags,
   LuBookKey,
   LuLogIn,
-  LuGlobe,
   LuLayoutDashboard,
   LuBell,
+  LuMessageSquare,
 } from 'react-icons/lu'
 
 import type { PageKey } from '../App'
@@ -45,17 +42,10 @@ interface NavGroup {
 const topItems: NavItem[] = [
   { key: 'dashboard', label: '监控概览', icon: <LuLayoutDashboard size={20} /> },
   { key: 'notifications', label: '通知管理', icon: <LuBell size={20} /> },
+  { key: 'comments', label: '评论管理', icon: <LuMessageSquare size={20} /> },
 ]
 
 const groups: NavGroup[] = [
-  {
-    label: '统计',
-    icon: <LuChartColumn size={20} />,
-    children: [
-      { key: 'users', label: '用户统计', icon: <LuUsers size={20} /> },
-      { key: 'ips', label: 'IP 统计', icon: <LuGlobe size={20} /> },
-    ],
-  },
   {
     label: '窗口管理',
     icon: <LuStore size={20} />,
@@ -76,9 +66,7 @@ const groups: NavGroup[] = [
   },
 ]
 
-const bottomItems: NavItem[] = [
-  { key: 'hot-ips', label: '高频检测', icon: <LuTriangle size={20} /> },
-]
+const bottomItems: NavItem[] = []
 
 function isGroupActive(group: NavGroup, current: PageKey) {
   return group.children.some((child) => child.key === current)

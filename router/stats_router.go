@@ -11,9 +11,6 @@ func SetStatsRouter(router *gin.Engine, handler *controller.StatsHandler) {
 	admin.Use(middleware.AdminAuth())
 
 	admin.GET("/stats/summary", handler.GetSummary)
-	admin.GET("/stats/users", handler.GetUsers)
-	admin.GET("/stats/ips", handler.GetIPs)
-	admin.GET("/stats/hot-ips", handler.GetHotIPs)
 	admin.GET("/stats/login-logs", handler.GetLoginLogs)
 	admin.GET("/stats/operation-logs", handler.GetOperationLogs)
 }

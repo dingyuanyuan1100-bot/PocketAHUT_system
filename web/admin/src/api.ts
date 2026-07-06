@@ -57,30 +57,6 @@ export interface SummaryData {
   hourly: number[]
   weekly_requests: DailyCount[]
   top_paths: { path: string; count: number }[]
-  top_ips: { ip: string; count: number }[]
-}
-
-export interface UserStatsRow {
-  user_id: string
-  username: string
-  request_count: number
-  paths: string[]
-  last_request: string
-}
-
-export interface IPStatsRow {
-  ip: string
-  request_count: number
-  paths: string[]
-  user_ids: string[]
-  last_request: string
-}
-
-export interface HotIPRow {
-  ip: string
-  requests: number
-  threshold: number
-  risk: string
 }
 
 export interface LoginLogRow {
@@ -134,21 +110,6 @@ export interface OperationLogQuery {
 
 export async function fetchSummary(): Promise<SummaryData> {
   const { data } = await api.get('/stats/summary')
-  return data.data
-}
-
-export async function fetchUsers(page = 1, size = 20): Promise<Paginated<UserStatsRow>> {
-  const { data } = await api.get('/stats/users', { params: { page, size } })
-  return data.data
-}
-
-export async function fetchIPs(page = 1, size = 20): Promise<Paginated<IPStatsRow>> {
-  const { data } = await api.get('/stats/ips', { params: { page, size } })
-  return data.data
-}
-
-export async function fetchHotIPs(): Promise<HotIPRow[]> {
-  const { data } = await api.get('/stats/hot-ips')
   return data.data
 }
 
@@ -333,6 +294,36 @@ export async function updateSynonym(id: number, body: SynonymPayload): Promise<v
 
 export async function deleteSynonym(id: number): Promise<void> {
   await api.delete(`/synonym/${id}`)
+}
+
+// ---------- 评论管理 ----------
+
+export interface CommentRow {
+  id: number
+  user_id: number
+  username: string
+  content: string
+  status: number
+  created_at: string
+  window_id: number
+  window_name?: string
+  canteen_name?: string
+  campus_name?: string
+}
+
+export async function fetchComments(page = 1, size = 20, status?: number): Promise<Paginated<CommentRow>> {
+  const params: Record<string, any> = { page, size }
+  if (status !== undefined) params.status = status
+  const { data } = await api.get('/comments', { params })
+  return data.data
+}
+
+export async function approveComment(commentId: number, status: number): Promise<void> {
+  await api.post(`/window/0/comments/${commentId}/approve`, { status })
+}
+
+export async function deleteComment(commentId: number): Promise<void> {
+  await api.delete(`/window/0/comments/${commentId}`)
 }
 
 // ---------- 通知管理 ----------

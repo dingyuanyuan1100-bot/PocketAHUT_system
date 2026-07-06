@@ -21,6 +21,7 @@ type Config struct {
 	Electricity ElectricityConfig `toml:"electricity"`
 	Mail        MailConfig        `toml:"mail"`
 	EmailVerify EmailVerifyConfig `toml:"email_verify"`
+	Scheduler   SchedulerConfig   `toml:"scheduler"`
 	WeChat      WeChatConfig      `toml:"wechat"`
 }
 
@@ -56,7 +57,8 @@ type RedisConfig struct {
 }
 
 type ClientConfig struct {
-	HTTPProxy string `toml:"http_proxy"`
+	HTTPProxy      string `toml:"http_proxy"`
+	JwxtVpnEnabled bool   `toml:"jwxt_vpn_enabled"`
 }
 
 type ElectricityConfig struct {
@@ -86,6 +88,14 @@ type EmailVerifyConfig struct {
 	SendGap    int `toml:"send_gap"`
 }
 
+type SchedulerConfig struct {
+	Enabled                  bool    `toml:"enabled"`
+	AirThreshold             float64 `toml:"air_threshold"`
+	RoomThreshold            float64 `toml:"room_threshold"`
+	AutoDisableGradeDays     int     `toml:"auto_disable_grade_days"`
+	AutoDisableElectricityDays int   `toml:"auto_disable_electricity_days"`
+}
+
 var (
 	currentConfig Config
 	loadState     struct {
@@ -105,7 +115,8 @@ func ensureInitialized() {
 	loaded := loadState.loaded
 	loadState.RUnlock()
 	if !loaded {
-		panic("配置尚未初始化，config.Init() 在访问配置项目前必须被调用。")
+		_, _ = fmt.Fprintf(os.Stderr, "[FATAL] 配置尚未初始化，config.Init() 在访问配置项目前必须被调用。\n")
+		os.Exit(1)
 	}
 }
 
@@ -154,21 +165,6 @@ func validateConfig(cfg Config) error {
 	if cfg.Database.SysPasswordEncryptKey == "" {
 		missing = append(missing, "database.sys_password_encrypt_key")
 	}
-	if cfg.Mail.Host == "" {
-		missing = append(missing, "mail.host")
-	}
-	if cfg.Mail.Port == 0 {
-		missing = append(missing, "mail.port")
-	}
-	if cfg.Mail.Username == "" {
-		missing = append(missing, "mail.username")
-	}
-	if cfg.Mail.Password == "" {
-		missing = append(missing, "mail.password")
-	}
-	if cfg.Mail.From == "" {
-		missing = append(missing, "mail.from")
-	}
 
 	if len(missing) > 0 {
 		return fmt.Errorf("配置文件缺少必须项: %s", strings.Join(missing, ", "))
@@ -189,12 +185,6 @@ func validateConfig(cfg Config) error {
 	}
 	if cfg.Redis.PoolSize < 0 {
 		return fmt.Errorf("配置项 redis.pool_size 不能小于 0")
-	}
-	if cfg.Mail.Port < 1 || cfg.Mail.Port > 65535 {
-		return fmt.Errorf("配置项 mail.port 超出有效范围: %d", cfg.Mail.Port)
-	}
-	if cfg.Mail.Timeout < 0 {
-		return fmt.Errorf("配置项 mail.timeout 不能小于 0")
 	}
 	if cfg.EmailVerify.CodeLength <= 0 {
 		return fmt.Errorf("配置项 email_verify.code_length 必须大于 0")

@@ -20,10 +20,8 @@ import {
 } from "recharts";
 
 import {
-  fetchHotIPs,
   fetchSummary,
   type DailyCount,
-  type HotIPRow,
   type SummaryData,
 } from "../api";
 import DataTable, { type Column } from "../components/DataTable";
@@ -31,15 +29,11 @@ import StatCard from "../components/StatCard";
 
 export default function Dashboard() {
   const [summary, setSummary] = useState<SummaryData | null>(null);
-  const [hotIPs, setHotIPs] = useState<HotIPRow[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    Promise.all([fetchSummary(), fetchHotIPs()])
-      .then(([s, h]) => {
-        setSummary(s);
-        setHotIPs(h);
-      })
+    fetchSummary()
+      .then((s) => setSummary(s))
       .finally(() => setLoading(false));
   }, []);
 
@@ -67,38 +61,6 @@ export default function Dashboard() {
   const topPathColumns: Column<{ path: string; count: number }>[] = [
     { key: "path", label: "接口路径", className: "font-mono text-xs" },
     { key: "count", label: "调用次数", className: "text-right" },
-  ];
-
-  const hotIPColumns: Column<HotIPRow>[] = [
-    { key: "ip", label: "IP", className: "font-mono" },
-    { key: "requests", label: "请求数", className: "text-right" },
-    {
-      key: "threshold",
-      label: "阈值",
-      className: "text-right text-[#6c757d] hidden sm:table-cell",
-    },
-    {
-      key: "risk",
-      label: "风险",
-      render: (row) => {
-        const map: Record<string, { color: string; label: string }> = {
-          high: { color: "text-[#dc3545] bg-[#dc3545]/10", label: "高危" },
-          medium: { color: "text-[#fd7e14] bg-[#fd7e14]/10", label: "中危" },
-          low: { color: "text-[#20c997] bg-[#20c997]/10", label: "低危" },
-        };
-        const style = map[row.risk] || {
-          color: "text-[#6c757d] bg-[#f1f3f5]",
-          label: row.risk,
-        };
-        return (
-          <span
-            className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${style.color}`}
-          >
-            {style.label}
-          </span>
-        );
-      },
-    },
   ];
 
   return (
@@ -239,51 +201,20 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Two column: stack on mobile */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-        <div className="rounded-2xl bg-white border border-[#e9ecef] p-4 sm:p-6">
-          <h3 className="text-sm font-semibold text-[#212529] mb-4">
-            调用最多的接口
-          </h3>
-          <div className="-mx-4 sm:mx-0">
-            <DataTable
-              columns={topPathColumns}
-              rows={summary.top_paths}
-              page={1}
-              total={summary.top_paths.length}
-              pageSize={10}
-              onPageChange={() => {}}
-            />
-          </div>
-        </div>
-
-        <div className="rounded-2xl bg-white border border-[#e9ecef] p-4 sm:p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold text-[#212529]">
-              高频 IP 检测
-            </h3>
-            {hotIPs.length > 0 && (
-              <span className="text-xs text-[#fd7e14] bg-[#fd7e14]/10 px-2 py-0.5 rounded-full">
-                {hotIPs.length} 个异常
-              </span>
-            )}
-          </div>
-          <div className="-mx-4 sm:mx-0">
-            {hotIPs.length > 0 ? (
-              <DataTable
-                columns={hotIPColumns}
-                rows={hotIPs}
-                page={1}
-                total={hotIPs.length}
-                pageSize={10}
-                onPageChange={() => {}}
-              />
-            ) : (
-              <div className="text-center py-12 text-[#adb5bd] text-sm">
-                暂无高频访问
-              </div>
-            )}
-          </div>
+      {/* Top paths */}
+      <div className="rounded-2xl bg-white border border-[#e9ecef] p-4 sm:p-6">
+        <h3 className="text-sm font-semibold text-[#212529] mb-4">
+          调用最多的接口
+        </h3>
+        <div className="-mx-4 sm:mx-0">
+          <DataTable
+            columns={topPathColumns}
+            rows={summary.top_paths}
+            page={1}
+            total={summary.top_paths.length}
+            pageSize={10}
+            onPageChange={() => {}}
+          />
         </div>
       </div>
     </motion.div>

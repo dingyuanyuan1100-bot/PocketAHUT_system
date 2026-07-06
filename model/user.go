@@ -53,6 +53,22 @@ func GetUserByID(ctx context.Context, id string) (*User, error) {
 	return &user, nil
 }
 
+// GetUsersByIDs 批量查询用户，返回 map[int]*User
+func GetUsersByIDs(ctx context.Context, ids []int) (map[int]*User, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	var users []User
+	if err := db.WithContext(ctx).Where("id IN ?", ids).Find(&users).Error; err != nil {
+		return nil, err
+	}
+	userMap := make(map[int]*User, len(users))
+	for i := range users {
+		userMap[users[i].ID] = &users[i]
+	}
+	return userMap, nil
+}
+
 // GetUserByEmail 根据 电子邮箱 查询用户
 func GetUserByEmail(ctx context.Context, email string) (*User, error) {
 	var user User

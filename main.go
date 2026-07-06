@@ -33,6 +33,12 @@ var adminIndexPage []byte
 //go:embed templates/mail/verification_code.html
 var verificationCodeTemplate []byte
 
+//go:embed templates/mail/low_electricity.html
+var lowElectricityTemplate []byte
+
+//go:embed templates/mail/grade_update.html
+var gradeUpdateTemplate []byte
+
 func main() {
 	// 记录启动时间，用于计算启动耗时
 	startTime := time.Now()
@@ -60,9 +66,6 @@ func main() {
 	shutdown := make(chan struct{})
 	statsService := service.NewStatsService()
 	go statsService.StartCleanup(shutdown)
-
-	voteService := service.NewVoteService()
-	go voteService.StartAggregator(shutdown)
 
 	// 优雅关闭时通知清理协程退出
 	defer close(shutdown)
@@ -93,7 +96,11 @@ func main() {
 		IdleConnTimeout:     90 * time.Second,
 	}
 
-	clientFactory := client.NewClientFactory(sharedTransport)
+	clientFactory, err := client.NewClientFactory(sharedTransport)
+	if err != nil {
+		common.FatalLog("初始化客户端工厂失败: " + err.Error())
+		return
+	}
 	defer func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -116,8 +123,11 @@ func main() {
 	classroomService := service.NewClassroomService(classroomClient)
 	classroomHandler := controller.NewClassroomHandler(&classroomService)
 
+	vpnCasClient := clientFactory.NewVpnCasClient()
+	vpnCasService := service.NewVpnCasService(vpnCasClient)
+
 	jwxtClient := clientFactory.NewJwxtClient()
-	jwxtService := service.NewJwxtService(&jwxtClient)
+	jwxtService := service.NewJwxtService(jwxtClient, vpnCasService)
 	jwxtHandler := controller.NewJwxtHandler(&jwxtService)
 
 	newsService := service.NewNewsService()
@@ -130,26 +140,39 @@ func main() {
 		return
 	}
 	emailVerifyHandler := controller.NewEmailVerifyHandler(mailVerificationService)
+	authHandler := controller.NewAuthHandler(mailVerificationService)
 
 	// statsService 已在上方初始化并用于启动后台清理协程，这里复用同一个实例，避免重复声明/重复创建。
 	statsHandler := controller.NewStatsHandler(statsService)
 
-	cafeteriaService := service.NewCafeteriaService()
-	cafeteriaHandler := controller.NewCafeteriaHandler(cafeteriaService)
-
-	// voteService 已在上方初始化并用于启动后台聚合协程，这里直接复用，保证后台任务与路由层使用同一服务实例。
-	voteHandler := controller.NewVoteHandler(voteService)
-
-	vpnCasClient := clientFactory.NewVpnCasClient()
-	vpnCasService := service.NewVpnCasService(vpnCasClient)
+	canteenService := service.NewCanteenService()
+	canteenHandler := controller.NewCanteenHandler(canteenService)
 
 	// 为新闻服务注入 VPN 服务（jwc 文章访问：有 VPN 绑定用户走代理，无绑定走直连）
 	newsService.SetVpnClient(vpnCasService)
 
 	userHandler := controller.NewUserHandler(&dormService, &jwxtService, vpnCasService)
 
+	commentService := service.NewCommentService(model.GetDB())
+	commentHandler := controller.NewCommentHandler(commentService)
+
 	notificationService := service.NewNotificationService()
 	notificationHandler := controller.NewNotificationHandler(notificationService)
+
+	taskHandler := controller.NewTaskHandler()
+
+	// 定时任务调度器
+	if config.SchedulerEnabled() {
+		scheduler := service.NewScheduler(&electricityService, &jwxtService, clientFactory.MailClient())
+		if err := scheduler.SetElectricityTemplate(lowElectricityTemplate); err != nil {
+			common.SysError(err.Error())
+		}
+		if err := scheduler.SetGradeTemplate(gradeUpdateTemplate); err != nil {
+			common.SysError(err.Error())
+		}
+		controller.SetGlobalScheduler(scheduler)
+		go scheduler.Start(context.Background())
+	}
 
 	// 设置所有路由
 	router.SetRouter(server, router.Dependencies{
@@ -160,11 +183,13 @@ func main() {
 		JwxtHandler:         jwxtHandler,
 		NewsHandler:         newsHandler,
 		StatsHandler:        statsHandler,
-		CafeteriaHandler:    cafeteriaHandler,
-		VoteHandler:         voteHandler,
+		CanteenHandler:      canteenHandler,
 		UserHandler:         userHandler,
 		EmailVerifyHandler:  emailVerifyHandler,
+		AuthHandler:         authHandler,
 		NotificationHandler: notificationHandler,
+		CommentHandler:      commentHandler,
+		TaskHandler:         taskHandler,
 		AdminFS:             adminBuildFS,
 		AdminIndexPage:      adminIndexPage,
 	})
@@ -210,6 +235,9 @@ func main() {
 
 	// 优雅关闭日志缓冲协程（刷完未写入的日志）
 	logger.Stop()
+
+	// 释放 Redis 连接
+	common.CloseRedis()
 
 	common.SysLog("HTTP 服务器已安全关闭")
 }

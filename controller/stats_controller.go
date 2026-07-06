@@ -1,7 +1,7 @@
 package controller
 
 import (
-	"fmt"
+	"strconv"
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/service"
@@ -34,65 +34,6 @@ func (h *StatsHandler) GetSummary(c *gin.Context) {
 	common.Success(c, resp)
 }
 
-// GetUsers godoc
-// @Summary 用户请求统计
-// @Description 按用户维度统计今日请求量
-// @Tags 监控统计
-// @Security AdminAuth
-// @Param page query int false "页码（默认1）"
-// @Param size query int false "每页条数（默认20，最大100）"
-// @Success 200 {object} common.Response{data=types.PaginatedResponse{rows=[]types.UserStatsRow}}
-// @Failure 500 {object} common.Response "服务器错误"
-// @Router /admin/stats/users [get]
-func (h *StatsHandler) GetUsers(c *gin.Context) {
-	page := getPage(c)
-	size := getSize(c)
-	resp, err := h.svc.GetUsers(c.Request.Context(), page, size)
-	if err != nil {
-		common.Fail(c, 500, err.Error())
-		return
-	}
-	common.Success(c, resp)
-}
-
-// GetIPs godoc
-// @Summary IP 请求统计
-// @Description 按 IP 维度统计今日请求量
-// @Tags 监控统计
-// @Security AdminAuth
-// @Param page query int false "页码（默认1）"
-// @Param size query int false "每页条数（默认20，最大100）"
-// @Success 200 {object} common.Response{data=types.PaginatedResponse{rows=[]types.IPStatsRow}}
-// @Failure 500 {object} common.Response "服务器错误"
-// @Router /admin/stats/ips [get]
-func (h *StatsHandler) GetIPs(c *gin.Context) {
-	page := getPage(c)
-	size := getSize(c)
-	resp, err := h.svc.GetIPs(c.Request.Context(), page, size)
-	if err != nil {
-		common.Fail(c, 500, err.Error())
-		return
-	}
-	common.Success(c, resp)
-}
-
-// GetHotIPs godoc
-// @Summary 高频 IP 检测
-// @Description 检测请求频率异常的 IP（基于 Redis 实时排行，超过平均值的 3 倍标记为高）
-// @Tags 监控统计
-// @Security AdminAuth
-// @Success 200 {object} common.Response{data=[]types.HotIPRow}
-// @Failure 500 {object} common.Response "服务器错误"
-// @Router /admin/stats/hot-ips [get]
-func (h *StatsHandler) GetHotIPs(c *gin.Context) {
-	resp, err := h.svc.GetHotIPs(c.Request.Context())
-	if err != nil {
-		common.Fail(c, 500, err.Error())
-		return
-	}
-	common.Success(c, resp)
-}
-
 // GetLoginLogs godoc
 // @Summary 登录日志
 // @Description 查询用户登录记录（支持筛选和分页）
@@ -105,7 +46,7 @@ func (h *StatsHandler) GetHotIPs(c *gin.Context) {
 // @Param success query int false "状态：1-成功 0-失败"
 // @Param start_date query string false "开始日期 (2006-01-02)"
 // @Param end_date query string false "结束日期 (2006-01-02)"
-// @Success 200 {object} common.Response{data=types.PaginatedResponse{rows=[]types.LoginLogRow}}
+// @Success 200 {object} common.Response{data=types.PaginatedRows{rows=[]types.LoginLogRow}}
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/stats/login-logs [get]
 func (h *StatsHandler) GetLoginLogs(c *gin.Context) {
@@ -148,7 +89,7 @@ func (h *StatsHandler) GetLoginLogs(c *gin.Context) {
 // @Param success query int false "状态：1-成功 0-失败"
 // @Param start_date query string false "开始日期 (2006-01-02)"
 // @Param end_date query string false "结束日期 (2006-01-02)"
-// @Success 200 {object} common.Response{data=types.PaginatedResponse{rows=[]types.OperationLogRow}}
+// @Success 200 {object} common.Response{data=types.PaginatedRows{rows=[]types.OperationLogRow}}
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/stats/operation-logs [get]
 func (h *StatsHandler) GetOperationLogs(c *gin.Context) {
@@ -181,45 +122,13 @@ func (h *StatsHandler) GetOperationLogs(c *gin.Context) {
 
 // ---------- 辅助函数 ----------
 
-func getPage(c *gin.Context) int {
-	page := 1
-	if v := c.Query("page"); v != "" {
-		if p, err := parseInt(v); err == nil && p > 0 {
-			page = p
-		}
-	}
-	return page
-}
-
-func getSize(c *gin.Context) int {
-	size := 20
-	if v := c.Query("size"); v != "" {
-		if s, err := parseInt(v); err == nil && s > 0 && s <= 500 {
-			size = s
-		}
-	}
-	return size
-}
-
 func parseIntQuery(v string) int {
 	if v == "" {
 		return 0
 	}
-	n, err := parseInt(v)
+	n, err := strconv.Atoi(v)
 	if err != nil {
 		return 0
 	}
 	return n
-}
-
-func parseInt(s string) (int, error) {
-	n := 0
-	for _, c := range s {
-		if c >= '0' && c <= '9' {
-			n = n*10 + int(c-'0')
-		} else {
-			return 0, fmt.Errorf("invalid int: %s", s)
-		}
-	}
-	return n, nil
 }

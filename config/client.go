@@ -5,6 +5,11 @@ func ClientHTTPProxy() string {
 	return currentConfig.Client.HTTPProxy
 }
 
+func JwxtVpnEnabled() bool {
+	ensureInitialized()
+	return currentConfig.Client.JwxtVpnEnabled
+}
+
 func ElectricityUsername() string {
 	ensureInitialized()
 	return currentConfig.Electricity.Username

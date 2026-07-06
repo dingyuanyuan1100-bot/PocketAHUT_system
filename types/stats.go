@@ -29,13 +29,12 @@ type OperationLogQuery struct {
 // ---------- 响应结构 ----------
 
 type SummaryResponse struct {
-	TodayRequests  int64            `json:"today_requests"`
-	TodayUsers     int64            `json:"today_users"`
-	TodayIPs       int64            `json:"today_ips"`
-	Hourly         []int64          `json:"hourly"`
-	WeeklyRequests []DailyCount     `json:"weekly_requests"`
-	TopPaths       []PathCount      `json:"top_paths"`
-	TopIPs         []IPCount        `json:"top_ips"`
+	TodayRequests  int64        `json:"today_requests"`
+	TodayUsers     int64        `json:"today_users"`
+	TodayIPs       int64        `json:"today_ips"`
+	Hourly         []int64      `json:"hourly"`
+	WeeklyRequests []DailyCount `json:"weekly_requests"`
+	TopPaths       []PathCount  `json:"top_paths"`
 }
 
 // DailyCount 单日请求数统计
@@ -49,33 +48,7 @@ type PathCount struct {
 	Count int64  `json:"count"`
 }
 
-type IPCount struct {
-	IP    string `json:"ip"`
-	Count int64  `json:"count"`
-}
 
-type UserStatsRow struct {
-	UserID       string   `json:"user_id"`
-	Username     string   `json:"username"`
-	RequestCount int64    `json:"request_count"`
-	Paths        []string `json:"paths"`
-	LastRequest  string   `json:"last_request"`
-}
-
-type IPStatsRow struct {
-	IP           string   `json:"ip"`
-	RequestCount int64    `json:"request_count"`
-	Paths        []string `json:"paths"`
-	UserIDs      []string `json:"user_ids"`
-	LastRequest  string   `json:"last_request"`
-}
-
-type HotIPRow struct {
-	IP        string `json:"ip"`
-	Requests  int64  `json:"requests"`
-	Threshold int64  `json:"threshold"`
-	Risk      string `json:"risk"`
-}
 
 type LoginLogRow struct {
 	ID         int64  `json:"id"`
@@ -102,7 +75,4 @@ type OperationLogRow struct {
 	CreatedAt    string `json:"created_at"`
 }
 
-type PaginatedResponse struct {
-	Total int64       `json:"total"`
-	Rows  any `json:"rows"`
-}
+

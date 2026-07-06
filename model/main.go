@@ -66,11 +66,10 @@ func migrateDB() error {
 		&DishCategory{},
 		&Window{},
 		&Dish{},
-		&Synonym{},
-		&VoteTask{},
-		&VoteRecord{},
-		&WindowRanking{},
+
 		&Notification{},
+		&Comment{},
+		&UserTaskConfig{},
 	)
 	if err != nil {
 		return err
@@ -81,11 +80,14 @@ func migrateDB() error {
 }
 
 func syncSequences() {
+	// 白名单：仅对已知表执行序列同步，防止 SQL 注入
 	tables := []string{"users", "sys_users", "dorm_bindings", "login_logs", "operation_logs",
-		"dish_categories", "windows", "dishes", "synonyms", "vote_tasks", "vote_records", "window_rankings", "notifications"}
+		"dish_categories", "windows", "dishes", "notifications", "comments",
+		"user_task_configs",
+	}
 	for _, t := range tables {
 		var maxID int64
-		db.Raw("SELECT COALESCE(MAX(id), 0) FROM \"" + t + "\"").Scan(&maxID)
+		db.Table(t).Select("COALESCE(MAX(id), 0)").Scan(&maxID)
 		nextVal := maxID + 1
 		db.Exec("SELECT setval($1, $2, false)", t+"_id_seq", nextVal)
 	}
