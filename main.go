@@ -65,7 +65,7 @@ func main() {
 	// 启动数据清理协程（后台运行）
 	shutdown := make(chan struct{})
 	statsService := service.NewStatsService()
-	go statsService.StartCleanup(shutdown)
+	common.Go(func() { statsService.StartCleanup(shutdown) })
 
 	// 优雅关闭时通知清理协程退出
 	defer close(shutdown)
@@ -171,7 +171,7 @@ func main() {
 			common.SysError(err.Error())
 		}
 		controller.SetGlobalScheduler(scheduler)
-		go scheduler.Start(context.Background())
+		common.Go(func() { scheduler.Start(context.Background()) })
 	}
 
 	// 设置所有路由
@@ -212,12 +212,12 @@ func main() {
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 
-	go func() {
+	common.Go(func() {
 		common.SysLog("HTTP 服务器已启动，监听端口 " + port)
 		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			common.FatalLog("启动 HTTP 服务器失败: " + err.Error())
 		}
-	}()
+	})
 
 	<-quit
 	common.SysLog("正在关闭 HTTP 服务器...")

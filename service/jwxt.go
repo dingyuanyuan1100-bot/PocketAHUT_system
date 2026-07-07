@@ -521,20 +521,20 @@ func (s JwxtService) GetJwxtExamSchedule(ctx context.Context, userID string, par
 	}
 	chC := make(chan examResp, 1)
 	chD := make(chan examResp, 1)
-	go func() {
+	common.Go(func() {
 		body, err := s.JwxtRequest(ctx, userID, "GET", "/xsks/xsksap_list", map[string]string{"xnxqid": params.Semester})
 		select {
 		case chC <- examResp{body, err}:
 		case <-ctx.Done():
 		}
-	}()
-	go func() {
+	})
+	common.Go(func() {
 		body, err := s.JwxtRequest(ctx, userID, "GET", "/xsks/xsstk_list", map[string]string{"xnxqid": params.Semester})
 		select {
 		case chD <- examResp{body, err}:
 		case <-ctx.Done():
 		}
-	}()
+	})
 
 	rC := <-chC
 	if rC.err != nil {

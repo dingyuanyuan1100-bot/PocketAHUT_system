@@ -122,10 +122,10 @@ func (g *PoolMailGateway) Close(ctx context.Context) error {
 	g.closed = true
 
 	done := make(chan struct{})
-	go func() {
+	common.Go(func() {
 		_ = g.pool.Close()
 		close(done)
-	}()
+	})
 
 	select {
 	case <-ctx.Done():

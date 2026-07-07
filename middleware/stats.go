@@ -108,10 +108,10 @@ func StatsMiddleware() gin.HandlerFunc {
 		// Redis 计数走 pipeline，通过信号量限制并发 goroutine 数
 		select {
 		case statsSem <- struct{}{}:
-			go func() {
+			common.Go(func() {
 				defer func() { <-statsSem }()
 				incrRedisCounters(path)
-			}()
+			})
 		default:
 			// 信号量已满，丢弃此次计数防止 goroutine 泄漏
 		}

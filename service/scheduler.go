@@ -119,13 +119,8 @@ func (s *Scheduler) runTick(ctx context.Context) {
 
 func (s *Scheduler) dispatch(ctx context.Context, cfg model.UserTaskConfig) {
 	s.sem <- struct{}{}
-	go func() {
-		defer func() {
-			<-s.sem
-			if r := recover(); r != nil {
-				common.SysError(fmt.Sprintf("scheduler: panic user=%d type=%s: %v", cfg.UserID, cfg.TaskType, r))
-			}
-		}()
+	common.Go(func() {
+		defer func() { <-s.sem }()
 
 		// 幂等锁：同用户同任务同天只执行一次
 		if common.RedisEnabled && common.RDB != nil {
@@ -146,7 +141,7 @@ func (s *Scheduler) dispatch(ctx context.Context, cfg model.UserTaskConfig) {
 				common.SysLog(fmt.Sprintf("scheduler: user=%d 成绩: %v", cfg.UserID, err))
 			}
 		}
-	}()
+	})
 }
 
 // ---------- 电费任务 ----------
