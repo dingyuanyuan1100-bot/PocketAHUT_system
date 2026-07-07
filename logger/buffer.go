@@ -20,7 +20,7 @@ var wg sync.WaitGroup
 
 func init() {
 	wg.Add(1)
-	go worker()
+	common.Go(worker)
 }
 
 // Stop 优雅关闭日志缓冲协程：等待未处理日志刷入数据库后退出。

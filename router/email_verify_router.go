@@ -12,13 +12,13 @@ func SetEmailVerifyRouter(router *gin.Engine, h *controller.EmailVerifyHandler) 
 	}
 
 	publicVerifyGroup := router.Group("/auth/email-verification-codes")
-	publicVerifyGroup.Use(middleware.AuthRateLimiter.Middleware())
+	publicVerifyGroup.Use(middleware.AuthRateLimit())
 	{
 		publicVerifyGroup.POST("", h.SendCodeToEmail)
 	}
 
 	userVerifyGroup := router.Group("/user/email-verification-codes")
-	userVerifyGroup.Use(middleware.APIRateLimiter.Middleware(), middleware.Auth())
+	userVerifyGroup.Use(middleware.APIRateLimit(), middleware.Auth())
 	{
 		userVerifyGroup.POST("", h.SendCode)
 	}

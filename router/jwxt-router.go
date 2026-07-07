@@ -8,7 +8,7 @@ import (
 
 func SetJwxtRouter(router *gin.Engine, h *controller.JwxtHandler) {
 	jwxtRouter := router.Group("/jwxt")
-	jwxtRouter.Use(middleware.APIRateLimiter.Middleware(), middleware.Auth()) // 需要 JWT 认证
+	jwxtRouter.Use(middleware.APIRateLimit(), middleware.Auth()) // 需要 JWT 认证
 	{
 
 		jwxtRouter.GET("/grades", h.GetJwxtGrades)             // 查询成绩

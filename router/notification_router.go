@@ -9,7 +9,7 @@ import (
 func SetNotificationRouter(router *gin.Engine, h *controller.NotificationHandler) {
 	// 客户 API（公开）
 	customer := router.Group("/notification")
-	customer.Use(middleware.APIRateLimiter.Middleware())
+	customer.Use(middleware.APIRateLimit())
 	{
 		customer.GET("/latest", h.GetLatest)
 	}

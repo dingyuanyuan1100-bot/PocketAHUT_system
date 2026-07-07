@@ -13,7 +13,7 @@ func SetAuthRouter(router *gin.Engine, h *controller.AuthHandler) {
 
 	// 忘记密码 — 严格限流
 	forgotGroup := router.Group("/auth/password/reset")
-	forgotGroup.Use(middleware.AuthRateLimiter.Middleware())
+	forgotGroup.Use(middleware.AuthRateLimit())
 	{
 		forgotGroup.POST("/send-code", h.ForgotPasswordSendCode)
 		forgotGroup.POST("", h.ForgotPasswordReset)

@@ -6,6 +6,7 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/service"
+	"github.com/domye/campus/types"
 	"github.com/gin-gonic/gin"
 )
 
@@ -29,22 +30,22 @@ type approveCommentRequest struct {
 func (h *CommentHandler) Create(c *gin.Context) {
 	windowID, err := strconv.Atoi(c.Param("id"))
 	if err != nil || windowID <= 0 {
-		common.Fail(c, 400, "无效的窗口ID")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "无效的窗口ID"))
 		return
 	}
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil || userID <= 0 {
-		common.Fail(c, 401, "未登录")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeUnauthorized, "未登录"))
 		return
 	}
 	var req createCommentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	comment, err := h.svc.Create(c.Request.Context(), windowID, userID, req.Content)
 	if err != nil {
-		common.Fail(c, 400, err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, err.Error()))
 		return
 	}
 	common.Success(c, comment)
@@ -54,7 +55,7 @@ func (h *CommentHandler) Create(c *gin.Context) {
 func (h *CommentHandler) List(c *gin.Context) {
 	windowID, err := strconv.Atoi(c.Param("id"))
 	if err != nil || windowID <= 0 {
-		common.Fail(c, 400, "无效的窗口ID")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "无效的窗口ID"))
 		return
 	}
 	page := getPage(c)
@@ -63,7 +64,7 @@ func (h *CommentHandler) List(c *gin.Context) {
 
 	total, list, err := h.svc.ListByWindow(c.Request.Context(), windowID, page, size, currentUserID)
 	if err != nil {
-		common.Fail(c, 500, err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, map[string]any{"total": total, "rows": list})
@@ -73,16 +74,16 @@ func (h *CommentHandler) List(c *gin.Context) {
 func (h *CommentHandler) Delete(c *gin.Context) {
 	commentID, err := strconv.Atoi(c.Param("commentId"))
 	if err != nil || commentID <= 0 {
-		common.Fail(c, 400, "无效的评论ID")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "无效的评论ID"))
 		return
 	}
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil || userID <= 0 {
-		common.Fail(c, 401, "未登录")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeUnauthorized, "未登录"))
 		return
 	}
 	if err := h.svc.Delete(c.Request.Context(), commentID, userID); err != nil {
-		common.Fail(c, 400, err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, err.Error()))
 		return
 	}
 	common.Success(c, nil)
@@ -92,11 +93,11 @@ func (h *CommentHandler) Delete(c *gin.Context) {
 func (h *CommentHandler) AdminDelete(c *gin.Context) {
 	commentID, err := strconv.Atoi(c.Param("commentId"))
 	if err != nil || commentID <= 0 {
-		common.Fail(c, 400, "无效的评论ID")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "无效的评论ID"))
 		return
 	}
 	if err := h.svc.AdminDelete(c.Request.Context(), commentID); err != nil {
-		common.Fail(c, 400, err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, err.Error()))
 		return
 	}
 	common.Success(c, nil)
@@ -106,16 +107,16 @@ func (h *CommentHandler) AdminDelete(c *gin.Context) {
 func (h *CommentHandler) AdminApprove(c *gin.Context) {
 	commentID, err := strconv.Atoi(c.Param("commentId"))
 	if err != nil || commentID <= 0 {
-		common.Fail(c, 400, "无效的评论ID")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "无效的评论ID"))
 		return
 	}
 	var req approveCommentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	if err := h.svc.AdminApprove(c.Request.Context(), commentID, req.Status); err != nil {
-		common.Fail(c, 400, err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, err.Error()))
 		return
 	}
 	common.Success(c, nil)
@@ -129,7 +130,7 @@ func (h *CommentHandler) AdminList(c *gin.Context) {
 
 	total, rows, err := h.svc.AdminList(c.Request.Context(), page, size, status)
 	if err != nil {
-		common.Fail(c, 500, err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, map[string]any{"total": total, "rows": rows})
@@ -140,7 +141,7 @@ func (h *CommentHandler) Random(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "5"))
 	list, err := h.svc.Random(c.Request.Context(), limit)
 	if err != nil {
-		common.Fail(c, 500, err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, list)

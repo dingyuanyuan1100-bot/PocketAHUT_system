@@ -387,8 +387,8 @@ func (s JwxtService) BindJwxt(ctx context.Context, userID, sysUserAccount, passw
 // ---------- 业务查询方法 ----------
 
 // GetJwxtGrades 查询成绩
-func (s JwxtService) GetJwxtGrades(userID string, params types.JwxtGradeQueryRequest) (string, error) {
-	body, err := s.JwxtRequest(context.Background(), userID, "GET", "/kscj/cjcx_list", map[string]string{
+func (s JwxtService) GetJwxtGrades(ctx context.Context, userID string, params types.JwxtGradeQueryRequest) (string, error) {
+	body, err := s.JwxtRequest(ctx, userID, "GET", "/kscj/cjcx_list", map[string]string{
 		"kksj": params.Semester,
 		"kcxz": params.Type,
 		"kcmc": params.Course,
@@ -425,7 +425,7 @@ build:
 
 // GetJwxtGradesWithPlan 查询成绩，空分数用培养方案数据交叉填充
 func (s JwxtService) GetJwxtGradesWithPlan(ctx context.Context, userID string, params types.JwxtGradeQueryRequest) ([]types.JwxtGradeResponse, error) {
-	html, err := s.GetJwxtGrades(userID, params)
+	html, err := s.GetJwxtGrades(ctx, userID, params)
 	if err != nil {
 		return nil, err
 	}
@@ -521,20 +521,20 @@ func (s JwxtService) GetJwxtExamSchedule(ctx context.Context, userID string, par
 	}
 	chC := make(chan examResp, 1)
 	chD := make(chan examResp, 1)
-	go func() {
+	common.Go(func() {
 		body, err := s.JwxtRequest(ctx, userID, "GET", "/xsks/xsksap_list", map[string]string{"xnxqid": params.Semester})
 		select {
 		case chC <- examResp{body, err}:
 		case <-ctx.Done():
 		}
-	}()
-	go func() {
+	})
+	common.Go(func() {
 		body, err := s.JwxtRequest(ctx, userID, "GET", "/xsks/xsstk_list", map[string]string{"xnxqid": params.Semester})
 		select {
 		case chD <- examResp{body, err}:
 		case <-ctx.Done():
 		}
-	}()
+	})
 
 	rC := <-chC
 	if rC.err != nil {

@@ -16,6 +16,11 @@ func NewJwxtHandler(jwxtService *service.JwxtService) *JwxtHandler {
 	return &JwxtHandler{service: jwxtService}
 }
 
+// failJwxt 教务系统统一错误响应（区分业务错误与上游错误）
+func failJwxt(c *gin.Context, err error) {
+	common.FailWithError(c, types.NewAppError(types.ErrCodeUpstreamError, "查询失败: "+err.Error()))
+}
+
 // GetJwxtTextbooks godoc
 // @Summary 查询教材
 // @Description 查询教务系统教材确认信息
@@ -35,7 +40,7 @@ func (h *JwxtHandler) GetJwxtTextbooks(c *gin.Context) {
 
 	var req types.JwxtTextbookRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	if req.Xnxqid == "" {
@@ -44,7 +49,7 @@ func (h *JwxtHandler) GetJwxtTextbooks(c *gin.Context) {
 
 	items, err := h.service.GetJwxtTextbooks(c.Request.Context(), userID, req)
 	if err != nil {
-		common.Fail(c, 400, "查询失败: "+err.Error())
+		failJwxt(c, err)
 		return
 	}
 
@@ -73,13 +78,13 @@ func (h *JwxtHandler) GetJwxtGrades(c *gin.Context) {
 
 	var req types.JwxtGradeQueryRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	grades, err := h.service.GetJwxtGradesWithPlan(c.Request.Context(), userID, req)
 	if err != nil {
-		common.Fail(c, 400, "查询失败: "+err.Error())
+		failJwxt(c, err)
 		return
 	}
 
@@ -107,17 +112,17 @@ func (h *JwxtHandler) GetJwxtGradeDetail(c *gin.Context) {
 
 	var req types.JwxtGradeDetailRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	if req.Jx0404id == "" || req.Cj0708id == "" || req.Zcj == "" {
-		common.Fail(c, 400, "参数不完整，需要 jx0404id、cj0708id、zcj")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeMissingParam, "参数不完整，需要 jx0404id、cj0708id、zcj"))
 		return
 	}
 
 	detail, err := h.service.GetJwxtGradeDetail(userID, req)
 	if err != nil {
-		common.Fail(c, 400, "查询失败: "+err.Error())
+		failJwxt(c, err)
 		return
 	}
 
@@ -143,89 +148,16 @@ func (h *JwxtHandler) GetJwxtExamSchedule(c *gin.Context) {
 
 	var req types.JwxtExamScheduleRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	grade, err := h.service.GetJwxtExamSchedule(c.Request.Context(), userID, req)
 	if err != nil {
-		common.Fail(c, 400, "查询失败: "+err.Error())
+		failJwxt(c, err)
 		return
 	}
 	common.Success(c, grade)
 }
-
-// GetJwxtWeeklySchedule godoc
-// @Summary 按日期查询周课表
-// @Description 根据日期查询该周每天的所有课程安排
-// @Tags 教务系统
-// @Security BearerAuth
-// @Param rq query string false "日期，如 2026-06-11（默认今天）"
-// @Success 200 {object} common.Response{data=[]types.JwxtCourseItem}
-// @Failure 400 {object} common.Response "参数错误或查询失败"
-// @Failure 401 {object} common.Response "未登录"
-// @Router /jwxt/weekly [get]
-// func (h *JwxtHandler) GetJwxtWeeklySchedule(c *gin.Context) {
-// 	userID := middleware.GetUserID(c)
-// 	if userID == "" {
-// 		common.FailUnauthorized(c, "未登录")
-// 		return
-// 	}
-
-// 	var req types.JwxtWeeklyScheduleRequest
-// 	if err := c.ShouldBindQuery(&req); err != nil {
-// 		common.Fail(c, 400, "参数错误: "+err.Error())
-// 		return
-// 	}
-
-// 	// 默认取今天
-// 	if req.Rq == "" {
-// 		req.Rq = time.Now().Format("2006-01-02")
-// 	}
-
-// 	courses, err := h.service.GetJwxtWeeklySchedule(c.Request.Context(), userID, req)
-// 	if err != nil {
-// 		common.Fail(c, 400, "查询失败: "+err.Error())
-// 		return
-// 	}
-
-// 	common.Success(c, courses)
-// }
-
-// GetJwxtDailySchedule godoc
-// @Summary 查询当日课表
-// @Description 根据日期查询当天的课程安排
-// @Tags 教务系统
-// @Security BearerAuth
-// @Param rq query string true "日期，如 2026-06-11"
-// @Success 200 {object} common.Response{data=[]types.JwxtCourseItem}
-// @Failure 400 {object} common.Response "参数错误或查询失败"
-// @Failure 401 {object} common.Response "未登录"
-// @Router /jwxt/daily [get]
-// func (h *JwxtHandler) GetJwxtDailySchedule(c *gin.Context) {
-// 	userID := middleware.GetUserID(c)
-// 	if userID == "" {
-// 		common.FailUnauthorized(c, "未登录")
-// 		return
-// 	}
-
-// 	var req types.JwxtWeeklyScheduleRequest
-// 	if err := c.ShouldBindQuery(&req); err != nil {
-// 		common.Fail(c, 400, "参数错误: "+err.Error())
-// 		return
-// 	}
-// 	if req.Rq == "" {
-// 		common.Fail(c, 400, "缺少日期参数 rq")
-// 		return
-// 	}
-
-// 	courses, err := h.service.GetJwxtDailySchedule(c.Request.Context(), userID, req)
-// 	if err != nil {
-// 		common.Fail(c, 400, "查询失败: "+err.Error())
-// 		return
-// 	}
-
-// 	common.Success(c, courses)
-// }
 
 // GetJwxtTrainingPlan godoc
 // @Summary 查询培养方案
@@ -251,13 +183,13 @@ func (h *JwxtHandler) GetJwxtTrainingPlan(c *gin.Context) {
 
 	var filter types.JwxtTrainingPlanFilter
 	if err := c.ShouldBindQuery(&filter); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	all, err := h.service.GetJwxtTrainingPlan(c.Request.Context(), userID, filter)
 	if err != nil {
-		common.Fail(c, 400, "查询失败: "+err.Error())
+		failJwxt(c, err)
 		return
 	}
 
@@ -301,17 +233,17 @@ func (h *JwxtHandler) GetJwxtClassSchedule(c *gin.Context) {
 
 	var req types.JwxtClassScheduleRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	html, err := h.service.GetJwxtClassSchedule(userID, req)
 	if err != nil {
-		common.Fail(c, 400, "查询失败: "+err.Error())
+		failJwxt(c, err)
 		return
 	}
 	allList, err := common.ParseClassSchedule(html)
 	if err != nil {
-		common.Fail(c, 500, "解析课表数据失败")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInternal, "解析课表数据失败"))
 		return
 	}
 	common.Success(c, allList)

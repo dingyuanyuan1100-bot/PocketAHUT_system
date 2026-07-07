@@ -26,24 +26,23 @@ func NewDormHandler(dormService *service.DormService) *DormHandler {
 // @Param request body types.DormBindingRequest true "宿舍绑定信息"
 // @Success 200 {object} common.Response{data=types.DormBindingResponse}
 // @Failure 400 {object} common.Response "参数错误或绑定失败"
-// @Failure 500 {object} common.Response "服务器错误"
 // @Router /dorm/bind [post]
 func BindDormRoom(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
-		common.Fail(c, 400, "用户ID格式错误")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidUserID, "用户ID格式错误"))
 		return
 	}
 
 	var req types.DormBindingRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
-	result, err := service.BindDormRoom(c.Request.Context(), userID, &req)
-	if err != nil {
-		common.Fail(c, 500, "绑定失败: "+err.Error())
+	result, appErr := service.BindDormRoom(c.Request.Context(), userID, &req)
+	if appErr != nil {
+		common.FailWithError(c, appErr)
 		return
 	}
 
@@ -62,13 +61,13 @@ func BindDormRoom(c *gin.Context) {
 func GetDormBinding(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
-		common.Fail(c, 400, "用户ID格式错误")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidUserID, "用户ID格式错误"))
 		return
 	}
 
-	result, err := service.GetDormBinding(c.Request.Context(), userID)
-	if err != nil {
-		common.Fail(c, 404, err.Error())
+	result, appErr := service.GetDormBinding(c.Request.Context(), userID)
+	if appErr != nil {
+		common.FailWithError(c, appErr)
 		return
 	}
 
@@ -81,18 +80,16 @@ func GetDormBinding(c *gin.Context) {
 // @Tags 宿舍
 // @Security BearerAuth
 // @Success 200 {object} common.Response{data=string}
-// @Failure 400 {object} common.Response "用户ID错误"
-// @Failure 500 {object} common.Response "删除失败"
 // @Router /dorm/binding [delete]
 func DeleteDormBinding(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
-		common.Fail(c, 400, "用户ID格式错误")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidUserID, "用户ID格式错误"))
 		return
 	}
 
-	if err := service.DeleteDormBindingService(c.Request.Context(), userID); err != nil {
-		common.Fail(c, 500, "删除失败: "+err.Error())
+	if appErr := service.DeleteDormBindingService(c.Request.Context(), userID); appErr != nil {
+		common.FailWithError(c, appErr)
 		return
 	}
 
@@ -108,18 +105,17 @@ func DeleteDormBinding(c *gin.Context) {
 // @Security BearerAuth
 // @Success 200 {object} common.Response{data=types.DormTaskInfo}
 // @Failure 401 {object} common.Response "未登录"
-// @Failure 500 {object} common.Response "获取失败"
 // @Router /dorm/task [get]
 func (h *DormHandler) GetDormTaskInfo(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {
-		common.FailUnauthorized(c, "未登录")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeUnauthorized, "未登录"))
 		return
 	}
 
-	result, err := h.service.GetDormTaskInfo(userID)
-	if err != nil {
-		common.Fail(c, 500, "获取宿舍任务信息失败: "+err.Error())
+	result, appErr := h.service.GetDormTaskInfo(userID)
+	if appErr != nil {
+		common.FailWithError(c, appErr)
 		return
 	}
 
@@ -133,22 +129,20 @@ func (h *DormHandler) GetDormTaskInfo(c *gin.Context) {
 // @Security BearerAuth
 // @Success 200 {object} common.Response{data=string}
 // @Failure 401 {object} common.Response "未登录"
-// @Failure 500 {object} common.Response "签到失败"
 // @Router /dorm/sign [post]
 func (h *DormHandler) DoDormSign(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {
-		common.FailUnauthorized(c, "未登录")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeUnauthorized, "未登录"))
 		return
 	}
 
-	result, err := h.service.DoDormSign(userID)
-	if err != nil {
-		common.Fail(c, 500, "签到失败: "+err.Error())
+	result, appErr := h.service.DoDormSign(userID)
+	if appErr != nil {
+		common.FailWithError(c, appErr)
 		return
 	}
 
-	// 扁平化返回结构：根据外层API的响应决定返回状态
 	if result.Success {
 		common.Success(c, result.Msg)
 	} else {

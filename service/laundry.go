@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"unicode"
@@ -292,19 +291,19 @@ const j1j3PositionId = "5269"
 // ==================== 业务逻辑 ====================
 
 // QueryLaundryByUser 根据用户绑定的宿舍查询洗衣机设备
-func (s LaundryService) QueryLaundryByUser(ctx context.Context, userID int) (*types.LaundryDeviceResult, error) {
+func (s LaundryService) QueryLaundryByUser(ctx context.Context, userID int) (*types.LaundryDeviceResult, *types.AppError) {
 	binding, err := model.GetDormBindingByUserID(ctx, userID)
 	if err != nil {
-		return nil, errors.New("请先绑定宿舍信息")
+		return nil, types.NewAppError(types.ErrCodeNotBound, "请先绑定宿舍信息")
 	}
 
-	positionId, err := getMapVal(binding.Xiaoqu, binding.LdId+"/p")
-	if err != nil {
-		return nil, err
+	positionId, mapErr := getMapVal(binding.Xiaoqu, binding.LdId+"/p")
+	if mapErr != nil {
+		return nil, types.WrapAppError(types.ErrCodeUpstreamError, mapErr.Error(), mapErr)
 	}
-	buildingCode, err := getMapVal(binding.Xiaoqu, binding.LdId)
-	if err != nil {
-		return nil, err
+	buildingCode, mapErr := getMapVal(binding.Xiaoqu, binding.LdId)
+	if mapErr != nil {
+		return nil, types.WrapAppError(types.ErrCodeUpstreamError, mapErr.Error(), mapErr)
 	}
 
 	floor := string(binding.RoomNo[0])

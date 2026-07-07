@@ -4,6 +4,7 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/service"
+	"github.com/domye/campus/types"
 	"github.com/gin-gonic/gin"
 )
 
@@ -22,18 +23,18 @@ func NewLaundryHandler(laundryService *service.LaundryService) *LaundryHandler {
 // @Security BearerAuth
 // @Success 200 {object} common.Response{data=types.LaundryDeviceResult}
 // @Failure 400 {object} common.Response "用户ID错误"
-// @Failure 500 {object} common.Response "查询失败"
+// @Failure 404 {object} common.Response "未绑定"
 // @Router /laundry [get]
 func (h *LaundryHandler) GetLaundryStatusByUser(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
-		common.Fail(c, 400, "用户ID格式错误")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidUserID, "用户ID格式错误"))
 		return
 	}
 
-	result, err := h.service.QueryLaundryByUser(c.Request.Context(), userID)
-	if err != nil {
-		common.Fail(c, 500, "查询失败: "+err.Error())
+	result, appErr := h.service.QueryLaundryByUser(c.Request.Context(), userID)
+	if appErr != nil {
+		common.FailWithError(c, appErr)
 		return
 	}
 
