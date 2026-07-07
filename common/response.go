@@ -25,11 +25,31 @@ func Success(c *gin.Context, data any) {
 }
 
 // Fail 失败返回（自定义 code + message，保持向后兼容）
+// 同时设置 errorCode 兜底，确保前端可以区分错误类型。
 func Fail(c *gin.Context, code int, message string) {
 	c.JSON(http.StatusOK, Response{
-		Code:    code,
-		Message: message,
+		Code:      code,
+		ErrorCode: errorCodeFromHTTP(code),
+		Message:   message,
 	})
+}
+
+// errorCodeFromHTTP 根据业务/HTTP code 映射到 ErrorCode 字符串
+func errorCodeFromHTTP(code int) string {
+	switch code {
+	case 400:
+		return "BAD_REQUEST"
+	case 401:
+		return "UNAUTHORIZED"
+	case 403:
+		return "FORBIDDEN"
+	case 404:
+		return "NOT_FOUND"
+	case 429:
+		return "RATE_LIMITED"
+	default:
+		return "INTERNAL_ERROR"
+	}
 }
 
 // FailWithError 从 AppError 构建响应（新的统一错误返回方式）
