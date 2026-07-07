@@ -27,12 +27,12 @@ func NewVpnCasService(c *client.VpnCasClient) *VpnCasService {
 }
 
 // BindVpnCas 绑定 VPN CAS 账号（登录验证 + 保存凭证）
-func (s *VpnCasService) BindVpnCas(ctx context.Context, userID, sysUserAccount, password string) (*types.VpnCasLoginResponse, error) {
+func (s *VpnCasService) BindVpnCas(ctx context.Context, userID, sysUserAccount, password string) (*types.VpnCasLoginResponse, *types.AppError) {
 	if err := s.Login(ctx, sysUserAccount, password); err != nil {
-		return nil, fmt.Errorf("VPN 登录失败: %w", err)
+		return nil, types.WrapAppError(types.ErrCodeBindFailed, "VPN 登录失败", err)
 	}
 	if err := model.UpsertSysUser(ctx, userID, common.VpnCasSysCode, sysUserAccount, password); err != nil {
-		return nil, fmt.Errorf("保存绑定信息失败: %w", err)
+		return nil, types.WrapAppError(types.ErrCodeDBError, "保存绑定信息失败", err)
 	}
 	return &types.VpnCasLoginResponse{
 		Message: "VPN 绑定成功",

@@ -116,6 +116,6 @@ func logHelper(ctx context.Context, level string, msg string) {
 	if cnt > maxLogCount && !setupLogWorking.Load() {
 		logCount.Store(0)
 		setupLogWorking.Store(true)
-		go SetupLogger()
+		common.Go(SetupLogger)
 	}
 }

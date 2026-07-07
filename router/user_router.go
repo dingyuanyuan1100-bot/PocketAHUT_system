@@ -12,7 +12,7 @@ func SetUserRouter(router *gin.Engine, h *controller.UserHandler) {
 	{
 		// 公开接口（无需认证）— 严格限流
 		publicGroup := userGroup.Group("")
-		publicGroup.Use(middleware.AuthRateLimiter.Middleware())
+		publicGroup.Use(middleware.AuthRateLimit())
 		{
 			publicGroup.POST("/register", controller.Register)
 			publicGroup.POST("/login", controller.Login)
@@ -23,7 +23,7 @@ func SetUserRouter(router *gin.Engine, h *controller.UserHandler) {
 
 		// 需要认证的接口 — 一般限流
 		authGroup := userGroup.Group("")
-		authGroup.Use(middleware.APIRateLimiter.Middleware(), middleware.Auth())
+		authGroup.Use(middleware.APIRateLimit(), middleware.Auth())
 		{
 			authGroup.GET("/info", controller.GetUserInfo)
 			authGroup.PUT("/profile", controller.UpdateProfile)

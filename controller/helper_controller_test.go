@@ -52,9 +52,10 @@ func TestEmailVerifySendCodeRequiresAuthenticatedUserBeforeService(t *testing.T)
 
 	NewEmailVerifyHandler(nil).SendCode(c)
 
-	require.Equal(t, http.StatusOK, w.Code)
+	// FailUnauthorized 现在返回 HTTP 401
+	require.Equal(t, http.StatusUnauthorized, w.Code)
 	resp := decodeControllerResponse(t, w)
-	require.Equal(t, 401, resp.Code)
+	require.Equal(t, http.StatusUnauthorized, resp.Code)
 }
 
 func TestEmailVerifySendCodeReportsUninitializedService(t *testing.T) {
@@ -94,9 +95,10 @@ func TestNewsGetArticleRequiresURLBeforeServiceCall(t *testing.T) {
 
 	NewNewsHandler(nil).GetArticle(c)
 
-	require.Equal(t, http.StatusOK, w.Code)
+	// FailWithError 后 HTTP 状态码变为 400
+	require.Equal(t, http.StatusBadRequest, w.Code)
 	resp := decodeControllerResponse(t, w)
-	require.Equal(t, 400, resp.Code)
+	require.Equal(t, http.StatusBadRequest, resp.Code)
 }
 
 func TestAuthHandlersRejectInvalidJSONBeforeDBOrServiceCall(t *testing.T) {
@@ -105,9 +107,10 @@ func TestAuthHandlersRejectInvalidJSONBeforeDBOrServiceCall(t *testing.T) {
 
 		NewAuthHandler(nil).ForgotPasswordSendCode(c)
 
-		require.Equal(t, http.StatusOK, w.Code)
+		// FailWithError 后 HTTP 状态码变为 400
+		require.Equal(t, http.StatusBadRequest, w.Code)
 		resp := decodeControllerResponse(t, w)
-		require.Equal(t, 400, resp.Code)
+		require.Equal(t, http.StatusBadRequest, resp.Code)
 		require.NotEmpty(t, resp.Message)
 	})
 
@@ -116,9 +119,10 @@ func TestAuthHandlersRejectInvalidJSONBeforeDBOrServiceCall(t *testing.T) {
 
 		NewAuthHandler(nil).ForgotPasswordReset(c)
 
-		require.Equal(t, http.StatusOK, w.Code)
+		// FailWithError 后 HTTP 状态码变为 400
+		require.Equal(t, http.StatusBadRequest, w.Code)
 		resp := decodeControllerResponse(t, w)
-		require.Equal(t, 400, resp.Code)
+		require.Equal(t, http.StatusBadRequest, resp.Code)
 		require.NotEmpty(t, resp.Message)
 	})
 }
@@ -150,9 +154,10 @@ func TestClassroomGetFreeClassroomsRejectsMissingRequiredQuery(t *testing.T) {
 
 	NewClassroomHandler(nil).GetFreeClassrooms(c)
 
-	require.Equal(t, http.StatusOK, w.Code)
+	// 使用 FailWithError 后 HTTP 状态码变为 400（而非旧版的 200）
+	require.Equal(t, http.StatusBadRequest, w.Code)
 	resp := decodeControllerResponse(t, w)
-	require.Equal(t, 400, resp.Code)
+	require.Equal(t, http.StatusBadRequest, resp.Code)
 	require.NotEmpty(t, resp.Message)
 }
 
@@ -162,9 +167,10 @@ func TestElectricityBuildingListRejectsMissingAndInvalidCampus(t *testing.T) {
 
 		NewElectricityHandler(nil).GetDormBuildingList(c)
 
-		require.Equal(t, http.StatusOK, w.Code)
+		// 使用 FailWithError 后 HTTP 状态码变为 400（而非旧版的 200）
+		require.Equal(t, http.StatusBadRequest, w.Code)
 		resp := decodeControllerResponse(t, w)
-		require.Equal(t, 400, resp.Code)
+		require.Equal(t, http.StatusBadRequest, resp.Code)
 	})
 
 	t.Run("invalid xiaoqu", func(t *testing.T) {
@@ -172,14 +178,16 @@ func TestElectricityBuildingListRejectsMissingAndInvalidCampus(t *testing.T) {
 
 		NewElectricityHandler(nil).GetDormBuildingList(c)
 
-		require.Equal(t, http.StatusOK, w.Code)
+		// 使用 FailWithError 后 HTTP 状态码变为 400（而非旧版的 200）
+		require.Equal(t, http.StatusBadRequest, w.Code)
 		resp := decodeControllerResponse(t, w)
-		require.Equal(t, 400, resp.Code)
+		require.Equal(t, http.StatusBadRequest, resp.Code)
 	})
 }
 
 func TestAuthenticatedUserHandlersRejectInvalidUserIDBeforeServiceCall(t *testing.T) {
-	tests := []struct {
+	// 已迁移到 FailWithError 的 handler（返回实际 HTTP 状态码）
+	migratedTests := []struct {
 		name   string
 		target string
 		call   func(*gin.Context)
@@ -211,16 +219,17 @@ func TestAuthenticatedUserHandlersRejectInvalidUserIDBeforeServiceCall(t *testin
 		},
 	}
 
-	for _, tt := range tests {
+	for _, tt := range migratedTests {
 		t.Run(tt.name, func(t *testing.T) {
 			c, w := newControllerTestContext(http.MethodGet, tt.target, "")
 			c.Set(middleware.ContextKeyUserID, "abc")
 
 			tt.call(c)
 
-			require.Equal(t, http.StatusOK, w.Code)
+			// 使用 FailWithError 后 HTTP 状态码变为 400（而非旧版的 200）
+			require.Equal(t, http.StatusBadRequest, w.Code)
 			resp := decodeControllerResponse(t, w)
-			require.Equal(t, 400, resp.Code)
+			require.Equal(t, http.StatusBadRequest, resp.Code)
 		})
 	}
 }
@@ -231,9 +240,10 @@ func TestDormHandlersRequireAuthenticatedUserBeforeServiceCall(t *testing.T) {
 
 		NewDormHandler(nil).GetDormTaskInfo(c)
 
-		require.Equal(t, http.StatusOK, w.Code)
+		// 使用 FailWithError 后 HTTP 状态码变为 401（而非旧版的 200）
+		require.Equal(t, http.StatusUnauthorized, w.Code)
 		resp := decodeControllerResponse(t, w)
-		require.Equal(t, 401, resp.Code)
+		require.Equal(t, http.StatusUnauthorized, resp.Code)
 	})
 
 	t.Run("sign", func(t *testing.T) {
@@ -241,9 +251,10 @@ func TestDormHandlersRequireAuthenticatedUserBeforeServiceCall(t *testing.T) {
 
 		NewDormHandler(nil).DoDormSign(c)
 
-		require.Equal(t, http.StatusOK, w.Code)
+		// 使用 FailWithError 后 HTTP 状态码变为 401（而非旧版的 200）
+		require.Equal(t, http.StatusUnauthorized, w.Code)
 		resp := decodeControllerResponse(t, w)
-		require.Equal(t, 401, resp.Code)
+		require.Equal(t, http.StatusUnauthorized, resp.Code)
 	})
 }
 
@@ -267,9 +278,10 @@ func TestJwxtHandlersRequireAuthenticatedUserBeforeServiceCall(t *testing.T) {
 
 			tt.call(c)
 
-			require.Equal(t, http.StatusOK, w.Code)
+			// FailUnauthorized 现在返回 HTTP 401
+			require.Equal(t, http.StatusUnauthorized, w.Code)
 			resp := decodeControllerResponse(t, w)
-			require.Equal(t, 401, resp.Code)
+			require.Equal(t, http.StatusUnauthorized, resp.Code)
 		})
 	}
 }
@@ -280,7 +292,8 @@ func TestJwxtGradeDetailRejectsIncompleteParamsBeforeServiceCall(t *testing.T) {
 
 	NewJwxtHandler(nil).GetJwxtGradeDetail(c)
 
-	require.Equal(t, http.StatusOK, w.Code)
+	// FailWithError 后 HTTP 状态码变为 400
+	require.Equal(t, http.StatusBadRequest, w.Code)
 	resp := decodeControllerResponse(t, w)
 	require.Equal(t, 400, resp.Code)
 }
@@ -291,9 +304,10 @@ func TestNotificationHandlersRejectInvalidInputBeforeServiceCall(t *testing.T) {
 
 		NewNotificationHandler(nil).Create(c)
 
-		require.Equal(t, http.StatusOK, w.Code)
+		// FailWithError 后 HTTP 状态码变为 400
+		require.Equal(t, http.StatusBadRequest, w.Code)
 		resp := decodeControllerResponse(t, w)
-		require.Equal(t, 400, resp.Code)
+		require.Equal(t, http.StatusBadRequest, resp.Code)
 	})
 
 	t.Run("create missing title", func(t *testing.T) {
@@ -301,9 +315,9 @@ func TestNotificationHandlersRejectInvalidInputBeforeServiceCall(t *testing.T) {
 
 		NewNotificationHandler(nil).Create(c)
 
-		require.Equal(t, http.StatusOK, w.Code)
+		require.Equal(t, http.StatusBadRequest, w.Code)
 		resp := decodeControllerResponse(t, w)
-		require.Equal(t, 400, resp.Code)
+		require.Equal(t, http.StatusBadRequest, resp.Code)
 	})
 
 	t.Run("create missing content", func(t *testing.T) {
@@ -311,9 +325,9 @@ func TestNotificationHandlersRejectInvalidInputBeforeServiceCall(t *testing.T) {
 
 		NewNotificationHandler(nil).Create(c)
 
-		require.Equal(t, http.StatusOK, w.Code)
+		require.Equal(t, http.StatusBadRequest, w.Code)
 		resp := decodeControllerResponse(t, w)
-		require.Equal(t, 400, resp.Code)
+		require.Equal(t, http.StatusBadRequest, resp.Code)
 	})
 
 	t.Run("update invalid id", func(t *testing.T) {
@@ -322,9 +336,9 @@ func TestNotificationHandlersRejectInvalidInputBeforeServiceCall(t *testing.T) {
 
 		NewNotificationHandler(nil).Update(c)
 
-		require.Equal(t, http.StatusOK, w.Code)
+		require.Equal(t, http.StatusBadRequest, w.Code)
 		resp := decodeControllerResponse(t, w)
-		require.Equal(t, 400, resp.Code)
+		require.Equal(t, http.StatusBadRequest, resp.Code)
 	})
 
 	t.Run("delete invalid id", func(t *testing.T) {
@@ -333,8 +347,8 @@ func TestNotificationHandlersRejectInvalidInputBeforeServiceCall(t *testing.T) {
 
 		NewNotificationHandler(nil).Delete(c)
 
-		require.Equal(t, http.StatusOK, w.Code)
+		require.Equal(t, http.StatusBadRequest, w.Code)
 		resp := decodeControllerResponse(t, w)
-		require.Equal(t, 400, resp.Code)
+		require.Equal(t, http.StatusBadRequest, resp.Code)
 	})
 }

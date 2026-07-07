@@ -33,7 +33,8 @@ func performAdminAuthRequest(t *testing.T, authHeader string) *httptest.Response
 
 func TestAdminAuthRejectsMissingAuthorizationHeader(t *testing.T) {
 	w := performAdminAuthRequest(t, "")
-	require.Equal(t, http.StatusOK, w.Code)
+	// FailUnauthorized 现在返回 HTTP 401
+	require.Equal(t, http.StatusUnauthorized, w.Code)
 
 	var resp common.Response
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
@@ -42,7 +43,8 @@ func TestAdminAuthRejectsMissingAuthorizationHeader(t *testing.T) {
 
 func TestAdminAuthRejectsMalformedBearerHeader(t *testing.T) {
 	w := performAdminAuthRequest(t, "Token unit-test-admin")
-	require.Equal(t, http.StatusOK, w.Code)
+	// FailUnauthorized 现在返回 HTTP 401
+	require.Equal(t, http.StatusUnauthorized, w.Code)
 
 	var resp common.Response
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
@@ -51,7 +53,8 @@ func TestAdminAuthRejectsMalformedBearerHeader(t *testing.T) {
 
 func TestAdminAuthRejectsInvalidSecret(t *testing.T) {
 	w := performAdminAuthRequest(t, "Bearer wrong-secret")
-	require.Equal(t, http.StatusOK, w.Code)
+	// FailUnauthorized 现在返回 HTTP 401
+	require.Equal(t, http.StatusUnauthorized, w.Code)
 
 	var resp common.Response
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))

@@ -62,6 +62,16 @@ func GetEnabledGradeConfigs(ctx context.Context) ([]UserTaskConfig, error) {
 	return configs, err
 }
 
+// GetDueGradeConfigs 获取已到期需要检查的成绩配置（SQL 层过滤，避免全表扫描）
+// nowUnix: 当前 Unix 时间戳，用于与 updated_at + check_offset*60 比较
+func GetDueGradeConfigs(ctx context.Context, nowUnix int64) ([]UserTaskConfig, error) {
+	var configs []UserTaskConfig
+	err := db.WithContext(ctx).
+		Where("task_type = ? AND enabled = true AND (updated_at + check_offset * 60) <= ?", "grade", nowUnix).
+		Find(&configs).Error
+	return configs, err
+}
+
 // UpdateTaskConfigCheckTime 更新成绩任务的上次检查时间（updated_at）
 func UpdateTaskConfigCheckTime(ctx context.Context, id int) error {
 	return db.WithContext(ctx).

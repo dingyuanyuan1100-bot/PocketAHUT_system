@@ -31,13 +31,13 @@ func NewClassroomHandler(s *service.ClassroomService) *ClassroomHandler {
 func (h *ClassroomHandler) GetFreeClassrooms(c *gin.Context) {
 	var req types.ClassroomFreeRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
-	rows, err := h.service.QueryFree(&req)
-	if err != nil {
-		common.Fail(c, 400, err.Error())
+	rows, appErr := h.service.QueryFree(&req)
+	if appErr != nil {
+		common.FailWithError(c, appErr)
 		return
 	}
 

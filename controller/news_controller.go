@@ -28,7 +28,7 @@ func NewNewsHandler(svc *service.NewsService) *NewsHandler {
 func (h *NewsHandler) GetArticle(c *gin.Context) {
 	articleURL := c.Query("url")
 	if articleURL == "" {
-		common.Fail(c, 400, "缺少url参数")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeMissingParam, "缺少url参数"))
 		return
 	}
 
@@ -37,7 +37,7 @@ func (h *NewsHandler) GetArticle(c *gin.Context) {
 
 	content, err := h.svc.GetArticleContent(c.Request.Context(), articleURL, userID)
 	if err != nil {
-		common.Fail(c, 400, err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeUpstreamError, err.Error(), err))
 		return
 	}
 
@@ -65,7 +65,7 @@ func (h *NewsHandler) GetNews(c *gin.Context) {
 	}
 
 	if err != nil {
-		common.Fail(c, 400, err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeUpstreamError, err.Error(), err))
 		return
 	}
 

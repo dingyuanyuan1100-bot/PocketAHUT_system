@@ -35,13 +35,13 @@ func NewUserHandler(dormService *service.DormService, jwxtService *service.JwxtS
 func Register(c *gin.Context) {
 	var req types.RegisterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	user, err := service.Register(c.Request.Context(), &req)
 	if err != nil {
-		common.Fail(c, 400, err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -68,7 +68,7 @@ func Register(c *gin.Context) {
 func Login(c *gin.Context) {
 	var req types.LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
@@ -82,7 +82,7 @@ func Login(c *gin.Context) {
 			Success:    0,
 			FailReason: err.Error(),
 		})
-		common.Fail(c, 400, err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeLoginFailed, err.Error()))
 		return
 	}
 
@@ -134,13 +134,13 @@ func RefreshToken(c *gin.Context) {
 func WeChatLogin(c *gin.Context) {
 	var req types.WeChatLoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	resp, err := service.WeChatLogin(c.Request.Context(), req.Code)
 	if err != nil {
-		common.Fail(c, 400, err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -179,12 +179,12 @@ func WeChatBind(c *gin.Context) {
 
 	var req types.WeChatLoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	if err := service.BindWeChat(c.Request.Context(), userID, req.Code); err != nil {
-		common.Fail(c, 400, "绑定失败: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, "绑定失败: "+err.Error()))
 		return
 	}
 
@@ -233,13 +233,13 @@ func UpdateProfile(c *gin.Context) {
 
 	var req types.UpdateProfileRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	user, err := service.UpdateProfile(c.Request.Context(), userID, &req)
 	if err != nil {
-		common.Fail(c, 400, err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -265,12 +265,12 @@ func ChangePassword(c *gin.Context) {
 
 	var req types.ChangePasswordRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	if err := service.ChangePassword(c.Request.Context(), userID, &req); err != nil {
-		common.Fail(c, 400, err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -295,7 +295,7 @@ func GetUserInfo(c *gin.Context) {
 
 	user, err := service.GetUserByID(c.Request.Context(), userID)
 	if err != nil {
-		common.Fail(c, 500, "获取用户失败"+err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, "获取用户失败: "+err.Error(), err))
 		return
 	}
 
@@ -317,39 +317,39 @@ func (h *UserHandler) SysBind(c *gin.Context) {
 
 	var req types.BindRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	sysCode := req.SysCode
-	var (
-		result any
-		err    error
-	)
+
 	switch sysCode {
 	case common.DormSysCode:
-		result, err = h.dormService.BindDorm(c.Request.Context(), userID, req.Account, req.Password)
-		if err != nil {
-			common.Fail(c, 400, "绑定失败: "+err.Error())
+		appResult, appErr := h.dormService.BindDorm(c.Request.Context(), userID, req.Account, req.Password)
+		if appErr != nil {
+			common.FailWithError(c, appErr)
 			return
 		}
-	case common.JwxtSysCode:
-		result, err = h.jwxtService.BindJwxt(c.Request.Context(), userID, req.Account, req.Password)
-		if err != nil {
-			common.Fail(c, 400, "绑定失败: "+err.Error())
-			return
-		}
-	case common.VpnCasSysCode:
-		result, err = h.vpnCasService.BindVpnCas(c.Request.Context(), userID, req.Account, req.Password)
-		if err != nil {
-			common.Fail(c, 400, "绑定失败: "+err.Error())
-			return
-		}
-	default:
-		common.Fail(c, 400, "不支持的系统类型")
-		return
-	}
+		common.Success(c, appResult)
 
-	common.Success(c, result)
+	case common.JwxtSysCode:
+		result, err := h.jwxtService.BindJwxt(c.Request.Context(), userID, req.Account, req.Password)
+		if err != nil {
+			common.FailWithError(c, types.NewAppError(types.ErrCodeBindFailed, "绑定失败: "+err.Error()))
+			return
+		}
+		common.Success(c, result)
+
+	case common.VpnCasSysCode:
+		appResult, appErr := h.vpnCasService.BindVpnCas(c.Request.Context(), userID, req.Account, req.Password)
+		if appErr != nil {
+			common.FailWithError(c, appErr)
+			return
+		}
+		common.Success(c, appResult)
+
+	default:
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "不支持的系统类型"))
+	}
 }
 
 // SysList godoc
@@ -371,7 +371,7 @@ func SysList(c *gin.Context) {
 
 	data, err := service.ListSysBinds(c.Request.Context(), userID)
 	if err != nil {
-		common.Fail(c, 500, "获取系统列表失败: "+err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, "获取系统列表失败: "+err.Error(), err))
 		return
 	}
 
@@ -397,12 +397,12 @@ func SysStatus(c *gin.Context) {
 
 	var req types.CheckBindStatusRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	err := service.CheckBindStatus(c.Request.Context(), userID, req.SysCode)
 	if err != nil {
-		common.Fail(c, 400, "获取绑定状态失败: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeNotBound, "获取绑定状态失败: "+err.Error()))
 		return
 	}
 	common.Success(c, "绑定成功")
@@ -427,12 +427,12 @@ func BindEmail(c *gin.Context) {
 
 	var req types.BindEmailRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	if err := service.BindEmail(c.Request.Context(), userID, req.Email, req.VerifyCode); err != nil {
-		common.Fail(c, 400, err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -458,12 +458,12 @@ func SysUnbind(c *gin.Context) {
 
 	var req types.UnbindRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	if err := service.DeleteSysBind(c.Request.Context(), userID, req.SysCode); err != nil {
-		common.Fail(c, 400, "解绑失败: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, "解绑失败: "+err.Error()))
 		return
 	}
 

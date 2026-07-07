@@ -97,21 +97,13 @@ func (s *Scheduler) runTick(ctx context.Context) {
 		}
 	}
 
-	// 成绩任务：按间隔分钟匹配（check_offset 作为分钟间隔）
-	gradeCfgs, err := model.GetEnabledGradeConfigs(ctx)
+	// 成绩任务：SQL 层过滤已到期的配置，避免全表扫描
+	gradeCfgs, err := model.GetDueGradeConfigs(ctx, now.Unix())
 	if err != nil {
 		common.SysError("scheduler: 查询成绩配置失败: " + err.Error())
 	} else {
-		unixNow := time.Now().Unix()
 		for _, cfg := range gradeCfgs {
-			elapsed := unixNow - cfg.UpdatedAt
-			interval := int64(cfg.CheckOffset) * 60
-			if interval <= 0 {
-				interval = 3600 // 默认 60 分钟
-			}
-			if elapsed >= interval {
-				s.dispatch(ctx, cfg)
-			}
+			s.dispatch(ctx, cfg)
 		}
 	}
 
@@ -119,13 +111,8 @@ func (s *Scheduler) runTick(ctx context.Context) {
 
 func (s *Scheduler) dispatch(ctx context.Context, cfg model.UserTaskConfig) {
 	s.sem <- struct{}{}
-	go func() {
-		defer func() {
-			<-s.sem
-			if r := recover(); r != nil {
-				common.SysError(fmt.Sprintf("scheduler: panic user=%d type=%s: %v", cfg.UserID, cfg.TaskType, r))
-			}
-		}()
+	common.Go(func() {
+		defer func() { <-s.sem }()
 
 		// 幂等锁：同用户同任务同天只执行一次
 		if common.RedisEnabled && common.RDB != nil {
@@ -146,16 +133,16 @@ func (s *Scheduler) dispatch(ctx context.Context, cfg model.UserTaskConfig) {
 				common.SysLog(fmt.Sprintf("scheduler: user=%d 成绩: %v", cfg.UserID, err))
 			}
 		}
-	}()
+	})
 }
 
 // ---------- 电费任务 ----------
 
 func (s *Scheduler) executeElectricity(ctx context.Context, cfg model.UserTaskConfig) error {
-	balance, err := s.electricityService.GetElectricityBalanceByUser(ctx, cfg.UserID)
-	if err != nil {
+	balance, appErr := s.electricityService.GetElectricityBalanceByUser(ctx, cfg.UserID)
+	if appErr != nil {
 		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
-		return fmt.Errorf("电费查询失败: %w", err)
+		return fmt.Errorf("电费查询失败: %w", appErr)
 	}
 
 	if balance.AirRemainAmp >= s.airThreshold && balance.RoomRemainAmp >= s.roomThreshold {
@@ -199,7 +186,11 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg model.UserTaskConfig) 
 
 	uid := fmt.Sprintf("%d", cfg.UserID)
 
-	grades, err := s.jwxtService.GetJwxtGradesWithPlan(ctx, uid, types.JwxtGradeQueryRequest{
+	// 教务请求超时控制：防止因教务系统无响应导致 goroutine 泄漏
+	reqCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
+	grades, err := s.jwxtService.GetJwxtGradesWithPlan(reqCtx, uid, types.JwxtGradeQueryRequest{
 		Semester: common.GetCurrentSemester(),
 	})
 	if err != nil {

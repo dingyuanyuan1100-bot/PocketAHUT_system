@@ -18,10 +18,10 @@ func NewClassroomService(c client.ClassroomClient) ClassroomService {
 }
 
 // QueryFree 查询空教室并返回精简后的教室列表
-func (s *ClassroomService) QueryFree(req *types.ClassroomFreeRequest) ([]types.ClassroomRow, error) {
+func (s *ClassroomService) QueryFree(req *types.ClassroomFreeRequest) ([]types.ClassroomRow, *types.AppError) {
 	// 校验 timeSlot
 	if !types.ValidTimeSlots[req.TimeSlot] {
-		return nil, fmt.Errorf("不支持的 timeSlot: %s，仅支持 1-2, 3-4, 5-6, 7-8, 1-4, 5-8, 9-11, 1-11", req.TimeSlot)
+		return nil, types.NewAppError(types.ErrCodeInvalidParam, fmt.Sprintf("不支持的 timeSlot: %s，仅支持 1-2, 3-4, 5-6, 7-8, 1-4, 5-8, 9-11, 1-11", req.TimeSlot))
 	}
 
 	// 确定实际用于外部查询的 timeSlot
@@ -40,9 +40,9 @@ func (s *ClassroomService) QueryFree(req *types.ClassroomFreeRequest) ([]types.C
 		TimeSlot:  queryTimeSlot,
 		ZWS:       req.ZWS,
 	}
-	externalResp, err := s.client.QueryFree(externalReq)
-	if err != nil {
-		return nil, err
+	externalResp, extErr := s.client.QueryFree(externalReq)
+	if extErr != nil {
+		return nil, types.WrapAppError(types.ErrCodeUpstreamError, "查询空教室失败", extErr)
 	}
 
 	// 精简响应：仅保留 ZWS 和 JSMC

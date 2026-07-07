@@ -31,7 +31,7 @@ func NewAuthHandler(verifySvc *service.VerificationMailService) *AuthHandler {
 func (h *AuthHandler) ForgotPasswordSendCode(c *gin.Context) {
 	var req types.ForgotPasswordSendCodeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
@@ -42,13 +42,13 @@ func (h *AuthHandler) ForgotPasswordSendCode(c *gin.Context) {
 		if sendErr := h.verifySvc.SendVerificationCodeToEmail(c.Request.Context(), req.Email); sendErr != nil {
 			switch {
 			case errors.Is(sendErr, service.ErrVerificationCodeRateLimit):
-				common.Fail(c, 429, sendErr.Error())
+				common.FailWithError(c, types.NewAppError(types.ErrCodeSendTooFrequent, sendErr.Error()))
 				return
 			case errors.Is(sendErr, service.ErrVerificationStoreDisabled):
-				common.Fail(c, 503, sendErr.Error())
+				common.FailWithError(c, types.NewAppError(types.ErrCodeInternal, sendErr.Error()))
 				return
 			default:
-				common.Fail(c, 500, "验证码发送失败")
+				common.FailWithError(c, types.WrapAppError(types.ErrCodeInternal, "验证码发送失败", sendErr))
 				return
 			}
 		}
@@ -69,12 +69,12 @@ func (h *AuthHandler) ForgotPasswordSendCode(c *gin.Context) {
 func (h *AuthHandler) ForgotPasswordReset(c *gin.Context) {
 	var req types.ForgotPasswordResetRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	if err := service.ForgotPasswordReset(c.Request.Context(), req.Email, req.VerifyCode, req.NewPassword); err != nil {
-		common.Fail(c, 400, err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, err.Error()))
 		return
 	}
 

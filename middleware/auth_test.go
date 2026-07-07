@@ -57,7 +57,8 @@ func performAuthRequest(t *testing.T, authHeader string) *httptest.ResponseRecor
 
 func TestAuthRejectsMissingAuthorizationHeader(t *testing.T) {
 	w := performAuthRequest(t, "")
-	require.Equal(t, http.StatusOK, w.Code)
+	// FailUnauthorized 现在返回 HTTP 401
+	require.Equal(t, http.StatusUnauthorized, w.Code)
 
 	var resp common.Response
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
@@ -67,7 +68,8 @@ func TestAuthRejectsMissingAuthorizationHeader(t *testing.T) {
 
 func TestAuthRejectsMalformedBearerHeader(t *testing.T) {
 	w := performAuthRequest(t, "Token abc")
-	require.Equal(t, http.StatusOK, w.Code)
+	// FailUnauthorized 现在返回 HTTP 401
+	require.Equal(t, http.StatusUnauthorized, w.Code)
 
 	var resp common.Response
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
@@ -77,7 +79,8 @@ func TestAuthRejectsMalformedBearerHeader(t *testing.T) {
 
 func TestAuthRejectsInvalidToken(t *testing.T) {
 	w := performAuthRequest(t, "Bearer invalid-token")
-	require.Equal(t, http.StatusOK, w.Code)
+	// FailUnauthorized 现在返回 HTTP 401
+	require.Equal(t, http.StatusUnauthorized, w.Code)
 
 	var resp common.Response
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
