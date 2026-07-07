@@ -4,6 +4,7 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/service"
+	"github.com/domye/campus/types"
 	"github.com/gin-gonic/gin"
 )
 
@@ -27,18 +28,18 @@ func NewElectricityHandler(electricityService *service.ElectricityService) *Elec
 func (h *ElectricityHandler) GetDormBuildingList(c *gin.Context) {
 	xiaoqu := c.Query("xiaoqu")
 	if xiaoqu == "" {
-		common.Fail(c, 400, "缺少校区参数")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeMissingParam, "缺少校区参数"))
 		return
 	}
 
 	if xiaoqu != "OldS" && xiaoqu != "NewS" {
-		common.Fail(c, 400, "校区代码无效，可选值: OldS(本部), NewS(东区)")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "校区代码无效，可选值: OldS(本部), NewS(东区)"))
 		return
 	}
 
 	result, err := h.service.GetDormBuildingList(xiaoqu)
 	if err != nil {
-		common.Fail(c, 500, "获取楼栋列表失败: "+err.Error())
+		common.FailWithError(c, err)
 		return
 	}
 
@@ -57,13 +58,13 @@ func (h *ElectricityHandler) GetDormBuildingList(c *gin.Context) {
 func (h *ElectricityHandler) GetElectricityBalance(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
-		common.Fail(c, 400, "用户ID格式错误")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidUserID, "用户ID格式错误"))
 		return
 	}
 
-	result, err := h.service.GetElectricityBalanceByUser(c.Request.Context(), userID)
-	if err != nil {
-		common.Fail(c, 500, "查询失败: "+err.Error())
+	result, appErr := h.service.GetElectricityBalanceByUser(c.Request.Context(), userID)
+	if appErr != nil {
+		common.FailWithError(c, appErr)
 		return
 	}
 

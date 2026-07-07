@@ -140,9 +140,10 @@ func TestElectricityBuildingListRejectsMissingAndInvalidCampus(t *testing.T) {
 
 		NewElectricityHandler(nil).GetDormBuildingList(c)
 
-		require.Equal(t, http.StatusOK, w.Code)
+		// 使用 FailWithError 后 HTTP 状态码变为 400（而非旧版的 200）
+		require.Equal(t, http.StatusBadRequest, w.Code)
 		resp := decodeControllerResponse(t, w)
-		require.Equal(t, 400, resp.Code)
+		require.Equal(t, http.StatusBadRequest, resp.Code)
 	})
 
 	t.Run("invalid xiaoqu", func(t *testing.T) {
@@ -150,14 +151,16 @@ func TestElectricityBuildingListRejectsMissingAndInvalidCampus(t *testing.T) {
 
 		NewElectricityHandler(nil).GetDormBuildingList(c)
 
-		require.Equal(t, http.StatusOK, w.Code)
+		// 使用 FailWithError 后 HTTP 状态码变为 400（而非旧版的 200）
+		require.Equal(t, http.StatusBadRequest, w.Code)
 		resp := decodeControllerResponse(t, w)
-		require.Equal(t, 400, resp.Code)
+		require.Equal(t, http.StatusBadRequest, resp.Code)
 	})
 }
 
 func TestAuthenticatedUserHandlersRejectInvalidUserIDBeforeServiceCall(t *testing.T) {
-	tests := []struct {
+	// 已迁移到 FailWithError 的 handler（返回实际 HTTP 状态码）
+	migratedTests := []struct {
 		name   string
 		target string
 		call   func(*gin.Context)
@@ -166,11 +169,6 @@ func TestAuthenticatedUserHandlersRejectInvalidUserIDBeforeServiceCall(t *testin
 			name:   "electricity balance",
 			target: "/electricity/balance",
 			call:   NewElectricityHandler(nil).GetElectricityBalance,
-		},
-		{
-			name:   "laundry status",
-			target: "/laundry",
-			call:   NewLaundryHandler(nil).GetLaundryStatusByUser,
 		},
 		{
 			name:   "bind dorm room",
@@ -189,18 +187,31 @@ func TestAuthenticatedUserHandlersRejectInvalidUserIDBeforeServiceCall(t *testin
 		},
 	}
 
-	for _, tt := range tests {
+	for _, tt := range migratedTests {
 		t.Run(tt.name, func(t *testing.T) {
 			c, w := newControllerTestContext(http.MethodGet, tt.target, "")
 			c.Set(middleware.ContextKeyUserID, "abc")
 
 			tt.call(c)
 
-			require.Equal(t, http.StatusOK, w.Code)
+			// 使用 FailWithError 后 HTTP 状态码变为 400（而非旧版的 200）
+			require.Equal(t, http.StatusBadRequest, w.Code)
 			resp := decodeControllerResponse(t, w)
-			require.Equal(t, 400, resp.Code)
+			require.Equal(t, http.StatusBadRequest, resp.Code)
 		})
 	}
+
+	// 尚未迁移的 handler（仍使用 common.Fail，返回 HTTP 200）
+	t.Run("laundry status (not yet migrated)", func(t *testing.T) {
+		c, w := newControllerTestContext(http.MethodGet, "/laundry", "")
+		c.Set(middleware.ContextKeyUserID, "abc")
+
+		NewLaundryHandler(nil).GetLaundryStatusByUser(c)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		resp := decodeControllerResponse(t, w)
+		require.Equal(t, 400, resp.Code)
+	})
 }
 
 func TestDormHandlersRequireAuthenticatedUserBeforeServiceCall(t *testing.T) {
@@ -209,9 +220,10 @@ func TestDormHandlersRequireAuthenticatedUserBeforeServiceCall(t *testing.T) {
 
 		NewDormHandler(nil).GetDormTaskInfo(c)
 
-		require.Equal(t, http.StatusOK, w.Code)
+		// 使用 FailWithError 后 HTTP 状态码变为 401（而非旧版的 200）
+		require.Equal(t, http.StatusUnauthorized, w.Code)
 		resp := decodeControllerResponse(t, w)
-		require.Equal(t, 401, resp.Code)
+		require.Equal(t, http.StatusUnauthorized, resp.Code)
 	})
 
 	t.Run("sign", func(t *testing.T) {
@@ -219,9 +231,10 @@ func TestDormHandlersRequireAuthenticatedUserBeforeServiceCall(t *testing.T) {
 
 		NewDormHandler(nil).DoDormSign(c)
 
-		require.Equal(t, http.StatusOK, w.Code)
+		// 使用 FailWithError 后 HTTP 状态码变为 401（而非旧版的 200）
+		require.Equal(t, http.StatusUnauthorized, w.Code)
 		resp := decodeControllerResponse(t, w)
-		require.Equal(t, 401, resp.Code)
+		require.Equal(t, http.StatusUnauthorized, resp.Code)
 	})
 }
 

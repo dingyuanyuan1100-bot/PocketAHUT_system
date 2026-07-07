@@ -152,10 +152,10 @@ func (s *Scheduler) dispatch(ctx context.Context, cfg model.UserTaskConfig) {
 // ---------- 电费任务 ----------
 
 func (s *Scheduler) executeElectricity(ctx context.Context, cfg model.UserTaskConfig) error {
-	balance, err := s.electricityService.GetElectricityBalanceByUser(ctx, cfg.UserID)
-	if err != nil {
+	balance, appErr := s.electricityService.GetElectricityBalanceByUser(ctx, cfg.UserID)
+	if appErr != nil {
 		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
-		return fmt.Errorf("电费查询失败: %w", err)
+		return fmt.Errorf("电费查询失败: %w", appErr)
 	}
 
 	if balance.AirRemainAmp >= s.airThreshold && balance.RoomRemainAmp >= s.roomThreshold {

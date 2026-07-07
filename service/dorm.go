@@ -3,22 +3,20 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math/rand/v2"
 	"net/url"
 	"strconv"
 	"time"
 
+	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/model"
 	"github.com/domye/campus/types"
-
-	"github.com/domye/campus/common"
 )
 
-// ========== 宿舍绑定服务 ==========
+// ========== 宿舍绑定服务（电费查询用） ==========
 
 type DormService struct {
 	dorm_client DormGateway
@@ -39,9 +37,9 @@ type DormGateway interface {
 }
 
 // BindDormRoom 绑定宿舍（用于电费查询）
-func BindDormRoom(ctx context.Context, userID int, req *types.DormBindingRequest) (*types.DormBindingResponse, error) {
+func BindDormRoom(ctx context.Context, userID int, req *types.DormBindingRequest) (*types.DormBindingResponse, *types.AppError) {
 	if len(req.RoomNo) != 3 {
-		return nil, fmt.Errorf("房间号必须为3位数字")
+		return nil, types.NewAppError(types.ErrCodeInvalidParam, "房间号必须为3位数字")
 	}
 
 	existing, err := model.GetDormBindingByUserID(ctx, userID)
@@ -50,7 +48,7 @@ func BindDormRoom(ctx context.Context, userID int, req *types.DormBindingRequest
 		existing.LdId = req.LdId
 		existing.RoomNo = req.RoomNo
 		if err := model.UpdateDormBinding(ctx, existing); err != nil {
-			return nil, fmt.Errorf("更新宿舍绑定失败: %w", err)
+			return nil, types.WrapAppError(types.ErrCodeDBError, "更新宿舍绑定失败", err)
 		}
 	} else {
 		binding := &model.DormBinding{
@@ -60,7 +58,7 @@ func BindDormRoom(ctx context.Context, userID int, req *types.DormBindingRequest
 			RoomNo: req.RoomNo,
 		}
 		if err := model.CreateDormBinding(ctx, binding); err != nil {
-			return nil, fmt.Errorf("创建宿舍绑定失败: %w", err)
+			return nil, types.WrapAppError(types.ErrCodeDBError, "创建宿舍绑定失败", err)
 		}
 	}
 
@@ -72,10 +70,10 @@ func BindDormRoom(ctx context.Context, userID int, req *types.DormBindingRequest
 }
 
 // GetDormBinding 获取用户宿舍绑定
-func GetDormBinding(ctx context.Context, userID int) (*types.DormBindingResponse, error) {
+func GetDormBinding(ctx context.Context, userID int) (*types.DormBindingResponse, *types.AppError) {
 	binding, err := model.GetDormBindingByUserID(ctx, userID)
 	if err != nil {
-		return nil, fmt.Errorf("未绑定宿舍")
+		return nil, types.WrapAppError(types.ErrCodeNotBound, "未绑定宿舍", err)
 	}
 
 	return &types.DormBindingResponse{
@@ -86,8 +84,12 @@ func GetDormBinding(ctx context.Context, userID int) (*types.DormBindingResponse
 }
 
 // DeleteDormBindingService 删除用户宿舍绑定
-func DeleteDormBindingService(ctx context.Context, userID int) error {
-	return model.DeleteDormBinding(ctx, userID)
+func DeleteDormBindingService(ctx context.Context, userID int) *types.AppError {
+	err := model.DeleteDormBinding(ctx, userID)
+	if err != nil {
+		return types.WrapAppError(types.ErrCodeDBError, "删除绑定失败", err)
+	}
+	return nil
 }
 
 // ========== 晚寝签到服务 ==========
@@ -105,16 +107,13 @@ func generateStuTaskId(lat, lng, accuracyStr, date, taskId string) string {
 	data := stuTask{
 		Latitude:         lat,
 		Longitude:        lng,
-		LocationAccuracy: accuracyStr, // 固定值
+		LocationAccuracy: accuracyStr,
 		SignDate:         date,
 		TaskId:           taskId,
 		FileId:           "",
 	}
 
-	// 序列化为 JSON
 	jsonBytes, _ := json.Marshal(data)
-
-	// MD5 加密
 	return common.MD5Hash(string(jsonBytes))
 }
 
@@ -166,7 +165,7 @@ func (s DormService) DormRequest(ctx context.Context, sysUserAccount, password, 
 }
 
 // BindDorm 绑定晚寝系统
-func (s DormService) BindDorm(ctx context.Context, userID, sysUserAccount, password string) (*types.DormBindResponse, error) {
+func (s DormService) BindDorm(ctx context.Context, userID, sysUserAccount, password string) (*types.DormBindResponse, *types.AppError) {
 	loginResp, err := s.dorm_client.DormLogin(sysUserAccount, password)
 	if err != nil {
 		logger.Push(model.LoginLog{
@@ -176,7 +175,7 @@ func (s DormService) BindDorm(ctx context.Context, userID, sysUserAccount, passw
 			Success:    0,
 			FailReason: common.StringPtr(err.Error()),
 		})
-		return nil, err
+		return nil, types.WrapAppError(types.ErrCodeBindFailed, "登录失败，请检查账号密码", err)
 	}
 
 	logger.Push(model.LoginLog{
@@ -188,10 +187,10 @@ func (s DormService) BindDorm(ctx context.Context, userID, sysUserAccount, passw
 
 	encryptedPwd, err := encryptSysPassword(password)
 	if err != nil {
-		return nil, fmt.Errorf("密码加密失败: %w", err)
+		return nil, types.WrapAppError(types.ErrCodeInternal, "密码加密失败", err)
 	}
 	if err := model.UpsertSysUser(ctx, userID, common.DormSysCode, sysUserAccount, encryptedPwd); err != nil {
-		return nil, fmt.Errorf("保存绑定信息失败: %w", err)
+		return nil, types.WrapAppError(types.ErrCodeDBError, "保存绑定信息失败", err)
 	}
 
 	// 登录成功后同步保存 token
@@ -208,14 +207,14 @@ func (s DormService) BindDorm(ctx context.Context, userID, sysUserAccount, passw
 }
 
 // GetDormTaskInfo 获取宿舍任务信息
-func (s DormService) GetDormTaskInfo(userID string) (*types.DormTaskInfo, error) {
+func (s DormService) GetDormTaskInfo(userID string) (*types.DormTaskInfo, *types.AppError) {
 	sysUser, err := model.GetSysUserByUserID(context.Background(), userID, common.DormSysCode)
 	if err != nil {
-		return nil, errors.New("未绑定晚寝系统")
+		return nil, types.WrapAppError(types.ErrCodeNotBound, "未绑定晚寝系统", err)
 	}
 	plainPwd, err := decryptSysPassword(sysUser.Password)
 	if err != nil {
-		return nil, fmt.Errorf("密码解密失败: %w", err)
+		return nil, types.WrapAppError(types.ErrCodeInternal, "密码解密失败", err)
 	}
 
 	signDate := time.Now().Format("2006-01-02")
@@ -227,7 +226,7 @@ func (s DormService) GetDormTaskInfo(userID string) (*types.DormTaskInfo, error)
 		"signDate": signDate,
 	}, nil, &rawResp)
 	if err != nil {
-		return nil, err
+		return nil, types.WrapAppError(types.ErrCodeUpstreamError, "获取宿舍任务信息失败", err)
 	}
 	return &types.DormTaskInfo{
 		BedId:       rawResp.Data.DormitoryRegisterVO.BedId,
@@ -262,23 +261,23 @@ func (s DormService) SendDormApiLog(ctx context.Context, sysUserAccount, passwor
 }
 
 // DoDormSign 执行签到
-func (s DormService) DoDormSign(userID string) (*types.DormSignResponse, error) {
+func (s DormService) DoDormSign(userID string) (*types.DormSignResponse, *types.AppError) {
 	sysUser, err := model.GetSysUserByUserID(context.Background(), userID, common.DormSysCode)
 	if err != nil {
-		return nil, errors.New("未绑定晚寝系统")
+		return nil, types.WrapAppError(types.ErrCodeNotBound, "未绑定晚寝系统", err)
 	}
 	plainPwd, err := decryptSysPassword(sysUser.Password)
 	if err != nil {
-		return nil, fmt.Errorf("密码解密失败: %w", err)
+		return nil, types.WrapAppError(types.ErrCodeInternal, "密码解密失败", err)
 	}
 
 	ctx := context.Background()
 	signDate := time.Now().Format("2006-01-02")
 
 	// 1. 获取任务信息
-	taskInfo, err := s.GetDormTaskInfo(userID)
-	if err != nil {
-		return nil, fmt.Errorf("获取任务信息失败: %w", err)
+	taskInfo, appErr := s.GetDormTaskInfo(userID)
+	if appErr != nil {
+		return nil, appErr
 	}
 
 	// 2. 发送API日志（签到前，失败不影响签到）
@@ -289,7 +288,7 @@ func (s DormService) DoDormSign(userID string) (*types.DormSignResponse, error) 
 	// 3. 获取微信签名配置
 	_, err = s.GetDormWechatConfig(ctx, sysUser.Username, plainPwd)
 	if err != nil {
-		return nil, fmt.Errorf("获取微信签名配置失败: %w", err)
+		return nil, types.WrapAppError(types.ErrCodeUpstreamError, "获取微信签名配置失败", err)
 	}
 
 	// 4. 构造签到数据
@@ -316,7 +315,7 @@ func (s DormService) DoDormSign(userID string) (*types.DormSignResponse, error) 
 	var result types.DormSignResponse
 	err = s.DormRequest(ctx, sysUser.Username, plainPwd, "POST", common.DormSignURL, nil, &signData, &result)
 	if err != nil {
-		return nil, fmt.Errorf("签到失败: %w", err)
+		return nil, types.WrapAppError(types.ErrCodeUpstreamError, "签到失败", err)
 	}
 	return &result, nil
 }
