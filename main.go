@@ -65,7 +65,7 @@ func main() {
 	// 启动数据清理协程（后台运行）
 	shutdown := make(chan struct{})
 	statsService := service.NewStatsService()
-	go statsService.StartCleanup(shutdown)
+	common.Go(func() { statsService.StartCleanup(shutdown) })
 
 	// 优雅关闭时通知清理协程退出
 	defer close(shutdown)
