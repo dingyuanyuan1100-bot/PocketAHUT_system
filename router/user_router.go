@@ -16,6 +16,8 @@ func SetUserRouter(router *gin.Engine, h *controller.UserHandler) {
 		{
 			publicGroup.POST("/register", controller.Register)
 			publicGroup.POST("/login", controller.Login)
+			publicGroup.POST("/token/refresh", controller.RefreshToken)
+			publicGroup.POST("/logout", controller.Logout)
 			publicGroup.POST("/wechat/login", controller.WeChatLogin)
 		}
 
@@ -23,7 +25,6 @@ func SetUserRouter(router *gin.Engine, h *controller.UserHandler) {
 		authGroup := userGroup.Group("")
 		authGroup.Use(middleware.APIRateLimiter.Middleware(), middleware.Auth())
 		{
-			authGroup.POST("/logout", controller.Logout)
 			authGroup.GET("/info", controller.GetUserInfo)
 			authGroup.PUT("/profile", controller.UpdateProfile)
 			authGroup.PUT("/password", controller.ChangePassword)

@@ -25,8 +25,31 @@ func TestGenerateTokenCanBeParsedWithConfiguredSecret(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "42", claims.UserID)
 	require.Equal(t, "alice", claims.Username)
-	require.WithinDuration(t, time.Now().Add(7*24*time.Hour), claims.ExpiresAt.Time, time.Minute)
+	require.WithinDuration(t, time.Now().Add(24*time.Hour), claims.ExpiresAt.Time, time.Minute)
 	require.True(t, claims.NotBefore.Time.Before(time.Now().Add(time.Minute)))
+}
+
+func TestGenerateRefreshTokenReturnsOpaqueRandomValue(t *testing.T) {
+	first, err := GenerateRefreshToken()
+	require.NoError(t, err)
+	second, err := GenerateRefreshToken()
+	require.NoError(t, err)
+
+	require.NotEmpty(t, first)
+	require.NotEqual(t, first, second)
+	require.NotContains(t, first, "+")
+	require.NotContains(t, first, "/")
+	require.NotContains(t, first, "=")
+}
+
+func TestHashRefreshTokenIsStableAndDoesNotExposeRawToken(t *testing.T) {
+	first := HashRefreshToken("refresh-token")
+	second := HashRefreshToken("refresh-token")
+
+	require.Equal(t, first, second)
+	require.Len(t, first, 64)
+	require.NotContains(t, first, "refresh-token")
+	require.NotEqual(t, first, HashRefreshToken("other-token"))
 }
 
 func TestParseTokenRejectsInvalidToken(t *testing.T) {

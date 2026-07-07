@@ -66,6 +66,7 @@ func main() {
 	shutdown := make(chan struct{})
 	statsService := service.NewStatsService()
 	go statsService.StartCleanup(shutdown)
+	go service.StartAuthTokenCleanup(shutdown)
 
 	// 优雅关闭时通知清理协程退出
 	defer close(shutdown)

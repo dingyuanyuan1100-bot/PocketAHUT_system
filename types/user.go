@@ -18,8 +18,22 @@ type LoginRequest struct {
 
 // LoginResponse 登录响应
 type LoginResponse struct {
-	Token    string  `json:"token"`
-	UserInfo *UserVO `json:"user_info"`
+	Token        string  `json:"token"`
+	RefreshToken string  `json:"refresh_token"`
+	UserInfo     *UserVO `json:"user_info"`
+}
+
+type RefreshTokenRequest struct {
+	RefreshToken string `json:"refresh_token" binding:"required"`
+}
+
+type RefreshTokenResponse struct {
+	Token        string `json:"token"`
+	RefreshToken string `json:"refresh_token"`
+}
+
+type LogoutRequest struct {
+	RefreshToken string `json:"refresh_token"`
 }
 
 // UserVO 用户视图对象
@@ -59,9 +73,10 @@ type WeChatLoginRequest struct {
 
 // WeChatLoginResponse 微信登录响应
 type WeChatLoginResponse struct {
-	Token    string  `json:"token"`
-	UserInfo *UserVO `json:"user_info"`
-	IsNew    bool    `json:"is_new"`
+	Token        string  `json:"token"`
+	RefreshToken string  `json:"refresh_token"`
+	UserInfo     *UserVO `json:"user_info"`
+	IsNew        bool    `json:"is_new"`
 }
 
 // UpdateProfileRequest 更新用户资料请求

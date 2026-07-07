@@ -123,6 +123,28 @@ func TestAuthHandlersRejectInvalidJSONBeforeDBOrServiceCall(t *testing.T) {
 	})
 }
 
+func TestRefreshTokenRejectsInvalidJSONBeforeServiceCall(t *testing.T) {
+	c, w := newControllerTestContext(http.MethodPost, "/user/token/refresh", "{")
+
+	RefreshToken(c)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	resp := decodeControllerResponse(t, w)
+	require.Equal(t, 400, resp.Code)
+	require.NotEmpty(t, resp.Message)
+}
+
+func TestLogoutRejectsInvalidJSONBeforeServiceCall(t *testing.T) {
+	c, w := newControllerTestContext(http.MethodPost, "/user/logout", "{")
+
+	Logout(c)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	resp := decodeControllerResponse(t, w)
+	require.Equal(t, 400, resp.Code)
+	require.NotEmpty(t, resp.Message)
+}
+
 func TestClassroomGetFreeClassroomsRejectsMissingRequiredQuery(t *testing.T) {
 	c, w := newControllerTestContext(http.MethodGet, "/classroom/free?XQMC=East", "")
 

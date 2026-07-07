@@ -11,15 +11,15 @@ import (
 )
 
 type UserHandler struct {
-	dormService  *service.DormService
-	jwxtService  *service.JwxtService
+	dormService   *service.DormService
+	jwxtService   *service.JwxtService
 	vpnCasService *service.VpnCasService
 }
 
 func NewUserHandler(dormService *service.DormService, jwxtService *service.JwxtService, vpnCasService *service.VpnCasService) *UserHandler {
 	return &UserHandler{
-		dormService:  dormService,
-		jwxtService:  jwxtService,
+		dormService:   dormService,
+		jwxtService:   jwxtService,
 		vpnCasService: vpnCasService,
 	}
 }
@@ -98,6 +98,31 @@ func Login(c *gin.Context) {
 	common.Success(c, resp)
 }
 
+// RefreshToken godoc
+// @Summary 刷新登录 token
+// @Description 使用 refresh_token 换取新的 token 和 refresh_token
+// @Tags 用户
+// @Param request body types.RefreshTokenRequest true "刷新 token 信息"
+// @Success 200 {object} common.Response{data=types.RefreshTokenResponse}
+// @Failure 400 {object} common.Response "参数错误"
+// @Failure 401 {object} common.Response "refresh token 无效或已过期"
+// @Router /user/token/refresh [post]
+func RefreshToken(c *gin.Context) {
+	var req types.RefreshTokenRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.Fail(c, 400, "参数错误: "+err.Error())
+		return
+	}
+
+	resp, err := service.RefreshToken(c.Request.Context(), &req)
+	if err != nil {
+		common.FailUnauthorized(c, err.Error())
+		return
+	}
+
+	common.Success(c, resp)
+}
+
 // WeChatLogin godoc
 // @Summary 微信登录
 // @Description 通过微信小程序 code 自动登录
@@ -168,13 +193,24 @@ func WeChatBind(c *gin.Context) {
 
 // Logout godoc
 // @Summary 用户退出登录
-// @Description 用户退出登录（客户端删除 token 即可）
+// @Description 用户退出登录，传入 refresh_token 时服务端会撤销当前刷新凭证
 // @Tags 用户
-// @Security BearerAuth
+// @Param request body types.LogoutRequest false "退出登录信息"
 // @Success 200 {object} common.Response{data=string}
-// @Failure 401 {object} common.Response "未登录"
+// @Failure 400 {object} common.Response "参数错误"
 // @Router /user/logout [post]
 func Logout(c *gin.Context) {
+	var req types.LogoutRequest
+	if c.Request.Body != nil && c.Request.ContentLength != 0 {
+		if err := c.ShouldBindJSON(&req); err != nil {
+			common.Fail(c, 400, "参数错误: "+err.Error())
+			return
+		}
+	}
+	if err := service.Logout(c.Request.Context(), req.RefreshToken); err != nil {
+		common.Fail(c, 400, "退出失败: "+err.Error())
+		return
+	}
 	common.Success(c, "退出成功")
 }
 

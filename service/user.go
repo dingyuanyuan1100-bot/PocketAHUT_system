@@ -53,7 +53,7 @@ func Login(ctx context.Context, req *types.LoginRequest) (*types.LoginResponse, 
 	if err != nil {
 		return nil, errors.New("用户名或密码错误")
 	}
-	
+
 	// 数据库里可能会存在为空字符串的密码，兼容一下
 	if user.Password == nil || common.StringValue(user.Password) == "" {
 		return nil, errors.New("不可登录空密码账号")
@@ -69,14 +69,15 @@ func Login(ctx context.Context, req *types.LoginRequest) (*types.LoginResponse, 
 	}
 	user.LastLoginAt = now
 
-	token, err := common.GenerateToken(strconv.Itoa(user.ID), user.Username)
+	tokenPair, err := issueAuthTokens(ctx, user)
 	if err != nil {
 		return nil, err
 	}
 
 	return &types.LoginResponse{
-		Token:    token,
-		UserInfo: toUserVO(user),
+		Token:        tokenPair.AccessToken,
+		RefreshToken: tokenPair.RefreshToken,
+		UserInfo:     toUserVO(user),
 	}, nil
 }
 
@@ -184,15 +185,16 @@ func WeChatLogin(ctx context.Context, code string) (*types.WeChatLoginResponse, 
 	}
 	user.LastLoginAt = now
 
-	token, err := common.GenerateToken(strconv.Itoa(user.ID), user.Username)
+	tokenPair, err := issueAuthTokens(ctx, user)
 	if err != nil {
 		return nil, err
 	}
 
 	return &types.WeChatLoginResponse{
-		Token:    token,
-		UserInfo: toUserVO(user),
-		IsNew:    isNew,
+		Token:        tokenPair.AccessToken,
+		RefreshToken: tokenPair.RefreshToken,
+		UserInfo:     toUserVO(user),
+		IsNew:        isNew,
 	}, nil
 }
 
@@ -269,6 +271,7 @@ func ChangePassword(ctx context.Context, userID string, req *types.ChangePasswor
 		return fmt.Errorf("更新密码失败: %w", err)
 	}
 
+	revokeUserSessionsAfterPasswordChange(ctx, uid)
 	return nil
 }
 
@@ -292,6 +295,7 @@ func ForgotPasswordReset(ctx context.Context, email, code, newPassword string) e
 		return fmt.Errorf("重置密码失败: %w", err)
 	}
 
+	revokeUserSessionsAfterPasswordChange(ctx, user.ID)
 	return nil
 }
 

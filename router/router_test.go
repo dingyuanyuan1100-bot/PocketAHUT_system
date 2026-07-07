@@ -1,6 +1,9 @@
 package router
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/domye/campus/config"
@@ -79,6 +82,7 @@ func TestBusinessRoutersRegisterRepresentativeRoutes(t *testing.T) {
 		"POST /auth/email-verification-codes",
 		"POST /auth/password/reset/send-code",
 		"POST /user/register",
+		"POST /user/token/refresh",
 		"POST /user/sys/bind",
 		"GET /admin/stats/summary",
 		"GET /canteen/dishes",
@@ -88,6 +92,22 @@ func TestBusinessRoutersRegisterRepresentativeRoutes(t *testing.T) {
 	} {
 		require.True(t, got[want], "missing route %s", want)
 	}
+}
+
+func TestUserLogoutDoesNotRequireAccessToken(t *testing.T) {
+	ensureRouterTestConfig()
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+
+	SetUserRouter(r, controller.NewUserHandler(nil, nil, nil))
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/user/logout", strings.NewReader("{"))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), `"code":400`)
 }
 
 func TestSetEmailVerifyRouterSkipsNilHandler(t *testing.T) {
