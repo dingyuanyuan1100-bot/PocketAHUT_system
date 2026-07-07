@@ -59,6 +59,7 @@ func migrateDB() error {
 
 	err := db.AutoMigrate(
 		&User{},
+		&UserSession{},
 		&SysUser{},
 		&DormBinding{},
 		&LoginLog{},
@@ -81,7 +82,7 @@ func migrateDB() error {
 
 func syncSequences() {
 	// 白名单：仅对已知表执行序列同步，防止 SQL 注入
-	tables := []string{"users", "sys_users", "dorm_bindings", "login_logs", "operation_logs",
+	tables := []string{"users", "user_sessions", "sys_users", "dorm_bindings", "login_logs", "operation_logs",
 		"dish_categories", "windows", "dishes", "notifications", "comments",
 		"user_task_configs",
 	}
