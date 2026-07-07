@@ -97,21 +97,13 @@ func (s *Scheduler) runTick(ctx context.Context) {
 		}
 	}
 
-	// 成绩任务：按间隔分钟匹配（check_offset 作为分钟间隔）
-	gradeCfgs, err := model.GetEnabledGradeConfigs(ctx)
+	// 成绩任务：SQL 层过滤已到期的配置，避免全表扫描
+	gradeCfgs, err := model.GetDueGradeConfigs(ctx, now.Unix())
 	if err != nil {
 		common.SysError("scheduler: 查询成绩配置失败: " + err.Error())
 	} else {
-		unixNow := time.Now().Unix()
 		for _, cfg := range gradeCfgs {
-			elapsed := unixNow - cfg.UpdatedAt
-			interval := int64(cfg.CheckOffset) * 60
-			if interval <= 0 {
-				interval = 3600 // 默认 60 分钟
-			}
-			if elapsed >= interval {
-				s.dispatch(ctx, cfg)
-			}
+			s.dispatch(ctx, cfg)
 		}
 	}
 
@@ -194,7 +186,11 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg model.UserTaskConfig) 
 
 	uid := fmt.Sprintf("%d", cfg.UserID)
 
-	grades, err := s.jwxtService.GetJwxtGradesWithPlan(ctx, uid, types.JwxtGradeQueryRequest{
+	// 教务请求超时控制：防止因教务系统无响应导致 goroutine 泄漏
+	reqCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
+	grades, err := s.jwxtService.GetJwxtGradesWithPlan(reqCtx, uid, types.JwxtGradeQueryRequest{
 		Semester: common.GetCurrentSemester(),
 	})
 	if err != nil {

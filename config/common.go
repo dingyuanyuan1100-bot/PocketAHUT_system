@@ -90,11 +90,11 @@ type EmailVerifyConfig struct {
 }
 
 type SchedulerConfig struct {
-	Enabled                  bool    `toml:"enabled"`
-	AirThreshold             float64 `toml:"air_threshold"`
-	RoomThreshold            float64 `toml:"room_threshold"`
-	AutoDisableGradeDays     int     `toml:"auto_disable_grade_days"`
-	AutoDisableElectricityDays int   `toml:"auto_disable_electricity_days"`
+	Enabled                    bool    `toml:"enabled"`
+	AirThreshold               float64 `toml:"air_threshold"`
+	RoomThreshold              float64 `toml:"room_threshold"`
+	AutoDisableGradeDays       int     `toml:"auto_disable_grade_days"`
+	AutoDisableElectricityDays int     `toml:"auto_disable_electricity_days"`
 }
 
 // RateLimitConfig 限流配置
