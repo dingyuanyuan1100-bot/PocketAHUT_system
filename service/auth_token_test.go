@@ -34,7 +34,7 @@ func (s authTokenStoreFunc) GetUserSessionByRefreshTokenHash(context.Context, st
 	return nil, gorm.ErrRecordNotFound
 }
 
-func (s authTokenStoreFunc) RotateUserSession(context.Context, int64, string, string, time.Time, time.Time) error {
+func (s authTokenStoreFunc) RotateUserSession(context.Context, int, string, string, time.Time, time.Time) error {
 	return nil
 }
 
@@ -69,7 +69,7 @@ func newFakeAuthTokenStore() *fakeAuthTokenStore {
 func (s *fakeAuthTokenStore) CreateUserSession(_ context.Context, session *model.UserSession) error {
 	cp := *session
 	if cp.ID == 0 {
-		cp.ID = int64(len(s.sessions) + 1)
+		cp.ID = len(s.sessions) + 1
 	}
 	s.sessions[cp.RefreshTokenHash] = &cp
 	return nil
@@ -84,7 +84,7 @@ func (s *fakeAuthTokenStore) GetUserSessionByRefreshTokenHash(_ context.Context,
 	return &cp, nil
 }
 
-func (s *fakeAuthTokenStore) RotateUserSession(_ context.Context, id int64, oldHash, newHash string, expiresAt, usedAt time.Time) error {
+func (s *fakeAuthTokenStore) RotateUserSession(_ context.Context, id int, oldHash, newHash string, expiresAt, usedAt time.Time) error {
 	session, ok := s.sessions[oldHash]
 	if !ok || session.ID != id || session.RevokedAt != nil {
 		return gorm.ErrRecordNotFound

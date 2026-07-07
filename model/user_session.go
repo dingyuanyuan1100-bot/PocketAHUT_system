@@ -8,7 +8,7 @@ import (
 )
 
 type UserSession struct {
-	ID               int64      `json:"id" gorm:"primaryKey;autoIncrement"`
+	ID               int        `json:"id" gorm:"primaryKey;autoIncrement"`
 	UserID           int        `json:"user_id" gorm:"index;not null"`
 	RefreshTokenHash string     `json:"-" gorm:"size:64;uniqueIndex;not null"`
 	ExpiresAt        time.Time  `json:"expires_at" gorm:"index;not null"`
@@ -31,7 +31,7 @@ func GetUserSessionByRefreshTokenHash(ctx context.Context, hash string) (*UserSe
 	return &session, nil
 }
 
-func RotateUserSession(ctx context.Context, id int64, oldHash, newHash string, expiresAt, usedAt time.Time) error {
+func RotateUserSession(ctx context.Context, id int, oldHash, newHash string, expiresAt, usedAt time.Time) error {
 	result := db.WithContext(ctx).Model(&UserSession{}).
 		Where("id = ? AND refresh_token_hash = ? AND revoked_at IS NULL", id, oldHash).
 		Updates(map[string]any{

@@ -132,7 +132,7 @@ func TestRefreshTokenRejectsInvalidJSONBeforeServiceCall(t *testing.T) {
 
 	RefreshToken(c)
 
-	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, http.StatusBadRequest, w.Code)
 	resp := decodeControllerResponse(t, w)
 	require.Equal(t, 400, resp.Code)
 	require.NotEmpty(t, resp.Message)
@@ -143,7 +143,7 @@ func TestLogoutRejectsInvalidJSONBeforeServiceCall(t *testing.T) {
 
 	Logout(c)
 
-	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, http.StatusBadRequest, w.Code)
 	resp := decodeControllerResponse(t, w)
 	require.Equal(t, 400, resp.Code)
 	require.NotEmpty(t, resp.Message)

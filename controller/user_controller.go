@@ -110,13 +110,13 @@ func Login(c *gin.Context) {
 func RefreshToken(c *gin.Context) {
 	var req types.RefreshTokenRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	resp, err := service.RefreshToken(c.Request.Context(), &req)
 	if err != nil {
-		common.FailUnauthorized(c, err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeTokenInvalid, err.Error()))
 		return
 	}
 
@@ -203,12 +203,12 @@ func Logout(c *gin.Context) {
 	var req types.LogoutRequest
 	if c.Request.Body != nil && c.Request.ContentLength != 0 {
 		if err := c.ShouldBindJSON(&req); err != nil {
-			common.Fail(c, 400, "参数错误: "+err.Error())
+			common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 			return
 		}
 	}
 	if err := service.Logout(c.Request.Context(), req.RefreshToken); err != nil {
-		common.Fail(c, 400, "退出失败: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, err.Error()))
 		return
 	}
 	common.Success(c, "退出成功")

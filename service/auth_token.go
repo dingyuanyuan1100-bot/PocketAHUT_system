@@ -21,7 +21,7 @@ type authTokenPair struct {
 type authTokenStore interface {
 	CreateUserSession(ctx context.Context, session *model.UserSession) error
 	GetUserSessionByRefreshTokenHash(ctx context.Context, hash string) (*model.UserSession, error)
-	RotateUserSession(ctx context.Context, id int64, oldHash, newHash string, expiresAt, usedAt time.Time) error
+	RotateUserSession(ctx context.Context, id int, oldHash, newHash string, expiresAt, usedAt time.Time) error
 	RevokeUserSessionByRefreshTokenHash(ctx context.Context, hash string, revokedAt time.Time) error
 	RevokeUserSessionsByUserID(ctx context.Context, userID int, revokedAt time.Time) error
 	DeleteExpiredUserSessions(ctx context.Context, before time.Time, limit int) (int64, error)
@@ -38,7 +38,7 @@ func (modelAuthTokenStore) GetUserSessionByRefreshTokenHash(ctx context.Context,
 	return model.GetUserSessionByRefreshTokenHash(ctx, hash)
 }
 
-func (modelAuthTokenStore) RotateUserSession(ctx context.Context, id int64, oldHash, newHash string, expiresAt, usedAt time.Time) error {
+func (modelAuthTokenStore) RotateUserSession(ctx context.Context, id int, oldHash, newHash string, expiresAt, usedAt time.Time) error {
 	return model.RotateUserSession(ctx, id, oldHash, newHash, expiresAt, usedAt)
 }
 
@@ -58,6 +58,8 @@ func (modelAuthTokenStore) GetUserByID(ctx context.Context, id string) (*model.U
 	return model.GetUserByID(ctx, id)
 }
 
+// currentAuthTokenStore is set once during init or test setup.
+// caller must not mutate after first concurrent read (single-writer during init only).
 var currentAuthTokenStore authTokenStore = modelAuthTokenStore{}
 
 func setAuthTokenStoreForTesting(store authTokenStore) func() {
@@ -145,6 +147,8 @@ func Logout(ctx context.Context, refreshToken string) error {
 	return currentAuthTokenStore.RevokeUserSessionByRefreshTokenHash(ctx, common.HashRefreshToken(refreshToken), time.Now())
 }
 
+// revokeUserSessionsAfterPasswordChange is best-effort; errors are logged but not returned
+// because revocation failure must not block password / reset flows.
 func revokeUserSessionsAfterPasswordChange(ctx context.Context, userID int) {
 	if err := currentAuthTokenStore.RevokeUserSessionsByUserID(ctx, userID, time.Now()); err != nil {
 		common.SysError("撤销用户 refresh token 失败: " + err.Error())
