@@ -43,7 +43,7 @@ func (h *CanteenHandler) ListWindows(c *gin.Context) {
 
 	resp, err := h.svc.ListWindows(&q)
 	if err != nil {
-		common.Fail(c, 500, err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, resp)
@@ -62,11 +62,11 @@ func (h *CanteenHandler) ListWindows(c *gin.Context) {
 func (h *CanteenHandler) CreateWindow(c *gin.Context) {
 	var req model.Window
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	if err := h.svc.CreateWindow(&req); err != nil {
-		common.Fail(c, 500, err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, req)
@@ -86,17 +86,17 @@ func (h *CanteenHandler) CreateWindow(c *gin.Context) {
 func (h *CanteenHandler) UpdateWindow(c *gin.Context) {
 	id := getPathInt(c, "id")
 	if id <= 0 {
-		common.Fail(c, 400, "无效的窗口ID")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "无效的窗口ID"))
 		return
 	}
 	var data map[string]any
 	if err := c.ShouldBindJSON(&data); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	delete(data, "id")
 	if err := h.svc.UpdateWindow(id, data); err != nil {
-		common.Fail(c, 500, err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, nil)
@@ -114,11 +114,11 @@ func (h *CanteenHandler) UpdateWindow(c *gin.Context) {
 func (h *CanteenHandler) DeleteWindow(c *gin.Context) {
 	id := getPathInt(c, "id")
 	if id <= 0 {
-		common.Fail(c, 400, "无效的窗口ID")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "无效的窗口ID"))
 		return
 	}
 	if err := h.svc.DeleteWindow(id); err != nil {
-		common.Fail(c, 500, err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, nil)
@@ -137,7 +137,7 @@ func (h *CanteenHandler) DeleteWindow(c *gin.Context) {
 func (h *CanteenHandler) ListCategories(c *gin.Context) {
 	list, err := h.svc.ListCategories()
 	if err != nil {
-		common.Fail(c, 500, err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, list)
@@ -156,11 +156,11 @@ func (h *CanteenHandler) ListCategories(c *gin.Context) {
 func (h *CanteenHandler) CreateCategory(c *gin.Context) {
 	var req model.DishCategory
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	if err := h.svc.CreateCategory(&req); err != nil {
-		common.Fail(c, 500, err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, req)
@@ -180,17 +180,17 @@ func (h *CanteenHandler) CreateCategory(c *gin.Context) {
 func (h *CanteenHandler) UpdateCategory(c *gin.Context) {
 	id := getPathInt(c, "id")
 	if id <= 0 {
-		common.Fail(c, 400, "无效的分类ID")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "无效的分类ID"))
 		return
 	}
 	var data map[string]any
 	if err := c.ShouldBindJSON(&data); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	delete(data, "id")
 	if err := h.svc.UpdateCategory(id, data); err != nil {
-		common.Fail(c, 500, err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, nil)
@@ -208,11 +208,11 @@ func (h *CanteenHandler) UpdateCategory(c *gin.Context) {
 func (h *CanteenHandler) DeleteCategory(c *gin.Context) {
 	id := getPathInt(c, "id")
 	if id <= 0 {
-		common.Fail(c, 400, "无效的分类ID")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "无效的分类ID"))
 		return
 	}
 	if err := h.svc.DeleteCategory(id); err != nil {
-		common.Fail(c, 500, err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, nil)
@@ -253,7 +253,7 @@ func (h *CanteenHandler) ListDishes(c *gin.Context) {
 
 	resp, err := h.svc.ListDishes(&q)
 	if err != nil {
-		common.Fail(c, 500, err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, resp)
@@ -272,11 +272,11 @@ func (h *CanteenHandler) ListDishes(c *gin.Context) {
 func (h *CanteenHandler) CreateDish(c *gin.Context) {
 	var req model.Dish
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	if err := h.svc.CreateDish(&req); err != nil {
-		common.Fail(c, 500, err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, req)
@@ -296,17 +296,17 @@ func (h *CanteenHandler) CreateDish(c *gin.Context) {
 func (h *CanteenHandler) UpdateDish(c *gin.Context) {
 	id := getPathInt(c, "id")
 	if id <= 0 {
-		common.Fail(c, 400, "无效的菜品ID")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "无效的菜品ID"))
 		return
 	}
 	var data map[string]any
 	if err := c.ShouldBindJSON(&data); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	delete(data, "id")
 	if err := h.svc.UpdateDish(id, data); err != nil {
-		common.Fail(c, 500, err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, nil)
@@ -324,11 +324,11 @@ func (h *CanteenHandler) UpdateDish(c *gin.Context) {
 func (h *CanteenHandler) DeleteDish(c *gin.Context) {
 	id := getPathInt(c, "id")
 	if id <= 0 {
-		common.Fail(c, 400, "无效的菜品ID")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "无效的菜品ID"))
 		return
 	}
 	if err := h.svc.DeleteDish(id); err != nil {
-		common.Fail(c, 500, err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, nil)
@@ -347,16 +347,16 @@ func (h *CanteenHandler) DeleteDish(c *gin.Context) {
 func (h *CanteenHandler) BatchCreateDishes(c *gin.Context) {
 	var req types.BatchCreateDishRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, 400, "参数错误: "+err.Error())
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	if len(req.Dishes) == 0 {
-		common.Fail(c, 400, "至少需要导入一条菜品")
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "至少需要导入一条菜品"))
 		return
 	}
 	count, err := h.svc.BatchCreateDishes(&req)
 	if err != nil {
-		common.Fail(c, 500, err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, map[string]int{"imported": count})
@@ -393,7 +393,7 @@ func (h *CanteenHandler) Compare(c *gin.Context) {
 
 	resp, err := h.svc.Compare(&q)
 	if err != nil {
-		common.Fail(c, 500, err.Error())
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, resp)

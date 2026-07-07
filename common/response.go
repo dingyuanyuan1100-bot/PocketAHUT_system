@@ -45,7 +45,7 @@ func FailWithError(c *gin.Context, appErr *types.AppError) {
 	c.Abort()
 }
 
-// FailUnauthorized 未授权（保持向后兼容）
+// FailUnauthorized 未授权（返回 HTTP 401）
 func FailUnauthorized(c *gin.Context, message string) {
-	Fail(c, 401, message)
+	FailWithError(c, types.NewAppError(types.ErrCodeUnauthorized, message))
 }

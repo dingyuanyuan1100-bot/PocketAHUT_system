@@ -48,7 +48,8 @@ func TestFailUnauthorizedUsesUnauthorizedBusinessCode(t *testing.T) {
 
 	FailUnauthorized(c, "login required")
 
-	require.Equal(t, http.StatusOK, w.Code)
+	// 现在使用 FailWithError，返回正确的 HTTP 401
+	require.Equal(t, http.StatusUnauthorized, w.Code)
 	var resp Response
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 	require.Equal(t, 401, resp.Code)
