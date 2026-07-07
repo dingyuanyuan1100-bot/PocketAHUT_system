@@ -76,4 +76,23 @@ func applyDefaults(cfg *Config) {
 	if cfg.Scheduler.AutoDisableElectricityDays == 0 {
 		cfg.Scheduler.AutoDisableElectricityDays = 15
 	}
+
+	if cfg.RateLimit.Auth.Rate == 0 {
+		cfg.RateLimit.Auth.Rate = 5
+	}
+	if cfg.RateLimit.Auth.Burst == 0 {
+		cfg.RateLimit.Auth.Burst = 10
+	}
+	if cfg.RateLimit.API.Rate == 0 {
+		cfg.RateLimit.API.Rate = 30
+	}
+	if cfg.RateLimit.API.Burst == 0 {
+		cfg.RateLimit.API.Burst = 60
+	}
+	if cfg.RateLimit.Public.Rate == 0 {
+		cfg.RateLimit.Public.Rate = 20
+	}
+	if cfg.RateLimit.Public.Burst == 0 {
+		cfg.RateLimit.Public.Burst = 40
+	}
 }

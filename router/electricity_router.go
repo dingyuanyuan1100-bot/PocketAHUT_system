@@ -10,7 +10,7 @@ import (
 func SetElectricityRouter(router *gin.Engine, h *controller.ElectricityHandler) {
 	// 公开接口（不需要认证）
 	electricityPublic := router.Group("/electricity")
-	electricityPublic.Use(middleware.PublicRateLimiter.Middleware())
+	electricityPublic.Use(middleware.PublicRateLimit())
 	{
 		// 获取楼栋列表
 		electricityPublic.GET("/buildings", h.GetDormBuildingList)
@@ -18,7 +18,7 @@ func SetElectricityRouter(router *gin.Engine, h *controller.ElectricityHandler) 
 
 	// 需要认证的接口
 	electricity := router.Group("/electricity")
-	electricity.Use(middleware.APIRateLimiter.Middleware(), middleware.Auth())
+	electricity.Use(middleware.APIRateLimit(), middleware.Auth())
 	{
 		// 查询电费余额
 		electricity.GET("/balance", h.GetElectricityBalance)

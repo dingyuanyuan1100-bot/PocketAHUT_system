@@ -11,7 +11,7 @@ func SetTaskRouter(router *gin.Engine, h *controller.TaskHandler) {
 	// 需要认证的接口
 	// 用户配置接口（需登录）
 	task := router.Group("/user/tasks")
-	task.Use(middleware.APIRateLimiter.Middleware(), middleware.Auth())
+	task.Use(middleware.APIRateLimit(), middleware.Auth())
 	{
 		task.GET("", h.ListTasks)
 		task.PUT("/electricity", h.UpsertElectricityTask)
@@ -21,7 +21,7 @@ func SetTaskRouter(router *gin.Engine, h *controller.TaskHandler) {
 
 	// 测试接口（需管理员密钥）
 	test := router.Group("/admin/tasks")
-	test.Use(middleware.APIRateLimiter.Middleware(), middleware.AdminAuth())
+	test.Use(middleware.APIRateLimit(), middleware.AdminAuth())
 	{
 		test.POST("/test/:taskType/:userId", h.TestExecuteTask)
 	}

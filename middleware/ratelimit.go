@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/config"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/time/rate"
 )
@@ -12,7 +13,7 @@ import (
 // maxVisitors 每个限流器最多跟踪的 IP 数量，防止恶意 IP 池耗尽内存
 const maxVisitors = 10000
 
-// IPRateLimiter 基于 IP 的令牌桶限流器
+// IPRateLimiter 基于 IP 的令牌桶限流器（对并发安全）。
 type IPRateLimiter struct {
 	mu       sync.RWMutex
 	visitors map[string]*rate.Limiter
@@ -20,7 +21,8 @@ type IPRateLimiter struct {
 	burst    int
 }
 
-func newIPRateLimiter(r rate.Limit, burst int) *IPRateLimiter {
+// NewIPRateLimiter 创建新的 IPRateLimiter 并启动后台清理协程。
+func NewIPRateLimiter(r rate.Limit, burst int) *IPRateLimiter {
 	rl := &IPRateLimiter{
 		visitors: make(map[string]*rate.Limiter),
 		r:        r,
@@ -44,7 +46,7 @@ func (l *IPRateLimiter) getLimiter(ip string) *rate.Limiter {
 	if limiter, exists = l.visitors[ip]; exists {
 		return limiter
 	}
-	// 超过上限时驱逐一个旧条目，防止恶意 IP 耗尽内存
+	// 超过上限时驱逐一个旧条目
 	if len(l.visitors) >= maxVisitors {
 		for k := range l.visitors {
 			delete(l.visitors, k)
@@ -60,24 +62,7 @@ func (l *IPRateLimiter) Allow(ip string) bool {
 	return l.getLimiter(ip).Allow()
 }
 
-// cleanup 定期清理闲置超过 30 分钟的 IP 条目
-func (l *IPRateLimiter) cleanup(interval time.Duration) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-
-	for range ticker.C {
-		l.mu.Lock()
-		for ip, lim := range l.visitors {
-			// 如果令牌桶已满（未被使用一段时间），删除该条目
-			if lim.Tokens() >= float64(l.burst) {
-				delete(l.visitors, ip)
-			}
-		}
-		l.mu.Unlock()
-	}
-}
-
-// Middleware 返回 Gin 中间件
+// Middleware 返回 Gin 中间件处理器
 func (l *IPRateLimiter) Middleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !l.Allow(c.ClientIP()) {
@@ -89,17 +74,78 @@ func (l *IPRateLimiter) Middleware() gin.HandlerFunc {
 	}
 }
 
-// 预定义的限流器实例
+// cleanup 定期清理闲置超过 30 分钟的 IP 条目
+func (l *IPRateLimiter) cleanup(interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for range ticker.C {
+		l.mu.Lock()
+		for ip, lim := range l.visitors {
+			if lim.Tokens() >= float64(l.burst) {
+				delete(l.visitors, ip)
+			}
+		}
+		l.mu.Unlock()
+	}
+}
+
+// ==================== 工厂函数（参考 new-api 的 rateLimitFactory 模式） ====================
+
+// 三个分类限流器实例，延迟初始化，各自独立配置。
 var (
-	// AuthRateLimiter 认证接口限流器（登录/注册等敏感操作）
-	// 5 req/s, burst 10
-	AuthRateLimiter = newIPRateLimiter(5, 10)
+	authOnce   sync.Once
+	apiOnce    sync.Once
+	publicOnce sync.Once
 
-	// APIRateLimiter 一般 API 限流器（课表/电费/洗衣机等查询）
-	// 30 req/s, burst 60
-	APIRateLimiter = newIPRateLimiter(30, 60)
-
-	// PublicRateLimiter 公开接口限流器（楼栋列表等）
-	// 20 req/s, burst 40
-	PublicRateLimiter = newIPRateLimiter(20, 40)
+	authLimiter   *IPRateLimiter
+	apiLimiter    *IPRateLimiter
+	publicLimiter *IPRateLimiter
 )
+
+// AuthRateLimit 认证接口限流中间件（登录/注册等敏感操作）。
+//
+// 配置键：rate_limit.auth.rate / rate_limit.auth.burst
+// 默认值：5 req/s, burst 10
+func AuthRateLimit() gin.HandlerFunc {
+	authOnce.Do(func() {
+		cfg := config.RateLimit()
+		authLimiter = NewIPRateLimiter(rate.Limit(cfg.Auth.Rate), cfg.Auth.Burst)
+	})
+	return authLimiter.Middleware()
+}
+
+// APIRateLimit 一般 API 限流中间件（课表/电费/洗衣机等查询）。
+//
+// 配置键：rate_limit.api.rate / rate_limit.api.burst
+// 默认值：30 req/s, burst 60
+func APIRateLimit() gin.HandlerFunc {
+	apiOnce.Do(func() {
+		cfg := config.RateLimit()
+		apiLimiter = NewIPRateLimiter(rate.Limit(cfg.API.Rate), cfg.API.Burst)
+	})
+	return apiLimiter.Middleware()
+}
+
+// PublicRateLimit 公开接口限流中间件（楼栋列表等无需认证的查询）。
+//
+// 配置键：rate_limit.public.rate / rate_limit.public.burst
+// 默认值：20 req/s, burst 40
+func PublicRateLimit() gin.HandlerFunc {
+	publicOnce.Do(func() {
+		cfg := config.RateLimit()
+		publicLimiter = NewIPRateLimiter(rate.Limit(cfg.Public.Rate), cfg.Public.Burst)
+	})
+	return publicLimiter.Middleware()
+}
+
+// ==================== 测试辅助 ====================
+
+// newRateLimiterForTest 创建不带后台清理协程的限流器（仅供测试使用）。
+func newRateLimiterForTest(r rate.Limit, burst int) *IPRateLimiter {
+	return &IPRateLimiter{
+		visitors: make(map[string]*rate.Limiter),
+		r:        r,
+		burst:    burst,
+	}
+}

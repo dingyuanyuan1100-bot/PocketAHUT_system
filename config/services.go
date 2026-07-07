@@ -81,3 +81,8 @@ func AutoDisableElectricityDays() int {
 	ensureInitialized()
 	return currentConfig.Scheduler.AutoDisableElectricityDays
 }
+
+func RateLimit() RateLimitConfig {
+	ensureInitialized()
+	return currentConfig.RateLimit
+}

@@ -112,6 +112,24 @@ func TestSetForTestingExposesEmailVerifyAndSchedulerGetters(t *testing.T) {
 	require.Equal(t, 16, AutoDisableElectricityDays())
 }
 
+func TestSetForTestingExposesRateLimitGetters(t *testing.T) {
+	cfg := fullTestConfig()
+	cfg.RateLimit = RateLimitConfig{
+		Auth:   RateLimitBucketConfig{Rate: 3, Burst: 5},
+		API:    RateLimitBucketConfig{Rate: 25, Burst: 50},
+		Public: RateLimitBucketConfig{Rate: 15, Burst: 30},
+	}
+	SetForTesting(cfg)
+
+	rl := RateLimit()
+	require.Equal(t, 3.0, rl.Auth.Rate)
+	require.Equal(t, 5, rl.Auth.Burst)
+	require.Equal(t, 25.0, rl.API.Rate)
+	require.Equal(t, 50, rl.API.Burst)
+	require.Equal(t, 15.0, rl.Public.Rate)
+	require.Equal(t, 30, rl.Public.Burst)
+}
+
 func TestSetForTestingAppliesDefaultsAndTrimsValues(t *testing.T) {
 	SetForTesting(Config{
 		App: AppConfig{
@@ -183,6 +201,14 @@ func TestSetForTestingAppliesDefaultsAndTrimsValues(t *testing.T) {
 	require.Equal(t, 5.0, RoomThreshold())
 	require.Equal(t, 7, AutoDisableGradeDays())
 	require.Equal(t, 15, AutoDisableElectricityDays())
+	// rate limit 默认值
+	rl := RateLimit()
+	require.Equal(t, 5.0, rl.Auth.Rate)
+	require.Equal(t, 10, rl.Auth.Burst)
+	require.Equal(t, 30.0, rl.API.Rate)
+	require.Equal(t, 60, rl.API.Burst)
+	require.Equal(t, 20.0, rl.Public.Rate)
+	require.Equal(t, 40, rl.Public.Burst)
 	require.Equal(t, "wx-app-id", WeChatAppID())
 	require.Equal(t, "wx-secret", WeChatAppSecret())
 }

@@ -21,6 +21,7 @@ type Config struct {
 	Electricity ElectricityConfig `toml:"electricity"`
 	Mail        MailConfig        `toml:"mail"`
 	EmailVerify EmailVerifyConfig `toml:"email_verify"`
+	RateLimit   RateLimitConfig   `toml:"rate_limit"`
 	Scheduler   SchedulerConfig   `toml:"scheduler"`
 	WeChat      WeChatConfig      `toml:"wechat"`
 }
@@ -94,6 +95,19 @@ type SchedulerConfig struct {
 	RoomThreshold            float64 `toml:"room_threshold"`
 	AutoDisableGradeDays     int     `toml:"auto_disable_grade_days"`
 	AutoDisableElectricityDays int   `toml:"auto_disable_electricity_days"`
+}
+
+// RateLimitConfig 限流配置
+type RateLimitConfig struct {
+	Auth   RateLimitBucketConfig `toml:"auth"`
+	API    RateLimitBucketConfig `toml:"api"`
+	Public RateLimitBucketConfig `toml:"public"`
+}
+
+// RateLimitBucketConfig 单个令牌桶参数
+type RateLimitBucketConfig struct {
+	Rate  float64 `toml:"rate"`  // 每秒允许的请求数
+	Burst int     `toml:"burst"` // 令牌桶容量（允许的突发请求数）
 }
 
 var (

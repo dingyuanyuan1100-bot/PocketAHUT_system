@@ -14,7 +14,7 @@ import (
 )
 
 func TestIPRateLimiterAllowHonorsBurstLimit(t *testing.T) {
-	rl := newIPRateLimiter(rate.Limit(1000), 2)
+	rl := newRateLimiterForTest(rate.Limit(1000), 2)
 
 	require.True(t, rl.Allow("127.0.0.1"))
 	require.True(t, rl.Allow("127.0.0.1"))
@@ -22,7 +22,7 @@ func TestIPRateLimiterAllowHonorsBurstLimit(t *testing.T) {
 }
 
 func TestIPRateLimiterReusesLimiterForSameIP(t *testing.T) {
-	rl := newIPRateLimiter(rate.Limit(1), 1)
+	rl := newRateLimiterForTest(rate.Limit(1), 1)
 
 	limiter1 := rl.getLimiter("127.0.0.1")
 	limiter2 := rl.getLimiter("127.0.0.1")
@@ -48,7 +48,7 @@ func TestIPRateLimiterEvictsWhenVisitorCountExceedsLimit(t *testing.T) {
 
 func TestIPRateLimiterMiddlewareRejectsExceededRequests(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	rl := newIPRateLimiter(rate.Limit(1000), 1)
+	rl := newRateLimiterForTest(rate.Limit(1000), 1)
 
 	r := gin.New()
 	r.Use(rl.Middleware())
