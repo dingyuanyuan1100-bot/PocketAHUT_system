@@ -128,9 +128,10 @@ func TestClassroomGetFreeClassroomsRejectsMissingRequiredQuery(t *testing.T) {
 
 	NewClassroomHandler(nil).GetFreeClassrooms(c)
 
-	require.Equal(t, http.StatusOK, w.Code)
+	// 使用 FailWithError 后 HTTP 状态码变为 400（而非旧版的 200）
+	require.Equal(t, http.StatusBadRequest, w.Code)
 	resp := decodeControllerResponse(t, w)
-	require.Equal(t, 400, resp.Code)
+	require.Equal(t, http.StatusBadRequest, resp.Code)
 	require.NotEmpty(t, resp.Message)
 }
 
@@ -171,6 +172,11 @@ func TestAuthenticatedUserHandlersRejectInvalidUserIDBeforeServiceCall(t *testin
 			call:   NewElectricityHandler(nil).GetElectricityBalance,
 		},
 		{
+			name:   "laundry status",
+			target: "/laundry",
+			call:   NewLaundryHandler(nil).GetLaundryStatusByUser,
+		},
+		{
 			name:   "bind dorm room",
 			target: "/dorm/bind",
 			call:   BindDormRoom,
@@ -200,18 +206,6 @@ func TestAuthenticatedUserHandlersRejectInvalidUserIDBeforeServiceCall(t *testin
 			require.Equal(t, http.StatusBadRequest, resp.Code)
 		})
 	}
-
-	// 尚未迁移的 handler（仍使用 common.Fail，返回 HTTP 200）
-	t.Run("laundry status (not yet migrated)", func(t *testing.T) {
-		c, w := newControllerTestContext(http.MethodGet, "/laundry", "")
-		c.Set(middleware.ContextKeyUserID, "abc")
-
-		NewLaundryHandler(nil).GetLaundryStatusByUser(c)
-
-		require.Equal(t, http.StatusOK, w.Code)
-		resp := decodeControllerResponse(t, w)
-		require.Equal(t, 400, resp.Code)
-	})
 }
 
 func TestDormHandlersRequireAuthenticatedUserBeforeServiceCall(t *testing.T) {

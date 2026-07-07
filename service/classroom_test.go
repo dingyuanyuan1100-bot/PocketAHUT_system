@@ -43,7 +43,8 @@ func TestClassroomQueryFreeRejectsInvalidTimeSlotBeforeCallingClient(t *testing.
 	rows, err := svc.QueryFree(&types.ClassroomFreeRequest{TimeSlot: "2-3"})
 
 	require.Nil(t, rows)
-	require.ErrorContains(t, err, "不支持的 timeSlot")
+	require.NotNil(t, err)
+	require.Contains(t, err.Message, "不支持的 timeSlot")
 }
 
 func TestClassroomQueryFreePassesSimpleSlotAndSimplifiesRows(t *testing.T) {
@@ -63,7 +64,7 @@ func TestClassroomQueryFreePassesSimpleSlotAndSimplifiesRows(t *testing.T) {
 		ZWS:       30,
 	})
 
-	require.NoError(t, err)
+	require.Nil(t, err)
 	require.Equal(t, "秀山", query.Get("XQMC"))
 	require.Equal(t, "教一", query.Get("LHMC"))
 	require.Equal(t, "2026-07-05", query.Get("queryDate"))
@@ -90,7 +91,7 @@ func TestClassroomQueryFreeConvertsCompoundSlotAndFiltersOccupiedPeriods(t *test
 		TimeSlot:  "1-4",
 	})
 
-	require.NoError(t, err)
+	require.Nil(t, err)
 	require.Equal(t, "1-2", query.Get("timeSlot"))
 	require.Equal(t, []types.ClassroomRow{{ZWS: "20", JSMC: "教一101"}}, rows)
 }
@@ -103,5 +104,6 @@ func TestClassroomQueryFreeReturnsClientError(t *testing.T) {
 	rows, err := svc.QueryFree(&types.ClassroomFreeRequest{TimeSlot: "1-2"})
 
 	require.Nil(t, rows)
-	require.ErrorContains(t, err, "请求空教室数据失败")
+	require.NotNil(t, err)
+	require.Contains(t, err.Message, "查询空教室失败")
 }
