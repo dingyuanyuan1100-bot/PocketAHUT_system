@@ -87,6 +87,12 @@ func syncSequences() {
 		"user_task_configs",
 	}
 	for _, t := range tables {
+		// 跳过没有自增 id 主键的表（如复合主键表）
+		var seqExists bool
+		db.Raw("SELECT to_regclass($1) IS NOT NULL", t+"_id_seq").Scan(&seqExists)
+		if !seqExists {
+			continue
+		}
 		var maxID int64
 		db.Table(t).Select("COALESCE(MAX(id), 0)").Scan(&maxID)
 		nextVal := maxID + 1

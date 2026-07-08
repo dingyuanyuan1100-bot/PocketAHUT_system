@@ -151,6 +151,11 @@ func CacheKeyJwxtTextbook(userID, semester string) string {
 	return fmt.Sprintf("cache:jwxt:textbook:%s:%s", userID, semester)
 }
 
+// CacheKeyJwxtRankingProof 成绩排名证明缓存键
+func CacheKeyJwxtRankingProof(userID string) string {
+	return fmt.Sprintf("cache:jwxt:ranking:%s", userID)
+}
+
 // ---------- 食堂缓存键 ----------
 
 func CacheKeyCanteenDishes(params string) string {

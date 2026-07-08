@@ -49,6 +49,7 @@ func TestCacheKeyBuilders(t *testing.T) {
 	require.Equal(t, "cache:jwxt:exam:42:2025-2026-2", CacheKeyJwxtExam("42", "2025-2026-2"))
 	require.Equal(t, "cache:jwxt:training:42", CacheKeyJwxtTrainingPlan("42"))
 	require.Equal(t, "cache:jwxt:textbook:42:2025-2026-2", CacheKeyJwxtTextbook("42", "2025-2026-2"))
+	require.Equal(t, "cache:jwxt:ranking:42", CacheKeyJwxtRankingProof("42"))
 	require.Equal(t, "cache:canteen:dishes:campus=1", CacheKeyCanteenDishes("campus=1"))
 	require.Equal(t, "cache:canteen:compare:a=b", CacheKeyCanteenCompare("a=b"))
 	require.Equal(t, "cache:canteen:windows:canteen=2", CacheKeyCanteenWindows("canteen=2"))

@@ -248,3 +248,31 @@ func (h *JwxtHandler) GetJwxtClassSchedule(c *gin.Context) {
 	}
 	common.Success(c, allList)
 }
+
+// GetJwxtRankingProof godoc
+// @Summary 查询成绩排名证明
+// @Description 从教务系统获取成绩排名证明 PDF 并解析为结构化 JSON（缓存 4 小时）
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param dyz query string false "打印纸张类型，默认 0"
+// @Success 200 {object} common.Response{data=types.JwxtRankingProofResponse}
+// @Failure 400 {object} common.Response "参数错误或查询失败"
+// @Failure 401 {object} common.Response "未登录"
+// @Router /jwxt/ranking [get]
+func (h *JwxtHandler) GetJwxtRankingProof(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	dyz := c.DefaultQuery("dyz", "0")
+
+	result, err := h.service.GetJwxtRankingProof(c.Request.Context(), userID, dyz)
+	if err != nil {
+		failJwxt(c, err)
+		return
+	}
+
+	common.Success(c, result)
+}

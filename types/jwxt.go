@@ -147,3 +147,14 @@ type JwxtTextbookItem struct {
 type JwxtTextbookRequest struct {
 	Xnxqid string `form:"xnxqid"` // 开课学期，如 2025-2026-1
 }
+
+// JwxtRankingProofRequest 成绩排名证明查询请求
+type JwxtRankingProofRequest struct {
+	Dyz string `form:"dyz"` // 打印纸张类型，默认 "0"
+}
+
+// JwxtRankingProofResponse 成绩排名证明解析结果
+type JwxtRankingProofResponse struct {
+	MajorRank string `json:"major_rank"` // 专业排名
+	AvgScore  string `json:"avg_score"`  // 平均学分绩
+}

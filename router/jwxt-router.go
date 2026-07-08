@@ -19,6 +19,7 @@ func SetJwxtRouter(router *gin.Engine, h *controller.JwxtHandler) {
 		// jwxtRouter.GET("/daily", h.GetJwxtDailySchedule)    // 按日期查询当日课表
 		jwxtRouter.GET("/training-plan", h.GetJwxtTrainingPlan) // 查询培养方案
 		jwxtRouter.GET("/textbooks", h.GetJwxtTextbooks)        // 查询教材
+		jwxtRouter.GET("/ranking", h.GetJwxtRankingProof)      // 查询成绩排名证明
 
 	}
 }
