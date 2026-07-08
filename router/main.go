@@ -18,6 +18,7 @@ type Dependencies struct {
 	NewsHandler        *controller.NewsHandler
 	StatsHandler       *controller.StatsHandler
 	CanteenHandler     *controller.CanteenHandler
+	LibraryHandler     *controller.LibraryHandler
 
 	UserHandler         *controller.UserHandler
 	EmailVerifyHandler  *controller.EmailVerifyHandler
@@ -50,6 +51,7 @@ func SetRouter(router *gin.Engine, deps Dependencies) {
 	SetDormRouter(router, deps.DormHandler)
 	SetElectricityRouter(router, deps.ElectricityHandler)
 	SetCanteenRouter(router, deps.CanteenHandler)
+	SetLibraryRouter(router, deps.LibraryHandler)
 	SetNotificationRouter(router, deps.NotificationHandler)
 	SetCommentRouter(router, deps.CommentHandler)
 	SetTaskRouter(router, deps.TaskHandler)

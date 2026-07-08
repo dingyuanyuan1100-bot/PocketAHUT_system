@@ -153,6 +153,9 @@ func main() {
 	canteenService := service.NewCanteenService()
 	canteenHandler := controller.NewCanteenHandler(canteenService)
 
+	libraryService := service.NewLibraryService()
+	libraryHandler := controller.NewLibraryHandler(libraryService)
+
 	// 为新闻服务注入 VPN 服务（jwc 文章访问：有 VPN 绑定用户走代理，无绑定走直连）
 	newsService.SetVpnClient(vpnCasService)
 
@@ -189,6 +192,7 @@ func main() {
 		NewsHandler:         newsHandler,
 		StatsHandler:        statsHandler,
 		CanteenHandler:      canteenHandler,
+		LibraryHandler:      libraryHandler,
 		UserHandler:         userHandler,
 		EmailVerifyHandler:  emailVerifyHandler,
 		AuthHandler:         authHandler,
