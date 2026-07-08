@@ -128,7 +128,11 @@ func main() {
 	vpnCasService := service.NewVpnCasService(vpnCasClient)
 
 	jwxtClient := clientFactory.NewJwxtClient()
-	jwxtService := service.NewJwxtService(jwxtClient, vpnCasService)
+	var jwxtVpn *service.VpnCasService
+	if config.JwxtVpnEnabled() {
+		jwxtVpn = vpnCasService
+	}
+	jwxtService := service.NewJwxtService(jwxtClient, jwxtVpn)
 	jwxtHandler := controller.NewJwxtHandler(&jwxtService)
 
 	newsService := service.NewNewsService()

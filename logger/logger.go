@@ -13,6 +13,7 @@ import (
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/model"
 
 	"github.com/gin-gonic/gin"
 )
@@ -22,6 +23,9 @@ const (
 	loggerWarn  = "WARN"
 	loggerError = "ERR"
 	loggerDebug = "DEBUG"
+
+	// logTypeSystem 系统日志在 operation_logs 表中的 Type 值（与 service.OpType 共用命名空间）
+	logTypeSystem = 9
 )
 
 const maxLogCount = 1000000
@@ -110,6 +114,24 @@ func logHelper(ctx context.Context, level string, msg string) {
 	}
 	_, _ = fmt.Fprintf(writer, "[%s] %v | %s | %s \n", level, now.Format("2006/01/02 - 15:04:05"), id, msg)
 	common.LogWriterMu.RUnlock()
+
+	// WARN 和 ERROR 级别日志异步写入数据库（复用现有缓冲通道，不阻塞调用方）
+	if level == loggerWarn || level == loggerError {
+		success := 1
+		var errMsg *string
+		if level == loggerError {
+			success = 0
+			errMsg = &msg
+		}
+		Push(model.OperationLog{
+			UserID:       "system",
+			Type:         logTypeSystem,
+			Action:       level,
+			Detail:       msg,
+			Success:      success,
+			ErrorMessage: errMsg,
+		})
+	}
 
 	// 日志行数达到阈值后轮转日志文件（近似计数，无需精确同步）
 	cnt := logCount.Add(1)
