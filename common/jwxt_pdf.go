@@ -115,9 +115,18 @@ func ParseRankingProof(text string) (*types.JwxtRankingProofResponse, error) {
 		r.AvgScore = v
 	}
 
-	// 兜底：逐行按冒号分割
-	if r.MajorRank == "" || r.AvgScore == "" {
-		fallbackParseRanking(lines, r)
+	// 兜底：逐行按冒号分割（始终运行补充缺失字段）
+	fallbackParseRanking(lines, r)
+
+	// 拆分 "56/95" 格式的排名
+	if r.MajorRank != "" {
+		parts := strings.SplitN(r.MajorRank, "/", 2)
+		if len(parts) == 2 {
+			r.MajorRank = parts[0]
+			if r.MajorTotal == "" {
+				r.MajorTotal = parts[1]
+			}
+		}
 	}
 
 	if r.MajorRank == "" && r.AvgScore == "" {
@@ -159,6 +168,10 @@ func fallbackParseRanking(lines []string, r *types.JwxtRankingProofResponse) {
 		case strings.Contains(key, "排名"):
 			if r.MajorRank == "" {
 				r.MajorRank = val
+			}
+		case strings.Contains(key, "人数") || strings.Contains(key, "总人"):
+			if r.MajorTotal == "" {
+				r.MajorTotal = val
 			}
 		case strings.Contains(key, "绩") || strings.Contains(key, "GPA"):
 			if r.AvgScore == "" {
