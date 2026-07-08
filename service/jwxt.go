@@ -558,6 +558,17 @@ func (s JwxtService) GetJwxtExamSchedule(ctx context.Context, userID string, par
 		return tI.Before(tJ)
 	})
 
+	// 过滤今日之前的考试
+	today := common.TodayZero()
+	filtered := allList[:0]
+	for _, e := range allList {
+		t, err := parseExamTime(e.ExamTime)
+		if err != nil || !t.Before(today) {
+			filtered = append(filtered, e)
+		}
+	}
+	allList = filtered
+
 	if err := common.RedisSetJSON(ctx, cacheKey, allList, 3*time.Hour+common.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
 		common.SysError("写入考试安排缓存失败: " + err.Error())
 	}
