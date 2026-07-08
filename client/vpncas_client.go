@@ -113,7 +113,12 @@ func (c *VpnCasClient) CookieSyncRequest(ctx context.Context, cookies map[string
 
 // ProxyRequest 执行一次 VPN 代理请求（不含会话管理和重试）
 func (c *VpnCasClient) ProxyRequest(ctx context.Context, method, vpnURL string, cookies map[string]string, formBody, headers map[string]string) ([]byte, error) {
-	req := c.httpClient.R().SetContext(ctx)
+	return proxyRequestWithClient(c.httpClient, ctx, method, vpnURL, cookies, formBody, headers)
+}
+
+// proxyRequestWithClient 使用指定的 resty 客户端执行 VPN 代理请求，供自定义超时场景复用。
+func proxyRequestWithClient(httpClient *resty.Client, ctx context.Context, method, vpnURL string, cookies map[string]string, formBody, headers map[string]string) ([]byte, error) {
+	req := httpClient.R().SetContext(ctx)
 	for name, value := range cookies {
 		req.SetCookie(&http.Cookie{Name: name, Value: value})
 	}
@@ -151,6 +156,17 @@ func (c *VpnCasClient) ProxyRequest(ctx context.Context, method, vpnURL string, 
 		return nil, fmt.Errorf("请求失败: %w", err)
 	}
 	return resp.Body(), nil
+}
+
+// ProxyRequestTimeout 使用自定义超时执行 VPN 代理请求，适用于上游响应较慢的场景。
+func (c *VpnCasClient) ProxyRequestTimeout(ctx context.Context, method, vpnURL string, cookies map[string]string, formBody, headers map[string]string, timeout time.Duration) ([]byte, error) {
+	timeoutClient := resty.New().
+		SetTimeout(timeout).
+		SetRetryCount(2).
+		SetRetryWaitTime(500 * time.Millisecond).
+		SetHeaders(map[string]string{"User-Agent": common.UA})
+	common.SetProxyFromEnv(timeoutClient)
+	return proxyRequestWithClient(timeoutClient, ctx, method, vpnURL, cookies, formBody, headers)
 }
 
 // TriggerSession 触发目标系统的 VPN 会话初始化

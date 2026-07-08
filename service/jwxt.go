@@ -25,6 +25,7 @@ var jwxtLoginSingle singleflight.Group
 type JwxtGateway interface {
 	JwxtLogin(ctx context.Context, sysUserAccount, password string) (map[string]string, error)
 	DoRequest(ctx context.Context, cookies map[string]string, method, path string, params map[string]string) ([]byte, string, error)
+	DoRequestTimeout(ctx context.Context, cookies map[string]string, method, path string, params map[string]string, timeout time.Duration) ([]byte, string, error)
 	Logout(ctx context.Context, cookies map[string]string) error
 }
 
@@ -248,6 +249,14 @@ func (s JwxtService) JwxtRequest(ctx context.Context, userID, method, path strin
 	return s.jwxtRequestDirect(ctx, userID, method, path, params)
 }
 
+// JwxtRequestTimeout 使用自定义超时执行教务系统请求，适用于上游响应较慢的场景（如 PDF 下载）。
+func (s JwxtService) JwxtRequestTimeout(ctx context.Context, userID, method, path string, params map[string]string, timeout time.Duration) ([]byte, error) {
+	if s.vpnCasService != nil {
+		return s.jwxtRequestViaVPNTimeout(ctx, userID, method, path, params, timeout)
+	}
+	return s.jwxtRequestDirectTimeout(ctx, userID, method, path, params, timeout)
+}
+
 // jwxtRequestDirect 直连模式请求
 func (s JwxtService) jwxtRequestDirect(ctx context.Context, userID, method, path string, params map[string]string) ([]byte, error) {
 	sysUserAccount, password, err := s.resolveJwxtCreds(ctx, userID)
@@ -272,6 +281,48 @@ func (s JwxtService) jwxtRequestDirect(ctx context.Context, userID, method, path
 			return nil, err
 		}
 		body, newSessionID, err = s.jwxtClient.DoRequest(ctx, cookies, method, path, params)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if clientIsSessionExpired(body) {
+		return nil, errors.New("登录凭证异常，请重新绑定教务系统")
+	}
+
+	if newSessionID != "" && newSessionID != sessionID {
+		if err := s.updateSession(ctx, sysUserAccount, newSessionID); err != nil {
+			common.SysError("更新教务系统 session 失败: " + err.Error())
+		}
+	}
+
+	return body, nil
+}
+
+// jwxtRequestDirectTimeout 直连模式请求（自定义超时），适用于上游响应较慢的场景。
+func (s JwxtService) jwxtRequestDirectTimeout(ctx context.Context, userID, method, path string, params map[string]string, timeout time.Duration) ([]byte, error) {
+	sysUserAccount, password, err := s.resolveJwxtCreds(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	sessionID, cookies, err := s.ensureSession(ctx, sysUserAccount, password, false)
+	if err != nil {
+		return nil, err
+	}
+
+	body, newSessionID, err := s.jwxtClient.DoRequestTimeout(ctx, cookies, method, path, params, timeout)
+	if err != nil {
+		return nil, err
+	}
+
+	maxRetries := 5
+	for i := 0; i < maxRetries && clientIsSessionExpired(body); i++ {
+		sessionID, cookies, err = s.ensureSession(ctx, sysUserAccount, password, true)
+		if err != nil {
+			return nil, err
+		}
+		body, newSessionID, err = s.jwxtClient.DoRequestTimeout(ctx, cookies, method, path, params, timeout)
 		if err != nil {
 			return nil, err
 		}
@@ -328,6 +379,47 @@ func (s JwxtService) jwxtRequestViaVPN(ctx context.Context, userID, method, path
 		}
 
 		// jwxt session 过期，通过 VPN 重新登录教务系统
+		if _, err := s.jwxtLoginViaVPN(ctx, sysUserAccount, password); err != nil {
+			return nil, err
+		}
+	}
+	return nil, errors.New("登录凭证异常，请重新绑定教务系统")
+}
+
+// jwxtRequestViaVPNTimeout 通过 VPN 代理请求教务系统（自定义超时），适用于上游响应较慢的场景。
+func (s JwxtService) jwxtRequestViaVPNTimeout(ctx context.Context, userID, method, path string, params map[string]string, timeout time.Duration) ([]byte, error) {
+	sysUserAccount, password, err := s.resolveJwxtCreds(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx, sysUserAccount)
+	if err != nil {
+		return nil, err
+	}
+
+	vpnClient := s.vpnCasService.Client()
+
+	for i := 0; i < 5; i++ {
+		vpnCookies, err := s.vpnCasService.EnsureSession(ctx, vpnUser, vpnPass)
+		if err != nil {
+			return nil, err
+		}
+
+		vpnURL := buildJwxtVPNURL(path, params)
+		body, err := vpnClient.ProxyRequestTimeout(ctx, method, vpnURL, vpnCookies, nil, nil, timeout)
+		if err != nil {
+			return nil, err
+		}
+
+		if client.IsVpnLoginPage(body) {
+			_ = common.DeleteSysCredential(ctx, vpnUser, common.VpnCasSysCode)
+			continue
+		}
+
+		if !clientIsSessionExpired(body) {
+			return body, nil
+		}
+
 		if _, err := s.jwxtLoginViaVPN(ctx, sysUserAccount, password); err != nil {
 			return nil, err
 		}
@@ -715,7 +807,7 @@ func (s JwxtService) GetJwxtRankingProof(ctx context.Context, userID string, dyz
 		return &cached, nil
 	}
 
-	body, err := s.JwxtRequest(ctx, userID, "GET", "dzqd/cjpmzmdy.do", map[string]string{"dyz": dyz})
+	body, err := s.JwxtRequestTimeout(ctx, userID, "GET", "dzqd/cjpmzmdy.do", map[string]string{"dyz": dyz}, 60*time.Second)
 	if err != nil {
 		return nil, fmt.Errorf("查询排名证明失败: %w", err)
 	}
