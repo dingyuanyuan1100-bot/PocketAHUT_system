@@ -22,9 +22,10 @@ func NewNotificationService() *NotificationService {
 }
 
 func (s *NotificationService) invalidateCache(ctx context.Context) {
-	if common.RedisEnabled {
-		_ = common.RedisDel(ctx, common.CacheKeyNotificationLatest())
+	if !common.RedisEnabled || common.RDB == nil {
+		return
 	}
+	_ = common.RedisDel(ctx, common.CacheKeyNotificationLatest())
 }
 
 // Create 新增通知
@@ -106,7 +107,7 @@ func (s *NotificationService) GetLatest(ctx context.Context, since string) (*typ
 	cacheKey := common.CacheKeyNotificationLatest()
 
 	// 优先走 Redis 缓存
-	if common.RedisEnabled {
+	if common.RedisEnabled && common.RDB != nil {
 		var cached types.LatestNotificationVO
 		if err := common.RedisGetJSON(ctx, cacheKey, &cached); err == nil {
 			if since == "" {
@@ -143,7 +144,7 @@ func (s *NotificationService) GetLatest(ctx context.Context, since string) (*typ
 	result := s.toLatestVO(&n)
 
 	// 回写缓存
-	if common.RedisEnabled {
+	if common.RedisEnabled && common.RDB != nil {
 		_ = common.RedisSetJSON(ctx, cacheKey, result, notificationCacheTTL)
 	}
 

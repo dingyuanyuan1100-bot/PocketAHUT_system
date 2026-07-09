@@ -63,8 +63,11 @@ func InitRedisClient() (err error) {
 // ---------- 通用 Redis 操作封装 ----------
 
 // RedisGet 获取字符串值
+// redisAvailable 统一检查 Redis 可用性
+func redisAvailable() bool { return RedisEnabled && RDB != nil }
+
 func RedisGet(ctx context.Context, key string) (string, error) {
-	if !RedisEnabled {
+	if !redisAvailable() {
 		return "", fmt.Errorf("redis 未启用")
 	}
 	return RDB.Get(ctx, key).Result()
@@ -72,7 +75,7 @@ func RedisGet(ctx context.Context, key string) (string, error) {
 
 // RedisSet 设置带过期时间的值
 func RedisSet(ctx context.Context, key string, value any, expiration time.Duration) error {
-	if !RedisEnabled {
+	if !redisAvailable() {
 		return fmt.Errorf("redis 未启用")
 	}
 	return RDB.Set(ctx, key, value, expiration).Err()
@@ -80,7 +83,7 @@ func RedisSet(ctx context.Context, key string, value any, expiration time.Durati
 
 // RedisDel 删除键
 func RedisDel(ctx context.Context, key string) error {
-	if !RedisEnabled {
+	if !redisAvailable() {
 		return fmt.Errorf("redis 未启用")
 	}
 	return RDB.Del(ctx, key).Err()
