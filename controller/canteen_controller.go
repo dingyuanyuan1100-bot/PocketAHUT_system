@@ -37,8 +37,8 @@ func (h *CanteenHandler) ListWindows(c *gin.Context) {
 	var q types.WindowQuery
 	q.Page = getPage(c)
 	q.Size = getSize(c)
-	q.CampusID, _ = strconv.Atoi(c.Query("campus_id"))
-	q.CanteenID, _ = strconv.Atoi(c.Query("canteen_id"))
+	q.CampusID = getQueryInt(c, "campus_id")
+	q.CanteenID = getQueryInt(c, "canteen_id")
 	q.Keyword = c.Query("keyword")
 
 	resp, err := h.svc.ListWindows(&q)
@@ -242,14 +242,14 @@ func (h *CanteenHandler) ListDishes(c *gin.Context) {
 	var q types.DishQuery
 	q.Page = getPage(c)
 	q.Size = getSize(c)
-	q.CampusID, _ = strconv.Atoi(c.Query("campus_id"))
-	q.CanteenID, _ = strconv.Atoi(c.Query("canteen_id"))
-	q.WindowID, _ = strconv.Atoi(c.Query("window_id"))
-	q.CategoryID, _ = strconv.Atoi(c.Query("category_id"))
+	q.CampusID = getQueryInt(c, "campus_id")
+	q.CanteenID = getQueryInt(c, "canteen_id")
+	q.WindowID = getQueryInt(c, "window_id")
+	q.CategoryID = getQueryInt(c, "category_id")
 	q.Keyword = c.Query("keyword")
 	q.PriceMin, _ = strconv.ParseFloat(c.Query("price_min"), 64)
 	q.PriceMax, _ = strconv.ParseFloat(c.Query("price_max"), 64)
-	q.Status, _ = strconv.Atoi(c.Query("status"))
+	q.Status = getQueryInt(c, "status")
 
 	resp, err := h.svc.ListDishes(&q)
 	if err != nil {
@@ -382,9 +382,9 @@ func (h *CanteenHandler) Compare(c *gin.Context) {
 	var q types.CompareQuery
 	q.Page = getPage(c)
 	q.Size = getSize(c)
-	q.CampusID, _ = strconv.Atoi(c.Query("campus_id"))
-	q.CanteenID, _ = strconv.Atoi(c.Query("canteen_id"))
-	q.CategoryID, _ = strconv.Atoi(c.Query("category_id"))
+	q.CampusID = getQueryInt(c, "campus_id")
+	q.CanteenID = getQueryInt(c, "canteen_id")
+	q.CategoryID = getQueryInt(c, "category_id")
 	q.Keyword = c.Query("keyword")
 	q.Sort = c.Query("sort")
 	if q.Sort != "desc" {
