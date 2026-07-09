@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
-	"github.com/domye/campus/config"
+	"github.com/domye/campus/common"
 	"github.com/domye/campus/types"
 	"github.com/go-resty/resty/v2"
 )
@@ -41,11 +41,7 @@ func NewLibraryService() *LibraryService {
 		SetHeaders(map[string]string{
 			"User-Agent": libraryUserAgent,
 		})
-
-	if proxyURL := config.ClientHTTPProxy(); proxyURL != "" {
-		client.SetProxy(proxyURL)
-	}
-
+	common.SetProxyFromEnv(client)
 	return &LibraryService{client: client}
 }
 
