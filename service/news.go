@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/config"
 	"github.com/domye/campus/types"
 	"github.com/go-resty/resty/v2"
 )
@@ -54,11 +53,7 @@ func NewNewsService() *NewsService {
 		SetHeaders(map[string]string{
 			"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
 		})
-
-	if proxyURL := config.ClientHTTPProxy(); proxyURL != "" {
-		client.SetProxy(proxyURL)
-	}
-
+	common.SetProxyFromEnv(client)
 	return &NewsService{client: client}
 }
 

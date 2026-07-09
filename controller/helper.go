@@ -26,3 +26,9 @@ func getPathInt(c *gin.Context, name string) int {
 	v, _ := strconv.Atoi(c.Param(name))
 	return v
 }
+
+// getQueryInt 从查询参数中提取整数值，解析失败返回 0
+func getQueryInt(c *gin.Context, name string) int {
+	v, _ := strconv.Atoi(c.Query(name))
+	return v
+}

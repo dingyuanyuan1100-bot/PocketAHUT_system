@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -123,32 +124,25 @@ func buildFloorCodes(ldId, floor string) []string {
 
 	fcs := []string{"0" + floor, floor}
 
-	if contains(r.extra06, floor) {
+	if slices.Contains(r.extra06, floor) {
 		fcs = append(fcs, "06")
 	}
-	if contains(r.extra07, floor) {
+	if slices.Contains(r.extra07, floor) {
 		fcs = append(fcs, "07")
 	}
-	if contains(r.extra07ot, floor) {
+	if slices.Contains(r.extra07ot, floor) {
 		fcs = append(fcs, "07", "其它")
 	}
-	if contains(r.replace06, floor) {
+	if slices.Contains(r.replace06, floor) {
 		fcs[0] = "其它"
 	}
-	if contains(r.replace07, floor) {
+	if slices.Contains(r.replace07, floor) {
 		fcs[0] = "其它"
 	}
 	return fcs
 }
 
-func contains(slice []string, s string) bool {
-	for _, v := range slice {
-		if v == s {
-			return true
-		}
-	}
-	return false
-}
+
 
 // ==================== 设备名匹配 ====================
 
