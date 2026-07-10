@@ -29,10 +29,7 @@ func InitDB() (err error) {
 		db = db.Debug()
 	}
 
-	// 保存到全局 DB 并初始化各子包默认仓库
-	DB = db
-	initRepos(db)
-
+	// 先配置连接池参数，再暴露全局 DB
 	sqlDB, err := db.DB()
 	if err != nil {
 		return err
@@ -40,6 +37,14 @@ func InitDB() (err error) {
 	sqlDB.SetMaxIdleConns(config.SQLMaxIdleConns())
 	sqlDB.SetMaxOpenConns(config.SQLMaxOpenConns())
 	sqlDB.SetConnMaxLifetime(time.Second * time.Duration(config.SQLMaxLifetime()))
+
+	// 连接健康检查
+	if err := sqlDB.Ping(); err != nil {
+		return err
+	}
+
+	DB = db
+	initRepos(db)
 
 	common.SysLog("数据库迁移已开始")
 	return migrateDB(db)
@@ -56,22 +61,24 @@ func initRepos(db *gorm.DB) {
 	notificationDB.SetDB(db)
 }
 
+// migrateModels AutoMigrate 注册的全部模型，同时用于序列同步
+var migrateModels = []any{
+	&userDB.User{},
+	&userDB.UserSession{},
+	&extSysUserDB.SysUser{},
+	&dormDB.DormBinding{},
+	&logDB.LoginLog{},
+	&logDB.OperationLog{},
+	&canteenDB.DishCategory{},
+	&canteenDB.Window{},
+	&canteenDB.Dish{},
+	&notificationDB.Notification{},
+	&commentDB.Comment{},
+	&userDB.UserTaskConfig{},
+}
+
 func migrateDB(db *gorm.DB) error {
-	err := db.AutoMigrate(
-		&userDB.User{},
-		&userDB.UserSession{},
-		&extSysUserDB.SysUser{},
-		&dormDB.DormBinding{},
-		&logDB.LoginLog{},
-		&logDB.OperationLog{},
-		&canteenDB.DishCategory{},
-		&canteenDB.Window{},
-		&canteenDB.Dish{},
-		&notificationDB.Notification{},
-		&commentDB.Comment{},
-		&userDB.UserTaskConfig{},
-	)
-	if err != nil {
+	if err := db.AutoMigrate(migrateModels...); err != nil {
 		return err
 	}
 	// 同步所有自增主键的序列，防止序列落后于已有数据导致 duplicate key 错误
@@ -80,14 +87,14 @@ func migrateDB(db *gorm.DB) error {
 }
 
 func syncSequences(db *gorm.DB) {
-	// 白名单：仅对已知表执行序列同步，防止 SQL 注入
-	tables := []string{
-		"users", "user_sessions", "sys_users", "dorm_bindings", "login_logs", "operation_logs",
-		"dish_categories", "windows", "dishes", "notifications", "comments",
-		"user_task_configs",
-	}
-	for _, t := range tables {
-		// 跳过没有自增 id 主键的表（如复合主键表）
+	for _, m := range migrateModels {
+		stmt := &gorm.Statement{DB: db}
+		_ = stmt.Parse(m)
+		t := stmt.Table
+		if t == "" {
+			continue
+		}
+
 		var seqExists bool
 		db.Raw("SELECT to_regclass($1) IS NOT NULL", t+"_id_seq").Scan(&seqExists)
 		if !seqExists {

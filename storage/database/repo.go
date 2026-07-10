@@ -37,8 +37,7 @@ func connectDB(dbType string) (*gorm.DB, error) {
 	case DriverPostgres:
 		common.SysLog("使用 PostgreSQL 作为数据库")
 		dialector = postgres.New(postgres.Config{
-			DSN:                  dsn,
-			PreferSimpleProtocol: true,
+			DSN: dsn,
 		})
 
 	case DriverMySQL:
