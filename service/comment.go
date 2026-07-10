@@ -31,17 +31,15 @@ type RandomCommentVO struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
-type CommentService struct {
-	repo *commentDB.Repo
-}
+type CommentService struct{}
 
-func NewCommentService(repo *commentDB.Repo) *CommentService {
-	return &CommentService{repo: repo}
+func NewCommentService() *CommentService {
+	return &CommentService{}
 }
 
 func (s *CommentService) Create(ctx context.Context, windowID, userID int, content string) (*commentDB.Comment, error) {
 	if content == "" {
-		return nil, strconv.ErrSyntax // internal sentinel; caller must wrap
+		return nil, strconv.ErrSyntax
 	}
 	comment := &commentDB.Comment{
 		WindowID: windowID,
@@ -49,7 +47,7 @@ func (s *CommentService) Create(ctx context.Context, windowID, userID int, conte
 		Content:  content,
 		Status:   commentDB.CommentStatusPending,
 	}
-	if err := s.repo.Create(ctx, comment); err != nil {
+	if err := commentDB.Create(ctx, comment); err != nil {
 		return nil, err
 	}
 	return comment, nil
@@ -63,7 +61,7 @@ func (s *CommentService) ListByWindow(ctx context.Context, windowID, page, size,
 		size = 20
 	}
 
-	total, comments, err := s.repo.ListByWindow(ctx, windowID, page, size)
+	total, comments, err := commentDB.ListByWindow(ctx, windowID, page, size)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -93,34 +91,34 @@ func (s *CommentService) ListByWindow(ctx context.Context, windowID, page, size,
 }
 
 func (s *CommentService) Delete(ctx context.Context, commentID, userID int) error {
-	affected, err := s.repo.Delete(ctx, commentID, userID)
+	affected, err := commentDB.Delete(ctx, commentID, userID)
 	if err != nil {
 		return err
 	}
 	if affected == 0 {
-		return strconv.ErrSyntax // "评论不存在或无权删除"
+		return strconv.ErrSyntax
 	}
 	return nil
 }
 
 func (s *CommentService) AdminDelete(ctx context.Context, commentID int) error {
-	affected, err := s.repo.DeleteByID(ctx, commentID)
+	affected, err := commentDB.DeleteByID(ctx, commentID)
 	if err != nil {
 		return err
 	}
 	if affected == 0 {
-		return strconv.ErrSyntax // "评论不存在"
+		return strconv.ErrSyntax
 	}
 	return nil
 }
 
 func (s *CommentService) AdminApprove(ctx context.Context, commentID int, status int) error {
-	affected, err := s.repo.Approve(ctx, commentID, status)
+	affected, err := commentDB.Approve(ctx, commentID, status)
 	if err != nil {
 		return err
 	}
 	if affected == 0 {
-		return strconv.ErrSyntax // "评论不存在或已审核"
+		return strconv.ErrSyntax
 	}
 	return nil
 }
@@ -139,7 +137,6 @@ type AdminListRow struct {
 	CampusName  string `json:"campus_name"`
 }
 
-// AdminList 管理后台评论列表（分页 + 状态筛选）
 func (s *CommentService) AdminList(ctx context.Context, page, size int, statusFilter string) (total int64, rows []AdminListRow, err error) {
 	if page < 1 {
 		page = 1
@@ -148,12 +145,12 @@ func (s *CommentService) AdminList(ctx context.Context, page, size int, statusFi
 		size = 20
 	}
 
-	total, err = s.repo.AdminCount(ctx, statusFilter)
+	total, err = commentDB.AdminCount(ctx, statusFilter)
 	if err != nil {
 		return 0, nil, err
 	}
 
-	tmp, err := s.repo.AdminList(ctx, statusFilter, page, size)
+	tmp, err := commentDB.AdminList(ctx, statusFilter, page, size)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -186,13 +183,12 @@ func (s *CommentService) AdminList(ctx context.Context, page, size int, statusFi
 	return total, rows, nil
 }
 
-// Random 随机获取已通过的评论
 func (s *CommentService) Random(ctx context.Context, limit int) ([]RandomCommentVO, error) {
 	if limit < 1 {
 		limit = 5
 	}
 
-	rows, err := s.repo.Random(ctx, limit)
+	rows, err := commentDB.Random(ctx, limit)
 	if err != nil {
 		return nil, err
 	}

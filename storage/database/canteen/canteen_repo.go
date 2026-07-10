@@ -30,6 +30,12 @@ type Repo struct {
 	db *gorm.DB
 }
 
+var Default Repo
+
+func SetDB(db *gorm.DB) {
+	Default = Repo{db: db}
+}
+
 func NewRepo(db *gorm.DB) *Repo {
 	return &Repo{db: db}
 }
@@ -180,8 +186,8 @@ func (r *Repo) buildCompareFilter(tx *gorm.DB, campusID, canteenID, categoryID i
 	return tx
 }
 
-// CompareStats 获取比价聚合统计
-func (r *Repo) CompareStats(ctx context.Context, campusID, canteenID, categoryID int, keyword string) (CompareStats, error) {
+// GetCompareStats 获取比价聚合统计
+func (r *Repo) GetCompareStats(ctx context.Context, campusID, canteenID, categoryID int, keyword string) (CompareStats, error) {
 	var sr struct {
 		Count    int64   `gorm:"column:count"`
 		MinPrice float64 `gorm:"column:min_price"`

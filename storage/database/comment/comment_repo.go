@@ -27,6 +27,12 @@ type Repo struct {
 	db *gorm.DB
 }
 
+var Default Repo
+
+func SetDB(db *gorm.DB) {
+	Default = Repo{db: db}
+}
+
 func NewRepo(db *gorm.DB) *Repo {
 	return &Repo{db: db}
 }

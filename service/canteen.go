@@ -34,12 +34,10 @@ func toDishVO(r canteenDB.DishRow, isLowest bool) types.DishVO {
 	}
 }
 
-type CanteenService struct {
-	repo *canteenDB.Repo
-}
+type CanteenService struct{}
 
-func NewCanteenService(repo *canteenDB.Repo) *CanteenService {
-	return &CanteenService{repo: repo}
+func NewCanteenService() *CanteenService {
+	return &CanteenService{}
 }
 
 // invalidateCache 清除指定的 Redis 缓存前缀
@@ -63,7 +61,7 @@ func (s *CanteenService) ListWindows(q *types.WindowQuery) (*types.PaginatedRows
 		return &cached, nil
 	}
 
-	total, list, err := s.repo.ListWindows(ctx, q.CampusID, q.CanteenID, q.Keyword, q.Page, q.Size)
+	total, list, err := canteenDB.ListWindows(ctx, q.CampusID, q.CanteenID, q.Keyword, q.Page, q.Size)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +72,7 @@ func (s *CanteenService) ListWindows(q *types.WindowQuery) (*types.PaginatedRows
 }
 
 func (s *CanteenService) CreateWindow(w *canteenDB.Window) error {
-	if err := s.repo.CreateWindow(context.Background(), w); err != nil {
+	if err := canteenDB.CreateWindow(context.Background(), w); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:windows")
@@ -82,7 +80,7 @@ func (s *CanteenService) CreateWindow(w *canteenDB.Window) error {
 }
 
 func (s *CanteenService) UpdateWindow(id int, data map[string]any) error {
-	if err := s.repo.UpdateWindow(context.Background(), id, data); err != nil {
+	if err := canteenDB.UpdateWindow(context.Background(), id, data); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:windows")
@@ -90,7 +88,7 @@ func (s *CanteenService) UpdateWindow(id int, data map[string]any) error {
 }
 
 func (s *CanteenService) DeleteWindow(id int) error {
-	if err := s.repo.DeleteWindow(context.Background(), id); err != nil {
+	if err := canteenDB.DeleteWindow(context.Background(), id); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:windows")
@@ -107,7 +105,7 @@ func (s *CanteenService) ListCategories() ([]canteenDB.DishCategory, error) {
 		return cached, nil
 	}
 
-	list, err := s.repo.ListCategories(ctx)
+	list, err := canteenDB.ListCategories(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +114,7 @@ func (s *CanteenService) ListCategories() ([]canteenDB.DishCategory, error) {
 }
 
 func (s *CanteenService) CreateCategory(c *canteenDB.DishCategory) error {
-	if err := s.repo.CreateCategory(context.Background(), c); err != nil {
+	if err := canteenDB.CreateCategory(context.Background(), c); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:categories")
@@ -124,7 +122,7 @@ func (s *CanteenService) CreateCategory(c *canteenDB.DishCategory) error {
 }
 
 func (s *CanteenService) UpdateCategory(id int, data map[string]any) error {
-	if err := s.repo.UpdateCategory(context.Background(), id, data); err != nil {
+	if err := canteenDB.UpdateCategory(context.Background(), id, data); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:categories")
@@ -132,7 +130,7 @@ func (s *CanteenService) UpdateCategory(id int, data map[string]any) error {
 }
 
 func (s *CanteenService) DeleteCategory(id int) error {
-	if err := s.repo.DeleteCategory(context.Background(), id); err != nil {
+	if err := canteenDB.DeleteCategory(context.Background(), id); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:categories")
@@ -149,7 +147,7 @@ func (s *CanteenService) ListDishes(q *types.DishQuery) (*types.PaginatedRows, e
 		return &cached, nil
 	}
 
-	total, tmp, err := s.repo.ListDishes(ctx, q.CampusID, q.CanteenID, q.WindowID, q.CategoryID,
+	total, tmp, err := canteenDB.ListDishes(ctx, q.CampusID, q.CanteenID, q.WindowID, q.CategoryID,
 		q.Keyword, q.PriceMin, q.PriceMax, q.Status, q.Page, q.Size)
 	if err != nil {
 		return nil, err
@@ -166,14 +164,13 @@ func (s *CanteenService) ListDishes(q *types.DishQuery) (*types.PaginatedRows, e
 }
 
 func (s *CanteenService) CreateDish(d *canteenDB.Dish) error {
-	if err := s.repo.CreateDish(context.Background(), d); err != nil {
+	if err := canteenDB.CreateDish(context.Background(), d); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:dishes", "cache:canteen:compare")
 	return nil
 }
 
-// BatchCreateDishes 批量导入菜品（同窗口）
 func (s *CanteenService) BatchCreateDishes(req *types.BatchCreateDishRequest) (int, error) {
 	dishes := make([]canteenDB.Dish, len(req.Dishes))
 	for i, item := range req.Dishes {
@@ -187,7 +184,7 @@ func (s *CanteenService) BatchCreateDishes(req *types.BatchCreateDishRequest) (i
 			Status:      1,
 		}
 	}
-	if err := s.repo.BatchCreateDishes(context.Background(), dishes); err != nil {
+	if err := canteenDB.BatchCreateDishes(context.Background(), dishes); err != nil {
 		return 0, err
 	}
 	s.invalidateCache("cache:canteen:dishes", "cache:canteen:compare")
@@ -195,7 +192,7 @@ func (s *CanteenService) BatchCreateDishes(req *types.BatchCreateDishRequest) (i
 }
 
 func (s *CanteenService) UpdateDish(id int, data map[string]any) error {
-	if err := s.repo.UpdateDish(context.Background(), id, data); err != nil {
+	if err := canteenDB.UpdateDish(context.Background(), id, data); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:dishes", "cache:canteen:compare")
@@ -203,7 +200,7 @@ func (s *CanteenService) UpdateDish(id int, data map[string]any) error {
 }
 
 func (s *CanteenService) DeleteDish(id int) error {
-	if err := s.repo.DeleteDish(context.Background(), id); err != nil {
+	if err := canteenDB.DeleteDish(context.Background(), id); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:dishes", "cache:canteen:compare")
@@ -234,14 +231,12 @@ func (s *CanteenService) Compare(q *types.CompareQuery) (*types.CompareResponse,
 		order = "dishes.price desc"
 	}
 
-	// 1. 聚合统计
-	stats, err := s.repo.CompareStats(ctx, q.CampusID, q.CanteenID, q.CategoryID, q.Keyword)
+	stats, err := canteenDB.GetCompareStats(ctx, q.CampusID, q.CanteenID, q.CategoryID, q.Keyword)
 	if err != nil {
 		return nil, err
 	}
 
-	// 2. 分页数据
-	tmp, err := s.repo.CompareDishes(ctx, q.CampusID, q.CanteenID, q.CategoryID, q.Keyword, page, size, order)
+	tmp, err := canteenDB.CompareDishes(ctx, q.CampusID, q.CanteenID, q.CategoryID, q.Keyword, page, size, order)
 	if err != nil {
 		return nil, err
 	}

@@ -12,12 +12,10 @@ import (
 
 const notificationCacheTTL = 5 * time.Minute
 
-type NotificationService struct {
-	repo *notificationDB.Repo
-}
+type NotificationService struct{}
 
-func NewNotificationService(repo *notificationDB.Repo) *NotificationService {
-	return &NotificationService{repo: repo}
+func NewNotificationService() *NotificationService {
+	return &NotificationService{}
 }
 
 func (s *NotificationService) invalidateCache(ctx context.Context) {
@@ -27,7 +25,6 @@ func (s *NotificationService) invalidateCache(ctx context.Context) {
 	_ = common.RedisDel(ctx, common.CacheKeyNotificationLatest())
 }
 
-// Create 新增通知
 func (s *NotificationService) Create(ctx context.Context, req *types.CreateNotificationReq) (*types.NotificationVO, error) {
 	now := time.Now()
 	n := notificationDB.Notification{
@@ -40,16 +37,15 @@ func (s *NotificationService) Create(ctx context.Context, req *types.CreateNotif
 	if n.Status == "" {
 		n.Status = "draft"
 	}
-	if err := s.repo.Create(ctx, &n); err != nil {
+	if err := notificationDB.Create(ctx, &n); err != nil {
 		return nil, fmt.Errorf("创建通知失败: %w", err)
 	}
 	s.invalidateCache(ctx)
 	return s.toVO(&n), nil
 }
 
-// Update 编辑通知
 func (s *NotificationService) Update(ctx context.Context, id int, req *types.UpdateNotificationReq) (*types.NotificationVO, error) {
-	n, err := s.repo.GetByID(ctx, id)
+	n, err := notificationDB.GetByID(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("通知不存在")
 	}
@@ -57,30 +53,28 @@ func (s *NotificationService) Update(ctx context.Context, id int, req *types.Upd
 	n.Content = req.Content
 	n.Status = req.Status
 	n.UpdatedAt = time.Now()
-	if err := s.repo.Update(ctx, n); err != nil {
+	if err := notificationDB.Update(ctx, n); err != nil {
 		return nil, fmt.Errorf("更新通知失败: %w", err)
 	}
 	s.invalidateCache(ctx)
 	return s.toVO(n), nil
 }
 
-// Delete 删除通知
 func (s *NotificationService) Delete(ctx context.Context, id int) error {
-	if err := s.repo.Delete(ctx, id); err != nil {
+	if err := notificationDB.Delete(ctx, id); err != nil {
 		return fmt.Errorf("删除通知失败: %w", err)
 	}
 	s.invalidateCache(ctx)
 	return nil
 }
 
-// List 通知列表（分页 + 状态筛选）
 func (s *NotificationService) List(ctx context.Context, q *types.NotificationQuery) (*types.PaginatedRows, error) {
-	total, err := s.repo.Count(ctx, q.Status)
+	total, err := notificationDB.Count(ctx, q.Status)
 	if err != nil {
 		return nil, fmt.Errorf("查询通知总数失败: %w", err)
 	}
 
-	list, err := s.repo.List(ctx, q.Status, (q.Page-1)*q.Size, q.Size)
+	list, err := notificationDB.List(ctx, q.Status, (q.Page-1)*q.Size, q.Size)
 	if err != nil {
 		return nil, fmt.Errorf("查询通知列表失败: %w", err)
 	}
@@ -92,7 +86,6 @@ func (s *NotificationService) List(ctx context.Context, q *types.NotificationQue
 	return &types.PaginatedRows{Total: total, Rows: rows}, nil
 }
 
-// GetLatest 获取最新一条已发布通知
 func (s *NotificationService) GetLatest(ctx context.Context, since string) (*types.LatestNotificationVO, error) {
 	cacheKey := common.CacheKeyNotificationLatest()
 
@@ -117,15 +110,15 @@ func (s *NotificationService) GetLatest(ctx context.Context, since string) (*typ
 	var err error
 	if since != "" {
 		if t, errParse := time.ParseInLocation("2006-01-02 15:04:05", since, time.Local); errParse == nil {
-			n, err = s.repo.GetLatestPublishedSince(ctx, t)
+			n, err = notificationDB.GetLatestPublishedSince(ctx, t)
 		} else {
-			n, err = s.repo.GetLatestPublished(ctx)
+			n, err = notificationDB.GetLatestPublished(ctx)
 		}
 	} else {
-		n, err = s.repo.GetLatestPublished(ctx)
+		n, err = notificationDB.GetLatestPublished(ctx)
 	}
 	if err != nil {
-		return nil, nil // no published notification
+		return nil, nil
 	}
 
 	result := s.toLatestVO(n)

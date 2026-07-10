@@ -51,6 +51,9 @@ func initRepos(db *gorm.DB) {
 	dormDB.SetDB(db)
 	extSysUserDB.SetDB(db)
 	logDB.SetDB(db)
+	canteenDB.SetDB(db)
+	commentDB.SetDB(db)
+	notificationDB.SetDB(db)
 }
 
 func migrateDB(db *gorm.DB) error {
