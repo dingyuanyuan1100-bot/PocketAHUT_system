@@ -14,6 +14,7 @@ import (
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/vpncas"
+	"github.com/domye/campus/parse"
 	newsCache "github.com/domye/campus/storage/redis/news"
 	oldTypes "github.com/domye/campus/types"
 	"github.com/go-resty/resty/v2"
@@ -85,17 +86,17 @@ func (s *Service) fetchNews(newsType NewsType) ([]NewsItem, error) {
 	case NewsAcademic:
 		url = academicURL
 		parseFn = func(html string) ([]oldTypes.NewsItem, error) {
-			return common.ParseAcademicNotifications(html, jwcBaseURL)
+			return parse.ParseAcademicNotifications(html, jwcBaseURL)
 		}
 	case NewsAnnouncement:
 		url = announceURL
 		parseFn = func(html string) ([]oldTypes.NewsItem, error) {
-			return common.ParseAcademicNotifications(html, jwcBaseURL)
+			return parse.ParseAcademicNotifications(html, jwcBaseURL)
 		}
 	case NewsSchool:
 		url = schoolNewsURL
 		parseFn = func(html string) ([]oldTypes.NewsItem, error) {
-			return common.ParseSchoolNews(html, newsBaseURL)
+			return parse.ParseSchoolNews(html, newsBaseURL)
 		}
 	default:
 		return nil, fmt.Errorf("不支持的新闻类别: %s", newsType)
@@ -185,7 +186,7 @@ func (s *Service) getArticleDirect(articleURL string) (*ArticleContent, error) {
 	if err != nil {
 		return nil, fmt.Errorf("获取文章失败: %w", err)
 	}
-	oldContent, err := common.ParseArticleContent(resp.String(), articleURL)
+	oldContent, err := parse.ParseArticleContent(resp.String(), articleURL)
 	if err != nil {
 		return nil, err
 	}
@@ -207,7 +208,7 @@ func (s *Service) getArticleViaVPN(ctx context.Context, articleURL string, userI
 		return nil, fmt.Errorf("通过 VPN 获取文章失败: %w", err)
 	}
 
-	oldContent, err := common.ParseArticleContent(string(body), articleURL)
+	oldContent, err := parse.ParseArticleContent(string(body), articleURL)
 	if err != nil {
 		return nil, err
 	}

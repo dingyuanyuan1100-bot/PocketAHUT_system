@@ -169,7 +169,7 @@ func (s *Service) sendDormApiLog(ctx context.Context, sysUserAccount, password s
 func (s *Service) getDormWechatConfig(ctx context.Context, sysUserAccount, password string) error {
 	pageURL := fmt.Sprintf("https://xskq.ahut.edu.cn/wise/pages/ssgl/dormsign?taskId=%s&autoSign=1&scanSign=0&userId=%s", config.DormTaskID(), sysUserAccount)
 	doubleEncodedURL := url.QueryEscape(url.QueryEscape(pageURL))
-	wechatAPIURL := fmt.Sprintf("%s?configUrl=%s", common.DormWechatConfigURL, doubleEncodedURL)
+	wechatAPIURL := fmt.Sprintf("%s?configUrl=%s", DormWechatConfigURL, doubleEncodedURL)
 
 	var result dormWechatConfigResponse
 	return s.dormRequest(ctx, sysUserAccount, password, "GET", wechatAPIURL, nil, nil, &result)
@@ -270,7 +270,7 @@ func (s *Service) DoDormSign(userID string) (*DormSignResult, *types.AppError) {
 
 	// 5. 执行签到
 	var result dormSignResponse
-	err = s.dormRequest(ctx, sysUser.Username, plainPwd, "POST", common.DormSignURL, nil, &signData, &result)
+	err = s.dormRequest(ctx, sysUser.Username, plainPwd, "POST", DormSignURL, nil, &signData, &result)
 	if err != nil {
 		return nil, types.WrapAppError(types.ErrCodeUpstreamError, "签到失败", err)
 	}

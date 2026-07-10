@@ -12,6 +12,7 @@ import (
 
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/parse"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/internal/vpncas"
 	"github.com/domye/campus/logger"
@@ -523,7 +524,7 @@ func (s *Service) GetJwxtGradesWithPlan(ctx context.Context, userID string, para
 		return nil, err
 	}
 
-	grades, err := common.ParserJwxtGrades(html)
+	grades, err := parse.ParserJwxtGrades(html)
 	if err != nil {
 		return nil, err
 	}
@@ -569,7 +570,7 @@ func (s *Service) GetJwxtTextbooks(ctx context.Context, userID string, params Jw
 		return nil, fmt.Errorf("查询教材失败: %w", err)
 	}
 
-	items := common.ParseJwxtTextbooks(string(body))
+	items := parse.ParseJwxtTextbooks(string(body))
 	if items == nil {
 		return nil, errors.New("解析教材数据失败")
 	}
@@ -589,7 +590,7 @@ func (s *Service) GetJwxtGradeDetail(userID string, params JwxtGradeDetailReques
 		return nil, fmt.Errorf("查询成绩明细失败: %w", err)
 	}
 
-	detail, err := common.ParserJwxtGradeDetail(string(body))
+	detail, err := parse.ParserJwxtGradeDetail(string(body))
 	if err != nil {
 		return nil, fmt.Errorf("解析成绩明细失败: %w", err)
 	}
@@ -638,7 +639,7 @@ func (s *Service) GetJwxtExamSchedule(ctx context.Context, userID string, params
 		return nil, rD.err
 	}
 
-	allList := append(common.ParseExamSchedule(string(rC.body), common.CExamSchedule), common.ParseExamSchedule(string(rD.body), common.DExamSchedule)...)
+	allList := append(parse.ParseExamSchedule(string(rC.body), parse.CExamSchedule), parse.ParseExamSchedule(string(rD.body), parse.DExamSchedule)...)
 
 	sort.Slice(allList, func(i, j int) bool {
 		tI, errI := parseExamTime(allList[i].ExamTime)
@@ -650,7 +651,7 @@ func (s *Service) GetJwxtExamSchedule(ctx context.Context, userID string, params
 	})
 
 	// 过滤今日之前的考试
-	today := common.TodayZero()
+	today := shared.TodayZero()
 	filtered := allList[:0]
 	for _, e := range allList {
 		t, err := parseExamTime(e.ExamTime)
@@ -692,7 +693,7 @@ func (s *Service) GetJwxtTrainingPlan(ctx context.Context, userID string, filter
 		return nil, err
 	}
 
-	allItems, err = common.ParserTrainingPlan(string(body))
+	allItems, err = parse.ParserTrainingPlan(string(body))
 	if err != nil {
 		return nil, fmt.Errorf("解析培养方案失败: %w", err)
 	}
@@ -749,12 +750,12 @@ func (s *Service) GetJwxtRankingProof(ctx context.Context, userID string, dyz st
 		return nil, fmt.Errorf("查询排名证明失败: %w", err)
 	}
 
-	text, err := common.ExtractPDFText(body)
+	text, err := parse.ExtractPDFText(body)
 	if err != nil {
 		return nil, fmt.Errorf("PDF 文本提取失败: %w", err)
 	}
 
-	result, err := common.ParseRankingProof(text)
+	result, err := parse.ParseRankingProof(text)
 	if err != nil {
 		return nil, fmt.Errorf("排名数据解析失败: %w", err)
 	}

@@ -4,7 +4,9 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/parse"
 	"github.com/domye/campus/types"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -46,7 +48,7 @@ func (h *Handler) GetJwxtTextbooks(c *gin.Context) {
 		return
 	}
 	if req.Xnxqid == "" {
-		req.Xnxqid = common.GetCurrentSemester()
+		req.Xnxqid = shared.GetCurrentSemester()
 	}
 
 	items, err := h.svc.GetJwxtTextbooks(c.Request.Context(), userID, req)
@@ -243,7 +245,7 @@ func (h *Handler) GetJwxtClassSchedule(c *gin.Context) {
 		failJwxt(c, err)
 		return
 	}
-	allList, err := common.ParseClassSchedule(html)
+	allList, err := parse.ParseClassSchedule(html)
 	if err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInternal, "解析课表数据失败"))
 		return

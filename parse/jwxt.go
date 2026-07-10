@@ -1,14 +1,43 @@
-package common
+package parse
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/domye/campus/types"
 )
 
+// getText 提取 goquery Selection 的纯文本并去除首尾空白
+func getText(s *goquery.Selection) string {
+	return strings.TrimSpace(s.Text())
+}
+
+// extractQueryParam 从 URL 中提取指定查询参数的值
+func extractQueryParam(url, param string) string {
+	prefix := param + "="
+	idx := strings.Index(url, prefix)
+	if idx == -1 {
+		return ""
+	}
+	start := idx + len(prefix)
+	end := strings.IndexAny(url[start:], "& \"'")
+	if end == -1 {
+		return url[start:]
+	}
+	return url[start : start+end]
+}
+
+// ExamScheduleType 考试安排类型
+// 从 1 开始编码，避免零值为有效值
+type ExamScheduleType int
+
+const (
+	CExamSchedule ExamScheduleType = iota + 1 // 1-正考安排
+	DExamSchedule                             // 2-补考安排
+)
+
+// ParserJwxtGrades 解析成绩列表 HTML
 func ParserJwxtGrades(htmlStr string) ([]types.JwxtGradeResponse, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
 	if err != nil {
@@ -51,21 +80,6 @@ func ParserJwxtGrades(htmlStr string) ([]types.JwxtGradeResponse, error) {
 	return scoreList, nil
 }
 
-// extractQueryParam 从 URL 中提取指定查询参数的值
-func extractQueryParam(url, param string) string {
-	prefix := param + "="
-	idx := strings.Index(url, prefix)
-	if idx == -1 {
-		return ""
-	}
-	start := idx + len(prefix)
-	end := strings.IndexAny(url[start:], "& \"'")
-	if end == -1 {
-		return url[start:]
-	}
-	return url[start : start+end]
-}
-
 // ParserJwxtGradeDetail 解析成绩明细页 HTML（平时分/期末成绩明细）
 func ParserJwxtGradeDetail(htmlStr string) (*types.JwxtGradeDetailResponse, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
@@ -94,19 +108,6 @@ func ParserJwxtGradeDetail(htmlStr string) (*types.JwxtGradeDetailResponse, erro
 
 	return &detail, nil
 }
-
-func getText(s *goquery.Selection) string {
-	return strings.TrimSpace(s.Text())
-}
-
-// ExamScheduleType 考试安排类型
-// 从 1 开始编码，避免零值为有效值
-type ExamScheduleType int
-
-const (
-	CExamSchedule ExamScheduleType = iota + 1 // 1-正考安排
-	DExamSchedule                             // 2-补考安排
-)
 
 // ParseJwxtTextbooks 解析教材确认页 HTML
 // 列顺序：课程编号 | 课程名称 | ISBN书号 | 教材名称 | 版次 | 出版社 | 备注 | 上课教师 | 上课院系 | 征订状态
@@ -416,223 +417,32 @@ func ParseJwxtWeeklySchedule(htmlStr string) []types.JwxtCourseItem {
 	return courses
 }
 
-// News 解析
-
-// ParseAcademicNotifications 解析学业通知/公告通知 HTML
-func ParseAcademicNotifications(html string, baseURL string) ([]types.NewsItem, error) {
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
-	if err != nil {
-		return nil, err
+// parseWeeklyCourseTitle 解析周课表p标签title属性中的课程信息
+func parseWeeklyCourseTitle(title string, dayOfWeek int, section string) types.JwxtCourseItem {
+	item := types.JwxtCourseItem{
+		DayOfWeek: dayOfWeek,
+		Section:   section,
 	}
 
-	var list []types.NewsItem
-	doc.Find(".scienceYield ul li").Each(func(i int, s *goquery.Selection) {
-		link := s.Find("a")
-		if link.Length() == 0 {
-			return
+	parts := strings.Split(title, "<br/>")
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if !strings.Contains(part, "：") {
+			continue
 		}
+		colonIdx := strings.Index(part, "：")
+		key := part[:colonIdx]
+		value := part[colonIdx+len("："):]
 
-		href, exists := link.Attr("href")
-		if !exists {
-			return
-		}
-
-		if strings.HasPrefix(href, "../") {
-			href = baseURL + "/" + strings.TrimPrefix(href, "../")
-		}
-
-		title := NormalizeText(link.Find("h3").Text())
-		if title == "" {
-			return
-		}
-
-		dateText := NormalizeText(link.Find(".time").Text())
-		dateText = strings.TrimPrefix(dateText, "图片")
-		dateText = FormatDate(dateText)
-
-		content := NormalizeText(link.Find("p").Not(".time").Text())
-
-		list = append(list, types.NewsItem{
-			Title:   title,
-			Content: content,
-			Date:    dateText,
-			Url:     href,
-		})
-	})
-
-	if list == nil {
-		list = []types.NewsItem{}
-	}
-	return list, nil
-}
-
-// ParseSchoolNews 解析学校要闻 HTML
-func ParseSchoolNews(html string, baseURL string) ([]types.NewsItem, error) {
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
-	if err != nil {
-		return nil, err
-	}
-
-	var list []types.NewsItem
-	doc.Find(".p2_left_ul li").Each(func(i int, s *goquery.Selection) {
-		link := s.Find("a")
-		if link.Length() == 0 {
-			return
-		}
-
-		href, exists := link.Attr("href")
-		if !exists {
-			return
-		}
-
-		if strings.HasPrefix(href, "info/") {
-			href = baseURL + "/" + href
-		}
-
-		title := NormalizeText(link.Find(".bt").Text())
-		if title == "" {
-			return
-		}
-
-		dateText := NormalizeText(link.Find(".p2").Text())
-		dateText = FormatDate(dateText)
-
-		content := NormalizeText(link.Find(".zy").Text())
-
-		list = append(list, types.NewsItem{
-			Title:   title,
-			Content: content,
-			Date:    dateText,
-			Url:     href,
-		})
-	})
-
-	if list == nil {
-		list = []types.NewsItem{}
-	}
-	return list, nil
-}
-
-// NormalizeText 规范化文本（去除多余空白字符）
-func NormalizeText(s string) string {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return ""
-	}
-	// 将连续的空白字符替换为单个空格
-	re := regexp.MustCompile(`\s+`)
-	return re.ReplaceAllString(s, " ")
-}
-
-// GetBaseURL 从文章URL中提取基础URL（协议+域名）
-func GetBaseURL(rawURL string) string {
-	// 简单提取协议和域名
-	re := regexp.MustCompile(`^(https?://[^/]+)`)
-	matches := re.FindStringSubmatch(rawURL)
-	if len(matches) > 1 {
-		return matches[1]
-	}
-	return rawURL
-}
-
-// ResolveURL 将相对路径补全为绝对路径
-func ResolveURL(src, baseURL string) string {
-	if strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") {
-		return src
-	}
-	if strings.HasPrefix(src, "/") {
-		return baseURL + src
-	}
-	return baseURL + "/" + src
-}
-
-// ParseArticleContent 解析文章正文 HTML，补全图片和链接为绝对路径，提取标题
-func ParseArticleContent(html string, articleURL string) (*types.ArticleContent, error) {
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
-	if err != nil {
-		return nil, fmt.Errorf("解析文章失败: %w", err)
-	}
-
-	baseURL := GetBaseURL(articleURL)
-
-	// 尝试多种选择器定位正文区域（按优先级）
-	selectors := []string{
-		"#vsb_content",
-		"[id^=vsb_content]",
-		".v_news_content",
-		"#content",
-		".content",
-		".article-content",
-		".main-content",
-		".text",
-		"#Zoom",
-	}
-
-	var bodySelection *goquery.Selection
-	for _, sel := range selectors {
-		selection := doc.Find(sel)
-		if selection.Length() > 0 {
-			bodySelection = selection
-			break
+		switch key {
+		case "课程名称":
+			item.CourseName = value
+		case "上课地点":
+			item.ClassRoom = value
 		}
 	}
 
-	if bodySelection == nil {
-		return &types.ArticleContent{}, nil
-	}
-
-	// 补全正文中所有图片 src 为绝对路径
-	bodySelection.Find("img").Each(func(i int, img *goquery.Selection) {
-		src, exists := img.Attr("src")
-		if !exists || src == "" {
-			return
-		}
-		img.SetAttr("src", ResolveURL(src, baseURL))
-	})
-
-	// 补全所有链接 href
-	bodySelection.Find("a").Each(func(i int, a *goquery.Selection) {
-		href, exists := a.Attr("href")
-		if !exists || href == "" {
-			return
-		}
-		a.SetAttr("href", ResolveURL(href, baseURL))
-	})
-
-	bodyHTML, err := bodySelection.Html()
-	if err != nil {
-		return nil, fmt.Errorf("获取正文HTML失败: %w", err)
-	}
-
-	title := ""
-	titleSel := doc.Find("title")
-	if titleSel.Length() > 0 {
-		title = NormalizeText(titleSel.Text())
-	}
-
-	return &types.ArticleContent{
-		Title:   title,
-		Content: bodyHTML,
-	}, nil
-}
-
-// FormatDate 将日期从"2026年01月05日"格式转换为"2026-01-05"格式
-func FormatDate(dateStr string) string {
-	re := regexp.MustCompile(`(\d{4})年(\d{1,2})月(\d{1,2})日`)
-	matches := re.FindStringSubmatch(dateStr)
-	if len(matches) == 4 {
-		year := matches[1]
-		month := matches[2]
-		day := matches[3]
-		if len(month) == 1 {
-			month = "0" + month
-		}
-		if len(day) == 1 {
-			day = "0" + day
-		}
-		return year + "-" + month + "-" + day
-	}
-	return dateStr
+	return item
 }
 
 // ParserTrainingPlan 解析培养方案 HTML 表格，返回课程条目列表
@@ -708,32 +518,4 @@ func ParserTrainingPlan(htmlStr string) ([]types.JwxtTrainingPlanItem, error) {
 	})
 
 	return items, nil
-}
-
-// parseWeeklyCourseTitle 解析周课表p标签title属性中的课程信息
-func parseWeeklyCourseTitle(title string, dayOfWeek int, section string) types.JwxtCourseItem {
-	item := types.JwxtCourseItem{
-		DayOfWeek: dayOfWeek,
-		Section:   section,
-	}
-
-	parts := strings.Split(title, "<br/>")
-	for _, part := range parts {
-		part = strings.TrimSpace(part)
-		if !strings.Contains(part, "：") {
-			continue
-		}
-		colonIdx := strings.Index(part, "：")
-		key := part[:colonIdx]
-		value := part[colonIdx+len("："):]
-
-		switch key {
-		case "课程名称":
-			item.CourseName = value
-		case "上课地点":
-			item.ClassRoom = value
-		}
-	}
-
-	return item
 }
