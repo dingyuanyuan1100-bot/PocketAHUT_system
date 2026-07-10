@@ -121,6 +121,21 @@ var rngPool = &sync.Pool{
 	},
 }
 
+// AddRandomTimeShift 在 [min, max] 范围内产生随机偏移，用于缓存 TTL 抖动防雪崩
+// safe for concurrent calls
+func AddRandomTimeShift(min, max time.Duration) time.Duration {
+	if min > max {
+		min, max = max, min
+	}
+	rangeDur := max - min
+	if rangeDur == 0 {
+		return min
+	}
+	r := rngPool.Get().(*rand.Rand)
+	defer rngPool.Put(r)
+	return min + time.Duration(r.Int63n(int64(rangeDur)+1))
+}
+
 // RandomIPAddrV4 生成随机公网 IPv4 地址（并发安全）
 func RandomIPAddrV4() string {
 	r := rngPool.Get().(*rand.Rand)

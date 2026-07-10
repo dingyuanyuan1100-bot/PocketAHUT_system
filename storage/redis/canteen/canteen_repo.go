@@ -2,6 +2,9 @@ package canteen
 
 import (
 	"context"
+	"crypto/md5"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -16,6 +19,22 @@ const (
 	compareKeyPrefix = "cache:canteen:compare:%s" // 比价结果缓存
 	categoriesKey    = "cache:canteen:categories" // 分类列表缓存
 )
+
+// keyHash 将任意参数序列化为 MD5 字符串，用于生成缓存键后缀
+func keyHash(prefix string, params any) string {
+	b, _ := json.Marshal(params)
+	h := md5.Sum(b)
+	return fmt.Sprintf("%s:%s", prefix, hex.EncodeToString(h[:]))
+}
+
+// WindowsKey 生成窗口列表缓存键
+func (r *CanteenCacheRepo) WindowsKey(params any) string { return keyHash("windows", params) }
+
+// DishesKey 生成菜品列表缓存键
+func (r *CanteenCacheRepo) DishesKey(params any) string { return keyHash("dishes", params) }
+
+// CompareKey 生成比价结果缓存键
+func (r *CanteenCacheRepo) CompareKey(params any) string { return keyHash("compare", params) }
 
 // ---------- Repo ----------
 

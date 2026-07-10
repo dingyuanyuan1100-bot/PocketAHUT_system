@@ -15,7 +15,7 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/mail"
-	storageRedis "github.com/domye/campus/storage/redis"
+	kvCache "github.com/domye/campus/storage/redis/kv"
 	userDB "github.com/domye/campus/storage/database/user"
 )
 
@@ -75,19 +75,19 @@ func (modelUserEmailRepository) GetUserByID(ctx context.Context, userID string) 
 type redisVerificationCodeStore struct{}
 
 func (redisVerificationCodeStore) Set(ctx context.Context, key, value string, ttl time.Duration) error {
-	return storageRedis.Set(ctx, key, value, ttl)
+	return kvCache.Set(ctx, key, value, ttl)
 }
 
 func (redisVerificationCodeStore) Get(ctx context.Context, key string) (string, error) {
-	value, err := storageRedis.Get(ctx, key)
-	if storageRedis.IsNil(err) {
+	value, err := kvCache.Get(ctx, key)
+	if kvCache.IsNil(err) {
 		return "", ErrVerificationCodeExpired
 	}
 	return value, err
 }
 
 func (redisVerificationCodeStore) Delete(ctx context.Context, key string) error {
-	return storageRedis.Del(ctx, key)
+	return kvCache.Del(ctx, key)
 }
 
 func NewVerificationMailService(mailGateway client.MailGateway) (*VerificationMailService, error) {
@@ -218,7 +218,7 @@ func (s *VerificationMailService) acquireSendPermission(ctx context.Context, use
 		return nil
 	}
 
-	ok, err := storageRedis.SetNX(ctx, userID, "1", s.sendGap)
+	ok, err := kvCache.SetNX(ctx, userID, "1", s.sendGap)
 	if err != nil {
 		return fmt.Errorf("校验验证码发送频率失败: %w", err)
 	}
@@ -231,7 +231,7 @@ func (s *VerificationMailService) acquireSendPermission(ctx context.Context, use
 
 func (s *VerificationMailService) releaseSendPermission(ctx context.Context, rateLimitKey string) {
 
-	if err := storageRedis.Del(ctx, rateLimitKey); err != nil {
+	if err := kvCache.Del(ctx, rateLimitKey); err != nil {
 		common.SysError("释放验证码发送频率限制失败: " + err.Error())
 	}
 }

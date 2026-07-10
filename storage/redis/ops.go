@@ -2,11 +2,7 @@ package redis
 
 import (
 	"context"
-	"crypto/md5"
-	"encoding/hex"
 	"encoding/json"
-	"fmt"
-	"math/rand"
 	"time"
 )
 
@@ -67,40 +63,4 @@ func SetNX(ctx context.Context, key string, value any, expiration time.Duration)
 	return RDB.SetNX(ctx, key, value, expiration).Result()
 }
 
-// ---------- 缓存便捷封装 ----------
 
-// CacheGetJSON 从 Redis 获取并反序列化；出错返回 false
-func CacheGetJSON(ctx context.Context, key string, dest any) bool {
-	if err := GetJSON(ctx, key, dest); err != nil {
-		return false
-	}
-	return true
-}
-
-// CacheSetJSON 将对象序列化为 JSON 并存入 Redis
-func CacheSetJSON(ctx context.Context, key string, val any, ttl time.Duration) {
-	_ = SetJSON(ctx, key, val, ttl)
-}
-
-// ---------- 缓存键生成 ----------
-
-// CacheKey 将任意参数序列化为 MD5 字符串，用于生成缓存键后缀
-func CacheKey(prefix string, params any) string {
-	b, _ := json.Marshal(params)
-	h := md5.Sum(b)
-	return fmt.Sprintf("%s:%s", prefix, hex.EncodeToString(h[:]))
-}
-
-// ---------- 工具 ----------
-
-// AddRandomTimeShift 在 [min, max] 范围内产生随机偏移，用于缓存 TTL 抖动防雪崩
-func AddRandomTimeShift(min, max time.Duration) time.Duration {
-	if min > max {
-		min, max = max, min
-	}
-	rangeDur := max - min
-	if rangeDur == 0 {
-		return min
-	}
-	return min + time.Duration(rand.Int63n(int64(rangeDur)+1))
-}

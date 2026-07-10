@@ -13,8 +13,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	storageRedis "github.com/domye/campus/storage/redis"
-	"github.com/domye/campus/storage/redis/news"
+	newsCache "github.com/domye/campus/storage/redis/news"
 	"github.com/domye/campus/types"
 	"github.com/go-resty/resty/v2"
 )
@@ -38,9 +37,9 @@ const (
 
 // 缓存 TTL
 const (
-	newsListCacheTTL    = 10 * time.Minute
-	articleCacheTTL     = 30 * time.Minute
-	articleCacheJitter  = 5 * time.Minute
+	newsListCacheTTL   = 10 * time.Minute
+	articleCacheTTL    = 30 * time.Minute
+	articleCacheJitter = 5 * time.Minute
 )
 
 // NewsService 新闻服务
@@ -69,7 +68,7 @@ func (s *NewsService) SetVpnClient(v *VpnCasService) {
 // GetNews 获取指定类别的新闻列表（含缓存）
 func (s *NewsService) GetNews(ctx context.Context, newsType NewsType) ([]types.NewsItem, error) {
 	var cached []types.NewsItem
-	if err := news.GetList(ctx, string(newsType), &cached); err == nil && cached != nil {
+	if err := newsCache.GetList(ctx, string(newsType), &cached); err == nil && cached != nil {
 		return cached, nil
 	}
 
@@ -78,7 +77,7 @@ func (s *NewsService) GetNews(ctx context.Context, newsType NewsType) ([]types.N
 		return nil, err
 	}
 
-	_ = news.SetList(ctx, string(newsType), items, newsListCacheTTL+storageRedis.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
+	_ = newsCache.SetList(ctx, string(newsType), items, newsListCacheTTL+common.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
 	return items, nil
 }
 
@@ -151,7 +150,7 @@ func (s *NewsService) GetArticleContent(ctx context.Context, articleURL string, 
 	urlHash := md5Hash(articleURL)
 
 	var cached types.ArticleContent
-	if err := news.GetArticle(ctx, urlHash, viaVPN, &cached); err == nil && cached.Title != "" {
+	if err := newsCache.GetArticle(ctx, urlHash, viaVPN, &cached); err == nil && cached.Title != "" {
 		return &cached, nil
 	}
 
@@ -176,7 +175,7 @@ func (s *NewsService) GetArticleContent(ctx context.Context, articleURL string, 
 		}
 	}
 
-	_ = news.SetArticle(ctx, urlHash, viaVPN, content, articleCacheTTL+storageRedis.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter))
+	_ = newsCache.SetArticle(ctx, urlHash, viaVPN, content, articleCacheTTL+common.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter))
 	return content, nil
 }
 

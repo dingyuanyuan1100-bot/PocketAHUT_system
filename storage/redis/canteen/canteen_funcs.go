@@ -5,6 +5,12 @@ import (
 	"time"
 )
 
+// ---------- 缓存键生成（委托到 Default） ----------
+
+func WindowsKey(params any) string { return Default.WindowsKey(params) }
+func DishesKey(params any) string  { return Default.DishesKey(params) }
+func CompareKey(params any) string { return Default.CompareKey(params) }
+
 // ---------- 菜品缓存（委托到 Default） ----------
 
 func SetDishes(ctx context.Context, paramsHash string, dishes any, ttl time.Duration) error {
