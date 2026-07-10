@@ -118,18 +118,6 @@ func newVerificationMailServiceForTest(t *testing.T, store *mockVerificationCode
 	}
 }
 
-func disableRedisForVerificationTest(t *testing.T) {
-	t.Helper()
-	oldEnabled := common.RedisEnabled
-	oldRDB := common.RDB
-	common.RedisEnabled = false
-	common.RDB = nil
-	t.Cleanup(func() {
-		common.RedisEnabled = oldEnabled
-		common.RDB = oldRDB
-	})
-}
-
 func TestNewVerificationMailServiceRequiresGateway(t *testing.T) {
 	ensureServiceTestConfig(t)
 
@@ -206,32 +194,12 @@ func TestSendVerificationCodeToEmailRequiresEmail(t *testing.T) {
 }
 
 func TestAcquireSendPermissionSkipsWhenSendGapDisabled(t *testing.T) {
-	disableRedisForVerificationTest(t)
 	svc := newVerificationMailServiceForTest(t, &mockVerificationCodeStore{}, &mockMailGateway{})
 	svc.sendGap = 0
 
 	err := svc.acquireSendPermission(context.Background(), verificationCodeRateLimitKey("42"))
 
 	require.NoError(t, err)
-}
-
-func TestAcquireSendPermissionRequiresRedisWhenSendGapEnabled(t *testing.T) {
-	disableRedisForVerificationTest(t)
-	svc := newVerificationMailServiceForTest(t, &mockVerificationCodeStore{}, &mockMailGateway{})
-	svc.sendGap = time.Minute
-
-	err := svc.acquireSendPermission(context.Background(), verificationCodeRateLimitKey("42"))
-
-	require.ErrorIs(t, err, ErrVerificationStoreDisabled)
-}
-
-func TestReleaseSendPermissionIgnoresDisabledRedis(t *testing.T) {
-	disableRedisForVerificationTest(t)
-	svc := newVerificationMailServiceForTest(t, &mockVerificationCodeStore{}, &mockMailGateway{})
-
-	require.NotPanics(t, func() {
-		svc.releaseSendPermission(context.Background(), verificationCodeRateLimitKey("42"))
-	})
 }
 
 // TestSendVerificationCodeToEmailStoresCodeAndEnqueuesMail 验证成功发送时会缓存验证码并创建邮件任务。

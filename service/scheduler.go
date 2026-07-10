@@ -15,6 +15,7 @@ import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	kvCache "github.com/domye/campus/storage/redis/kv"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	userDB "github.com/domye/campus/storage/database/user"
@@ -117,12 +118,10 @@ func (s *Scheduler) dispatch(ctx context.Context, cfg userDB.UserTaskConfig) {
 		defer func() { <-s.sem }()
 
 		// 幂等锁：同用户同任务同天只执行一次
-		if common.RedisEnabled && common.RDB != nil {
-			lockKey := fmt.Sprintf("task:lock:%d:%s:%s", cfg.UserID, cfg.TaskType, time.Now().Format("2006-01-02"))
-			ok, err := common.RDB.SetNX(ctx, lockKey, "1", 2*time.Hour).Result()
-			if err != nil || !ok {
-				return
-			}
+		lockKey := fmt.Sprintf("task:lock:%d:%s:%s", cfg.UserID, cfg.TaskType, time.Now().Format("2006-01-02"))
+		ok, err := kvCache.SetNX(ctx, lockKey, "1", 2*time.Hour)
+		if err != nil || !ok {
+			return
 		}
 
 		switch cfg.TaskType {
@@ -202,10 +201,10 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskConfig)
 
 	hash := gradeHash(grades)
 	cacheKey := fmt.Sprintf("task:grade:snapshot:%d", cfg.UserID)
-	oldHash, err := common.RedisGet(ctx, cacheKey)
+	oldHash, err := kvCache.Get(ctx, cacheKey)
 	if err != nil {
-		if common.RedisIsNil(err) {
-			if err := common.RedisSet(ctx, cacheKey, hash, 180*24*time.Hour); err != nil {
+		if kvCache.IsNil(err) {
+			if err := kvCache.Set(ctx, cacheKey, hash, 180*24*time.Hour); err != nil {
 				return fmt.Errorf("成绩快照写入失败: %w", err)
 			}
 			s.checkAutoDisable(ctx, cfg.UserID, cfg.TaskType, s.gradeDisableDays)
@@ -221,7 +220,7 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskConfig)
 		return fmt.Errorf("成绩无变化")
 	}
 
-	if err := common.RedisSet(ctx, cacheKey, hash, 180*24*time.Hour); err != nil {
+	if err := kvCache.Set(ctx, cacheKey, hash, 180*24*time.Hour); err != nil {
 		return fmt.Errorf("成绩快照写入失败: %w", err)
 	}
 
@@ -267,7 +266,7 @@ func (s *Scheduler) TestExecuteGrade(ctx context.Context, userID int, force bool
 
 	if force {
 		// 强制模式：清掉缓存，走标准 executeGrade 会视为首次运行并发送邮件
-		_ = common.RedisDel(ctx, fmt.Sprintf("task:grade:snapshot:%d", userID))
+		_ = kvCache.Del(ctx, fmt.Sprintf("task:grade:snapshot:%d", userID))
 	}
 
 	// 非强制：走标准 executeGrade 逻辑；强制模式通过清缓存确保发送
@@ -414,23 +413,20 @@ func (s *Scheduler) lastSentKey(userID int, taskType string) string {
 }
 
 func (s *Scheduler) updateLastSent(ctx context.Context, userID int, taskType string) {
-	if !common.RedisEnabled || common.RDB == nil {
-		return
-	}
-	_ = common.RedisSet(ctx, s.lastSentKey(userID, taskType), fmt.Sprintf("%d", time.Now().Unix()), 0)
+	_ = kvCache.Set(ctx, s.lastSentKey(userID, taskType), fmt.Sprintf("%d", time.Now().Unix()), 0)
 }
 
 // checkAutoDisable 检查是否长时间未触发提醒，若是则自动关闭任务并发送通知
 func (s *Scheduler) checkAutoDisable(ctx context.Context, userID int, taskType string, maxDays int) {
-	if maxDays <= 0 || !common.RedisEnabled || common.RDB == nil {
+	if maxDays <= 0 {
 		return
 	}
 
 	key := s.lastSentKey(userID, taskType)
-	val, err := common.RedisGet(ctx, key)
+	val, err := kvCache.Get(ctx, key)
 	if err != nil {
 		// 从未发送过提醒，开始计时
-		_ = common.RedisSet(ctx, key, fmt.Sprintf("%d", time.Now().Unix()), 0)
+		_ = kvCache.Set(ctx, key, fmt.Sprintf("%d", time.Now().Unix()), 0)
 		return
 	}
 
@@ -446,7 +442,7 @@ func (s *Scheduler) checkAutoDisable(ctx context.Context, userID int, taskType s
 
 	// 超过最大天数 → 自动关闭
 	_ = userDB.DeleteTaskConfig(ctx, userID, taskType)
-	_ = common.RedisDel(ctx, key)
+	_ = kvCache.Del(ctx, key)
 
 	// 发送关闭通知邮件
 	user, _ := userDB.GetUserByID(ctx, fmt.Sprintf("%d", userID))

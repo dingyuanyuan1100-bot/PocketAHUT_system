@@ -10,6 +10,7 @@ import (
 
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
+	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	"github.com/domye/campus/types"
 	"golang.org/x/sync/singleflight"
@@ -31,7 +32,7 @@ func (s *VpnCasService) BindVpnCas(ctx context.Context, userID, sysUserAccount, 
 	if err := s.Login(ctx, sysUserAccount, password); err != nil {
 		return nil, types.WrapAppError(types.ErrCodeBindFailed, "VPN 登录失败", err)
 	}
-	if err := extSysUserDB.UpsertSysUser(ctx, userID, common.VpnCasSysCode, sysUserAccount, password); err != nil {
+	if err := extSysUserDB.UpsertSysUser(ctx, userID, extSysUserCache.VpnCasSysCode, sysUserAccount, password); err != nil {
 		return nil, types.WrapAppError(types.ErrCodeDBError, "保存绑定信息失败", err)
 	}
 	return &types.VpnCasLoginResponse{
@@ -173,7 +174,7 @@ func (s *VpnCasService) DownloadFile(ctx context.Context, fileURL, userID string
 // ---------- 内部：凭证解析 ----------
 
 func (s *VpnCasService) resolveCreds(ctx context.Context, userID string) (sysUserAccount, password string, err error) {
-	sysUser, err := extSysUserDB.GetSysUserByUserID(ctx, userID, common.VpnCasSysCode)
+	sysUser, err := extSysUserDB.GetSysUserByUserID(ctx, userID, extSysUserCache.VpnCasSysCode)
 	if err != nil {
 		return "", "", fmt.Errorf("未绑定 VPN 账号")
 	}
@@ -183,7 +184,7 @@ func (s *VpnCasService) resolveCreds(ctx context.Context, userID string) (sysUse
 // ---------- 内部：Redis 凭证管理 ----------
 
 func (s *VpnCasService) loadCookies(ctx context.Context, sysUserAccount string) (map[string]string, error) {
-	cred, err := common.GetSysCredential(ctx, sysUserAccount, common.VpnCasSysCode)
+	cred, err := extSysUserCache.Get(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode)
 	if err != nil {
 		return nil, err
 	}
@@ -202,7 +203,7 @@ func (s *VpnCasService) saveCookies(ctx context.Context, sysUserAccount string, 
 	if err != nil {
 		return err
 	}
-	return common.SetSysCredential(ctx, sysUserAccount, common.VpnCasSysCode, string(data))
+	return extSysUserCache.Set(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode, string(data))
 }
 
 // ---------- 内部：会话管理 ----------

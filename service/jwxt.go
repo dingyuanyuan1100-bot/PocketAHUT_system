@@ -15,6 +15,8 @@ import (
 	"github.com/domye/campus/logger"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	logDB "github.com/domye/campus/storage/database/log"
+	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
 	"github.com/domye/campus/types"
 	"golang.org/x/sync/singleflight"
 )
@@ -44,7 +46,7 @@ func NewJwxtService(jwxtClient JwxtGateway, vpnCasService *VpnCasService) JwxtSe
 
 // resolveJwxtCreds 根据用户ID获取教务系统绑定账号并解密密码
 func (s JwxtService) resolveJwxtCreds(ctx context.Context, userID string) (sysUserAccount, password string, err error) {
-	sysUser, err := extSysUserDB.GetSysUserByUserID(ctx, userID, common.JwxtSysCode)
+	sysUser, err := extSysUserDB.GetSysUserByUserID(ctx, userID, extSysUserCache.JwxtSysCode)
 	if err != nil {
 		return "", "", errors.New("未绑定教务系统")
 	}
@@ -57,7 +59,7 @@ func (s JwxtService) resolveJwxtCreds(ctx context.Context, userID string) (sysUs
 
 // resolveVPNCreds 查找教务系统用户名对应的 VPN 凭证
 func (s JwxtService) resolveVPNCreds(ctx context.Context, sysUserAccount string) (string, string, error) {
-	vpnUser, err := extSysUserDB.GetSysUserByUsername(ctx, sysUserAccount, common.VpnCasSysCode)
+	vpnUser, err := extSysUserDB.GetSysUserByUsername(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode)
 	if err != nil {
 		return "", "", fmt.Errorf("VPN 未绑定: %w", err)
 	}
@@ -132,7 +134,7 @@ func (s JwxtService) jwxtLoginViaVPN(ctx context.Context, sysUserAccount, passwo
 
 	// VPN 会话过期时清除缓存后重试
 	if client.IsVpnLoginPage(loginBody) {
-		_ = common.DeleteSysCredential(ctx, vpnUser, common.VpnCasSysCode)
+		_ = extSysUserCache.Delete(ctx, vpnUser, extSysUserCache.VpnCasSysCode)
 		if vpnCookies, err = s.vpnCasService.EnsureSession(ctx, vpnUser, vpnPass); err != nil {
 			return nil, fmt.Errorf("VPN 重新登录失败: %w", err)
 		}
@@ -163,7 +165,7 @@ func (s JwxtService) jwxtLoginViaVPN(ctx context.Context, sysUserAccount, passwo
 // ---------- 会话管理 ----------
 
 func (s JwxtService) loadCookies(ctx context.Context, sysUserAccount string) map[string]string {
-	cred, err := common.GetSysCredential(ctx, sysUserAccount, common.JwxtSysCode)
+	cred, err := extSysUserCache.Get(ctx, sysUserAccount, extSysUserCache.JwxtSysCode)
 	if err != nil || cred == nil || cred.Token == "" {
 		return nil
 	}
@@ -179,7 +181,7 @@ func (s JwxtService) storeCookies(ctx context.Context, sysUserAccount string, co
 	if err != nil {
 		return err
 	}
-	return common.SetSysCredential(ctx, sysUserAccount, common.JwxtSysCode, string(data))
+	return extSysUserCache.Set(ctx, sysUserAccount, extSysUserCache.JwxtSysCode, string(data))
 }
 
 func (s JwxtService) updateSession(ctx context.Context, sysUserAccount, sessionID string) error {
@@ -199,7 +201,7 @@ func (s JwxtService) ensureSession(ctx context.Context, sysUserAccount, password
 			return cookies, nil
 		}
 
-		if delErr := common.DeleteSysCredential(ctx, sysUserAccount, common.JwxtSysCode); delErr != nil {
+		if delErr := extSysUserCache.Delete(ctx, sysUserAccount, extSysUserCache.JwxtSysCode); delErr != nil {
 			common.SysError("清除过期凭证失败: " + delErr.Error())
 		}
 
@@ -368,7 +370,7 @@ func (s JwxtService) jwxtRequestViaVPN(ctx context.Context, userID, method, path
 
 		// VPN 登录页 → 会话过期，清除后重试
 		if client.IsVpnLoginPage(body) {
-			_ = common.DeleteSysCredential(ctx, vpnUser, common.VpnCasSysCode)
+			_ = extSysUserCache.Delete(ctx, vpnUser, extSysUserCache.VpnCasSysCode)
 			continue
 		}
 
@@ -410,7 +412,7 @@ func (s JwxtService) jwxtRequestViaVPNTimeout(ctx context.Context, userID, metho
 		}
 
 		if client.IsVpnLoginPage(body) {
-			_ = common.DeleteSysCredential(ctx, vpnUser, common.VpnCasSysCode)
+			_ = extSysUserCache.Delete(ctx, vpnUser, extSysUserCache.VpnCasSysCode)
 			continue
 		}
 
@@ -462,12 +464,12 @@ func (s JwxtService) BindJwxt(ctx context.Context, userID, sysUserAccount, passw
 	if err != nil {
 		return nil, fmt.Errorf("密码加密失败: %w", err)
 	}
-	if err := extSysUserDB.UpsertSysUser(ctx, userID, common.JwxtSysCode, sysUserAccount, encryptedPwd); err != nil {
+	if err := extSysUserDB.UpsertSysUser(ctx, userID, extSysUserCache.JwxtSysCode, sysUserAccount, encryptedPwd); err != nil {
 		return nil, fmt.Errorf("保存绑定信息失败: %w", err)
 	}
 
 	return &types.JwxtBindResponse{
-		SysCode:  common.JwxtSysCode,
+		SysCode:  extSysUserCache.JwxtSysCode,
 		Username: sysUserAccount,
 		Message:  "登录成功",
 		BindTime: time.Now().Unix(),
@@ -492,9 +494,8 @@ func (s JwxtService) GetJwxtGrades(ctx context.Context, userID string, params ty
 // buildPlanScoreMap 从培养方案缓存（或拉取）构建课程名→分数映射
 // 使用 Background context 避免 HTTP 请求取消影响后台富集
 func (s JwxtService) buildPlanScoreMap(ctx context.Context, userID string) map[string]string {
-	cacheKey := common.CacheKeyJwxtTrainingPlan(userID)
 	var items []types.JwxtTrainingPlanItem
-	if common.CacheGetJSON(ctx, cacheKey, &items) {
+	if err := jwxtCache.GetTrainingPlan(ctx, userID, &items); err == nil && items != nil {
 		goto build
 	}
 	// 缓存未命中，用 Background context 拉取（防 HTTP 断开导致取消）
@@ -554,9 +555,8 @@ func (s JwxtService) GetJwxtGradesWithPlan(ctx context.Context, userID string, p
 
 // GetJwxtTextbooks 查询教材（缓存 6 小时 + 随机偏移）
 func (s JwxtService) GetJwxtTextbooks(ctx context.Context, userID string, params types.JwxtTextbookRequest) ([]types.JwxtTextbookItem, error) {
-	cacheKey := common.CacheKeyJwxtTextbook(userID, params.Xnxqid)
 	var cached []types.JwxtTextbookItem
-	if common.CacheGetJSON(ctx, cacheKey, &cached) {
+	if err := jwxtCache.GetTextbook(ctx, userID, params.Xnxqid, &cached); err == nil && cached != nil {
 		return cached, nil
 	}
 
@@ -572,7 +572,7 @@ func (s JwxtService) GetJwxtTextbooks(ctx context.Context, userID string, params
 		return nil, errors.New("解析教材数据失败")
 	}
 
-	common.CacheSetJSON(ctx, cacheKey, items, 6*time.Hour+common.AddRandomTimeShift(-1*time.Hour, 1*time.Hour))
+	_ = jwxtCache.SetTextbook(ctx, userID, params.Xnxqid, items, 6*time.Hour+common.AddRandomTimeShift(-1*time.Hour, 1*time.Hour))
 	return items, nil
 }
 
@@ -596,9 +596,8 @@ func (s JwxtService) GetJwxtGradeDetail(userID string, params types.JwxtGradeDet
 
 // GetJwxtExamSchedule 查询考试安排（缓存 3 小时左右）
 func (s JwxtService) GetJwxtExamSchedule(ctx context.Context, userID string, params types.JwxtExamScheduleRequest) ([]types.JwxtExamScheduleResponse, error) {
-	cacheKey := common.CacheKeyJwxtExam(userID, params.Semester)
 	var cached []types.JwxtExamScheduleResponse
-	if err := common.RedisGetJSON(ctx, cacheKey, &cached); err == nil && cached != nil {
+	if err := jwxtCache.GetExam(ctx, userID, params.Semester, &cached); err == nil && cached != nil {
 		return cached, nil
 	}
 
@@ -659,7 +658,7 @@ func (s JwxtService) GetJwxtExamSchedule(ctx context.Context, userID string, par
 	}
 	allList = filtered
 
-	if err := common.RedisSetJSON(ctx, cacheKey, allList, 3*time.Hour+common.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
+	if err := jwxtCache.SetExam(ctx, userID, params.Semester, allList, 3*time.Hour+common.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
 		common.SysError("写入考试安排缓存失败: " + err.Error())
 	}
 
@@ -679,9 +678,8 @@ func parseExamTime(s string) (time.Time, error) {
 // 返回全量筛选后的数据，分页由 caller 处理
 func (s JwxtService) GetJwxtTrainingPlan(ctx context.Context, userID string, filter types.JwxtTrainingPlanFilter) ([]types.JwxtTrainingPlanItem, error) {
 	// 1. 尝试读缓存
-	cacheKey := common.CacheKeyJwxtTrainingPlan(userID)
 	var allItems []types.JwxtTrainingPlanItem
-	if common.CacheGetJSON(ctx, cacheKey, &allItems) {
+	if err := jwxtCache.GetTrainingPlan(ctx, userID, &allItems); err == nil && allItems != nil {
 		// 缓存命中，直接筛选
 		return filterItems(allItems, filter), nil
 	}
@@ -698,7 +696,7 @@ func (s JwxtService) GetJwxtTrainingPlan(ctx context.Context, userID string, fil
 	}
 
 	// 3. 写入缓存（24h + 随机偏移防雪崩）
-	common.CacheSetJSON(ctx, cacheKey, allItems, 8*time.Hour+common.AddRandomTimeShift(-2*time.Hour, 2*time.Hour))
+	_ = jwxtCache.SetTrainingPlan(ctx, userID, allItems, 8*time.Hour+common.AddRandomTimeShift(-2*time.Hour, 2*time.Hour))
 
 	return filterItems(allItems, filter), nil
 }
@@ -738,9 +736,8 @@ func (s JwxtService) GetJwxtClassSchedule(userID string, params types.JwxtClassS
 
 // GetJwxtWeeklySchedule 按日期查询周课表（缓存 3 天左右）
 func (s JwxtService) GetJwxtWeeklySchedule(ctx context.Context, userID string, params types.JwxtWeeklyScheduleRequest) ([]types.JwxtCourseItem, error) {
-	cacheKey := common.CacheKeyJwxtWeekly(userID, params.Rq)
 	var cached []types.JwxtCourseItem
-	if err := common.RedisGetJSON(ctx, cacheKey, &cached); err == nil && cached != nil {
+	if err := jwxtCache.GetWeekly(ctx, userID, params.Rq, &cached); err == nil && cached != nil {
 		return cached, nil
 	}
 
@@ -750,7 +747,7 @@ func (s JwxtService) GetJwxtWeeklySchedule(ctx context.Context, userID string, p
 	}
 
 	courses := common.ParseJwxtWeeklySchedule(string(body))
-	if err := common.RedisSetJSON(ctx, cacheKey, courses, 72*time.Hour+common.AddRandomTimeShift(-4*time.Hour, 4*time.Hour)); err != nil {
+	if err := jwxtCache.SetWeekly(ctx, userID, params.Rq, courses, 72*time.Hour+common.AddRandomTimeShift(-4*time.Hour, 4*time.Hour)); err != nil {
 		common.SysError("写入周课表缓存失败: " + err.Error())
 	}
 	return courses, nil
@@ -758,9 +755,8 @@ func (s JwxtService) GetJwxtWeeklySchedule(ctx context.Context, userID string, p
 
 // GetJwxtDailySchedule 按日期查询当日课表（缓存 3 小时）
 func (s JwxtService) GetJwxtDailySchedule(ctx context.Context, userID string, params types.JwxtWeeklyScheduleRequest) ([]types.JwxtCourseItem, error) {
-	cacheKey := common.CacheKeyJwxtDaily(userID, params.Rq)
 	var cached []types.JwxtCourseItem
-	if err := common.RedisGetJSON(ctx, cacheKey, &cached); err == nil && cached != nil {
+	if err := jwxtCache.GetDaily(ctx, userID, params.Rq, &cached); err == nil && cached != nil {
 		return cached, nil
 	}
 
@@ -790,7 +786,7 @@ func (s JwxtService) GetJwxtDailySchedule(ctx context.Context, userID string, pa
 		}
 	}
 
-	if err := common.RedisSetJSON(ctx, cacheKey, daily, 3*time.Hour+common.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
+	if err := jwxtCache.SetDaily(ctx, userID, params.Rq, daily, 3*time.Hour+common.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
 		common.SysError("写入当日课表缓存失败: " + err.Error())
 	}
 	return daily, nil
@@ -799,9 +795,8 @@ func (s JwxtService) GetJwxtDailySchedule(ctx context.Context, userID string, pa
 // GetJwxtRankingProof 查询成绩排名证明（PDF 解析为结构化 JSON，缓存 4 小时）。
 // 路由: /dzqd/cjpmzmdy.do?dyz=0
 func (s JwxtService) GetJwxtRankingProof(ctx context.Context, userID string, dyz string) (*types.JwxtRankingProofResponse, error) {
-	cacheKey := common.CacheKeyJwxtRankingProof(userID)
 	var cached types.JwxtRankingProofResponse
-	if common.CacheGetJSON(ctx, cacheKey, &cached) {
+	if err := jwxtCache.GetRankingProof(ctx, userID, &cached); err == nil {
 		return &cached, nil
 	}
 
@@ -820,6 +815,6 @@ func (s JwxtService) GetJwxtRankingProof(ctx context.Context, userID string, dyz
 		return nil, fmt.Errorf("排名数据解析失败: %w", err)
 	}
 
-	common.CacheSetJSON(ctx, cacheKey, result, 4*time.Hour+common.AddRandomTimeShift(-1*time.Hour, 1*time.Hour))
+	_ = jwxtCache.SetRankingProof(ctx, userID, result, 4*time.Hour+common.AddRandomTimeShift(-1*time.Hour, 1*time.Hour))
 	return result, nil
 }

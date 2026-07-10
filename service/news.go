@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
+	newsCache "github.com/domye/campus/storage/redis/news"
 	"github.com/domye/campus/types"
 	"github.com/go-resty/resty/v2"
 )
@@ -36,9 +37,9 @@ const (
 
 // 缓存 TTL
 const (
-	newsListCacheTTL    = 10 * time.Minute
-	articleCacheTTL     = 30 * time.Minute
-	articleCacheJitter  = 5 * time.Minute
+	newsListCacheTTL   = 10 * time.Minute
+	articleCacheTTL    = 30 * time.Minute
+	articleCacheJitter = 5 * time.Minute
 )
 
 // NewsService 新闻服务
@@ -66,19 +67,18 @@ func (s *NewsService) SetVpnClient(v *VpnCasService) {
 
 // GetNews 获取指定类别的新闻列表（含缓存）
 func (s *NewsService) GetNews(ctx context.Context, newsType NewsType) ([]types.NewsItem, error) {
-	cacheKey := common.CacheKeyNewsList(string(newsType))
 	var cached []types.NewsItem
-	if err := common.RedisGetJSON(ctx, cacheKey, &cached); err == nil && cached != nil {
+	if err := newsCache.GetList(ctx, string(newsType), &cached); err == nil && cached != nil {
 		return cached, nil
 	}
 
-	news, err := s.fetchNews(newsType)
+	items, err := s.fetchNews(newsType)
 	if err != nil {
 		return nil, err
 	}
 
-	_ = common.RedisSetJSON(ctx, cacheKey, news, newsListCacheTTL+common.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
-	return news, nil
+	_ = newsCache.SetList(ctx, string(newsType), items, newsListCacheTTL+common.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
+	return items, nil
 }
 
 // fetchNews 从学校网站获取新闻列表（无缓存）
@@ -148,10 +148,9 @@ func (s *NewsService) GetArticleContent(ctx context.Context, articleURL string, 
 	viaVPN := s.vpnClient != nil && strings.Contains(articleURL, "jwc.ahut.edu.cn/new-article.jsp") && userID != ""
 
 	urlHash := md5Hash(articleURL)
-	cacheKey := common.CacheKeyNewsArticle(urlHash, viaVPN)
 
 	var cached types.ArticleContent
-	if err := common.RedisGetJSON(ctx, cacheKey, &cached); err == nil && cached.Title != "" {
+	if err := newsCache.GetArticle(ctx, urlHash, viaVPN, &cached); err == nil && cached.Title != "" {
 		return &cached, nil
 	}
 
@@ -176,7 +175,7 @@ func (s *NewsService) GetArticleContent(ctx context.Context, articleURL string, 
 		}
 	}
 
-	_ = common.RedisSetJSON(ctx, cacheKey, content, articleCacheTTL+common.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter))
+	_ = newsCache.SetArticle(ctx, urlHash, viaVPN, content, articleCacheTTL+common.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter))
 	return content, nil
 }
 

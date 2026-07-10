@@ -2,38 +2,16 @@ package middleware
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
 	"github.com/domye/campus/common"
+	statsCache "github.com/domye/campus/storage/redis/stats"
 	"github.com/gin-gonic/gin"
 )
 
 // statsSem 限制并发 Redis 统计协程数，防止高并发下 goroutine 泄漏
 var statsSem = make(chan struct{}, 200)
-
-// ---------- Redis 管道计数器 ----------
-
-func incrRedisCounters(path string) {
-	rdb := common.RDB
-	if rdb == nil || !common.RedisEnabled {
-		return
-	}
-
-	now := time.Now()
-	date := now.Format("20060102")
-	hour := now.Format("15")
-	ctx := context.Background()
-
-	// 用 pipeline 批量发送 INCR 命令，减少网络 RTT
-	pipe := rdb.Pipeline()
-	pipe.Incr(ctx, fmt.Sprintf("stats:%s:count", date))
-	pipe.Incr(ctx, fmt.Sprintf("stats:%s:pv:hour:%s", date, hour))
-	pipe.Incr(ctx, fmt.Sprintf("stats:%s:path:%s", date, path))
-	pipe.ZIncrBy(ctx, "stats:top:path", 1, path)
-	_, _ = pipe.Exec(ctx)
-}
 
 // ---------- 中间件 ----------
 
@@ -55,7 +33,7 @@ func StatsMiddleware() gin.HandlerFunc {
 		case statsSem <- struct{}{}:
 			common.Go(func() {
 				defer func() { <-statsSem }()
-				incrRedisCounters(path)
+				statsCache.IncrCounters(context.Background(), path, time.Now())
 			})
 		default:
 			// 信号量已满，丢弃此次计数防止 goroutine 泄漏
