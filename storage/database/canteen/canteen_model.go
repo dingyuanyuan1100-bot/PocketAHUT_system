@@ -1,4 +1,4 @@
-package model
+package canteen
 
 import "time"
 

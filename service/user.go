@@ -10,7 +10,8 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/model"
+	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
+	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/domye/campus/types"
 	"gorm.io/gorm"
 )
@@ -28,15 +29,15 @@ func Register(ctx context.Context, req *types.RegisterRequest) (*types.UserVO, e
 
 	// 直接创建，利用数据库 unique 约束检测重名，避免先查后写的竞态条件
 	normalizedEmail := strings.TrimSpace(req.Email)
-	user := &model.User{
+	user := &userDB.User{
 		Username: req.Username,
 		Password: &hashedPassword,
 		Email:    &normalizedEmail,
 	}
 
-	if err := model.CreateUser(ctx, user); err != nil {
+	if err := userDB.CreateUser(ctx, user); err != nil {
 		if isDuplicateKeyError(err) {
-			if _, emailErr := model.GetUserByEmail(ctx, normalizedEmail); emailErr == nil {
+			if _, emailErr := userDB.GetUserByEmail(ctx, normalizedEmail); emailErr == nil {
 				return nil, errors.New("邮箱已被注册")
 			}
 			return nil, errors.New("用户名已存在")
@@ -49,7 +50,7 @@ func Register(ctx context.Context, req *types.RegisterRequest) (*types.UserVO, e
 
 // Login 用户登录
 func Login(ctx context.Context, req *types.LoginRequest) (*types.LoginResponse, error) {
-	user, err := model.GetUserByUsername(ctx, req.Username)
+	user, err := userDB.GetUserByUsername(ctx, req.Username)
 	if err != nil {
 		return nil, errors.New("用户名或密码错误")
 	}
@@ -64,7 +65,7 @@ func Login(ctx context.Context, req *types.LoginRequest) (*types.LoginResponse, 
 	}
 
 	now := time.Now().Unix()
-	if err := model.UpdateLastLoginTime(ctx, user.ID, now); err != nil {
+	if err := userDB.UpdateLastLoginTime(ctx, user.ID, now); err != nil {
 		common.SysError("登录-更新用户登录时间失败: " + err.Error())
 	}
 	user.LastLoginAt = now
@@ -83,7 +84,7 @@ func Login(ctx context.Context, req *types.LoginRequest) (*types.LoginResponse, 
 
 // GetUserByID 根据 ID 获取用户
 func GetUserByID(ctx context.Context, userID string) (*types.UserVO, error) {
-	user, err := model.GetUserByID(ctx, userID)
+	user, err := userDB.GetUserByID(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +92,7 @@ func GetUserByID(ctx context.Context, userID string) (*types.UserVO, error) {
 }
 
 // toUserVO 转换为视图对象
-func toUserVO(user *model.User) *types.UserVO {
+func toUserVO(user *userDB.User) *types.UserVO {
 	return &types.UserVO{
 		ID:          user.ID,
 		Username:    user.Username,
@@ -106,14 +107,14 @@ func toUserVO(user *model.User) *types.UserVO {
 }
 
 // ListSysBinds 获取用户绑定的所有系统
-func ListSysBinds(ctx context.Context, userID string) ([]model.SysUserVO, error) {
-	sysUsers, err := model.ListSysUsersByUserID(ctx, userID)
+func ListSysBinds(ctx context.Context, userID string) ([]userDB.SysUserVO, error) {
+	sysUsers, err := extSysUserDB.ListSysUsersByUserID(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	vos := make([]model.SysUserVO, 0, len(sysUsers))
+	vos := make([]userDB.SysUserVO, 0, len(sysUsers))
 	for _, su := range sysUsers {
-		vos = append(vos, model.SysUserVO{
+		vos = append(vos, userDB.SysUserVO{
 			UserID:      su.UserID,
 			SysCode:     su.SysCode,
 			Username:    su.Username,
@@ -126,12 +127,12 @@ func ListSysBinds(ctx context.Context, userID string) ([]model.SysUserVO, error)
 
 // DeleteSysBind 删除子系统绑定
 func DeleteSysBind(ctx context.Context, userID string, sysCode string) error {
-	return model.DeleteSysUser(ctx, userID, sysCode)
+	return extSysUserDB.DeleteSysUser(ctx, userID, sysCode)
 }
 
 // CheckBindStatus 检查子系统绑定状态
 func CheckBindStatus(ctx context.Context, userID, sysCode string) error {
-	_, err := model.GetSysUserByUserID(ctx, userID, sysCode)
+	_, err := extSysUserDB.GetSysUserByUserID(ctx, userID, sysCode)
 	if err != nil {
 		return errors.New("未绑定")
 	}
@@ -149,7 +150,7 @@ func WeChatLogin(ctx context.Context, code string) (*types.WeChatLoginResponse, 
 		return nil, errors.New("获取 openid 失败")
 	}
 
-	user, err := model.GetUserByWeChatID(ctx, session.OpenID)
+	user, err := userDB.GetUserByWeChatID(ctx, session.OpenID)
 	isNew := false
 
 	if err != nil {
@@ -162,13 +163,13 @@ func WeChatLogin(ctx context.Context, code string) (*types.WeChatLoginResponse, 
 		username := baseUsername
 
 		for retry := range 4 {
-			user = &model.User{
+			user = &userDB.User{
 				Username: username,
 				WeChatId: &session.OpenID,
 				Password: nil,
 			}
 			// 这里应该创建一个新错误，按照go的习惯用err就会被外层覆盖了
-			createErr := model.CreateUser(ctx, user)
+			createErr := userDB.CreateUser(ctx, user)
 			if createErr == nil {
 				break
 			}
@@ -180,7 +181,7 @@ func WeChatLogin(ctx context.Context, code string) (*types.WeChatLoginResponse, 
 	}
 
 	now := time.Now().Unix()
-	if err := model.UpdateLastLoginTime(ctx, user.ID, now); err != nil {
+	if err := userDB.UpdateLastLoginTime(ctx, user.ID, now); err != nil {
 		common.SysError("微信登录-更新用户登录时间失败: " + err.Error())
 	}
 	user.LastLoginAt = now
@@ -209,7 +210,7 @@ func BindWeChat(ctx context.Context, userID string, code string) error {
 	if err != nil {
 		return fmt.Errorf("用户ID无效: %w", err)
 	}
-	return model.UpdateUserWeChatID(ctx, uid, &session.OpenID)
+	return userDB.UpdateUserWeChatID(ctx, uid, &session.OpenID)
 }
 
 // UpdateProfile 更新用户资料（QQ号、用户名）
@@ -220,13 +221,13 @@ func UpdateProfile(ctx context.Context, userID string, req *types.UpdateProfileR
 	}
 
 	qqNumber := common.StringPtr(req.QQNumber)
-	if err := model.UpdateUserQQNumber(ctx, uid, qqNumber); err != nil {
+	if err := userDB.UpdateUserQQNumber(ctx, uid, qqNumber); err != nil {
 		return nil, fmt.Errorf("更新QQ号失败: %w", err)
 	}
 
 	userName := strings.TrimSpace(req.Username)
 	if userName != "" {
-		if err := model.UpdateUserUsername(ctx, uid, userName); err != nil {
+		if err := userDB.UpdateUserUsername(ctx, uid, userName); err != nil {
 			if isDuplicateKeyError(err) {
 				return nil, errors.New("用户名已存在")
 			}
@@ -234,7 +235,7 @@ func UpdateProfile(ctx context.Context, userID string, req *types.UpdateProfileR
 		}
 	}
 
-	user, err := model.GetUserByID(ctx, userID)
+	user, err := userDB.GetUserByID(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +249,7 @@ func ChangePassword(ctx context.Context, userID string, req *types.ChangePasswor
 		return errors.New("用户ID无效")
 	}
 
-	user, err := model.GetUserByID(ctx, userID)
+	user, err := userDB.GetUserByID(ctx, userID)
 	if err != nil {
 		return errors.New("用户不存在")
 	}
@@ -267,7 +268,7 @@ func ChangePassword(ctx context.Context, userID string, req *types.ChangePasswor
 		return fmt.Errorf("密码加密失败: %w", err)
 	}
 
-	if err := model.UpdateUserPassword(ctx, uid, hashedPassword); err != nil {
+	if err := userDB.UpdateUserPassword(ctx, uid, hashedPassword); err != nil {
 		return fmt.Errorf("更新密码失败: %w", err)
 	}
 
@@ -281,7 +282,7 @@ func ForgotPasswordReset(ctx context.Context, email, code, newPassword string) e
 		return err
 	}
 
-	user, err := model.GetUserByEmail(ctx, email)
+	user, err := userDB.GetUserByEmail(ctx, email)
 	if err != nil {
 		return errors.New("该邮箱未注册")
 	}
@@ -291,7 +292,7 @@ func ForgotPasswordReset(ctx context.Context, email, code, newPassword string) e
 		return fmt.Errorf("密码加密失败: %w", err)
 	}
 
-	if err := model.UpdateUserPassword(ctx, user.ID, hashedPassword); err != nil {
+	if err := userDB.UpdateUserPassword(ctx, user.ID, hashedPassword); err != nil {
 		return fmt.Errorf("重置密码失败: %w", err)
 	}
 
@@ -311,7 +312,7 @@ func BindEmail(ctx context.Context, userID string, email, code string) error {
 	}
 
 	normalizedEmail := strings.TrimSpace(email)
-	if err := model.UpdateUserEmail(ctx, uid, &normalizedEmail); err != nil {
+	if err := userDB.UpdateUserEmail(ctx, uid, &normalizedEmail); err != nil {
 		if isDuplicateKeyError(err) {
 			return errors.New("该邮箱已被其他账号绑定")
 		}

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/domye/campus/model"
+	dormDB "github.com/domye/campus/storage/database/dorm"
 	"github.com/domye/campus/types"
 )
 
@@ -286,7 +286,7 @@ const j1j3PositionId = "5269"
 
 // QueryLaundryByUser 根据用户绑定的宿舍查询洗衣机设备
 func (s LaundryService) QueryLaundryByUser(ctx context.Context, userID int) (*types.LaundryDeviceResult, *types.AppError) {
-	binding, err := model.GetDormBindingByUserID(ctx, userID)
+	binding, err := dormDB.GetDormBindingByUserID(ctx, userID)
 	if err != nil {
 		return nil, types.NewAppError(types.ErrCodeNotBound, "请先绑定宿舍信息")
 	}

@@ -4,8 +4,8 @@ import (
 	"errors"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/model"
 	"github.com/domye/campus/service"
+	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/domye/campus/types"
 	"github.com/gin-gonic/gin"
 )
@@ -36,7 +36,7 @@ func (h *AuthHandler) ForgotPasswordSendCode(c *gin.Context) {
 	}
 
 	// 不论邮箱是否注册，均返回成功，防止枚举用户邮箱
-	user, err := model.GetUserByEmail(c.Request.Context(), req.Email)
+	user, err := userDB.GetUserByEmail(c.Request.Context(), req.Email)
 	if err == nil && user != nil {
 		// 用户存在，发送验证码
 		if sendErr := h.verifySvc.SendVerificationCodeToEmail(c.Request.Context(), req.Email); sendErr != nil {

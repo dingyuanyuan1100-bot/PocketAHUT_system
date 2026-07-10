@@ -1,4 +1,4 @@
-package model
+package canteen
 
 // CampusID 校区常量
 const (

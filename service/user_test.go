@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/domye/campus/model"
+	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
@@ -36,7 +36,7 @@ func TestToUserVOMapsPointerFieldsAndPasswordPresence(t *testing.T) {
 	wechatID := "wx-openid"
 	qqNumber := "123456"
 
-	vo := toUserVO(&model.User{
+	vo := toUserVO(&userDB.User{
 		ID:          42,
 		Username:    "tester",
 		StudentId:   &studentID,
@@ -60,7 +60,7 @@ func TestToUserVOMapsPointerFieldsAndPasswordPresence(t *testing.T) {
 }
 
 func TestToUserVOConvertsNilPointersToEmptyValues(t *testing.T) {
-	vo := toUserVO(&model.User{
+	vo := toUserVO(&userDB.User{
 		ID:       7,
 		Username: "wechat-user",
 	})

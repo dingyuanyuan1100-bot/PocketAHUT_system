@@ -15,7 +15,7 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/mail"
-	"github.com/domye/campus/model"
+	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/go-redis/redis/v8"
 )
 
@@ -34,7 +34,7 @@ var (
 )
 
 type UserEmailRepository interface {
-	GetUserByID(context.Context, string) (*model.User, error)
+	GetUserByID(context.Context, string) (*userDB.User, error)
 }
 
 type VerificationCodeStore interface {
@@ -68,8 +68,8 @@ type verificationTemplateData struct {
 
 type modelUserEmailRepository struct{}
 
-func (modelUserEmailRepository) GetUserByID(ctx context.Context, userID string) (*model.User, error) {
-	return model.GetUserByID(ctx, userID)
+func (modelUserEmailRepository) GetUserByID(ctx context.Context, userID string) (*userDB.User, error) {
+	return userDB.GetUserByID(ctx, userID)
 }
 
 type redisVerificationCodeStore struct{}

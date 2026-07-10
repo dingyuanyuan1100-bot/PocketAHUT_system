@@ -13,7 +13,7 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/mail"
-	"github.com/domye/campus/model"
+	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"
 )
 
@@ -52,10 +52,10 @@ func (m *mockMailGateway) Close(context.Context) error                    { retu
 
 // mockUserEmailRepo 模拟用户仓储，便于按测试场景返回不同邮箱信息。
 type mockUserEmailRepo struct {
-	getUserByIDFn func(context.Context, string) (*model.User, error)
+	getUserByIDFn func(context.Context, string) (*userDB.User, error)
 }
 
-func (m *mockUserEmailRepo) GetUserByID(ctx context.Context, userID string) (*model.User, error) {
+func (m *mockUserEmailRepo) GetUserByID(ctx context.Context, userID string) (*userDB.User, error) {
 	return m.getUserByIDFn(ctx, userID)
 }
 
@@ -106,8 +106,8 @@ func newVerificationMailServiceForTest(t *testing.T, store *mockVerificationCode
 	tmpl := template.Must(template.New("mail").Parse("code={{.Code}};user={{.Username}};email={{.Email}};expires={{.ExpiresIn}}"))
 	return &VerificationMailService{
 		mailGateway: gateway,
-		userRepo: &mockUserEmailRepo{getUserByIDFn: func(context.Context, string) (*model.User, error) {
-			return &model.User{Username: "tester", Email: common.StringPtr("tester@example.com")}, nil
+		userRepo: &mockUserEmailRepo{getUserByIDFn: func(context.Context, string) (*userDB.User, error) {
+			return &userDB.User{Username: "tester", Email: common.StringPtr("tester@example.com")}, nil
 		}},
 		codeStore:  store,
 		tmpl:       tmpl,
@@ -339,8 +339,8 @@ func TestVerifyCodeIgnoresDeleteFailureAfterSuccess(t *testing.T) {
 func TestUserSendVerificationCodeRequiresBoundEmail(t *testing.T) {
 	store := &mockVerificationCodeStore{}
 	svc := newVerificationMailServiceForTest(t, store, &mockMailGateway{})
-	svc.userRepo = &mockUserEmailRepo{getUserByIDFn: func(context.Context, string) (*model.User, error) {
-		return &model.User{Username: "tester", Email: common.StringPtr("    ")}, nil
+	svc.userRepo = &mockUserEmailRepo{getUserByIDFn: func(context.Context, string) (*userDB.User, error) {
+		return &userDB.User{Username: "tester", Email: common.StringPtr("    ")}, nil
 	}}
 
 	err := svc.SendVerificationCode(context.Background(), "42")

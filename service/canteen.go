@@ -2,13 +2,11 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/model"
+	canteenDB "github.com/domye/campus/storage/database/canteen"
 	"github.com/domye/campus/types"
-	"gorm.io/gorm"
 )
 
 const (
@@ -18,16 +16,8 @@ const (
 	cacheTTLCompare    = 2 * time.Minute
 )
 
-// dishRow 菜品查询中间行（含关联名称字段）
-type dishRow struct {
-	model.Dish
-	WindowName   string `json:"window_name"`
-	CategoryName string `json:"category_name"`
-	CanteenID    int    `json:"canteen_id"`
-}
-
-// toDishVO 将 dishRow 转换为 DishVO，isLowest 标记是否为当前页最低价
-func toDishVO(r dishRow, isLowest bool) types.DishVO {
+// toDishVO 将 DishRow 转换为 DishVO，isLowest 标记是否为当前页最低价
+func toDishVO(r canteenDB.DishRow, isLowest bool) types.DishVO {
 	return types.DishVO{
 		ID:           r.ID,
 		WindowID:     r.WindowID,
@@ -37,25 +27,20 @@ func toDishVO(r dishRow, isLowest bool) types.DishVO {
 		OriginPrice:  r.OriginPrice,
 		Status:       r.Status,
 		Tags:         common.StringValue(r.Tags),
-		CanteenName:  model.CanteenNames[r.CanteenID],
+		CanteenName:  canteenDB.CanteenNames[r.CanteenID],
 		WindowName:   r.WindowName,
 		CategoryName: r.CategoryName,
 		IsLowest:     isLowest,
 	}
 }
 
-type CanteenService struct {
-	db *gorm.DB
-}
+type CanteenService struct{}
 
 func NewCanteenService() *CanteenService {
-	return &CanteenService{db: model.GetDB()}
+	return &CanteenService{}
 }
 
-// ---------- 缓存失效 ----------
-
 // invalidateCache 清除指定的 Redis 缓存前缀
-// 调用方按需传入多个前缀（如 "cache:canteen:windows"、"cache:canteen:dishes" 等）
 func (s *CanteenService) invalidateCache(prefixes ...string) {
 	if !common.RedisEnabled || common.RDB == nil {
 		return
@@ -76,29 +61,18 @@ func (s *CanteenService) ListWindows(q *types.WindowQuery) (*types.PaginatedRows
 		return &cached, nil
 	}
 
-	query := s.db.Model(&model.Window{})
-	if q.CampusID > 0 {
-		query = query.Where("campus_id = ?", q.CampusID)
+	total, list, err := canteenDB.ListWindows(ctx, q.CampusID, q.CanteenID, q.Keyword, q.Page, q.Size)
+	if err != nil {
+		return nil, err
 	}
-	if q.CanteenID > 0 {
-		query = query.Where("canteen_id = ?", q.CanteenID)
-	}
-	if q.Keyword != "" {
-		query = query.Where("name ILIKE ?", "%"+q.Keyword+"%")
-	}
-	var total int64
-	query.Count(&total)
-
-	var list []model.Window
-	query.Order("id asc").Offset((q.Page - 1) * q.Size).Limit(q.Size).Find(&list)
 
 	result := &types.PaginatedRows{Total: total, Rows: list}
 	common.CacheSetJSON(ctx, cacheKeyStr, result, cacheTTLWindows)
 	return result, nil
 }
 
-func (s *CanteenService) CreateWindow(w *model.Window) error {
-	if err := s.db.Create(w).Error; err != nil {
+func (s *CanteenService) CreateWindow(w *canteenDB.Window) error {
+	if err := canteenDB.CreateWindow(context.Background(), w); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:windows")
@@ -106,7 +80,7 @@ func (s *CanteenService) CreateWindow(w *model.Window) error {
 }
 
 func (s *CanteenService) UpdateWindow(id int, data map[string]any) error {
-	if err := s.db.Model(&model.Window{}).Where("id = ?", id).Updates(data).Error; err != nil {
+	if err := canteenDB.UpdateWindow(context.Background(), id, data); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:windows")
@@ -114,7 +88,7 @@ func (s *CanteenService) UpdateWindow(id int, data map[string]any) error {
 }
 
 func (s *CanteenService) DeleteWindow(id int) error {
-	if err := s.db.Delete(&model.Window{}, id).Error; err != nil {
+	if err := canteenDB.DeleteWindow(context.Background(), id); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:windows")
@@ -123,16 +97,15 @@ func (s *CanteenService) DeleteWindow(id int) error {
 
 // ---------- 分类 CRUD ----------
 
-func (s *CanteenService) ListCategories() ([]model.DishCategory, error) {
+func (s *CanteenService) ListCategories() ([]canteenDB.DishCategory, error) {
 	ctx := context.Background()
 	cacheKeyStr := common.CacheKeyCanteenCategories()
-	var cached []model.DishCategory
+	var cached []canteenDB.DishCategory
 	if common.CacheGetJSON(ctx, cacheKeyStr, &cached) {
 		return cached, nil
 	}
 
-	var list []model.DishCategory
-	err := s.db.Order("sort_order asc, id asc").Find(&list).Error
+	list, err := canteenDB.ListCategories(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -140,8 +113,8 @@ func (s *CanteenService) ListCategories() ([]model.DishCategory, error) {
 	return list, nil
 }
 
-func (s *CanteenService) CreateCategory(c *model.DishCategory) error {
-	if err := s.db.Create(c).Error; err != nil {
+func (s *CanteenService) CreateCategory(c *canteenDB.DishCategory) error {
+	if err := canteenDB.CreateCategory(context.Background(), c); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:categories")
@@ -149,7 +122,7 @@ func (s *CanteenService) CreateCategory(c *model.DishCategory) error {
 }
 
 func (s *CanteenService) UpdateCategory(id int, data map[string]any) error {
-	if err := s.db.Model(&model.DishCategory{}).Where("id = ?", id).Updates(data).Error; err != nil {
+	if err := canteenDB.UpdateCategory(context.Background(), id, data); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:categories")
@@ -157,7 +130,7 @@ func (s *CanteenService) UpdateCategory(id int, data map[string]any) error {
 }
 
 func (s *CanteenService) DeleteCategory(id int) error {
-	if err := s.db.Delete(&model.DishCategory{}, id).Error; err != nil {
+	if err := canteenDB.DeleteCategory(context.Background(), id); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:categories")
@@ -165,35 +138,6 @@ func (s *CanteenService) DeleteCategory(id int) error {
 }
 
 // ---------- 菜品 CRUD + 多条件查询 ----------
-
-// buildDishFilter 构建菜品查询的 WHERE 条件（不指定 Select/JOIN，用于 count 和 data 复用）
-func (s *CanteenService) buildDishFilter(tx *gorm.DB, q *types.DishQuery) *gorm.DB {
-	if q.CampusID > 0 {
-		tx = tx.Where("windows.campus_id = ?", q.CampusID)
-	}
-	if q.CanteenID > 0 {
-		tx = tx.Where("windows.canteen_id = ?", q.CanteenID)
-	}
-	if q.WindowID > 0 {
-		tx = tx.Where("dishes.window_id = ?", q.WindowID)
-	}
-	if q.CategoryID > 0 {
-		tx = tx.Where("dishes.category_id = ?", q.CategoryID)
-	}
-	if q.Keyword != "" {
-		tx = tx.Where("dishes.name ILIKE ?", "%"+q.Keyword+"%")
-	}
-	if q.PriceMin > 0 {
-		tx = tx.Where("dishes.price >= ?", q.PriceMin)
-	}
-	if q.PriceMax > 0 {
-		tx = tx.Where("dishes.price <= ?", q.PriceMax)
-	}
-	if q.Status > 0 {
-		tx = tx.Where("dishes.status = ?", q.Status)
-	}
-	return tx
-}
 
 func (s *CanteenService) ListDishes(q *types.DishQuery) (*types.PaginatedRows, error) {
 	ctx := context.Background()
@@ -203,24 +147,11 @@ func (s *CanteenService) ListDishes(q *types.DishQuery) (*types.PaginatedRows, e
 		return &cached, nil
 	}
 
-	// count 仅需 JOIN windows（用于 campus_id/canteen_id 过滤），无需 dish_categories
-	countQuery := s.db.Table("dishes").
-		Joins("LEFT JOIN windows ON windows.id = dishes.window_id")
-	countQuery = s.buildDishFilter(countQuery, q)
-
-	var total int64
-	countQuery.Count(&total)
-
-	// data 查询需要完整 JOIN 获取关联名称
-	dataQuery := s.db.Table("dishes").
-		Select(`dishes.*, windows.name as window_name, windows.canteen_id,
-			dish_categories.name as category_name`).
-		Joins("LEFT JOIN windows ON windows.id = dishes.window_id").
-		Joins("LEFT JOIN dish_categories ON dish_categories.id = dishes.category_id")
-	dataQuery = s.buildDishFilter(dataQuery, q)
-
-	var tmp []dishRow
-	dataQuery.Order("dishes.id asc").Offset((q.Page - 1) * q.Size).Limit(q.Size).Scan(&tmp)
+	total, tmp, err := canteenDB.ListDishes(ctx, q.CampusID, q.CanteenID, q.WindowID, q.CategoryID,
+		q.Keyword, q.PriceMin, q.PriceMax, q.Status, q.Page, q.Size)
+	if err != nil {
+		return nil, err
+	}
 
 	rows := make([]types.DishVO, 0, len(tmp))
 	for _, r := range tmp {
@@ -232,19 +163,18 @@ func (s *CanteenService) ListDishes(q *types.DishQuery) (*types.PaginatedRows, e
 	return result, nil
 }
 
-func (s *CanteenService) CreateDish(d *model.Dish) error {
-	if err := s.db.Create(d).Error; err != nil {
+func (s *CanteenService) CreateDish(d *canteenDB.Dish) error {
+	if err := canteenDB.CreateDish(context.Background(), d); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:dishes", "cache:canteen:compare")
 	return nil
 }
 
-// BatchCreateDishes 批量导入菜品（同窗口）
 func (s *CanteenService) BatchCreateDishes(req *types.BatchCreateDishRequest) (int, error) {
-	dishes := make([]model.Dish, len(req.Dishes))
+	dishes := make([]canteenDB.Dish, len(req.Dishes))
 	for i, item := range req.Dishes {
-		dishes[i] = model.Dish{
+		dishes[i] = canteenDB.Dish{
 			WindowID:    req.WindowID,
 			CategoryID:  item.CategoryID,
 			Name:        item.Name,
@@ -254,7 +184,7 @@ func (s *CanteenService) BatchCreateDishes(req *types.BatchCreateDishRequest) (i
 			Status:      1,
 		}
 	}
-	if err := s.db.CreateInBatches(dishes, 100).Error; err != nil {
+	if err := canteenDB.BatchCreateDishes(context.Background(), dishes); err != nil {
 		return 0, err
 	}
 	s.invalidateCache("cache:canteen:dishes", "cache:canteen:compare")
@@ -262,7 +192,7 @@ func (s *CanteenService) BatchCreateDishes(req *types.BatchCreateDishRequest) (i
 }
 
 func (s *CanteenService) UpdateDish(id int, data map[string]any) error {
-	if err := s.db.Model(&model.Dish{}).Where("id = ?", id).Updates(data).Error; err != nil {
+	if err := canteenDB.UpdateDish(context.Background(), id, data); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:dishes", "cache:canteen:compare")
@@ -270,7 +200,7 @@ func (s *CanteenService) UpdateDish(id int, data map[string]any) error {
 }
 
 func (s *CanteenService) DeleteDish(id int) error {
-	if err := s.db.Delete(&model.Dish{}, id).Error; err != nil {
+	if err := canteenDB.DeleteDish(context.Background(), id); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:dishes", "cache:canteen:compare")
@@ -278,24 +208,6 @@ func (s *CanteenService) DeleteDish(id int) error {
 }
 
 // ---------- 比价 ----------
-
-// buildCompareFilter 构建比价 WHERE 条件
-func (s *CanteenService) buildCompareFilter(tx *gorm.DB, q *types.CompareQuery) *gorm.DB {
-	tx = tx.Where("dishes.status = 1")
-	if q.CampusID > 0 {
-		tx = tx.Where("windows.campus_id = ?", q.CampusID)
-	}
-	if q.CanteenID > 0 {
-		tx = tx.Where("windows.canteen_id = ?", q.CanteenID)
-	}
-	if q.CategoryID > 0 {
-		tx = tx.Where("dishes.category_id = ?", q.CategoryID)
-	}
-	if q.Keyword != "" {
-		tx = tx.Where("dishes.name ILIKE ?", "%"+q.Keyword+"%")
-	}
-	return tx
-}
 
 func (s *CanteenService) Compare(q *types.CompareQuery) (*types.CompareResponse, error) {
 	ctx := context.Background()
@@ -319,51 +231,28 @@ func (s *CanteenService) Compare(q *types.CompareQuery) (*types.CompareResponse,
 		order = "dishes.price desc"
 	}
 
-	// 1. 聚合统计 + 总数（合并为一次查询，比分开 count 少一次 JOIN）
-	type statsRow struct {
-		Count    int64   `gorm:"column:count"`
-		MinPrice float64 `gorm:"column:min_price"`
-		MaxPrice float64 `gorm:"column:max_price"`
-	}
-	var sr statsRow
-	if err := s.db.Table("dishes").
-		Select(`COUNT(*) as count,
-			COALESCE(MIN(dishes.price),0) as min_price,
-			COALESCE(MAX(dishes.price),0) as max_price`).
-		Joins("LEFT JOIN windows ON windows.id = dishes.window_id").
-		Scopes(func(tx *gorm.DB) *gorm.DB { return s.buildCompareFilter(tx, q) }).
-		Scan(&sr).Error; err != nil {
-		return nil, fmt.Errorf("查询比价聚合失败: %w", err)
+	stats, err := canteenDB.GetCompareStats(ctx, q.CampusID, q.CanteenID, q.CategoryID, q.Keyword)
+	if err != nil {
+		return nil, err
 	}
 
-	// 2. 分页数据
-	var tmp []dishRow
-	if err := s.db.Table("dishes").
-		Select(`dishes.*, windows.name as window_name, windows.canteen_id,
-			dish_categories.name as category_name`).
-		Joins("LEFT JOIN windows ON windows.id = dishes.window_id").
-		Joins("LEFT JOIN dish_categories ON dish_categories.id = dishes.category_id").
-		Scopes(func(tx *gorm.DB) *gorm.DB { return s.buildCompareFilter(tx, q) }).
-		Order(order).
-		Offset((page - 1) * size).
-		Limit(size).
-		Scan(&tmp).Error; err != nil {
-		return nil, fmt.Errorf("查询比价数据失败: %w", err)
+	tmp, err := canteenDB.CompareDishes(ctx, q.CampusID, q.CanteenID, q.CategoryID, q.Keyword, page, size, order)
+	if err != nil {
+		return nil, err
 	}
 
-	stats := types.CompareStats{
-		Count:    int(sr.Count),
-		MinPrice: sr.MinPrice,
-		MaxPrice: sr.MaxPrice,
+	dishStats := types.CompareStats{
+		Count:    int(stats.Count),
+		MinPrice: stats.MinPrice,
+		MaxPrice: stats.MaxPrice,
 	}
 
-	// 当前页标记最低价
 	rows := make([]types.DishVO, len(tmp))
 	for i, r := range tmp {
 		rows[i] = toDishVO(r, r.Price == stats.MinPrice)
 	}
 
-	result := &types.CompareResponse{Items: rows, Total: sr.Count, Stats: stats}
+	result := &types.CompareResponse{Items: rows, Total: stats.Count, Stats: dishStats}
 	common.CacheSetJSON(ctx, cacheKeyStr, result, cacheTTLCompare)
 	return result, nil
 }

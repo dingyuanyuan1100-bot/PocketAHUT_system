@@ -6,8 +6,8 @@ import (
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/model"
 	"github.com/domye/campus/service"
+	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/gin-gonic/gin"
 )
 
@@ -38,14 +38,14 @@ func (h *TaskHandler) ListTasks(c *gin.Context) {
 		return
 	}
 
-	configs, err := model.GetTaskConfigsByUserID(c.Request.Context(), userID)
+	configs, err := userDB.GetTaskConfigsByUserID(c.Request.Context(), userID)
 	if err != nil {
 		common.Fail(c, http.StatusInternalServerError, "查询失败")
 		return
 	}
 
 	if configs == nil {
-		configs = []model.UserTaskConfig{}
+		configs = []userDB.UserTaskConfig{}
 	}
 
 	common.Success(c, gin.H{"tasks": configs})
@@ -76,33 +76,33 @@ func (h *TaskHandler) UpsertElectricityTask(c *gin.Context) {
 		return
 	}
 
-	if !model.IsValidWindow(req.Window) {
+	if !userDB.IsValidWindow(req.Window) {
 		common.Fail(c, http.StatusBadRequest, "无效的时间窗口，可选: 08:00~12:00, 12:00~16:00, 16:00~20:00, 20:00~24:00")
 		return
 	}
 
 	// 检查邮箱
-	user, err := model.GetUserByID(c.Request.Context(), strconv.Itoa(userID))
+	user, err := userDB.GetUserByID(c.Request.Context(), strconv.Itoa(userID))
 	if err != nil || user.Email == nil || *user.Email == "" {
 		common.Fail(c, http.StatusBadRequest, "请先绑定邮箱")
 		return
 	}
 
-	cfg := &model.UserTaskConfig{
+	cfg := &userDB.UserTaskConfig{
 		UserID:   userID,
 		TaskType: "electricity",
 		Enabled:  req.Enabled,
 		Window:   req.Window,
-		PushTime: model.RandomPushTimeInWindow(req.Window),
+		PushTime: userDB.RandomPushTimeInWindow(req.Window),
 	}
 
 	// 如果已有配置，保留 ID 实现更新
-	existing, err := model.GetTaskConfig(c.Request.Context(), userID, "electricity")
+	existing, err := userDB.GetTaskConfig(c.Request.Context(), userID, "electricity")
 	if err == nil && existing != nil {
 		cfg.ID = existing.ID
 	}
 
-	if err := model.UpsertTaskConfig(c.Request.Context(), cfg); err != nil {
+	if err := userDB.UpsertTaskConfig(c.Request.Context(), cfg); err != nil {
 		common.Fail(c, http.StatusInternalServerError, "保存失败")
 		return
 	}
@@ -135,29 +135,29 @@ func (h *TaskHandler) UpsertGradeTask(c *gin.Context) {
 	}
 
 	// 检查邮箱
-	user, err := model.GetUserByID(c.Request.Context(), strconv.Itoa(userID))
+	user, err := userDB.GetUserByID(c.Request.Context(), strconv.Itoa(userID))
 	if err != nil || user.Email == nil || *user.Email == "" {
 		common.Fail(c, http.StatusBadRequest, "请先绑定邮箱")
 		return
 	}
 
-	cfg := &model.UserTaskConfig{
+	cfg := &userDB.UserTaskConfig{
 		UserID:   userID,
 		TaskType: "grade",
 		Enabled:  req.Enabled,
 	}
 
 	// 如果已有配置，保留原有间隔，只更新 enabled
-	existing, err := model.GetTaskConfig(c.Request.Context(), userID, "grade")
+	existing, err := userDB.GetTaskConfig(c.Request.Context(), userID, "grade")
 	if err == nil && existing != nil {
 		cfg.ID = existing.ID
 		cfg.CheckOffset = existing.CheckOffset
 	} else {
 		// 首次启用，随机分配 3~5 小时检查间隔
-		cfg.CheckOffset = model.DefaultGradeInterval()
+		cfg.CheckOffset = userDB.DefaultGradeInterval()
 	}
 
-	if err := model.UpsertTaskConfig(c.Request.Context(), cfg); err != nil {
+	if err := userDB.UpsertTaskConfig(c.Request.Context(), cfg); err != nil {
 		common.Fail(c, http.StatusInternalServerError, "保存失败")
 		return
 	}
@@ -229,7 +229,7 @@ func (h *TaskHandler) DeleteTask(c *gin.Context) {
 		return
 	}
 
-	if err := model.DeleteTaskConfig(c.Request.Context(), userID, taskType); err != nil {
+	if err := userDB.DeleteTaskConfig(c.Request.Context(), userID, taskType); err != nil {
 		common.Fail(c, http.StatusInternalServerError, "删除失败")
 		return
 	}

@@ -18,9 +18,9 @@ import (
 	"github.com/domye/campus/controller"
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/model"
 	"github.com/domye/campus/router"
 	"github.com/domye/campus/service"
+	"github.com/domye/campus/storage/database"
 	"github.com/gin-gonic/gin"
 )
 
@@ -161,7 +161,7 @@ func main() {
 
 	userHandler := controller.NewUserHandler(&dormService, &jwxtService, vpnCasService)
 
-	commentService := service.NewCommentService(model.GetDB())
+	commentService := service.NewCommentService()
 	commentHandler := controller.NewCommentHandler(commentService)
 
 	notificationService := service.NewNotificationService()
@@ -278,7 +278,7 @@ func InitResources() error {
 	logger.SetupLogger()
 
 	// 初始化主数据库（GORM 自动迁移表结构）
-	if err := model.InitDB(); err != nil {
+	if err := database.InitDB(); err != nil {
 		common.FatalLog("初始化数据库失败: " + err.Error())
 		return err
 	}
