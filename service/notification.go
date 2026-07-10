@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/domye/campus/common"
 	notificationDB "github.com/domye/campus/storage/database/notification"
+	notificationCache "github.com/domye/campus/storage/redis/notification"
 	"github.com/domye/campus/types"
 )
 
@@ -19,10 +19,7 @@ func NewNotificationService() *NotificationService {
 }
 
 func (s *NotificationService) invalidateCache(ctx context.Context) {
-	if !common.RedisEnabled || common.RDB == nil {
-		return
-	}
-	_ = common.RedisDel(ctx, common.CacheKeyNotificationLatest())
+	_ = notificationCache.DelLatest(ctx)
 }
 
 func (s *NotificationService) Create(ctx context.Context, req *types.CreateNotificationReq) (*types.NotificationVO, error) {
@@ -87,22 +84,18 @@ func (s *NotificationService) List(ctx context.Context, q *types.NotificationQue
 }
 
 func (s *NotificationService) GetLatest(ctx context.Context, since string) (*types.LatestNotificationVO, error) {
-	cacheKey := common.CacheKeyNotificationLatest()
-
-	if common.RedisEnabled && common.RDB != nil {
-		var cached types.LatestNotificationVO
-		if err := common.RedisGetJSON(ctx, cacheKey, &cached); err == nil {
-			if since == "" {
-				return &cached, nil
-			}
-			sinceTime, err := time.ParseInLocation("2006-01-02 15:04:05", since, time.Local)
-			if err != nil {
-				return &cached, nil
-			}
-			cachedTime, _ := time.ParseInLocation("2006-01-02 15:04:05", cached.CreatedAt, time.Local)
-			if !cachedTime.Before(sinceTime) {
-				return &cached, nil
-			}
+	var cached types.LatestNotificationVO
+	if err := notificationCache.GetLatest(ctx, &cached); err == nil {
+		if since == "" {
+			return &cached, nil
+		}
+		sinceTime, err := time.ParseInLocation("2006-01-02 15:04:05", since, time.Local)
+		if err != nil {
+			return &cached, nil
+		}
+		cachedTime, _ := time.ParseInLocation("2006-01-02 15:04:05", cached.CreatedAt, time.Local)
+		if !cachedTime.Before(sinceTime) {
+			return &cached, nil
 		}
 	}
 
@@ -122,11 +115,7 @@ func (s *NotificationService) GetLatest(ctx context.Context, since string) (*typ
 	}
 
 	result := s.toLatestVO(n)
-
-	if common.RedisEnabled && common.RDB != nil {
-		_ = common.RedisSetJSON(ctx, cacheKey, result, notificationCacheTTL)
-	}
-
+	_ = notificationCache.SetLatest(ctx, result, notificationCacheTTL)
 	return result, nil
 }
 

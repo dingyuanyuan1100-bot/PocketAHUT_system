@@ -12,6 +12,7 @@ import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	storageRedis "github.com/domye/campus/storage/redis"
 	"github.com/domye/campus/mail"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"
@@ -120,13 +121,13 @@ func newVerificationMailServiceForTest(t *testing.T, store *mockVerificationCode
 
 func disableRedisForVerificationTest(t *testing.T) {
 	t.Helper()
-	oldEnabled := common.RedisEnabled
-	oldRDB := common.RDB
-	common.RedisEnabled = false
-	common.RDB = nil
+	oldEnabled := storageRedis.RedisEnabled
+	oldRDB := storageRedis.RDB
+	storageRedis.RedisEnabled = false
+	storageRedis.RDB = nil
 	t.Cleanup(func() {
-		common.RedisEnabled = oldEnabled
-		common.RDB = oldRDB
+		storageRedis.RedisEnabled = oldEnabled
+		storageRedis.RDB = oldRDB
 	})
 }
 

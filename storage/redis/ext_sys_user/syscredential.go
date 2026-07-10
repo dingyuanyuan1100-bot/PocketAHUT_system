@@ -1,4 +1,4 @@
-package syscredential
+package ext_sys_user
 
 import (
 	"context"
@@ -31,7 +31,7 @@ const (
 const (
 	JwxtSysCode   = "jwxt"
 	DormSysCode   = "dorm"
-	VpnCasSysCode = "vpn_cas"
+	VpnCasSysCode = "vpncas"
 )
 
 // ---------- Repo ----------
@@ -53,6 +53,9 @@ func sysCredentialKey(userID string) string {
 
 // Get 从 Redis 获取指定子系统的凭证
 func (r *SysCredentialRepo) Get(ctx context.Context, userID, sysCode string) (*SysCredential, error) {
+	if r.rdb == nil {
+		return nil, fmt.Errorf("redis 未启用")
+	}
 	key := sysCredentialKey(userID)
 
 	var creds SysCredentials
@@ -65,6 +68,9 @@ func (r *SysCredentialRepo) Get(ctx context.Context, userID, sysCode string) (*S
 
 // All 从 Redis 获取用户所有子系统凭证
 func (r *SysCredentialRepo) All(ctx context.Context, userID string) (SysCredentials, error) {
+	if r.rdb == nil {
+		return nil, fmt.Errorf("redis 未启用")
+	}
 	key := sysCredentialKey(userID)
 
 	var creds SysCredentials
@@ -85,6 +91,9 @@ func getUserCredMu(userID string) *sync.Mutex {
 
 // Set 设置指定子系统的凭证
 func (r *SysCredentialRepo) Set(ctx context.Context, userID, sysCode, token string) error {
+	if r.rdb == nil {
+		return fmt.Errorf("redis 未启用")
+	}
 	mu := getUserCredMu(userID)
 	mu.Lock()
 	defer mu.Unlock()
@@ -110,6 +119,9 @@ func (r *SysCredentialRepo) Set(ctx context.Context, userID, sysCode, token stri
 
 // Delete 删除指定子系统的凭证
 func (r *SysCredentialRepo) Delete(ctx context.Context, userID, sysCode string) error {
+	if r.rdb == nil {
+		return fmt.Errorf("redis 未启用")
+	}
 	mu := getUserCredMu(userID)
 	mu.Lock()
 	defer mu.Unlock()
@@ -139,6 +151,9 @@ const (
 
 // GetElectricityCredential 从 Redis 获取电费系统公共凭证
 func (r *SysCredentialRepo) GetElectricityCredential(ctx context.Context) (map[string]string, error) {
+	if r.rdb == nil {
+		return nil, fmt.Errorf("redis 未启用")
+	}
 	var cookies map[string]string
 	if err := r.getJSON(ctx, ElectricityCredentialKey, &cookies); err != nil {
 		return nil, err
@@ -148,6 +163,9 @@ func (r *SysCredentialRepo) GetElectricityCredential(ctx context.Context) (map[s
 
 // SetElectricityCredential 设置电费系统公共凭证
 func (r *SysCredentialRepo) SetElectricityCredential(ctx context.Context, cookies map[string]string) error {
+	if r.rdb == nil {
+		return fmt.Errorf("redis 未启用")
+	}
 	return r.setJSON(ctx, ElectricityCredentialKey, cookies, SysCredentialExpiration)
 }
 

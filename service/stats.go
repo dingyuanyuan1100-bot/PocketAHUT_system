@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
+	storageRedis "github.com/domye/campus/storage/redis"
 	logDB "github.com/domye/campus/storage/database/log"
 	"github.com/domye/campus/types"
 )
@@ -26,8 +27,8 @@ func (s *StatsService) GetSummary(ctx context.Context) (*types.SummaryResponse, 
 		Hourly: make([]int64, 24),
 	}
 
-	rdb := common.RDB
-	if rdb != nil && common.RedisEnabled {
+	rdb := storageRedis.RDB
+	if rdb != nil && storageRedis.RedisEnabled {
 		count, _ := rdb.Get(ctx, fmt.Sprintf("stats:%s:count", date)).Int64()
 		resp.TodayRequests = count
 
@@ -67,7 +68,7 @@ func (s *StatsService) GetSummary(ctx context.Context) (*types.SummaryResponse, 
 // getWeeklyCounts 查询近 7 天（含今天）的每日请求数
 func (s *StatsService) getWeeklyCounts(ctx context.Context, now time.Time) []types.DailyCount {
 	result := make([]types.DailyCount, 0, 7)
-	rdb := common.RDB
+	rdb := storageRedis.RDB
 
 	for i := 6; i >= 0; i-- {
 		d := now.AddDate(0, 0, -i)
@@ -78,7 +79,7 @@ func (s *StatsService) getWeeklyCounts(ctx context.Context, now time.Time) []typ
 
 		var count int64
 
-		if i == 0 && rdb != nil && common.RedisEnabled {
+		if i == 0 && rdb != nil && storageRedis.RedisEnabled {
 			c, err := rdb.Get(ctx, fmt.Sprintf("stats:%s:count", dateCompact)).Int64()
 			if err == nil {
 				count = c

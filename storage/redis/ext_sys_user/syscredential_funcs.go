@@ -1,4 +1,4 @@
-package syscredential
+package ext_sys_user
 
 import (
 	"context"

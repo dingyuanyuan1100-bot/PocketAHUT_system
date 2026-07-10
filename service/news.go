@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
+	storageRedis "github.com/domye/campus/storage/redis"
 	"github.com/domye/campus/types"
 	"github.com/go-resty/resty/v2"
 )
@@ -66,9 +67,9 @@ func (s *NewsService) SetVpnClient(v *VpnCasService) {
 
 // GetNews 获取指定类别的新闻列表（含缓存）
 func (s *NewsService) GetNews(ctx context.Context, newsType NewsType) ([]types.NewsItem, error) {
-	cacheKey := common.CacheKeyNewsList(string(newsType))
+	cacheKey := storageRedis.CacheKeyNewsList(string(newsType))
 	var cached []types.NewsItem
-	if err := common.RedisGetJSON(ctx, cacheKey, &cached); err == nil && cached != nil {
+	if err := storageRedis.GetJSON(ctx, cacheKey, &cached); err == nil && cached != nil {
 		return cached, nil
 	}
 
@@ -77,7 +78,7 @@ func (s *NewsService) GetNews(ctx context.Context, newsType NewsType) ([]types.N
 		return nil, err
 	}
 
-	_ = common.RedisSetJSON(ctx, cacheKey, news, newsListCacheTTL+common.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
+	_ = storageRedis.SetJSON(ctx, cacheKey, news, newsListCacheTTL+storageRedis.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
 	return news, nil
 }
 
@@ -148,10 +149,10 @@ func (s *NewsService) GetArticleContent(ctx context.Context, articleURL string, 
 	viaVPN := s.vpnClient != nil && strings.Contains(articleURL, "jwc.ahut.edu.cn/new-article.jsp") && userID != ""
 
 	urlHash := md5Hash(articleURL)
-	cacheKey := common.CacheKeyNewsArticle(urlHash, viaVPN)
+	cacheKey := storageRedis.CacheKeyNewsArticle(urlHash, viaVPN)
 
 	var cached types.ArticleContent
-	if err := common.RedisGetJSON(ctx, cacheKey, &cached); err == nil && cached.Title != "" {
+	if err := storageRedis.GetJSON(ctx, cacheKey, &cached); err == nil && cached.Title != "" {
 		return &cached, nil
 	}
 
@@ -176,7 +177,7 @@ func (s *NewsService) GetArticleContent(ctx context.Context, articleURL string, 
 		}
 	}
 
-	_ = common.RedisSetJSON(ctx, cacheKey, content, articleCacheTTL+common.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter))
+	_ = storageRedis.SetJSON(ctx, cacheKey, content, articleCacheTTL+storageRedis.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter))
 	return content, nil
 }
 

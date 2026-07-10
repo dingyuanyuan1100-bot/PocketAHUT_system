@@ -7,20 +7,21 @@ import (
 	"testing"
 
 	"github.com/domye/campus/common"
+	storageRedis "github.com/domye/campus/storage/redis"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
 
 func TestIncrRedisCountersReturnsWhenRedisIsDisabled(t *testing.T) {
-	originalRDB := common.RDB
-	originalEnabled := common.RedisEnabled
+	originalRDB := storageRedis.RDB
+	originalEnabled := storageRedis.RedisEnabled
 	t.Cleanup(func() {
-		common.RDB = originalRDB
-		common.RedisEnabled = originalEnabled
+		storageRedis.RDB = originalRDB
+		storageRedis.RedisEnabled = originalEnabled
 	})
 
-	common.RDB = nil
-	common.RedisEnabled = false
+	storageRedis.RDB = nil
+	storageRedis.RedisEnabled = false
 
 	require.NotPanics(t, func() {
 		incrRedisCounters("/user/profile")

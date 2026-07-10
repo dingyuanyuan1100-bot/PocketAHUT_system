@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
+	storageRedis "github.com/domye/campus/storage/redis"
 	"github.com/gin-gonic/gin"
 )
 
@@ -16,8 +17,8 @@ var statsSem = make(chan struct{}, 200)
 // ---------- Redis 管道计数器 ----------
 
 func incrRedisCounters(path string) {
-	rdb := common.RDB
-	if rdb == nil || !common.RedisEnabled {
+	rdb := storageRedis.RDB
+	if rdb == nil || !storageRedis.RedisEnabled {
 		return
 	}
 

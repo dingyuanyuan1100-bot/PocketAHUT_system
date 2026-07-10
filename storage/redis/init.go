@@ -10,7 +10,7 @@ import (
 	canteenRedis "github.com/domye/campus/storage/redis/canteen"
 	commentRedis "github.com/domye/campus/storage/redis/comment"
 	notificationRedis "github.com/domye/campus/storage/redis/notification"
-	syscredentialRedis "github.com/domye/campus/storage/redis/syscredential"
+	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	userRedis "github.com/domye/campus/storage/redis/user"
 )
 
@@ -38,7 +38,7 @@ func initRepos(rdb *goredis.Client) {
 	canteenRedis.SetRDB(rdb)
 	notificationRedis.SetRDB(rdb)
 	commentRedis.SetRDB(rdb)
-	syscredentialRedis.SetRDB(rdb)
+	extSysUserCache.SetRDB(rdb)
 }
 
 // CloseRedis 释放 Redis 连接

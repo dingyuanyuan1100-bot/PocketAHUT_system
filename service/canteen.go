@@ -6,6 +6,8 @@ import (
 
 	"github.com/domye/campus/common"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
+	storageRedis "github.com/domye/campus/storage/redis"
+	canteenCache "github.com/domye/campus/storage/redis/canteen"
 	"github.com/domye/campus/types"
 )
 
@@ -42,22 +44,19 @@ func NewCanteenService() *CanteenService {
 
 // invalidateCache 清除指定的 Redis 缓存前缀
 func (s *CanteenService) invalidateCache(prefixes ...string) {
-	if !common.RedisEnabled || common.RDB == nil {
-		return
-	}
 	ctx := context.Background()
 	for _, p := range prefixes {
-		_ = common.RedisDelByPrefix(ctx, p)
+		_ = canteenCache.InvalidateByPrefix(ctx, p)
 	}
 }
 
 // ---------- 窗口 CRUD ----------
 
 func (s *CanteenService) ListWindows(q *types.WindowQuery) (*types.PaginatedRows, error) {
-	cacheKeyStr := common.CacheKeyCanteenWindows(common.CacheKey("windows", q))
 	ctx := context.Background()
+	paramsHash := storageRedis.CacheKey("windows", q)
 	var cached types.PaginatedRows
-	if common.CacheGetJSON(ctx, cacheKeyStr, &cached) {
+	if err := canteenCache.GetWindows(ctx, paramsHash, &cached); err == nil {
 		return &cached, nil
 	}
 
@@ -67,7 +66,7 @@ func (s *CanteenService) ListWindows(q *types.WindowQuery) (*types.PaginatedRows
 	}
 
 	result := &types.PaginatedRows{Total: total, Rows: list}
-	common.CacheSetJSON(ctx, cacheKeyStr, result, cacheTTLWindows)
+	_ = canteenCache.SetWindows(ctx, paramsHash, result, cacheTTLWindows)
 	return result, nil
 }
 
@@ -99,9 +98,8 @@ func (s *CanteenService) DeleteWindow(id int) error {
 
 func (s *CanteenService) ListCategories() ([]canteenDB.DishCategory, error) {
 	ctx := context.Background()
-	cacheKeyStr := common.CacheKeyCanteenCategories()
 	var cached []canteenDB.DishCategory
-	if common.CacheGetJSON(ctx, cacheKeyStr, &cached) {
+	if err := canteenCache.GetCategories(ctx, &cached); err == nil {
 		return cached, nil
 	}
 
@@ -109,7 +107,7 @@ func (s *CanteenService) ListCategories() ([]canteenDB.DishCategory, error) {
 	if err != nil {
 		return nil, err
 	}
-	common.CacheSetJSON(ctx, cacheKeyStr, list, cacheTTLCategories)
+	_ = canteenCache.SetCategories(ctx, list, cacheTTLCategories)
 	return list, nil
 }
 
@@ -141,9 +139,9 @@ func (s *CanteenService) DeleteCategory(id int) error {
 
 func (s *CanteenService) ListDishes(q *types.DishQuery) (*types.PaginatedRows, error) {
 	ctx := context.Background()
-	cacheKeyStr := common.CacheKeyCanteenDishes(common.CacheKey("dishes", q))
+	paramsHash := storageRedis.CacheKey("dishes", q)
 	var cached types.PaginatedRows
-	if common.CacheGetJSON(ctx, cacheKeyStr, &cached) {
+	if err := canteenCache.GetDishes(ctx, paramsHash, &cached); err == nil {
 		return &cached, nil
 	}
 
@@ -159,7 +157,7 @@ func (s *CanteenService) ListDishes(q *types.DishQuery) (*types.PaginatedRows, e
 	}
 
 	result := &types.PaginatedRows{Total: total, Rows: rows}
-	common.CacheSetJSON(ctx, cacheKeyStr, result, cacheTTLDishes)
+	_ = canteenCache.SetDishes(ctx, paramsHash, result, cacheTTLDishes)
 	return result, nil
 }
 
@@ -211,9 +209,9 @@ func (s *CanteenService) DeleteDish(id int) error {
 
 func (s *CanteenService) Compare(q *types.CompareQuery) (*types.CompareResponse, error) {
 	ctx := context.Background()
-	cacheKeyStr := common.CacheKeyCanteenCompare(common.CacheKey("compare", q))
+	paramsHash := storageRedis.CacheKey("compare", q)
 	var cached types.CompareResponse
-	if common.CacheGetJSON(ctx, cacheKeyStr, &cached) {
+	if err := canteenCache.GetCompare(ctx, paramsHash, &cached); err == nil {
 		return &cached, nil
 	}
 
@@ -253,6 +251,6 @@ func (s *CanteenService) Compare(q *types.CompareQuery) (*types.CompareResponse,
 	}
 
 	result := &types.CompareResponse{Items: rows, Total: stats.Count, Stats: dishStats}
-	common.CacheSetJSON(ctx, cacheKeyStr, result, cacheTTLCompare)
+	_ = canteenCache.SetCompare(ctx, paramsHash, result, cacheTTLCompare)
 	return result, nil
 }

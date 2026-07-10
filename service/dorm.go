@@ -11,6 +11,7 @@ import (
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	"github.com/domye/campus/logger"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
@@ -123,7 +124,7 @@ func generateStuTaskId(lat, lng, accuracyStr, date, taskId string) string {
 
 // ensureDormToken 确保子系统账号有有效的 token，优先从 Redis 获取，失败则重新登录
 func (s DormService) ensureDormToken(ctx context.Context, sysUserAccount, password string) (string, error) {
-	token, err := common.GetSysCredential(ctx, sysUserAccount, common.DormSysCode)
+	token, err := extSysUserCache.Get(ctx, sysUserAccount, extSysUserCache.DormSysCode)
 	if err == nil && token != nil && token.Token != "" {
 		return token.Token, nil
 	}
@@ -131,7 +132,7 @@ func (s DormService) ensureDormToken(ctx context.Context, sysUserAccount, passwo
 	if err != nil {
 		return "", fmt.Errorf("登录失败: %w", err)
 	}
-	if err := common.SetSysCredential(ctx, sysUserAccount, common.DormSysCode, loginResp.RefreshToken); err != nil {
+	if err := extSysUserCache.Set(ctx, sysUserAccount, extSysUserCache.DormSysCode, loginResp.RefreshToken); err != nil {
 		return "", fmt.Errorf("存储凭证失败: %w", err)
 	}
 	return loginResp.RefreshToken, nil
@@ -155,7 +156,7 @@ func (s DormService) DormRequest(ctx context.Context, sysUserAccount, password, 
 		if err != nil {
 			return fmt.Errorf("重新登录失败: %w", err)
 		}
-		if err := common.SetSysCredential(ctx, sysUserAccount, common.DormSysCode, loginResp.RefreshToken); err != nil {
+		if err := extSysUserCache.Set(ctx, sysUserAccount, extSysUserCache.DormSysCode, loginResp.RefreshToken); err != nil {
 			return fmt.Errorf("存储凭证失败: %w", err)
 		}
 		_, err = s.dorm_client.DoSignedRequest(loginResp.RefreshToken, method, path, params, body, result)
@@ -191,17 +192,17 @@ func (s DormService) BindDorm(ctx context.Context, userID, sysUserAccount, passw
 	if err != nil {
 		return nil, types.WrapAppError(types.ErrCodeInternal, "密码加密失败", err)
 	}
-	if err := extSysUserDB.UpsertSysUser(ctx, userID, common.DormSysCode, sysUserAccount, encryptedPwd); err != nil {
+	if err := extSysUserDB.UpsertSysUser(ctx, userID, extSysUserCache.DormSysCode, sysUserAccount, encryptedPwd); err != nil {
 		return nil, types.WrapAppError(types.ErrCodeDBError, "保存绑定信息失败", err)
 	}
 
 	// 登录成功后同步保存 token
-	if err := common.SetSysCredential(ctx, sysUserAccount, common.DormSysCode, loginResp.RefreshToken); err != nil {
+	if err := extSysUserCache.Set(ctx, sysUserAccount, extSysUserCache.DormSysCode, loginResp.RefreshToken); err != nil {
 		common.SysError("存储晚寝 token 失败: " + err.Error())
 	}
 
 	return &types.DormBindResponse{
-		SysCode:  common.DormSysCode,
+		SysCode:  extSysUserCache.DormSysCode,
 		Username: loginResp.Username,
 		NickName: loginResp.NickName,
 		BindTime: int64(loginResp.ExpiresIn),
@@ -210,7 +211,7 @@ func (s DormService) BindDorm(ctx context.Context, userID, sysUserAccount, passw
 
 // GetDormTaskInfo 获取宿舍任务信息
 func (s DormService) GetDormTaskInfo(userID string) (*types.DormTaskInfo, *types.AppError) {
-	sysUser, err := extSysUserDB.GetSysUserByUserID(context.Background(), userID, common.DormSysCode)
+	sysUser, err := extSysUserDB.GetSysUserByUserID(context.Background(), userID, extSysUserCache.DormSysCode)
 	if err != nil {
 		return nil, types.WrapAppError(types.ErrCodeNotBound, "未绑定晚寝系统", err)
 	}
@@ -264,7 +265,7 @@ func (s DormService) SendDormApiLog(ctx context.Context, sysUserAccount, passwor
 
 // DoDormSign 执行签到
 func (s DormService) DoDormSign(userID string) (*types.DormSignResponse, *types.AppError) {
-	sysUser, err := extSysUserDB.GetSysUserByUserID(context.Background(), userID, common.DormSysCode)
+	sysUser, err := extSysUserDB.GetSysUserByUserID(context.Background(), userID, extSysUserCache.DormSysCode)
 	if err != nil {
 		return nil, types.WrapAppError(types.ErrCodeNotBound, "未绑定晚寝系统", err)
 	}
