@@ -16,35 +16,48 @@ import (
 	userDB "github.com/domye/campus/storage/database/user"
 )
 
-func InitDB(db *gorm.DB) (err error) {
-	gormDB, err := connectDB(DriverPostgres)
-	if err == nil {
-		if config.DebugEnabled() {
-			gormDB = gormDB.Debug()
-		}
-
-		sqlDB, err := db.DB()
-		if err != nil {
-			return err
-		}
-		sqlDB.SetMaxIdleConns(config.SQLMaxIdleConns())
-		sqlDB.SetMaxOpenConns(config.SQLMaxOpenConns())
-		sqlDB.SetConnMaxLifetime(time.Second * time.Duration(config.SQLMaxLifetime()))
-
-		common.SysLog("数据库迁移已开始")
-		err = migrateDB(db)
-		return err
-	} else {
+// InitDB 初始化数据库连接并执行自动迁移
+// 创建数据库连接，保存到全局 DB，然后执行 AutoMigrate
+func InitDB() (err error) {
+	db, err := connectDB(DriverPostgres)
+	if err != nil {
 		common.FatalLog(err)
+		return err
 	}
-	return err
+
+	if config.DebugEnabled() {
+		db = db.Debug()
+	}
+
+	// 保存到全局 DB 并初始化各子包默认仓库
+	DB = db
+	initRepos(db)
+
+	sqlDB, err := db.DB()
+	if err != nil {
+		return err
+	}
+	sqlDB.SetMaxIdleConns(config.SQLMaxIdleConns())
+	sqlDB.SetMaxOpenConns(config.SQLMaxOpenConns())
+	sqlDB.SetConnMaxLifetime(time.Second * time.Duration(config.SQLMaxLifetime()))
+
+	common.SysLog("数据库迁移已开始")
+	return migrateDB(db)
+}
+
+// initRepos 初始化各子包默认仓库
+func initRepos(db *gorm.DB) {
+	userDB.SetDB(db)
+	dormDB.SetDB(db)
+	extSysUserDB.SetDB(db)
+	logDB.SetDB(db)
 }
 
 func migrateDB(db *gorm.DB) error {
 	err := db.AutoMigrate(
 		&userDB.User{},
 		&userDB.UserSession{},
-		&extSysUserDB.ExtUserRepo{},
+		&extSysUserDB.SysUser{},
 		&dormDB.DormBinding{},
 		&logDB.LoginLog{},
 		&logDB.OperationLog{},

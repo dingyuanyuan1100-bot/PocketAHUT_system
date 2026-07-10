@@ -10,6 +10,12 @@ type ExtUserRepo struct {
     db *gorm.DB
 }
 
+var Default ExtUserRepo
+
+func SetDB(db *gorm.DB) {
+    Default = *newExtUserRepo(db)
+}
+
 func newExtUserRepo(db *gorm.DB) *ExtUserRepo {
     return &ExtUserRepo{db: db}
 }

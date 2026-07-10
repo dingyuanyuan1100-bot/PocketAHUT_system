@@ -11,6 +11,14 @@ import (
 	"gorm.io/gorm"
 )
 
+// DB 全局数据库连接，初始化后由 InitDB 设置
+var DB *gorm.DB
+
+// GetDB 返回全局数据库连接
+func GetDB() *gorm.DB {
+	return DB
+}
+
 const (
 	DriverMySQL    = "mysql"
 	DriverPostgres = "postgres"

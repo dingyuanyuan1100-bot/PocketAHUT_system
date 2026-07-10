@@ -10,6 +10,12 @@ type DormRepo struct {
 	db *gorm.DB
 }
 
+var Default DormRepo
+
+func SetDB(db *gorm.DB) {
+	Default = *newDormRepo(db)
+}
+
 func newDormRepo(db *gorm.DB) *DormRepo {
 	return &DormRepo{db: db}
 }

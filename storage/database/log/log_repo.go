@@ -6,6 +6,12 @@ type LogRepo struct {
 	db *gorm.DB
 }
 
+var Default LogRepo
+
+func SetDB(db *gorm.DB) {
+	Default = *newLogRepo(db)
+}
+
 func newLogRepo(db *gorm.DB) *LogRepo {
 	return &LogRepo{db}
 }
