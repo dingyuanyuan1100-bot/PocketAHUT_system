@@ -4,7 +4,6 @@ import (
 	"errors"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/model"
 	"github.com/domye/campus/service"
 	"github.com/domye/campus/types"
 	"github.com/gin-gonic/gin"

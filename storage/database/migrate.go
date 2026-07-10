@@ -1,42 +1,27 @@
-package model
+package database
 
 import (
 	"time"
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
-	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+
+	canteenDB "github.com/domye/campus/storage/database/canteen"
+	commentDB "github.com/domye/campus/storage/database/comment"
+	dormDB "github.com/domye/campus/storage/database/dorm"
+	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
+	logDB "github.com/domye/campus/storage/database/log"
+	notificationDB "github.com/domye/campus/storage/database/notification"
+	userDB "github.com/domye/campus/storage/database/user"
 )
 
-var db *gorm.DB
-
-func GetDB() *gorm.DB {
-	return db
-}
-
-func chooseDB() (*gorm.DB, error) {
-	dsn := config.SQLDSN()
-
-	// 使用 PostgreSQL
-	common.SysLog("使用 PostgreSQL 作为数据库")
-
-	return gorm.Open(postgres.New(postgres.Config{
-		DSN:                  dsn,
-		PreferSimpleProtocol: true, //禁用隐式预处理语句的使用
-	}), &gorm.Config{
-		PrepareStmt: true, // precompile SQL
-	})
-
-}
-
-func InitDB() (err error) {
-	gormDB, err := chooseDB()
+func InitDB(db *gorm.DB) (err error) {
+	gormDB, err := connectDB(DriverPostgres)
 	if err == nil {
 		if config.DebugEnabled() {
 			gormDB = gormDB.Debug()
 		}
-		db = gormDB
 
 		sqlDB, err := db.DB()
 		if err != nil {
@@ -47,7 +32,7 @@ func InitDB() (err error) {
 		sqlDB.SetConnMaxLifetime(time.Second * time.Duration(config.SQLMaxLifetime()))
 
 		common.SysLog("数据库迁移已开始")
-		err = migrateDB()
+		err = migrateDB(db)
 		return err
 	} else {
 		common.FatalLog(err)
@@ -55,34 +40,33 @@ func InitDB() (err error) {
 	return err
 }
 
-func migrateDB() error {
-
+func migrateDB(db *gorm.DB) error {
 	err := db.AutoMigrate(
-		&User{},
-		&UserSession{},
-		&SysUser{},
-		&DormBinding{},
-		&LoginLog{},
-		&OperationLog{},
-		&DishCategory{},
-		&Window{},
-		&Dish{},
-
-		&Notification{},
-		&Comment{},
-		&UserTaskConfig{},
+		&userDB.User{},
+		&userDB.UserSession{},
+		&extSysUserDB.ExtUserRepo{},
+		&dormDB.DormBinding{},
+		&logDB.LoginLog{},
+		&logDB.OperationLog{},
+		&canteenDB.DishCategory{},
+		&canteenDB.Window{},
+		&canteenDB.Dish{},
+		&notificationDB.Notification{},
+		&commentDB.Comment{},
+		&userDB.UserTaskConfig{},
 	)
 	if err != nil {
 		return err
 	}
 	// 同步所有自增主键的序列，防止序列落后于已有数据导致 duplicate key 错误
-	syncSequences()
+	syncSequences(db)
 	return nil
 }
 
-func syncSequences() {
+func syncSequences(db *gorm.DB) {
 	// 白名单：仅对已知表执行序列同步，防止 SQL 注入
-	tables := []string{"users", "user_sessions", "sys_users", "dorm_bindings", "login_logs", "operation_logs",
+	tables := []string{
+		"users", "user_sessions", "sys_users", "dorm_bindings", "login_logs", "operation_logs",
 		"dish_categories", "windows", "dishes", "notifications", "comments",
 		"user_task_configs",
 	}

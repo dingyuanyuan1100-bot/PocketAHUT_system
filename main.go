@@ -18,7 +18,6 @@ import (
 	"github.com/domye/campus/controller"
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/model"
 	"github.com/domye/campus/router"
 	"github.com/domye/campus/service"
 	"github.com/gin-gonic/gin"
