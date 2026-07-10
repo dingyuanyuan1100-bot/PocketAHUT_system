@@ -3,29 +3,39 @@ package router
 import (
 	"embed"
 
-	"github.com/domye/campus/controller"
+	"github.com/domye/campus/internal/canteen"
+	"github.com/domye/campus/internal/classroom"
+	"github.com/domye/campus/internal/comment"
+	"github.com/domye/campus/internal/dorm"
+	"github.com/domye/campus/internal/electricity"
+	"github.com/domye/campus/internal/jwxt"
+	"github.com/domye/campus/internal/laundry"
+	"github.com/domye/campus/internal/library"
+	"github.com/domye/campus/internal/news"
+	"github.com/domye/campus/internal/notification"
+	"github.com/domye/campus/internal/scheduler"
+	"github.com/domye/campus/internal/stats"
+	"github.com/domye/campus/internal/user"
 	"github.com/gin-gonic/gin"
 	"github.com/leehainuo/coco"
 )
 
-// Dependencies 路由装配依赖集合，避免 router 直接依赖 client factory。
+// Dependencies 路由装配依赖集合
 type Dependencies struct {
-	DormHandler        *controller.DormHandler
-	LaundryHandler     *controller.LaundryHandler
-	ElectricityHandler *controller.ElectricityHandler
-	ClassroomHandler   *controller.ClassroomHandler
-	JwxtHandler        *controller.JwxtHandler
-	NewsHandler        *controller.NewsHandler
-	StatsHandler       *controller.StatsHandler
-	CanteenHandler     *controller.CanteenHandler
-	LibraryHandler     *controller.LibraryHandler
+	DormHandler        *dorm.Handler
+	LaundryHandler     *laundry.Handler
+	ElectricityHandler *electricity.Handler
+	ClassroomHandler   *classroom.Handler
+	JwxtHandler        *jwxt.Handler
+	NewsHandler        *news.Handler
+	StatsHandler       *stats.Handler
+	CanteenHandler     *canteen.Handler
+	LibraryHandler     *library.Handler
 
-	UserHandler         *controller.UserHandler
-	EmailVerifyHandler  *controller.EmailVerifyHandler
-	AuthHandler         *controller.AuthHandler
-	NotificationHandler *controller.NotificationHandler
-	CommentHandler      *controller.CommentHandler
-	TaskHandler         *controller.TaskHandler
+	UserHandler         *user.Handler
+	NotificationHandler *notification.Handler
+	CommentHandler      *comment.Handler
+	TaskHandler         *scheduler.Handler
 	AdminFS             embed.FS
 	AdminIndexPage      []byte
 }
@@ -40,21 +50,20 @@ func SetRouter(router *gin.Engine, deps Dependencies) {
 	router.GET("/docs/*any", gin.WrapH(docsRouter))
 
 	// 业务路由
-	SetStatsRouter(router, deps.StatsHandler)
-	SetNewsRouter(router, deps.NewsHandler)
-	SetClassroomRouter(router, deps.ClassroomHandler)
-	SetLaundryRouter(router, deps.LaundryHandler)
-	SetJwxtRouter(router, deps.JwxtHandler)
-	SetUserRouter(router, deps.UserHandler)
-	SetEmailVerifyRouter(router, deps.EmailVerifyHandler)
-	SetAuthRouter(router, deps.AuthHandler)
-	SetDormRouter(router, deps.DormHandler)
-	SetElectricityRouter(router, deps.ElectricityHandler)
-	SetCanteenRouter(router, deps.CanteenHandler)
-	SetLibraryRouter(router, deps.LibraryHandler)
-	SetNotificationRouter(router, deps.NotificationHandler)
-	SetCommentRouter(router, deps.CommentHandler)
-	SetTaskRouter(router, deps.TaskHandler)
+	stats.RegisterRoutes(router, deps.StatsHandler)
+	news.RegisterRoutes(router, deps.NewsHandler)
+	classroom.RegisterRoutes(router, deps.ClassroomHandler)
+	laundry.RegisterRoutes(router, deps.LaundryHandler)
+	jwxt.RegisterRoutes(router, deps.JwxtHandler)
+	dorm.RegisterRoutes(router, deps.DormHandler)
+	electricity.RegisterRoutes(router, deps.ElectricityHandler)
+	canteen.RegisterRoutes(router, deps.CanteenHandler)
+	library.RegisterRoutes(router, deps.LibraryHandler)
+	notification.RegisterRoutes(router, deps.NotificationHandler)
+	comment.RegisterRoutes(router, deps.CommentHandler)
+	scheduler.RegisterRoutes(router, deps.TaskHandler)
+	user.RegisterRoutes(router, deps.UserHandler)
+
 	// 管理后台前端（SPA，嵌在 Go 二进制中）
 	SetAdminWebRouter(router, deps.AdminFS, deps.AdminIndexPage)
 }

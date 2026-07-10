@@ -27,10 +27,6 @@ const (
 	DormLoginURL = DormBaseURL + "/api/flySource-auth/oauth/token"
 	// DormBasicAuth 固定 Basic 认证头
 	DormBasicAuth = "Basic Zmx5c291cmNlX3dpc2VfYXBwOkRBNzg4YXNkVURqbmFzZF9mbHlzb3VyY2VfZHNkYWREQUlVaXV3cWU="
-	// DormWechatConfigURL 获取微信签名配置地址
-	DormWechatConfigURL = DormBaseURL + "/api/flySource-base/wechat/getWechatMpConfig"
-	// DormSignURL 签到地址
-	DormSignURL = DormBaseURL + "/api/flySource-yxgl/dormSignRecord/stuSign"
 	// DormApiLogURL API日志地址
 	DormApiLogURL = DormBaseURL + "/api/flySource-base/apiLog/save?menuTitle=%E6%99%9A%E5%AE%BF%E7%AD%BE%E5%88%B0"
 )

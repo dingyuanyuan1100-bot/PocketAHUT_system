@@ -15,11 +15,25 @@ import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/controller"
+	"github.com/domye/campus/internal/canteen"
+	"github.com/domye/campus/internal/classroom"
+	"github.com/domye/campus/internal/comment"
+	"github.com/domye/campus/internal/dorm"
+	"github.com/domye/campus/internal/electricity"
+	"github.com/domye/campus/internal/jwxt"
+	"github.com/domye/campus/internal/laundry"
+	"github.com/domye/campus/internal/library"
+	"github.com/domye/campus/internal/mail"
+	"github.com/domye/campus/internal/news"
+	"github.com/domye/campus/internal/notification"
+	"github.com/domye/campus/internal/scheduler"
+	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/stats"
+	"github.com/domye/campus/internal/user"
+	"github.com/domye/campus/internal/vpncas"
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/router"
-	"github.com/domye/campus/service"
 	"github.com/domye/campus/storage/database"
 	storageRedis "github.com/domye/campus/storage/redis"
 	"github.com/gin-gonic/gin"
@@ -41,10 +55,8 @@ var lowElectricityTemplate []byte
 var gradeUpdateTemplate []byte
 
 func main() {
-	// 记录启动时间，用于计算启动耗时
 	startTime := time.Now()
 
-	// 初始化所有基础资源（.env、数据库、Redis、日志等）
 	err := InitResources()
 	if err != nil {
 		common.FatalLog("加载初始资源错误: " + err.Error())
@@ -52,7 +64,6 @@ func main() {
 	}
 	common.SysLog(common.SYSTEM_NAME + " " + common.APP_VERSION + " started")
 
-	// 非 debug 模式下切换到 Release 模式以提升性能
 	if config.GinMode() != "debug" {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -60,19 +71,9 @@ func main() {
 		common.SysLog("以调试模式运行")
 	}
 
-	// 创建 Gin 引擎实例（不含默认中间件）
 	server := gin.New()
 
-	// 启动数据清理协程（后台运行）
-	shutdown := make(chan struct{})
-	statsService := service.NewStatsService()
-	common.Go(func() { statsService.StartCleanup(shutdown) })
-	common.Go(func() { service.StartAuthTokenCleanup(shutdown) })
-
-	// 优雅关闭时通知清理协程退出
-	defer close(shutdown)
-
-	// 自定义 Panic 恢复中间件，捕获异常并返回友好的错误信息
+	// 自定义 Panic 恢复中间件
 	server.Use(gin.CustomRecovery(func(c *gin.Context, err any) {
 		common.SysLog(fmt.Sprintf("panic detected: method=%s path=%s error=%v", c.Request.Method, c.Request.URL.Path, err))
 		c.JSON(http.StatusInternalServerError, gin.H{
@@ -83,15 +84,15 @@ func main() {
 		})
 	}))
 
-	// 注册中间件（按执行顺序）
-	server.Use(middleware.CORS())            // CORS 跨域中间件
-	server.Use(middleware.Gzip())            // Gzip 响应压缩
-	server.Use(middleware.RequestId())       // 为每个请求生成唯一ID
-	server.Use(middleware.PoweredBy())       // 添加响应头 X-Powered-By
-	middleware.SetUpLogger(server)           // 访问日志中间件
-	server.Use(middleware.StatsMiddleware()) // 全量请求采集中间件
+	// 注册中间件
+	server.Use(middleware.CORS())
+	server.Use(middleware.Gzip())
+	server.Use(middleware.RequestId())
+	server.Use(middleware.PoweredBy())
+	middleware.SetUpLogger(server)
+	server.Use(middleware.StatsMiddleware())
 
-	// 共享的连接池，在各个需要http的客户端中复用
+	// 共享连接池
 	sharedTransport := &http.Transport{
 		MaxIdleConns:        100,
 		MaxIdleConnsPerHost: 20,
@@ -109,81 +110,96 @@ func main() {
 		_ = clientFactory.Close(ctx)
 	}()
 
+	recorder := shared.NewRecorder()
+
+	// ---------- 领域层装配（按依赖顺序） ----------
+
 	dormClient := clientFactory.NewDormClient()
-	dormService := service.NewDormService(dormClient)
-	dormHandler := controller.NewDormHandler(&dormService)
+	dormSvc := dorm.NewService(dormClient, recorder)
+	dormHandler := dorm.NewHandler(dormSvc)
 
 	laundryClient := clientFactory.NewLaundryClient()
-	laundryService := service.NewLaundryService(laundryClient)
-	laundryHandler := controller.NewLaundryHandler(&laundryService)
+	laundrySvc := laundry.NewService(laundryClient)
+	laundryHandler := laundry.NewHandler(laundrySvc)
 
 	electricityClient := clientFactory.NewElectricityClient()
-	electricityService := service.NewElectricityService(electricityClient)
-	electricityHandler := controller.NewElectricityHandler(&electricityService)
+	electricitySvc := electricity.NewService(electricityClient)
+	electricityHandler := electricity.NewHandler(electricitySvc)
 
 	classroomClient := clientFactory.NewClassroomClient()
-	classroomService := service.NewClassroomService(classroomClient)
-	classroomHandler := controller.NewClassroomHandler(&classroomService)
+	classroomSvc := classroom.NewService(classroomClient)
+	classroomHandler := classroom.NewHandler(classroomSvc)
 
 	vpnCasClient := clientFactory.NewVpnCasClient()
-	vpnCasService := service.NewVpnCasService(vpnCasClient)
+	vpnCasSvc := vpncas.NewService(vpnCasClient)
 
 	jwxtClient := clientFactory.NewJwxtClient()
-	var jwxtVpn *service.VpnCasService
+	var jwxtVpn *vpncas.Service
 	if config.JwxtVpnEnabled() {
-		jwxtVpn = vpnCasService
+		jwxtVpn = vpnCasSvc
 	}
-	jwxtService := service.NewJwxtService(jwxtClient, jwxtVpn)
-	jwxtHandler := controller.NewJwxtHandler(&jwxtService)
+	jwxtSvc := jwxt.NewService(jwxtClient, jwxtVpn)
+	jwxtHandler := jwxt.NewHandler(jwxtSvc)
 
-	newsService := service.NewNewsService()
-	newsHandler := controller.NewNewsHandler(newsService)
+	newsSvc := news.NewService()
+	newsHandler := news.NewHandler(newsSvc)
+	newsSvc.SetVpnClient(vpnCasSvc)
 
-	service.VerificationCodeTemplate = verificationCodeTemplate
-	mailVerificationService, err := service.NewVerificationMailService(clientFactory.MailClient())
+	// 邮箱验证码服务（需要嵌入模板，在 NewService 前赋值）
+	mail.VerificationCodeTemplate = verificationCodeTemplate
+	mailSvc, err := mail.NewService(clientFactory.MailClient())
 	if err != nil {
 		common.FatalLog("初始化邮箱验证码服务失败: " + err.Error())
 		return
 	}
-	emailVerifyHandler := controller.NewEmailVerifyHandler(mailVerificationService)
-	authHandler := controller.NewAuthHandler(mailVerificationService)
 
-	// statsService 已在上方初始化并用于启动后台清理协程，这里复用同一个实例，避免重复声明/重复创建。
-	statsHandler := controller.NewStatsHandler(statsService)
+	// statsService 用于启动后台清理协程
+	statsSvc := stats.NewService()
+	statsHandler := stats.NewHandler(statsSvc)
 
-	canteenService := service.NewCanteenService()
-	canteenHandler := controller.NewCanteenHandler(canteenService)
+	canteenSvc := canteen.NewService()
+	canteenHandler := canteen.NewHandler(canteenSvc)
 
-	libraryService := service.NewLibraryService()
-	libraryHandler := controller.NewLibraryHandler(libraryService)
+	librarySvc := library.NewService()
+	libraryHandler := library.NewHandler(librarySvc)
 
-	// 为新闻服务注入 VPN 服务（jwc 文章访问：有 VPN 绑定用户走代理，无绑定走直连）
-	newsService.SetVpnClient(vpnCasService)
+	// userSvc 依赖 mailSvc 和 recorder
+	userSvc := user.NewService(recorder, mailSvc)
+	userHandler := user.NewHandler(userSvc, mailSvc, dormSvc, jwxtSvc, vpnCasSvc)
 
-	userHandler := controller.NewUserHandler(&dormService, &jwxtService, vpnCasService)
+	commentSvc := comment.NewService()
+	commentHandler := comment.NewHandler(commentSvc)
 
-	commentService := service.NewCommentService()
-	commentHandler := controller.NewCommentHandler(commentService)
+	notificationSvc := notification.NewService()
+	notificationHandler := notification.NewHandler(notificationSvc)
 
-	notificationService := service.NewNotificationService()
-	notificationHandler := controller.NewNotificationHandler(notificationService)
+	// ---------- 后台清理协程 ----------
 
-	taskHandler := controller.NewTaskHandler()
+	shutdown := make(chan struct{})
+	defer close(shutdown)
 
-	// 定时任务调度器
+	common.Go(func() { statsSvc.StartCleanup(shutdown) })
+	common.Go(func() { userSvc.StartAuthTokenCleanup(shutdown) })
+
+	// ---------- 定时任务调度器 ----------
+
+	taskHandler := scheduler.NewHandler(nil)
+
 	if config.SchedulerEnabled() {
-		scheduler := service.NewScheduler(&electricityService, &jwxtService, clientFactory.MailClient())
-		if err := scheduler.SetElectricityTemplate(lowElectricityTemplate); err != nil {
+		sch := scheduler.NewScheduler(electricitySvc, jwxtSvc, clientFactory.MailClient())
+		if err := sch.SetElectricityTemplate(lowElectricityTemplate); err != nil {
 			common.SysError(err.Error())
 		}
-		if err := scheduler.SetGradeTemplate(gradeUpdateTemplate); err != nil {
+		if err := sch.SetGradeTemplate(gradeUpdateTemplate); err != nil {
 			common.SysError(err.Error())
 		}
-		controller.SetGlobalScheduler(scheduler)
-		common.Go(func() { scheduler.Start(context.Background()) })
+		scheduler.SetGlobalScheduler(sch)
+		taskHandler = scheduler.NewHandler(sch)
+		common.Go(func() { sch.Start(context.Background()) })
 	}
 
-	// 设置所有路由
+	// ---------- 路由注册 ----------
+
 	router.SetRouter(server, router.Dependencies{
 		DormHandler:         dormHandler,
 		LaundryHandler:      laundryHandler,
@@ -195,30 +211,25 @@ func main() {
 		CanteenHandler:      canteenHandler,
 		LibraryHandler:      libraryHandler,
 		UserHandler:         userHandler,
-		EmailVerifyHandler:  emailVerifyHandler,
-		AuthHandler:         authHandler,
 		NotificationHandler: notificationHandler,
 		CommentHandler:      commentHandler,
 		TaskHandler:         taskHandler,
 		AdminFS:             adminBuildFS,
 		AdminIndexPage:      adminIndexPage,
 	})
-	// 获取监听端口：使用环境变量 PORT，未设置时使用默认值
-	port := config.ServerPort()
 
-	// 输出启动成功信息（包含耗时和端口号）
+	// HTTP Server
+	port := config.ServerPort()
 	common.LogStartupSuccess(startTime, port)
 
-	// 配置 http.Server 超时，防止慢客户端导致 goroutine 泄漏
 	httpServer := &http.Server{
 		Addr:         ":" + port,
 		Handler:      server,
-		ReadTimeout:  30 * time.Second,  // 读取请求体的超时
-		WriteTimeout: 30 * time.Second,  // 写出响应的超时
-		IdleTimeout:  120 * time.Second, // 闲置连接的超时
+		ReadTimeout:  30 * time.Second,
+		WriteTimeout: 30 * time.Second,
+		IdleTimeout:  120 * time.Second,
 	}
 
-	// 优雅关闭：监听 SIGINT/SIGTERM 信号
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 
@@ -243,10 +254,7 @@ func main() {
 		common.SysError("邮件客户端关闭异常: " + err.Error())
 	}
 
-	// 优雅关闭日志缓冲协程（刷完未写入的日志）
 	logger.Stop()
-
-	// 释放 Redis 连接
 	storageRedis.CloseRedis()
 
 	common.SysLog("HTTP 服务器已安全关闭")
@@ -257,7 +265,6 @@ func InitResources() error {
 		return err
 	}
 
-	// 设置默认时区
 	if loc, err := time.LoadLocation(config.Timezone()); err == nil {
 		time.Local = loc
 	} else {
@@ -270,32 +277,26 @@ func InitResources() error {
 		return errors.New("配置文件版本与程序要求的配置版本不匹配，程序将退出。")
 	}
 
-	// Debug 模式下自动生成 Swagger 文档
 	if config.DebugEnabled() {
 		generateSwaggerDocs()
 	}
 
-	// 初始化日志系统（文件路径、级别、格式等）
 	logger.SetupLogger()
 
-	// 初始化主数据库（GORM 自动迁移表结构）
 	if err := database.InitDB(); err != nil {
 		common.FatalLog("初始化数据库失败: " + err.Error())
 		return err
 	}
 
-	// 初始化 Redis 客户端（如果配置了 Redis 地址）
 	if err := storageRedis.InitRedis(); err != nil {
 		return err
 	}
 
-	// 初始化微信配置
 	common.InitWeChatConfig()
 
 	return nil
 }
 
-// generateSwaggerDocs 自动生成 Swagger 文档
 func generateSwaggerDocs() {
 	cmd := exec.Command("swag", "init", "-g", "main.go", "-o", "./docs")
 	output, err := cmd.CombinedOutput()
