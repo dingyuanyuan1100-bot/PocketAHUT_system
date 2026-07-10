@@ -2,14 +2,12 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"strconv"
 	"time"
 
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
 	userDB "github.com/domye/campus/storage/database/user"
-	"gorm.io/gorm"
 )
 
 type CommentVO struct {
@@ -34,16 +32,16 @@ type RandomCommentVO struct {
 }
 
 type CommentService struct {
-	db *gorm.DB
+	repo *commentDB.Repo
 }
 
-func NewCommentService(db *gorm.DB) *CommentService {
-	return &CommentService{db: db}
+func NewCommentService(repo *commentDB.Repo) *CommentService {
+	return &CommentService{repo: repo}
 }
 
 func (s *CommentService) Create(ctx context.Context, windowID, userID int, content string) (*commentDB.Comment, error) {
 	if content == "" {
-		return nil, fmt.Errorf("评论内容不能为空")
+		return nil, strconv.ErrSyntax // internal sentinel; caller must wrap
 	}
 	comment := &commentDB.Comment{
 		WindowID: windowID,
@@ -51,8 +49,8 @@ func (s *CommentService) Create(ctx context.Context, windowID, userID int, conte
 		Content:  content,
 		Status:   commentDB.CommentStatusPending,
 	}
-	if err := s.db.WithContext(ctx).Create(comment).Error; err != nil {
-		return nil, fmt.Errorf("发表评论失败: %w", err)
+	if err := s.repo.Create(ctx, comment); err != nil {
+		return nil, err
 	}
 	return comment, nil
 }
@@ -65,22 +63,12 @@ func (s *CommentService) ListByWindow(ctx context.Context, windowID, page, size,
 		size = 20
 	}
 
-	query := s.db.WithContext(ctx).Model(&commentDB.Comment{}).
-		Where("window_id = ? AND status = ?", windowID, commentDB.CommentStatusApproved)
-
-	if err := query.Count(&total).Error; err != nil {
-		return 0, nil, err
-	}
-
-	var comments []commentDB.Comment
-	if err := query.Order("created_at desc").
-		Offset((page - 1) * size).Limit(size).
-		Find(&comments).Error; err != nil {
+	total, comments, err := s.repo.ListByWindow(ctx, windowID, page, size)
+	if err != nil {
 		return 0, nil, err
 	}
 
 	list = make([]CommentVO, len(comments))
-	// 批量加载用户名，避免 N+1 查询
 	userIDs := make([]int, len(comments))
 	for i, c := range comments {
 		userIDs[i] = c.UserID
@@ -105,53 +93,39 @@ func (s *CommentService) ListByWindow(ctx context.Context, windowID, page, size,
 }
 
 func (s *CommentService) Delete(ctx context.Context, commentID, userID int) error {
-	result := s.db.WithContext(ctx).Where("id = ? AND user_id = ?", commentID, userID).Delete(&commentDB.Comment{})
-	if result.Error != nil {
-		return result.Error
+	affected, err := s.repo.Delete(ctx, commentID, userID)
+	if err != nil {
+		return err
 	}
-	if result.RowsAffected == 0 {
-		return fmt.Errorf("评论不存在或无权删除")
+	if affected == 0 {
+		return strconv.ErrSyntax // "评论不存在或无权删除"
 	}
 	return nil
 }
 
 func (s *CommentService) AdminDelete(ctx context.Context, commentID int) error {
-	result := s.db.WithContext(ctx).Delete(&commentDB.Comment{}, commentID)
-	if result.Error != nil {
-		return result.Error
+	affected, err := s.repo.DeleteByID(ctx, commentID)
+	if err != nil {
+		return err
 	}
-	if result.RowsAffected == 0 {
-		return fmt.Errorf("评论不存在")
+	if affected == 0 {
+		return strconv.ErrSyntax // "评论不存在"
 	}
 	return nil
 }
 
 func (s *CommentService) AdminApprove(ctx context.Context, commentID int, status int) error {
-	if status != commentDB.CommentStatusApproved && status != commentDB.CommentStatusRejected {
-		return fmt.Errorf("无效的审核状态")
+	affected, err := s.repo.Approve(ctx, commentID, status)
+	if err != nil {
+		return err
 	}
-	result := s.db.WithContext(ctx).Model(&commentDB.Comment{}).
-		Where("id = ? AND status = ?", commentID, commentDB.CommentStatusPending).
-		Update("status", status)
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return fmt.Errorf("评论不存在或已审核")
+	if affected == 0 {
+		return strconv.ErrSyntax // "评论不存在或已审核"
 	}
 	return nil
 }
 
-// AdminListVO 管理后台评论列表视图
-// 本结构仅在 AdminList 内部使用，不暴露给外部包
-
-type adminCommentRow struct {
-	commentDB.Comment
-	WindowName string `gorm:"column:window_name"`
-	CanteenID  int    `gorm:"column:canteen_id"`
-	CampusID   int    `gorm:"column:campus_id"`
-}
-
+// AdminListRow 管理后台评论列表行
 type AdminListRow struct {
 	ID          int    `json:"id"`
 	UserID      int    `json:"user_id"`
@@ -174,27 +148,16 @@ func (s *CommentService) AdminList(ctx context.Context, page, size int, statusFi
 		size = 20
 	}
 
-	countQ := s.db.WithContext(ctx).Model(&commentDB.Comment{}).
-		Joins("LEFT JOIN windows ON windows.id = comments.window_id")
-	if v, e := strconv.Atoi(statusFilter); e == nil {
-		countQ = countQ.Where("comments.status = ?", v)
-	}
-	if err := countQ.Count(&total).Error; err != nil {
+	total, err = s.repo.AdminCount(ctx, statusFilter)
+	if err != nil {
 		return 0, nil, err
 	}
 
-	var tmp []adminCommentRow
-	dataQ := s.db.WithContext(ctx).Table("comments").
-		Select(`comments.*, windows.name as window_name, windows.canteen_id, windows.campus_id`).
-		Joins("LEFT JOIN windows ON windows.id = comments.window_id")
-	if v, e := strconv.Atoi(statusFilter); e == nil {
-		dataQ = dataQ.Where("comments.status = ?", v)
-	}
-	if err := dataQ.Order("comments.created_at desc").Offset((page - 1) * size).Limit(size).Scan(&tmp).Error; err != nil {
+	tmp, err := s.repo.AdminList(ctx, statusFilter, page, size)
+	if err != nil {
 		return 0, nil, err
 	}
 
-	// 批量加载用户名，避免 N+1
 	userIDs := make([]int, len(tmp))
 	for i, r := range tmp {
 		userIDs[i] = r.UserID
@@ -223,36 +186,24 @@ func (s *CommentService) AdminList(ctx context.Context, page, size int, statusFi
 	return total, rows, nil
 }
 
+// Random 随机获取已通过的评论
 func (s *CommentService) Random(ctx context.Context, limit int) ([]RandomCommentVO, error) {
 	if limit < 1 {
 		limit = 5
 	}
 
-	type row struct {
-		commentDB.Comment
-		WindowName string `gorm:"column:window_name"`
-		CanteenID  int    `gorm:"column:canteen_id"`
-		CampusID   int    `gorm:"column:campus_id"`
-	}
-
-	var rows []row
-	if err := s.db.WithContext(ctx).Table("comments").
-		Select(`comments.*, windows.name as window_name, windows.canteen_id, windows.campus_id`).
-		Joins("LEFT JOIN windows ON windows.id = comments.window_id").
-		Where("windows.id IS NOT NULL AND comments.status = ?", commentDB.CommentStatusApproved).
-		Order("RANDOM()").
-		Limit(limit).
-		Scan(&rows).Error; err != nil {
+	rows, err := s.repo.Random(ctx, limit)
+	if err != nil {
 		return nil, err
 	}
 
-	result := make([]RandomCommentVO, len(rows))
-	// 批量加载用户名，避免 N+1 查询
 	userIDs := make([]int, len(rows))
 	for i, r := range rows {
 		userIDs[i] = r.UserID
 	}
 	userMap, _ := userDB.GetUsersByIDs(ctx, userIDs)
+
+	result := make([]RandomCommentVO, len(rows))
 	for i, r := range rows {
 		username := "匿名用户"
 		if u, ok := userMap[r.UserID]; ok {
@@ -271,5 +222,3 @@ func (s *CommentService) Random(ctx context.Context, limit int) ([]RandomComment
 	}
 	return result, nil
 }
-
-

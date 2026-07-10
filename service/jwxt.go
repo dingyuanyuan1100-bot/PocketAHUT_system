@@ -13,7 +13,6 @@ import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/logger"
-	"github.com/domye/campus/storage/database"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	logDB "github.com/domye/campus/storage/database/log"
 	"github.com/domye/campus/types"
@@ -58,10 +57,7 @@ func (s JwxtService) resolveJwxtCreds(ctx context.Context, userID string) (sysUs
 
 // resolveVPNCreds 查找教务系统用户名对应的 VPN 凭证
 func (s JwxtService) resolveVPNCreds(ctx context.Context, sysUserAccount string) (string, string, error) {
-	var vpnUser extSysUserDB.SysUser
-	err := database.GetDB().WithContext(ctx).
-		Where("username = ? AND sys_code = ?", sysUserAccount, common.VpnCasSysCode).
-		First(&vpnUser).Error
+	vpnUser, err := extSysUserDB.GetSysUserByUsername(ctx, sysUserAccount, common.VpnCasSysCode)
 	if err != nil {
 		return "", "", fmt.Errorf("VPN 未绑定: %w", err)
 	}

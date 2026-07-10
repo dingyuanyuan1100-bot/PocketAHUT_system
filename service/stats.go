@@ -6,19 +6,15 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/storage/database"
 	logDB "github.com/domye/campus/storage/database/log"
 	"github.com/domye/campus/types"
-	"gorm.io/gorm"
 )
 
 // StatsService 监控统计业务层
-type StatsService struct {
-	db *gorm.DB
-}
+type StatsService struct{}
 
 func NewStatsService() *StatsService {
-	return &StatsService{db: database.GetDB()}
+	return &StatsService{}
 }
 
 // ---------- 概览 ----------
@@ -51,9 +47,8 @@ func (s *StatsService) GetSummary(ctx context.Context) (*types.SummaryResponse, 
 
 	// 从 OperationLog 获取今日活跃用户数和 IP 数
 	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	var userCount, ipCount int64
-	s.db.Model(&logDB.OperationLog{}).Where("created_at >= ? AND user_id != ''", todayStart).Distinct("user_id").Count(&userCount)
-	s.db.Model(&logDB.OperationLog{}).Where("created_at >= ?", todayStart).Distinct("ip").Count(&ipCount)
+	userCount, _ := logDB.Default.CountDistinctUserIDs(ctx, todayStart)
+	ipCount, _ := logDB.Default.CountDistinctIPs(ctx, todayStart)
 	resp.TodayUsers = userCount
 	resp.TodayIPs = ipCount
 
@@ -70,7 +65,6 @@ func (s *StatsService) GetSummary(ctx context.Context) (*types.SummaryResponse, 
 }
 
 // getWeeklyCounts 查询近 7 天（含今天）的每日请求数
-// 今天优先走 Redis 计数器（实时），历史天数从 OperationLog 表聚合
 func (s *StatsService) getWeeklyCounts(ctx context.Context, now time.Time) []types.DailyCount {
 	result := make([]types.DailyCount, 0, 7)
 	rdb := common.RDB
@@ -85,7 +79,6 @@ func (s *StatsService) getWeeklyCounts(ctx context.Context, now time.Time) []typ
 		var count int64
 
 		if i == 0 && rdb != nil && common.RedisEnabled {
-			// 今天：优先 Redis 实时计数
 			c, err := rdb.Get(ctx, fmt.Sprintf("stats:%s:count", dateCompact)).Int64()
 			if err == nil {
 				count = c
@@ -93,10 +86,10 @@ func (s *StatsService) getWeeklyCounts(ctx context.Context, now time.Time) []typ
 		}
 
 		if count == 0 {
-			// 历史天数或 Redis 不可用时：从 OperationLog 聚合
-			s.db.Model(&logDB.OperationLog{}).
-				Where("created_at >= ? AND created_at < ?", dayStart, dayEnd).
-				Count(&count)
+			c, err := logDB.Default.CountOperationLogsByRange(ctx, dayStart, dayEnd)
+			if err == nil {
+				count = c
+			}
 		}
 
 		result = append(result, types.DailyCount{
@@ -107,35 +100,21 @@ func (s *StatsService) getWeeklyCounts(ctx context.Context, now time.Time) []typ
 	return result
 }
 
-
-
 // ---------- 登录日志 ----------
 
 func (s *StatsService) GetLoginLogs(ctx context.Context, q *types.LoginLogQuery) (*types.PaginatedRows, error) {
-	offset := (q.Page - 1) * q.Size
-	query := s.db.Model(&logDB.LoginLog{})
-
-	if q.UserID != "" {
-		query = query.Where("user_id = ?", q.UserID)
-	}
-	if q.Success != nil {
-		query = query.Where("success = ?", *q.Success)
-	}
-	if q.Type > 0 {
-		query = query.Where("type = ?", q.Type)
-	}
-	if q.StartDate != "" {
-		query = query.Where("created_at >= ?", q.StartDate)
-	}
-	if q.EndDate != "" {
-		query = query.Where("created_at <= ?", q.EndDate+" 23:59:59")
+	filter := logDB.LoginLogFilter{
+		UserID:    q.UserID,
+		Success:   q.Success,
+		LoginType: q.Type,
+		StartDate: q.StartDate,
+		EndDate:   q.EndDate,
 	}
 
-	var total int64
-	query.Count(&total)
-
-	var logs []logDB.LoginLog
-	query.Order("created_at desc").Offset(offset).Limit(q.Size).Find(&logs)
+	total, logs, err := logDB.Default.ListLoginLogs(ctx, filter, q.Page, q.Size)
+	if err != nil {
+		return nil, err
+	}
 
 	rows := make([]types.LoginLogRow, 0, len(logs))
 	for _, l := range logs {
@@ -160,33 +139,19 @@ func (s *StatsService) GetLoginLogs(ctx context.Context, q *types.LoginLogQuery)
 // ---------- 操作日志 ----------
 
 func (s *StatsService) GetOperationLogs(ctx context.Context, q *types.OperationLogQuery) (*types.PaginatedRows, error) {
-	offset := (q.Page - 1) * q.Size
-	query := s.db.Model(&logDB.OperationLog{})
-
-	if q.UserID != "" {
-		query = query.Where("user_id = ?", q.UserID)
-	}
-	if q.Action != "" {
-		query = query.Where("action = ?", q.Action)
-	}
-	if q.Success != nil {
-		query = query.Where("success = ?", *q.Success)
-	}
-	if q.Type > 0 {
-		query = query.Where("type = ?", q.Type)
-	}
-	if q.StartDate != "" {
-		query = query.Where("created_at >= ?", q.StartDate)
-	}
-	if q.EndDate != "" {
-		query = query.Where("created_at <= ?", q.EndDate+" 23:59:59")
+	filter := logDB.OperationLogFilter{
+		UserID:    q.UserID,
+		Action:    q.Action,
+		Success:   q.Success,
+		OpType:    q.Type,
+		StartDate: q.StartDate,
+		EndDate:   q.EndDate,
 	}
 
-	var total int64
-	query.Count(&total)
-
-	var logs []logDB.OperationLog
-	query.Order("created_at desc").Offset(offset).Limit(q.Size).Find(&logs)
+	total, logs, err := logDB.Default.ListOperationLogs(ctx, filter, q.Page, q.Size)
+	if err != nil {
+		return nil, err
+	}
 
 	rows := make([]types.OperationLogRow, 0, len(logs))
 	for _, l := range logs {
@@ -229,27 +194,8 @@ func (s *StatsService) StartCleanup(shutdown <-chan struct{}) {
 }
 
 func (s *StatsService) doCleanup() {
+	ctx := context.Background()
 	cutoff := time.Now().AddDate(0, 0, -30)
-	s.batchDelete("login_logs", cutoff)
-	s.batchDelete("operation_logs", cutoff)
+	_ = logDB.Default.BatchDeleteTable(ctx, "login_logs", cutoff)
+	_ = logDB.Default.BatchDeleteTable(ctx, "operation_logs", cutoff)
 }
-
-// batchDelete 分批删除，避免大表锁
-func (s *StatsService) batchDelete(table string, cutoff time.Time) {
-	const limit = 1000
-	for {
-		res := s.db.Exec(fmt.Sprintf(
-			"DELETE FROM %s WHERE created_at < ? AND ctid IN (SELECT ctid FROM %s WHERE created_at < ? LIMIT %d)",
-			table, table, limit,
-		), cutoff, cutoff)
-		if res.Error != nil {
-			common.SysError(fmt.Sprintf("清理%s失败: %v", table, res.Error))
-			return
-		}
-		if res.RowsAffected == 0 {
-			break
-		}
-	}
-}
-
-

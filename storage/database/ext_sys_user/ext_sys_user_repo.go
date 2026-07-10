@@ -67,6 +67,16 @@ func (r ExtUserRepo) UpsertSysUser(ctx context.Context, userID, sysCode, usernam
 	}).Error
 }
 
+// GetSysUserByUsername 根据用户名和系统代码获取系统用户
+func (r ExtUserRepo) GetSysUserByUsername(ctx context.Context, username, sysCode string) (*SysUser, error) {
+	var sysUser SysUser
+	err := r.db.WithContext(ctx).Where("username = ? AND sys_code = ?", username, sysCode).First(&sysUser).Error
+	if err != nil {
+		return nil, err
+	}
+	return &sysUser, nil
+}
+
 // HasBinding 检查是否有某个系统的绑定
 func (r ExtUserRepo) HasBinding(ctx context.Context, userID, sysCode string) (bool, error) {
     var count int64

@@ -2,6 +2,7 @@ package notification
 
 import (
 	"context"
+	"time"
 
 	"gorm.io/gorm"
 )
@@ -70,14 +71,24 @@ func (r *Repo) List(ctx context.Context, status string, offset, limit int) ([]No
 }
 
 // GetLatestPublished 获取最新已发布通知
-func (r *Repo) GetLatestPublished(ctx context.Context, scope *gorm.DB) (*Notification, error) {
-	query := r.withStatus(r.baseQuery(ctx), statusPublished)
-	if scope != nil {
-		query = scope
-	}
-
+func (r *Repo) GetLatestPublished(ctx context.Context) (*Notification, error) {
 	var n Notification
-	err := query.Order("created_at DESC").First(&n).Error
+	err := r.withStatus(r.baseQuery(ctx), statusPublished).
+		Order("created_at DESC").
+		First(&n).Error
+	if err != nil {
+		return nil, err
+	}
+	return &n, nil
+}
+
+// GetLatestPublishedSince 获取指定时间之后的最新已发布通知
+func (r *Repo) GetLatestPublishedSince(ctx context.Context, since time.Time) (*Notification, error) {
+	var n Notification
+	err := r.withStatus(r.baseQuery(ctx), statusPublished).
+		Where("created_at >= ?", since).
+		Order("created_at DESC").
+		First(&n).Error
 	if err != nil {
 		return nil, err
 	}

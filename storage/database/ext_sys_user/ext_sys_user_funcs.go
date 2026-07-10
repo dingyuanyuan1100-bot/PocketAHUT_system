@@ -16,6 +16,10 @@ func ListSysUsersByUserID(ctx context.Context, userID string) ([]SysUser, error)
 	return Default.ListSysUsersByUserID(ctx, userID)
 }
 
+func GetSysUserByUsername(ctx context.Context, username, sysCode string) (*SysUser, error) {
+	return Default.GetSysUserByUsername(ctx, username, sysCode)
+}
+
 func UpsertSysUser(ctx context.Context, userID, sysCode, username, password string) error {
 	return Default.UpsertSysUser(ctx, userID, sysCode, username, password)
 }

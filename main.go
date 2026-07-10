@@ -20,7 +20,10 @@ import (
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/router"
 	"github.com/domye/campus/service"
+	canteenDB "github.com/domye/campus/storage/database/canteen"
+	commentDB "github.com/domye/campus/storage/database/comment"
 	"github.com/domye/campus/storage/database"
+	notificationDB "github.com/domye/campus/storage/database/notification"
 	"github.com/gin-gonic/gin"
 )
 
@@ -150,7 +153,8 @@ func main() {
 	// statsService 已在上方初始化并用于启动后台清理协程，这里复用同一个实例，避免重复声明/重复创建。
 	statsHandler := controller.NewStatsHandler(statsService)
 
-	canteenService := service.NewCanteenService()
+	db := database.GetDB()
+	canteenService := service.NewCanteenService(canteenDB.NewRepo(db))
 	canteenHandler := controller.NewCanteenHandler(canteenService)
 
 	libraryService := service.NewLibraryService()
@@ -161,10 +165,10 @@ func main() {
 
 	userHandler := controller.NewUserHandler(&dormService, &jwxtService, vpnCasService)
 
-	commentService := service.NewCommentService(database.GetDB())
+	commentService := service.NewCommentService(commentDB.NewRepo(db))
 	commentHandler := controller.NewCommentHandler(commentService)
 
-	notificationService := service.NewNotificationService()
+	notificationService := service.NewNotificationService(notificationDB.NewRepo(db))
 	notificationHandler := controller.NewNotificationHandler(notificationService)
 
 	taskHandler := controller.NewTaskHandler()
