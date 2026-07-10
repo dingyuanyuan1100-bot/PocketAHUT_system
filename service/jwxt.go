@@ -16,7 +16,6 @@ import (
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	logDB "github.com/domye/campus/storage/database/log"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
-	"github.com/domye/campus/storage/redis/jwxt"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
 	"github.com/domye/campus/types"
 	"golang.org/x/sync/singleflight"
@@ -659,7 +658,7 @@ func (s JwxtService) GetJwxtExamSchedule(ctx context.Context, userID string, par
 	}
 	allList = filtered
 
-	if err := jwxt.SetExam(ctx, userID, params.Semester, allList, 3*time.Hour+common.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
+	if err := jwxtCache.SetExam(ctx, userID, params.Semester, allList, 3*time.Hour+common.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
 		common.SysError("写入考试安排缓存失败: " + err.Error())
 	}
 
@@ -680,7 +679,7 @@ func parseExamTime(s string) (time.Time, error) {
 func (s JwxtService) GetJwxtTrainingPlan(ctx context.Context, userID string, filter types.JwxtTrainingPlanFilter) ([]types.JwxtTrainingPlanItem, error) {
 	// 1. 尝试读缓存
 	var allItems []types.JwxtTrainingPlanItem
-	if err := jwxt.GetTrainingPlan(ctx, userID, &allItems); err == nil && allItems != nil {
+	if err := jwxtCache.GetTrainingPlan(ctx, userID, &allItems); err == nil && allItems != nil {
 		// 缓存命中，直接筛选
 		return filterItems(allItems, filter), nil
 	}
@@ -697,7 +696,7 @@ func (s JwxtService) GetJwxtTrainingPlan(ctx context.Context, userID string, fil
 	}
 
 	// 3. 写入缓存（24h + 随机偏移防雪崩）
-	_ = jwxt.SetTrainingPlan(ctx, userID, allItems, 8*time.Hour+common.AddRandomTimeShift(-2*time.Hour, 2*time.Hour))
+	_ = jwxtCache.SetTrainingPlan(ctx, userID, allItems, 8*time.Hour+common.AddRandomTimeShift(-2*time.Hour, 2*time.Hour))
 
 	return filterItems(allItems, filter), nil
 }
@@ -738,7 +737,7 @@ func (s JwxtService) GetJwxtClassSchedule(userID string, params types.JwxtClassS
 // GetJwxtWeeklySchedule 按日期查询周课表（缓存 3 天左右）
 func (s JwxtService) GetJwxtWeeklySchedule(ctx context.Context, userID string, params types.JwxtWeeklyScheduleRequest) ([]types.JwxtCourseItem, error) {
 	var cached []types.JwxtCourseItem
-	if err := jwxt.GetWeekly(ctx, userID, params.Rq, &cached); err == nil && cached != nil {
+	if err := jwxtCache.GetWeekly(ctx, userID, params.Rq, &cached); err == nil && cached != nil {
 		return cached, nil
 	}
 
@@ -748,7 +747,7 @@ func (s JwxtService) GetJwxtWeeklySchedule(ctx context.Context, userID string, p
 	}
 
 	courses := common.ParseJwxtWeeklySchedule(string(body))
-	if err := jwxt.SetWeekly(ctx, userID, params.Rq, courses, 72*time.Hour+common.AddRandomTimeShift(-4*time.Hour, 4*time.Hour)); err != nil {
+	if err := jwxtCache.SetWeekly(ctx, userID, params.Rq, courses, 72*time.Hour+common.AddRandomTimeShift(-4*time.Hour, 4*time.Hour)); err != nil {
 		common.SysError("写入周课表缓存失败: " + err.Error())
 	}
 	return courses, nil
@@ -757,7 +756,7 @@ func (s JwxtService) GetJwxtWeeklySchedule(ctx context.Context, userID string, p
 // GetJwxtDailySchedule 按日期查询当日课表（缓存 3 小时）
 func (s JwxtService) GetJwxtDailySchedule(ctx context.Context, userID string, params types.JwxtWeeklyScheduleRequest) ([]types.JwxtCourseItem, error) {
 	var cached []types.JwxtCourseItem
-	if err := jwxt.GetDaily(ctx, userID, params.Rq, &cached); err == nil && cached != nil {
+	if err := jwxtCache.GetDaily(ctx, userID, params.Rq, &cached); err == nil && cached != nil {
 		return cached, nil
 	}
 
@@ -787,7 +786,7 @@ func (s JwxtService) GetJwxtDailySchedule(ctx context.Context, userID string, pa
 		}
 	}
 
-	if err := jwxt.SetDaily(ctx, userID, params.Rq, daily, 3*time.Hour+common.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
+	if err := jwxtCache.SetDaily(ctx, userID, params.Rq, daily, 3*time.Hour+common.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
 		common.SysError("写入当日课表缓存失败: " + err.Error())
 	}
 	return daily, nil
@@ -797,7 +796,7 @@ func (s JwxtService) GetJwxtDailySchedule(ctx context.Context, userID string, pa
 // 路由: /dzqd/cjpmzmdy.do?dyz=0
 func (s JwxtService) GetJwxtRankingProof(ctx context.Context, userID string, dyz string) (*types.JwxtRankingProofResponse, error) {
 	var cached types.JwxtRankingProofResponse
-	if err := jwxt.GetRankingProof(ctx, userID, &cached); err == nil {
+	if err := jwxtCache.GetRankingProof(ctx, userID, &cached); err == nil {
 		return &cached, nil
 	}
 
@@ -816,6 +815,6 @@ func (s JwxtService) GetJwxtRankingProof(ctx context.Context, userID string, dyz
 		return nil, fmt.Errorf("排名数据解析失败: %w", err)
 	}
 
-	_ = jwxt.SetRankingProof(ctx, userID, result, 4*time.Hour+common.AddRandomTimeShift(-1*time.Hour, 1*time.Hour))
+	_ = jwxtCache.SetRankingProof(ctx, userID, result, 4*time.Hour+common.AddRandomTimeShift(-1*time.Hour, 1*time.Hour))
 	return result, nil
 }
