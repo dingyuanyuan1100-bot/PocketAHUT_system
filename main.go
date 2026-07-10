@@ -21,6 +21,7 @@ import (
 	"github.com/domye/campus/router"
 	"github.com/domye/campus/service"
 	"github.com/domye/campus/storage/database"
+	storageRedis "github.com/domye/campus/storage/redis"
 	"github.com/gin-gonic/gin"
 )
 
@@ -246,7 +247,7 @@ func main() {
 	logger.Stop()
 
 	// 释放 Redis 连接
-	common.CloseRedis()
+	storageRedis.CloseRedis()
 
 	common.SysLog("HTTP 服务器已安全关闭")
 }
@@ -284,7 +285,7 @@ func InitResources() error {
 	}
 
 	// 初始化 Redis 客户端（如果配置了 Redis 地址）
-	if err := common.InitRedisClient(); err != nil {
+	if err := storageRedis.InitRedis(); err != nil {
 		return err
 	}
 
