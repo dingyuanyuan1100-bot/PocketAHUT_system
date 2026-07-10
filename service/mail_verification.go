@@ -75,16 +75,10 @@ func (modelUserEmailRepository) GetUserByID(ctx context.Context, userID string) 
 type redisVerificationCodeStore struct{}
 
 func (redisVerificationCodeStore) Set(ctx context.Context, key, value string, ttl time.Duration) error {
-	if !storageRedis.RedisEnabled {
-		return ErrVerificationStoreDisabled
-	}
 	return storageRedis.Set(ctx, key, value, ttl)
 }
 
 func (redisVerificationCodeStore) Get(ctx context.Context, key string) (string, error) {
-	if !storageRedis.RedisEnabled {
-		return "", ErrVerificationStoreDisabled
-	}
 	value, err := storageRedis.Get(ctx, key)
 	if storageRedis.IsNil(err) {
 		return "", ErrVerificationCodeExpired
@@ -93,9 +87,6 @@ func (redisVerificationCodeStore) Get(ctx context.Context, key string) (string, 
 }
 
 func (redisVerificationCodeStore) Delete(ctx context.Context, key string) error {
-	if !storageRedis.RedisEnabled {
-		return ErrVerificationStoreDisabled
-	}
 	return storageRedis.Del(ctx, key)
 }
 
@@ -227,11 +218,7 @@ func (s *VerificationMailService) acquireSendPermission(ctx context.Context, use
 		return nil
 	}
 
-	if !storageRedis.RedisEnabled || storageRedis.RDB == nil {
-		return ErrVerificationStoreDisabled
-	}
-
-	ok, err := storageRedis.RDB.SetNX(ctx, userID, "1", s.sendGap).Result()
+	ok, err := storageRedis.SetNX(ctx, userID, "1", s.sendGap)
 	if err != nil {
 		return fmt.Errorf("校验验证码发送频率失败: %w", err)
 	}
@@ -243,9 +230,6 @@ func (s *VerificationMailService) acquireSendPermission(ctx context.Context, use
 }
 
 func (s *VerificationMailService) releaseSendPermission(ctx context.Context, rateLimitKey string) {
-	if !storageRedis.RedisEnabled || storageRedis.RDB == nil {
-		return
-	}
 
 	if err := storageRedis.Del(ctx, rateLimitKey); err != nil {
 		common.SysError("释放验证码发送频率限制失败: " + err.Error())

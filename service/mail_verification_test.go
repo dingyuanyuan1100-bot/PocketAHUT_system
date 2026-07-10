@@ -12,7 +12,6 @@ import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
-	storageRedis "github.com/domye/campus/storage/redis"
 	"github.com/domye/campus/mail"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"
@@ -119,18 +118,6 @@ func newVerificationMailServiceForTest(t *testing.T, store *mockVerificationCode
 	}
 }
 
-func disableRedisForVerificationTest(t *testing.T) {
-	t.Helper()
-	oldEnabled := storageRedis.RedisEnabled
-	oldRDB := storageRedis.RDB
-	storageRedis.RedisEnabled = false
-	storageRedis.RDB = nil
-	t.Cleanup(func() {
-		storageRedis.RedisEnabled = oldEnabled
-		storageRedis.RDB = oldRDB
-	})
-}
-
 func TestNewVerificationMailServiceRequiresGateway(t *testing.T) {
 	ensureServiceTestConfig(t)
 
@@ -207,32 +194,12 @@ func TestSendVerificationCodeToEmailRequiresEmail(t *testing.T) {
 }
 
 func TestAcquireSendPermissionSkipsWhenSendGapDisabled(t *testing.T) {
-	disableRedisForVerificationTest(t)
 	svc := newVerificationMailServiceForTest(t, &mockVerificationCodeStore{}, &mockMailGateway{})
 	svc.sendGap = 0
 
 	err := svc.acquireSendPermission(context.Background(), verificationCodeRateLimitKey("42"))
 
 	require.NoError(t, err)
-}
-
-func TestAcquireSendPermissionRequiresRedisWhenSendGapEnabled(t *testing.T) {
-	disableRedisForVerificationTest(t)
-	svc := newVerificationMailServiceForTest(t, &mockVerificationCodeStore{}, &mockMailGateway{})
-	svc.sendGap = time.Minute
-
-	err := svc.acquireSendPermission(context.Background(), verificationCodeRateLimitKey("42"))
-
-	require.ErrorIs(t, err, ErrVerificationStoreDisabled)
-}
-
-func TestReleaseSendPermissionIgnoresDisabledRedis(t *testing.T) {
-	disableRedisForVerificationTest(t)
-	svc := newVerificationMailServiceForTest(t, &mockVerificationCodeStore{}, &mockMailGateway{})
-
-	require.NotPanics(t, func() {
-		svc.releaseSendPermission(context.Background(), verificationCodeRateLimitKey("42"))
-	})
 }
 
 // TestSendVerificationCodeToEmailStoresCodeAndEnqueuesMail 验证成功发送时会缓存验证码并创建邮件任务。

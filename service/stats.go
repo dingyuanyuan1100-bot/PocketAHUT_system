@@ -2,12 +2,11 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/domye/campus/common"
-	storageRedis "github.com/domye/campus/storage/redis"
 	logDB "github.com/domye/campus/storage/database/log"
+	"github.com/domye/campus/storage/redis/stats"
 	"github.com/domye/campus/types"
 )
 
@@ -22,28 +21,17 @@ func NewStatsService() *StatsService {
 
 func (s *StatsService) GetSummary(ctx context.Context) (*types.SummaryResponse, error) {
 	now := time.Now()
-	date := now.Format("20060102")
 	resp := &types.SummaryResponse{
 		Hourly: make([]int64, 24),
 	}
 
-	rdb := storageRedis.RDB
-	if rdb != nil && storageRedis.RedisEnabled {
-		count, _ := rdb.Get(ctx, fmt.Sprintf("stats:%s:count", date)).Int64()
-		resp.TodayRequests = count
-
-		for i := 0; i < 24; i++ {
-			h, _ := rdb.Get(ctx, fmt.Sprintf("stats:%s:pv:hour:%02d", date, i)).Int64()
-			resp.Hourly[i] = h
-		}
-
-		paths, _ := rdb.ZRevRangeWithScores(ctx, "stats:top:path", 0, 9).Result()
-		for _, z := range paths {
-			resp.TopPaths = append(resp.TopPaths, types.PathCount{
-				Path:  z.Member.(string),
-				Count: int64(z.Score),
-			})
-		}
+	resp.TodayRequests = stats.GetTodayCount(ctx, now)
+	copy(resp.Hourly, stats.GetHourlyCounts(ctx, now))
+	for _, p := range stats.GetTopPaths(ctx, 10) {
+		resp.TopPaths = append(resp.TopPaths, types.PathCount{
+			Path:  p.Path,
+			Count: p.Count,
+		})
 	}
 
 	// 从 OperationLog 获取今日活跃用户数和 IP 数
@@ -68,7 +56,6 @@ func (s *StatsService) GetSummary(ctx context.Context) (*types.SummaryResponse, 
 // getWeeklyCounts 查询近 7 天（含今天）的每日请求数
 func (s *StatsService) getWeeklyCounts(ctx context.Context, now time.Time) []types.DailyCount {
 	result := make([]types.DailyCount, 0, 7)
-	rdb := storageRedis.RDB
 
 	for i := 6; i >= 0; i-- {
 		d := now.AddDate(0, 0, -i)
@@ -79,11 +66,8 @@ func (s *StatsService) getWeeklyCounts(ctx context.Context, now time.Time) []typ
 
 		var count int64
 
-		if i == 0 && rdb != nil && storageRedis.RedisEnabled {
-			c, err := rdb.Get(ctx, fmt.Sprintf("stats:%s:count", dateCompact)).Int64()
-			if err == nil {
-				count = c
-			}
+		if i == 0 {
+			count = stats.GetDailyCount(ctx, dateCompact)
 		}
 
 		if count == 0 {

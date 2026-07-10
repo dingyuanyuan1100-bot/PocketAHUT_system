@@ -14,6 +14,7 @@ import (
 
 	"github.com/domye/campus/common"
 	storageRedis "github.com/domye/campus/storage/redis"
+	"github.com/domye/campus/storage/redis/news"
 	"github.com/domye/campus/types"
 	"github.com/go-resty/resty/v2"
 )
@@ -67,19 +68,18 @@ func (s *NewsService) SetVpnClient(v *VpnCasService) {
 
 // GetNews 获取指定类别的新闻列表（含缓存）
 func (s *NewsService) GetNews(ctx context.Context, newsType NewsType) ([]types.NewsItem, error) {
-	cacheKey := storageRedis.CacheKeyNewsList(string(newsType))
 	var cached []types.NewsItem
-	if err := storageRedis.GetJSON(ctx, cacheKey, &cached); err == nil && cached != nil {
+	if err := news.GetList(ctx, string(newsType), &cached); err == nil && cached != nil {
 		return cached, nil
 	}
 
-	news, err := s.fetchNews(newsType)
+	items, err := s.fetchNews(newsType)
 	if err != nil {
 		return nil, err
 	}
 
-	_ = storageRedis.SetJSON(ctx, cacheKey, news, newsListCacheTTL+storageRedis.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
-	return news, nil
+	_ = news.SetList(ctx, string(newsType), items, newsListCacheTTL+storageRedis.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
+	return items, nil
 }
 
 // fetchNews 从学校网站获取新闻列表（无缓存）
@@ -149,10 +149,9 @@ func (s *NewsService) GetArticleContent(ctx context.Context, articleURL string, 
 	viaVPN := s.vpnClient != nil && strings.Contains(articleURL, "jwc.ahut.edu.cn/new-article.jsp") && userID != ""
 
 	urlHash := md5Hash(articleURL)
-	cacheKey := storageRedis.CacheKeyNewsArticle(urlHash, viaVPN)
 
 	var cached types.ArticleContent
-	if err := storageRedis.GetJSON(ctx, cacheKey, &cached); err == nil && cached.Title != "" {
+	if err := news.GetArticle(ctx, urlHash, viaVPN, &cached); err == nil && cached.Title != "" {
 		return &cached, nil
 	}
 
@@ -177,7 +176,7 @@ func (s *NewsService) GetArticleContent(ctx context.Context, articleURL string, 
 		}
 	}
 
-	_ = storageRedis.SetJSON(ctx, cacheKey, content, articleCacheTTL+storageRedis.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter))
+	_ = news.SetArticle(ctx, urlHash, viaVPN, content, articleCacheTTL+storageRedis.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter))
 	return content, nil
 }
 

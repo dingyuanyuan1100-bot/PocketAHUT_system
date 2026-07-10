@@ -2,12 +2,11 @@ package ext_sys_user
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"sync"
 	"time"
 
-	goredis "github.com/go-redis/redis/v8"
+	"github.com/domye/campus/storage/redis"
 )
 
 // SysCredential 子系统凭证
@@ -36,15 +35,9 @@ const (
 
 // ---------- Repo ----------
 
-type SysCredentialRepo struct {
-	rdb *goredis.Client
-}
+type SysCredentialRepo struct{}
 
 var Default SysCredentialRepo
-
-func SetRDB(rdb *goredis.Client) {
-	Default = SysCredentialRepo{rdb: rdb}
-}
 
 // sysCredentialKey 获取用户子系统凭证的 Redis key
 func sysCredentialKey(userID string) string {
@@ -53,13 +46,13 @@ func sysCredentialKey(userID string) string {
 
 // Get 从 Redis 获取指定子系统的凭证
 func (r *SysCredentialRepo) Get(ctx context.Context, userID, sysCode string) (*SysCredential, error) {
-	if r.rdb == nil {
-		return nil, fmt.Errorf("redis 未启用")
-	}
 	key := sysCredentialKey(userID)
 
 	var creds SysCredentials
-	if err := r.getJSON(ctx, key, &creds); err != nil {
+	if err := redis.GetJSON(ctx, key, &creds); err != nil {
+		if redis.IsNil(err) {
+			return nil, nil
+		}
 		return nil, err
 	}
 
@@ -68,14 +61,14 @@ func (r *SysCredentialRepo) Get(ctx context.Context, userID, sysCode string) (*S
 
 // All 从 Redis 获取用户所有子系统凭证
 func (r *SysCredentialRepo) All(ctx context.Context, userID string) (SysCredentials, error) {
-	if r.rdb == nil {
-		return nil, fmt.Errorf("redis 未启用")
-	}
 	key := sysCredentialKey(userID)
 
 	var creds SysCredentials
-	if err := r.getJSON(ctx, key, &creds); err != nil {
-		return make(SysCredentials), nil
+	if err := redis.GetJSON(ctx, key, &creds); err != nil {
+		if redis.IsNil(err) {
+			return make(SysCredentials), nil
+		}
+		return nil, err
 	}
 
 	return creds, nil
@@ -91,9 +84,6 @@ func getUserCredMu(userID string) *sync.Mutex {
 
 // Set 设置指定子系统的凭证
 func (r *SysCredentialRepo) Set(ctx context.Context, userID, sysCode, token string) error {
-	if r.rdb == nil {
-		return fmt.Errorf("redis 未启用")
-	}
 	mu := getUserCredMu(userID)
 	mu.Lock()
 	defer mu.Unlock()
@@ -114,14 +104,11 @@ func (r *SysCredentialRepo) Set(ctx context.Context, userID, sysCode, token stri
 	creds[sysCode].Token = token
 	creds[sysCode].UpdatedAt = now
 
-	return r.setJSON(ctx, key, creds, SysCredentialExpiration)
+	return redis.SetJSON(ctx, key, creds, SysCredentialExpiration)
 }
 
 // Delete 删除指定子系统的凭证
 func (r *SysCredentialRepo) Delete(ctx context.Context, userID, sysCode string) error {
-	if r.rdb == nil {
-		return fmt.Errorf("redis 未启用")
-	}
 	mu := getUserCredMu(userID)
 	mu.Lock()
 	defer mu.Unlock()
@@ -136,10 +123,10 @@ func (r *SysCredentialRepo) Delete(ctx context.Context, userID, sysCode string) 
 	delete(creds, sysCode)
 
 	if len(creds) == 0 {
-		return r.rdb.Del(ctx, key).Err()
+		return redis.Del(ctx, key)
 	}
 
-	return r.setJSON(ctx, key, creds, SysCredentialExpiration)
+	return redis.SetJSON(ctx, key, creds, SysCredentialExpiration)
 }
 
 // ---------- 电费系统公共凭证 ----------
@@ -151,11 +138,8 @@ const (
 
 // GetElectricityCredential 从 Redis 获取电费系统公共凭证
 func (r *SysCredentialRepo) GetElectricityCredential(ctx context.Context) (map[string]string, error) {
-	if r.rdb == nil {
-		return nil, fmt.Errorf("redis 未启用")
-	}
 	var cookies map[string]string
-	if err := r.getJSON(ctx, ElectricityCredentialKey, &cookies); err != nil {
+	if err := redis.GetJSON(ctx, ElectricityCredentialKey, &cookies); err != nil {
 		return nil, err
 	}
 	return cookies, nil
@@ -163,26 +147,5 @@ func (r *SysCredentialRepo) GetElectricityCredential(ctx context.Context) (map[s
 
 // SetElectricityCredential 设置电费系统公共凭证
 func (r *SysCredentialRepo) SetElectricityCredential(ctx context.Context, cookies map[string]string) error {
-	if r.rdb == nil {
-		return fmt.Errorf("redis 未启用")
-	}
-	return r.setJSON(ctx, ElectricityCredentialKey, cookies, SysCredentialExpiration)
-}
-
-// ---------- 内部 ----------
-
-func (r *SysCredentialRepo) getJSON(ctx context.Context, key string, dest any) error {
-	data, err := r.rdb.Get(ctx, key).Bytes()
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(data, dest)
-}
-
-func (r *SysCredentialRepo) setJSON(ctx context.Context, key string, value any, ttl time.Duration) error {
-	data, err := json.Marshal(value)
-	if err != nil {
-		return fmt.Errorf("序列化失败: %w", err)
-	}
-	return r.rdb.Set(ctx, key, data, ttl).Err()
+	return redis.SetJSON(ctx, ElectricityCredentialKey, cookies, SysCredentialExpiration)
 }

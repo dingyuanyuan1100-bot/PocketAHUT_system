@@ -1,30 +1,22 @@
 package middleware
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/domye/campus/common"
-	storageRedis "github.com/domye/campus/storage/redis"
+	"github.com/domye/campus/storage/redis/stats"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
 
-func TestIncrRedisCountersReturnsWhenRedisIsDisabled(t *testing.T) {
-	originalRDB := storageRedis.RDB
-	originalEnabled := storageRedis.RedisEnabled
-	t.Cleanup(func() {
-		storageRedis.RDB = originalRDB
-		storageRedis.RedisEnabled = originalEnabled
-	})
-
-	storageRedis.RDB = nil
-	storageRedis.RedisEnabled = false
-
+func TestStatsIncrCountersDoesNotPanicWhenRedisIsDisabled(t *testing.T) {
 	require.NotPanics(t, func() {
-		incrRedisCounters("/user/profile")
+		stats.IncrCounters(context.Background(), "/user/profile", time.Now())
 	})
 }
 

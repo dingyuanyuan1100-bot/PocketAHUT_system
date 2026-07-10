@@ -14,6 +14,7 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/logger"
 	storageRedis "github.com/domye/campus/storage/redis"
+	"github.com/domye/campus/storage/redis/jwxt"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	logDB "github.com/domye/campus/storage/database/log"
@@ -494,9 +495,8 @@ func (s JwxtService) GetJwxtGrades(ctx context.Context, userID string, params ty
 // buildPlanScoreMap 从培养方案缓存（或拉取）构建课程名→分数映射
 // 使用 Background context 避免 HTTP 请求取消影响后台富集
 func (s JwxtService) buildPlanScoreMap(ctx context.Context, userID string) map[string]string {
-	cacheKey := storageRedis.CacheKeyJwxtTrainingPlan(userID)
 	var items []types.JwxtTrainingPlanItem
-	if storageRedis.CacheGetJSON(ctx, cacheKey, &items) {
+	if err := jwxt.Default.GetTrainingPlan(ctx, userID, &items); err == nil && items != nil {
 		goto build
 	}
 	// 缓存未命中，用 Background context 拉取（防 HTTP 断开导致取消）
@@ -556,9 +556,8 @@ func (s JwxtService) GetJwxtGradesWithPlan(ctx context.Context, userID string, p
 
 // GetJwxtTextbooks 查询教材（缓存 6 小时 + 随机偏移）
 func (s JwxtService) GetJwxtTextbooks(ctx context.Context, userID string, params types.JwxtTextbookRequest) ([]types.JwxtTextbookItem, error) {
-	cacheKey := storageRedis.CacheKeyJwxtTextbook(userID, params.Xnxqid)
 	var cached []types.JwxtTextbookItem
-	if storageRedis.CacheGetJSON(ctx, cacheKey, &cached) {
+	if err := jwxt.Default.GetTextbook(ctx, userID, params.Xnxqid, &cached); err == nil && cached != nil {
 		return cached, nil
 	}
 
@@ -574,7 +573,7 @@ func (s JwxtService) GetJwxtTextbooks(ctx context.Context, userID string, params
 		return nil, errors.New("解析教材数据失败")
 	}
 
-	storageRedis.CacheSetJSON(ctx, cacheKey, items, 6*time.Hour+storageRedis.AddRandomTimeShift(-1*time.Hour, 1*time.Hour))
+	_ = jwxt.Default.SetTextbook(ctx, userID, params.Xnxqid, items, 6*time.Hour+storageRedis.AddRandomTimeShift(-1*time.Hour, 1*time.Hour))
 	return items, nil
 }
 
@@ -598,9 +597,8 @@ func (s JwxtService) GetJwxtGradeDetail(userID string, params types.JwxtGradeDet
 
 // GetJwxtExamSchedule 查询考试安排（缓存 3 小时左右）
 func (s JwxtService) GetJwxtExamSchedule(ctx context.Context, userID string, params types.JwxtExamScheduleRequest) ([]types.JwxtExamScheduleResponse, error) {
-	cacheKey := storageRedis.CacheKeyJwxtExam(userID, params.Semester)
 	var cached []types.JwxtExamScheduleResponse
-	if err := storageRedis.GetJSON(ctx, cacheKey, &cached); err == nil && cached != nil {
+	if err := jwxt.Default.GetExam(ctx, userID, params.Semester, &cached); err == nil && cached != nil {
 		return cached, nil
 	}
 
@@ -661,7 +659,7 @@ func (s JwxtService) GetJwxtExamSchedule(ctx context.Context, userID string, par
 	}
 	allList = filtered
 
-	if err := storageRedis.SetJSON(ctx, cacheKey, allList, 3*time.Hour+storageRedis.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
+	if err := jwxt.SetExam(ctx, userID, params.Semester, allList, 3*time.Hour+storageRedis.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
 		common.SysError("写入考试安排缓存失败: " + err.Error())
 	}
 
@@ -681,9 +679,8 @@ func parseExamTime(s string) (time.Time, error) {
 // 返回全量筛选后的数据，分页由 caller 处理
 func (s JwxtService) GetJwxtTrainingPlan(ctx context.Context, userID string, filter types.JwxtTrainingPlanFilter) ([]types.JwxtTrainingPlanItem, error) {
 	// 1. 尝试读缓存
-	cacheKey := storageRedis.CacheKeyJwxtTrainingPlan(userID)
 	var allItems []types.JwxtTrainingPlanItem
-	if storageRedis.CacheGetJSON(ctx, cacheKey, &allItems) {
+	if err := jwxt.GetTrainingPlan(ctx, userID, &allItems); err == nil && allItems != nil {
 		// 缓存命中，直接筛选
 		return filterItems(allItems, filter), nil
 	}
@@ -700,7 +697,7 @@ func (s JwxtService) GetJwxtTrainingPlan(ctx context.Context, userID string, fil
 	}
 
 	// 3. 写入缓存（24h + 随机偏移防雪崩）
-	storageRedis.CacheSetJSON(ctx, cacheKey, allItems, 8*time.Hour+storageRedis.AddRandomTimeShift(-2*time.Hour, 2*time.Hour))
+	_ = jwxt.SetTrainingPlan(ctx, userID, allItems, 8*time.Hour+storageRedis.AddRandomTimeShift(-2*time.Hour, 2*time.Hour))
 
 	return filterItems(allItems, filter), nil
 }
@@ -740,9 +737,8 @@ func (s JwxtService) GetJwxtClassSchedule(userID string, params types.JwxtClassS
 
 // GetJwxtWeeklySchedule 按日期查询周课表（缓存 3 天左右）
 func (s JwxtService) GetJwxtWeeklySchedule(ctx context.Context, userID string, params types.JwxtWeeklyScheduleRequest) ([]types.JwxtCourseItem, error) {
-	cacheKey := storageRedis.CacheKeyJwxtWeekly(userID, params.Rq)
 	var cached []types.JwxtCourseItem
-	if err := storageRedis.GetJSON(ctx, cacheKey, &cached); err == nil && cached != nil {
+	if err := jwxt.GetWeekly(ctx, userID, params.Rq, &cached); err == nil && cached != nil {
 		return cached, nil
 	}
 
@@ -752,7 +748,7 @@ func (s JwxtService) GetJwxtWeeklySchedule(ctx context.Context, userID string, p
 	}
 
 	courses := common.ParseJwxtWeeklySchedule(string(body))
-	if err := storageRedis.SetJSON(ctx, cacheKey, courses, 72*time.Hour+storageRedis.AddRandomTimeShift(-4*time.Hour, 4*time.Hour)); err != nil {
+	if err := jwxt.SetWeekly(ctx, userID, params.Rq, courses, 72*time.Hour+storageRedis.AddRandomTimeShift(-4*time.Hour, 4*time.Hour)); err != nil {
 		common.SysError("写入周课表缓存失败: " + err.Error())
 	}
 	return courses, nil
@@ -760,9 +756,8 @@ func (s JwxtService) GetJwxtWeeklySchedule(ctx context.Context, userID string, p
 
 // GetJwxtDailySchedule 按日期查询当日课表（缓存 3 小时）
 func (s JwxtService) GetJwxtDailySchedule(ctx context.Context, userID string, params types.JwxtWeeklyScheduleRequest) ([]types.JwxtCourseItem, error) {
-	cacheKey := storageRedis.CacheKeyJwxtDaily(userID, params.Rq)
 	var cached []types.JwxtCourseItem
-	if err := storageRedis.GetJSON(ctx, cacheKey, &cached); err == nil && cached != nil {
+	if err := jwxt.GetDaily(ctx, userID, params.Rq, &cached); err == nil && cached != nil {
 		return cached, nil
 	}
 
@@ -792,7 +787,7 @@ func (s JwxtService) GetJwxtDailySchedule(ctx context.Context, userID string, pa
 		}
 	}
 
-	if err := storageRedis.SetJSON(ctx, cacheKey, daily, 3*time.Hour+storageRedis.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
+	if err := jwxt.SetDaily(ctx, userID, params.Rq, daily, 3*time.Hour+storageRedis.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
 		common.SysError("写入当日课表缓存失败: " + err.Error())
 	}
 	return daily, nil
@@ -801,9 +796,8 @@ func (s JwxtService) GetJwxtDailySchedule(ctx context.Context, userID string, pa
 // GetJwxtRankingProof 查询成绩排名证明（PDF 解析为结构化 JSON，缓存 4 小时）。
 // 路由: /dzqd/cjpmzmdy.do?dyz=0
 func (s JwxtService) GetJwxtRankingProof(ctx context.Context, userID string, dyz string) (*types.JwxtRankingProofResponse, error) {
-	cacheKey := storageRedis.CacheKeyJwxtRankingProof(userID)
 	var cached types.JwxtRankingProofResponse
-	if storageRedis.CacheGetJSON(ctx, cacheKey, &cached) {
+	if err := jwxt.GetRankingProof(ctx, userID, &cached); err == nil {
 		return &cached, nil
 	}
 
@@ -822,6 +816,6 @@ func (s JwxtService) GetJwxtRankingProof(ctx context.Context, userID string, dyz
 		return nil, fmt.Errorf("排名数据解析失败: %w", err)
 	}
 
-	storageRedis.CacheSetJSON(ctx, cacheKey, result, 4*time.Hour+storageRedis.AddRandomTimeShift(-1*time.Hour, 1*time.Hour))
+	_ = jwxt.SetRankingProof(ctx, userID, result, 4*time.Hour+storageRedis.AddRandomTimeShift(-1*time.Hour, 1*time.Hour))
 	return result, nil
 }

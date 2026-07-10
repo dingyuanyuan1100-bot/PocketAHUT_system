@@ -118,12 +118,10 @@ func (s *Scheduler) dispatch(ctx context.Context, cfg userDB.UserTaskConfig) {
 		defer func() { <-s.sem }()
 
 		// 幂等锁：同用户同任务同天只执行一次
-		if storageRedis.RedisEnabled && storageRedis.RDB != nil {
-			lockKey := fmt.Sprintf("task:lock:%d:%s:%s", cfg.UserID, cfg.TaskType, time.Now().Format("2006-01-02"))
-			ok, err := storageRedis.RDB.SetNX(ctx, lockKey, "1", 2*time.Hour).Result()
-			if err != nil || !ok {
-				return
-			}
+		lockKey := fmt.Sprintf("task:lock:%d:%s:%s", cfg.UserID, cfg.TaskType, time.Now().Format("2006-01-02"))
+		ok, err := storageRedis.SetNX(ctx, lockKey, "1", 2*time.Hour)
+		if err != nil || !ok {
+			return
 		}
 
 		switch cfg.TaskType {
@@ -415,15 +413,12 @@ func (s *Scheduler) lastSentKey(userID int, taskType string) string {
 }
 
 func (s *Scheduler) updateLastSent(ctx context.Context, userID int, taskType string) {
-	if !storageRedis.RedisEnabled || storageRedis.RDB == nil {
-		return
-	}
 	_ = storageRedis.Set(ctx, s.lastSentKey(userID, taskType), fmt.Sprintf("%d", time.Now().Unix()), 0)
 }
 
 // checkAutoDisable 检查是否长时间未触发提醒，若是则自动关闭任务并发送通知
 func (s *Scheduler) checkAutoDisable(ctx context.Context, userID int, taskType string, maxDays int) {
-	if maxDays <= 0 || !storageRedis.RedisEnabled || storageRedis.RDB == nil {
+	if maxDays <= 0 {
 		return
 	}
 
