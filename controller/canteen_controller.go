@@ -4,8 +4,8 @@ import (
 	"strconv"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/model"
 	"github.com/domye/campus/service"
+	canteenDB "github.com/domye/campus/storage/database/canteen"
 	"github.com/domye/campus/types"
 	"github.com/gin-gonic/gin"
 )
@@ -54,13 +54,13 @@ func (h *CanteenHandler) ListWindows(c *gin.Context) {
 // @Description 创建新的食堂窗口
 // @Tags 食堂管理
 // @Security AdminAuth
-// @Param request body model.Window true "窗口信息"
-// @Success 200 {object} common.Response{data=model.Window}
+// @Param request body canteenDB.Window true "窗口信息"
+// @Success 200 {object} common.Response{data=canteenDB.Window}
 // @Failure 400 {object} common.Response "参数错误"
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/window [post]
 func (h *CanteenHandler) CreateWindow(c *gin.Context) {
-	var req model.Window
+	var req canteenDB.Window
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -131,7 +131,7 @@ func (h *CanteenHandler) DeleteWindow(c *gin.Context) {
 // @Description 查询所有菜品分类
 // @Tags 食堂管理
 // @Security AdminAuth
-// @Success 200 {object} common.Response{data=[]model.DishCategory}
+// @Success 200 {object} common.Response{data=[]canteenDB.DishCategory}
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish-category [get]
 func (h *CanteenHandler) ListCategories(c *gin.Context) {
@@ -148,13 +148,13 @@ func (h *CanteenHandler) ListCategories(c *gin.Context) {
 // @Description 创建菜品分类（如面食、荤菜）
 // @Tags 食堂管理
 // @Security AdminAuth
-// @Param request body model.DishCategory true "分类信息"
-// @Success 200 {object} common.Response{data=model.DishCategory}
+// @Param request body canteenDB.DishCategory true "分类信息"
+// @Success 200 {object} common.Response{data=canteenDB.DishCategory}
 // @Failure 400 {object} common.Response "参数错误"
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish-category [post]
 func (h *CanteenHandler) CreateCategory(c *gin.Context) {
-	var req model.DishCategory
+	var req canteenDB.DishCategory
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -264,13 +264,13 @@ func (h *CanteenHandler) ListDishes(c *gin.Context) {
 // @Description 创建新菜品
 // @Tags 食堂管理
 // @Security AdminAuth
-// @Param request body model.Dish true "菜品信息"
-// @Success 200 {object} common.Response{data=model.Dish}
+// @Param request body canteenDB.Dish true "菜品信息"
+// @Success 200 {object} common.Response{data=canteenDB.Dish}
 // @Failure 400 {object} common.Response "参数错误"
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /admin/dish [post]
 func (h *CanteenHandler) CreateDish(c *gin.Context) {
-	var req model.Dish
+	var req canteenDB.Dish
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return

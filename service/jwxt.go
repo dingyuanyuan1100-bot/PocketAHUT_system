@@ -13,7 +13,9 @@ import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/logger"
-	"github.com/domye/campus/model"
+	"github.com/domye/campus/storage/database"
+	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
+	logDB "github.com/domye/campus/storage/database/log"
 	"github.com/domye/campus/types"
 	"golang.org/x/sync/singleflight"
 )
@@ -43,7 +45,7 @@ func NewJwxtService(jwxtClient JwxtGateway, vpnCasService *VpnCasService) JwxtSe
 
 // resolveJwxtCreds 根据用户ID获取教务系统绑定账号并解密密码
 func (s JwxtService) resolveJwxtCreds(ctx context.Context, userID string) (sysUserAccount, password string, err error) {
-	sysUser, err := model.GetSysUserByUserID(ctx, userID, common.JwxtSysCode)
+	sysUser, err := extSysUserDB.GetSysUserByUserID(ctx, userID, common.JwxtSysCode)
 	if err != nil {
 		return "", "", errors.New("未绑定教务系统")
 	}
@@ -56,8 +58,8 @@ func (s JwxtService) resolveJwxtCreds(ctx context.Context, userID string) (sysUs
 
 // resolveVPNCreds 查找教务系统用户名对应的 VPN 凭证
 func (s JwxtService) resolveVPNCreds(ctx context.Context, sysUserAccount string) (string, string, error) {
-	var vpnUser model.SysUser
-	err := model.GetDB().WithContext(ctx).
+	var vpnUser extSysUserDB.SysUser
+	err := database.GetDB().WithContext(ctx).
 		Where("username = ? AND sys_code = ?", sysUserAccount, common.VpnCasSysCode).
 		First(&vpnUser).Error
 	if err != nil {
@@ -207,20 +209,20 @@ func (s JwxtService) ensureSession(ctx context.Context, sysUserAccount, password
 
 		newCookies, err := s.jwxtClient.JwxtLogin(ctx, sysUserAccount, password)
 		if err != nil {
-			logger.Push(model.LoginLog{
+			logger.Push(logDB.LoginLog{
 				UserID:     sysUserAccount,
 				Username:   sysUserAccount,
-				Type:       model.LoginTypeJwxt,
+				Type:       logDB.LoginTypeJwxt,
 				Success:    0,
 				FailReason: common.StringPtr(err.Error()),
 			})
 			return nil, err
 		}
 
-		logger.Push(model.LoginLog{
+		logger.Push(logDB.LoginLog{
 			UserID:   sysUserAccount,
 			Username: sysUserAccount,
-			Type:     model.LoginTypeJwxt,
+			Type:     logDB.LoginTypeJwxt,
 			Success:  1,
 		})
 
@@ -464,7 +466,7 @@ func (s JwxtService) BindJwxt(ctx context.Context, userID, sysUserAccount, passw
 	if err != nil {
 		return nil, fmt.Errorf("密码加密失败: %w", err)
 	}
-	if err := model.UpsertSysUser(ctx, userID, common.JwxtSysCode, sysUserAccount, encryptedPwd); err != nil {
+	if err := extSysUserDB.UpsertSysUser(ctx, userID, common.JwxtSysCode, sysUserAccount, encryptedPwd); err != nil {
 		return nil, fmt.Errorf("保存绑定信息失败: %w", err)
 	}
 

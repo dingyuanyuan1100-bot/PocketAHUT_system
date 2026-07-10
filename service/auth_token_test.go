@@ -9,15 +9,15 @@ import (
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/model"
+	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/domye/campus/types"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
 
 type fakeAuthTokenStore struct {
-	sessions             map[string]*model.UserSession
-	users                map[int]*model.User
+	sessions             map[string]*userDB.UserSession
+	users                map[int]*userDB.User
 	deleteExpiredCalls   []deleteExpiredCall
 	deleteExpiredResults []int64
 }
@@ -26,11 +26,11 @@ type authTokenStoreFunc struct {
 	revokeUserSessionsByUserID func(context.Context, int, time.Time) error
 }
 
-func (s authTokenStoreFunc) CreateUserSession(context.Context, *model.UserSession) error {
+func (s authTokenStoreFunc) CreateUserSession(context.Context, *userDB.UserSession) error {
 	return nil
 }
 
-func (s authTokenStoreFunc) GetUserSessionByRefreshTokenHash(context.Context, string) (*model.UserSession, error) {
+func (s authTokenStoreFunc) GetUserSessionByRefreshTokenHash(context.Context, string) (*userDB.UserSession, error) {
 	return nil, gorm.ErrRecordNotFound
 }
 
@@ -50,7 +50,7 @@ func (s authTokenStoreFunc) DeleteExpiredUserSessions(context.Context, time.Time
 	return 0, nil
 }
 
-func (s authTokenStoreFunc) GetUserByID(context.Context, string) (*model.User, error) {
+func (s authTokenStoreFunc) GetUserByID(context.Context, string) (*userDB.User, error) {
 	return nil, gorm.ErrRecordNotFound
 }
 
@@ -61,12 +61,12 @@ type deleteExpiredCall struct {
 
 func newFakeAuthTokenStore() *fakeAuthTokenStore {
 	return &fakeAuthTokenStore{
-		sessions: make(map[string]*model.UserSession),
-		users:    make(map[int]*model.User),
+		sessions: make(map[string]*userDB.UserSession),
+		users:    make(map[int]*userDB.User),
 	}
 }
 
-func (s *fakeAuthTokenStore) CreateUserSession(_ context.Context, session *model.UserSession) error {
+func (s *fakeAuthTokenStore) CreateUserSession(_ context.Context, session *userDB.UserSession) error {
 	cp := *session
 	if cp.ID == 0 {
 		cp.ID = len(s.sessions) + 1
@@ -75,7 +75,7 @@ func (s *fakeAuthTokenStore) CreateUserSession(_ context.Context, session *model
 	return nil
 }
 
-func (s *fakeAuthTokenStore) GetUserSessionByRefreshTokenHash(_ context.Context, hash string) (*model.UserSession, error) {
+func (s *fakeAuthTokenStore) GetUserSessionByRefreshTokenHash(_ context.Context, hash string) (*userDB.UserSession, error) {
 	session, ok := s.sessions[hash]
 	if !ok {
 		return nil, gorm.ErrRecordNotFound
@@ -125,7 +125,7 @@ func (s *fakeAuthTokenStore) DeleteExpiredUserSessions(_ context.Context, before
 	return deleted, nil
 }
 
-func (s *fakeAuthTokenStore) GetUserByID(_ context.Context, id string) (*model.User, error) {
+func (s *fakeAuthTokenStore) GetUserByID(_ context.Context, id string) (*userDB.User, error) {
 	for _, user := range s.users {
 		if id == strconv.Itoa(user.ID) {
 			cp := *user
@@ -153,7 +153,7 @@ func setupAuthTokenServiceTest(t *testing.T) *fakeAuthTokenStore {
 func TestIssueAuthTokensCreatesAccessTokenAndStoredRefreshTokenHash(t *testing.T) {
 	store := setupAuthTokenServiceTest(t)
 
-	tokenPair, err := issueAuthTokens(context.Background(), &model.User{ID: 42, Username: "alice"})
+	tokenPair, err := issueAuthTokens(context.Background(), &userDB.User{ID: 42, Username: "alice"})
 
 	require.NoError(t, err)
 	require.NotEmpty(t, tokenPair.AccessToken)
@@ -173,10 +173,10 @@ func TestIssueAuthTokensCreatesAccessTokenAndStoredRefreshTokenHash(t *testing.T
 
 func TestRefreshTokenRotatesRefreshTokenAndReturnsNewAccessToken(t *testing.T) {
 	store := setupAuthTokenServiceTest(t)
-	store.users[42] = &model.User{ID: 42, Username: "alice"}
+	store.users[42] = &userDB.User{ID: 42, Username: "alice"}
 	oldRefreshToken := "old-refresh-token"
 	oldHash := common.HashRefreshToken(oldRefreshToken)
-	store.sessions[oldHash] = &model.UserSession{
+	store.sessions[oldHash] = &userDB.UserSession{
 		ID:               7,
 		UserID:           42,
 		RefreshTokenHash: oldHash,
@@ -204,11 +204,11 @@ func TestRefreshTokenRotatesRefreshTokenAndReturnsNewAccessToken(t *testing.T) {
 func TestRefreshTokenRejectsInvalidExpiredAndRevokedSessions(t *testing.T) {
 	tests := []struct {
 		name    string
-		session *model.UserSession
+		session *userDB.UserSession
 	}{
 		{name: "unknown", session: nil},
-		{name: "expired", session: &model.UserSession{ID: 1, UserID: 42, ExpiresAt: time.Now().Add(-time.Minute)}},
-		{name: "revoked", session: &model.UserSession{ID: 1, UserID: 42, ExpiresAt: time.Now().Add(time.Hour), RevokedAt: timePtr(time.Now())}},
+		{name: "expired", session: &userDB.UserSession{ID: 1, UserID: 42, ExpiresAt: time.Now().Add(-time.Minute)}},
+		{name: "revoked", session: &userDB.UserSession{ID: 1, UserID: 42, ExpiresAt: time.Now().Add(time.Hour), RevokedAt: timePtr(time.Now())}},
 	}
 
 	for _, tt := range tests {
@@ -233,7 +233,7 @@ func TestRefreshTokenReturnsErrorWhenUserNoLongerExists(t *testing.T) {
 	store := setupAuthTokenServiceTest(t)
 	refreshToken := "refresh-token"
 	hash := common.HashRefreshToken(refreshToken)
-	store.sessions[hash] = &model.UserSession{
+	store.sessions[hash] = &userDB.UserSession{
 		ID:               1,
 		UserID:           42,
 		RefreshTokenHash: hash,
@@ -250,7 +250,7 @@ func TestLogoutRevokesRefreshToken(t *testing.T) {
 	store := setupAuthTokenServiceTest(t)
 	refreshToken := "refresh-token"
 	hash := common.HashRefreshToken(refreshToken)
-	store.sessions[hash] = &model.UserSession{
+	store.sessions[hash] = &userDB.UserSession{
 		ID:               1,
 		UserID:           42,
 		RefreshTokenHash: hash,

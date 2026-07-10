@@ -13,7 +13,7 @@ import (
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/model"
+	logDB "github.com/domye/campus/storage/database/log"
 
 	"github.com/gin-gonic/gin"
 )
@@ -123,7 +123,7 @@ func logHelper(ctx context.Context, level string, msg string) {
 			success = 0
 			errMsg = &msg
 		}
-		Push(model.OperationLog{
+		Push(logDB.OperationLog{
 			UserID:       "system",
 			Type:         logTypeSystem,
 			Action:       level,

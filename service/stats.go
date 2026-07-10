@@ -6,7 +6,8 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/model"
+	"github.com/domye/campus/storage/database"
+	logDB "github.com/domye/campus/storage/database/log"
 	"github.com/domye/campus/types"
 	"gorm.io/gorm"
 )
@@ -17,7 +18,7 @@ type StatsService struct {
 }
 
 func NewStatsService() *StatsService {
-	return &StatsService{db: model.GetDB()}
+	return &StatsService{db: database.GetDB()}
 }
 
 // ---------- 概览 ----------
@@ -51,8 +52,8 @@ func (s *StatsService) GetSummary(ctx context.Context) (*types.SummaryResponse, 
 	// 从 OperationLog 获取今日活跃用户数和 IP 数
 	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	var userCount, ipCount int64
-	s.db.Model(&model.OperationLog{}).Where("created_at >= ? AND user_id != ''", todayStart).Distinct("user_id").Count(&userCount)
-	s.db.Model(&model.OperationLog{}).Where("created_at >= ?", todayStart).Distinct("ip").Count(&ipCount)
+	s.db.Model(&logDB.OperationLog{}).Where("created_at >= ? AND user_id != ''", todayStart).Distinct("user_id").Count(&userCount)
+	s.db.Model(&logDB.OperationLog{}).Where("created_at >= ?", todayStart).Distinct("ip").Count(&ipCount)
 	resp.TodayUsers = userCount
 	resp.TodayIPs = ipCount
 
@@ -93,7 +94,7 @@ func (s *StatsService) getWeeklyCounts(ctx context.Context, now time.Time) []typ
 
 		if count == 0 {
 			// 历史天数或 Redis 不可用时：从 OperationLog 聚合
-			s.db.Model(&model.OperationLog{}).
+			s.db.Model(&logDB.OperationLog{}).
 				Where("created_at >= ? AND created_at < ?", dayStart, dayEnd).
 				Count(&count)
 		}
@@ -112,7 +113,7 @@ func (s *StatsService) getWeeklyCounts(ctx context.Context, now time.Time) []typ
 
 func (s *StatsService) GetLoginLogs(ctx context.Context, q *types.LoginLogQuery) (*types.PaginatedRows, error) {
 	offset := (q.Page - 1) * q.Size
-	query := s.db.Model(&model.LoginLog{})
+	query := s.db.Model(&logDB.LoginLog{})
 
 	if q.UserID != "" {
 		query = query.Where("user_id = ?", q.UserID)
@@ -133,7 +134,7 @@ func (s *StatsService) GetLoginLogs(ctx context.Context, q *types.LoginLogQuery)
 	var total int64
 	query.Count(&total)
 
-	var logs []model.LoginLog
+	var logs []logDB.LoginLog
 	query.Order("created_at desc").Offset(offset).Limit(q.Size).Find(&logs)
 
 	rows := make([]types.LoginLogRow, 0, len(logs))
@@ -160,7 +161,7 @@ func (s *StatsService) GetLoginLogs(ctx context.Context, q *types.LoginLogQuery)
 
 func (s *StatsService) GetOperationLogs(ctx context.Context, q *types.OperationLogQuery) (*types.PaginatedRows, error) {
 	offset := (q.Page - 1) * q.Size
-	query := s.db.Model(&model.OperationLog{})
+	query := s.db.Model(&logDB.OperationLog{})
 
 	if q.UserID != "" {
 		query = query.Where("user_id = ?", q.UserID)
@@ -184,7 +185,7 @@ func (s *StatsService) GetOperationLogs(ctx context.Context, q *types.OperationL
 	var total int64
 	query.Count(&total)
 
-	var logs []model.OperationLog
+	var logs []logDB.OperationLog
 	query.Order("created_at desc").Offset(offset).Limit(q.Size).Find(&logs)
 
 	rows := make([]types.OperationLogRow, 0, len(logs))

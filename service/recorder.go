@@ -3,7 +3,7 @@ package service
 import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/logger"
-	"github.com/domye/campus/model"
+	logDB "github.com/domye/campus/storage/database/log"
 )
 
 // ---------- 操作日志类型（按子系统分类） ----------
@@ -62,7 +62,7 @@ type OpParams struct {
 
 // RecordLogin 记录登录日志
 func (r *Recorder) RecordLogin(p *LoginParams) {
-	logger.Push(model.LoginLog{
+	logger.Push(logDB.LoginLog{
 		UserID:     p.UserID,
 		Username:   p.Username,
 		IP:         p.IP,
@@ -75,7 +75,7 @@ func (r *Recorder) RecordLogin(p *LoginParams) {
 
 // RecordOp 记录操作日志（含成功/失败状态和请求内容）
 func (r *Recorder) RecordOp(p *OpParams) {
-	logger.Push(model.OperationLog{
+	logger.Push(logDB.OperationLog{
 		UserID:       p.UserID,
 		Username:     p.Username,
 		IP:           p.IP,

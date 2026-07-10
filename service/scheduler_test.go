@@ -4,7 +4,8 @@ import (
 	"testing"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/model"
+	dormDB "github.com/domye/campus/storage/database/dorm"
+	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/domye/campus/types"
 	"github.com/stretchr/testify/require"
 )
@@ -30,8 +31,8 @@ func TestRenderElectricityBodyFallsBackToPlainText(t *testing.T) {
 	s := &Scheduler{airThreshold: 10, roomThreshold: 5}
 
 	body := s.renderElectricityBody(
-		&model.User{Username: "tester", Email: &email},
-		&model.DormBinding{Xiaoqu: "XS", LdId: "A1", RoomNo: "301"},
+		&userDB.User{Username: "tester", Email: &email},
+		&dormDB.DormBinding{Xiaoqu: "XS", LdId: "A1", RoomNo: "301"},
 		&types.ElectricityBalanceResult{AirRemainAmp: 4.25, RoomRemainAmp: 8.5},
 	)
 
@@ -49,8 +50,8 @@ func TestRenderElectricityBodyUsesConfiguredTemplate(t *testing.T) {
 	require.NoError(t, err)
 
 	body := s.renderElectricityBody(
-		&model.User{Username: "tester", Email: &email},
-		&model.DormBinding{Xiaoqu: "XS", LdId: "A1", RoomNo: "301"},
+		&userDB.User{Username: "tester", Email: &email},
+		&dormDB.DormBinding{Xiaoqu: "XS", LdId: "A1", RoomNo: "301"},
 		&types.ElectricityBalanceResult{AirRemainAmp: 4.25, RoomRemainAmp: 8.5},
 	)
 
@@ -61,7 +62,7 @@ func TestRenderGradeBodyFallsBackToPlainTextRows(t *testing.T) {
 	email := "tester@example.com"
 	s := &Scheduler{}
 
-	body := s.renderGradeBody(&model.User{Username: "tester", Email: &email}, []types.JwxtGradeResponse{
+	body := s.renderGradeBody(&userDB.User{Username: "tester", Email: &email}, []types.JwxtGradeResponse{
 		{CourseName: "Algorithms", Credit: "3", Score: "95"},
 		{CourseName: "English", Credit: "2", Score: "82"},
 	}, "2025-2026-1")
@@ -77,7 +78,7 @@ func TestRenderGradeBodyAssignsScoreColorsInTemplate(t *testing.T) {
 	err := s.SetGradeTemplate([]byte(`{{range .Courses}}{{.Name}}={{.ScoreColor}};{{end}}`))
 	require.NoError(t, err)
 
-	body := s.renderGradeBody(&model.User{Username: "tester", Email: &email}, []types.JwxtGradeResponse{
+	body := s.renderGradeBody(&userDB.User{Username: "tester", Email: &email}, []types.JwxtGradeResponse{
 		{CourseName: "Excellent", Credit: "3", Score: "95"},
 		{CourseName: "Passed", Credit: "2", Score: "80"},
 		{CourseName: "Failed", Credit: "2", Score: "59"},

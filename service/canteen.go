@@ -6,7 +6,8 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/model"
+	"github.com/domye/campus/storage/database"
+	canteenDB "github.com/domye/campus/storage/database/canteen"
 	"github.com/domye/campus/types"
 	"gorm.io/gorm"
 )
@@ -20,7 +21,7 @@ const (
 
 // dishRow 菜品查询中间行（含关联名称字段）
 type dishRow struct {
-	model.Dish
+	canteenDB.Dish
 	WindowName   string `json:"window_name"`
 	CategoryName string `json:"category_name"`
 	CanteenID    int    `json:"canteen_id"`
@@ -37,7 +38,7 @@ func toDishVO(r dishRow, isLowest bool) types.DishVO {
 		OriginPrice:  r.OriginPrice,
 		Status:       r.Status,
 		Tags:         common.StringValue(r.Tags),
-		CanteenName:  model.CanteenNames[r.CanteenID],
+		CanteenName:  canteenDB.CanteenNames[r.CanteenID],
 		WindowName:   r.WindowName,
 		CategoryName: r.CategoryName,
 		IsLowest:     isLowest,
@@ -49,7 +50,7 @@ type CanteenService struct {
 }
 
 func NewCanteenService() *CanteenService {
-	return &CanteenService{db: model.GetDB()}
+	return &CanteenService{db: database.GetDB()}
 }
 
 // ---------- 缓存失效 ----------
@@ -76,7 +77,7 @@ func (s *CanteenService) ListWindows(q *types.WindowQuery) (*types.PaginatedRows
 		return &cached, nil
 	}
 
-	query := s.db.Model(&model.Window{})
+	query := s.db.Model(&canteenDB.Window{})
 	if q.CampusID > 0 {
 		query = query.Where("campus_id = ?", q.CampusID)
 	}
@@ -89,7 +90,7 @@ func (s *CanteenService) ListWindows(q *types.WindowQuery) (*types.PaginatedRows
 	var total int64
 	query.Count(&total)
 
-	var list []model.Window
+	var list []canteenDB.Window
 	query.Order("id asc").Offset((q.Page - 1) * q.Size).Limit(q.Size).Find(&list)
 
 	result := &types.PaginatedRows{Total: total, Rows: list}
@@ -97,7 +98,7 @@ func (s *CanteenService) ListWindows(q *types.WindowQuery) (*types.PaginatedRows
 	return result, nil
 }
 
-func (s *CanteenService) CreateWindow(w *model.Window) error {
+func (s *CanteenService) CreateWindow(w *canteenDB.Window) error {
 	if err := s.db.Create(w).Error; err != nil {
 		return err
 	}
@@ -106,7 +107,7 @@ func (s *CanteenService) CreateWindow(w *model.Window) error {
 }
 
 func (s *CanteenService) UpdateWindow(id int, data map[string]any) error {
-	if err := s.db.Model(&model.Window{}).Where("id = ?", id).Updates(data).Error; err != nil {
+	if err := s.db.Model(&canteenDB.Window{}).Where("id = ?", id).Updates(data).Error; err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:windows")
@@ -114,7 +115,7 @@ func (s *CanteenService) UpdateWindow(id int, data map[string]any) error {
 }
 
 func (s *CanteenService) DeleteWindow(id int) error {
-	if err := s.db.Delete(&model.Window{}, id).Error; err != nil {
+	if err := s.db.Delete(&canteenDB.Window{}, id).Error; err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:windows")
@@ -123,15 +124,15 @@ func (s *CanteenService) DeleteWindow(id int) error {
 
 // ---------- 分类 CRUD ----------
 
-func (s *CanteenService) ListCategories() ([]model.DishCategory, error) {
+func (s *CanteenService) ListCategories() ([]canteenDB.DishCategory, error) {
 	ctx := context.Background()
 	cacheKeyStr := common.CacheKeyCanteenCategories()
-	var cached []model.DishCategory
+	var cached []canteenDB.DishCategory
 	if common.CacheGetJSON(ctx, cacheKeyStr, &cached) {
 		return cached, nil
 	}
 
-	var list []model.DishCategory
+	var list []canteenDB.DishCategory
 	err := s.db.Order("sort_order asc, id asc").Find(&list).Error
 	if err != nil {
 		return nil, err
@@ -140,7 +141,7 @@ func (s *CanteenService) ListCategories() ([]model.DishCategory, error) {
 	return list, nil
 }
 
-func (s *CanteenService) CreateCategory(c *model.DishCategory) error {
+func (s *CanteenService) CreateCategory(c *canteenDB.DishCategory) error {
 	if err := s.db.Create(c).Error; err != nil {
 		return err
 	}
@@ -149,7 +150,7 @@ func (s *CanteenService) CreateCategory(c *model.DishCategory) error {
 }
 
 func (s *CanteenService) UpdateCategory(id int, data map[string]any) error {
-	if err := s.db.Model(&model.DishCategory{}).Where("id = ?", id).Updates(data).Error; err != nil {
+	if err := s.db.Model(&canteenDB.DishCategory{}).Where("id = ?", id).Updates(data).Error; err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:categories")
@@ -157,7 +158,7 @@ func (s *CanteenService) UpdateCategory(id int, data map[string]any) error {
 }
 
 func (s *CanteenService) DeleteCategory(id int) error {
-	if err := s.db.Delete(&model.DishCategory{}, id).Error; err != nil {
+	if err := s.db.Delete(&canteenDB.DishCategory{}, id).Error; err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:categories")
@@ -232,7 +233,7 @@ func (s *CanteenService) ListDishes(q *types.DishQuery) (*types.PaginatedRows, e
 	return result, nil
 }
 
-func (s *CanteenService) CreateDish(d *model.Dish) error {
+func (s *CanteenService) CreateDish(d *canteenDB.Dish) error {
 	if err := s.db.Create(d).Error; err != nil {
 		return err
 	}
@@ -242,9 +243,9 @@ func (s *CanteenService) CreateDish(d *model.Dish) error {
 
 // BatchCreateDishes 批量导入菜品（同窗口）
 func (s *CanteenService) BatchCreateDishes(req *types.BatchCreateDishRequest) (int, error) {
-	dishes := make([]model.Dish, len(req.Dishes))
+	dishes := make([]canteenDB.Dish, len(req.Dishes))
 	for i, item := range req.Dishes {
-		dishes[i] = model.Dish{
+		dishes[i] = canteenDB.Dish{
 			WindowID:    req.WindowID,
 			CategoryID:  item.CategoryID,
 			Name:        item.Name,
@@ -262,7 +263,7 @@ func (s *CanteenService) BatchCreateDishes(req *types.BatchCreateDishRequest) (i
 }
 
 func (s *CanteenService) UpdateDish(id int, data map[string]any) error {
-	if err := s.db.Model(&model.Dish{}).Where("id = ?", id).Updates(data).Error; err != nil {
+	if err := s.db.Model(&canteenDB.Dish{}).Where("id = ?", id).Updates(data).Error; err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:dishes", "cache:canteen:compare")
@@ -270,7 +271,7 @@ func (s *CanteenService) UpdateDish(id int, data map[string]any) error {
 }
 
 func (s *CanteenService) DeleteDish(id int) error {
-	if err := s.db.Delete(&model.Dish{}, id).Error; err != nil {
+	if err := s.db.Delete(&canteenDB.Dish{}, id).Error; err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:dishes", "cache:canteen:compare")

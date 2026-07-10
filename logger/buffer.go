@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/model"
+	logDB "github.com/domye/campus/storage/database/log"
 )
 
 // 统一的日志缓冲通道，供中间件和业务代码使用
@@ -44,20 +44,20 @@ func worker() {
 		batchSize     = 100
 		flushInterval = 500 * time.Millisecond
 	)
-	opBuf := make([]model.OperationLog, 0, batchSize)
-	loginBuf := make([]model.LoginLog, 0, batchSize)
+	opBuf := make([]logDB.OperationLog, 0, batchSize)
+	loginBuf := make([]logDB.LoginLog, 0, batchSize)
 	ticker := time.NewTicker(flushInterval)
 	defer ticker.Stop()
 
 	flush := func() {
 		if len(opBuf) > 0 {
-			if err := model.BatchCreateOperationLogs(opBuf); err != nil {
+			if err := logDB.BatchCreateOperationLogs(opBuf); err != nil {
 				common.SysError(fmt.Sprintf("批量写入操作日志失败(%d条): %v", len(opBuf), err))
 			}
 			opBuf = opBuf[:0]
 		}
 		if len(loginBuf) > 0 {
-			if err := model.BatchCreateLoginLogs(loginBuf); err != nil {
+			if err := logDB.BatchCreateLoginLogs(loginBuf); err != nil {
 				common.SysError(fmt.Sprintf("批量写入登录日志失败(%d条): %v", len(loginBuf), err))
 			}
 			loginBuf = loginBuf[:0]
@@ -72,12 +72,12 @@ func worker() {
 			return
 		case entry := <-ch:
 			switch v := entry.(type) {
-			case model.OperationLog:
+			case logDB.OperationLog:
 				opBuf = append(opBuf, v)
 				if len(opBuf) >= batchSize {
 					flush()
 				}
-			case model.LoginLog:
+			case logDB.LoginLog:
 				loginBuf = append(loginBuf, v)
 				if len(loginBuf) >= batchSize {
 					flush()

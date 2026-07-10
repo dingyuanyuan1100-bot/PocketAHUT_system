@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/model"
+	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/domye/campus/types"
 )
 
@@ -19,43 +19,43 @@ type authTokenPair struct {
 }
 
 type authTokenStore interface {
-	CreateUserSession(ctx context.Context, session *model.UserSession) error
-	GetUserSessionByRefreshTokenHash(ctx context.Context, hash string) (*model.UserSession, error)
+	CreateUserSession(ctx context.Context, session *userDB.UserSession) error
+	GetUserSessionByRefreshTokenHash(ctx context.Context, hash string) (*userDB.UserSession, error)
 	RotateUserSession(ctx context.Context, id int, oldHash, newHash string, expiresAt, usedAt time.Time) error
 	RevokeUserSessionByRefreshTokenHash(ctx context.Context, hash string, revokedAt time.Time) error
 	RevokeUserSessionsByUserID(ctx context.Context, userID int, revokedAt time.Time) error
 	DeleteExpiredUserSessions(ctx context.Context, before time.Time, limit int) (int64, error)
-	GetUserByID(ctx context.Context, id string) (*model.User, error)
+	GetUserByID(ctx context.Context, id string) (*userDB.User, error)
 }
 
 type modelAuthTokenStore struct{}
 
-func (modelAuthTokenStore) CreateUserSession(ctx context.Context, session *model.UserSession) error {
-	return model.CreateUserSession(ctx, session)
+func (modelAuthTokenStore) CreateUserSession(ctx context.Context, session *userDB.UserSession) error {
+	return userDB.CreateUserSession(ctx, session)
 }
 
-func (modelAuthTokenStore) GetUserSessionByRefreshTokenHash(ctx context.Context, hash string) (*model.UserSession, error) {
-	return model.GetUserSessionByRefreshTokenHash(ctx, hash)
+func (modelAuthTokenStore) GetUserSessionByRefreshTokenHash(ctx context.Context, hash string) (*userDB.UserSession, error) {
+	return userDB.GetUserSessionByRefreshTokenHash(ctx, hash)
 }
 
 func (modelAuthTokenStore) RotateUserSession(ctx context.Context, id int, oldHash, newHash string, expiresAt, usedAt time.Time) error {
-	return model.RotateUserSession(ctx, id, oldHash, newHash, expiresAt, usedAt)
+	return userDB.RotateUserSession(ctx, id, oldHash, newHash, expiresAt, usedAt)
 }
 
 func (modelAuthTokenStore) RevokeUserSessionByRefreshTokenHash(ctx context.Context, hash string, revokedAt time.Time) error {
-	return model.RevokeUserSessionByRefreshTokenHash(ctx, hash, revokedAt)
+	return userDB.RevokeUserSessionByRefreshTokenHash(ctx, hash, revokedAt)
 }
 
 func (modelAuthTokenStore) RevokeUserSessionsByUserID(ctx context.Context, userID int, revokedAt time.Time) error {
-	return model.RevokeUserSessionsByUserID(ctx, userID, revokedAt)
+	return userDB.RevokeUserSessionsByUserID(ctx, userID, revokedAt)
 }
 
 func (modelAuthTokenStore) DeleteExpiredUserSessions(ctx context.Context, before time.Time, limit int) (int64, error) {
-	return model.DeleteExpiredUserSessions(ctx, before, limit)
+	return userDB.DeleteExpiredUserSessions(ctx, before, limit)
 }
 
-func (modelAuthTokenStore) GetUserByID(ctx context.Context, id string) (*model.User, error) {
-	return model.GetUserByID(ctx, id)
+func (modelAuthTokenStore) GetUserByID(ctx context.Context, id string) (*userDB.User, error) {
+	return userDB.GetUserByID(ctx, id)
 }
 
 // currentAuthTokenStore is set once during init or test setup.
@@ -70,7 +70,7 @@ func setAuthTokenStoreForTesting(store authTokenStore) func() {
 	}
 }
 
-func issueAuthTokens(ctx context.Context, user *model.User) (*authTokenPair, error) {
+func issueAuthTokens(ctx context.Context, user *userDB.User) (*authTokenPair, error) {
 	accessToken, err := common.GenerateToken(strconv.Itoa(user.ID), user.Username)
 	if err != nil {
 		return nil, err
@@ -82,7 +82,7 @@ func issueAuthTokens(ctx context.Context, user *model.User) (*authTokenPair, err
 	}
 
 	now := time.Now()
-	session := &model.UserSession{
+	session := &userDB.UserSession{
 		UserID:           user.ID,
 		RefreshTokenHash: common.HashRefreshToken(refreshToken),
 		ExpiresAt:        now.Add(common.RefreshTokenTTL),

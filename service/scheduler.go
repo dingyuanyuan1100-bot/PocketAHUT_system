@@ -15,7 +15,9 @@ import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/model"
+	dormDB "github.com/domye/campus/storage/database/dorm"
+	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
+	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/domye/campus/types"
 )
 
@@ -88,7 +90,7 @@ func (s *Scheduler) runTick(ctx context.Context) {
 	hhmm := fmt.Sprintf("%02d:%02d", now.Hour(), now.Minute())
 
 	// 电费任务：按 push_time 匹配
-	cfgs, err := model.GetElectricityConfigsByPushTime(ctx, hhmm)
+	cfgs, err := userDB.GetElectricityConfigsByPushTime(ctx, hhmm)
 	if err != nil {
 		common.SysError("scheduler: 查询电费配置失败: " + err.Error())
 	} else {
@@ -98,7 +100,7 @@ func (s *Scheduler) runTick(ctx context.Context) {
 	}
 
 	// 成绩任务：SQL 层过滤已到期的配置，避免全表扫描
-	gradeCfgs, err := model.GetDueGradeConfigs(ctx, now.Unix())
+	gradeCfgs, err := userDB.GetDueGradeConfigs(ctx, now.Unix())
 	if err != nil {
 		common.SysError("scheduler: 查询成绩配置失败: " + err.Error())
 	} else {
@@ -109,7 +111,7 @@ func (s *Scheduler) runTick(ctx context.Context) {
 
 }
 
-func (s *Scheduler) dispatch(ctx context.Context, cfg model.UserTaskConfig) {
+func (s *Scheduler) dispatch(ctx context.Context, cfg userDB.UserTaskConfig) {
 	s.sem <- struct{}{}
 	common.Go(func() {
 		defer func() { <-s.sem }()
@@ -138,7 +140,7 @@ func (s *Scheduler) dispatch(ctx context.Context, cfg model.UserTaskConfig) {
 
 // ---------- 电费任务 ----------
 
-func (s *Scheduler) executeElectricity(ctx context.Context, cfg model.UserTaskConfig) error {
+func (s *Scheduler) executeElectricity(ctx context.Context, cfg userDB.UserTaskConfig) error {
 	balance, appErr := s.electricityService.GetElectricityBalanceByUser(ctx, cfg.UserID)
 	if appErr != nil {
 		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
@@ -150,13 +152,13 @@ func (s *Scheduler) executeElectricity(ctx context.Context, cfg model.UserTaskCo
 		return fmt.Errorf("电量充足(空调=%.2f, 房间=%.2f)", balance.AirRemainAmp, balance.RoomRemainAmp)
 	}
 
-	user, err := model.GetUserByID(ctx, fmt.Sprintf("%d", cfg.UserID))
+	user, err := userDB.GetUserByID(ctx, fmt.Sprintf("%d", cfg.UserID))
 	if err != nil || user.Email == nil || *user.Email == "" {
 		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
 		return fmt.Errorf("用户无邮箱")
 	}
 
-	dorm, err := model.GetDormBindingByUserID(ctx, cfg.UserID)
+	dorm, err := dormDB.GetDormBindingByUserID(ctx, cfg.UserID)
 	if err != nil {
 		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
 		return fmt.Errorf("获取宿舍绑定失败: %w", err)
@@ -178,8 +180,8 @@ func (s *Scheduler) executeElectricity(ctx context.Context, cfg model.UserTaskCo
 
 // ---------- 成绩任务 ----------
 
-func (s *Scheduler) executeGrade(ctx context.Context, cfg model.UserTaskConfig) error {
-	if !model.UserHasJwxtBinding(ctx, cfg.UserID) {
+func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskConfig) error {
+	if ok, _ := extSysUserDB.HasBinding(ctx, fmt.Sprintf("%d", cfg.UserID), "jwxt"); !ok {
 		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
 		return fmt.Errorf("用户未绑定教务系统")
 	}
@@ -207,7 +209,7 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg model.UserTaskConfig) 
 				return fmt.Errorf("成绩快照写入失败: %w", err)
 			}
 			s.checkAutoDisable(ctx, cfg.UserID, cfg.TaskType, s.gradeDisableDays)
-			_ = model.UpdateTaskConfigCheckTime(ctx, cfg.ID)
+			_ = userDB.UpdateTaskConfigCheckTime(ctx, cfg.ID)
 			return fmt.Errorf("成绩缓存已初始化")
 		}
 		return fmt.Errorf("读取成绩缓存失败: %w", err)
@@ -215,7 +217,7 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg model.UserTaskConfig) 
 
 	if oldHash == hash {
 		s.checkAutoDisable(ctx, cfg.UserID, cfg.TaskType, s.gradeDisableDays)
-		_ = model.UpdateTaskConfigCheckTime(ctx, cfg.ID)
+		_ = userDB.UpdateTaskConfigCheckTime(ctx, cfg.ID)
 		return fmt.Errorf("成绩无变化")
 	}
 
@@ -223,7 +225,7 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg model.UserTaskConfig) 
 		return fmt.Errorf("成绩快照写入失败: %w", err)
 	}
 
-	user, err := model.GetUserByID(ctx, uid)
+	user, err := userDB.GetUserByID(ctx, uid)
 	if err != nil || user.Email == nil || *user.Email == "" {
 		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
 		return fmt.Errorf("用户无邮箱")
@@ -240,7 +242,7 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg model.UserTaskConfig) 
 	}
 
 	s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
-	_ = model.UpdateTaskConfigCheckTime(ctx, cfg.ID)
+	_ = userDB.UpdateTaskConfigCheckTime(ctx, cfg.ID)
 	return nil
 }
 
@@ -248,7 +250,7 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg model.UserTaskConfig) 
 
 // TestExecuteElectricity 手动触发电费提醒测试
 func (s *Scheduler) TestExecuteElectricity(ctx context.Context, userID int) error {
-	if err := s.executeElectricity(ctx, model.UserTaskConfig{UserID: userID, TaskType: "electricity"}); err != nil {
+	if err := s.executeElectricity(ctx, userDB.UserTaskConfig{UserID: userID, TaskType: "electricity"}); err != nil {
 		return err
 	}
 	return nil
@@ -257,9 +259,9 @@ func (s *Scheduler) TestExecuteElectricity(ctx context.Context, userID int) erro
 // TestExecuteGrade 手动触发成绩提醒测试
 // force=true 时强制发送（跳过 hash 比对）
 func (s *Scheduler) TestExecuteGrade(ctx context.Context, userID int, force bool) error {
-	cfg := model.UserTaskConfig{UserID: userID, TaskType: "grade"}
+	cfg := userDB.UserTaskConfig{UserID: userID, TaskType: "grade"}
 
-	if !model.UserHasJwxtBinding(ctx, userID) {
+	if ok, _ := extSysUserDB.HasBinding(ctx, fmt.Sprintf("%d", userID), "jwxt"); !ok {
 		return fmt.Errorf("用户 %d 未绑定教务系统", userID)
 	}
 
@@ -332,7 +334,7 @@ type gradeTmplData struct {
 	Year      int
 }
 
-func (s *Scheduler) renderElectricityBody(user *model.User, dorm *model.DormBinding, balance *types.ElectricityBalanceResult) string {
+func (s *Scheduler) renderElectricityBody(user *userDB.User, dorm *dormDB.DormBinding, balance *types.ElectricityBalanceResult) string {
 	data := electricityTmplData{
 		Username:               user.Username,
 		DormAddr:               fmt.Sprintf("%s-%s-%s", dorm.Xiaoqu, dorm.LdId, dorm.RoomNo),
@@ -360,7 +362,7 @@ func (s *Scheduler) renderElectricityBody(user *model.User, dorm *model.DormBind
 		data.DormAddr, data.AirRemainAmpFormatted, data.ThresholdAirFormatted, data.RoomRemainAmpFormatted, data.ThresholdRoomFormatted)
 }
 
-func (s *Scheduler) renderGradeBody(user *model.User, grades []types.JwxtGradeResponse, semester string) string {
+func (s *Scheduler) renderGradeBody(user *userDB.User, grades []types.JwxtGradeResponse, semester string) string {
 	items := make([]gradeCourseItem, 0, len(grades))
 	for _, g := range grades {
 		color := "#27ae60"
@@ -443,11 +445,11 @@ func (s *Scheduler) checkAutoDisable(ctx context.Context, userID int, taskType s
 	}
 
 	// 超过最大天数 → 自动关闭
-	_ = model.DeleteTaskConfig(ctx, userID, taskType)
+	_ = userDB.DeleteTaskConfig(ctx, userID, taskType)
 	_ = common.RedisDel(ctx, key)
 
 	// 发送关闭通知邮件
-	user, _ := model.GetUserByID(ctx, fmt.Sprintf("%d", userID))
+	user, _ := userDB.GetUserByID(ctx, fmt.Sprintf("%d", userID))
 	if user == nil || user.Email == nil || *user.Email == "" {
 		return
 	}

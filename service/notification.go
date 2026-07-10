@@ -6,7 +6,8 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/model"
+	"github.com/domye/campus/storage/database"
+	notificationDB "github.com/domye/campus/storage/database/notification"
 	"github.com/domye/campus/types"
 	"gorm.io/gorm"
 )
@@ -18,7 +19,7 @@ type NotificationService struct {
 }
 
 func NewNotificationService() *NotificationService {
-	return &NotificationService{db: model.GetDB()}
+	return &NotificationService{db: database.GetDB()}
 }
 
 func (s *NotificationService) invalidateCache(ctx context.Context) {
@@ -31,7 +32,7 @@ func (s *NotificationService) invalidateCache(ctx context.Context) {
 // Create 新增通知
 func (s *NotificationService) Create(ctx context.Context, req *types.CreateNotificationReq) (*types.NotificationVO, error) {
 	now := time.Now()
-	n := model.Notification{
+	n := notificationDB.Notification{
 		Title:     req.Title,
 		Content:   req.Content,
 		Status:    req.Status,
@@ -67,7 +68,7 @@ func (s *NotificationService) Update(ctx context.Context, id int, req *types.Upd
 
 // Delete 删除通知
 func (s *NotificationService) Delete(ctx context.Context, id int) error {
-	if err := s.db.WithContext(ctx).Delete(&model.Notification{}, id).Error; err != nil {
+	if err := s.db.WithContext(ctx).Delete(&notificationDB.Notification{}, id).Error; err != nil {
 		return fmt.Errorf("删除通知失败: %w", err)
 	}
 	s.invalidateCache(ctx)
@@ -76,7 +77,7 @@ func (s *NotificationService) Delete(ctx context.Context, id int) error {
 
 // List 通知列表（分页 + 状态筛选）
 func (s *NotificationService) List(ctx context.Context, q *types.NotificationQuery) (*types.PaginatedRows, error) {
-	query := s.db.WithContext(ctx).Model(&model.Notification{})
+	query := s.db.WithContext(ctx).Model(&notificationDB.Notification{})
 	if q.Status != "" {
 		query = query.Where("status = ?", q.Status)
 	}
@@ -86,7 +87,7 @@ func (s *NotificationService) List(ctx context.Context, q *types.NotificationQue
 		return nil, fmt.Errorf("查询通知总数失败: %w", err)
 	}
 
-	var list []model.Notification
+	var list []notificationDB.Notification
 	if err := query.Order("created_at DESC").
 		Offset((q.Page - 1) * q.Size).
 		Limit(q.Size).
@@ -132,7 +133,7 @@ func (s *NotificationService) GetLatest(ctx context.Context, since string) (*typ
 		}
 	}
 
-	var n model.Notification
+	var n notificationDB.Notification
 	err := query.Order("created_at DESC").First(&n).Error
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
@@ -151,8 +152,8 @@ func (s *NotificationService) GetLatest(ctx context.Context, since string) (*typ
 	return result, nil
 }
 
-func (s *NotificationService) getByID(id int) (*model.Notification, error) {
-	var n model.Notification
+func (s *NotificationService) getByID(id int) (*notificationDB.Notification, error) {
+	var n notificationDB.Notification
 	if err := s.db.First(&n, id).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return nil, fmt.Errorf("通知不存在")
@@ -162,7 +163,7 @@ func (s *NotificationService) getByID(id int) (*model.Notification, error) {
 	return &n, nil
 }
 
-func (s *NotificationService) toVO(n *model.Notification) *types.NotificationVO {
+func (s *NotificationService) toVO(n *notificationDB.Notification) *types.NotificationVO {
 	return &types.NotificationVO{
 		ID:        n.ID,
 		Title:     n.Title,
@@ -173,7 +174,7 @@ func (s *NotificationService) toVO(n *model.Notification) *types.NotificationVO 
 	}
 }
 
-func (s *NotificationService) toLatestVO(n *model.Notification) *types.LatestNotificationVO {
+func (s *NotificationService) toLatestVO(n *notificationDB.Notification) *types.LatestNotificationVO {
 	return &types.LatestNotificationVO{
 		ID:        n.ID,
 		Title:     n.Title,
