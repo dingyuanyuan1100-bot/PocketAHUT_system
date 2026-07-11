@@ -2,65 +2,6 @@ package domain
 
 import "fmt"
 
-// ==================== 宿舍绑定 ====================
-
-// DormBindingRequest 绑定宿舍请求
-type DormBindingRequest struct {
-	Xiaoqu string `json:"xiaoqu" binding:"required"`  // 校区代码
-	LdId   string `json:"ld_id" binding:"required"`   // 楼栋ID
-	RoomNo string `json:"room_no" binding:"required"` // 房间号（3位数字）
-}
-
-// DormBindingResponse 宿舍绑定响应
-type DormBindingResponse struct {
-	Xiaoqu string `json:"xiaoqu"`  // 校区代码
-	LdId   string `json:"ld_id"`   // 楼栋ID
-	RoomNo string `json:"room_no"` // 房间号
-}
-
-// DormBuildingItem 楼栋项
-type DormBuildingItem struct {
-	Id   string `json:"id"`   // 楼栋ID
-	Name string `json:"name"` // 楼栋名称
-}
-
-// DormBuildingListResponse 楼栋列表响应
-type DormBuildingListResponse struct {
-	Code int                `json:"Code"`
-	Msg  string             `json:"Msg"`
-	Data []DormBuildingItem `json:"Data"`
-}
-
-func (r DormBuildingListResponse) GetCode() int { return r.Code }
-
-// ==================== 晚寝签到 ====================
-
-// DormLoginRequest 晚寝系统登录请求
-type DormLoginRequest struct {
-	Username string `json:"username" binding:"required"`
-	Password string `json:"password" binding:"required"`
-}
-
-// DormLoginResponse 晚寝系统登录响应
-type DormLoginResponse struct {
-	AccessToken  string `json:"access_token"`
-	TokenType    string `json:"token_type"`
-	ExpiresIn    int    `json:"expires_in"`
-	RefreshToken string `json:"refresh_token"`
-	Scope        string `json:"scope"`
-	UserId       int    `json:"user_id"`
-	Username     string `json:"username"`
-	NickName     string `json:"nick_name"`
-}
-
-// DormBindResponse 绑定结果响应
-type DormBindResponse struct {
-	SysCode  string `json:"sys_code"`
-	Username string `json:"username"`
-	NickName string `json:"nick_name"`
-	BindTime int64  `json:"bind_time"`
-}
-
 // DormTaskResponse 原始API响应
 type DormTaskResponse struct {
 	Data DormTaskInfoRaw `json:"data"`
