@@ -4,7 +4,6 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/library/application"
 	"github.com/domye/campus/internal/shared"
-	"github.com/domye/campus/types"
 	"github.com/gin-gonic/gin"
 )
 
@@ -22,13 +21,13 @@ func NewHandler(svc *application.Service) *Handler {
 func (h *Handler) SearchBooks(c *gin.Context) {
 	keyword := c.Query("keyword")
 	if keyword == "" {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeMissingParam, "检索词不能为空"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeMissingParam, "检索词不能为空"))
 		return
 	}
 
 	result, err := h.svc.SearchBooks(keyword, shared.GetPage(c))
 	if err != nil {
-		common.FailWithError(c, types.WrapAppError(types.ErrCodeUpstreamError, "图书馆检索失败", err))
+		common.FailWithError(c, common.WrapAppError(common.ErrCodeUpstreamError, "图书馆检索失败", err))
 		return
 	}
 	common.Success(c, result)
@@ -38,13 +37,13 @@ func (h *Handler) SearchBooks(c *gin.Context) {
 func (h *Handler) GetBookDetail(c *gin.Context) {
 	id := c.Query("id")
 	if id == "" {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeMissingParam, "图书ID不能为空"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeMissingParam, "图书ID不能为空"))
 		return
 	}
 
 	detail, err := h.svc.GetBookDetail(id)
 	if err != nil {
-		common.FailWithError(c, types.WrapAppError(types.ErrCodeUpstreamError, "获取图书详情失败", err))
+		common.FailWithError(c, common.WrapAppError(common.ErrCodeUpstreamError, "获取图书详情失败", err))
 		return
 	}
 	common.Success(c, detail)

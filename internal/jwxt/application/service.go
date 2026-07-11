@@ -21,7 +21,7 @@ import (
 	logDB "github.com/domye/campus/storage/database/log"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
-	"github.com/domye/campus/types"
+	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -54,7 +54,7 @@ func (s *Service) resolveJwxtCreds(ctx context.Context, userID string) (sysUserA
 	if err != nil {
 		return "", "", errors.New("未绑定教务系统")
 	}
-	plainPwd, err := shared.DecryptSysPassword(sysUser.Password)
+	plainPwd, err := common.DecryptSysPassword(sysUser.Password)
 	if err != nil {
 		return "", "", fmt.Errorf("密码解密失败: %w", err)
 	}
@@ -72,7 +72,7 @@ func (s *Service) resolveVPNCreds(ctx context.Context, sysUserAccount string) (s
 
 // buildJwxtVPNURL 构建 jwxt 的 VPN 代理 URL（补充 /jsxsd 前缀 + 查询参数）
 func buildJwxtVPNURL(path string, params map[string]string) string {
-	info := types.VpnHashMapping["jwxt"]
+	info := vpncasDomain.VpnHashMapping["jwxt"]
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
 	}
@@ -464,7 +464,7 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 		return nil, fmt.Errorf("存储凭证失败: %w", err)
 	}
 
-	encryptedPwd, err := shared.EncryptSysPassword(password)
+	encryptedPwd, err := common.EncryptSysPassword(password)
 	if err != nil {
 		return nil, fmt.Errorf("密码加密失败: %w", err)
 	}

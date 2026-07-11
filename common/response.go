@@ -3,7 +3,6 @@ package common
 import (
 	"net/http"
 
-	"github.com/domye/campus/types"
 	"github.com/gin-gonic/gin"
 )
 
@@ -56,7 +55,7 @@ func errorCodeFromHTTP(code int) string {
 //
 // 同时设置正确的 HTTP 状态码（不再总是 200），并在响应体中携带 errorCode
 // 供前端按错误类型做差异化处理。
-func FailWithError(c *gin.Context, appErr *types.AppError) {
+func FailWithError(c *gin.Context, appErr *AppError) {
 	c.JSON(appErr.HttpStatus, Response{
 		Code:      appErr.HttpStatus,
 		ErrorCode: string(appErr.Code),
@@ -67,5 +66,5 @@ func FailWithError(c *gin.Context, appErr *types.AppError) {
 
 // FailUnauthorized 未授权（返回 HTTP 401）
 func FailUnauthorized(c *gin.Context, message string) {
-	FailWithError(c, types.NewAppError(types.ErrCodeUnauthorized, message))
+	FailWithError(c, NewAppError(ErrCodeUnauthorized, message))
 }

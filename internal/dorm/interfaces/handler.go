@@ -4,7 +4,6 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/dorm/application"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/types"
 	"github.com/gin-gonic/gin"
 )
 
@@ -32,13 +31,13 @@ func NewHandler(svc *application.Service) *Handler {
 func (h *Handler) BindDormRoom(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidUserID, "用户ID格式错误"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidUserID, "用户ID格式错误"))
 		return
 	}
 
 	var req application.DormBindingRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
@@ -63,7 +62,7 @@ func (h *Handler) BindDormRoom(c *gin.Context) {
 func (h *Handler) GetDormBinding(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidUserID, "用户ID格式错误"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidUserID, "用户ID格式错误"))
 		return
 	}
 
@@ -86,7 +85,7 @@ func (h *Handler) GetDormBinding(c *gin.Context) {
 func (h *Handler) DeleteDormBinding(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidUserID, "用户ID格式错误"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidUserID, "用户ID格式错误"))
 		return
 	}
 
@@ -111,7 +110,7 @@ func (h *Handler) DeleteDormBinding(c *gin.Context) {
 func (h *Handler) GetDormTaskInfo(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeUnauthorized, "未登录"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeUnauthorized, "未登录"))
 		return
 	}
 
@@ -135,7 +134,7 @@ func (h *Handler) GetDormTaskInfo(c *gin.Context) {
 func (h *Handler) DoDormSign(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeUnauthorized, "未登录"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeUnauthorized, "未登录"))
 		return
 	}
 

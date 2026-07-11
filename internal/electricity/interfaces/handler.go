@@ -4,7 +4,6 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/electricity/application"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/types"
 	"github.com/gin-gonic/gin"
 )
 
@@ -22,11 +21,11 @@ func NewHandler(s *application.Service) *Handler {
 func (h *Handler) GetDormBuildingList(c *gin.Context) {
 	xiaoqu := c.Query("xiaoqu")
 	if xiaoqu == "" {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeMissingParam, "缺少校区参数"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeMissingParam, "缺少校区参数"))
 		return
 	}
 	if xiaoqu != "OldS" && xiaoqu != "NewS" {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "校区代码无效，可选值: OldS(本部), NewS(东区)"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "校区代码无效，可选值: OldS(本部), NewS(东区)"))
 		return
 	}
 
@@ -42,7 +41,7 @@ func (h *Handler) GetDormBuildingList(c *gin.Context) {
 func (h *Handler) GetBalance(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidUserID, "用户ID格式错误"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidUserID, "用户ID格式错误"))
 		return
 	}
 

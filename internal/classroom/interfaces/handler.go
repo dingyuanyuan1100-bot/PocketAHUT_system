@@ -3,7 +3,6 @@ package interfaces
 import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/classroom/application"
-	"github.com/domye/campus/types"
 	"github.com/gin-gonic/gin"
 )
 
@@ -21,7 +20,7 @@ func NewHandler(s *application.Service) *Handler {
 func (h *Handler) GetFreeClassrooms(c *gin.Context) {
 	var req application.FreeRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 

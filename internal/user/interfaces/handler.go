@@ -7,10 +7,10 @@ import (
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/internal/mail"
+	userDomain "github.com/domye/campus/internal/user/domain"
 	userApp "github.com/domye/campus/internal/user/application"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/types"
 	"github.com/gin-gonic/gin"
 )
 
@@ -49,13 +49,13 @@ func NewHandler(svc *userApp.Service, mailSvc *mail.Service, dormSvc *dormApp.Se
 func (h *Handler) Register(c *gin.Context) {
 	var req userApp.RegisterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	user, err := h.svc.Register(c.Request.Context(), &req, c.ClientIP(), c.Request.UserAgent())
 	if err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -73,13 +73,13 @@ func (h *Handler) Register(c *gin.Context) {
 func (h *Handler) Login(c *gin.Context) {
 	var req userApp.LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	resp, err := h.svc.Login(c.Request.Context(), &req, c.ClientIP(), c.Request.UserAgent())
 	if err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeLoginFailed, err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeLoginFailed, err.Error()))
 		return
 	}
 
@@ -98,13 +98,13 @@ func (h *Handler) Login(c *gin.Context) {
 func (h *Handler) RefreshToken(c *gin.Context) {
 	var req userApp.RefreshTokenRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	resp, err := h.svc.RefreshToken(c.Request.Context(), &req)
 	if err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeTokenInvalid, err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeTokenInvalid, err.Error()))
 		return
 	}
 
@@ -122,13 +122,13 @@ func (h *Handler) RefreshToken(c *gin.Context) {
 func (h *Handler) WeChatLogin(c *gin.Context) {
 	var req userApp.WeChatLoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	resp, err := h.svc.WeChatLogin(c.Request.Context(), req.Code, c.ClientIP(), c.Request.UserAgent())
 	if err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -154,12 +154,12 @@ func (h *Handler) WeChatBind(c *gin.Context) {
 
 	var req userApp.WeChatLoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	if err := h.svc.BindWeChat(c.Request.Context(), userID, req.Code); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, "绑定失败: "+err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeBadRequest, "绑定失败: "+err.Error()))
 		return
 	}
 
@@ -178,12 +178,12 @@ func (h *Handler) Logout(c *gin.Context) {
 	var req userApp.LogoutRequest
 	if c.Request.Body != nil && c.Request.ContentLength != 0 {
 		if err := c.ShouldBindJSON(&req); err != nil {
-			common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+			common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 			return
 		}
 	}
 	if err := h.svc.Logout(c.Request.Context(), req.RefreshToken); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeBadRequest, err.Error()))
 		return
 	}
 	common.Success(c, "退出成功")
@@ -211,7 +211,7 @@ func (h *Handler) GetUserInfo(c *gin.Context) {
 
 	user, err := h.svc.GetUserByID(c.Request.Context(), userID)
 	if err != nil {
-		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, "获取用户失败: "+err.Error(), err))
+		common.FailWithError(c, common.WrapAppError(common.ErrCodeDBError, "获取用户失败: "+err.Error(), err))
 		return
 	}
 
@@ -237,13 +237,13 @@ func (h *Handler) UpdateProfile(c *gin.Context) {
 
 	var req userApp.UpdateProfileRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	user, err := h.svc.UpdateProfile(c.Request.Context(), userID, &req)
 	if err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -269,12 +269,12 @@ func (h *Handler) ChangePassword(c *gin.Context) {
 
 	var req userApp.ChangePasswordRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	if err := h.svc.ChangePassword(c.Request.Context(), userID, &req); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -304,12 +304,12 @@ func (h *Handler) BindEmail(c *gin.Context) {
 
 	var req userApp.BindEmailRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	if err := h.svc.BindEmail(c.Request.Context(), userID, req.Email, req.VerifyCode); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -361,7 +361,7 @@ func (h *Handler) SendCode(c *gin.Context) {
 // @Summary 向指定邮箱发送验证码
 // @Description 向未注册或待注册的邮箱地址直接发送验证码，供注册流程内部校验使用
 // @Tags 邮箱验证
-// @Param request body types.EmailVerifySendToEmailRequest true "目标邮箱"
+// @Param request body userDomain.EmailVerifySendToEmailRequest true "目标邮箱"
 // @Success 200 {object} common.Response{data=string}
 // @Failure 400 {object} common.Response "参数错误"
 // @Failure 429 {object} common.Response "请求过于频繁"
@@ -374,7 +374,7 @@ func (h *Handler) SendCodeToEmail(c *gin.Context) {
 		return
 	}
 
-	var req types.EmailVerifySendToEmailRequest
+	var req userDomain.EmailVerifySendToEmailRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.Fail(c, 400, "参数错误: "+err.Error())
 		return
@@ -407,7 +407,7 @@ func (h *Handler) SendCodeToEmail(c *gin.Context) {
 // @Tags 用户
 // @Security BearerAuth
 // @Param request body userApp.BindRequest true "绑定信息"
-// @Success 200 {object} common.Response{data=types.DormBindResponse}
+// @Success 200 {object} common.Response{data=dormDomain.DormBindResponse}
 // @Failure 400 {object} common.Response "参数错误或绑定失败"
 // @Failure 401 {object} common.Response "未登录"
 // @Router /user/sys/bind [post]
@@ -416,14 +416,14 @@ func (h *Handler) SysBind(c *gin.Context) {
 
 	var req userApp.BindRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	switch req.SysCode {
 	case common.DormSysCode:
 		if h.dormSvc == nil {
-			common.FailWithError(c, types.NewAppError(types.ErrCodeInternal, "宿舍服务未初始化"))
+			common.FailWithError(c, common.NewAppError(common.ErrCodeInternal, "宿舍服务未初始化"))
 			return
 		}
 		appResult, appErr := h.dormSvc.BindDorm(c.Request.Context(), userID, req.Account, req.Password)
@@ -435,19 +435,19 @@ func (h *Handler) SysBind(c *gin.Context) {
 
 	case common.JwxtSysCode:
 		if h.jwxtSvc == nil {
-			common.FailWithError(c, types.NewAppError(types.ErrCodeInternal, "教务服务未初始化"))
+			common.FailWithError(c, common.NewAppError(common.ErrCodeInternal, "教务服务未初始化"))
 			return
 		}
 		result, err := h.jwxtSvc.BindJwxt(c.Request.Context(), userID, req.Account, req.Password)
 		if err != nil {
-			common.FailWithError(c, types.NewAppError(types.ErrCodeBindFailed, "绑定失败: "+err.Error()))
+			common.FailWithError(c, common.NewAppError(common.ErrCodeBindFailed, "绑定失败: "+err.Error()))
 			return
 		}
 		common.Success(c, result)
 
 	case common.VpnCasSysCode:
 		if h.vpnCasSvc == nil {
-			common.FailWithError(c, types.NewAppError(types.ErrCodeInternal, "VPN服务未初始化"))
+			common.FailWithError(c, common.NewAppError(common.ErrCodeInternal, "VPN服务未初始化"))
 			return
 		}
 		appResult, appErr := h.vpnCasSvc.Bind(c.Request.Context(), userID, req.Account, req.Password)
@@ -458,7 +458,7 @@ func (h *Handler) SysBind(c *gin.Context) {
 		common.Success(c, appResult)
 
 	default:
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "不支持的系统类型"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "不支持的系统类型"))
 	}
 }
 
@@ -481,7 +481,7 @@ func (h *Handler) SysList(c *gin.Context) {
 
 	data, err := h.svc.ListSysBinds(c.Request.Context(), userID)
 	if err != nil {
-		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, "获取系统列表失败: "+err.Error(), err))
+		common.FailWithError(c, common.WrapAppError(common.ErrCodeDBError, "获取系统列表失败: "+err.Error(), err))
 		return
 	}
 
@@ -507,12 +507,12 @@ func (h *Handler) SysStatus(c *gin.Context) {
 
 	var req userApp.CheckBindStatusRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	err := h.svc.CheckBindStatus(c.Request.Context(), userID, req.SysCode)
 	if err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeNotBound, "获取绑定状态失败: "+err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeNotBound, "获取绑定状态失败: "+err.Error()))
 		return
 	}
 	common.Success(c, "绑定成功")
@@ -537,12 +537,12 @@ func (h *Handler) SysUnbind(c *gin.Context) {
 
 	var req userApp.UnbindRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	if err := h.svc.DeleteSysBind(c.Request.Context(), userID, req.SysCode); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, "解绑失败: "+err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeBadRequest, "解绑失败: "+err.Error()))
 		return
 	}
 
@@ -557,16 +557,16 @@ func (h *Handler) SysUnbind(c *gin.Context) {
 // @Summary 忘记密码 - 发送验证码到邮箱
 // @Description 根据邮箱查找用户并发送验证码（不论邮箱是否存在均返回成功，防止邮箱枚举）
 // @Tags 认证
-// @Param request body types.ForgotPasswordSendCodeRequest true "邮箱"
+// @Param request body userDomain.ForgotPasswordSendCodeRequest true "邮箱"
 // @Success 200 {object} common.Response{data=string}
 // @Failure 400 {object} common.Response "参数错误"
 // @Failure 429 {object} common.Response "请求过于频繁"
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /auth/password/reset/send-code [post]
 func (h *Handler) ForgotPasswordSendCode(c *gin.Context) {
-	var req types.ForgotPasswordSendCodeRequest
+	var req userDomain.ForgotPasswordSendCodeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
@@ -574,10 +574,10 @@ func (h *Handler) ForgotPasswordSendCode(c *gin.Context) {
 	if err := h.svc.RequestPasswordReset(c.Request.Context(), req.Email); err != nil {
 		// RequestPasswordReset 仅在 mailSvc 返回非限流、非配置类错误时返回 error
 		if errors.Is(err, mail.ErrVerificationCodeRateLimit) {
-			common.FailWithError(c, types.NewAppError(types.ErrCodeSendTooFrequent, err.Error()))
+			common.FailWithError(c, common.NewAppError(common.ErrCodeSendTooFrequent, err.Error()))
 			return
 		}
-		common.FailWithError(c, types.WrapAppError(types.ErrCodeInternal, "验证码发送失败", err))
+		common.FailWithError(c, common.WrapAppError(common.ErrCodeInternal, "验证码发送失败", err))
 		return
 	}
 
@@ -596,12 +596,12 @@ func (h *Handler) ForgotPasswordSendCode(c *gin.Context) {
 func (h *Handler) ForgotPasswordReset(c *gin.Context) {
 	var req userApp.ForgotPasswordResetRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	if err := h.svc.ForgotPasswordReset(c.Request.Context(), &req); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeBadRequest, err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeBadRequest, err.Error()))
 		return
 	}
 

@@ -2,7 +2,6 @@ package application
 
 import (
 	"github.com/domye/campus/internal/user/domain"
-	"github.com/domye/campus/types"
 )
 
 // ---------- 领域类型别名 ----------
@@ -22,6 +21,6 @@ type (
 	WeChatLoginResponse     = domain.WeChatLoginResponse
 	UpdateProfileRequest    = domain.UpdateProfileRequest
 	ChangePasswordRequest   = domain.ChangePasswordRequest
-	BindEmailRequest        = types.BindEmailRequest
-	ForgotPasswordResetRequest = types.ForgotPasswordResetRequest
+	BindEmailRequest        = domain.BindEmailRequest
+	ForgotPasswordResetRequest = domain.ForgotPasswordResetRequest
 )

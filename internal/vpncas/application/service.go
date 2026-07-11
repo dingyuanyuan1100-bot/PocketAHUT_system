@@ -10,9 +10,9 @@ import (
 
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
+	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
-	"github.com/domye/campus/types"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -57,7 +57,7 @@ func (s *Service) Client() *client.VpnCasClient {
 
 // ProxyRequest 通过 VPN 代理请求内部系统（按需解析 DB 凭证，session 有效时不查 DB）
 func (s *Service) ProxyRequest(ctx context.Context, system, userID, method, path string, queryParams, formBody, headers map[string]string) ([]byte, error) {
-	info, ok := types.VpnHashMapping[system]
+	info, ok := vpncasDomain.VpnHashMapping[system]
 	if !ok {
 		return nil, fmt.Errorf("未知的系统标识: %s", system)
 	}
@@ -157,14 +157,14 @@ func (s *Service) DownloadFile(ctx context.Context, fileURL, userID string) ([]b
 }
 
 // Bind 绑定 VPN CAS 账号（登录验证 + 保存凭证）
-func (s *Service) Bind(ctx context.Context, userID, sysUserAccount, password string) (*types.VpnCasLoginResponse, *types.AppError) {
+func (s *Service) Bind(ctx context.Context, userID, sysUserAccount, password string) (*vpncasDomain.VpnCasLoginResponse, *common.AppError) {
 	if err := s.Login(ctx, sysUserAccount, password); err != nil {
-		return nil, types.WrapAppError(types.ErrCodeBindFailed, "VPN 登录失败", err)
+		return nil, common.WrapAppError(common.ErrCodeBindFailed, "VPN 登录失败", err)
 	}
 	if err := extSysUserDB.UpsertSysUser(ctx, userID, extSysUserCache.VpnCasSysCode, sysUserAccount, password); err != nil {
-		return nil, types.WrapAppError(types.ErrCodeDBError, "保存绑定信息失败", err)
+		return nil, common.WrapAppError(common.ErrCodeDBError, "保存绑定信息失败", err)
 	}
-	return &types.VpnCasLoginResponse{
+	return &vpncasDomain.VpnCasLoginResponse{
 		Message: "VPN 绑定成功",
 	}, nil
 }

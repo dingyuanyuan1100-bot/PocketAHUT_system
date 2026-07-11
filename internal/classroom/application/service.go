@@ -4,7 +4,8 @@ import (
 	"fmt"
 
 	"github.com/domye/campus/client"
-	"github.com/domye/campus/types"
+	classroomDomain "github.com/domye/campus/internal/classroom/domain"
+	"github.com/domye/campus/common"
 )
 
 // Service 空教室查询业务逻辑
@@ -18,9 +19,9 @@ func NewService(c client.ClassroomClient) *Service {
 }
 
 // QueryFree 查询空教室并返回精简后的教室列表
-func (s *Service) QueryFree(req *FreeRequest) ([]FreeRow, *types.AppError) {
+func (s *Service) QueryFree(req *FreeRequest) ([]FreeRow, *common.AppError) {
 	if !ValidTimeSlots[req.TimeSlot] {
-		return nil, types.NewAppError(types.ErrCodeInvalidParam,
+		return nil, common.NewAppError(common.ErrCodeInvalidParam,
 			fmt.Sprintf("不支持的 timeSlot: %s，仅支持 1-2, 3-4, 5-6, 7-8, 1-4, 5-8, 9-11, 1-11", req.TimeSlot))
 	}
 
@@ -31,13 +32,13 @@ func (s *Service) QueryFree(req *FreeRequest) ([]FreeRow, *types.AppError) {
 		checkPeriods = ct.CheckPeriods
 	}
 
-	externalReq := &types.ClassroomFreeRequest{
+	externalReq := &classroomDomain.ClassroomFreeRequest{
 		XQMC: req.XQMC, LHMC: req.LHMC,
 		QueryDate: req.QueryDate, TimeSlot: queryTimeSlot, ZWS: req.ZWS,
 	}
 	externalResp, extErr := s.client.QueryFree(externalReq)
 	if extErr != nil {
-		return nil, types.WrapAppError(types.ErrCodeUpstreamError, "查询空教室失败", extErr)
+		return nil, common.WrapAppError(common.ErrCodeUpstreamError, "查询空教室失败", extErr)
 	}
 
 	rows := make([]FreeRow, 0, len(externalResp.Rows))

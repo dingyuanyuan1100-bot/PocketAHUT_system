@@ -7,7 +7,6 @@ import (
 	"github.com/domye/campus/common"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
-	"github.com/domye/campus/types"
 )
 
 const (
@@ -44,10 +43,10 @@ func (s *Service) invalidateCache(prefixes ...string) {
 
 // ---------- 窗口 ----------
 
-func (s *Service) ListWindows(q *WindowQuery) (*types.PaginatedRows, error) {
+func (s *Service) ListWindows(q *WindowQuery) (*common.PaginatedRows, error) {
 	ctx := context.Background()
 	paramsHash := canteenCache.WindowsKey(q)
-	var cached types.PaginatedRows
+	var cached common.PaginatedRows
 	if err := canteenCache.GetWindows(ctx, paramsHash, &cached); err == nil {
 		return &cached, nil
 	}
@@ -56,7 +55,7 @@ func (s *Service) ListWindows(q *WindowQuery) (*types.PaginatedRows, error) {
 	if err != nil {
 		return nil, err
 	}
-	result := &types.PaginatedRows{Total: total, Rows: list}
+	result := &common.PaginatedRows{Total: total, Rows: list}
 	_ = canteenCache.SetWindows(ctx, paramsHash, result, cacheTTLWindows)
 	return result, nil
 }
@@ -128,10 +127,10 @@ func (s *Service) DeleteCategory(id int) error {
 
 // ---------- 菜品 ----------
 
-func (s *Service) ListDishes(q *DishQuery) (*types.PaginatedRows, error) {
+func (s *Service) ListDishes(q *DishQuery) (*common.PaginatedRows, error) {
 	ctx := context.Background()
 	paramsHash := canteenCache.DishesKey(q)
-	var cached types.PaginatedRows
+	var cached common.PaginatedRows
 	if err := canteenCache.GetDishes(ctx, paramsHash, &cached); err == nil {
 		return &cached, nil
 	}
@@ -146,7 +145,7 @@ func (s *Service) ListDishes(q *DishQuery) (*types.PaginatedRows, error) {
 	for _, r := range tmp {
 		rows = append(rows, toDishVO(r, false))
 	}
-	result := &types.PaginatedRows{Total: total, Rows: rows}
+	result := &common.PaginatedRows{Total: total, Rows: rows}
 	_ = canteenCache.SetDishes(ctx, paramsHash, result, cacheTTLDishes)
 	return result, nil
 }

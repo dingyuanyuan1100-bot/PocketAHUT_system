@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/types"
+	classroomDomain "github.com/domye/campus/internal/classroom/domain"
 	"github.com/go-resty/resty/v2"
 )
 
@@ -35,8 +35,8 @@ func NewClassroomClient(transport *http.Transport) ClassroomClient {
 }
 
 // QueryFree 查询空教室
-func (c ClassroomClient) QueryFree(req *types.ClassroomFreeRequest) (*types.ExternalClassroomResponse, error) {
-	var result types.ExternalClassroomResponse
+func (c ClassroomClient) QueryFree(req *classroomDomain.ClassroomFreeRequest) (*classroomDomain.ExternalClassroomResponse, error) {
+	var result classroomDomain.ExternalClassroomResponse
 
 	resp, err := c.httpClient.R().
 		SetQueryParam("XQMC", req.XQMC).

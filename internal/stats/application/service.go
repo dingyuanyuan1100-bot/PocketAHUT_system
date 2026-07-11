@@ -7,7 +7,6 @@ import (
 	"github.com/domye/campus/common"
 	logDB "github.com/domye/campus/storage/database/log"
 	"github.com/domye/campus/storage/redis/stats"
-	"github.com/domye/campus/types"
 )
 
 // Service 监控统计业务层
@@ -76,7 +75,7 @@ func (s *Service) getWeeklyCounts(ctx context.Context, now time.Time) []DailyCou
 }
 
 // GetLoginLogs 查询登录日志
-func (s *Service) GetLoginLogs(ctx context.Context, q *LoginLogQuery) (*types.PaginatedRows, error) {
+func (s *Service) GetLoginLogs(ctx context.Context, q *LoginLogQuery) (*common.PaginatedRows, error) {
 	filter := logDB.LoginLogFilter{
 		UserID:    q.UserID,
 		Success:   q.Success,
@@ -107,11 +106,11 @@ func (s *Service) GetLoginLogs(ctx context.Context, q *LoginLogQuery) (*types.Pa
 	if rows == nil {
 		rows = []LoginLogRow{}
 	}
-	return &types.PaginatedRows{Total: total, Rows: rows}, nil
+	return &common.PaginatedRows{Total: total, Rows: rows}, nil
 }
 
 // GetOperationLogs 查询操作日志
-func (s *Service) GetOperationLogs(ctx context.Context, q *OperationLogQuery) (*types.PaginatedRows, error) {
+func (s *Service) GetOperationLogs(ctx context.Context, q *OperationLogQuery) (*common.PaginatedRows, error) {
 	filter := logDB.OperationLogFilter{
 		UserID:    q.UserID,
 		Action:    q.Action,
@@ -144,7 +143,7 @@ func (s *Service) GetOperationLogs(ctx context.Context, q *OperationLogQuery) (*
 	if rows == nil {
 		rows = []OperationLogRow{}
 	}
-	return &types.PaginatedRows{Total: total, Rows: rows}, nil
+	return &common.PaginatedRows{Total: total, Rows: rows}, nil
 }
 
 // StartCleanup 启动日志清理协程（保留 30 天）

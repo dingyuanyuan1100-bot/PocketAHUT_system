@@ -56,7 +56,7 @@ type BatchCreateDishRequest struct {
 // ---------- 领域类型别名 ----------
 
 type (
-	DishVO           = domain.DishVO
-	CompareResponse  = domain.CompareResponse
-	CompareStats     = domain.CompareStats
+	DishVO          = domain.DishVO
+	CompareResponse = domain.CompareResponse
+	CompareStats    = domain.CompareStats
 )

@@ -16,7 +16,7 @@ import (
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/internal/news/infrastructure/parser"
 	newsCache "github.com/domye/campus/storage/redis/news"
-	oldTypes "github.com/domye/campus/types"
+	newsdomain "github.com/domye/campus/internal/news/domain"
 	"github.com/go-resty/resty/v2"
 )
 
@@ -61,7 +61,7 @@ func (s *Service) SetVpnClient(v *vpncasApp.Service) {
 
 // GetNews 获取指定类别的新闻列表（含缓存）
 func (s *Service) GetNews(ctx context.Context, newsType NewsType) ([]NewsItem, error) {
-	var cached []oldTypes.NewsItem
+	var cached []newsdomain.NewsItem
 	if err := newsCache.GetList(ctx, string(newsType), &cached); err == nil && cached != nil {
 		return convertNewsItems(cached), nil
 	}
@@ -80,22 +80,22 @@ func (s *Service) GetNews(ctx context.Context, newsType NewsType) ([]NewsItem, e
 // fetchNews 从学校网站获取新闻列表（无缓存）
 func (s *Service) fetchNews(newsType NewsType) ([]NewsItem, error) {
 	var url string
-	var parseFn func(html string) ([]oldTypes.NewsItem, error)
+	var parseFn func(html string) ([]newsdomain.NewsItem, error)
 
 	switch newsType {
 	case NewsAcademic:
 		url = academicURL
-		parseFn = func(html string) ([]oldTypes.NewsItem, error) {
+		parseFn = func(html string) ([]newsdomain.NewsItem, error) {
 			return parser.ParseAcademicNotifications(html, jwcBaseURL)
 		}
 	case NewsAnnouncement:
 		url = announceURL
-		parseFn = func(html string) ([]oldTypes.NewsItem, error) {
+		parseFn = func(html string) ([]newsdomain.NewsItem, error) {
 			return parser.ParseAcademicNotifications(html, jwcBaseURL)
 		}
 	case NewsSchool:
 		url = schoolNewsURL
-		parseFn = func(html string) ([]oldTypes.NewsItem, error) {
+		parseFn = func(html string) ([]newsdomain.NewsItem, error) {
 			return parser.ParseSchoolNews(html, newsBaseURL)
 		}
 	default:
@@ -149,7 +149,7 @@ func (s *Service) GetArticleContent(ctx context.Context, articleURL string, user
 
 	urlHash := md5Hash(articleURL)
 
-	var cached oldTypes.ArticleContent
+	var cached newsdomain.ArticleContent
 	if err := newsCache.GetArticle(ctx, urlHash, viaVPN, &cached); err == nil && cached.Title != "" {
 		return convertArticleContent(&cached), nil
 	}
@@ -278,7 +278,7 @@ func (s *Service) convertVpnImagesToBase64(ctx context.Context, html string, use
 
 // ---------- 转换函数 ----------
 
-func convertNewsItems(items []oldTypes.NewsItem) []NewsItem {
+func convertNewsItems(items []newsdomain.NewsItem) []NewsItem {
 	if items == nil {
 		return nil
 	}
@@ -289,29 +289,29 @@ func convertNewsItems(items []oldTypes.NewsItem) []NewsItem {
 	return result
 }
 
-func toOldNewsItems(items []NewsItem) []oldTypes.NewsItem {
+func toOldNewsItems(items []NewsItem) []newsdomain.NewsItem {
 	if items == nil {
 		return nil
 	}
-	result := make([]oldTypes.NewsItem, len(items))
+	result := make([]newsdomain.NewsItem, len(items))
 	for i, item := range items {
-		result[i] = oldTypes.NewsItem(item)
+		result[i] = newsdomain.NewsItem(item)
 	}
 	return result
 }
 
-func convertArticleContent(c *oldTypes.ArticleContent) *ArticleContent {
+func convertArticleContent(c *newsdomain.ArticleContent) *ArticleContent {
 	if c == nil {
 		return nil
 	}
 	return &ArticleContent{Title: c.Title, Content: c.Content}
 }
 
-func toOldArticleContent(c *ArticleContent) *oldTypes.ArticleContent {
+func toOldArticleContent(c *ArticleContent) *newsdomain.ArticleContent {
 	if c == nil {
 		return nil
 	}
-	return &oldTypes.ArticleContent{Title: c.Title, Content: c.Content}
+	return &newsdomain.ArticleContent{Title: c.Title, Content: c.Content}
 }
 
 // ---------- 工具函数 ----------

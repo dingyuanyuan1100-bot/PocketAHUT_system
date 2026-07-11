@@ -8,7 +8,7 @@ import (
 	"unicode"
 
 	"github.com/domye/campus/internal/laundry/domain"
-	"github.com/domye/campus/types"
+	"github.com/domye/campus/common"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 )
 
@@ -245,19 +245,19 @@ func (s *Service) fetchAndFilter(positionId string, floorCodes []string, buildin
 }
 
 // QueryByUser 根据用户绑定的宿舍查询洗衣机设备
-func (s *Service) QueryByUser(ctx context.Context, userID int) (*DeviceResult, *types.AppError) {
+func (s *Service) QueryByUser(ctx context.Context, userID int) (*DeviceResult, *common.AppError) {
 	binding, err := dormDB.GetDormBindingByUserID(ctx, userID)
 	if err != nil {
-		return nil, types.NewAppError(types.ErrCodeNotBound, "请先绑定宿舍信息")
+		return nil, common.NewAppError(common.ErrCodeNotBound, "请先绑定宿舍信息")
 	}
 
 	positionId, mapErr := getMapVal(binding.Xiaoqu, binding.LdId+"/p")
 	if mapErr != nil {
-		return nil, types.WrapAppError(types.ErrCodeUpstreamError, mapErr.Error(), mapErr)
+		return nil, common.WrapAppError(common.ErrCodeUpstreamError, mapErr.Error(), mapErr)
 	}
 	buildingCode, mapErr := getMapVal(binding.Xiaoqu, binding.LdId)
 	if mapErr != nil {
-		return nil, types.WrapAppError(types.ErrCodeUpstreamError, mapErr.Error(), mapErr)
+		return nil, common.WrapAppError(common.ErrCodeUpstreamError, mapErr.Error(), mapErr)
 	}
 
 	floor := string(binding.RoomNo[0])

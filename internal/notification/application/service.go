@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/domye/campus/types"
+	"github.com/domye/campus/common"
+	notifDomain "github.com/domye/campus/internal/notification/domain"
 	notificationDB "github.com/domye/campus/storage/database/notification"
 	notificationCache "github.com/domye/campus/storage/redis/notification"
 )
@@ -25,7 +26,7 @@ func (s *Service) invalidateCache(ctx context.Context) {
 }
 
 // Create 新增通知
-func (s *Service) Create(ctx context.Context, req *types.CreateNotificationReq) (*VO, error) {
+func (s *Service) Create(ctx context.Context, req *notifDomain.CreateNotificationReq) (*VO, error) {
 	now := time.Now()
 	n := notificationDB.Notification{
 		Title:     req.Title,
@@ -45,7 +46,7 @@ func (s *Service) Create(ctx context.Context, req *types.CreateNotificationReq) 
 }
 
 // Update 编辑通知
-func (s *Service) Update(ctx context.Context, id int, req *types.UpdateNotificationReq) (*VO, error) {
+func (s *Service) Update(ctx context.Context, id int, req *notifDomain.UpdateNotificationReq) (*VO, error) {
 	n, err := notificationDB.GetByID(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("通知不存在")
@@ -71,7 +72,7 @@ func (s *Service) Delete(ctx context.Context, id int) error {
 }
 
 // List 通知列表
-func (s *Service) List(ctx context.Context, q *Query) (*types.PaginatedRows, error) {
+func (s *Service) List(ctx context.Context, q *Query) (*common.PaginatedRows, error) {
 	total, err := notificationDB.Count(ctx, q.Status)
 	if err != nil {
 		return nil, fmt.Errorf("查询通知总数失败: %w", err)
@@ -86,7 +87,7 @@ func (s *Service) List(ctx context.Context, q *Query) (*types.PaginatedRows, err
 	for i, n := range list {
 		rows[i] = *s.toVO(&n)
 	}
-	return &types.PaginatedRows{Total: total, Rows: rows}, nil
+	return &common.PaginatedRows{Total: total, Rows: rows}, nil
 }
 
 // GetLatest 获取最新通知

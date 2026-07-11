@@ -7,7 +7,9 @@ import (
 	"testing"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/types"
+	classroomDomain "github.com/domye/campus/internal/classroom/domain"
+	elecDomain "github.com/domye/campus/internal/electricity/domain"
+	laundryDomain "github.com/domye/campus/internal/laundry/domain"
 	"github.com/go-resty/resty/v2"
 	"github.com/stretchr/testify/require"
 )
@@ -31,7 +33,7 @@ func TestClassroomQueryFreeSendsExpectedQueryAndParsesResponse(t *testing.T) {
 	defer server.Close()
 	c := ClassroomClient{httpClient: newTestRestyClient(server.URL)}
 
-	resp, err := c.QueryFree(&types.ClassroomFreeRequest{
+	resp, err := c.QueryFree(&classroomDomain.ClassroomFreeRequest{
 		XQMC: "East", LHMC: "BuildingA", QueryDate: "2026-07-06", TimeSlot: "1-2", ZWS: 30,
 	})
 
@@ -48,7 +50,7 @@ func TestClassroomQueryFreeReturnsErrorForNonOKStatus(t *testing.T) {
 	defer server.Close()
 	c := ClassroomClient{httpClient: newTestRestyClient(server.URL)}
 
-	resp, err := c.QueryFree(&types.ClassroomFreeRequest{})
+	resp, err := c.QueryFree(&classroomDomain.ClassroomFreeRequest{})
 
 	require.Nil(t, resp)
 	require.ErrorContains(t, err, "502")
@@ -59,9 +61,9 @@ func TestLaundryQueryDevicesSendsJSONBodyAndParsesResponse(t *testing.T) {
 		require.Equal(t, http.MethodPost, r.Method)
 		require.Equal(t, "/position/deviceDetailPage", r.URL.Path)
 		require.Contains(t, r.Header.Get("Content-Type"), "application/json")
-		var req types.LaundryDeviceQueryRequest
+		var req laundryDomain.LaundryDeviceQueryRequest
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&req))
-		require.Equal(t, types.LaundryDeviceQueryRequest{
+		require.Equal(t, laundryDomain.LaundryDeviceQueryRequest{
 			PositionId:   "8984",
 			CategoryCode: "00",
 			Page:         2,
@@ -179,7 +181,7 @@ func TestElectricityDoRequestSendsCookiesAndFormBody(t *testing.T) {
 	}))
 	defer server.Close()
 	c := &ElectricityClient{http_client: newTestRestyClient(server.URL)}
-	var result types.ElectricityBalanceResponse
+	var result elecDomain.ElectricityBalanceResponse
 
 	err := c.doRequest("POST", "/query", map[string]string{"Room_No": "301"}, &result, map[string]string{"SESSION": "cookie-value"})
 

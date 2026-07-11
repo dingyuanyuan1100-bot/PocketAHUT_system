@@ -5,8 +5,8 @@ import (
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/notification/application"
+	notifDomain "github.com/domye/campus/internal/notification/domain"
 	"github.com/domye/campus/internal/shared"
-	"github.com/domye/campus/types"
 	"github.com/gin-gonic/gin"
 )
 
@@ -25,7 +25,7 @@ func (h *Handler) GetLatest(c *gin.Context) {
 	since := c.Query("since")
 	n, err := h.svc.GetLatest(c.Request.Context(), since)
 	if err != nil {
-		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
+		common.FailWithError(c, common.WrapAppError(common.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, n)
@@ -41,7 +41,7 @@ func (h *Handler) List(c *gin.Context) {
 
 	resp, err := h.svc.List(c.Request.Context(), q)
 	if err != nil {
-		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
+		common.FailWithError(c, common.WrapAppError(common.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, resp)
@@ -49,22 +49,22 @@ func (h *Handler) List(c *gin.Context) {
 
 // Create 新增通知
 func (h *Handler) Create(c *gin.Context) {
-	var req types.CreateNotificationReq
+	var req notifDomain.CreateNotificationReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	if req.Title == "" {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "标题不能为空"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "标题不能为空"))
 		return
 	}
 	if req.Content == "" {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "内容不能为空"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "内容不能为空"))
 		return
 	}
 	n, err := h.svc.Create(c.Request.Context(), &req)
 	if err != nil {
-		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
+		common.FailWithError(c, common.WrapAppError(common.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, n)
@@ -74,25 +74,25 @@ func (h *Handler) Create(c *gin.Context) {
 func (h *Handler) Update(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "无效的通知ID"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "无效的通知ID"))
 		return
 	}
-	var req types.UpdateNotificationReq
+	var req notifDomain.UpdateNotificationReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	if req.Title == "" {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "标题不能为空"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "标题不能为空"))
 		return
 	}
 	if req.Content == "" {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "内容不能为空"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "内容不能为空"))
 		return
 	}
 	n, err := h.svc.Update(c.Request.Context(), id, &req)
 	if err != nil {
-		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
+		common.FailWithError(c, common.WrapAppError(common.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, n)
@@ -102,11 +102,11 @@ func (h *Handler) Update(c *gin.Context) {
 func (h *Handler) Delete(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "无效的通知ID"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "无效的通知ID"))
 		return
 	}
 	if err := h.svc.Delete(c.Request.Context(), id); err != nil {
-		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
+		common.FailWithError(c, common.WrapAppError(common.ErrCodeDBError, err.Error(), err))
 		return
 	}
 	common.Success(c, nil)

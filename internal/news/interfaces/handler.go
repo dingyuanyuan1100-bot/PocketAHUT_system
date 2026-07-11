@@ -4,7 +4,6 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/news/application"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/types"
 	"github.com/gin-gonic/gin"
 )
 
@@ -30,7 +29,7 @@ func NewHandler(s *application.Service) *Handler {
 func (h *Handler) GetArticle(c *gin.Context) {
 	articleURL := c.Query("url")
 	if articleURL == "" {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeMissingParam, "缺少url参数"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeMissingParam, "缺少url参数"))
 		return
 	}
 
@@ -39,7 +38,7 @@ func (h *Handler) GetArticle(c *gin.Context) {
 
 	content, err := h.svc.GetArticleContent(c.Request.Context(), articleURL, userID)
 	if err != nil {
-		common.FailWithError(c, types.WrapAppError(types.ErrCodeUpstreamError, err.Error(), err))
+		common.FailWithError(c, common.WrapAppError(common.ErrCodeUpstreamError, err.Error(), err))
 		return
 	}
 
@@ -67,7 +66,7 @@ func (h *Handler) GetNews(c *gin.Context) {
 	}
 
 	if err != nil {
-		common.FailWithError(c, types.WrapAppError(types.ErrCodeUpstreamError, err.Error(), err))
+		common.FailWithError(c, common.WrapAppError(common.ErrCodeUpstreamError, err.Error(), err))
 		return
 	}
 
