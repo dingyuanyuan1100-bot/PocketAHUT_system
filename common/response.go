@@ -65,6 +65,14 @@ func FailWithError(c *gin.Context, appErr *types.AppError) {
 	c.Abort()
 }
 
+// FailWithErrorData 返回带结构化上下文的业务错误，例如校外定位时可选择的校门。
+func FailWithErrorData(c *gin.Context, appErr *types.AppError, data any) {
+	c.JSON(appErr.HttpStatus, Response{
+		Code: appErr.HttpStatus, ErrorCode: string(appErr.Code), Message: appErr.Message, Data: data,
+	})
+	c.Abort()
+}
+
 // FailUnauthorized 未授权（返回 HTTP 401）
 func FailUnauthorized(c *gin.Context, message string) {
 	FailWithError(c, types.NewAppError(types.ErrCodeUnauthorized, message))

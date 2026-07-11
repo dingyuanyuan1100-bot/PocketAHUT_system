@@ -86,3 +86,23 @@ func RateLimit() RateLimitConfig {
 	ensureInitialized()
 	return currentConfig.RateLimit
 }
+
+func CampusMapRouteEngine() string { ensureInitialized(); return currentConfig.CampusMap.RouteEngine }
+func CampusMapTencentKey() string  { ensureInitialized(); return currentConfig.CampusMap.TencentKey }
+func CampusMapTencentSecret() string {
+	ensureInitialized()
+	return currentConfig.CampusMap.TencentSecret
+}
+func CampusMapUploadDir() string { ensureInitialized(); return currentConfig.CampusMap.UploadDir }
+func CampusMapPublicBaseURL() string {
+	ensureInitialized()
+	return currentConfig.CampusMap.PublicBaseURL
+}
+func CampusMapPlaceImageMaxMB() int64 {
+	ensureInitialized()
+	return currentConfig.CampusMap.PlaceImageMaxMB
+}
+func CampusMapOverlayImageMaxMB() int64 {
+	ensureInitialized()
+	return currentConfig.CampusMap.OverlayImageMaxMB
+}

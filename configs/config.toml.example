@@ -52,6 +52,16 @@ send_gap = 60
 app_id = ""
 app_secret = ""
 
+[campus_map]
+# 路线基准测试通过前保持 disabled；通过后改为 tencent，未通过则改为 astar
+route_engine = "disabled"
+tencent_key = ""
+tencent_secret = ""
+upload_dir = "./uploads/campus-map"
+public_base_url = "/uploads/campus-map"
+place_image_max_mb = 5
+overlay_image_max_mb = 20
+
 [scheduler]
 enabled = true            # 调度器开关
 air_threshold = 10.0      # 空调低电量阈值（度）

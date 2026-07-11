@@ -3,6 +3,7 @@ package router
 import (
 	"embed"
 
+	"github.com/domye/campus/internal/campusmap"
 	"github.com/domye/campus/internal/canteen"
 	"github.com/domye/campus/internal/classroom"
 	"github.com/domye/campus/internal/comment"
@@ -30,6 +31,7 @@ type Dependencies struct {
 	NewsHandler        *news.Handler
 	StatsHandler       *stats.Handler
 	CanteenHandler     *canteen.Handler
+	CampusMapHandler   *campusmap.Handler
 	LibraryHandler     *library.Handler
 
 	UserHandler         *user.Handler
@@ -58,6 +60,7 @@ func SetRouter(router *gin.Engine, deps Dependencies) {
 	dorm.RegisterRoutes(router, deps.DormHandler)
 	electricity.RegisterRoutes(router, deps.ElectricityHandler)
 	canteen.RegisterRoutes(router, deps.CanteenHandler)
+	campusmap.RegisterRoutes(router, deps.CampusMapHandler)
 	library.RegisterRoutes(router, deps.LibraryHandler)
 	notification.RegisterRoutes(router, deps.NotificationHandler)
 	comment.RegisterRoutes(router, deps.CommentHandler)

@@ -7,6 +7,7 @@ import (
 	"github.com/domye/campus/config"
 	"gorm.io/gorm"
 
+	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
 	dormDB "github.com/domye/campus/storage/database/dorm"
@@ -57,6 +58,7 @@ func initRepos(db *gorm.DB) {
 	extSysUserDB.SetDB(db)
 	logDB.SetDB(db)
 	canteenDB.SetDB(db)
+	campusmapDB.SetDB(db)
 	commentDB.SetDB(db)
 	notificationDB.SetDB(db)
 }
@@ -72,6 +74,15 @@ var migrateModels = []any{
 	&canteenDB.DishCategory{},
 	&canteenDB.Window{},
 	&canteenDB.Dish{},
+	&campusmapDB.Campus{},
+	&campusmapDB.Category{},
+	&campusmapDB.Place{},
+	&campusmapDB.Entrance{},
+	&campusmapDB.PlaceImage{},
+	&campusmapDB.GraphVersion{},
+	&campusmapDB.RouteNode{},
+	&campusmapDB.RouteEdge{},
+	&campusmapDB.RouteBenchmark{},
 	&notificationDB.Notification{},
 	&commentDB.Comment{},
 	&userDB.UserTaskConfig{},

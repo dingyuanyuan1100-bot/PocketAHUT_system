@@ -25,12 +25,12 @@ const (
 	ErrCodeLoginFailed  ErrorCode = "LOGIN_FAILED"
 
 	// ---- 绑定 ----
-	ErrCodeNotBound     ErrorCode = "NOT_BOUND"     // 未绑定（宿舍/教务/VPN）
+	ErrCodeNotBound     ErrorCode = "NOT_BOUND" // 未绑定（宿舍/教务/VPN）
 	ErrCodeBindFailed   ErrorCode = "BIND_FAILED"
 	ErrCodeAlreadyBound ErrorCode = "ALREADY_BOUND"
 
 	// ---- 上游服务 ----
-	ErrCodeUpstreamError   ErrorCode = "UPSTREAM_ERROR"   // 爬虫/代理请求失败
+	ErrCodeUpstreamError   ErrorCode = "UPSTREAM_ERROR" // 爬虫/代理请求失败
 	ErrCodeUpstreamTimeout ErrorCode = "UPSTREAM_TIMEOUT"
 
 	// ---- 邮箱验证 ----
@@ -41,6 +41,12 @@ const (
 	// ---- 数据库 ----
 	ErrCodeDBError      ErrorCode = "DB_ERROR"
 	ErrCodeDuplicateKey ErrorCode = "DUPLICATE_KEY"
+
+	// ---- 校园地图 ----
+	ErrCodeOutsideCampus    ErrorCode = "OUTSIDE_CAMPUS"
+	ErrCodeNoNearbyRoute    ErrorCode = "NO_NEARBY_ROUTE"
+	ErrCodeRouteUnavailable ErrorCode = "ROUTE_UNAVAILABLE"
+	ErrCodeInvalidEndpoint  ErrorCode = "INVALID_ENDPOINT"
 )
 
 // AppError 强类型应用程序错误
@@ -78,7 +84,8 @@ func WrapAppError(code ErrorCode, message string, cause error) *AppError {
 // CodeToHttpStatus 将业务错误码映射为 HTTP 状态码
 func CodeToHttpStatus(code ErrorCode) int {
 	switch code {
-	case ErrCodeBadRequest, ErrCodeInvalidParam, ErrCodeMissingParam, ErrCodeInvalidUserID:
+	case ErrCodeBadRequest, ErrCodeInvalidParam, ErrCodeMissingParam, ErrCodeInvalidUserID,
+		ErrCodeOutsideCampus, ErrCodeNoNearbyRoute, ErrCodeInvalidEndpoint:
 		return http.StatusBadRequest
 	case ErrCodeUnauthorized, ErrCodeTokenExpired, ErrCodeTokenInvalid:
 		return http.StatusUnauthorized
@@ -90,7 +97,7 @@ func CodeToHttpStatus(code ErrorCode) int {
 		return http.StatusTooManyRequests
 	case ErrCodeNotBound, ErrCodeAlreadyBound, ErrCodeBindFailed, ErrCodeDuplicateKey:
 		return http.StatusBadRequest
-	case ErrCodeUpstreamError, ErrCodeUpstreamTimeout, ErrCodeDBError, ErrCodeInternal:
+	case ErrCodeUpstreamError, ErrCodeUpstreamTimeout, ErrCodeDBError, ErrCodeInternal, ErrCodeRouteUnavailable:
 		return http.StatusInternalServerError
 	default:
 		return http.StatusInternalServerError

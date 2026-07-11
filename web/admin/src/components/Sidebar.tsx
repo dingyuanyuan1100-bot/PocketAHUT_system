@@ -16,6 +16,9 @@ import {
   LuLayoutDashboard,
   LuBell,
   LuMessageSquare,
+  LuMap,
+  LuRoute,
+  LuWaypoints,
 } from 'react-icons/lu'
 
 import type { PageKey } from '../App'
@@ -46,6 +49,15 @@ const topItems: NavItem[] = [
 ]
 
 const groups: NavGroup[] = [
+  {
+    label: '校园地图',
+    icon: <LuMap size={20} />,
+    children: [
+      { key: 'map-data', label: '校区与地点', icon: <LuMap size={20} /> },
+      { key: 'map-benchmarks', label: '路线基准测试', icon: <LuRoute size={20} /> },
+      { key: 'map-graph', label: '校内路网', icon: <LuWaypoints size={20} /> },
+    ],
+  },
   {
     label: '窗口管理',
     icon: <LuStore size={20} />,

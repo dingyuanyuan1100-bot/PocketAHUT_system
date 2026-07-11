@@ -15,6 +15,7 @@ import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/internal/campusmap"
 	"github.com/domye/campus/internal/canteen"
 	"github.com/domye/campus/internal/classroom"
 	"github.com/domye/campus/internal/comment"
@@ -160,6 +161,9 @@ func main() {
 	canteenSvc := canteen.NewService()
 	canteenHandler := canteen.NewHandler(canteenSvc)
 
+	campusMapSvc := campusmap.NewService()
+	campusMapHandler := campusmap.NewHandler(campusMapSvc)
+
 	librarySvc := library.NewService()
 	libraryHandler := library.NewHandler(librarySvc)
 
@@ -209,6 +213,7 @@ func main() {
 		NewsHandler:         newsHandler,
 		StatsHandler:        statsHandler,
 		CanteenHandler:      canteenHandler,
+		CampusMapHandler:    campusMapHandler,
 		LibraryHandler:      libraryHandler,
 		UserHandler:         userHandler,
 		NotificationHandler: notificationHandler,
