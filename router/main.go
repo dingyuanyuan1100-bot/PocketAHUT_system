@@ -4,17 +4,17 @@ import (
 	"embed"
 
 	canteenInterfaces "github.com/domye/campus/internal/canteen/interfaces"
-	"github.com/domye/campus/internal/classroom"
-	"github.com/domye/campus/internal/comment"
-	"github.com/domye/campus/internal/dorm"
-	"github.com/domye/campus/internal/electricity"
+	classroomInterfaces "github.com/domye/campus/internal/classroom/interfaces"
+	commentInterfaces "github.com/domye/campus/internal/comment/interfaces"
+	dormInterfaces "github.com/domye/campus/internal/dorm/interfaces"
+	electricityInterfaces "github.com/domye/campus/internal/electricity/interfaces"
 	jwxtInterfaces "github.com/domye/campus/internal/jwxt/interfaces"
-	"github.com/domye/campus/internal/laundry"
-	"github.com/domye/campus/internal/library"
-	"github.com/domye/campus/internal/news"
-	"github.com/domye/campus/internal/notification"
-	"github.com/domye/campus/internal/scheduler"
-	"github.com/domye/campus/internal/stats"
+	laundryInterfaces "github.com/domye/campus/internal/laundry/interfaces"
+	libInterfaces "github.com/domye/campus/internal/library/interfaces"
+	newsInterfaces "github.com/domye/campus/internal/news/interfaces"
+	notificationInterfaces "github.com/domye/campus/internal/notification/interfaces"
+	schedulerInterfaces "github.com/domye/campus/internal/scheduler/interfaces"
+	statsInterfaces "github.com/domye/campus/internal/stats/interfaces"
 	userInterfaces "github.com/domye/campus/internal/user/interfaces"
 	"github.com/gin-gonic/gin"
 	"github.com/leehainuo/coco"
@@ -22,20 +22,20 @@ import (
 
 // Dependencies 路由装配依赖集合
 type Dependencies struct {
-	DormHandler        *dorm.Handler
-	LaundryHandler     *laundry.Handler
-	ElectricityHandler *electricity.Handler
-	ClassroomHandler   *classroom.Handler
+	DormHandler        *dormInterfaces.Handler
+	LaundryHandler     *laundryInterfaces.Handler
+	ElectricityHandler *electricityInterfaces.Handler
+	ClassroomHandler   *classroomInterfaces.Handler
 	JwxtHandler        *jwxtInterfaces.Handler
-	NewsHandler        *news.Handler
-	StatsHandler       *stats.Handler
+	NewsHandler        *newsInterfaces.Handler
+	StatsHandler       *statsInterfaces.Handler
 	CanteenHandler     *canteenInterfaces.Handler
-	LibraryHandler     *library.Handler
+	LibraryHandler     *libInterfaces.Handler
 
 	UserHandler         *userInterfaces.Handler
-	NotificationHandler *notification.Handler
-	CommentHandler      *comment.Handler
-	TaskHandler         *scheduler.Handler
+	NotificationHandler *notificationInterfaces.Handler
+	CommentHandler      *commentInterfaces.Handler
+	TaskHandler         *schedulerInterfaces.Handler
 	AdminFS             embed.FS
 	AdminIndexPage      []byte
 }
@@ -50,18 +50,18 @@ func SetRouter(router *gin.Engine, deps Dependencies) {
 	router.GET("/docs/*any", gin.WrapH(docsRouter))
 
 	// 业务路由
-	stats.RegisterRoutes(router, deps.StatsHandler)
-	news.RegisterRoutes(router, deps.NewsHandler)
-	classroom.RegisterRoutes(router, deps.ClassroomHandler)
-	laundry.RegisterRoutes(router, deps.LaundryHandler)
+	statsInterfaces.RegisterRoutes(router, deps.StatsHandler)
+	newsInterfaces.RegisterRoutes(router, deps.NewsHandler)
+	classroomInterfaces.RegisterRoutes(router, deps.ClassroomHandler)
+	laundryInterfaces.RegisterRoutes(router, deps.LaundryHandler)
 	jwxtInterfaces.RegisterRoutes(router, deps.JwxtHandler)
-	dorm.RegisterRoutes(router, deps.DormHandler)
-	electricity.RegisterRoutes(router, deps.ElectricityHandler)
+	dormInterfaces.RegisterRoutes(router, deps.DormHandler)
+	electricityInterfaces.RegisterRoutes(router, deps.ElectricityHandler)
 	canteenInterfaces.RegisterRoutes(router, deps.CanteenHandler)
-	library.RegisterRoutes(router, deps.LibraryHandler)
-	notification.RegisterRoutes(router, deps.NotificationHandler)
-	comment.RegisterRoutes(router, deps.CommentHandler)
-	scheduler.RegisterRoutes(router, deps.TaskHandler)
+	libInterfaces.RegisterRoutes(router, deps.LibraryHandler)
+	notificationInterfaces.RegisterRoutes(router, deps.NotificationHandler)
+	commentInterfaces.RegisterRoutes(router, deps.CommentHandler)
+	schedulerInterfaces.RegisterRoutes(router, deps.TaskHandler)
 	userInterfaces.RegisterRoutes(router, deps.UserHandler)
 
 	// 管理后台前端（SPA，嵌在 Go 二进制中）

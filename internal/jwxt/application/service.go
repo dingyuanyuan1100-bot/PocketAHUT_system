@@ -15,7 +15,7 @@ import (
 	"github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
 	"github.com/domye/campus/internal/shared"
-	"github.com/domye/campus/internal/vpncas"
+	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/logger"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	logDB "github.com/domye/campus/storage/database/log"
@@ -39,12 +39,12 @@ type JwxtGateway interface {
 // Service 教务系统业务层，负责会话管理和请求编排
 type Service struct {
 	jwxtClient    JwxtGateway
-	vpnCasService *vpncas.Service // nil 表示直连模式
+	vpnCasService *vpncasApp.Service // nil 表示直连模式
 }
 
 // NewJwxtService 新建教务系统服务
 // vpnCasService 为 nil 时走直连，非 nil 时走 VPN 代理
-func NewService(jwxtClient JwxtGateway, vpnCasService *vpncas.Service) *Service {
+func NewService(jwxtClient JwxtGateway, vpnCasService *vpncasApp.Service) *Service {
 	return &Service{jwxtClient: jwxtClient, vpnCasService: vpnCasService}
 }
 

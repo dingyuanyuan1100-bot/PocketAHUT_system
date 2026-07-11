@@ -1,15 +1,8 @@
 package types
 
-// NewsItem 新闻条目
-type NewsItem struct {
-	Title   string `json:"title"`   // 新闻标题
-	Content string `json:"content"` // 内容
-	Date    string `json:"date"`    // 发布日期
-	Url     string `json:"url"`     // 原文链接
-}
+import "github.com/domye/campus/internal/news/domain"
 
-// ArticleContent 文章详情
-type ArticleContent struct {
-	Title   string `json:"title"`   // 文章标题
-	Content string `json:"content"` // HTML正文内容
-}
+type (
+	NewsItem       = domain.NewsItem
+	ArticleContent = domain.ArticleContent
+)

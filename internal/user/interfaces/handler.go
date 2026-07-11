@@ -4,11 +4,11 @@ import (
 	"errors"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/internal/dorm"
+	dormApp "github.com/domye/campus/internal/dorm/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/internal/mail"
 	userApp "github.com/domye/campus/internal/user/application"
-	"github.com/domye/campus/internal/vpncas"
+	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/types"
 	"github.com/gin-gonic/gin"
@@ -18,13 +18,13 @@ import (
 type Handler struct {
 	svc       *userApp.Service
 	mailSvc   *mail.Service
-	dormSvc   *dorm.Service
+	dormSvc   *dormApp.Service
 	jwxtSvc   *jwxtApp.Service
-	vpnCasSvc *vpncas.Service
+	vpnCasSvc *vpncasApp.Service
 }
 
 // NewHandler 创建用户领域 HTTP 处理器。
-func NewHandler(svc *userApp.Service, mailSvc *mail.Service, dormSvc *dorm.Service, jwxtSvc *jwxtApp.Service, vpnCasSvc *vpncas.Service) *Handler {
+func NewHandler(svc *userApp.Service, mailSvc *mail.Service, dormSvc *dormApp.Service, jwxtSvc *jwxtApp.Service, vpnCasSvc *vpncasApp.Service) *Handler {
 	return &Handler{
 		svc:       svc,
 		mailSvc:   mailSvc,

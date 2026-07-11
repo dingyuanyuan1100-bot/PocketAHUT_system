@@ -1,0 +1,113 @@
+package interfaces
+
+import (
+	"strconv"
+
+	"github.com/domye/campus/common"
+	"github.com/domye/campus/internal/notification/application"
+	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/types"
+	"github.com/gin-gonic/gin"
+)
+
+// Handler 通知公告 HTTP 处理器
+type Handler struct {
+	svc *application.Service
+}
+
+// NewHandler 创建通知公告处理器
+func NewHandler(svc *application.Service) *Handler {
+	return &Handler{svc: svc}
+}
+
+// GetLatest 获取最新通知
+func (h *Handler) GetLatest(c *gin.Context) {
+	since := c.Query("since")
+	n, err := h.svc.GetLatest(c.Request.Context(), since)
+	if err != nil {
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
+		return
+	}
+	common.Success(c, n)
+}
+
+// List 通知列表
+func (h *Handler) List(c *gin.Context) {
+	q := &application.Query{
+		Page:   shared.GetPage(c),
+		Size:   shared.GetSize(c),
+		Status: c.Query("status"),
+	}
+
+	resp, err := h.svc.List(c.Request.Context(), q)
+	if err != nil {
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
+		return
+	}
+	common.Success(c, resp)
+}
+
+// Create 新增通知
+func (h *Handler) Create(c *gin.Context) {
+	var req types.CreateNotificationReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		return
+	}
+	if req.Title == "" {
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "标题不能为空"))
+		return
+	}
+	if req.Content == "" {
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "内容不能为空"))
+		return
+	}
+	n, err := h.svc.Create(c.Request.Context(), &req)
+	if err != nil {
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
+		return
+	}
+	common.Success(c, n)
+}
+
+// Update 编辑通知
+func (h *Handler) Update(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "无效的通知ID"))
+		return
+	}
+	var req types.UpdateNotificationReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		return
+	}
+	if req.Title == "" {
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "标题不能为空"))
+		return
+	}
+	if req.Content == "" {
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "内容不能为空"))
+		return
+	}
+	n, err := h.svc.Update(c.Request.Context(), id, &req)
+	if err != nil {
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
+		return
+	}
+	common.Success(c, n)
+}
+
+// Delete 删除通知
+func (h *Handler) Delete(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "无效的通知ID"))
+		return
+	}
+	if err := h.svc.Delete(c.Request.Context(), id); err != nil {
+		common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, err.Error(), err))
+		return
+	}
+	common.Success(c, nil)
+}

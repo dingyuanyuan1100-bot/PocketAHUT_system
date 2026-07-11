@@ -1,28 +1,27 @@
 package application
 
-import "github.com/domye/campus/types"
+import (
+	"github.com/domye/campus/internal/user/domain"
+	"github.com/domye/campus/types"
+)
 
-// Domain-specific type aliases for the user domain.
-// These re-export the canonical types from the shared types package
-// so that internal/user/ owns its type surface.
-
-// ---------- 请求/响应 ----------
+// ---------- 领域类型别名 ----------
 
 type (
-	RegisterRequest         = types.RegisterRequest
-	LoginRequest            = types.LoginRequest
-	LoginResponse           = types.LoginResponse
-	RefreshTokenRequest     = types.RefreshTokenRequest
-	RefreshTokenResponse    = types.RefreshTokenResponse
-	LogoutRequest           = types.LogoutRequest
-	UserVO                  = types.UserVO
-	BindRequest             = types.BindRequest
-	UnbindRequest           = types.UnbindRequest
-	CheckBindStatusRequest  = types.CheckBindStatusRequest
-	WeChatLoginRequest      = types.WeChatLoginRequest
-	WeChatLoginResponse     = types.WeChatLoginResponse
-	UpdateProfileRequest    = types.UpdateProfileRequest
-	ChangePasswordRequest   = types.ChangePasswordRequest
+	RegisterRequest         = domain.RegisterRequest
+	LoginRequest            = domain.LoginRequest
+	LoginResponse           = domain.LoginResponse
+	RefreshTokenRequest     = domain.RefreshTokenRequest
+	RefreshTokenResponse    = domain.RefreshTokenResponse
+	LogoutRequest           = domain.LogoutRequest
+	UserVO                  = domain.UserVO
+	BindRequest             = domain.BindRequest
+	UnbindRequest           = domain.UnbindRequest
+	CheckBindStatusRequest  = domain.CheckBindStatusRequest
+	WeChatLoginRequest      = domain.WeChatLoginRequest
+	WeChatLoginResponse     = domain.WeChatLoginResponse
+	UpdateProfileRequest    = domain.UpdateProfileRequest
+	ChangePasswordRequest   = domain.ChangePasswordRequest
 	BindEmailRequest        = types.BindEmailRequest
 	ForgotPasswordResetRequest = types.ForgotPasswordResetRequest
 )
