@@ -4,12 +4,12 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/scheduler/application"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/middleware"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/gin-gonic/gin"
+	"github.com/domye/campus/pkg/response"
 )
 
 // globalScheduler 供测试接口手动触发任务时引用
@@ -22,30 +22,32 @@ func SetGlobalScheduler(s *application.Scheduler) {
 
 // Handler 定时任务 HTTP 处理器
 type Handler struct {
-	svc *application.Scheduler
+	svc              *application.Scheduler
+	userRepo          *userDB.UserRepo
+	userTaskConfigRepo *userDB.UserTaskConfigRepo
 }
 
 // NewHandler 创建定时任务处理器
-func NewHandler(s *application.Scheduler) *Handler {
-	return &Handler{svc: s}
+func NewHandler(s *application.Scheduler, userRepo *userDB.UserRepo, userTaskConfigRepo *userDB.UserTaskConfigRepo) *Handler {
+	return &Handler{svc: s, userRepo: userRepo, userTaskConfigRepo: userTaskConfigRepo}
 }
 
 // ListTasks 获取当前用户所有任务配置
 // @Summary 获取当前用户所有任务配置
 // @Tags 定时任务
 // @Security BearerAuth
-// @Success 200 {object} common.Response{data=map[string]interface{}}
+// @Success 200 {object} response.Response{data=map[string]interface{}}
 // @Router /user/tasks [get]
 func (h *Handler) ListTasks(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
-		common.Fail(c, http.StatusBadRequest, "用户ID格式错误")
+		response.Fail(c, http.StatusBadRequest, "用户ID格式错误")
 		return
 	}
 
-	configs, err := userDB.GetTaskConfigsByUserID(c.Request.Context(), userID)
+	configs, err := h.userTaskConfigRepo.GetTaskConfigsByUserID(c.Request.Context(), userID)
 	if err != nil {
-		common.Fail(c, http.StatusInternalServerError, "查询失败")
+		response.Fail(c, http.StatusInternalServerError, "查询失败")
 		return
 	}
 
@@ -53,7 +55,7 @@ func (h *Handler) ListTasks(c *gin.Context) {
 		configs = []userDB.UserTaskConfig{}
 	}
 
-	common.Success(c, gin.H{"tasks": configs})
+	response.Success(c, gin.H{"tasks": configs})
 }
 
 // UpsertElectricityTask 创建或更新电费提醒任务配置
@@ -61,30 +63,30 @@ func (h *Handler) ListTasks(c *gin.Context) {
 // @Tags 定时任务
 // @Security BearerAuth
 // @Param body body application.UpsertElectricityRequest true "请求参数"
-// @Success 200 {object} common.Response
+// @Success 200 {object} response.Response
 // @Router /user/tasks/electricity [put]
 func (h *Handler) UpsertElectricityTask(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
-		common.Fail(c, http.StatusBadRequest, "用户ID格式错误")
+		response.Fail(c, http.StatusBadRequest, "用户ID格式错误")
 		return
 	}
 
 	var req application.UpsertElectricityRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, http.StatusBadRequest, "请求参数错误")
+		response.Fail(c, http.StatusBadRequest, "请求参数错误")
 		return
 	}
 
 	if !userDB.IsValidWindow(req.Window) {
-		common.Fail(c, http.StatusBadRequest, "无效的时间窗口，可选: 08:00~12:00, 12:00~16:00, 16:00~20:00, 20:00~24:00")
+		response.Fail(c, http.StatusBadRequest, "无效的时间窗口，可选: 08:00~12:00, 12:00~16:00, 16:00~20:00, 20:00~24:00")
 		return
 	}
 
 	// 检查邮箱
-	user, err := userDB.GetUserByID(c.Request.Context(), strconv.Itoa(userID))
+	user, err := h.userRepo.GetUserByID(c.Request.Context(), strconv.Itoa(userID))
 	if err != nil || user.Email == nil || *user.Email == "" {
-		common.Fail(c, http.StatusBadRequest, "请先绑定邮箱")
+		response.Fail(c, http.StatusBadRequest, "请先绑定邮箱")
 		return
 	}
 
@@ -97,17 +99,17 @@ func (h *Handler) UpsertElectricityTask(c *gin.Context) {
 	}
 
 	// 如果已有配置，保留 ID 实现更新
-	existing, err := userDB.GetTaskConfig(c.Request.Context(), userID, "electricity")
+	existing, err := h.userTaskConfigRepo.GetTaskConfig(c.Request.Context(), userID, "electricity")
 	if err == nil && existing != nil {
 		cfg.ID = existing.ID
 	}
 
-	if err := userDB.UpsertTaskConfig(c.Request.Context(), cfg); err != nil {
-		common.Fail(c, http.StatusInternalServerError, "保存失败")
+	if err := h.userTaskConfigRepo.UpsertTaskConfig(c.Request.Context(), cfg); err != nil {
+		response.Fail(c, http.StatusInternalServerError, "保存失败")
 		return
 	}
 
-	common.Success(c, cfg)
+	response.Success(c, cfg)
 }
 
 // UpsertGradeTask 创建或更新成绩提醒任务配置
@@ -115,25 +117,25 @@ func (h *Handler) UpsertElectricityTask(c *gin.Context) {
 // @Tags 定时任务
 // @Security BearerAuth
 // @Param body body application.UpsertGradeRequest true "请求参数"
-// @Success 200 {object} common.Response
+// @Success 200 {object} response.Response
 // @Router /user/tasks/grade [put]
 func (h *Handler) UpsertGradeTask(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
-		common.Fail(c, http.StatusBadRequest, "用户ID格式错误")
+		response.Fail(c, http.StatusBadRequest, "用户ID格式错误")
 		return
 	}
 
 	var req application.UpsertGradeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Fail(c, http.StatusBadRequest, "请求参数错误")
+		response.Fail(c, http.StatusBadRequest, "请求参数错误")
 		return
 	}
 
 	// 检查邮箱
-	user, err := userDB.GetUserByID(c.Request.Context(), strconv.Itoa(userID))
+	user, err := h.userRepo.GetUserByID(c.Request.Context(), strconv.Itoa(userID))
 	if err != nil || user.Email == nil || *user.Email == "" {
-		common.Fail(c, http.StatusBadRequest, "请先绑定邮箱")
+		response.Fail(c, http.StatusBadRequest, "请先绑定邮箱")
 		return
 	}
 
@@ -144,7 +146,7 @@ func (h *Handler) UpsertGradeTask(c *gin.Context) {
 	}
 
 	// 如果已有配置，保留原有间隔，只更新 enabled
-	existing, err := userDB.GetTaskConfig(c.Request.Context(), userID, "grade")
+	existing, err := h.userTaskConfigRepo.GetTaskConfig(c.Request.Context(), userID, "grade")
 	if err == nil && existing != nil {
 		cfg.ID = existing.ID
 		cfg.CheckOffset = existing.CheckOffset
@@ -153,12 +155,12 @@ func (h *Handler) UpsertGradeTask(c *gin.Context) {
 		cfg.CheckOffset = userDB.DefaultGradeInterval()
 	}
 
-	if err := userDB.UpsertTaskConfig(c.Request.Context(), cfg); err != nil {
-		common.Fail(c, http.StatusInternalServerError, "保存失败")
+	if err := h.userTaskConfigRepo.UpsertTaskConfig(c.Request.Context(), cfg); err != nil {
+		response.Fail(c, http.StatusInternalServerError, "保存失败")
 		return
 	}
 
-	common.Success(c, cfg)
+	response.Success(c, cfg)
 }
 
 // TestExecuteTask [测试] 手动触发指定用户的定时任务
@@ -168,22 +170,22 @@ func (h *Handler) UpsertGradeTask(c *gin.Context) {
 // @Param taskType path string true "任务类型: electricity/grade"
 // @Param userId path int true "用户ID"
 // @Param force query bool false "成绩测试：true=强制发送邮件（跳过hash比较）"
-// @Success 200 {object} common.Response
+// @Success 200 {object} response.Response
 // @Router /admin/tasks/test/{taskType}/{userId} [post]
 func (h *Handler) TestExecuteTask(c *gin.Context) {
 	taskType := c.Param("taskType")
 	userID := shared.GetPathInt(c, "userId")
 	if userID <= 0 {
-		common.Fail(c, http.StatusBadRequest, "无效的用户ID")
+		response.Fail(c, http.StatusBadRequest, "无效的用户ID")
 		return
 	}
 	if taskType != "electricity" && taskType != "grade" {
-		common.Fail(c, http.StatusBadRequest, "无效的任务类型")
+		response.Fail(c, http.StatusBadRequest, "无效的任务类型")
 		return
 	}
 
 	if globalScheduler == nil {
-		common.Fail(c, http.StatusInternalServerError, "调度器未初始化")
+		response.Fail(c, http.StatusInternalServerError, "调度器未初始化")
 		return
 	}
 
@@ -198,11 +200,11 @@ func (h *Handler) TestExecuteTask(c *gin.Context) {
 	}
 
 	if err != nil {
-		common.Fail(c, http.StatusInternalServerError, err.Error())
+		response.Fail(c, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	common.Success(c, gin.H{"message": "任务已触发", "user_id": userID, "task_type": taskType})
+	response.Success(c, gin.H{"message": "任务已触发", "user_id": userID, "task_type": taskType})
 }
 
 // DeleteTask 删除指定类型的任务配置
@@ -210,25 +212,25 @@ func (h *Handler) TestExecuteTask(c *gin.Context) {
 // @Tags 定时任务
 // @Security BearerAuth
 // @Param taskType path string true "任务类型: electricity/grade"
-// @Success 200 {object} common.Response
+// @Success 200 {object} response.Response
 // @Router /user/tasks/{taskType} [delete]
 func (h *Handler) DeleteTask(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
-		common.Fail(c, http.StatusBadRequest, "用户ID格式错误")
+		response.Fail(c, http.StatusBadRequest, "用户ID格式错误")
 		return
 	}
 
 	taskType := c.Param("taskType")
 	if taskType != "electricity" && taskType != "grade" {
-		common.Fail(c, http.StatusBadRequest, "无效的任务类型")
+		response.Fail(c, http.StatusBadRequest, "无效的任务类型")
 		return
 	}
 
-	if err := userDB.DeleteTaskConfig(c.Request.Context(), userID, taskType); err != nil {
-		common.Fail(c, http.StatusInternalServerError, "删除失败")
+	if err := h.userTaskConfigRepo.DeleteTaskConfig(c.Request.Context(), userID, taskType); err != nil {
+		response.Fail(c, http.StatusInternalServerError, "删除失败")
 		return
 	}
 
-	common.Success(c, nil)
+	response.Success(c, nil)
 }

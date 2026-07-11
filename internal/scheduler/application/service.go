@@ -36,6 +36,11 @@ type Scheduler struct {
 	sem                chan struct{}
 	electricityTmpl    *htmltemplate.Template
 	gradeTmpl          *htmltemplate.Template
+	kvRepo             *kvCache.KvRepo
+	userRepo           *userDB.UserRepo
+	userTaskConfigRepo *userDB.UserTaskConfigRepo
+	dormRepo           *dormDB.DormRepo
+	extSysUserRepo     *extSysUserDB.ExtUserRepo
 }
 
 // SetElectricityTemplate 设置电费提醒邮件模板
@@ -59,7 +64,7 @@ func (s *Scheduler) SetGradeTemplate(tmplBytes []byte) error {
 }
 
 // NewScheduler 创建调度器
-func NewScheduler(electricityService *electricityApp.Service, jwxtService *jwxtApp.Service, mailGW client.MailGateway) *Scheduler {
+func NewScheduler(electricityService *electricityApp.Service, jwxtService *jwxtApp.Service, mailGW client.MailGateway, kvRepo *kvCache.KvRepo, userRepo *userDB.UserRepo, userTaskConfigRepo *userDB.UserTaskConfigRepo, dormRepo *dormDB.DormRepo, extSysUserRepo *extSysUserDB.ExtUserRepo) *Scheduler {
 	return &Scheduler{
 		electricityService: electricityService,
 		jwxtService:        jwxtService,
@@ -69,6 +74,11 @@ func NewScheduler(electricityService *electricityApp.Service, jwxtService *jwxtA
 		gradeDisableDays:   config.AutoDisableGradeDays(),
 		elecDisableDays:    config.AutoDisableElectricityDays(),
 		sem:                make(chan struct{}, 10),
+		kvRepo:             kvRepo,
+		userRepo:           userRepo,
+		userTaskConfigRepo: userTaskConfigRepo,
+		dormRepo:           dormRepo,
+		extSysUserRepo:     extSysUserRepo,
 	}
 }
 
@@ -94,7 +104,7 @@ func (s *Scheduler) runTick(ctx context.Context) {
 	hhmm := fmt.Sprintf("%02d:%02d", now.Hour(), now.Minute())
 
 	// 电费任务：按 push_time 匹配
-	cfgs, err := userDB.GetElectricityConfigsByPushTime(ctx, hhmm)
+	cfgs, err := s.userTaskConfigRepo.GetElectricityConfigsByPushTime(ctx, hhmm)
 	if err != nil {
 		common.SysError("scheduler: 查询电费配置失败: " + err.Error())
 	} else {
@@ -104,7 +114,7 @@ func (s *Scheduler) runTick(ctx context.Context) {
 	}
 
 	// 成绩任务：SQL 层过滤已到期的配置，避免全表扫描
-	gradeCfgs, err := userDB.GetDueGradeConfigs(ctx, now.Unix())
+	gradeCfgs, err := s.userTaskConfigRepo.GetDueGradeConfigs(ctx, now.Unix())
 	if err != nil {
 		common.SysError("scheduler: 查询成绩配置失败: " + err.Error())
 	} else {
@@ -121,7 +131,7 @@ func (s *Scheduler) dispatch(ctx context.Context, cfg userDB.UserTaskConfig) {
 
 		// 幂等锁：同用户同任务同天只执行一次
 		lockKey := fmt.Sprintf("task:lock:%d:%s:%s", cfg.UserID, cfg.TaskType, time.Now().Format("2006-01-02"))
-		ok, err := kvCache.SetNX(ctx, lockKey, "1", 2*time.Hour)
+		ok, err := s.kvRepo.SetNX(ctx, lockKey, "1", 2*time.Hour)
 		if err != nil || !ok {
 			return
 		}
@@ -153,13 +163,13 @@ func (s *Scheduler) executeElectricity(ctx context.Context, cfg userDB.UserTaskC
 		return fmt.Errorf("电量充足(空调=%.2f, 房间=%.2f)", balance.AirRemainAmp, balance.RoomRemainAmp)
 	}
 
-	user, err := userDB.GetUserByID(ctx, fmt.Sprintf("%d", cfg.UserID))
+	user, err := s.userRepo.GetUserByID(ctx, fmt.Sprintf("%d", cfg.UserID))
 	if err != nil || user.Email == nil || *user.Email == "" {
 		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
 		return fmt.Errorf("用户无邮箱")
 	}
 
-	dorm, err := dormDB.GetDormBindingByUserID(ctx, cfg.UserID)
+	dorm, err := s.dormRepo.GetDormBindingByUserID(ctx, cfg.UserID)
 	if err != nil {
 		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
 		return fmt.Errorf("获取宿舍绑定失败: %w", err)
@@ -182,7 +192,7 @@ func (s *Scheduler) executeElectricity(ctx context.Context, cfg userDB.UserTaskC
 // ---------- 成绩任务 ----------
 
 func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskConfig) error {
-	if ok, _ := extSysUserDB.HasBinding(ctx, fmt.Sprintf("%d", cfg.UserID), "jwxt"); !ok {
+	if ok, _ := s.extSysUserRepo.HasBinding(ctx, fmt.Sprintf("%d", cfg.UserID), "jwxt"); !ok {
 		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
 		return fmt.Errorf("用户未绑定教务系统")
 	}
@@ -203,14 +213,14 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskConfig)
 
 	hash := gradeHash(grades)
 	cacheKey := fmt.Sprintf("task:grade:snapshot:%d", cfg.UserID)
-	oldHash, err := kvCache.Get(ctx, cacheKey)
+	oldHash, err := s.kvRepo.Get(ctx, cacheKey)
 	if err != nil {
-		if kvCache.IsNil(err) {
-			if err := kvCache.Set(ctx, cacheKey, hash, 180*24*time.Hour); err != nil {
+		if s.kvRepo.IsNil(err) {
+			if err := s.kvRepo.Set(ctx, cacheKey, hash, 180*24*time.Hour); err != nil {
 				return fmt.Errorf("成绩快照写入失败: %w", err)
 			}
 			s.checkAutoDisable(ctx, cfg.UserID, cfg.TaskType, s.gradeDisableDays)
-			_ = userDB.UpdateTaskConfigCheckTime(ctx, cfg.ID)
+			_ = s.userTaskConfigRepo.UpdateTaskConfigCheckTime(ctx, cfg.ID)
 			return fmt.Errorf("成绩缓存已初始化")
 		}
 		return fmt.Errorf("读取成绩缓存失败: %w", err)
@@ -218,15 +228,15 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskConfig)
 
 	if oldHash == hash {
 		s.checkAutoDisable(ctx, cfg.UserID, cfg.TaskType, s.gradeDisableDays)
-		_ = userDB.UpdateTaskConfigCheckTime(ctx, cfg.ID)
+		_ = s.userTaskConfigRepo.UpdateTaskConfigCheckTime(ctx, cfg.ID)
 		return fmt.Errorf("成绩无变化")
 	}
 
-	if err := kvCache.Set(ctx, cacheKey, hash, 180*24*time.Hour); err != nil {
+	if err := s.kvRepo.Set(ctx, cacheKey, hash, 180*24*time.Hour); err != nil {
 		return fmt.Errorf("成绩快照写入失败: %w", err)
 	}
 
-	user, err := userDB.GetUserByID(ctx, uid)
+	user, err := s.userRepo.GetUserByID(ctx, uid)
 	if err != nil || user.Email == nil || *user.Email == "" {
 		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
 		return fmt.Errorf("用户无邮箱")
@@ -243,7 +253,7 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskConfig)
 	}
 
 	s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
-	_ = userDB.UpdateTaskConfigCheckTime(ctx, cfg.ID)
+	_ = s.userTaskConfigRepo.UpdateTaskConfigCheckTime(ctx, cfg.ID)
 	return nil
 }
 
@@ -260,13 +270,13 @@ func (s *Scheduler) TestExecuteElectricity(ctx context.Context, userID int) erro
 // TestExecuteGrade 手动触发成绩提醒测试
 // force=true 时强制发送（跳过 hash 比对）
 func (s *Scheduler) TestExecuteGrade(ctx context.Context, userID int, force bool) error {
-	if ok, _ := extSysUserDB.HasBinding(ctx, fmt.Sprintf("%d", userID), "jwxt"); !ok {
+	if ok, _ := s.extSysUserRepo.HasBinding(ctx, fmt.Sprintf("%d", userID), "jwxt"); !ok {
 		return fmt.Errorf("用户 %d 未绑定教务系统", userID)
 	}
 
 	if force {
 		// 强制模式：清掉缓存，走标准 executeGrade 会视为首次运行并发送邮件
-		_ = kvCache.Del(ctx, fmt.Sprintf("task:grade:snapshot:%d", userID))
+		_ = s.kvRepo.Del(ctx, fmt.Sprintf("task:grade:snapshot:%d", userID))
 	}
 
 	// 非强制：走标准 executeGrade 逻辑；强制模式通过清缓存确保发送
@@ -413,7 +423,7 @@ func (s *Scheduler) lastSentKey(userID int, taskType string) string {
 }
 
 func (s *Scheduler) updateLastSent(ctx context.Context, userID int, taskType string) {
-	_ = kvCache.Set(ctx, s.lastSentKey(userID, taskType), fmt.Sprintf("%d", time.Now().Unix()), 0)
+	_ = s.kvRepo.Set(ctx, s.lastSentKey(userID, taskType), fmt.Sprintf("%d", time.Now().Unix()), 0)
 }
 
 // checkAutoDisable 检查是否长时间未触发提醒，若是则自动关闭任务并发送通知
@@ -423,10 +433,10 @@ func (s *Scheduler) checkAutoDisable(ctx context.Context, userID int, taskType s
 	}
 
 	key := s.lastSentKey(userID, taskType)
-	val, err := kvCache.Get(ctx, key)
+	val, err := s.kvRepo.Get(ctx, key)
 	if err != nil {
 		// 从未发送过提醒，开始计时
-		_ = kvCache.Set(ctx, key, fmt.Sprintf("%d", time.Now().Unix()), 0)
+		_ = s.kvRepo.Set(ctx, key, fmt.Sprintf("%d", time.Now().Unix()), 0)
 		return
 	}
 
@@ -441,11 +451,11 @@ func (s *Scheduler) checkAutoDisable(ctx context.Context, userID int, taskType s
 	}
 
 	// 超过最大天数 → 自动关闭
-	_ = userDB.DeleteTaskConfig(ctx, userID, taskType)
-	_ = kvCache.Del(ctx, key)
+	_ = s.userTaskConfigRepo.DeleteTaskConfig(ctx, userID, taskType)
+	_ = s.kvRepo.Del(ctx, key)
 
 	// 发送关闭通知邮件
-	user, _ := userDB.GetUserByID(ctx, fmt.Sprintf("%d", userID))
+	user, _ := s.userRepo.GetUserByID(ctx, fmt.Sprintf("%d", userID))
 	if user == nil || user.Email == nil || *user.Email == "" {
 		return
 	}

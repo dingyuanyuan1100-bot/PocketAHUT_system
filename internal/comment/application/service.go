@@ -13,11 +13,14 @@ import (
 var ErrNotFound = errors.New("资源不存在")
 
 // Service 评论服务
-type Service struct{}
+type Service struct {
+	dbRepo   *commentDB.Repo
+	userRepo *userDB.UserRepo
+}
 
 // NewService 创建评论服务
-func NewService() *Service {
-	return &Service{}
+func NewService(dbRepo *commentDB.Repo, userRepo *userDB.UserRepo) *Service {
+	return &Service{dbRepo: dbRepo, userRepo: userRepo}
 }
 
 // Create 发表评论
@@ -31,7 +34,7 @@ func (s *Service) Create(ctx context.Context, windowID, userID int, content stri
 		Content:  content,
 		Status:   commentDB.CommentStatusPending,
 	}
-	if err := commentDB.Create(ctx, comment); err != nil {
+	if err := s.dbRepo.Create(ctx, comment); err != nil {
 		return nil, err
 	}
 	return comment, nil
@@ -46,7 +49,7 @@ func (s *Service) ListByWindow(ctx context.Context, windowID, page, size, curren
 		size = 20
 	}
 
-	total, comments, err := commentDB.ListByWindow(ctx, windowID, page, size)
+	total, comments, err := s.dbRepo.ListByWindow(ctx, windowID, page, size)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -56,7 +59,7 @@ func (s *Service) ListByWindow(ctx context.Context, windowID, page, size, curren
 	for i, c := range comments {
 		userIDs[i] = c.UserID
 	}
-	userMap, _ := userDB.GetUsersByIDs(ctx, userIDs)
+	userMap, _ := s.userRepo.GetUsersByIDs(ctx, userIDs)
 	for i, c := range comments {
 		username := "匿名用户"
 		if u, ok := userMap[c.UserID]; ok {
@@ -73,7 +76,7 @@ func (s *Service) ListByWindow(ctx context.Context, windowID, page, size, curren
 
 // Delete 删除自己的评论
 func (s *Service) Delete(ctx context.Context, commentID, userID int) error {
-	affected, err := commentDB.Delete(ctx, commentID, userID)
+	affected, err := s.dbRepo.Delete(ctx, commentID, userID)
 	if err != nil {
 		return err
 	}
@@ -85,7 +88,7 @@ func (s *Service) Delete(ctx context.Context, commentID, userID int) error {
 
 // AdminDelete 管理员删除评论
 func (s *Service) AdminDelete(ctx context.Context, commentID int) error {
-	affected, err := commentDB.DeleteByID(ctx, commentID)
+	affected, err := s.dbRepo.DeleteByID(ctx, commentID)
 	if err != nil {
 		return err
 	}
@@ -97,7 +100,7 @@ func (s *Service) AdminDelete(ctx context.Context, commentID int) error {
 
 // AdminApprove 管理员审核评论
 func (s *Service) AdminApprove(ctx context.Context, commentID int, status int) error {
-	affected, err := commentDB.Approve(ctx, commentID, status)
+	affected, err := s.dbRepo.Approve(ctx, commentID, status)
 	if err != nil {
 		return err
 	}
@@ -116,12 +119,12 @@ func (s *Service) AdminList(ctx context.Context, page, size int, statusFilter st
 		size = 20
 	}
 
-	total, err = commentDB.AdminCount(ctx, statusFilter)
+	total, err = s.dbRepo.AdminCount(ctx, statusFilter)
 	if err != nil {
 		return 0, nil, err
 	}
 
-	tmp, err := commentDB.AdminList(ctx, statusFilter, page, size)
+	tmp, err := s.dbRepo.AdminList(ctx, statusFilter, page, size)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -130,7 +133,7 @@ func (s *Service) AdminList(ctx context.Context, page, size int, statusFilter st
 	for i, r := range tmp {
 		userIDs[i] = r.UserID
 	}
-	userMap, _ := userDB.GetUsersByIDs(ctx, userIDs)
+	userMap, _ := s.userRepo.GetUsersByIDs(ctx, userIDs)
 
 	rows = make([]AdminListRow, len(tmp))
 	for i, r := range tmp {
@@ -156,7 +159,7 @@ func (s *Service) Random(ctx context.Context, limit int) ([]RandomVO, error) {
 		limit = 5
 	}
 
-	rows, err := commentDB.Random(ctx, limit)
+	rows, err := s.dbRepo.Random(ctx, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +168,7 @@ func (s *Service) Random(ctx context.Context, limit int) ([]RandomVO, error) {
 	for i, r := range rows {
 		userIDs[i] = r.UserID
 	}
-	userMap, _ := userDB.GetUsersByIDs(ctx, userIDs)
+	userMap, _ := s.userRepo.GetUsersByIDs(ctx, userIDs)
 
 	result := make([]RandomVO, len(rows))
 	for i, r := range rows {

@@ -11,6 +11,7 @@ import (
 	"github.com/domye/campus/config"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
+	"github.com/domye/campus/pkg/response"
 )
 
 var initConfigOnce sync.Once
@@ -60,7 +61,7 @@ func TestAuthRejectsMissingAuthorizationHeader(t *testing.T) {
 	// FailUnauthorized 现在返回 HTTP 401
 	require.Equal(t, http.StatusUnauthorized, w.Code)
 
-	var resp common.Response
+	var resp response.Response
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 	require.Equal(t, 401, resp.Code)
 	require.Equal(t, "未登录或登录已过期", resp.Message)
@@ -71,7 +72,7 @@ func TestAuthRejectsMalformedBearerHeader(t *testing.T) {
 	// FailUnauthorized 现在返回 HTTP 401
 	require.Equal(t, http.StatusUnauthorized, w.Code)
 
-	var resp common.Response
+	var resp response.Response
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 	require.Equal(t, 401, resp.Code)
 	require.Equal(t, "请求头中 auth 格式错误", resp.Message)
@@ -82,7 +83,7 @@ func TestAuthRejectsInvalidToken(t *testing.T) {
 	// FailUnauthorized 现在返回 HTTP 401
 	require.Equal(t, http.StatusUnauthorized, w.Code)
 
-	var resp common.Response
+	var resp response.Response
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 	require.Equal(t, 401, resp.Code)
 	require.Equal(t, "token 无效或已过期", resp.Message)

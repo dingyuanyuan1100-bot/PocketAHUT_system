@@ -5,8 +5,6 @@ import (
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
-	"gorm.io/gorm"
-
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
@@ -15,25 +13,26 @@ import (
 	logDB "github.com/domye/campus/storage/database/log"
 	notificationDB "github.com/domye/campus/storage/database/notification"
 	userDB "github.com/domye/campus/storage/database/user"
+	"gorm.io/gorm"
 )
 
 // InitDB 初始化数据库连接并执行自动迁移
 // 创建数据库连接，保存到全局 DB，然后执行 AutoMigrate
-func InitDB() (err error) {
+func InitDB() (*gorm.DB, error) {
 	db, err := connectDB(DriverPostgres)
 	if err != nil {
 		common.FatalLog(err)
-		return err
+		return nil, err
 	}
 
 	if config.DebugEnabled() {
 		db = db.Debug()
 	}
 
-	// 先配置连接池参数，再暴露全局 DB
+	// 先配置连接池参数
 	sqlDB, err := db.DB()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	sqlDB.SetMaxIdleConns(config.SQLMaxIdleConns())
 	sqlDB.SetMaxOpenConns(config.SQLMaxOpenConns())
@@ -41,26 +40,20 @@ func InitDB() (err error) {
 
 	// 连接健康检查
 	if err := sqlDB.Ping(); err != nil {
-		return err
+		return nil, err
 	}
 
-	DB = db
+	// 仅初始化需要全局 Default 的 repo（非 DI 场景：日志）
 	initRepos(db)
 
 	common.SysLog("数据库迁移已开始")
-	return migrateDB(db)
+	return db, migrateDB(db)
 }
 
-// initRepos 初始化各子包默认仓库
+// initRepos 初始化各子包默认仓库（供 logger/buffer.go 等非 DI 场景使用）
 func initRepos(db *gorm.DB) {
-	userDB.SetDB(db)
-	dormDB.SetDB(db)
-	extSysUserDB.SetDB(db)
 	logDB.SetDB(db)
-	canteenDB.SetDB(db)
 	campusmapDB.SetDB(db)
-	commentDB.SetDB(db)
-	notificationDB.SetDB(db)
 }
 
 // migrateModels AutoMigrate 注册的全部模型，同时用于序列同步

@@ -33,11 +33,27 @@ const (
 	VpnCasSysCode = "vpncas"
 )
 
+// ---------- 包级默认实例 ----------
+
+var Default = NewSysCredentialRepo()
+
+// GetElectricityCredential 从 Redis 获取电费系统公共凭证（包级函数，供 client 兼容）
+func GetElectricityCredential(ctx context.Context) (map[string]string, error) {
+	return Default.GetElectricityCredential(ctx)
+}
+
+// SetElectricityCredential 设置电费系统公共凭证（包级函数，供 client 兼容）
+func SetElectricityCredential(ctx context.Context, cookies map[string]string) error {
+	return Default.SetElectricityCredential(ctx, cookies)
+}
+
 // ---------- Repo ----------
 
 type SysCredentialRepo struct{}
 
-var Default SysCredentialRepo
+func NewSysCredentialRepo() *SysCredentialRepo {
+	return &SysCredentialRepo{}
+}
 
 // sysCredentialKey 获取用户子系统凭证的 Redis key
 func sysCredentialKey(userID string) string {

@@ -11,9 +11,18 @@ import (
 // StatsRepo 统计计数器操作
 type StatsRepo struct{}
 
-var Default StatsRepo
+func NewStatsRepo() *StatsRepo {
+	return &StatsRepo{}
+}
 
-// IncrCounters 原子自增当日 PV、小时 PV、路径 PV、热点路径 ZSet
+// Default 包级默认统计仓库实例
+var Default = NewStatsRepo()
+
+// IncrCounters 原子自增当日 PV、小时 PV、路径 PV、热点路径 ZSet（包级函数，供 middleware 使用）
+func IncrCounters(ctx context.Context, path string, now time.Time) {
+	Default.IncrCounters(ctx, path, now)
+}
+
 func (r *StatsRepo) IncrCounters(ctx context.Context, path string, now time.Time) {
 	date := now.Format("20060102")
 	hour := now.Format("15")

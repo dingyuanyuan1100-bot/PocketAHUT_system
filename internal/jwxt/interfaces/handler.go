@@ -1,13 +1,14 @@
 package interfaces
 
 import (
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/middleware"
 
 	"github.com/gin-gonic/gin"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/response"
 )
 
 // Handler 教务系统 HTTP 处理器
@@ -22,7 +23,7 @@ func NewHandler(svc *application.Service) *Handler {
 
 // failJwxt 教务系统统一错误响应（区分业务错误与上游错误）
 func failJwxt(c *gin.Context, err error) {
-	common.FailWithError(c, common.NewAppError(common.ErrCodeUpstreamError, "查询失败: "+err.Error()))
+	response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUpstreamError, "查询失败: "+err.Error()))
 }
 
 // GetJwxtTextbooks godoc
@@ -31,20 +32,20 @@ func failJwxt(c *gin.Context, err error) {
 // @Tags 教务系统
 // @Security BearerAuth
 // @Param xnxqid query string true "开课学期，如 2025-2026-1"
-// @Success 200 {object} common.Response{data=[]JwxtTextbookItem}
-// @Failure 400 {object} common.Response "参数错误或查询失败"
-// @Failure 401 {object} common.Response "未登录"
+// @Success 200 {object} response.Response{data=[]JwxtTextbookItem}
+// @Failure 400 {object} response.Response "参数错误或查询失败"
+// @Failure 401 {object} response.Response "未登录"
 // @Router /jwxt/textbooks [get]
 func (h *Handler) GetJwxtTextbooks(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {
-		common.FailUnauthorized(c, "未登录")
+		response.FailUnauthorized(c, "未登录")
 		return
 	}
 
 	var req application.JwxtTextbookRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	if req.Xnxqid == "" {
@@ -57,7 +58,7 @@ func (h *Handler) GetJwxtTextbooks(c *gin.Context) {
 		return
 	}
 
-	common.Success(c, items)
+	response.Success(c, items)
 }
 
 // GetJwxtGrades godoc
@@ -68,21 +69,21 @@ func (h *Handler) GetJwxtTextbooks(c *gin.Context) {
 // @Param semester query string false "开课学期，如 2024-2025-1"
 // @Param course query string false "课程名称，支持模糊查询"
 // @Param type query string false "课程性质，可选值：必修、选修"
-// @Success 200 {object} common.Response{data=[]JwxtGradeResponse}
-// @Failure 400 {object} common.Response "参数错误或查询失败"
-// @Failure 401 {object} common.Response "未登录"
-// @Failure 500 {object} common.Response "解析数据失败"
+// @Success 200 {object} response.Response{data=[]JwxtGradeResponse}
+// @Failure 400 {object} response.Response "参数错误或查询失败"
+// @Failure 401 {object} response.Response "未登录"
+// @Failure 500 {object} response.Response "解析数据失败"
 // @Router /jwxt/grades [get]
 func (h *Handler) GetJwxtGrades(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {
-		common.FailUnauthorized(c, "未登录")
+		response.FailUnauthorized(c, "未登录")
 		return
 	}
 
 	var req application.JwxtGradeQueryRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
@@ -92,7 +93,7 @@ func (h *Handler) GetJwxtGrades(c *gin.Context) {
 		return
 	}
 
-	common.Success(c, grades)
+	response.Success(c, grades)
 }
 
 // GetJwxtGradeDetail godoc
@@ -103,24 +104,24 @@ func (h *Handler) GetJwxtGrades(c *gin.Context) {
 // @Param jx0404id query string true "教学任务ID"
 // @Param cj0708id query string true "成绩记录ID"
 // @Param zcj query string true "总成绩"
-// @Success 200 {object} common.Response{data=JwxtGradeDetailResponse}
-// @Failure 400 {object} common.Response "参数错误或查询失败"
-// @Failure 401 {object} common.Response "未登录"
+// @Success 200 {object} response.Response{data=JwxtGradeDetailResponse}
+// @Failure 400 {object} response.Response "参数错误或查询失败"
+// @Failure 401 {object} response.Response "未登录"
 // @Router /jwxt/grades/detail [get]
 func (h *Handler) GetJwxtGradeDetail(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {
-		common.FailUnauthorized(c, "未登录")
+		response.FailUnauthorized(c, "未登录")
 		return
 	}
 
 	var req application.JwxtGradeDetailRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	if req.Jx0404id == "" || req.Cj0708id == "" || req.Zcj == "" {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeMissingParam, "参数不完整，需要 jx0404id、cj0708id、zcj"))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "参数不完整，需要 jx0404id、cj0708id、zcj"))
 		return
 	}
 
@@ -130,7 +131,7 @@ func (h *Handler) GetJwxtGradeDetail(c *gin.Context) {
 		return
 	}
 
-	common.Success(c, detail)
+	response.Success(c, detail)
 }
 
 // GetJwxtExamSchedule godoc
@@ -139,20 +140,20 @@ func (h *Handler) GetJwxtGradeDetail(c *gin.Context) {
 // @Tags 教务系统
 // @Security BearerAuth
 // @Param semester query string false "开课学期，如 2024-2025-1"
-// @Success 200 {object} common.Response{data=[]JwxtExamScheduleResponse}
-// @Failure 400 {object} common.Response "参数错误或查询失败"
-// @Failure 401 {object} common.Response "未登录"
+// @Success 200 {object} response.Response{data=[]JwxtExamScheduleResponse}
+// @Failure 400 {object} response.Response "参数错误或查询失败"
+// @Failure 401 {object} response.Response "未登录"
 // @Router /jwxt/exam [get]
 func (h *Handler) GetJwxtExamSchedule(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {
-		common.FailUnauthorized(c, "未登录")
+		response.FailUnauthorized(c, "未登录")
 		return
 	}
 
 	var req application.JwxtExamScheduleRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	grade, err := h.svc.GetJwxtExamSchedule(c.Request.Context(), userID, req)
@@ -160,7 +161,7 @@ func (h *Handler) GetJwxtExamSchedule(c *gin.Context) {
 		failJwxt(c, err)
 		return
 	}
-	common.Success(c, grade)
+	response.Success(c, grade)
 }
 
 // GetJwxtTrainingPlan godoc
@@ -174,20 +175,20 @@ func (h *Handler) GetJwxtExamSchedule(c *gin.Context) {
 // @Param semester query string false "开设学期"
 // @Param page query int false "页码（默认 1）"
 // @Param size query int false "每页条数（默认 20，最大 100）"
-// @Success 200 {object} common.Response{data=map[string]any}
-// @Failure 400 {object} common.Response "查询失败"
-// @Failure 401 {object} common.Response "未登录"
+// @Success 200 {object} response.Response{data=map[string]any}
+// @Failure 400 {object} response.Response "查询失败"
+// @Failure 401 {object} response.Response "未登录"
 // @Router /jwxt/training-plan [get]
 func (h *Handler) GetJwxtTrainingPlan(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {
-		common.FailUnauthorized(c, "未登录")
+		response.FailUnauthorized(c, "未登录")
 		return
 	}
 
 	var filter application.JwxtTrainingPlanFilter
 	if err := c.ShouldBindQuery(&filter); err != nil {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
@@ -203,7 +204,7 @@ func (h *Handler) GetJwxtTrainingPlan(c *gin.Context) {
 	total := len(all)
 	start := (page - 1) * size
 	if start >= total {
-		common.Success(c, map[string]any{"total": total, "rows": []application.JwxtTrainingPlanItem{}})
+		response.Success(c, map[string]any{"total": total, "rows": []application.JwxtTrainingPlanItem{}})
 		return
 	}
 	end := start + size
@@ -211,7 +212,7 @@ func (h *Handler) GetJwxtTrainingPlan(c *gin.Context) {
 		end = total
 	}
 
-	common.Success(c, map[string]any{
+	response.Success(c, map[string]any{
 		"total": total,
 		"rows":  all[start:end],
 	})
@@ -223,21 +224,21 @@ func (h *Handler) GetJwxtTrainingPlan(c *gin.Context) {
 // @Tags 教务系统
 // @Security BearerAuth
 // @Param semester query string false "开课学期，如 2024-2025-1"
-// @Success 200 {object} common.Response{data=[]JwxtClassScheduleResponse}
-// @Failure 400 {object} common.Response "参数错误或查询失败"
-// @Failure 401 {object} common.Response "未登录"
-// @Failure 500 {object} common.Response "解析数据失败"
+// @Success 200 {object} response.Response{data=[]JwxtClassScheduleResponse}
+// @Failure 400 {object} response.Response "参数错误或查询失败"
+// @Failure 401 {object} response.Response "未登录"
+// @Failure 500 {object} response.Response "解析数据失败"
 // @Router /jwxt/course [get]
 func (h *Handler) GetJwxtClassSchedule(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {
-		common.FailUnauthorized(c, "未登录")
+		response.FailUnauthorized(c, "未登录")
 		return
 	}
 
 	var req application.JwxtClassScheduleRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 	html, err := h.svc.GetJwxtClassSchedule(userID, req)
@@ -247,10 +248,10 @@ func (h *Handler) GetJwxtClassSchedule(c *gin.Context) {
 	}
 	allList, err := parser.ParseClassSchedule(html)
 	if err != nil {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeInternal, "解析课表数据失败"))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "解析课表数据失败"))
 		return
 	}
-	common.Success(c, allList)
+	response.Success(c, allList)
 }
 
 // GetJwxtRankingProof godoc
@@ -259,14 +260,14 @@ func (h *Handler) GetJwxtClassSchedule(c *gin.Context) {
 // @Tags 教务系统
 // @Security BearerAuth
 // @Param dyz query string false "打印纸张类型，默认 0"
-// @Success 200 {object} common.Response{data=JwxtRankingProofResponse}
-// @Failure 400 {object} common.Response "参数错误或查询失败"
-// @Failure 401 {object} common.Response "未登录"
+// @Success 200 {object} response.Response{data=JwxtRankingProofResponse}
+// @Failure 400 {object} response.Response "参数错误或查询失败"
+// @Failure 401 {object} response.Response "未登录"
 // @Router /jwxt/ranking [get]
 func (h *Handler) GetJwxtRankingProof(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {
-		common.FailUnauthorized(c, "未登录")
+		response.FailUnauthorized(c, "未登录")
 		return
 	}
 
@@ -278,5 +279,5 @@ func (h *Handler) GetJwxtRankingProof(c *gin.Context) {
 		return
 	}
 
-	common.Success(c, result)
+	response.Success(c, result)
 }

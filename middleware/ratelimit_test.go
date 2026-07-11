@@ -7,10 +7,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/domye/campus/common"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/time/rate"
+	"github.com/domye/campus/pkg/response"
 )
 
 func TestIPRateLimiterAllowHonorsBurstLimit(t *testing.T) {
@@ -69,7 +69,7 @@ func TestIPRateLimiterMiddlewareRejectsExceededRequests(t *testing.T) {
 	r.ServeHTTP(w2, req2)
 	require.Equal(t, http.StatusOK, w2.Code)
 
-	var resp common.Response
+	var resp response.Response
 	require.NoError(t, json.Unmarshal(w2.Body.Bytes(), &resp))
 	require.Equal(t, 429, resp.Code)
 	require.Equal(t, "请求过于频繁，请稍后再试", resp.Message)

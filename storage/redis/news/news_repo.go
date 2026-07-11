@@ -16,7 +16,9 @@ const (
 // NewsCacheRepo 新闻缓存操作
 type NewsCacheRepo struct{}
 
-var Default NewsCacheRepo
+func NewNewsCacheRepo() *NewsCacheRepo {
+	return &NewsCacheRepo{}
+}
 
 // ---------- 新闻列表 ----------
 

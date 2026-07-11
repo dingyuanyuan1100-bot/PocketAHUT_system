@@ -13,7 +13,9 @@ const latestKey = "cache:notification:latest"
 
 type NotificationCacheRepo struct{}
 
-var Default NotificationCacheRepo
+func NewNotificationCacheRepo() *NotificationCacheRepo {
+	return &NotificationCacheRepo{}
+}
 
 // SetLatest 缓存最新通知
 func (r *NotificationCacheRepo) SetLatest(ctx context.Context, notification any, ttl time.Duration) error {

@@ -6,9 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/domye/campus/common"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
+	"github.com/domye/campus/pkg/response"
 )
 
 func performAdminAuthRequest(t *testing.T, authHeader string) *httptest.ResponseRecorder {
@@ -36,7 +36,7 @@ func TestAdminAuthRejectsMissingAuthorizationHeader(t *testing.T) {
 	// FailUnauthorized 现在返回 HTTP 401
 	require.Equal(t, http.StatusUnauthorized, w.Code)
 
-	var resp common.Response
+	var resp response.Response
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 	require.Equal(t, 401, resp.Code)
 }
@@ -46,7 +46,7 @@ func TestAdminAuthRejectsMalformedBearerHeader(t *testing.T) {
 	// FailUnauthorized 现在返回 HTTP 401
 	require.Equal(t, http.StatusUnauthorized, w.Code)
 
-	var resp common.Response
+	var resp response.Response
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 	require.Equal(t, 401, resp.Code)
 }
@@ -56,7 +56,7 @@ func TestAdminAuthRejectsInvalidSecret(t *testing.T) {
 	// FailUnauthorized 现在返回 HTTP 401
 	require.Equal(t, http.StatusUnauthorized, w.Code)
 
-	var resp common.Response
+	var resp response.Response
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 	require.Equal(t, 401, resp.Code)
 }

@@ -20,7 +20,9 @@ const (
 // JwxtCacheRepo 教务缓存操作
 type JwxtCacheRepo struct{}
 
-var Default JwxtCacheRepo
+func NewJwxtCacheRepo() *JwxtCacheRepo {
+	return &JwxtCacheRepo{}
+}
 
 // ---------- 单天课表 ----------
 

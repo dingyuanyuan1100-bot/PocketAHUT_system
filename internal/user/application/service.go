@@ -35,43 +35,43 @@ type authTokenStore interface {
 	GetUserByID(ctx context.Context, id string) (*userDB.User, error)
 }
 
-type modelAuthTokenStore struct{}
-
-func (modelAuthTokenStore) CreateUserSession(ctx context.Context, session *userDB.UserSession) error {
-	return userDB.CreateUserSession(ctx, session)
+type modelAuthTokenStore struct {
+	userRepo      *userDB.UserRepo
+	sessionRepo   *userDB.UserSessionRepo
 }
 
-func (modelAuthTokenStore) GetUserSessionByRefreshTokenHash(ctx context.Context, hash string) (*userDB.UserSession, error) {
-	return userDB.GetUserSessionByRefreshTokenHash(ctx, hash)
+func (s modelAuthTokenStore) CreateUserSession(ctx context.Context, session *userDB.UserSession) error {
+	return s.sessionRepo.CreateUserSession(ctx, session)
 }
 
-func (modelAuthTokenStore) RotateUserSession(ctx context.Context, id int, oldHash, newHash string, expiresAt, usedAt time.Time) error {
-	return userDB.RotateUserSession(ctx, id, oldHash, newHash, expiresAt, usedAt)
+func (s modelAuthTokenStore) GetUserSessionByRefreshTokenHash(ctx context.Context, hash string) (*userDB.UserSession, error) {
+	return s.sessionRepo.GetUserSessionByRefreshTokenHash(ctx, hash)
 }
 
-func (modelAuthTokenStore) RevokeUserSessionByRefreshTokenHash(ctx context.Context, hash string, revokedAt time.Time) error {
-	return userDB.RevokeUserSessionByRefreshTokenHash(ctx, hash, revokedAt)
+func (s modelAuthTokenStore) RotateUserSession(ctx context.Context, id int, oldHash, newHash string, expiresAt, usedAt time.Time) error {
+	return s.sessionRepo.RotateUserSession(ctx, id, oldHash, newHash, expiresAt, usedAt)
 }
 
-func (modelAuthTokenStore) RevokeUserSessionsByUserID(ctx context.Context, userID int, revokedAt time.Time) error {
-	return userDB.RevokeUserSessionsByUserID(ctx, userID, revokedAt)
+func (s modelAuthTokenStore) RevokeUserSessionByRefreshTokenHash(ctx context.Context, hash string, revokedAt time.Time) error {
+	return s.sessionRepo.RevokeUserSessionByRefreshTokenHash(ctx, hash, revokedAt)
 }
 
-func (modelAuthTokenStore) DeleteExpiredUserSessions(ctx context.Context, before time.Time, limit int) (int64, error) {
-	return userDB.DeleteExpiredUserSessions(ctx, before, limit)
+func (s modelAuthTokenStore) RevokeUserSessionsByUserID(ctx context.Context, userID int, revokedAt time.Time) error {
+	return s.sessionRepo.RevokeUserSessionsByUserID(ctx, userID, revokedAt)
 }
 
-func (modelAuthTokenStore) GetUserByID(ctx context.Context, id string) (*userDB.User, error) {
-	return userDB.GetUserByID(ctx, id)
+func (s modelAuthTokenStore) DeleteExpiredUserSessions(ctx context.Context, before time.Time, limit int) (int64, error) {
+	return s.sessionRepo.DeleteExpiredUserSessions(ctx, before, limit)
 }
 
-// currentAuthTokenStore is set once during init or test setup.
-// caller must not mutate after first concurrent read (single-writer during init only).
-// safe for concurrent calls after initialization.
-var currentAuthTokenStore authTokenStore = modelAuthTokenStore{}
+func (s modelAuthTokenStore) GetUserByID(ctx context.Context, id string) (*userDB.User, error) {
+	return s.userRepo.GetUserByID(ctx, id)
+}
+
+// currentAuthTokenStore is set once during init.
+var currentAuthTokenStore authTokenStore
 
 // setAuthTokenStoreForTesting replaces the token store for tests and returns a cleanup func.
-// Not safe for concurrent use with readers — call during TestMain or init only.
 func setAuthTokenStoreForTesting(store authTokenStore) func() {
 	old := currentAuthTokenStore
 	currentAuthTokenStore = store
@@ -83,17 +83,25 @@ func setAuthTokenStoreForTesting(store authTokenStore) func() {
 // ---------- Service ----------
 
 // Service provides all user-domain business logic.
-// safe for concurrent calls.
 type Service struct {
-	recorder *shared.Recorder
-	mailSvc  *mail.Service
+	recorder          *shared.Recorder
+	mailSvc           *mail.Service
+	userRepo          *userDB.UserRepo
+	userSessionRepo   *userDB.UserSessionRepo
+	userTaskConfigRepo *userDB.UserTaskConfigRepo
+	extSysUserRepo    *extSysUserDB.ExtUserRepo
 }
 
 // NewService creates a new user Service.
-func NewService(recorder *shared.Recorder, mailSvc *mail.Service) *Service {
+func NewService(recorder *shared.Recorder, mailSvc *mail.Service, userRepo *userDB.UserRepo, userSessionRepo *userDB.UserSessionRepo, userTaskConfigRepo *userDB.UserTaskConfigRepo, extSysUserRepo *extSysUserDB.ExtUserRepo) *Service {
+	currentAuthTokenStore = modelAuthTokenStore{userRepo: userRepo, sessionRepo: userSessionRepo}
 	return &Service{
-		recorder: recorder,
-		mailSvc:  mailSvc,
+		recorder:           recorder,
+		mailSvc:            mailSvc,
+		userRepo:           userRepo,
+		userSessionRepo:    userSessionRepo,
+		userTaskConfigRepo: userTaskConfigRepo,
+		extSysUserRepo:     extSysUserRepo,
 	}
 }
 
@@ -110,7 +118,6 @@ func (s *Service) Register(ctx context.Context, req *RegisterRequest, ip, userAg
 		return nil, err
 	}
 
-	// 直接创建，利用数据库 unique 约束检测重名，避免先查后写的竞态条件
 	normalizedEmail := strings.TrimSpace(req.Email)
 	user := &userDB.User{
 		Username: req.Username,
@@ -118,9 +125,9 @@ func (s *Service) Register(ctx context.Context, req *RegisterRequest, ip, userAg
 		Email:    &normalizedEmail,
 	}
 
-	if err := userDB.CreateUser(ctx, user); err != nil {
+	if err := s.userRepo.CreateUser(ctx, user); err != nil {
 		if infrastructure.IsDuplicateKeyError(err) {
-			if _, emailErr := userDB.GetUserByEmail(ctx, normalizedEmail); emailErr == nil {
+			if _, emailErr := s.userRepo.GetUserByEmail(ctx, normalizedEmail); emailErr == nil {
 				return nil, errors.New("邮箱已被注册")
 			}
 			return nil, errors.New("用户名已存在")
@@ -144,7 +151,7 @@ func (s *Service) Register(ctx context.Context, req *RegisterRequest, ip, userAg
 
 // Login authenticates a user and issues auth tokens.
 func (s *Service) Login(ctx context.Context, req *LoginRequest, ip, userAgent string) (*LoginResponse, error) {
-	user, err := userDB.GetUserByUsername(ctx, req.Username)
+	user, err := s.userRepo.GetUserByUsername(ctx, req.Username)
 	if err != nil {
 		s.recorder.RecordLogin(&shared.LoginParams{
 			Username:   req.Username,
@@ -157,7 +164,6 @@ func (s *Service) Login(ctx context.Context, req *LoginRequest, ip, userAgent st
 		return nil, errors.New("用户名或密码错误")
 	}
 
-	// 数据库里可能会存在为空字符串的密码，兼容一下
 	if user.Password == nil || common.StringValue(user.Password) == "" {
 		return nil, errors.New("不可登录空密码账号")
 	}
@@ -175,12 +181,12 @@ func (s *Service) Login(ctx context.Context, req *LoginRequest, ip, userAgent st
 	}
 
 	now := time.Now().Unix()
-	if err := userDB.UpdateLastLoginTime(ctx, user.ID, now); err != nil {
+	if err := s.userRepo.UpdateLastLoginTime(ctx, user.ID, now); err != nil {
 		common.SysError("登录-更新用户登录时间失败: " + err.Error())
 	}
 	user.LastLoginAt = now
 
-	tokenPair, err := issueAuthTokens(ctx, user)
+	tokenPair, err := s.issueAuthTokens(ctx, user)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +211,7 @@ func (s *Service) Login(ctx context.Context, req *LoginRequest, ip, userAgent st
 
 // GetUserByID returns the user view object for the given user ID.
 func (s *Service) GetUserByID(ctx context.Context, userID string) (*UserVO, error) {
-	user, err := userDB.GetUserByID(ctx, userID)
+	user, err := s.userRepo.GetUserByID(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -225,13 +231,12 @@ func (s *Service) WeChatLogin(ctx context.Context, code, ip, userAgent string) (
 		return nil, errors.New("获取 openid 失败")
 	}
 
-	user, err := userDB.GetUserByWeChatID(ctx, session.OpenID)
+	user, err := s.userRepo.GetUserByWeChatID(ctx, session.OpenID)
 	isNew := false
 
 	if err != nil {
 		isNew = true
 
-		// 使用 SHA256 哈希的前 12 位作为用户名后缀
 		hash := fmt.Sprintf("%x", sha256.Sum256([]byte(session.OpenID)))[:12]
 		baseUsername := "wx_" + hash
 		username := baseUsername
@@ -242,7 +247,7 @@ func (s *Service) WeChatLogin(ctx context.Context, code, ip, userAgent string) (
 				WeChatId: &session.OpenID,
 				Password: nil,
 			}
-			createErr := userDB.CreateUser(ctx, user)
+			createErr := s.userRepo.CreateUser(ctx, user)
 			if createErr == nil {
 				break
 			}
@@ -254,12 +259,12 @@ func (s *Service) WeChatLogin(ctx context.Context, code, ip, userAgent string) (
 	}
 
 	now := time.Now().Unix()
-	if err := userDB.UpdateLastLoginTime(ctx, user.ID, now); err != nil {
+	if err := s.userRepo.UpdateLastLoginTime(ctx, user.ID, now); err != nil {
 		common.SysError("微信登录-更新用户登录时间失败: " + err.Error())
 	}
 	user.LastLoginAt = now
 
-	tokenPair, err := issueAuthTokens(ctx, user)
+	tokenPair, err := s.issueAuthTokens(ctx, user)
 	if err != nil {
 		return nil, err
 	}
@@ -296,7 +301,7 @@ func (s *Service) BindWeChat(ctx context.Context, userID string, code string) er
 	if err != nil {
 		return fmt.Errorf("用户ID无效: %w", err)
 	}
-	return userDB.UpdateUserWeChatID(ctx, uid, &session.OpenID)
+	return s.userRepo.UpdateUserWeChatID(ctx, uid, &session.OpenID)
 }
 
 // ---------- 用户资料 ----------
@@ -309,13 +314,13 @@ func (s *Service) UpdateProfile(ctx context.Context, userID string, req *UpdateP
 	}
 
 	qqNumber := common.StringPtr(req.QQNumber)
-	if err := userDB.UpdateUserQQNumber(ctx, uid, qqNumber); err != nil {
+	if err := s.userRepo.UpdateUserQQNumber(ctx, uid, qqNumber); err != nil {
 		return nil, fmt.Errorf("更新QQ号失败: %w", err)
 	}
 
 	userName := strings.TrimSpace(req.Username)
 	if userName != "" {
-		if err := userDB.UpdateUserUsername(ctx, uid, userName); err != nil {
+		if err := s.userRepo.UpdateUserUsername(ctx, uid, userName); err != nil {
 			if infrastructure.IsDuplicateKeyError(err) {
 				return nil, errors.New("用户名已存在")
 			}
@@ -323,7 +328,7 @@ func (s *Service) UpdateProfile(ctx context.Context, userID string, req *UpdateP
 		}
 	}
 
-	user, err := userDB.GetUserByID(ctx, userID)
+	user, err := s.userRepo.GetUserByID(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -339,7 +344,7 @@ func (s *Service) ChangePassword(ctx context.Context, userID string, req *Change
 		return errors.New("用户ID无效")
 	}
 
-	user, err := userDB.GetUserByID(ctx, userID)
+	user, err := s.userRepo.GetUserByID(ctx, userID)
 	if err != nil {
 		return errors.New("用户不存在")
 	}
@@ -358,11 +363,11 @@ func (s *Service) ChangePassword(ctx context.Context, userID string, req *Change
 		return fmt.Errorf("密码加密失败: %w", err)
 	}
 
-	if err := userDB.UpdateUserPassword(ctx, uid, hashedPassword); err != nil {
+	if err := s.userRepo.UpdateUserPassword(ctx, uid, hashedPassword); err != nil {
 		return fmt.Errorf("更新密码失败: %w", err)
 	}
 
-	revokeUserSessionsAfterPasswordChange(ctx, uid)
+	s.revokeUserSessionsAfterPasswordChange(ctx, uid)
 	return nil
 }
 
@@ -372,7 +377,7 @@ func (s *Service) ForgotPasswordReset(ctx context.Context, req *ForgotPasswordRe
 		return err
 	}
 
-	user, err := userDB.GetUserByEmail(ctx, req.Email)
+	user, err := s.userRepo.GetUserByEmail(ctx, req.Email)
 	if err != nil {
 		return errors.New("该邮箱未注册")
 	}
@@ -382,11 +387,11 @@ func (s *Service) ForgotPasswordReset(ctx context.Context, req *ForgotPasswordRe
 		return fmt.Errorf("密码加密失败: %w", err)
 	}
 
-	if err := userDB.UpdateUserPassword(ctx, user.ID, hashedPassword); err != nil {
+	if err := s.userRepo.UpdateUserPassword(ctx, user.ID, hashedPassword); err != nil {
 		return fmt.Errorf("重置密码失败: %w", err)
 	}
 
-	revokeUserSessionsAfterPasswordChange(ctx, user.ID)
+	s.revokeUserSessionsAfterPasswordChange(ctx, user.ID)
 	return nil
 }
 
@@ -404,7 +409,7 @@ func (s *Service) BindEmail(ctx context.Context, userID string, email, code stri
 	}
 
 	normalizedEmail := strings.TrimSpace(email)
-	if err := userDB.UpdateUserEmail(ctx, uid, &normalizedEmail); err != nil {
+	if err := s.userRepo.UpdateUserEmail(ctx, uid, &normalizedEmail); err != nil {
 		if infrastructure.IsDuplicateKeyError(err) {
 			return errors.New("该邮箱已被其他账号绑定")
 		}
@@ -418,7 +423,7 @@ func (s *Service) BindEmail(ctx context.Context, userID string, email, code stri
 
 // ListSysBinds returns all system bindings for the given user.
 func (s *Service) ListSysBinds(ctx context.Context, userID string) ([]userDB.SysUserVO, error) {
-	sysUsers, err := extSysUserDB.ListSysUsersByUserID(ctx, userID)
+	sysUsers, err := s.extSysUserRepo.ListSysUsersByUserID(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -437,12 +442,12 @@ func (s *Service) ListSysBinds(ctx context.Context, userID string) ([]userDB.Sys
 
 // DeleteSysBind removes a system binding.
 func (s *Service) DeleteSysBind(ctx context.Context, userID string, sysCode string) error {
-	return extSysUserDB.DeleteSysUser(ctx, userID, sysCode)
+	return s.extSysUserRepo.DeleteSysUser(ctx, userID, sysCode)
 }
 
 // CheckBindStatus returns an error if the user is not bound to the given system.
 func (s *Service) CheckBindStatus(ctx context.Context, userID, sysCode string) error {
-	_, err := extSysUserDB.GetSysUserByUserID(ctx, userID, sysCode)
+	_, err := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, sysCode)
 	if err != nil {
 		return errors.New("未绑定")
 	}
@@ -452,14 +457,12 @@ func (s *Service) CheckBindStatus(ctx context.Context, userID, sysCode string) e
 // ---------- 密码重置邮件 ----------
 
 // RequestPasswordReset sends a verification code to the user's email for password reset.
-// Always returns nil to prevent email enumeration.
 func (s *Service) RequestPasswordReset(ctx context.Context, email string) error {
 	if s.mailSvc == nil {
 		common.SysError("mail service not initialized for password reset")
 		return nil
 	}
-	// 不论邮箱是否注册，均不返回错误，防止枚举用户邮箱
-	user, err := userDB.GetUserByEmail(ctx, email)
+	user, err := s.userRepo.GetUserByEmail(ctx, email)
 	if err != nil || user == nil {
 		return nil
 	}
@@ -522,7 +525,7 @@ func (s *Service) Logout(ctx context.Context, refreshToken string) error {
 
 // ---------- 内部：令牌辅助 ----------
 
-func issueAuthTokens(ctx context.Context, user *userDB.User) (*authTokenPair, error) {
+func (s *Service) issueAuthTokens(ctx context.Context, user *userDB.User) (*authTokenPair, error) {
 	accessToken, err := common.GenerateToken(strconv.Itoa(user.ID), user.Username)
 	if err != nil {
 		return nil, err
@@ -549,9 +552,8 @@ func issueAuthTokens(ctx context.Context, user *userDB.User) (*authTokenPair, er
 	}, nil
 }
 
-// revokeUserSessionsAfterPasswordChange is best-effort; errors are logged but not returned
-// because revocation failure must not block password / reset flows.
-func revokeUserSessionsAfterPasswordChange(ctx context.Context, userID int) {
+// revokeUserSessionsAfterPasswordChange is best-effort; errors are logged but not returned.
+func (s *Service) revokeUserSessionsAfterPasswordChange(ctx context.Context, userID int) {
 	if err := currentAuthTokenStore.RevokeUserSessionsByUserID(ctx, userID, time.Now()); err != nil {
 		common.SysError("撤销用户 refresh token 失败: " + err.Error())
 	}
@@ -560,13 +562,12 @@ func revokeUserSessionsAfterPasswordChange(ctx context.Context, userID int) {
 // ---------- 后台清理 ----------
 
 // StartAuthTokenCleanup launches a background goroutine that periodically deletes expired refresh tokens.
-// The goroutine exits when shutdown is closed.
 func (s *Service) StartAuthTokenCleanup(shutdown <-chan struct{}) {
 	ticker := time.NewTicker(24 * time.Hour)
 	defer ticker.Stop()
 
 	run := func() {
-		if err := cleanupExpiredRefreshTokens(context.Background(), 7*24*time.Hour, 1000); err != nil {
+		if err := s.cleanupExpiredRefreshTokens(context.Background(), 7*24*time.Hour, 1000); err != nil {
 			common.SysError("refresh token 清理失败: " + err.Error())
 		}
 	}
@@ -583,7 +584,7 @@ func (s *Service) StartAuthTokenCleanup(shutdown <-chan struct{}) {
 	}
 }
 
-func cleanupExpiredRefreshTokens(ctx context.Context, retention time.Duration, limit int) error {
+func (s *Service) cleanupExpiredRefreshTokens(ctx context.Context, retention time.Duration, limit int) error {
 	if retention <= 0 {
 		retention = 7 * 24 * time.Hour
 	}
@@ -608,7 +609,6 @@ func cleanupExpiredRefreshTokens(ctx context.Context, retention time.Duration, l
 
 // ---------- 转换辅助 ----------
 
-// toUserVO converts a database User model to a view object.
 func toUserVO(user *userDB.User) *UserVO {
 	return &UserVO{
 		ID:          user.ID,

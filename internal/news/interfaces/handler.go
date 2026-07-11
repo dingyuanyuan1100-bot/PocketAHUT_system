@@ -1,10 +1,11 @@
 package interfaces
 
 import (
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/news/application"
 	"github.com/domye/campus/middleware"
 	"github.com/gin-gonic/gin"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/response"
 )
 
 // Handler 新闻 HTTP 处理器
@@ -23,13 +24,13 @@ func NewHandler(s *application.Service) *Handler {
 // @Tags 新闻
 // @Security BearerAuth
 // @Param url query string true "文章URL"
-// @Success 200 {object} common.Response{data=application.ArticleContent}
-// @Failure 400 {object} common.Response "参数错误或获取失败"
+// @Success 200 {object} response.Response{data=application.ArticleContent}
+// @Failure 400 {object} response.Response "参数错误或获取失败"
 // @Router /news/article [get]
 func (h *Handler) GetArticle(c *gin.Context) {
 	articleURL := c.Query("url")
 	if articleURL == "" {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeMissingParam, "缺少url参数"))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "缺少url参数"))
 		return
 	}
 
@@ -38,11 +39,11 @@ func (h *Handler) GetArticle(c *gin.Context) {
 
 	content, err := h.svc.GetArticleContent(c.Request.Context(), articleURL, userID)
 	if err != nil {
-		common.FailWithError(c, common.WrapAppError(common.ErrCodeUpstreamError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeUpstreamError, err.Error(), err))
 		return
 	}
 
-	common.Success(c, content)
+	response.Success(c, content)
 }
 
 // GetNews 获取新闻列表
@@ -50,8 +51,8 @@ func (h *Handler) GetArticle(c *gin.Context) {
 // @Description 获取学校新闻（学业通知/公告通知/学校要闻），不传type则获取全部并按时间排序
 // @Tags 新闻
 // @Param type query string false "新闻类别: academic(学业通知) / announcement(公告通知) / school(学校要闻)，不传则返回全部"
-// @Success 200 {object} common.Response{data=[]application.NewsItem}
-// @Failure 400 {object} common.Response "获取失败"
+// @Success 200 {object} response.Response{data=[]application.NewsItem}
+// @Failure 400 {object} response.Response "获取失败"
 // @Router /news [get]
 func (h *Handler) GetNews(c *gin.Context) {
 	newsType := c.Query("type")
@@ -66,9 +67,9 @@ func (h *Handler) GetNews(c *gin.Context) {
 	}
 
 	if err != nil {
-		common.FailWithError(c, common.WrapAppError(common.ErrCodeUpstreamError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeUpstreamError, err.Error(), err))
 		return
 	}
 
-	common.Success(c, news)
+	response.Success(c, news)
 }

@@ -14,17 +14,24 @@ import (
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	"golang.org/x/sync/singleflight"
+	"github.com/domye/campus/pkg/apperror"
 )
 
 // Service VPN 网关业务层，负责会话管理、凭证持久化、请求重试等编排
 type Service struct {
-	vpnClient  *client.VpnCasClient
-	loginGroup singleflight.Group
+	vpnClient      *client.VpnCasClient
+	loginGroup     singleflight.Group
+	extSysUserRepo *extSysUserDB.ExtUserRepo
+	sysCredRepo    *extSysUserCache.SysCredentialRepo
 }
 
 // NewService 创建 VPN 网关服务
-func NewService(c *client.VpnCasClient) *Service {
-	return &Service{vpnClient: c}
+func NewService(c *client.VpnCasClient, extSysUserRepo *extSysUserDB.ExtUserRepo, sysCredRepo *extSysUserCache.SysCredentialRepo) *Service {
+	return &Service{
+		vpnClient:      c,
+		extSysUserRepo: extSysUserRepo,
+		sysCredRepo:    sysCredRepo,
+	}
 }
 
 // ---------- 公开方法 ----------
@@ -157,12 +164,12 @@ func (s *Service) DownloadFile(ctx context.Context, fileURL, userID string) ([]b
 }
 
 // Bind 绑定 VPN CAS 账号（登录验证 + 保存凭证）
-func (s *Service) Bind(ctx context.Context, userID, sysUserAccount, password string) (*vpncasDomain.VpnCasLoginResponse, *common.AppError) {
+func (s *Service) Bind(ctx context.Context, userID, sysUserAccount, password string) (*vpncasDomain.VpnCasLoginResponse, *apperror.AppError) {
 	if err := s.Login(ctx, sysUserAccount, password); err != nil {
-		return nil, common.WrapAppError(common.ErrCodeBindFailed, "VPN 登录失败", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeBindFailed, "VPN 登录失败", err)
 	}
-	if err := extSysUserDB.UpsertSysUser(ctx, userID, extSysUserCache.VpnCasSysCode, sysUserAccount, password); err != nil {
-		return nil, common.WrapAppError(common.ErrCodeDBError, "保存绑定信息失败", err)
+	if err := s.extSysUserRepo.UpsertSysUser(ctx, userID, extSysUserCache.VpnCasSysCode, sysUserAccount, password); err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "保存绑定信息失败", err)
 	}
 	return &vpncasDomain.VpnCasLoginResponse{
 		Message: "VPN 绑定成功",
@@ -172,7 +179,7 @@ func (s *Service) Bind(ctx context.Context, userID, sysUserAccount, password str
 // ---------- 内部：凭证解析 ----------
 
 func (s *Service) resolveCreds(ctx context.Context, userID string) (sysUserAccount, password string, err error) {
-	sysUser, err := extSysUserDB.GetSysUserByUserID(ctx, userID, extSysUserCache.VpnCasSysCode)
+	sysUser, err := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, extSysUserCache.VpnCasSysCode)
 	if err != nil {
 		return "", "", fmt.Errorf("未绑定 VPN 账号")
 	}
@@ -182,7 +189,7 @@ func (s *Service) resolveCreds(ctx context.Context, userID string) (sysUserAccou
 // ---------- 内部：Redis 凭证管理 ----------
 
 func (s *Service) loadCookies(ctx context.Context, sysUserAccount string) (map[string]string, error) {
-	cred, err := extSysUserCache.Get(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode)
+	cred, err := s.sysCredRepo.Get(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode)
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +208,7 @@ func (s *Service) saveCookies(ctx context.Context, sysUserAccount string, cookie
 	if err != nil {
 		return err
 	}
-	return extSysUserCache.Set(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode, string(data))
+	return s.sysCredRepo.Set(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode, string(data))
 }
 
 // ---------- 内部：会话管理 ----------

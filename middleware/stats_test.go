@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/storage/redis/stats"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
+	"github.com/domye/campus/pkg/response"
 )
 
 func TestStatsIncrCountersDoesNotPanicWhenRedisIsDisabled(t *testing.T) {
@@ -26,7 +26,7 @@ func TestStatsMiddlewareSkipsManagementPaths(t *testing.T) {
 	r := gin.New()
 	r.Use(StatsMiddleware())
 	r.GET("/docs/openapi", func(c *gin.Context) {
-		common.Success(c, gin.H{"ok": true})
+		response.Success(c, gin.H{"ok": true})
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/docs/openapi", nil)
@@ -35,7 +35,7 @@ func TestStatsMiddlewareSkipsManagementPaths(t *testing.T) {
 	r.ServeHTTP(w, req)
 
 	require.Equal(t, http.StatusOK, w.Code)
-	var resp common.Response
+	var resp response.Response
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 	require.Equal(t, 200, resp.Code)
 }
@@ -46,7 +46,7 @@ func TestStatsMiddlewareDoesNotBlockNormalRequest(t *testing.T) {
 	r := gin.New()
 	r.Use(StatsMiddleware())
 	r.GET("/user/profile", func(c *gin.Context) {
-		common.Success(c, gin.H{"ok": true})
+		response.Success(c, gin.H{"ok": true})
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/user/profile", nil)
@@ -55,7 +55,7 @@ func TestStatsMiddlewareDoesNotBlockNormalRequest(t *testing.T) {
 	r.ServeHTTP(w, req)
 
 	require.Equal(t, http.StatusOK, w.Code)
-	var resp common.Response
+	var resp response.Response
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 	require.Equal(t, 200, resp.Code)
 }

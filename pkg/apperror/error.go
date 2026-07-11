@@ -1,4 +1,7 @@
-package common
+// Package apperror 提供强类型的应用层错误码和错误类型。
+//
+// 贯穿 Service → Controller 层，携带机器可读 Code 和用户可读 Message。
+package apperror
 
 import "net/http"
 
@@ -25,12 +28,12 @@ const (
 	ErrCodeLoginFailed  ErrorCode = "LOGIN_FAILED"
 
 	// ---- 绑定 ----
-	ErrCodeNotBound     ErrorCode = "NOT_BOUND" // 未绑定（宿舍/教务/VPN）
+	ErrCodeNotBound     ErrorCode = "NOT_BOUND"
 	ErrCodeBindFailed   ErrorCode = "BIND_FAILED"
 	ErrCodeAlreadyBound ErrorCode = "ALREADY_BOUND"
 
 	// ---- 上游服务 ----
-	ErrCodeUpstreamError   ErrorCode = "UPSTREAM_ERROR" // 爬虫/代理请求失败
+	ErrCodeUpstreamError   ErrorCode = "UPSTREAM_ERROR"
 	ErrCodeUpstreamTimeout ErrorCode = "UPSTREAM_TIMEOUT"
 
 	// ---- 邮箱验证 ----
@@ -50,14 +53,11 @@ const (
 )
 
 // AppError 强类型应用程序错误
-//
-// 贯穿 Service → Controller 层，携带机器可读 Code 和用户可读 Message。
-// Cause 仅用于日志诊断，绝不暴露给前端。
 type AppError struct {
-	Code       ErrorCode `json:"errorCode"` // 前端可精确匹配的错误码
-	Message    string    `json:"message"`   // 用户可读错误信息
-	HttpStatus int       `json:"-"`         // HTTP 状态码（实际返回）
-	Cause      error     `json:"-"`         // 原始错误（日志用）
+	Code       ErrorCode `json:"errorCode"`
+	Message    string    `json:"message"`
+	HttpStatus int       `json:"-"`
+	Cause      error     `json:"-"`
 }
 
 func (e *AppError) Error() string {
@@ -68,8 +68,6 @@ func (e *AppError) Error() string {
 }
 
 func (e *AppError) Unwrap() error { return e.Cause }
-
-// ---- 工厂函数 ----
 
 // NewAppError 创建 AppError，不包装原始错误
 func NewAppError(code ErrorCode, message string) *AppError {
@@ -105,6 +103,7 @@ func CodeToHttpStatus(code ErrorCode) int {
 }
 
 // PaginatedRows 统一分页响应
+// Deprecated: 请迁移至分页专用的 response 类型
 type PaginatedRows struct {
 	Total int64 `json:"total"`
 	Rows  any   `json:"rows"`

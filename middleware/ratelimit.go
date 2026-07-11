@@ -4,10 +4,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/time/rate"
+	"github.com/domye/campus/pkg/response"
 )
 
 // maxVisitors 每个限流器最多跟踪的 IP 数量，防止恶意 IP 池耗尽内存
@@ -66,7 +66,7 @@ func (l *IPRateLimiter) Allow(ip string) bool {
 func (l *IPRateLimiter) Middleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !l.Allow(c.ClientIP()) {
-			common.Fail(c, 429, "请求过于频繁，请稍后再试")
+			response.Fail(c, 429, "请求过于频繁，请稍后再试")
 			c.Abort()
 			return
 		}

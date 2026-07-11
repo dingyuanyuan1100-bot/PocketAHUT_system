@@ -7,14 +7,18 @@ import (
 	"github.com/domye/campus/common"
 	logDB "github.com/domye/campus/storage/database/log"
 	"github.com/domye/campus/storage/redis/stats"
+	"github.com/domye/campus/pkg/apperror"
 )
 
 // Service 监控统计业务层
-type Service struct{}
+type Service struct {
+	logRepo   *logDB.LogRepo
+	statsRepo *stats.StatsRepo
+}
 
 // NewService 创建监控统计服务
-func NewService() *Service {
-	return &Service{}
+func NewService(logRepo *logDB.LogRepo, statsRepo *stats.StatsRepo) *Service {
+	return &Service{logRepo: logRepo, statsRepo: statsRepo}
 }
 
 // GetSummary 获取监控概览
@@ -24,9 +28,9 @@ func (s *Service) GetSummary(ctx context.Context) (*SummaryResponse, error) {
 		Hourly: make([]int64, 24),
 	}
 
-	resp.TodayRequests = stats.GetTodayCount(ctx, now)
-	copy(resp.Hourly, stats.GetHourlyCounts(ctx, now))
-	for _, p := range stats.GetTopPaths(ctx, 10) {
+	resp.TodayRequests = s.statsRepo.GetTodayCount(ctx, now)
+	copy(resp.Hourly, s.statsRepo.GetHourlyCounts(ctx, now))
+	for _, p := range s.statsRepo.GetTopPaths(ctx, 10) {
 		resp.TopPaths = append(resp.TopPaths, PathCount{
 			Path:  p.Path,
 			Count: p.Count,
@@ -34,8 +38,8 @@ func (s *Service) GetSummary(ctx context.Context) (*SummaryResponse, error) {
 	}
 
 	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	userCount, _ := logDB.Default.CountDistinctUserIDs(ctx, todayStart)
-	ipCount, _ := logDB.Default.CountDistinctIPs(ctx, todayStart)
+	userCount, _ := s.logRepo.CountDistinctUserIDs(ctx, todayStart)
+	ipCount, _ := s.logRepo.CountDistinctIPs(ctx, todayStart)
 	resp.TodayUsers = userCount
 	resp.TodayIPs = ipCount
 
@@ -61,10 +65,10 @@ func (s *Service) getWeeklyCounts(ctx context.Context, now time.Time) []DailyCou
 
 		var count int64
 		if i == 0 {
-			count = stats.GetDailyCount(ctx, dateCompact)
+			count = s.statsRepo.GetDailyCount(ctx, dateCompact)
 		}
 		if count == 0 {
-			c, err := logDB.Default.CountOperationLogsByRange(ctx, dayStart, dayEnd)
+			c, err := s.logRepo.CountOperationLogsByRange(ctx, dayStart, dayEnd)
 			if err == nil {
 				count = c
 			}
@@ -75,7 +79,7 @@ func (s *Service) getWeeklyCounts(ctx context.Context, now time.Time) []DailyCou
 }
 
 // GetLoginLogs 查询登录日志
-func (s *Service) GetLoginLogs(ctx context.Context, q *LoginLogQuery) (*common.PaginatedRows, error) {
+func (s *Service) GetLoginLogs(ctx context.Context, q *LoginLogQuery) (*apperror.PaginatedRows, error) {
 	filter := logDB.LoginLogFilter{
 		UserID:    q.UserID,
 		Success:   q.Success,
@@ -84,7 +88,7 @@ func (s *Service) GetLoginLogs(ctx context.Context, q *LoginLogQuery) (*common.P
 		EndDate:   q.EndDate,
 	}
 
-	total, logs, err := logDB.Default.ListLoginLogs(ctx, filter, q.Page, q.Size)
+	total, logs, err := s.logRepo.ListLoginLogs(ctx, filter, q.Page, q.Size)
 	if err != nil {
 		return nil, err
 	}
@@ -106,11 +110,11 @@ func (s *Service) GetLoginLogs(ctx context.Context, q *LoginLogQuery) (*common.P
 	if rows == nil {
 		rows = []LoginLogRow{}
 	}
-	return &common.PaginatedRows{Total: total, Rows: rows}, nil
+	return &apperror.PaginatedRows{Total: total, Rows: rows}, nil
 }
 
 // GetOperationLogs 查询操作日志
-func (s *Service) GetOperationLogs(ctx context.Context, q *OperationLogQuery) (*common.PaginatedRows, error) {
+func (s *Service) GetOperationLogs(ctx context.Context, q *OperationLogQuery) (*apperror.PaginatedRows, error) {
 	filter := logDB.OperationLogFilter{
 		UserID:    q.UserID,
 		Action:    q.Action,
@@ -120,7 +124,7 @@ func (s *Service) GetOperationLogs(ctx context.Context, q *OperationLogQuery) (*
 		EndDate:   q.EndDate,
 	}
 
-	total, logs, err := logDB.Default.ListOperationLogs(ctx, filter, q.Page, q.Size)
+	total, logs, err := s.logRepo.ListOperationLogs(ctx, filter, q.Page, q.Size)
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +147,7 @@ func (s *Service) GetOperationLogs(ctx context.Context, q *OperationLogQuery) (*
 	if rows == nil {
 		rows = []OperationLogRow{}
 	}
-	return &common.PaginatedRows{Total: total, Rows: rows}, nil
+	return &apperror.PaginatedRows{Total: total, Rows: rows}, nil
 }
 
 // StartCleanup 启动日志清理协程（保留 30 天）
@@ -167,6 +171,6 @@ func (s *Service) StartCleanup(shutdown <-chan struct{}) {
 func (s *Service) doCleanup() {
 	ctx := context.Background()
 	cutoff := time.Now().AddDate(0, 0, -30)
-	_ = logDB.Default.BatchDeleteTable(ctx, "login_logs", cutoff)
-	_ = logDB.Default.BatchDeleteTable(ctx, "operation_logs", cutoff)
+	_ = s.logRepo.BatchDeleteTable(ctx, "login_logs", cutoff)
+	_ = s.logRepo.BatchDeleteTable(ctx, "operation_logs", cutoff)
 }

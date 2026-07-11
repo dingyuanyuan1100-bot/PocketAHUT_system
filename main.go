@@ -23,6 +23,7 @@ import (
 	"github.com/domye/campus/storage/database"
 	storageRedis "github.com/domye/campus/storage/redis"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 //go:embed web/admin/dist
@@ -43,7 +44,7 @@ var gradeUpdateTemplate []byte
 func main() {
 	startTime := time.Now()
 
-	err := InitResources()
+	db, err := InitResources()
 	if err != nil {
 		common.FatalLog("加载初始资源错误: " + err.Error())
 		return
@@ -111,6 +112,7 @@ func main() {
 			LowElectricity:   lowElectricityTemplate,
 			GradeUpdate:      gradeUpdateTemplate,
 		},
+		DB: db,
 	})
 	if app == nil {
 		return // Init 内部已打 FatalLog
@@ -162,21 +164,21 @@ func main() {
 	common.SysLog("HTTP 服务器已安全关闭")
 }
 
-func InitResources() error {
+func InitResources() (*gorm.DB, error) {
 	if err := config.Init(); err != nil {
-		return err
+		return nil, err
 	}
 
 	if loc, err := time.LoadLocation(config.Timezone()); err == nil {
 		time.Local = loc
 	} else {
 		common.FatalLog("加载时区配置失败: " + err.Error())
-		return err
+		return nil, err
 	}
 
 	if config.ConfigVersion() != common.CONFIG_VERSION {
 		common.FatalLog("配置文件版本与程序要求的配置版本不匹配")
-		return errors.New("配置文件版本与程序要求的配置版本不匹配，程序将退出。")
+		return nil, errors.New("配置文件版本与程序要求的配置版本不匹配，程序将退出。")
 	}
 
 	if config.DebugEnabled() {
@@ -185,18 +187,19 @@ func InitResources() error {
 
 	logger.SetupLogger()
 
-	if err := database.InitDB(); err != nil {
+	db, err := database.InitDB()
+	if err != nil {
 		common.FatalLog("初始化数据库失败: " + err.Error())
-		return err
+		return nil, err
 	}
 
 	if err := storageRedis.InitRedis(); err != nil {
-		return err
+		return nil, err
 	}
 
 	common.InitWeChatConfig()
 
-	return nil
+	return db, nil
 }
 
 func generateSwaggerDocs() {
