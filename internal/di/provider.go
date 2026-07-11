@@ -55,8 +55,7 @@ func Init(in *Input) *Result {
 
 	vpnCasSvc := vpncasApp.NewService(in.ClientFactory.NewVpnCasClient())
 
-	mail.VerificationCodeTemplate = in.Templates.VerificationCode
-	mailSvc, err := mail.NewService(in.ClientFactory.MailClient())
+	mailSvc, err := mail.NewService(in.ClientFactory.MailClient(), in.Templates.VerificationCode)
 	if err != nil {
 		common.FatalLog("初始化邮箱验证码服务失败: " + err.Error())
 		return nil
