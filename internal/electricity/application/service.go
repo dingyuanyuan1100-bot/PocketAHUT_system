@@ -3,8 +3,8 @@ package application
 import (
 	"context"
 
-	"github.com/domye/campus/common"
 	dormDB "github.com/domye/campus/storage/database/dorm"
+	"github.com/domye/campus/pkg/apperror"
 )
 
 // Gateway 电费系统查询接口
@@ -24,7 +24,7 @@ func NewService(client Gateway, dormRepo *dormDB.DormRepo) *Service {
 }
 
 // GetDormBuildingList 获取楼栋列表
-func (s *Service) GetDormBuildingList(xiaoqu string) ([]BuildingItem, *common.AppError) {
+func (s *Service) GetDormBuildingList(xiaoqu string) ([]BuildingItem, *apperror.AppError) {
 	result := &struct {
 		Code int            `json:"Code"`
 		Msg  string         `json:"Msg"`
@@ -32,15 +32,15 @@ func (s *Service) GetDormBuildingList(xiaoqu string) ([]BuildingItem, *common.Ap
 	}{}
 	err := s.client.ElectricityRequest("POST", "/Charge/GetAHUTLDSelectService", map[string]string{"xiaoqu": xiaoqu}, result)
 	if err != nil {
-		return nil, common.WrapAppError(common.ErrCodeUpstreamError, "获取楼栋列表失败，请稍后重试", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取楼栋列表失败，请稍后重试", err)
 	}
 	if result.Code != 0 {
-		return nil, common.NewAppError(common.ErrCodeUpstreamError, result.Msg)
+		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, result.Msg)
 	}
 	return result.Data, nil
 }
 
-func (s *Service) queryRemainAmp(xiaoqu, ldId, roomNo, etype string) (float64, *common.AppError) {
+func (s *Service) queryRemainAmp(xiaoqu, ldId, roomNo, etype string) (float64, *apperror.AppError) {
 	result := &struct {
 		Code int    `json:"Code"`
 		Msg  string `json:"Msg"`
@@ -52,25 +52,25 @@ func (s *Service) queryRemainAmp(xiaoqu, ldId, roomNo, etype string) (float64, *
 		"xiaoqu": xiaoqu, "ld_Id": ldId, "Room_No": roomNo, "etype": etype,
 	}, result)
 	if err != nil {
-		return 0, common.WrapAppError(common.ErrCodeUpstreamError, "查询电量失败，请稍后重试", err)
+		return 0, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询电量失败，请稍后重试", err)
 	}
 	if result.Code != 0 {
-		return 0, common.NewAppError(common.ErrCodeUpstreamError, result.Msg)
+		return 0, apperror.NewAppError(apperror.ErrCodeUpstreamError, result.Msg)
 	}
 	if result.Data == nil {
-		return 0, common.NewAppError(common.ErrCodeUpstreamError, "未查询到电量数据")
+		return 0, apperror.NewAppError(apperror.ErrCodeUpstreamError, "未查询到电量数据")
 	}
 	return result.Data.RemainAmp, nil
 }
 
 // GetBalanceByUser 根据用户绑定的宿舍查询电费余额
-func (s *Service) GetBalanceByUser(ctx context.Context, userID int) (*BalanceResult, *common.AppError) {
+func (s *Service) GetBalanceByUser(ctx context.Context, userID int) (*BalanceResult, *apperror.AppError) {
 	binding, err := s.dormRepo.GetDormBindingByUserID(ctx, userID)
 	if err != nil {
-		return nil, common.WrapAppError(common.ErrCodeNotBound, "请先绑定宿舍信息", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeNotBound, "请先绑定宿舍信息", err)
 	}
 	if len(binding.RoomNo) != 3 {
-		return nil, common.NewAppError(common.ErrCodeInvalidParam, "房间号必须为3位数字")
+		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "房间号必须为3位数字")
 	}
 
 	airRemain, appErr := s.queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "K")

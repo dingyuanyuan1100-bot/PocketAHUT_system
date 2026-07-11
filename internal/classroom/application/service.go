@@ -5,7 +5,7 @@ import (
 
 	"github.com/domye/campus/client"
 	classroomDomain "github.com/domye/campus/internal/classroom/domain"
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/apperror"
 )
 
 // Service 空教室查询业务逻辑
@@ -19,9 +19,9 @@ func NewService(c client.ClassroomClient) *Service {
 }
 
 // QueryFree 查询空教室并返回精简后的教室列表
-func (s *Service) QueryFree(req *FreeRequest) ([]FreeRow, *common.AppError) {
+func (s *Service) QueryFree(req *FreeRequest) ([]FreeRow, *apperror.AppError) {
 	if !ValidTimeSlots[req.TimeSlot] {
-		return nil, common.NewAppError(common.ErrCodeInvalidParam,
+		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam,
 			fmt.Sprintf("不支持的 timeSlot: %s，仅支持 1-2, 3-4, 5-6, 7-8, 1-4, 5-8, 9-11, 1-11", req.TimeSlot))
 	}
 
@@ -38,7 +38,7 @@ func (s *Service) QueryFree(req *FreeRequest) ([]FreeRow, *common.AppError) {
 	}
 	externalResp, extErr := s.client.QueryFree(externalReq)
 	if extErr != nil {
-		return nil, common.WrapAppError(common.ErrCodeUpstreamError, "查询空教室失败", extErr)
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询空教室失败", extErr)
 	}
 
 	rows := make([]FreeRow, 0, len(externalResp.Rows))

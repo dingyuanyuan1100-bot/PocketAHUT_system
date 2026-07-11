@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/domye/campus/common"
 	notifDomain "github.com/domye/campus/internal/notification/domain"
 	notificationDB "github.com/domye/campus/storage/database/notification"
 	notificationCache "github.com/domye/campus/storage/redis/notification"
+	"github.com/domye/campus/pkg/apperror"
 )
 
 const cacheTTL = 5 * time.Minute
@@ -75,7 +75,7 @@ func (s *Service) Delete(ctx context.Context, id int) error {
 }
 
 // List 通知列表
-func (s *Service) List(ctx context.Context, q *Query) (*common.PaginatedRows, error) {
+func (s *Service) List(ctx context.Context, q *Query) (*apperror.PaginatedRows, error) {
 	total, err := s.dbRepo.Count(ctx, q.Status)
 	if err != nil {
 		return nil, fmt.Errorf("查询通知总数失败: %w", err)
@@ -90,7 +90,7 @@ func (s *Service) List(ctx context.Context, q *Query) (*common.PaginatedRows, er
 	for i, n := range list {
 		rows[i] = *s.toVO(&n)
 	}
-	return &common.PaginatedRows{Total: total, Rows: rows}, nil
+	return &apperror.PaginatedRows{Total: total, Rows: rows}, nil
 }
 
 // GetLatest 获取最新通知

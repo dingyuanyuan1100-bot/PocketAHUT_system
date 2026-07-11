@@ -1,9 +1,10 @@
 package interfaces
 
 import (
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/classroom/application"
 	"github.com/gin-gonic/gin"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/response"
 )
 
 // Handler 空教室 HTTP 处理器
@@ -20,14 +21,14 @@ func NewHandler(s *application.Service) *Handler {
 func (h *Handler) GetFreeClassrooms(c *gin.Context) {
 	var req application.FreeRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	rows, appErr := h.svc.QueryFree(&req)
 	if appErr != nil {
-		common.FailWithError(c, appErr)
+		response.FailWithError(c, appErr)
 		return
 	}
-	common.Success(c, rows)
+	response.Success(c, rows)
 }

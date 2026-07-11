@@ -1,10 +1,11 @@
 package interfaces
 
 import (
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/dorm/application"
 	"github.com/domye/campus/middleware"
 	"github.com/gin-gonic/gin"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/response"
 )
 
 // Handler 宿舍领域 HTTP 处理器
@@ -25,29 +26,29 @@ func NewHandler(svc *application.Service) *Handler {
 // @Tags 宿舍
 // @Security BearerAuth
 // @Param request body application.DormBindingRequest true "宿舍绑定信息"
-// @Success 200 {object} common.Response{data=application.DormBindingResponse}
-// @Failure 400 {object} common.Response "参数错误或绑定失败"
+// @Success 200 {object} response.Response{data=application.DormBindingResponse}
+// @Failure 400 {object} response.Response "参数错误或绑定失败"
 // @Router /dorm/bind [post]
 func (h *Handler) BindDormRoom(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidUserID, "用户ID格式错误"))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID格式错误"))
 		return
 	}
 
 	var req application.DormBindingRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	result, appErr := h.svc.BindDormRoom(c.Request.Context(), userID, &req)
 	if appErr != nil {
-		common.FailWithError(c, appErr)
+		response.FailWithError(c, appErr)
 		return
 	}
 
-	common.Success(c, result)
+	response.Success(c, result)
 }
 
 // GetDormBinding godoc
@@ -55,24 +56,24 @@ func (h *Handler) BindDormRoom(c *gin.Context) {
 // @Description 获取当前用户绑定的宿舍信息
 // @Tags 宿舍
 // @Security BearerAuth
-// @Success 200 {object} common.Response{data=application.DormBindingVO}
-// @Failure 400 {object} common.Response "用户ID错误"
-// @Failure 404 {object} common.Response "未找到绑定信息"
+// @Success 200 {object} response.Response{data=application.DormBindingVO}
+// @Failure 400 {object} response.Response "用户ID错误"
+// @Failure 404 {object} response.Response "未找到绑定信息"
 // @Router /dorm/binding [get]
 func (h *Handler) GetDormBinding(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidUserID, "用户ID格式错误"))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID格式错误"))
 		return
 	}
 
 	result, appErr := h.svc.GetDormBinding(c.Request.Context(), userID)
 	if appErr != nil {
-		common.FailWithError(c, appErr)
+		response.FailWithError(c, appErr)
 		return
 	}
 
-	common.Success(c, result)
+	response.Success(c, result)
 }
 
 // DeleteDormBinding godoc
@@ -80,21 +81,21 @@ func (h *Handler) GetDormBinding(c *gin.Context) {
 // @Description 删除当前用户的宿舍绑定信息
 // @Tags 宿舍
 // @Security BearerAuth
-// @Success 200 {object} common.Response{data=string}
+// @Success 200 {object} response.Response{data=string}
 // @Router /dorm/binding [delete]
 func (h *Handler) DeleteDormBinding(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidUserID, "用户ID格式错误"))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID格式错误"))
 		return
 	}
 
 	if appErr := h.svc.DeleteDormBindingService(c.Request.Context(), userID); appErr != nil {
-		common.FailWithError(c, appErr)
+		response.FailWithError(c, appErr)
 		return
 	}
 
-	common.Success(c, "删除成功")
+	response.Success(c, "删除成功")
 }
 
 // ========== 晚寝签到 ==========
@@ -104,23 +105,23 @@ func (h *Handler) DeleteDormBinding(c *gin.Context) {
 // @Description 获取宿舍签到任务的详细信息
 // @Tags 宿舍
 // @Security BearerAuth
-// @Success 200 {object} common.Response{data=application.DormTaskInfo}
-// @Failure 401 {object} common.Response "未登录"
+// @Success 200 {object} response.Response{data=application.DormTaskInfo}
+// @Failure 401 {object} response.Response "未登录"
 // @Router /dorm/task [get]
 func (h *Handler) GetDormTaskInfo(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeUnauthorized, "未登录"))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUnauthorized, "未登录"))
 		return
 	}
 
 	result, appErr := h.svc.GetDormTaskInfo(userID)
 	if appErr != nil {
-		common.FailWithError(c, appErr)
+		response.FailWithError(c, appErr)
 		return
 	}
 
-	common.Success(c, result)
+	response.Success(c, result)
 }
 
 // DoDormSign godoc
@@ -128,25 +129,25 @@ func (h *Handler) GetDormTaskInfo(c *gin.Context) {
 // @Description 执行宿舍签到，自动获取任务信息并完成签到
 // @Tags 宿舍
 // @Security BearerAuth
-// @Success 200 {object} common.Response{data=string}
-// @Failure 401 {object} common.Response "未登录"
+// @Success 200 {object} response.Response{data=string}
+// @Failure 401 {object} response.Response "未登录"
 // @Router /dorm/sign [post]
 func (h *Handler) DoDormSign(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeUnauthorized, "未登录"))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUnauthorized, "未登录"))
 		return
 	}
 
 	result, appErr := h.svc.DoDormSign(userID)
 	if appErr != nil {
-		common.FailWithError(c, appErr)
+		response.FailWithError(c, appErr)
 		return
 	}
 
 	if result.Success {
-		common.Success(c, result.Msg)
+		response.Success(c, result.Msg)
 	} else {
-		common.Fail(c, result.Code, result.Msg)
+		response.Fail(c, result.Code, result.Msg)
 	}
 }

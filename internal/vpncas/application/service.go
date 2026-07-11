@@ -14,6 +14,7 @@ import (
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	"golang.org/x/sync/singleflight"
+	"github.com/domye/campus/pkg/apperror"
 )
 
 // Service VPN 网关业务层，负责会话管理、凭证持久化、请求重试等编排
@@ -163,12 +164,12 @@ func (s *Service) DownloadFile(ctx context.Context, fileURL, userID string) ([]b
 }
 
 // Bind 绑定 VPN CAS 账号（登录验证 + 保存凭证）
-func (s *Service) Bind(ctx context.Context, userID, sysUserAccount, password string) (*vpncasDomain.VpnCasLoginResponse, *common.AppError) {
+func (s *Service) Bind(ctx context.Context, userID, sysUserAccount, password string) (*vpncasDomain.VpnCasLoginResponse, *apperror.AppError) {
 	if err := s.Login(ctx, sysUserAccount, password); err != nil {
-		return nil, common.WrapAppError(common.ErrCodeBindFailed, "VPN 登录失败", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeBindFailed, "VPN 登录失败", err)
 	}
 	if err := s.extSysUserRepo.UpsertSysUser(ctx, userID, extSysUserCache.VpnCasSysCode, sysUserAccount, password); err != nil {
-		return nil, common.WrapAppError(common.ErrCodeDBError, "保存绑定信息失败", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "保存绑定信息失败", err)
 	}
 	return &vpncasDomain.VpnCasLoginResponse{
 		Message: "VPN 绑定成功",
