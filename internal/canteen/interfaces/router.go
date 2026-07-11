@@ -1,4 +1,4 @@
-package canteen
+package interfaces
 
 import (
 	"github.com/domye/campus/middleware"

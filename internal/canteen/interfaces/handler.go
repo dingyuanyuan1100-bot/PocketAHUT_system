@@ -1,9 +1,10 @@
-package canteen
+package interfaces
 
 import (
 	"strconv"
 
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/internal/canteen/application"
 	"github.com/domye/campus/internal/shared"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	"github.com/domye/campus/types"
@@ -12,18 +13,18 @@ import (
 
 // Handler 食堂管理 HTTP 处理器
 type Handler struct {
-	svc *Service
+	svc *application.Service
 }
 
 // NewHandler 创建食堂管理处理器
-func NewHandler(svc *Service) *Handler {
+func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 
 // ---------- 窗口 ----------
 
 func (h *Handler) ListWindows(c *gin.Context) {
-	q := &WindowQuery{
+	q := &application.WindowQuery{
 		Page:      shared.GetPage(c),
 		Size:      shared.GetSize(c),
 		CampusID:  shared.GetQueryInt(c, "campus_id"),
@@ -142,7 +143,7 @@ func (h *Handler) DeleteCategory(c *gin.Context) {
 // ---------- 菜品 ----------
 
 func (h *Handler) ListDishes(c *gin.Context) {
-	q := &DishQuery{
+	q := &application.DishQuery{
 		Page:       shared.GetPage(c),
 		Size:       shared.GetSize(c),
 		CampusID:   shared.GetQueryInt(c, "campus_id"),
@@ -209,7 +210,7 @@ func (h *Handler) DeleteDish(c *gin.Context) {
 }
 
 func (h *Handler) BatchCreateDishes(c *gin.Context) {
-	var req types.BatchCreateDishRequest
+	var req application.BatchCreateDishRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -229,7 +230,7 @@ func (h *Handler) BatchCreateDishes(c *gin.Context) {
 // ---------- 比价 ----------
 
 func (h *Handler) Compare(c *gin.Context) {
-	q := &CompareQuery{
+	q := &application.CompareQuery{
 		Page:       shared.GetPage(c),
 		Size:       shared.GetSize(c),
 		CampusID:   shared.GetQueryInt(c, "campus_id"),

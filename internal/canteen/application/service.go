@@ -1,4 +1,4 @@
-package canteen
+package application
 
 import (
 	"context"
@@ -159,7 +159,7 @@ func (s *Service) CreateDish(d *canteenDB.Dish) error {
 	return nil
 }
 
-func (s *Service) BatchCreateDishes(req *types.BatchCreateDishRequest) (int, error) {
+func (s *Service) BatchCreateDishes(req *BatchCreateDishRequest) (int, error) {
 	dishes := make([]canteenDB.Dish, len(req.Dishes))
 	for i, item := range req.Dishes {
 		dishes[i] = canteenDB.Dish{

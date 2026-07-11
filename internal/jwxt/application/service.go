@@ -1,4 +1,4 @@
-package jwxt
+package application
 
 import (
 	"context"

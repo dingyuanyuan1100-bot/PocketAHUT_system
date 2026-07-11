@@ -5,7 +5,7 @@ import (
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/dorm"
-	"github.com/domye/campus/internal/jwxt"
+	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/internal/mail"
 	"github.com/domye/campus/internal/vpncas"
 	"github.com/domye/campus/middleware"
@@ -18,12 +18,12 @@ type Handler struct {
 	svc       *Service
 	mailSvc   *mail.Service
 	dormSvc   *dorm.Service
-	jwxtSvc   *jwxt.Service
+	jwxtSvc   *jwxtApp.Service
 	vpnCasSvc *vpncas.Service
 }
 
 // NewHandler 创建用户领域 HTTP 处理器。
-func NewHandler(svc *Service, mailSvc *mail.Service, dormSvc *dorm.Service, jwxtSvc *jwxt.Service, vpnCasSvc *vpncas.Service) *Handler {
+func NewHandler(svc *Service, mailSvc *mail.Service, dormSvc *dorm.Service, jwxtSvc *jwxtApp.Service, vpnCasSvc *vpncas.Service) *Handler {
 	return &Handler{
 		svc:       svc,
 		mailSvc:   mailSvc,

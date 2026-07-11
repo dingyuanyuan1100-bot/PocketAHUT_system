@@ -1,4 +1,4 @@
-package canteen
+package application
 
 // DishVO 返回给前端的菜品视图
 type DishVO struct {
@@ -62,4 +62,19 @@ type CompareQuery struct {
 	CategoryID int
 	Keyword    string
 	Sort       string
+}
+
+// BatchDishItem 批量导入单条菜品
+type BatchDishItem struct {
+	CategoryID  int     `json:"category_id"`
+	Name        string  `json:"name" binding:"required"`
+	Price       float64 `json:"price" binding:"required"`
+	OriginPrice float64 `json:"origin_price"`
+	Tags        string  `json:"tags"`
+}
+
+// BatchCreateDishRequest 批量导入请求
+type BatchCreateDishRequest struct {
+	WindowID int             `json:"window_id" binding:"required"`
+	Dishes   []BatchDishItem `json:"dishes" binding:"required,min=1"`
 }

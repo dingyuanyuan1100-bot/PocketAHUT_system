@@ -15,12 +15,14 @@ import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/internal/canteen"
+	canteenApp "github.com/domye/campus/internal/canteen/application"
+	canteenInterfaces "github.com/domye/campus/internal/canteen/interfaces"
 	"github.com/domye/campus/internal/classroom"
 	"github.com/domye/campus/internal/comment"
 	"github.com/domye/campus/internal/dorm"
 	"github.com/domye/campus/internal/electricity"
-	"github.com/domye/campus/internal/jwxt"
+	jwxtApp "github.com/domye/campus/internal/jwxt/application"
+	jwxtInterfaces "github.com/domye/campus/internal/jwxt/interfaces"
 	"github.com/domye/campus/internal/laundry"
 	"github.com/domye/campus/internal/library"
 	"github.com/domye/campus/internal/mail"
@@ -138,8 +140,8 @@ func main() {
 	if config.JwxtVpnEnabled() {
 		jwxtVpn = vpnCasSvc
 	}
-	jwxtSvc := jwxt.NewService(jwxtClient, jwxtVpn)
-	jwxtHandler := jwxt.NewHandler(jwxtSvc)
+	jwxtSvc := jwxtApp.NewService(jwxtClient, jwxtVpn)
+	jwxtHandler := jwxtInterfaces.NewHandler(jwxtSvc)
 
 	newsSvc := news.NewService()
 	newsHandler := news.NewHandler(newsSvc)
@@ -157,8 +159,8 @@ func main() {
 	statsSvc := stats.NewService()
 	statsHandler := stats.NewHandler(statsSvc)
 
-	canteenSvc := canteen.NewService()
-	canteenHandler := canteen.NewHandler(canteenSvc)
+	canteenSvc := canteenApp.NewService()
+	canteenHandler := canteenInterfaces.NewHandler(canteenSvc)
 
 	librarySvc := library.NewService()
 	libraryHandler := library.NewHandler(librarySvc)

@@ -1,7 +1,8 @@
-package jwxt
+package interfaces
 
 import (
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/parse"
@@ -12,11 +13,11 @@ import (
 
 // Handler 教务系统 HTTP 处理器
 type Handler struct {
-	svc *Service
+	svc *application.Service
 }
 
 // NewHandler 创建教务系统 HTTP 处理器
-func NewHandler(svc *Service) *Handler {
+func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 
@@ -42,7 +43,7 @@ func (h *Handler) GetJwxtTextbooks(c *gin.Context) {
 		return
 	}
 
-	var req JwxtTextbookRequest
+	var req application.JwxtTextbookRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -80,7 +81,7 @@ func (h *Handler) GetJwxtGrades(c *gin.Context) {
 		return
 	}
 
-	var req JwxtGradeQueryRequest
+	var req application.JwxtGradeQueryRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -114,7 +115,7 @@ func (h *Handler) GetJwxtGradeDetail(c *gin.Context) {
 		return
 	}
 
-	var req JwxtGradeDetailRequest
+	var req application.JwxtGradeDetailRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -150,7 +151,7 @@ func (h *Handler) GetJwxtExamSchedule(c *gin.Context) {
 		return
 	}
 
-	var req JwxtExamScheduleRequest
+	var req application.JwxtExamScheduleRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -185,7 +186,7 @@ func (h *Handler) GetJwxtTrainingPlan(c *gin.Context) {
 		return
 	}
 
-	var filter JwxtTrainingPlanFilter
+	var filter application.JwxtTrainingPlanFilter
 	if err := c.ShouldBindQuery(&filter); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -203,7 +204,7 @@ func (h *Handler) GetJwxtTrainingPlan(c *gin.Context) {
 	total := len(all)
 	start := (page - 1) * size
 	if start >= total {
-		common.Success(c, map[string]any{"total": total, "rows": []JwxtTrainingPlanItem{}})
+		common.Success(c, map[string]any{"total": total, "rows": []application.JwxtTrainingPlanItem{}})
 		return
 	}
 	end := start + size
@@ -235,7 +236,7 @@ func (h *Handler) GetJwxtClassSchedule(c *gin.Context) {
 		return
 	}
 
-	var req JwxtClassScheduleRequest
+	var req application.JwxtClassScheduleRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return

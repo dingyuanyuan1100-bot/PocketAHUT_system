@@ -1,4 +1,4 @@
-package types
+package application
 
 // JwxtBindResponse 教务系统绑定响应
 type JwxtBindResponse struct {
@@ -59,13 +59,13 @@ type JwxtGradeDetailRequest struct {
 
 // JwxtGradeDetailResponse 成绩明细响应
 type JwxtGradeDetailResponse struct {
-	FinalExamScore    string `json:"final_exam_score"`    // 期末成绩
-	FinalExamRatio    string `json:"final_exam_ratio"`    // 期末成绩比例
-	LabScore          string `json:"lab_score"`           // 实验成绩
-	LabRatio          string `json:"lab_ratio"`           // 实验成绩比例
-	RegularScore      string `json:"regular_score"`       // 平时成绩
-	RegularRatio      string `json:"regular_ratio"`       // 平时成绩比例
-	TotalScore        string `json:"total_score"`         // 总成绩
+	FinalExamScore string `json:"final_exam_score"` // 期末成绩
+	FinalExamRatio string `json:"final_exam_ratio"` // 期末成绩比例
+	LabScore       string `json:"lab_score"`        // 实验成绩
+	LabRatio       string `json:"lab_ratio"`        // 实验成绩比例
+	RegularScore   string `json:"regular_score"`    // 平时成绩
+	RegularRatio   string `json:"regular_ratio"`    // 平时成绩比例
+	TotalScore     string `json:"total_score"`      // 总成绩
 }
 
 // JwxtExamScheduleRequest 考试安排请求

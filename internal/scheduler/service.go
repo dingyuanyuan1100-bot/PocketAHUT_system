@@ -16,7 +16,7 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/electricity"
-	"github.com/domye/campus/internal/jwxt"
+	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/internal/shared"
 	kvCache "github.com/domye/campus/storage/redis/kv"
 	dormDB "github.com/domye/campus/storage/database/dorm"
@@ -27,7 +27,7 @@ import (
 // Scheduler 定时任务调度器
 type Scheduler struct {
 	electricityService *electricity.Service
-	jwxtService        *jwxt.Service
+	jwxtService        *jwxtApp.Service
 	mailGW             client.MailGateway
 	airThreshold       float64
 	roomThreshold      float64
@@ -59,7 +59,7 @@ func (s *Scheduler) SetGradeTemplate(tmplBytes []byte) error {
 }
 
 // NewScheduler 创建调度器
-func NewScheduler(electricityService *electricity.Service, jwxtService *jwxt.Service, mailGW client.MailGateway) *Scheduler {
+func NewScheduler(electricityService *electricity.Service, jwxtService *jwxtApp.Service, mailGW client.MailGateway) *Scheduler {
 	return &Scheduler{
 		electricityService: electricityService,
 		jwxtService:        jwxtService,
@@ -193,7 +193,7 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskConfig)
 	reqCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	grades, err := s.jwxtService.GetJwxtGradesWithPlan(reqCtx, uid, jwxt.JwxtGradeQueryRequest{
+	grades, err := s.jwxtService.GetJwxtGradesWithPlan(reqCtx, uid, jwxtApp.JwxtGradeQueryRequest{
 		Semester: shared.GetCurrentSemester(),
 	})
 	if err != nil {
@@ -283,7 +283,7 @@ type gradeHashItem struct {
 }
 
 // gradeHash 基于稳定字段计算成绩快照 hash，降低因 HTML 链接参数、行顺序抖动导致的误判
-func gradeHash(grades []jwxt.JwxtGradeResponse) string {
+func gradeHash(grades []jwxtApp.JwxtGradeResponse) string {
 	items := make([]gradeHashItem, 0, len(grades))
 	for _, g := range grades {
 		items = append(items, gradeHashItem{
@@ -361,7 +361,7 @@ func (s *Scheduler) renderElectricityBody(user *userDB.User, dorm *dormDB.DormBi
 		data.DormAddr, data.AirRemainAmpFormatted, data.ThresholdAirFormatted, data.RoomRemainAmpFormatted, data.ThresholdRoomFormatted)
 }
 
-func (s *Scheduler) renderGradeBody(user *userDB.User, grades []jwxt.JwxtGradeResponse, semester string) string {
+func (s *Scheduler) renderGradeBody(user *userDB.User, grades []jwxtApp.JwxtGradeResponse, semester string) string {
 	items := make([]gradeCourseItem, 0, len(grades))
 	for _, g := range grades {
 		color := "#27ae60"

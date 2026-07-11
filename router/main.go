@@ -3,12 +3,12 @@ package router
 import (
 	"embed"
 
-	"github.com/domye/campus/internal/canteen"
+	canteenInterfaces "github.com/domye/campus/internal/canteen/interfaces"
 	"github.com/domye/campus/internal/classroom"
 	"github.com/domye/campus/internal/comment"
 	"github.com/domye/campus/internal/dorm"
 	"github.com/domye/campus/internal/electricity"
-	"github.com/domye/campus/internal/jwxt"
+	jwxtInterfaces "github.com/domye/campus/internal/jwxt/interfaces"
 	"github.com/domye/campus/internal/laundry"
 	"github.com/domye/campus/internal/library"
 	"github.com/domye/campus/internal/news"
@@ -26,10 +26,10 @@ type Dependencies struct {
 	LaundryHandler     *laundry.Handler
 	ElectricityHandler *electricity.Handler
 	ClassroomHandler   *classroom.Handler
-	JwxtHandler        *jwxt.Handler
+	JwxtHandler        *jwxtInterfaces.Handler
 	NewsHandler        *news.Handler
 	StatsHandler       *stats.Handler
-	CanteenHandler     *canteen.Handler
+	CanteenHandler     *canteenInterfaces.Handler
 	LibraryHandler     *library.Handler
 
 	UserHandler         *user.Handler
@@ -54,10 +54,10 @@ func SetRouter(router *gin.Engine, deps Dependencies) {
 	news.RegisterRoutes(router, deps.NewsHandler)
 	classroom.RegisterRoutes(router, deps.ClassroomHandler)
 	laundry.RegisterRoutes(router, deps.LaundryHandler)
-	jwxt.RegisterRoutes(router, deps.JwxtHandler)
+	jwxtInterfaces.RegisterRoutes(router, deps.JwxtHandler)
 	dorm.RegisterRoutes(router, deps.DormHandler)
 	electricity.RegisterRoutes(router, deps.ElectricityHandler)
-	canteen.RegisterRoutes(router, deps.CanteenHandler)
+	canteenInterfaces.RegisterRoutes(router, deps.CanteenHandler)
 	library.RegisterRoutes(router, deps.LibraryHandler)
 	notification.RegisterRoutes(router, deps.NotificationHandler)
 	comment.RegisterRoutes(router, deps.CommentHandler)
