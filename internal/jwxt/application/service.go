@@ -12,7 +12,8 @@ import (
 
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/parse"
+	"github.com/domye/campus/internal/jwxt/domain"
+	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/internal/vpncas"
 	"github.com/domye/campus/logger"
@@ -524,7 +525,7 @@ func (s *Service) GetJwxtGradesWithPlan(ctx context.Context, userID string, para
 		return nil, err
 	}
 
-	grades, err := parse.ParserJwxtGrades(html)
+	grades, err := parser.ParserJwxtGrades(html)
 	if err != nil {
 		return nil, err
 	}
@@ -570,7 +571,7 @@ func (s *Service) GetJwxtTextbooks(ctx context.Context, userID string, params Jw
 		return nil, fmt.Errorf("查询教材失败: %w", err)
 	}
 
-	items := parse.ParseJwxtTextbooks(string(body))
+	items := parser.ParseJwxtTextbooks(string(body))
 	if items == nil {
 		return nil, errors.New("解析教材数据失败")
 	}
@@ -590,7 +591,7 @@ func (s *Service) GetJwxtGradeDetail(userID string, params JwxtGradeDetailReques
 		return nil, fmt.Errorf("查询成绩明细失败: %w", err)
 	}
 
-	detail, err := parse.ParserJwxtGradeDetail(string(body))
+	detail, err := parser.ParserJwxtGradeDetail(string(body))
 	if err != nil {
 		return nil, fmt.Errorf("解析成绩明细失败: %w", err)
 	}
@@ -639,7 +640,7 @@ func (s *Service) GetJwxtExamSchedule(ctx context.Context, userID string, params
 		return nil, rD.err
 	}
 
-	allList := append(parse.ParseExamSchedule(string(rC.body), parse.CExamSchedule), parse.ParseExamSchedule(string(rD.body), parse.DExamSchedule)...)
+	allList := append(parser.ParseExamSchedule(string(rC.body), domain.CExamSchedule), parser.ParseExamSchedule(string(rD.body), domain.DExamSchedule)...)
 
 	sort.Slice(allList, func(i, j int) bool {
 		tI, errI := parseExamTime(allList[i].ExamTime)
@@ -693,7 +694,7 @@ func (s *Service) GetJwxtTrainingPlan(ctx context.Context, userID string, filter
 		return nil, err
 	}
 
-	allItems, err = parse.ParserTrainingPlan(string(body))
+	allItems, err = parser.ParserTrainingPlan(string(body))
 	if err != nil {
 		return nil, fmt.Errorf("解析培养方案失败: %w", err)
 	}
@@ -750,12 +751,12 @@ func (s *Service) GetJwxtRankingProof(ctx context.Context, userID string, dyz st
 		return nil, fmt.Errorf("查询排名证明失败: %w", err)
 	}
 
-	text, err := parse.ExtractPDFText(body)
+	text, err := parser.ExtractPDFText(body)
 	if err != nil {
 		return nil, fmt.Errorf("PDF 文本提取失败: %w", err)
 	}
 
-	result, err := parse.ParseRankingProof(text)
+	result, err := parser.ParseRankingProof(text)
 	if err != nil {
 		return nil, fmt.Errorf("排名数据解析失败: %w", err)
 	}

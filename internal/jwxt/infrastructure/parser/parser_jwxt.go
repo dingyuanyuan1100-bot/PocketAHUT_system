@@ -1,11 +1,11 @@
-package parse
+package parser
 
 import (
 	"fmt"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
-	"github.com/domye/campus/types"
+	"github.com/domye/campus/internal/jwxt/domain"
 )
 
 // getText 提取 goquery Selection 的纯文本并去除首尾空白
@@ -28,27 +28,18 @@ func extractQueryParam(url, param string) string {
 	return url[start : start+end]
 }
 
-// ExamScheduleType 考试安排类型
-// 从 1 开始编码，避免零值为有效值
-type ExamScheduleType int
-
-const (
-	CExamSchedule ExamScheduleType = iota + 1 // 1-正考安排
-	DExamSchedule                             // 2-补考安排
-)
-
 // ParserJwxtGrades 解析成绩列表 HTML
-func ParserJwxtGrades(htmlStr string) ([]types.JwxtGradeResponse, error) {
+func ParserJwxtGrades(htmlStr string) ([]domain.JwxtGradeResponse, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
 	if err != nil {
 		return nil, err
 	}
 
-	var scoreList []types.JwxtGradeResponse
+	var scoreList []domain.JwxtGradeResponse
 	doc.Find("#dataList tr:not(:first-child)").Each(func(i int, s *goquery.Selection) {
 		td := s.Find("td")
 		scoreTag := td.Eq(5).Find("a")
-		score := types.JwxtGradeResponse{
+		score := domain.JwxtGradeResponse{
 			SerialNumber: getText(td.Eq(0)),
 			Term:         getText(td.Eq(1)),
 			CourseCode:   getText(td.Eq(2)),
@@ -81,13 +72,13 @@ func ParserJwxtGrades(htmlStr string) ([]types.JwxtGradeResponse, error) {
 }
 
 // ParserJwxtGradeDetail 解析成绩明细页 HTML（平时分/期末成绩明细）
-func ParserJwxtGradeDetail(htmlStr string) (*types.JwxtGradeDetailResponse, error) {
+func ParserJwxtGradeDetail(htmlStr string) (*domain.JwxtGradeDetailResponse, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
 	if err != nil {
 		return nil, err
 	}
 
-	var detail types.JwxtGradeDetailResponse
+	var detail domain.JwxtGradeDetailResponse
 
 	// #dataList 的第二行 tr 包含所有数据列
 	// 列顺序：序号 | 期末成绩 | 期末成绩比例 | 实验成绩 | 实验成绩比例 | 平时成绩 | 平时成绩比例 | 总成绩
@@ -111,7 +102,7 @@ func ParserJwxtGradeDetail(htmlStr string) (*types.JwxtGradeDetailResponse, erro
 
 // ParseJwxtTextbooks 解析教材确认页 HTML
 // 列顺序：课程编号 | 课程名称 | ISBN书号 | 教材名称 | 版次 | 出版社 | 备注 | 上课教师 | 上课院系 | 征订状态
-func ParseJwxtTextbooks(htmlStr string) []types.JwxtTextbookItem {
+func ParseJwxtTextbooks(htmlStr string) []domain.JwxtTextbookItem {
 	htmlStr = strings.TrimSpace(htmlStr)
 	if htmlStr == "" {
 		return nil
@@ -122,7 +113,7 @@ func ParseJwxtTextbooks(htmlStr string) []types.JwxtTextbookItem {
 		return nil
 	}
 
-	var items []types.JwxtTextbookItem
+	var items []domain.JwxtTextbookItem
 	doc.Find("table.Nsb_table tr").Each(func(index int, tr *goquery.Selection) {
 		if index == 0 {
 			return // 跳过表头
@@ -131,7 +122,7 @@ func ParseJwxtTextbooks(htmlStr string) []types.JwxtTextbookItem {
 		if tds.Length() < 11 {
 			return
 		}
-		items = append(items, types.JwxtTextbookItem{
+		items = append(items, domain.JwxtTextbookItem{
 			CourseName:   getText(tds.Eq(1)),
 			ISBN:         getText(tds.Eq(2)),
 			TextbookName: getText(tds.Eq(3)),
@@ -148,7 +139,7 @@ func ParseJwxtTextbooks(htmlStr string) []types.JwxtTextbookItem {
 
 // ParseExamSchedule 解析考试安排 HTML
 // examType 为 CExamSchedule（正考）或 DExamSchedule（补考）
-func ParseExamSchedule(htmlStr string, examType ExamScheduleType) []types.JwxtExamScheduleResponse {
+func ParseExamSchedule(htmlStr string, examType domain.ExamScheduleType) []domain.JwxtExamScheduleResponse {
 	htmlStr = strings.TrimSpace(htmlStr)
 	if htmlStr == "" {
 		return nil
@@ -159,7 +150,7 @@ func ParseExamSchedule(htmlStr string, examType ExamScheduleType) []types.JwxtEx
 		return nil
 	}
 
-	var list []types.JwxtExamScheduleResponse
+	var list []domain.JwxtExamScheduleResponse
 	doc.Find("#dataList tr").Each(func(index int, tr *goquery.Selection) {
 		if index == 0 {
 			return
@@ -170,18 +161,18 @@ func ParseExamSchedule(htmlStr string, examType ExamScheduleType) []types.JwxtEx
 			return
 		}
 
-		var item types.JwxtExamScheduleResponse
+		var item domain.JwxtExamScheduleResponse
 		switch examType {
-		case CExamSchedule:
-			item = types.JwxtExamScheduleResponse{
+		case domain.CExamSchedule:
+			item = domain.JwxtExamScheduleResponse{
 				CourseName: getText(tds.Eq(5)),
 				Teacher:    getText(tds.Eq(6)),
 				ExamTime:   getText(tds.Eq(7)),
 				ExamRoom:   getText(tds.Eq(8)),
 				SeatNum:    getText(tds.Eq(9)),
 			}
-		case DExamSchedule:
-			item = types.JwxtExamScheduleResponse{
+		case domain.DExamSchedule:
+			item = domain.JwxtExamScheduleResponse{
 				CourseName: getText(tds.Eq(2)),
 				Teacher:    getText(tds.Eq(6)),
 				ExamTime:   getText(tds.Eq(8)),
@@ -196,13 +187,13 @@ func ParseExamSchedule(htmlStr string, examType ExamScheduleType) []types.JwxtEx
 }
 
 // ParseClassSchedule 解析强智教务课表HTML
-func ParseClassSchedule(htmlStr string) ([]types.JwxtClassScheduleResponse, error) {
+func ParseClassSchedule(htmlStr string) ([]domain.JwxtClassScheduleResponse, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
 	if err != nil {
 		return nil, err
 	}
 
-	var list []types.JwxtClassScheduleResponse
+	var list []domain.JwxtClassScheduleResponse
 	weekdays := []string{"星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"}
 
 	doc.Find("#kbtable tr").Each(func(rowIdx int, row *goquery.Selection) {
@@ -269,7 +260,7 @@ func splitCourseBlocks(html string) []string {
 }
 
 // parseCourseBlock 解析单个课程块
-func parseCourseBlock(html, weekday, section string) types.JwxtClassScheduleResponse {
+func parseCourseBlock(html, weekday, section string) domain.JwxtClassScheduleResponse {
 	html = strings.ReplaceAll(html, "<br>", "<br/>")
 	lines := strings.Split(html, "<br/>")
 
@@ -300,7 +291,7 @@ func parseCourseBlock(html, weekday, section string) types.JwxtClassScheduleResp
 		}
 	}
 
-	return types.JwxtClassScheduleResponse{
+	return domain.JwxtClassScheduleResponse{
 		CourseName: courseName,
 		Teacher:    teacher,
 		Weekday:    weekday,
@@ -378,13 +369,13 @@ func extractFontInfo(html string) (title, text string) {
 }
 
 // ParseJwxtWeeklySchedule 解析按日期查询的周课表HTML
-func ParseJwxtWeeklySchedule(htmlStr string) []types.JwxtCourseItem {
+func ParseJwxtWeeklySchedule(htmlStr string) []domain.JwxtCourseItem {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
 	if err != nil {
 		return nil
 	}
 
-	var courses []types.JwxtCourseItem
+	var courses []domain.JwxtCourseItem
 
 	doc.Find("#tab1 tbody tr").Each(func(rowIdx int, tr *goquery.Selection) {
 		tds := tr.Find("td")
@@ -418,8 +409,8 @@ func ParseJwxtWeeklySchedule(htmlStr string) []types.JwxtCourseItem {
 }
 
 // parseWeeklyCourseTitle 解析周课表p标签title属性中的课程信息
-func parseWeeklyCourseTitle(title string, dayOfWeek int, section string) types.JwxtCourseItem {
-	item := types.JwxtCourseItem{
+func parseWeeklyCourseTitle(title string, dayOfWeek int, section string) domain.JwxtCourseItem {
+	item := domain.JwxtCourseItem{
 		DayOfWeek: dayOfWeek,
 		Section:   section,
 	}
@@ -447,13 +438,13 @@ func parseWeeklyCourseTitle(title string, dayOfWeek int, section string) types.J
 
 // ParserTrainingPlan 解析培养方案 HTML 表格，返回课程条目列表
 // 注意：带 rowspan 的课程体系列在后续行中不存在，需根据 TD 数量判断偏移
-func ParserTrainingPlan(htmlStr string) ([]types.JwxtTrainingPlanItem, error) {
+func ParserTrainingPlan(htmlStr string) ([]domain.JwxtTrainingPlanItem, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
 	if err != nil {
 		return nil, err
 	}
 
-	var items []types.JwxtTrainingPlanItem
+	var items []domain.JwxtTrainingPlanItem
 	var currentSystem string
 
 	// 查找主表格 #mxh 中的所有行
@@ -499,7 +490,7 @@ func ParserTrainingPlan(htmlStr string) ([]types.JwxtTrainingPlanItem, error) {
 		// 字段映射（偏移后）：
 		// 16TD: 0=课程体系 1=选课组 2=课程编号 3=课程名称 4=完成情况 5=课程性质 6=课程属性 7=学分 ... 14=总学时 15=开设学期
 		// 15TD: 0=选课组    1=课程编号 2=课程名称 3=完成情况 4=课程性质 5=课程属性 6=学分 ... 13=总学时 14=开设学期
-		item := types.JwxtTrainingPlanItem{
+		item := domain.JwxtTrainingPlanItem{
 			CourseSystem: currentSystem,
 			CourseID:     getText(tds.Eq(2 + offset)),
 			CourseName:   getText(tds.Eq(3 + offset)),

@@ -3,9 +3,9 @@ package interfaces
 import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/jwxt/application"
+	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/parse"
 	"github.com/domye/campus/types"
 
 	"github.com/gin-gonic/gin"
@@ -246,7 +246,7 @@ func (h *Handler) GetJwxtClassSchedule(c *gin.Context) {
 		failJwxt(c, err)
 		return
 	}
-	allList, err := parse.ParseClassSchedule(html)
+	allList, err := parser.ParseClassSchedule(html)
 	if err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInternal, "解析课表数据失败"))
 		return

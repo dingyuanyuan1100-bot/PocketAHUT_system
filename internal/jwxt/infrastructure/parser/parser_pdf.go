@@ -1,4 +1,4 @@
-package parse
+package parser
 
 import (
 	"bytes"
@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/domye/campus/types"
+	"github.com/domye/campus/internal/jwxt/domain"
 	"github.com/ledongthuc/pdf"
 )
 
@@ -48,10 +48,10 @@ var (
 )
 
 // ParseRankingProof 从 PDF 纯文本中提取专业排名和平均学分绩。
-func ParseRankingProof(text string) (*types.JwxtRankingProofResponse, error) {
+func ParseRankingProof(text string) (*domain.JwxtRankingProofResponse, error) {
 	oneLine := strings.ReplaceAll(text, "\n", " ")
 
-	r := &types.JwxtRankingProofResponse{}
+	r := &domain.JwxtRankingProofResponse{}
 
 	if m := rankingRe.FindStringSubmatch(oneLine); len(m) > 1 {
 		r.MajorRank = strings.TrimSpace(m[1])
@@ -82,7 +82,7 @@ func ParseRankingProof(text string) (*types.JwxtRankingProofResponse, error) {
 }
 
 // fallbackParseRanking 兜底解析：逐行按 "：" 或 ":" 分割键值对，补充正则未命中的字段
-func fallbackParseRanking(text string, r *types.JwxtRankingProofResponse) {
+func fallbackParseRanking(text string, r *domain.JwxtRankingProofResponse) {
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {

@@ -31,7 +31,8 @@ import (
 	"github.com/domye/campus/internal/scheduler"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/internal/stats"
-	"github.com/domye/campus/internal/user"
+	userApp "github.com/domye/campus/internal/user/application"
+	userInterfaces "github.com/domye/campus/internal/user/interfaces"
 	"github.com/domye/campus/internal/vpncas"
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/middleware"
@@ -166,8 +167,8 @@ func main() {
 	libraryHandler := library.NewHandler(librarySvc)
 
 	// userSvc 依赖 mailSvc 和 recorder
-	userSvc := user.NewService(recorder, mailSvc)
-	userHandler := user.NewHandler(userSvc, mailSvc, dormSvc, jwxtSvc, vpnCasSvc)
+	userSvc := userApp.NewService(recorder, mailSvc)
+	userHandler := userInterfaces.NewHandler(userSvc, mailSvc, dormSvc, jwxtSvc, vpnCasSvc)
 
 	commentSvc := comment.NewService()
 	commentHandler := comment.NewHandler(commentSvc)

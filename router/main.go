@@ -15,7 +15,7 @@ import (
 	"github.com/domye/campus/internal/notification"
 	"github.com/domye/campus/internal/scheduler"
 	"github.com/domye/campus/internal/stats"
-	"github.com/domye/campus/internal/user"
+	userInterfaces "github.com/domye/campus/internal/user/interfaces"
 	"github.com/gin-gonic/gin"
 	"github.com/leehainuo/coco"
 )
@@ -32,7 +32,7 @@ type Dependencies struct {
 	CanteenHandler     *canteenInterfaces.Handler
 	LibraryHandler     *library.Handler
 
-	UserHandler         *user.Handler
+	UserHandler         *userInterfaces.Handler
 	NotificationHandler *notification.Handler
 	CommentHandler      *comment.Handler
 	TaskHandler         *scheduler.Handler
@@ -62,7 +62,7 @@ func SetRouter(router *gin.Engine, deps Dependencies) {
 	notification.RegisterRoutes(router, deps.NotificationHandler)
 	comment.RegisterRoutes(router, deps.CommentHandler)
 	scheduler.RegisterRoutes(router, deps.TaskHandler)
-	user.RegisterRoutes(router, deps.UserHandler)
+	userInterfaces.RegisterRoutes(router, deps.UserHandler)
 
 	// 管理后台前端（SPA，嵌在 Go 二进制中）
 	SetAdminWebRouter(router, deps.AdminFS, deps.AdminIndexPage)
