@@ -6,6 +6,7 @@ import (
 
 	"github.com/domye/campus/common"
 	"github.com/gin-gonic/gin"
+	"github.com/domye/campus/pkg/response"
 )
 
 const (
@@ -21,7 +22,7 @@ func Auth() gin.HandlerFunc {
 		// 从 Header 获取 token
 		authHeader := c.GetHeader("Authorization")
 		if authHeader == "" {
-			common.FailUnauthorized(c, "未登录或登录已过期")
+			response.FailUnauthorized(c, "未登录或登录已过期")
 			c.Abort()
 			return
 		}
@@ -29,7 +30,7 @@ func Auth() gin.HandlerFunc {
 		// 解析 Bearer token
 		parts := strings.SplitN(authHeader, " ", 2)
 		if !(len(parts) == 2 && parts[0] == "Bearer") {
-			common.FailUnauthorized(c, "请求头中 auth 格式错误")
+			response.FailUnauthorized(c, "请求头中 auth 格式错误")
 			c.Abort()
 			return
 		}
@@ -37,7 +38,7 @@ func Auth() gin.HandlerFunc {
 		// 解析 token
 		claims, err := common.ParseToken(parts[1])
 		if err != nil {
-			common.FailUnauthorized(c, "token 无效或已过期")
+			response.FailUnauthorized(c, "token 无效或已过期")
 			c.Abort()
 			return
 		}
