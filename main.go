@@ -15,35 +15,8 @@ import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
-	canteenApp "github.com/domye/campus/internal/canteen/application"
-	canteenInterfaces "github.com/domye/campus/internal/canteen/interfaces"
-	classroomApp "github.com/domye/campus/internal/classroom/application"
-	classroomInterfaces "github.com/domye/campus/internal/classroom/interfaces"
-	commentApp "github.com/domye/campus/internal/comment/application"
-	commentInterfaces "github.com/domye/campus/internal/comment/interfaces"
-	dormApp "github.com/domye/campus/internal/dorm/application"
-	dormInterfaces "github.com/domye/campus/internal/dorm/interfaces"
-	electricityApp "github.com/domye/campus/internal/electricity/application"
-	electricityInterfaces "github.com/domye/campus/internal/electricity/interfaces"
-	jwxtApp "github.com/domye/campus/internal/jwxt/application"
-	jwxtInterfaces "github.com/domye/campus/internal/jwxt/interfaces"
-	laundryApp "github.com/domye/campus/internal/laundry/application"
-	laundryInterfaces "github.com/domye/campus/internal/laundry/interfaces"
-	libApp "github.com/domye/campus/internal/library/application"
-	libInterfaces "github.com/domye/campus/internal/library/interfaces"
-	"github.com/domye/campus/internal/mail"
-	newsApp "github.com/domye/campus/internal/news/application"
-	newsInterfaces "github.com/domye/campus/internal/news/interfaces"
-	notificationApp "github.com/domye/campus/internal/notification/application"
-	notificationInterfaces "github.com/domye/campus/internal/notification/interfaces"
-	schedulerApp "github.com/domye/campus/internal/scheduler/application"
-	schedulerInterfaces "github.com/domye/campus/internal/scheduler/interfaces"
+	"github.com/domye/campus/internal/di"
 	"github.com/domye/campus/internal/shared"
-	statsApp "github.com/domye/campus/internal/stats/application"
-	statsInterfaces "github.com/domye/campus/internal/stats/interfaces"
-	userApp "github.com/domye/campus/internal/user/application"
-	userInterfaces "github.com/domye/campus/internal/user/interfaces"
-	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/router"
@@ -124,112 +97,28 @@ func main() {
 	}()
 
 	recorder := shared.NewRecorder()
-
-	// ---------- 领域层装配（按依赖顺序） ----------
-
-	dormClient := clientFactory.NewDormClient()
-	dormSvc := dormApp.NewService(dormClient, recorder)
-	dormHandler := dormInterfaces.NewHandler(dormSvc)
-
-	laundryClient := clientFactory.NewLaundryClient()
-	laundrySvc := laundryApp.NewService(laundryClient)
-	laundryHandler := laundryInterfaces.NewHandler(laundrySvc)
-
-	electricityClient := clientFactory.NewElectricityClient()
-	electricitySvc := electricityApp.NewService(electricityClient)
-	electricityHandler := electricityInterfaces.NewHandler(electricitySvc)
-
-	classroomClient := clientFactory.NewClassroomClient()
-	classroomSvc := classroomApp.NewService(classroomClient)
-	classroomHandler := classroomInterfaces.NewHandler(classroomSvc)
-
-	vpnCasClient := clientFactory.NewVpnCasClient()
-	vpnCasSvc := vpncasApp.NewService(vpnCasClient)
-
-	jwxtClient := clientFactory.NewJwxtClient()
-	var jwxtVpn *vpncasApp.Service
-	if config.JwxtVpnEnabled() {
-		jwxtVpn = vpnCasSvc
-	}
-	jwxtSvc := jwxtApp.NewService(jwxtClient, jwxtVpn)
-	jwxtHandler := jwxtInterfaces.NewHandler(jwxtSvc)
-
-	newsSvc := newsApp.NewService()
-	newsHandler := newsInterfaces.NewHandler(newsSvc)
-	newsSvc.SetVpnClient(vpnCasSvc)
-
-	// 邮箱验证码服务（需要嵌入模板，在 NewService 前赋值）
-	mail.VerificationCodeTemplate = verificationCodeTemplate
-	mailSvc, err := mail.NewService(clientFactory.MailClient())
-	if err != nil {
-		common.FatalLog("初始化邮箱验证码服务失败: " + err.Error())
-		return
-	}
-
-	// statsService 用于启动后台清理协程
-	statsSvc := statsApp.NewService()
-	statsHandler := statsInterfaces.NewHandler(statsSvc)
-
-	canteenSvc := canteenApp.NewService()
-	canteenHandler := canteenInterfaces.NewHandler(canteenSvc)
-
-	librarySvc := libApp.NewService()
-	libraryHandler := libInterfaces.NewHandler(librarySvc)
-
-	// userSvc 依赖 mailSvc 和 recorder
-	userSvc := userApp.NewService(recorder, mailSvc)
-	userHandler := userInterfaces.NewHandler(userSvc, mailSvc, dormSvc, jwxtSvc, vpnCasSvc)
-
-	commentSvc := commentApp.NewService()
-	commentHandler := commentInterfaces.NewHandler(commentSvc)
-
-	notificationSvc := notificationApp.NewService()
-	notificationHandler := notificationInterfaces.NewHandler(notificationSvc)
-
-	// ---------- 后台清理协程 ----------
-
 	shutdown := make(chan struct{})
 	defer close(shutdown)
 
-	common.Go(func() { statsSvc.StartCleanup(shutdown) })
-	common.Go(func() { userSvc.StartAuthTokenCleanup(shutdown) })
+	// ---------- DI 装配 ----------
 
-	// ---------- 定时任务调度器 ----------
-
-	taskHandler := schedulerInterfaces.NewHandler(nil)
-
-	if config.SchedulerEnabled() {
-		sch := schedulerApp.NewScheduler(electricitySvc, jwxtSvc, clientFactory.MailClient())
-		if err := sch.SetElectricityTemplate(lowElectricityTemplate); err != nil {
-			common.SysError(err.Error())
-		}
-		if err := sch.SetGradeTemplate(gradeUpdateTemplate); err != nil {
-			common.SysError(err.Error())
-		}
-		schedulerInterfaces.SetGlobalScheduler(sch)
-		taskHandler = schedulerInterfaces.NewHandler(sch)
-		common.Go(func() { sch.Start(context.Background()) })
+	app := di.Init(&di.Input{
+		ClientFactory: clientFactory,
+		Recorder:      recorder,
+		Shutdown:      shutdown,
+		Templates: di.Templates{
+			VerificationCode: verificationCodeTemplate,
+			LowElectricity:   lowElectricityTemplate,
+			GradeUpdate:      gradeUpdateTemplate,
+		},
+	})
+	if app == nil {
+		return // Init 内部已打 FatalLog
 	}
 
 	// ---------- 路由注册 ----------
 
-	router.SetRouter(server, router.Dependencies{
-		DormHandler:         dormHandler,
-		LaundryHandler:      laundryHandler,
-		ElectricityHandler:  electricityHandler,
-		ClassroomHandler:    classroomHandler,
-		JwxtHandler:         jwxtHandler,
-		NewsHandler:         newsHandler,
-		StatsHandler:        statsHandler,
-		CanteenHandler:      canteenHandler,
-		LibraryHandler:      libraryHandler,
-		UserHandler:         userHandler,
-		NotificationHandler: notificationHandler,
-		CommentHandler:      commentHandler,
-		TaskHandler:         taskHandler,
-		AdminFS:             adminBuildFS,
-		AdminIndexPage:      adminIndexPage,
-	})
+	router.SetRouter(server, app.Registrants, adminBuildFS, adminIndexPage)
 
 	// HTTP Server
 	port := config.ServerPort()
