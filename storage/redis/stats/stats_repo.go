@@ -24,6 +24,10 @@ func IncrCounters(ctx context.Context, path string, now time.Time) {
 }
 
 func (r *StatsRepo) IncrCounters(ctx context.Context, path string, now time.Time) {
+	if redis.RDB == nil {
+		return
+	}
+
 	date := now.Format("20060102")
 	hour := now.Format("15")
 
@@ -37,6 +41,10 @@ func (r *StatsRepo) IncrCounters(ctx context.Context, path string, now time.Time
 
 // GetTodayCount 获取当日累计 PV
 func (r *StatsRepo) GetTodayCount(ctx context.Context, now time.Time) int64 {
+	if redis.RDB == nil {
+		return 0
+	}
+
 	date := now.Format("20060102")
 	n, err := redis.RDB.Get(ctx, fmt.Sprintf("stats:%s:count", date)).Int64()
 	if err != nil {
@@ -48,6 +56,10 @@ func (r *StatsRepo) GetTodayCount(ctx context.Context, now time.Time) int64 {
 // GetHourlyCounts 获取当日各小时 PV（24 个元素）
 func (r *StatsRepo) GetHourlyCounts(ctx context.Context, now time.Time) []int64 {
 	result := make([]int64, 24)
+	if redis.RDB == nil {
+		return result
+	}
+
 	for i := 0; i < 24; i++ {
 		h, err := redis.RDB.Get(ctx,
 			fmt.Sprintf("stats:%s:pv:hour:%02d", now.Format("20060102"), i)).Int64()
@@ -60,6 +72,10 @@ func (r *StatsRepo) GetHourlyCounts(ctx context.Context, now time.Time) []int64 
 
 // GetTopPaths 获取热点路径 TOP N
 func (r *StatsRepo) GetTopPaths(ctx context.Context, limit int) []PathCount {
+	if redis.RDB == nil {
+		return nil
+	}
+
 	paths, err := redis.RDB.ZRevRangeWithScores(ctx, "stats:top:path", 0, int64(limit-1)).Result()
 	if err != nil {
 		return nil
@@ -76,6 +92,10 @@ func (r *StatsRepo) GetTopPaths(ctx context.Context, limit int) []PathCount {
 
 // GetDailyCount 获取指定日期的 PV
 func (r *StatsRepo) GetDailyCount(ctx context.Context, dateCompact string) int64 {
+	if redis.RDB == nil {
+		return 0
+	}
+
 	n, err := redis.RDB.Get(ctx, fmt.Sprintf("stats:%s:count", dateCompact)).Int64()
 	if err != nil {
 		return 0

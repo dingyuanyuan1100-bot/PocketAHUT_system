@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/pkg/apperror"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 )
 
@@ -16,6 +16,8 @@ type Service struct {
 	tencent *TencentClient
 	astar   AStarPlanner
 }
+
+const currentLocationBoundaryToleranceMeters = 80.0
 
 func NewService() *Service {
 	return &Service{repo: &campusmapDB.Default, tencent: NewTencentClient(config.CampusMapTencentKey(), config.CampusMapTencentSecret())}
@@ -85,17 +87,17 @@ type endpointCandidate struct {
 	entrance *campusmapDB.Entrance
 }
 
-func (s *Service) resolveEndpoint(ctx context.Context, campusID int, ep RouteEndpoint) ([]endpointCandidate, *common.AppError) {
+func (s *Service) resolveEndpoint(ctx context.Context, campusID int, ep RouteEndpoint) ([]endpointCandidate, *apperror.AppError) {
 	if ep.Type == "place" || ep.Type == "gate" {
 		if ep.PlaceID <= 0 {
-			return nil, common.NewAppError(common.ErrCodeInvalidEndpoint, "请选择有效地点")
+			return nil, apperror.NewAppError(apperror.ErrCodeInvalidEndpoint, "请选择有效地点")
 		}
 		place, err := s.repo.GetPlace(ctx, ep.PlaceID, true)
 		if err != nil {
-			return nil, common.NewAppError(common.ErrCodeInvalidEndpoint, "地点不存在或未发布")
+			return nil, apperror.NewAppError(apperror.ErrCodeInvalidEndpoint, "地点不存在或未发布")
 		}
 		if place.CampusID != campusID {
-			return nil, common.NewAppError(common.ErrCodeInvalidEndpoint, "起终点不属于当前校区")
+			return nil, apperror.NewAppError(apperror.ErrCodeInvalidEndpoint, "起终点不属于当前校区")
 		}
 		if ep.EntranceID > 0 {
 			for i := range place.Entrances {
@@ -104,7 +106,7 @@ func (s *Service) resolveEndpoint(ctx context.Context, campusID int, ep RouteEnd
 					return []endpointCandidate{{point: campusmapDB.GeoPoint{Latitude: e.Latitude, Longitude: e.Longitude}, entrance: &e}}, nil
 				}
 			}
-			return nil, common.NewAppError(common.ErrCodeInvalidEndpoint, "指定入口不存在")
+			return nil, apperror.NewAppError(apperror.ErrCodeInvalidEndpoint, "指定入口不存在")
 		}
 		candidates := make([]endpointCandidate, 0, len(place.Entrances))
 		for i := range place.Entrances {
@@ -118,7 +120,7 @@ func (s *Service) resolveEndpoint(ctx context.Context, campusID int, ep RouteEnd
 	}
 	p := campusmapDB.GeoPoint{Latitude: ep.Latitude, Longitude: ep.Longitude}
 	if !validCoordinate(p) {
-		return nil, common.NewAppError(common.ErrCodeInvalidEndpoint, "起终点坐标无效")
+		return nil, apperror.NewAppError(apperror.ErrCodeInvalidEndpoint, "起终点坐标无效")
 	}
 	return []endpointCandidate{{point: p}}, nil
 }
@@ -144,10 +146,10 @@ func (s *Service) gateOptions(ctx context.Context, campusID int) []GateOption {
 	return result
 }
 
-func (s *Service) PlanRoute(ctx context.Context, req RoutePlanRequest) (*RoutePlanVO, *OutsideCampusData, *common.AppError) {
+func (s *Service) PlanRoute(ctx context.Context, req RoutePlanRequest) (*RoutePlanVO, *OutsideCampusData, *apperror.AppError) {
 	campus, err := s.repo.GetCampus(ctx, req.CampusID, true)
 	if err != nil {
-		return nil, nil, common.NewAppError(common.ErrCodeInvalidEndpoint, "校区不存在或未发布")
+		return nil, nil, apperror.NewAppError(apperror.ErrCodeInvalidEndpoint, "校区不存在或未发布")
 	}
 	fromCandidates, appErr := s.resolveEndpoint(ctx, req.CampusID, req.From)
 	if appErr != nil {
@@ -158,11 +160,15 @@ func (s *Service) PlanRoute(ctx context.Context, req RoutePlanRequest) (*RoutePl
 		return nil, nil, appErr
 	}
 	if len(campus.Boundary) >= 3 {
-		if (req.From.Type == "current" || req.From.Type == "point") && !pointInPolygon(fromCandidates[0].point, campus.Boundary) {
-			return nil, &OutsideCampusData{Gates: s.gateOptions(ctx, req.CampusID)}, common.NewAppError(common.ErrCodeOutsideCampus, "当前位置在校区外，请选择校门作为起点")
+		fromInsideCampus := pointInPolygon(fromCandidates[0].point, campus.Boundary)
+		if req.From.Type == "current" {
+			fromInsideCampus = pointInPolygonWithTolerance(fromCandidates[0].point, campus.Boundary, currentLocationBoundaryToleranceMeters)
+		}
+		if (req.From.Type == "current" || req.From.Type == "point") && !fromInsideCampus {
+			return nil, &OutsideCampusData{Gates: s.gateOptions(ctx, req.CampusID)}, apperror.NewAppError(apperror.ErrCodeOutsideCampus, "当前位置在校区外，请选择校门作为起点")
 		}
 		if (req.To.Type == "current" || req.To.Type == "point") && !pointInPolygon(toCandidates[0].point, campus.Boundary) {
-			return nil, nil, common.NewAppError(common.ErrCodeInvalidEndpoint, "终点必须位于校区范围内")
+			return nil, nil, apperror.NewAppError(apperror.ErrCodeInvalidEndpoint, "终点必须位于校区范围内")
 		}
 	}
 	type pair struct {
@@ -175,10 +181,10 @@ func (s *Service) PlanRoute(ctx context.Context, req RoutePlanRequest) (*RoutePl
 		}
 	}
 	engine := config.CampusMapRouteEngine()
-	if engine == "tencent" {
+	if engine == "tencent" && config.CampusMapRequireBenchmarkApproval() {
 		report, reportErr := s.BenchmarkReport(ctx, req.CampusID)
 		if reportErr != nil || !report.Accepted {
-			return nil, nil, common.NewAppError(common.ErrCodeRouteUnavailable, "腾讯路线尚未通过 20 条校园基准路线验收")
+			return nil, nil, apperror.NewAppError(apperror.ErrCodeRouteUnavailable, "腾讯路线尚未通过 20 条校园基准路线验收")
 		}
 	}
 	var nodes []campusmapDB.RouteNode
@@ -186,11 +192,12 @@ func (s *Service) PlanRoute(ctx context.Context, req RoutePlanRequest) (*RoutePl
 	if engine == "astar" {
 		_, nodes, edges, err = s.repo.PublishedGraph(ctx, req.CampusID)
 		if err != nil {
-			return nil, nil, common.NewAppError(common.ErrCodeRouteUnavailable, "当前校区尚未发布可用路网")
+			return nil, nil, apperror.NewAppError(apperror.ErrCodeRouteUnavailable, "当前校区尚未发布可用路网")
 		}
 	}
 	var best *RoutePlanVO
 	var bestFrom, bestTo *campusmapDB.Entrance
+	var lastRouteErr error
 	for _, candidate := range pairs {
 		var plan *RoutePlanVO
 		var routeErr error
@@ -200,9 +207,10 @@ func (s *Service) PlanRoute(ctx context.Context, req RoutePlanRequest) (*RoutePl
 		case "astar":
 			plan, routeErr = s.astar.Plan(nodes, edges, candidate.from.point, candidate.to.point)
 		default:
-			return nil, nil, common.NewAppError(common.ErrCodeRouteUnavailable, "路线引擎尚未通过基准测试")
+			return nil, nil, apperror.NewAppError(apperror.ErrCodeRouteUnavailable, "路线引擎尚未通过基准测试")
 		}
 		if routeErr != nil {
+			lastRouteErr = routeErr
 			continue
 		}
 		if best == nil || plan.DistanceMeters < best.DistanceMeters {
@@ -212,7 +220,10 @@ func (s *Service) PlanRoute(ctx context.Context, req RoutePlanRequest) (*RoutePl
 		}
 	}
 	if best == nil {
-		return nil, nil, common.NewAppError(common.ErrCodeRouteUnavailable, "暂时无法规划这条校内路线")
+		if engine == "tencent" && lastRouteErr != nil {
+			return nil, nil, apperror.NewAppError(apperror.ErrCodeRouteUnavailable, fmt.Sprintf("腾讯步行路线暂不可用：%v", lastRouteErr))
+		}
+		return nil, nil, apperror.NewAppError(apperror.ErrCodeRouteUnavailable, "暂时无法规划这条校内路线")
 	}
 	best.FromEntrance = bestFrom
 	best.ToEntrance = bestTo

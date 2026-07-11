@@ -64,7 +64,7 @@ func FailWithError(c *gin.Context, appErr *apperror.AppError) {
 }
 
 // FailWithErrorData 返回带结构化上下文的业务错误，例如校外定位时可选择的校门。
-func FailWithErrorData(c *gin.Context, appErr *AppError, data any) {
+func FailWithErrorData(c *gin.Context, appErr *apperror.AppError, data any) {
 	c.JSON(appErr.HttpStatus, Response{
 		Code: appErr.HttpStatus, ErrorCode: string(appErr.Code), Message: appErr.Message, Data: data,
 	})

@@ -5,7 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/response"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	"github.com/gin-gonic/gin"
 )
@@ -17,7 +18,7 @@ func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 func pathID(c *gin.Context) (int, bool) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil || id <= 0 {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "无效的ID"))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的ID"))
 		return 0, false
 	}
 	return id, true
@@ -28,10 +29,10 @@ func floatQuery(c *gin.Context, key string) float64 {
 	return v
 }
 func dbFailure(c *gin.Context, err error) {
-	common.FailWithError(c, common.WrapAppError(common.ErrCodeDBError, "校园地图数据操作失败", err))
+	response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "校园地图数据操作失败", err))
 }
 func badRequest(c *gin.Context, err error) {
-	common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, err.Error()))
+	response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, err.Error()))
 }
 
 func (h *Handler) Bootstrap(c *gin.Context) {
@@ -40,7 +41,7 @@ func (h *Handler) Bootstrap(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, vo)
+	response.Success(c, vo)
 }
 func (h *Handler) ListPlaces(c *gin.Context) {
 	page := intQuery(c, "page")
@@ -56,7 +57,7 @@ func (h *Handler) ListPlaces(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, vo)
+	response.Success(c, vo)
 }
 func (h *Handler) GetPlace(c *gin.Context) {
 	id, ok := pathID(c)
@@ -65,10 +66,10 @@ func (h *Handler) GetPlace(c *gin.Context) {
 	}
 	row, err := h.svc.GetPlace(c.Request.Context(), id, true)
 	if err != nil {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeNotFound, "地点不存在或未发布"))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeNotFound, "地点不存在或未发布"))
 		return
 	}
-	common.Success(c, row)
+	response.Success(c, row)
 }
 func (h *Handler) ViewPlace(c *gin.Context) {
 	id, ok := pathID(c)
@@ -76,10 +77,10 @@ func (h *Handler) ViewPlace(c *gin.Context) {
 		return
 	}
 	if err := h.svc.IncrementViews(c.Request.Context(), id); err != nil {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeNotFound, "地点不存在或未发布"))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeNotFound, "地点不存在或未发布"))
 		return
 	}
-	common.Success(c, nil)
+	response.Success(c, nil)
 }
 func (h *Handler) Trending(c *gin.Context) {
 	rows, err := h.svc.Trending(c.Request.Context(), intQuery(c, "campus_id"), intQuery(c, "limit"))
@@ -87,7 +88,7 @@ func (h *Handler) Trending(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, rows)
+	response.Success(c, rows)
 }
 func (h *Handler) PlanRoute(c *gin.Context) {
 	var req RoutePlanRequest
@@ -98,13 +99,13 @@ func (h *Handler) PlanRoute(c *gin.Context) {
 	plan, outside, appErr := h.svc.PlanRoute(c.Request.Context(), req)
 	if appErr != nil {
 		if outside != nil {
-			common.FailWithErrorData(c, appErr, outside)
+			response.FailWithErrorData(c, appErr, outside)
 		} else {
-			common.FailWithError(c, appErr)
+			response.FailWithError(c, appErr)
 		}
 		return
 	}
-	common.Success(c, plan)
+	response.Success(c, plan)
 }
 
 func (h *Handler) AdminListCampuses(c *gin.Context) {
@@ -113,7 +114,7 @@ func (h *Handler) AdminListCampuses(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, rows)
+	response.Success(c, rows)
 }
 func (h *Handler) AdminSaveCampus(c *gin.Context) {
 	var row campusmapDB.Campus
@@ -132,7 +133,7 @@ func (h *Handler) AdminSaveCampus(c *gin.Context) {
 		badRequest(c, err)
 		return
 	}
-	common.Success(c, row)
+	response.Success(c, row)
 }
 func (h *Handler) AdminDeleteCampus(c *gin.Context) {
 	id, ok := pathID(c)
@@ -143,7 +144,7 @@ func (h *Handler) AdminDeleteCampus(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, nil)
+	response.Success(c, nil)
 }
 func (h *Handler) AdminListCategories(c *gin.Context) {
 	rows, err := h.svc.repo.ListCategories(c.Request.Context(), false)
@@ -151,7 +152,7 @@ func (h *Handler) AdminListCategories(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, rows)
+	response.Success(c, rows)
 }
 func (h *Handler) AdminSaveCategory(c *gin.Context) {
 	var row campusmapDB.Category
@@ -170,7 +171,7 @@ func (h *Handler) AdminSaveCategory(c *gin.Context) {
 		badRequest(c, err)
 		return
 	}
-	common.Success(c, row)
+	response.Success(c, row)
 }
 func (h *Handler) AdminDeleteCategory(c *gin.Context) {
 	id, ok := pathID(c)
@@ -181,7 +182,7 @@ func (h *Handler) AdminDeleteCategory(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, nil)
+	response.Success(c, nil)
 }
 func (h *Handler) AdminListPlaces(c *gin.Context) {
 	page := intQuery(c, "page")
@@ -197,7 +198,7 @@ func (h *Handler) AdminListPlaces(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, vo)
+	response.Success(c, vo)
 }
 func (h *Handler) AdminGetPlace(c *gin.Context) {
 	id, ok := pathID(c)
@@ -206,10 +207,10 @@ func (h *Handler) AdminGetPlace(c *gin.Context) {
 	}
 	row, err := h.svc.GetPlace(c.Request.Context(), id, false)
 	if err != nil {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeNotFound, "地点不存在"))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeNotFound, "地点不存在"))
 		return
 	}
-	common.Success(c, row)
+	response.Success(c, row)
 }
 func (h *Handler) AdminSavePlace(c *gin.Context) {
 	var row campusmapDB.Place
@@ -228,7 +229,7 @@ func (h *Handler) AdminSavePlace(c *gin.Context) {
 		badRequest(c, err)
 		return
 	}
-	common.Success(c, row)
+	response.Success(c, row)
 }
 func (h *Handler) AdminDeletePlace(c *gin.Context) {
 	id, ok := pathID(c)
@@ -239,7 +240,7 @@ func (h *Handler) AdminDeletePlace(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, nil)
+	response.Success(c, nil)
 }
 func (h *Handler) AdminImportPlaces(c *gin.Context) {
 	var req struct {
@@ -254,7 +255,7 @@ func (h *Handler) AdminImportPlaces(c *gin.Context) {
 		badRequest(c, err)
 		return
 	}
-	common.Success(c, gin.H{"imported": count})
+	response.Success(c, gin.H{"imported": count})
 }
 
 func (h *Handler) AdminListGraphs(c *gin.Context) {
@@ -263,7 +264,7 @@ func (h *Handler) AdminListGraphs(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, rows)
+	response.Success(c, rows)
 }
 func (h *Handler) AdminSaveGraph(c *gin.Context) {
 	var row campusmapDB.GraphVersion
@@ -283,7 +284,7 @@ func (h *Handler) AdminSaveGraph(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, row)
+	response.Success(c, row)
 }
 func (h *Handler) AdminDeleteGraph(c *gin.Context) {
 	id, ok := pathID(c)
@@ -294,7 +295,7 @@ func (h *Handler) AdminDeleteGraph(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, nil)
+	response.Success(c, nil)
 }
 func (h *Handler) AdminListNodes(c *gin.Context) {
 	rows, err := h.svc.repo.ListNodes(c.Request.Context(), intQuery(c, "graph_id"))
@@ -302,7 +303,7 @@ func (h *Handler) AdminListNodes(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, rows)
+	response.Success(c, rows)
 }
 func (h *Handler) AdminSaveNode(c *gin.Context) {
 	var row campusmapDB.RouteNode
@@ -325,7 +326,7 @@ func (h *Handler) AdminSaveNode(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, row)
+	response.Success(c, row)
 }
 func (h *Handler) AdminDeleteNode(c *gin.Context) {
 	id, ok := pathID(c)
@@ -336,7 +337,7 @@ func (h *Handler) AdminDeleteNode(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, nil)
+	response.Success(c, nil)
 }
 func (h *Handler) AdminListEdges(c *gin.Context) {
 	rows, err := h.svc.repo.ListEdges(c.Request.Context(), intQuery(c, "graph_id"))
@@ -344,7 +345,7 @@ func (h *Handler) AdminListEdges(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, rows)
+	response.Success(c, rows)
 }
 func (h *Handler) AdminSaveEdge(c *gin.Context) {
 	var row campusmapDB.RouteEdge
@@ -363,7 +364,7 @@ func (h *Handler) AdminSaveEdge(c *gin.Context) {
 		badRequest(c, err)
 		return
 	}
-	common.Success(c, row)
+	response.Success(c, row)
 }
 func (h *Handler) AdminDeleteEdge(c *gin.Context) {
 	id, ok := pathID(c)
@@ -374,7 +375,7 @@ func (h *Handler) AdminDeleteEdge(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, nil)
+	response.Success(c, nil)
 }
 func (h *Handler) AdminValidateGraph(c *gin.Context) {
 	id, ok := pathID(c)
@@ -386,7 +387,7 @@ func (h *Handler) AdminValidateGraph(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, vo)
+	response.Success(c, vo)
 }
 func (h *Handler) AdminPublishGraph(c *gin.Context) {
 	id, ok := pathID(c)
@@ -397,7 +398,7 @@ func (h *Handler) AdminPublishGraph(c *gin.Context) {
 		badRequest(c, err)
 		return
 	}
-	common.Success(c, nil)
+	response.Success(c, nil)
 }
 
 func (h *Handler) AdminListBenchmarks(c *gin.Context) {
@@ -406,7 +407,7 @@ func (h *Handler) AdminListBenchmarks(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, rows)
+	response.Success(c, rows)
 }
 func (h *Handler) AdminSaveBenchmark(c *gin.Context) {
 	var row campusmapDB.RouteBenchmark
@@ -434,7 +435,7 @@ func (h *Handler) AdminSaveBenchmark(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, row)
+	response.Success(c, row)
 }
 func (h *Handler) AdminDeleteBenchmark(c *gin.Context) {
 	id, ok := pathID(c)
@@ -445,7 +446,7 @@ func (h *Handler) AdminDeleteBenchmark(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, nil)
+	response.Success(c, nil)
 }
 func (h *Handler) AdminRunBenchmark(c *gin.Context) {
 	id, ok := pathID(c)
@@ -454,10 +455,10 @@ func (h *Handler) AdminRunBenchmark(c *gin.Context) {
 	}
 	row, err := h.svc.RunBenchmark(c.Request.Context(), id)
 	if err != nil {
-		common.FailWithError(c, common.WrapAppError(common.ErrCodeUpstreamError, "腾讯路线测试失败", err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "腾讯路线测试失败", err))
 		return
 	}
-	common.Success(c, row)
+	response.Success(c, row)
 }
 func (h *Handler) AdminBenchmarkReport(c *gin.Context) {
 	vo, err := h.svc.BenchmarkReport(c.Request.Context(), intQuery(c, "campus_id"))
@@ -465,7 +466,7 @@ func (h *Handler) AdminBenchmarkReport(c *gin.Context) {
 		dbFailure(c, err)
 		return
 	}
-	common.Success(c, vo)
+	response.Success(c, vo)
 }
 
 type errText string

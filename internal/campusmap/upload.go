@@ -12,8 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 )
 
@@ -28,16 +29,16 @@ func (h *Handler) Upload(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxMB<<20)
 	file, header, err := c.Request.FormFile("file")
 	if err != nil {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, fmt.Sprintf("请选择不超过 %d MB 的图片", maxMB)))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, fmt.Sprintf("请选择不超过 %d MB 的图片", maxMB)))
 		return
 	}
 	defer file.Close()
 	urlPath, err := saveImage(file, header, kind)
 	if err != nil {
-		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, err.Error()))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, err.Error()))
 		return
 	}
-	common.Success(c, gin.H{"url": urlPath})
+	response.Success(c, gin.H{"url": urlPath})
 }
 
 func saveImage(file multipart.File, header *multipart.FileHeader, kind string) (string, error) {

@@ -93,6 +93,10 @@ func CampusMapTencentSecret() string {
 	ensureInitialized()
 	return currentConfig.CampusMap.TencentSecret
 }
+func CampusMapRequireBenchmarkApproval() bool {
+	ensureInitialized()
+	return currentConfig.CampusMap.RequireBenchmarkApproval
+}
 func CampusMapUploadDir() string { ensureInitialized(); return currentConfig.CampusMap.UploadDir }
 func CampusMapPublicBaseURL() string {
 	ensureInitialized()

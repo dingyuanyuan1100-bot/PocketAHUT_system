@@ -1,6 +1,9 @@
 package config
 
-import "strings"
+import (
+	"os"
+	"strings"
+)
 
 func applyDefaults(cfg *Config) {
 	if cfg.App.GinMode == "" {
@@ -83,6 +86,16 @@ func applyDefaults(cfg *Config) {
 	cfg.CampusMap.TencentSecret = strings.TrimSpace(cfg.CampusMap.TencentSecret)
 	cfg.CampusMap.UploadDir = strings.TrimSpace(cfg.CampusMap.UploadDir)
 	cfg.CampusMap.PublicBaseURL = strings.TrimRight(strings.TrimSpace(cfg.CampusMap.PublicBaseURL), "/")
+	// 生产环境优先通过环境变量注入腾讯密钥，避免密钥进入配置文件或 Git。
+	if value := strings.TrimSpace(os.Getenv("CAMPUS_MAP_TENCENT_KEY")); value != "" {
+		cfg.CampusMap.TencentKey = value
+	}
+	if value := strings.TrimSpace(os.Getenv("CAMPUS_MAP_TENCENT_SECRET")); value != "" {
+		cfg.CampusMap.TencentSecret = value
+	}
+	if value := strings.ToLower(strings.TrimSpace(os.Getenv("CAMPUS_MAP_ROUTE_ENGINE"))); value != "" {
+		cfg.CampusMap.RouteEngine = value
+	}
 
 	if cfg.Scheduler.AirThreshold == 0 {
 		cfg.Scheduler.AirThreshold = 10.0

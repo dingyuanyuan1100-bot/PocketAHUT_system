@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/domye/campus/pkg/response"
 	"github.com/domye/campus/storage/redis/stats"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
-	"github.com/domye/campus/pkg/response"
 )
 
 func TestStatsIncrCountersDoesNotPanicWhenRedisIsDisabled(t *testing.T) {

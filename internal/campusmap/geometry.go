@@ -38,6 +38,42 @@ func pointInPolygon(point campusmapDB.GeoPoint, polygon []campusmapDB.GeoPoint) 
 	return inside
 }
 
+// pointInPolygonWithTolerance accepts points just outside a provisional campus
+// boundary. Real-device positioning can drift by dozens of metres, while map
+// boundaries are often drawn less precisely than the underlying road network.
+func pointInPolygonWithTolerance(point campusmapDB.GeoPoint, polygon []campusmapDB.GeoPoint, toleranceMeters float64) bool {
+	if pointInPolygon(point, polygon) {
+		return true
+	}
+	if toleranceMeters <= 0 || len(polygon) < 2 {
+		return false
+	}
+	for i := range polygon {
+		if distanceToSegment(point, polygon[i], polygon[(i+1)%len(polygon)]) <= toleranceMeters {
+			return true
+		}
+	}
+	return false
+}
+
+func distanceToSegment(point, from, to campusmapDB.GeoPoint) float64 {
+	latitude := (point.Latitude + from.Latitude + to.Latitude) / 3 * math.Pi / 180
+	toXY := func(value campusmapDB.GeoPoint) (float64, float64) {
+		return value.Longitude * math.Pi / 180 * earthRadiusMeters * math.Cos(latitude), value.Latitude * math.Pi / 180 * earthRadiusMeters
+	}
+	px, py := toXY(point)
+	ax, ay := toXY(from)
+	bx, by := toXY(to)
+	dx, dy := bx-ax, by-ay
+	lengthSquared := dx*dx + dy*dy
+	if lengthSquared == 0 {
+		return math.Hypot(px-ax, py-ay)
+	}
+	t := ((px-ax)*dx + (py-ay)*dy) / lengthSquared
+	t = math.Max(0, math.Min(1, t))
+	return math.Hypot(px-(ax+t*dx), py-(ay+t*dy))
+}
+
 func pointOnSegment(p, a, b campusmapDB.GeoPoint) bool {
 	cross := (p.Latitude-a.Latitude)*(b.Longitude-a.Longitude) - (p.Longitude-a.Longitude)*(b.Latitude-a.Latitude)
 	if math.Abs(cross) > 1e-10 {
