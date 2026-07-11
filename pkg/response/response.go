@@ -1,0 +1,69 @@
+// Package response 提供统一的 HTTP JSON 响应格式。
+//
+// 所有 HTTP Handler 必须通过此包返回数据，确保前端能按统一格式解析。
+package response
+
+import (
+	"net/http"
+
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/gin-gonic/gin"
+)
+
+// Response 统一返回结构体
+type Response struct {
+	Code      int    `json:"code"`                // 业务状态码
+	ErrorCode string `json:"errorCode,omitempty"` // 机器可读错误码
+	Message   string `json:"message"`             // 提示信息
+	Data      any    `json:"data,omitempty"`      // 返回数据
+}
+
+// Success 成功返回
+func Success(c *gin.Context, data any) {
+	c.JSON(http.StatusOK, Response{
+		Code:    200,
+		Message: "success",
+		Data:    data,
+	})
+}
+
+// Fail 失败返回（自定义 code + message，保持向后兼容）
+func Fail(c *gin.Context, code int, message string) {
+	c.JSON(http.StatusOK, Response{
+		Code:      code,
+		ErrorCode: errorCodeFromHTTP(code),
+		Message:   message,
+	})
+}
+
+func errorCodeFromHTTP(code int) string {
+	switch code {
+	case 400:
+		return "BAD_REQUEST"
+	case 401:
+		return "UNAUTHORIZED"
+	case 403:
+		return "FORBIDDEN"
+	case 404:
+		return "NOT_FOUND"
+	case 429:
+		return "RATE_LIMITED"
+	default:
+		return "INTERNAL_ERROR"
+	}
+}
+
+// FailWithError 从 AppError 构建响应
+func FailWithError(c *gin.Context, appErr *apperror.AppError) {
+	c.JSON(appErr.HttpStatus, Response{
+		Code:      appErr.HttpStatus,
+		ErrorCode: string(appErr.Code),
+		Message:   appErr.Message,
+	})
+	c.Abort()
+}
+
+// FailUnauthorized 未授权（返回 HTTP 401）
+func FailUnauthorized(c *gin.Context, message string) {
+	FailWithError(c, apperror.NewAppError(apperror.ErrCodeUnauthorized, message))
+}
