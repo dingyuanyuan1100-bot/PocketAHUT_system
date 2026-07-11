@@ -12,7 +12,7 @@ type UserTaskConfigRepo struct {
 	db *gorm.DB
 }
 
-func newUserTaskConfigRepo(db *gorm.DB) UserTaskConfigRepo {
+func NewUserTaskConfigRepo(db *gorm.DB) UserTaskConfigRepo {
 	return UserTaskConfigRepo{db}
 }
 

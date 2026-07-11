@@ -40,7 +40,9 @@ func (r *CanteenCacheRepo) CompareKey(params any) string { return keyHash("compa
 
 type CanteenCacheRepo struct{}
 
-var Default CanteenCacheRepo
+func NewCanteenCacheRepo() *CanteenCacheRepo {
+	return &CanteenCacheRepo{}
+}
 
 // ---------- 菜品缓存 ----------
 

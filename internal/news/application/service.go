@@ -40,17 +40,18 @@ const (
 type Service struct {
 	client    *resty.Client
 	vpnClient *vpncasApp.Service
+	cacheRepo *newsCache.NewsCacheRepo
 }
 
 // NewService 创建新闻服务
-func NewService() *Service {
+func NewService(cacheRepo *newsCache.NewsCacheRepo) *Service {
 	client := resty.New().
 		SetTimeout(15 * time.Second).
 		SetHeaders(map[string]string{
 			"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
 		})
 	common.SetProxyFromEnv(client)
-	return &Service{client: client}
+	return &Service{client: client, cacheRepo: cacheRepo}
 }
 
 // SetVpnClient 设置 VPN 服务，启用 VPN 代理访问
@@ -63,7 +64,7 @@ func (s *Service) SetVpnClient(v *vpncasApp.Service) {
 // GetNews 获取指定类别的新闻列表（含缓存）
 func (s *Service) GetNews(ctx context.Context, newsType NewsType) ([]NewsItem, error) {
 	var cached []newsdomain.NewsItem
-	if err := newsCache.GetList(ctx, string(newsType), &cached); err == nil && cached != nil {
+	if err := s.cacheRepo.GetList(ctx, string(newsType), &cached); err == nil && cached != nil {
 		return convertNewsItems(cached), nil
 	}
 
@@ -74,7 +75,7 @@ func (s *Service) GetNews(ctx context.Context, newsType NewsType) ([]NewsItem, e
 
 	// 转回 oldTypes 存入缓存
 	oldItems := toOldNewsItems(items)
-	_ = newsCache.SetList(ctx, string(newsType), oldItems, newsListCacheTTL+infrastructure.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
+	_ = s.cacheRepo.SetList(ctx, string(newsType), oldItems, newsListCacheTTL+infrastructure.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
 	return items, nil
 }
 
@@ -151,7 +152,7 @@ func (s *Service) GetArticleContent(ctx context.Context, articleURL string, user
 	urlHash := md5Hash(articleURL)
 
 	var cached newsdomain.ArticleContent
-	if err := newsCache.GetArticle(ctx, urlHash, viaVPN, &cached); err == nil && cached.Title != "" {
+	if err := s.cacheRepo.GetArticle(ctx, urlHash, viaVPN, &cached); err == nil && cached.Title != "" {
 		return convertArticleContent(&cached), nil
 	}
 
@@ -177,7 +178,7 @@ func (s *Service) GetArticleContent(ctx context.Context, articleURL string, user
 	}
 
 	oldContent := toOldArticleContent(content)
-	_ = newsCache.SetArticle(ctx, urlHash, viaVPN, oldContent, articleCacheTTL+infrastructure.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter))
+	_ = s.cacheRepo.SetArticle(ctx, urlHash, viaVPN, oldContent, articleCacheTTL+infrastructure.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter))
 	return content, nil
 }
 

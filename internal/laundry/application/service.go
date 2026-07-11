@@ -19,12 +19,13 @@ type Gateway interface {
 
 // Service 洗衣机服务
 type Service struct {
-	client Gateway
+	client   Gateway
+	dormRepo *dormDB.DormRepo
 }
 
 // NewService 创建洗衣机服务
-func NewService(client Gateway) *Service {
-	return &Service{client: client}
+func NewService(client Gateway, dormRepo *dormDB.DormRepo) *Service {
+	return &Service{client: client, dormRepo: dormRepo}
 }
 
 type campusMap map[string]string
@@ -246,7 +247,7 @@ func (s *Service) fetchAndFilter(positionId string, floorCodes []string, buildin
 
 // QueryByUser 根据用户绑定的宿舍查询洗衣机设备
 func (s *Service) QueryByUser(ctx context.Context, userID int) (*DeviceResult, *common.AppError) {
-	binding, err := dormDB.GetDormBindingByUserID(ctx, userID)
+	binding, err := s.dormRepo.GetDormBindingByUserID(ctx, userID)
 	if err != nil {
 		return nil, common.NewAppError(common.ErrCodeNotBound, "请先绑定宿舍信息")
 	}

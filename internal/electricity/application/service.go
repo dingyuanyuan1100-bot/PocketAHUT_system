@@ -14,12 +14,13 @@ type Gateway interface {
 
 // Service 电费服务
 type Service struct {
-	client Gateway
+	client   Gateway
+	dormRepo *dormDB.DormRepo
 }
 
 // NewService 创建电费服务
-func NewService(client Gateway) *Service {
-	return &Service{client: client}
+func NewService(client Gateway, dormRepo *dormDB.DormRepo) *Service {
+	return &Service{client: client, dormRepo: dormRepo}
 }
 
 // GetDormBuildingList 获取楼栋列表
@@ -64,7 +65,7 @@ func (s *Service) queryRemainAmp(xiaoqu, ldId, roomNo, etype string) (float64, *
 
 // GetBalanceByUser 根据用户绑定的宿舍查询电费余额
 func (s *Service) GetBalanceByUser(ctx context.Context, userID int) (*BalanceResult, *common.AppError) {
-	binding, err := dormDB.GetDormBindingByUserID(ctx, userID)
+	binding, err := s.dormRepo.GetDormBindingByUserID(ctx, userID)
 	if err != nil {
 		return nil, common.WrapAppError(common.ErrCodeNotBound, "请先绑定宿舍信息", err)
 	}

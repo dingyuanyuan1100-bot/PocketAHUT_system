@@ -11,7 +11,7 @@ type UserSessionRepo struct {
 	db *gorm.DB
 }
 
-func newUserSessionRepo(db *gorm.DB) UserSessionRepo {
+func NewUserSessionRepo(db *gorm.DB) UserSessionRepo {
 	return UserSessionRepo{db}
 }
 

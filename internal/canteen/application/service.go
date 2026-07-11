@@ -27,17 +27,20 @@ func toDishVO(r canteenDB.DishRow, isLowest bool) DishVO {
 }
 
 // Service 食堂服务
-type Service struct{}
+type Service struct {
+	dbRepo    *canteenDB.Repo
+	cacheRepo *canteenCache.CanteenCacheRepo
+}
 
 // NewService 创建食堂服务
-func NewService() *Service {
-	return &Service{}
+func NewService(dbRepo *canteenDB.Repo, cacheRepo *canteenCache.CanteenCacheRepo) *Service {
+	return &Service{dbRepo: dbRepo, cacheRepo: cacheRepo}
 }
 
 func (s *Service) invalidateCache(prefixes ...string) {
 	ctx := context.Background()
 	for _, p := range prefixes {
-		_ = canteenCache.InvalidateByPrefix(ctx, p)
+		_ = s.cacheRepo.InvalidateByPrefix(ctx, p)
 	}
 }
 
@@ -45,23 +48,23 @@ func (s *Service) invalidateCache(prefixes ...string) {
 
 func (s *Service) ListWindows(q *WindowQuery) (*common.PaginatedRows, error) {
 	ctx := context.Background()
-	paramsHash := canteenCache.WindowsKey(q)
+	paramsHash := s.cacheRepo.WindowsKey(q)
 	var cached common.PaginatedRows
-	if err := canteenCache.GetWindows(ctx, paramsHash, &cached); err == nil {
+	if err := s.cacheRepo.GetWindows(ctx, paramsHash, &cached); err == nil {
 		return &cached, nil
 	}
 
-	total, list, err := canteenDB.ListWindows(ctx, q.CampusID, q.CanteenID, q.Keyword, q.Page, q.Size)
+	total, list, err := s.dbRepo.ListWindows(ctx, q.CampusID, q.CanteenID, q.Keyword, q.Page, q.Size)
 	if err != nil {
 		return nil, err
 	}
 	result := &common.PaginatedRows{Total: total, Rows: list}
-	_ = canteenCache.SetWindows(ctx, paramsHash, result, cacheTTLWindows)
+	_ = s.cacheRepo.SetWindows(ctx, paramsHash, result, cacheTTLWindows)
 	return result, nil
 }
 
 func (s *Service) CreateWindow(w *canteenDB.Window) error {
-	if err := canteenDB.CreateWindow(context.Background(), w); err != nil {
+	if err := s.dbRepo.CreateWindow(context.Background(), w); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:windows")
@@ -69,7 +72,7 @@ func (s *Service) CreateWindow(w *canteenDB.Window) error {
 }
 
 func (s *Service) UpdateWindow(id int, data map[string]any) error {
-	if err := canteenDB.UpdateWindow(context.Background(), id, data); err != nil {
+	if err := s.dbRepo.UpdateWindow(context.Background(), id, data); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:windows")
@@ -77,7 +80,7 @@ func (s *Service) UpdateWindow(id int, data map[string]any) error {
 }
 
 func (s *Service) DeleteWindow(id int) error {
-	if err := canteenDB.DeleteWindow(context.Background(), id); err != nil {
+	if err := s.dbRepo.DeleteWindow(context.Background(), id); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:windows")
@@ -89,20 +92,20 @@ func (s *Service) DeleteWindow(id int) error {
 func (s *Service) ListCategories() ([]canteenDB.DishCategory, error) {
 	ctx := context.Background()
 	var cached []canteenDB.DishCategory
-	if err := canteenCache.GetCategories(ctx, &cached); err == nil {
+	if err := s.cacheRepo.GetCategories(ctx, &cached); err == nil {
 		return cached, nil
 	}
 
-	list, err := canteenDB.ListCategories(ctx)
+	list, err := s.dbRepo.ListCategories(ctx)
 	if err != nil {
 		return nil, err
 	}
-	_ = canteenCache.SetCategories(ctx, list, cacheTTLCategories)
+	_ = s.cacheRepo.SetCategories(ctx, list, cacheTTLCategories)
 	return list, nil
 }
 
 func (s *Service) CreateCategory(c *canteenDB.DishCategory) error {
-	if err := canteenDB.CreateCategory(context.Background(), c); err != nil {
+	if err := s.dbRepo.CreateCategory(context.Background(), c); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:categories")
@@ -110,7 +113,7 @@ func (s *Service) CreateCategory(c *canteenDB.DishCategory) error {
 }
 
 func (s *Service) UpdateCategory(id int, data map[string]any) error {
-	if err := canteenDB.UpdateCategory(context.Background(), id, data); err != nil {
+	if err := s.dbRepo.UpdateCategory(context.Background(), id, data); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:categories")
@@ -118,7 +121,7 @@ func (s *Service) UpdateCategory(id int, data map[string]any) error {
 }
 
 func (s *Service) DeleteCategory(id int) error {
-	if err := canteenDB.DeleteCategory(context.Background(), id); err != nil {
+	if err := s.dbRepo.DeleteCategory(context.Background(), id); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:categories")
@@ -129,13 +132,13 @@ func (s *Service) DeleteCategory(id int) error {
 
 func (s *Service) ListDishes(q *DishQuery) (*common.PaginatedRows, error) {
 	ctx := context.Background()
-	paramsHash := canteenCache.DishesKey(q)
+	paramsHash := s.cacheRepo.DishesKey(q)
 	var cached common.PaginatedRows
-	if err := canteenCache.GetDishes(ctx, paramsHash, &cached); err == nil {
+	if err := s.cacheRepo.GetDishes(ctx, paramsHash, &cached); err == nil {
 		return &cached, nil
 	}
 
-	total, tmp, err := canteenDB.ListDishes(ctx, q.CampusID, q.CanteenID, q.WindowID, q.CategoryID,
+	total, tmp, err := s.dbRepo.ListDishes(ctx, q.CampusID, q.CanteenID, q.WindowID, q.CategoryID,
 		q.Keyword, q.PriceMin, q.PriceMax, q.Status, q.Page, q.Size)
 	if err != nil {
 		return nil, err
@@ -146,12 +149,12 @@ func (s *Service) ListDishes(q *DishQuery) (*common.PaginatedRows, error) {
 		rows = append(rows, toDishVO(r, false))
 	}
 	result := &common.PaginatedRows{Total: total, Rows: rows}
-	_ = canteenCache.SetDishes(ctx, paramsHash, result, cacheTTLDishes)
+	_ = s.cacheRepo.SetDishes(ctx, paramsHash, result, cacheTTLDishes)
 	return result, nil
 }
 
 func (s *Service) CreateDish(d *canteenDB.Dish) error {
-	if err := canteenDB.CreateDish(context.Background(), d); err != nil {
+	if err := s.dbRepo.CreateDish(context.Background(), d); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:dishes", "cache:canteen:compare")
@@ -171,7 +174,7 @@ func (s *Service) BatchCreateDishes(req *BatchCreateDishRequest) (int, error) {
 			Status:      1,
 		}
 	}
-	if err := canteenDB.BatchCreateDishes(context.Background(), dishes); err != nil {
+	if err := s.dbRepo.BatchCreateDishes(context.Background(), dishes); err != nil {
 		return 0, err
 	}
 	s.invalidateCache("cache:canteen:dishes", "cache:canteen:compare")
@@ -179,7 +182,7 @@ func (s *Service) BatchCreateDishes(req *BatchCreateDishRequest) (int, error) {
 }
 
 func (s *Service) UpdateDish(id int, data map[string]any) error {
-	if err := canteenDB.UpdateDish(context.Background(), id, data); err != nil {
+	if err := s.dbRepo.UpdateDish(context.Background(), id, data); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:dishes", "cache:canteen:compare")
@@ -187,7 +190,7 @@ func (s *Service) UpdateDish(id int, data map[string]any) error {
 }
 
 func (s *Service) DeleteDish(id int) error {
-	if err := canteenDB.DeleteDish(context.Background(), id); err != nil {
+	if err := s.dbRepo.DeleteDish(context.Background(), id); err != nil {
 		return err
 	}
 	s.invalidateCache("cache:canteen:dishes", "cache:canteen:compare")
@@ -198,9 +201,9 @@ func (s *Service) DeleteDish(id int) error {
 
 func (s *Service) Compare(q *CompareQuery) (*CompareResponse, error) {
 	ctx := context.Background()
-	paramsHash := canteenCache.CompareKey(q)
+	paramsHash := s.cacheRepo.CompareKey(q)
 	var cached CompareResponse
-	if err := canteenCache.GetCompare(ctx, paramsHash, &cached); err == nil {
+	if err := s.cacheRepo.GetCompare(ctx, paramsHash, &cached); err == nil {
 		return &cached, nil
 	}
 
@@ -216,12 +219,12 @@ func (s *Service) Compare(q *CompareQuery) (*CompareResponse, error) {
 		order = "dishes.price desc"
 	}
 
-	stats, err := canteenDB.GetCompareStats(ctx, q.CampusID, q.CanteenID, q.CategoryID, q.Keyword)
+	stats, err := s.dbRepo.GetCompareStats(ctx, q.CampusID, q.CanteenID, q.CategoryID, q.Keyword)
 	if err != nil {
 		return nil, err
 	}
 
-	tmp, err := canteenDB.CompareDishes(ctx, q.CampusID, q.CanteenID, q.CategoryID, q.Keyword, q.Page, q.Size, order)
+	tmp, err := s.dbRepo.CompareDishes(ctx, q.CampusID, q.CanteenID, q.CategoryID, q.Keyword, q.Page, q.Size, order)
 	if err != nil {
 		return nil, err
 	}
@@ -233,6 +236,6 @@ func (s *Service) Compare(q *CompareQuery) (*CompareResponse, error) {
 	}
 
 	result := &CompareResponse{Items: rows, Total: stats.Count, Stats: dishStats}
-	_ = canteenCache.SetCompare(ctx, paramsHash, result, cacheTTLCompare)
+	_ = s.cacheRepo.SetCompare(ctx, paramsHash, result, cacheTTLCompare)
 	return result, nil
 }

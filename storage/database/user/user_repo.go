@@ -6,11 +6,18 @@ import (
 	"gorm.io/gorm"
 )
 
+// DefaultUserRepo 包级默认仓库（供 mail service 等非 DI 场景使用）
+var DefaultUserRepo UserRepo
+
+func SetDB(db *gorm.DB) {
+	DefaultUserRepo = NewUserRepo(db)
+}
+
 type UserRepo struct {
 	db *gorm.DB
 }
 
-func newUserRepo(db *gorm.DB) UserRepo {
+func NewUserRepo(db *gorm.DB) UserRepo {
 	return UserRepo{db}
 }
 
@@ -30,7 +37,11 @@ func (r UserRepo) GetUserByUsername(ctx context.Context, username string) (*User
 	return &user, nil
 }
 
-// GetUserByID 根据 ID 查询用户
+// GetUserByID 根据 ID 查询用户（包级函数，供 mail service 等兼容）
+func GetUserByID(ctx context.Context, id string) (*User, error) {
+	return DefaultUserRepo.GetUserByID(ctx, id)
+}
+
 func (r UserRepo) GetUserByID(ctx context.Context, id string) (*User, error) {
 	var user User
 	err := r.db.WithContext(ctx).First(&user, id).Error

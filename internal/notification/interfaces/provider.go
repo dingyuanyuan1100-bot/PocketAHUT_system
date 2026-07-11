@@ -1,10 +1,12 @@
 package interfaces
 
 import (
+	notifDB "github.com/domye/campus/storage/database/notification"
+	notifCache "github.com/domye/campus/storage/redis/notification"
 	"github.com/domye/campus/internal/notification/application"
 	"github.com/domye/campus/router"
 )
 
-func Provide() router.Registrant {
-	return RegisterRoutes(NewHandler(application.NewService()))
+func Provide(dbRepo *notifDB.Repo, cacheRepo *notifCache.NotificationCacheRepo) router.Registrant {
+	return RegisterRoutes(NewHandler(application.NewService(dbRepo, cacheRepo)))
 }

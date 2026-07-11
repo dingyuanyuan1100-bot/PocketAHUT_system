@@ -22,12 +22,14 @@ func SetGlobalScheduler(s *application.Scheduler) {
 
 // Handler 定时任务 HTTP 处理器
 type Handler struct {
-	svc *application.Scheduler
+	svc              *application.Scheduler
+	userRepo          *userDB.UserRepo
+	userTaskConfigRepo *userDB.UserTaskConfigRepo
 }
 
 // NewHandler 创建定时任务处理器
-func NewHandler(s *application.Scheduler) *Handler {
-	return &Handler{svc: s}
+func NewHandler(s *application.Scheduler, userRepo *userDB.UserRepo, userTaskConfigRepo *userDB.UserTaskConfigRepo) *Handler {
+	return &Handler{svc: s, userRepo: userRepo, userTaskConfigRepo: userTaskConfigRepo}
 }
 
 // ListTasks 获取当前用户所有任务配置
@@ -43,7 +45,7 @@ func (h *Handler) ListTasks(c *gin.Context) {
 		return
 	}
 
-	configs, err := userDB.GetTaskConfigsByUserID(c.Request.Context(), userID)
+	configs, err := h.userTaskConfigRepo.GetTaskConfigsByUserID(c.Request.Context(), userID)
 	if err != nil {
 		common.Fail(c, http.StatusInternalServerError, "查询失败")
 		return
@@ -82,7 +84,7 @@ func (h *Handler) UpsertElectricityTask(c *gin.Context) {
 	}
 
 	// 检查邮箱
-	user, err := userDB.GetUserByID(c.Request.Context(), strconv.Itoa(userID))
+	user, err := h.userRepo.GetUserByID(c.Request.Context(), strconv.Itoa(userID))
 	if err != nil || user.Email == nil || *user.Email == "" {
 		common.Fail(c, http.StatusBadRequest, "请先绑定邮箱")
 		return
@@ -97,12 +99,12 @@ func (h *Handler) UpsertElectricityTask(c *gin.Context) {
 	}
 
 	// 如果已有配置，保留 ID 实现更新
-	existing, err := userDB.GetTaskConfig(c.Request.Context(), userID, "electricity")
+	existing, err := h.userTaskConfigRepo.GetTaskConfig(c.Request.Context(), userID, "electricity")
 	if err == nil && existing != nil {
 		cfg.ID = existing.ID
 	}
 
-	if err := userDB.UpsertTaskConfig(c.Request.Context(), cfg); err != nil {
+	if err := h.userTaskConfigRepo.UpsertTaskConfig(c.Request.Context(), cfg); err != nil {
 		common.Fail(c, http.StatusInternalServerError, "保存失败")
 		return
 	}
@@ -131,7 +133,7 @@ func (h *Handler) UpsertGradeTask(c *gin.Context) {
 	}
 
 	// 检查邮箱
-	user, err := userDB.GetUserByID(c.Request.Context(), strconv.Itoa(userID))
+	user, err := h.userRepo.GetUserByID(c.Request.Context(), strconv.Itoa(userID))
 	if err != nil || user.Email == nil || *user.Email == "" {
 		common.Fail(c, http.StatusBadRequest, "请先绑定邮箱")
 		return
@@ -144,7 +146,7 @@ func (h *Handler) UpsertGradeTask(c *gin.Context) {
 	}
 
 	// 如果已有配置，保留原有间隔，只更新 enabled
-	existing, err := userDB.GetTaskConfig(c.Request.Context(), userID, "grade")
+	existing, err := h.userTaskConfigRepo.GetTaskConfig(c.Request.Context(), userID, "grade")
 	if err == nil && existing != nil {
 		cfg.ID = existing.ID
 		cfg.CheckOffset = existing.CheckOffset
@@ -153,7 +155,7 @@ func (h *Handler) UpsertGradeTask(c *gin.Context) {
 		cfg.CheckOffset = userDB.DefaultGradeInterval()
 	}
 
-	if err := userDB.UpsertTaskConfig(c.Request.Context(), cfg); err != nil {
+	if err := h.userTaskConfigRepo.UpsertTaskConfig(c.Request.Context(), cfg); err != nil {
 		common.Fail(c, http.StatusInternalServerError, "保存失败")
 		return
 	}
@@ -225,7 +227,7 @@ func (h *Handler) DeleteTask(c *gin.Context) {
 		return
 	}
 
-	if err := userDB.DeleteTaskConfig(c.Request.Context(), userID, taskType); err != nil {
+	if err := h.userTaskConfigRepo.DeleteTaskConfig(c.Request.Context(), userID, taskType); err != nil {
 		common.Fail(c, http.StatusInternalServerError, "删除失败")
 		return
 	}
