@@ -1,4 +1,4 @@
-package user
+package application
 
 import "github.com/domye/campus/types"
 

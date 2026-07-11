@@ -14,7 +14,7 @@ import (
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/vpncas"
-	"github.com/domye/campus/parse"
+	"github.com/domye/campus/internal/parse"
 	newsCache "github.com/domye/campus/storage/redis/news"
 	oldTypes "github.com/domye/campus/types"
 	"github.com/go-resty/resty/v2"

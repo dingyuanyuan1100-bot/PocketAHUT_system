@@ -1,34 +1,8 @@
 package application
 
-// DishVO 返回给前端的菜品视图
-type DishVO struct {
-	ID           int     `json:"id"`
-	WindowID     int     `json:"window_id"`
-	CategoryID   int     `json:"category_id"`
-	Name         string  `json:"name"`
-	Price        float64 `json:"price"`
-	OriginPrice  float64 `json:"origin_price"`
-	Status       int     `json:"status"`
-	Tags         string  `json:"tags"`
-	CanteenName  string  `json:"canteen_name"`
-	WindowName   string  `json:"window_name"`
-	CategoryName string  `json:"category_name"`
-	IsLowest     bool    `json:"is_lowest"`
-}
+import "github.com/domye/campus/internal/canteen/domain"
 
-// CompareResponse 比价结果
-type CompareResponse struct {
-	Items []DishVO   `json:"items"`
-	Total int64      `json:"total"`
-	Stats CompareStats `json:"stats"`
-}
-
-// CompareStats 比价统计
-type CompareStats struct {
-	Count    int     `json:"count"`
-	MinPrice float64 `json:"min_price"`
-	MaxPrice float64 `json:"max_price"`
-}
+// ---------- Query / Command ----------
 
 // WindowQuery 窗口查询参数
 type WindowQuery struct {
@@ -78,3 +52,11 @@ type BatchCreateDishRequest struct {
 	WindowID int             `json:"window_id" binding:"required"`
 	Dishes   []BatchDishItem `json:"dishes" binding:"required,min=1"`
 }
+
+// ---------- 领域类型别名 ----------
+
+type (
+	DishVO           = domain.DishVO
+	CompareResponse  = domain.CompareResponse
+	CompareStats     = domain.CompareStats
+)

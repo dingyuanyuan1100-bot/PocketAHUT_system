@@ -1,4 +1,4 @@
-package user
+package interfaces
 
 import (
 	"errors"
@@ -7,6 +7,7 @@ import (
 	"github.com/domye/campus/internal/dorm"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/internal/mail"
+	userApp "github.com/domye/campus/internal/user/application"
 	"github.com/domye/campus/internal/vpncas"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/types"
@@ -15,7 +16,7 @@ import (
 
 // Handler 用户领域 HTTP 处理器，合并原 user_controller / auth_controller / email_verify_controller 的全部路由处理。
 type Handler struct {
-	svc       *Service
+	svc       *userApp.Service
 	mailSvc   *mail.Service
 	dormSvc   *dorm.Service
 	jwxtSvc   *jwxtApp.Service
@@ -23,7 +24,7 @@ type Handler struct {
 }
 
 // NewHandler 创建用户领域 HTTP 处理器。
-func NewHandler(svc *Service, mailSvc *mail.Service, dormSvc *dorm.Service, jwxtSvc *jwxtApp.Service, vpnCasSvc *vpncas.Service) *Handler {
+func NewHandler(svc *userApp.Service, mailSvc *mail.Service, dormSvc *dorm.Service, jwxtSvc *jwxtApp.Service, vpnCasSvc *vpncas.Service) *Handler {
 	return &Handler{
 		svc:       svc,
 		mailSvc:   mailSvc,
@@ -41,12 +42,12 @@ func NewHandler(svc *Service, mailSvc *mail.Service, dormSvc *dorm.Service, jwxt
 // @Summary 用户注册
 // @Description 注册新用户账号
 // @Tags 用户
-// @Param request body RegisterRequest true "注册信息"
+// @Param request body userApp.RegisterRequest true "注册信息"
 // @Success 200 {object} common.Response{data=UserVO}
 // @Failure 400 {object} common.Response "参数错误"
 // @Router /user/register [post]
 func (h *Handler) Register(c *gin.Context) {
-	var req RegisterRequest
+	var req userApp.RegisterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -65,12 +66,12 @@ func (h *Handler) Register(c *gin.Context) {
 // @Summary 用户登录
 // @Description 用户登录获取 token
 // @Tags 用户
-// @Param request body LoginRequest true "登录信息"
+// @Param request body userApp.LoginRequest true "登录信息"
 // @Success 200 {object} common.Response{data=LoginResponse}
 // @Failure 400 {object} common.Response "参数错误或登录失败"
 // @Router /user/login [post]
 func (h *Handler) Login(c *gin.Context) {
-	var req LoginRequest
+	var req userApp.LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -89,13 +90,13 @@ func (h *Handler) Login(c *gin.Context) {
 // @Summary 刷新登录 token
 // @Description 使用 refresh_token 换取新的 token 和 refresh_token
 // @Tags 用户
-// @Param request body RefreshTokenRequest true "刷新 token 信息"
+// @Param request body userApp.RefreshTokenRequest true "刷新 token 信息"
 // @Success 200 {object} common.Response{data=RefreshTokenResponse}
 // @Failure 400 {object} common.Response "参数错误"
 // @Failure 401 {object} common.Response "refresh token 无效或已过期"
 // @Router /user/token/refresh [post]
 func (h *Handler) RefreshToken(c *gin.Context) {
-	var req RefreshTokenRequest
+	var req userApp.RefreshTokenRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -114,12 +115,12 @@ func (h *Handler) RefreshToken(c *gin.Context) {
 // @Summary 微信登录
 // @Description 通过微信小程序 code 自动登录
 // @Tags 用户
-// @Param request body WeChatLoginRequest true "微信登录信息"
+// @Param request body userApp.WeChatLoginRequest true "微信登录信息"
 // @Success 200 {object} common.Response{data=WeChatLoginResponse}
 // @Failure 400 {object} common.Response "参数错误或登录失败"
 // @Router /user/wechat/login [post]
 func (h *Handler) WeChatLogin(c *gin.Context) {
-	var req WeChatLoginRequest
+	var req userApp.WeChatLoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -139,7 +140,7 @@ func (h *Handler) WeChatLogin(c *gin.Context) {
 // @Description 已有用户绑定微信账号
 // @Tags 用户
 // @Security BearerAuth
-// @Param request body WeChatLoginRequest true "微信登录信息"
+// @Param request body userApp.WeChatLoginRequest true "微信登录信息"
 // @Success 200 {object} common.Response{data=string}
 // @Failure 400 {object} common.Response "参数错误或绑定失败"
 // @Failure 401 {object} common.Response "未登录"
@@ -151,7 +152,7 @@ func (h *Handler) WeChatBind(c *gin.Context) {
 		return
 	}
 
-	var req WeChatLoginRequest
+	var req userApp.WeChatLoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -169,12 +170,12 @@ func (h *Handler) WeChatBind(c *gin.Context) {
 // @Summary 用户退出登录
 // @Description 用户退出登录，传入 refresh_token 时服务端会撤销当前刷新凭证
 // @Tags 用户
-// @Param request body LogoutRequest false "退出登录信息"
+// @Param request body userApp.LogoutRequest false "退出登录信息"
 // @Success 200 {object} common.Response{data=string}
 // @Failure 400 {object} common.Response "参数错误"
 // @Router /user/logout [post]
 func (h *Handler) Logout(c *gin.Context) {
-	var req LogoutRequest
+	var req userApp.LogoutRequest
 	if c.Request.Body != nil && c.Request.ContentLength != 0 {
 		if err := c.ShouldBindJSON(&req); err != nil {
 			common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
@@ -222,7 +223,7 @@ func (h *Handler) GetUserInfo(c *gin.Context) {
 // @Description 更新当前登录用户的个人资料（如QQ号）
 // @Tags 用户
 // @Security BearerAuth
-// @Param request body UpdateProfileRequest true "用户资料"
+// @Param request body userApp.UpdateProfileRequest true "用户资料"
 // @Success 200 {object} common.Response{data=UserVO}
 // @Failure 400 {object} common.Response "参数错误"
 // @Failure 401 {object} common.Response "未登录"
@@ -234,7 +235,7 @@ func (h *Handler) UpdateProfile(c *gin.Context) {
 		return
 	}
 
-	var req UpdateProfileRequest
+	var req userApp.UpdateProfileRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -254,7 +255,7 @@ func (h *Handler) UpdateProfile(c *gin.Context) {
 // @Description 修改登录密码，微信用户首次设置密码可不传 old_password
 // @Tags 用户
 // @Security BearerAuth
-// @Param request body ChangePasswordRequest true "密码信息"
+// @Param request body userApp.ChangePasswordRequest true "密码信息"
 // @Success 200 {object} common.Response{data=string}
 // @Failure 400 {object} common.Response "参数错误或修改失败"
 // @Failure 401 {object} common.Response "未登录"
@@ -266,7 +267,7 @@ func (h *Handler) ChangePassword(c *gin.Context) {
 		return
 	}
 
-	var req ChangePasswordRequest
+	var req userApp.ChangePasswordRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -289,7 +290,7 @@ func (h *Handler) ChangePassword(c *gin.Context) {
 // @Description 验证邮箱验证码后绑定邮箱到当前账号
 // @Tags 用户
 // @Security BearerAuth
-// @Param request body BindEmailRequest true "绑定信息"
+// @Param request body userApp.BindEmailRequest true "绑定信息"
 // @Success 200 {object} common.Response{data=string}
 // @Failure 400 {object} common.Response "参数错误或绑定失败"
 // @Failure 401 {object} common.Response "未登录"
@@ -301,7 +302,7 @@ func (h *Handler) BindEmail(c *gin.Context) {
 		return
 	}
 
-	var req BindEmailRequest
+	var req userApp.BindEmailRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -405,7 +406,7 @@ func (h *Handler) SendCodeToEmail(c *gin.Context) {
 // @Description 绑定第三方系统账号
 // @Tags 用户
 // @Security BearerAuth
-// @Param request body BindRequest true "绑定信息"
+// @Param request body userApp.BindRequest true "绑定信息"
 // @Success 200 {object} common.Response{data=types.DormBindResponse}
 // @Failure 400 {object} common.Response "参数错误或绑定失败"
 // @Failure 401 {object} common.Response "未登录"
@@ -413,7 +414,7 @@ func (h *Handler) SendCodeToEmail(c *gin.Context) {
 func (h *Handler) SysBind(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
-	var req BindRequest
+	var req userApp.BindRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -504,7 +505,7 @@ func (h *Handler) SysStatus(c *gin.Context) {
 		return
 	}
 
-	var req CheckBindStatusRequest
+	var req userApp.CheckBindStatusRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -522,7 +523,7 @@ func (h *Handler) SysStatus(c *gin.Context) {
 // @Description 解绑第三方系统账号
 // @Tags 用户
 // @Security BearerAuth
-// @Param request body UnbindRequest true "解绑信息"
+// @Param request body userApp.UnbindRequest true "解绑信息"
 // @Success 200 {object} common.Response{data=string}
 // @Failure 400 {object} common.Response "参数错误或解绑失败"
 // @Failure 401 {object} common.Response "未登录"
@@ -534,7 +535,7 @@ func (h *Handler) SysUnbind(c *gin.Context) {
 		return
 	}
 
-	var req UnbindRequest
+	var req userApp.UnbindRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -587,13 +588,13 @@ func (h *Handler) ForgotPasswordSendCode(c *gin.Context) {
 // @Summary 忘记密码 - 重置密码
 // @Description 通过邮箱验证码重置密码
 // @Tags 认证
-// @Param request body ForgotPasswordResetRequest true "重置信息"
+// @Param request body userApp.ForgotPasswordResetRequest true "重置信息"
 // @Success 200 {object} common.Response{data=string}
 // @Failure 400 {object} common.Response "参数错误或验证失败"
 // @Failure 500 {object} common.Response "服务器错误"
 // @Router /auth/password/reset [post]
 func (h *Handler) ForgotPasswordReset(c *gin.Context) {
-	var req ForgotPasswordResetRequest
+	var req userApp.ForgotPasswordResetRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return

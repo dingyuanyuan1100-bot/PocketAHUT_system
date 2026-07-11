@@ -1,4 +1,4 @@
-package user
+package interfaces
 
 import (
 	"github.com/domye/campus/middleware"
