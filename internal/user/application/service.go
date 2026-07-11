@@ -14,6 +14,7 @@ import (
 	"github.com/domye/campus/internal/shared"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	userDB "github.com/domye/campus/storage/database/user"
+	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 )
 
 // ---------- 身份令牌基础设施 ----------
@@ -118,7 +119,7 @@ func (s *Service) Register(ctx context.Context, req *RegisterRequest, ip, userAg
 	}
 
 	if err := userDB.CreateUser(ctx, user); err != nil {
-		if common.IsDuplicateKeyError(err) {
+		if infrastructure.IsDuplicateKeyError(err) {
 			if _, emailErr := userDB.GetUserByEmail(ctx, normalizedEmail); emailErr == nil {
 				return nil, errors.New("邮箱已被注册")
 			}
@@ -245,7 +246,7 @@ func (s *Service) WeChatLogin(ctx context.Context, code, ip, userAgent string) (
 			if createErr == nil {
 				break
 			}
-			if !common.IsDuplicateKeyError(createErr) || retry == 3 {
+			if !infrastructure.IsDuplicateKeyError(createErr) || retry == 3 {
 				return nil, fmt.Errorf("创建用户失败: %w", createErr)
 			}
 			username = baseUsername + "_" + common.GetRandomString(4)
@@ -315,7 +316,7 @@ func (s *Service) UpdateProfile(ctx context.Context, userID string, req *UpdateP
 	userName := strings.TrimSpace(req.Username)
 	if userName != "" {
 		if err := userDB.UpdateUserUsername(ctx, uid, userName); err != nil {
-			if common.IsDuplicateKeyError(err) {
+			if infrastructure.IsDuplicateKeyError(err) {
 				return nil, errors.New("用户名已存在")
 			}
 			return nil, fmt.Errorf("更新用户名失败: %w", err)
@@ -404,7 +405,7 @@ func (s *Service) BindEmail(ctx context.Context, userID string, email, code stri
 
 	normalizedEmail := strings.TrimSpace(email)
 	if err := userDB.UpdateUserEmail(ctx, uid, &normalizedEmail); err != nil {
-		if common.IsDuplicateKeyError(err) {
+		if infrastructure.IsDuplicateKeyError(err) {
 			return errors.New("该邮箱已被其他账号绑定")
 		}
 		return fmt.Errorf("绑定邮箱失败: %w", err)

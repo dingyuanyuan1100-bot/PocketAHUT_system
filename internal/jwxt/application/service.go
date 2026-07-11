@@ -23,6 +23,7 @@ import (
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"golang.org/x/sync/singleflight"
+	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 )
 
 // jwxtLoginSingle 防止并发重复登录教务系统（包级别，按 sysUserAccount 隔离）
@@ -54,7 +55,7 @@ func (s *Service) resolveJwxtCreds(ctx context.Context, userID string) (sysUserA
 	if err != nil {
 		return "", "", errors.New("未绑定教务系统")
 	}
-	plainPwd, err := common.DecryptSysPassword(sysUser.Password)
+	plainPwd, err := infrastructure.DecryptSysPassword(sysUser.Password)
 	if err != nil {
 		return "", "", fmt.Errorf("密码解密失败: %w", err)
 	}
@@ -464,7 +465,7 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 		return nil, fmt.Errorf("存储凭证失败: %w", err)
 	}
 
-	encryptedPwd, err := common.EncryptSysPassword(password)
+	encryptedPwd, err := infrastructure.EncryptSysPassword(password)
 	if err != nil {
 		return nil, fmt.Errorf("密码加密失败: %w", err)
 	}
@@ -576,7 +577,7 @@ func (s *Service) GetJwxtTextbooks(ctx context.Context, userID string, params Jw
 		return nil, errors.New("解析教材数据失败")
 	}
 
-	_ = jwxtCache.SetTextbook(ctx, userID, params.Xnxqid, items, 6*time.Hour+common.AddRandomTimeShift(-1*time.Hour, 1*time.Hour))
+	_ = jwxtCache.SetTextbook(ctx, userID, params.Xnxqid, items, 6*time.Hour+infrastructure.AddRandomTimeShift(-1*time.Hour, 1*time.Hour))
 	return items, nil
 }
 
@@ -662,7 +663,7 @@ func (s *Service) GetJwxtExamSchedule(ctx context.Context, userID string, params
 	}
 	allList = filtered
 
-	if err := jwxtCache.SetExam(ctx, userID, params.Semester, allList, 3*time.Hour+common.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
+	if err := jwxtCache.SetExam(ctx, userID, params.Semester, allList, 3*time.Hour+infrastructure.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
 		common.SysError("写入考试安排缓存失败: " + err.Error())
 	}
 
@@ -700,7 +701,7 @@ func (s *Service) GetJwxtTrainingPlan(ctx context.Context, userID string, filter
 	}
 
 	// 3. 写入缓存（24h + 随机偏移防雪崩）
-	_ = jwxtCache.SetTrainingPlan(ctx, userID, allItems, 8*time.Hour+common.AddRandomTimeShift(-2*time.Hour, 2*time.Hour))
+	_ = jwxtCache.SetTrainingPlan(ctx, userID, allItems, 8*time.Hour+infrastructure.AddRandomTimeShift(-2*time.Hour, 2*time.Hour))
 
 	return filterItems(allItems, filter), nil
 }
@@ -761,6 +762,6 @@ func (s *Service) GetJwxtRankingProof(ctx context.Context, userID string, dyz st
 		return nil, fmt.Errorf("排名数据解析失败: %w", err)
 	}
 
-	_ = jwxtCache.SetRankingProof(ctx, userID, result, 4*time.Hour+common.AddRandomTimeShift(-1*time.Hour, 1*time.Hour))
+	_ = jwxtCache.SetRankingProof(ctx, userID, result, 4*time.Hour+infrastructure.AddRandomTimeShift(-1*time.Hour, 1*time.Hour))
 	return result, nil
 }

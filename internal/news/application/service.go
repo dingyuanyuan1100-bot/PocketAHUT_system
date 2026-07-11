@@ -18,6 +18,7 @@ import (
 	newsCache "github.com/domye/campus/storage/redis/news"
 	newsdomain "github.com/domye/campus/internal/news/domain"
 	"github.com/go-resty/resty/v2"
+	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 )
 
 const (
@@ -73,7 +74,7 @@ func (s *Service) GetNews(ctx context.Context, newsType NewsType) ([]NewsItem, e
 
 	// 转回 oldTypes 存入缓存
 	oldItems := toOldNewsItems(items)
-	_ = newsCache.SetList(ctx, string(newsType), oldItems, newsListCacheTTL+common.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
+	_ = newsCache.SetList(ctx, string(newsType), oldItems, newsListCacheTTL+infrastructure.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
 	return items, nil
 }
 
@@ -176,7 +177,7 @@ func (s *Service) GetArticleContent(ctx context.Context, articleURL string, user
 	}
 
 	oldContent := toOldArticleContent(content)
-	_ = newsCache.SetArticle(ctx, urlHash, viaVPN, oldContent, articleCacheTTL+common.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter))
+	_ = newsCache.SetArticle(ctx, urlHash, viaVPN, oldContent, articleCacheTTL+infrastructure.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter))
 	return content, nil
 }
 

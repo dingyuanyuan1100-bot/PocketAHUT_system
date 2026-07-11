@@ -16,6 +16,7 @@ import (
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
+	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 )
 
 // DormGateway 晚寝系统 HTTP 接口，只负责单次请求，不包含 Token 管理和重试。
@@ -196,7 +197,7 @@ func (s *Service) GetDormTaskInfo(userID string) (*DormTaskInfo, *common.AppErro
 	if err != nil {
 		return nil, common.WrapAppError(common.ErrCodeNotBound, "未绑定晚寝系统", err)
 	}
-	plainPwd, err := common.DecryptSysPassword(sysUser.Password)
+	plainPwd, err := infrastructure.DecryptSysPassword(sysUser.Password)
 	if err != nil {
 		return nil, common.WrapAppError(common.ErrCodeInternal, "密码解密失败", err)
 	}
@@ -224,7 +225,7 @@ func (s *Service) DoDormSign(userID string) (*DormSignResult, *common.AppError) 
 	if err != nil {
 		return nil, common.WrapAppError(common.ErrCodeNotBound, "未绑定晚寝系统", err)
 	}
-	plainPwd, err := common.DecryptSysPassword(sysUser.Password)
+	plainPwd, err := infrastructure.DecryptSysPassword(sysUser.Password)
 	if err != nil {
 		return nil, common.WrapAppError(common.ErrCodeInternal, "密码解密失败", err)
 	}
@@ -303,7 +304,7 @@ func (s *Service) BindDorm(ctx context.Context, userID, sysUserAccount, password
 		Success:   1,
 	})
 
-	encryptedPwd, err := common.EncryptSysPassword(password)
+	encryptedPwd, err := infrastructure.EncryptSysPassword(password)
 	if err != nil {
 		return nil, common.WrapAppError(common.ErrCodeInternal, "密码加密失败", err)
 	}
