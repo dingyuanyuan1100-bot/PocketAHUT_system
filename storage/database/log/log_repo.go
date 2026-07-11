@@ -85,22 +85,22 @@ type LoginLogFilter struct {
 	EndDate   string
 }
 
-func (r *LogRepo) ListLoginLogs(ctx context.Context, f LoginLogFilter, page, size int) (total int64, logs []LoginLog, err error) {
+func (r *LogRepo) ListLoginLogs(ctx context.Context, loginLogFilter LoginLogFilter, page, size int) (total int64, logs []LoginLog, err error) {
 	query := r.db.WithContext(ctx).Model(&LoginLog{})
-	if f.UserID != "" {
-		query = query.Where("user_id = ?", f.UserID)
+	if loginLogFilter.UserID != "" {
+		query = query.Where("user_id = ?", loginLogFilter.UserID)
 	}
-	if f.Success != nil {
-		query = query.Where("success = ?", *f.Success)
+	if loginLogFilter.Success != nil {
+		query = query.Where("success = ?", *loginLogFilter.Success)
 	}
-	if f.LoginType > 0 {
-		query = query.Where("type = ?", f.LoginType)
+	if loginLogFilter.LoginType > 0 {
+		query = query.Where("type = ?", loginLogFilter.LoginType)
 	}
-	if f.StartDate != "" {
-		query = query.Where("created_at >= ?", f.StartDate)
+	if loginLogFilter.StartDate != "" {
+		query = query.Where("created_at >= ?", loginLogFilter.StartDate)
 	}
-	if f.EndDate != "" {
-		query = query.Where("created_at <= ?", f.EndDate+" 23:59:59")
+	if loginLogFilter.EndDate != "" {
+		query = query.Where("created_at <= ?", loginLogFilter.EndDate+" 23:59:59")
 	}
 
 	if err := query.Count(&total).Error; err != nil {
@@ -121,25 +121,25 @@ type OperationLogFilter struct {
 	EndDate   string
 }
 
-func (r *LogRepo) ListOperationLogs(ctx context.Context, f OperationLogFilter, page, size int) (total int64, logs []OperationLog, err error) {
+func (r *LogRepo) ListOperationLogs(ctx context.Context, operationLogFilter OperationLogFilter, page, size int) (total int64, logs []OperationLog, err error) {
 	query := r.db.WithContext(ctx).Model(&OperationLog{})
-	if f.UserID != "" {
-		query = query.Where("user_id = ?", f.UserID)
+	if operationLogFilter.UserID != "" {
+		query = query.Where("user_id = ?", operationLogFilter.UserID)
 	}
-	if f.Action != "" {
-		query = query.Where("action = ?", f.Action)
+	if operationLogFilter.Action != "" {
+		query = query.Where("action = ?", operationLogFilter.Action)
 	}
-	if f.Success != nil {
-		query = query.Where("success = ?", *f.Success)
+	if operationLogFilter.Success != nil {
+		query = query.Where("success = ?", *operationLogFilter.Success)
 	}
-	if f.OpType > 0 {
-		query = query.Where("type = ?", f.OpType)
+	if operationLogFilter.OpType > 0 {
+		query = query.Where("type = ?", operationLogFilter.OpType)
 	}
-	if f.StartDate != "" {
-		query = query.Where("created_at >= ?", f.StartDate)
+	if operationLogFilter.StartDate != "" {
+		query = query.Where("created_at >= ?", operationLogFilter.StartDate)
 	}
-	if f.EndDate != "" {
-		query = query.Where("created_at <= ?", f.EndDate+" 23:59:59")
+	if operationLogFilter.EndDate != "" {
+		query = query.Where("created_at <= ?", operationLogFilter.EndDate+" 23:59:59")
 	}
 
 	if err := query.Count(&total).Error; err != nil {
