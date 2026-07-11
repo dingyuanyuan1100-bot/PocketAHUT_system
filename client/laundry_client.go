@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/types"
+	laundryDomain "github.com/domye/campus/internal/laundry/domain"
 	"github.com/go-resty/resty/v2"
 )
 
@@ -38,8 +38,8 @@ func NewLaundryClient(transport *http.Transport) LaundryClient {
 
 // QueryLaundryDevices 查询洗衣机设备列表
 // floorCode 为空字符串时查询所有楼层
-func (c LaundryClient) QueryLaundryDevices(positionId string, page, pageSize int, floorCode string) (*types.LaundryDeviceQueryResponse, error) {
-	reqBody := types.LaundryDeviceQueryRequest{
+func (c LaundryClient) QueryLaundryDevices(positionId string, page, pageSize int, floorCode string) (*laundryDomain.LaundryDeviceQueryResponse, error) {
+	reqBody := laundryDomain.LaundryDeviceQueryRequest{
 		PositionId:   positionId,
 		CategoryCode: "00",
 		Page:         page,
@@ -47,7 +47,7 @@ func (c LaundryClient) QueryLaundryDevices(positionId string, page, pageSize int
 		PageSize:     pageSize,
 	}
 
-	var result types.LaundryDeviceQueryResponse
+	var result laundryDomain.LaundryDeviceQueryResponse
 	resp, err := c.http_client.R().
 		SetHeader("Content-Type", "application/json").
 		SetBody(&reqBody).

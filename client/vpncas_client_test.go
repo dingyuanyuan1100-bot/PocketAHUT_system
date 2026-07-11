@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/domye/campus/types"
+	electricityDomain "github.com/domye/campus/internal/electricity/domain"
+	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/stretchr/testify/require"
 )
 
@@ -16,7 +17,7 @@ func TestVpnCasBuildVPNURLAddsLeadingSlashAndUsesKnownMapping(t *testing.T) {
 	got, err := c.BuildVPNURL("jwxt", "jsxsd/xk/LoginToXk")
 
 	require.NoError(t, err)
-	info := types.VpnHashMapping["jwxt"]
+	info := vpncasDomain.VpnHashMapping["jwxt"]
 	require.Equal(t, VpnCasBaseURL+"/"+info.Protocol+"/"+info.Hash+"/jsxsd/xk/LoginToXk", got)
 }
 
@@ -84,8 +85,8 @@ func TestBuildEncodedBase64EncodesAccountAndPassword(t *testing.T) {
 }
 
 func TestCheckUnauthorizedOnlyMatchesHasCodeWithUnauthorizedCode(t *testing.T) {
-	require.True(t, checkUnauthorized(types.ElectricityBalanceResponse{Code: 10001}))
-	require.False(t, checkUnauthorized(types.ElectricityBalanceResponse{Code: 0}))
+	require.True(t, checkUnauthorized(electricityDomain.ElectricityBalanceResponse{Code: 10001}))
+	require.False(t, checkUnauthorized(electricityDomain.ElectricityBalanceResponse{Code: 0}))
 	require.False(t, checkUnauthorized(struct{ Code int }{Code: 10001}))
 }
 

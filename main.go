@@ -15,22 +15,35 @@ import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/internal/canteen"
-	"github.com/domye/campus/internal/classroom"
-	"github.com/domye/campus/internal/comment"
-	"github.com/domye/campus/internal/dorm"
-	"github.com/domye/campus/internal/electricity"
-	"github.com/domye/campus/internal/jwxt"
-	"github.com/domye/campus/internal/laundry"
-	"github.com/domye/campus/internal/library"
+	canteenApp "github.com/domye/campus/internal/canteen/application"
+	canteenInterfaces "github.com/domye/campus/internal/canteen/interfaces"
+	classroomApp "github.com/domye/campus/internal/classroom/application"
+	classroomInterfaces "github.com/domye/campus/internal/classroom/interfaces"
+	commentApp "github.com/domye/campus/internal/comment/application"
+	commentInterfaces "github.com/domye/campus/internal/comment/interfaces"
+	dormApp "github.com/domye/campus/internal/dorm/application"
+	dormInterfaces "github.com/domye/campus/internal/dorm/interfaces"
+	electricityApp "github.com/domye/campus/internal/electricity/application"
+	electricityInterfaces "github.com/domye/campus/internal/electricity/interfaces"
+	jwxtApp "github.com/domye/campus/internal/jwxt/application"
+	jwxtInterfaces "github.com/domye/campus/internal/jwxt/interfaces"
+	laundryApp "github.com/domye/campus/internal/laundry/application"
+	laundryInterfaces "github.com/domye/campus/internal/laundry/interfaces"
+	libApp "github.com/domye/campus/internal/library/application"
+	libInterfaces "github.com/domye/campus/internal/library/interfaces"
 	"github.com/domye/campus/internal/mail"
-	"github.com/domye/campus/internal/news"
-	"github.com/domye/campus/internal/notification"
-	"github.com/domye/campus/internal/scheduler"
+	newsApp "github.com/domye/campus/internal/news/application"
+	newsInterfaces "github.com/domye/campus/internal/news/interfaces"
+	notificationApp "github.com/domye/campus/internal/notification/application"
+	notificationInterfaces "github.com/domye/campus/internal/notification/interfaces"
+	schedulerApp "github.com/domye/campus/internal/scheduler/application"
+	schedulerInterfaces "github.com/domye/campus/internal/scheduler/interfaces"
 	"github.com/domye/campus/internal/shared"
-	"github.com/domye/campus/internal/stats"
-	"github.com/domye/campus/internal/user"
-	"github.com/domye/campus/internal/vpncas"
+	statsApp "github.com/domye/campus/internal/stats/application"
+	statsInterfaces "github.com/domye/campus/internal/stats/interfaces"
+	userApp "github.com/domye/campus/internal/user/application"
+	userInterfaces "github.com/domye/campus/internal/user/interfaces"
+	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/router"
@@ -115,34 +128,34 @@ func main() {
 	// ---------- 领域层装配（按依赖顺序） ----------
 
 	dormClient := clientFactory.NewDormClient()
-	dormSvc := dorm.NewService(dormClient, recorder)
-	dormHandler := dorm.NewHandler(dormSvc)
+	dormSvc := dormApp.NewService(dormClient, recorder)
+	dormHandler := dormInterfaces.NewHandler(dormSvc)
 
 	laundryClient := clientFactory.NewLaundryClient()
-	laundrySvc := laundry.NewService(laundryClient)
-	laundryHandler := laundry.NewHandler(laundrySvc)
+	laundrySvc := laundryApp.NewService(laundryClient)
+	laundryHandler := laundryInterfaces.NewHandler(laundrySvc)
 
 	electricityClient := clientFactory.NewElectricityClient()
-	electricitySvc := electricity.NewService(electricityClient)
-	electricityHandler := electricity.NewHandler(electricitySvc)
+	electricitySvc := electricityApp.NewService(electricityClient)
+	electricityHandler := electricityInterfaces.NewHandler(electricitySvc)
 
 	classroomClient := clientFactory.NewClassroomClient()
-	classroomSvc := classroom.NewService(classroomClient)
-	classroomHandler := classroom.NewHandler(classroomSvc)
+	classroomSvc := classroomApp.NewService(classroomClient)
+	classroomHandler := classroomInterfaces.NewHandler(classroomSvc)
 
 	vpnCasClient := clientFactory.NewVpnCasClient()
-	vpnCasSvc := vpncas.NewService(vpnCasClient)
+	vpnCasSvc := vpncasApp.NewService(vpnCasClient)
 
 	jwxtClient := clientFactory.NewJwxtClient()
-	var jwxtVpn *vpncas.Service
+	var jwxtVpn *vpncasApp.Service
 	if config.JwxtVpnEnabled() {
 		jwxtVpn = vpnCasSvc
 	}
-	jwxtSvc := jwxt.NewService(jwxtClient, jwxtVpn)
-	jwxtHandler := jwxt.NewHandler(jwxtSvc)
+	jwxtSvc := jwxtApp.NewService(jwxtClient, jwxtVpn)
+	jwxtHandler := jwxtInterfaces.NewHandler(jwxtSvc)
 
-	newsSvc := news.NewService()
-	newsHandler := news.NewHandler(newsSvc)
+	newsSvc := newsApp.NewService()
+	newsHandler := newsInterfaces.NewHandler(newsSvc)
 	newsSvc.SetVpnClient(vpnCasSvc)
 
 	// 邮箱验证码服务（需要嵌入模板，在 NewService 前赋值）
@@ -154,24 +167,24 @@ func main() {
 	}
 
 	// statsService 用于启动后台清理协程
-	statsSvc := stats.NewService()
-	statsHandler := stats.NewHandler(statsSvc)
+	statsSvc := statsApp.NewService()
+	statsHandler := statsInterfaces.NewHandler(statsSvc)
 
-	canteenSvc := canteen.NewService()
-	canteenHandler := canteen.NewHandler(canteenSvc)
+	canteenSvc := canteenApp.NewService()
+	canteenHandler := canteenInterfaces.NewHandler(canteenSvc)
 
-	librarySvc := library.NewService()
-	libraryHandler := library.NewHandler(librarySvc)
+	librarySvc := libApp.NewService()
+	libraryHandler := libInterfaces.NewHandler(librarySvc)
 
 	// userSvc 依赖 mailSvc 和 recorder
-	userSvc := user.NewService(recorder, mailSvc)
-	userHandler := user.NewHandler(userSvc, mailSvc, dormSvc, jwxtSvc, vpnCasSvc)
+	userSvc := userApp.NewService(recorder, mailSvc)
+	userHandler := userInterfaces.NewHandler(userSvc, mailSvc, dormSvc, jwxtSvc, vpnCasSvc)
 
-	commentSvc := comment.NewService()
-	commentHandler := comment.NewHandler(commentSvc)
+	commentSvc := commentApp.NewService()
+	commentHandler := commentInterfaces.NewHandler(commentSvc)
 
-	notificationSvc := notification.NewService()
-	notificationHandler := notification.NewHandler(notificationSvc)
+	notificationSvc := notificationApp.NewService()
+	notificationHandler := notificationInterfaces.NewHandler(notificationSvc)
 
 	// ---------- 后台清理协程 ----------
 
@@ -183,18 +196,18 @@ func main() {
 
 	// ---------- 定时任务调度器 ----------
 
-	taskHandler := scheduler.NewHandler(nil)
+	taskHandler := schedulerInterfaces.NewHandler(nil)
 
 	if config.SchedulerEnabled() {
-		sch := scheduler.NewScheduler(electricitySvc, jwxtSvc, clientFactory.MailClient())
+		sch := schedulerApp.NewScheduler(electricitySvc, jwxtSvc, clientFactory.MailClient())
 		if err := sch.SetElectricityTemplate(lowElectricityTemplate); err != nil {
 			common.SysError(err.Error())
 		}
 		if err := sch.SetGradeTemplate(gradeUpdateTemplate); err != nil {
 			common.SysError(err.Error())
 		}
-		scheduler.SetGlobalScheduler(sch)
-		taskHandler = scheduler.NewHandler(sch)
+		schedulerInterfaces.SetGlobalScheduler(sch)
+		taskHandler = schedulerInterfaces.NewHandler(sch)
 		common.Go(func() { sch.Start(context.Background()) })
 	}
 

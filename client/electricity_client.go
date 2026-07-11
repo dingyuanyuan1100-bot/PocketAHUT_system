@@ -16,8 +16,8 @@ import (
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
-	"github.com/domye/campus/types"
 	"github.com/go-resty/resty/v2"
 )
 
@@ -76,7 +76,7 @@ func encryptElectricityPassword(password string) (string, error) {
 }
 
 // ElectricityLogin 电费系统登录
-func (c *ElectricityClient) ElectricityLogin(username, password string) (*types.ElectricityLoginResult, error) {
+func (c *ElectricityClient) ElectricityLogin(username, password string) (*elecDomain.ElectricityLoginResult, error) {
 	encryptedPwd, err := encryptElectricityPassword(password)
 	if err != nil {
 		return nil, fmt.Errorf("密码加密失败: %w", err)
@@ -103,7 +103,7 @@ func (c *ElectricityClient) ElectricityLogin(username, password string) (*types.
 		return nil, fmt.Errorf("登录请求失败，状态码: %d", resp.StatusCode())
 	}
 
-	loginResult := &types.ElectricityLoginResult{Code: result.Code, Msg: result.Msg}
+	loginResult := &elecDomain.ElectricityLoginResult{Code: result.Code, Msg: result.Msg}
 	if result.Code == 0 {
 		loginResult.Success = true
 		cookies := resp.Cookies()
@@ -174,7 +174,7 @@ func (c *ElectricityClient) doRequest(method, path string, body map[string]strin
 
 // checkUnauthorized 检查响应是否未授权（Code=10001）
 func checkUnauthorized(result any) bool {
-	if r, ok := result.(types.HasCode); ok {
+	if r, ok := result.(elecDomain.HasCode); ok {
 		return r.GetCode() == 10001
 	}
 	return false

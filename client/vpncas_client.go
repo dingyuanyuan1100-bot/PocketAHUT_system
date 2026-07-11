@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/types"
+	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/go-resty/resty/v2"
 	"golang.org/x/net/publicsuffix"
 )
@@ -174,7 +174,7 @@ func (c *VpnCasClient) TriggerSession(ctx context.Context, cookies map[string]st
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	hash := types.DomainToVpnHash(host)
+	hash := vpncasDomain.DomainToVpnHash(host)
 	triggerURL := fmt.Sprintf("%s/%s/%s/", VpnCasBaseURL, scheme, hash)
 
 	req := c.httpClient.R().SetContext(ctx)
@@ -192,7 +192,7 @@ func (c *VpnCasClient) TriggerSession(ctx context.Context, cookies map[string]st
 
 // BuildVPNURL 根据系统标识和内部路径构建 VPN 代理 URL
 func (c *VpnCasClient) BuildVPNURL(system, internalPath string) (string, error) {
-	info, ok := types.VpnHashMapping[system]
+	info, ok := vpncasDomain.VpnHashMapping[system]
 	if !ok {
 		return "", fmt.Errorf("未知的系统标识: %s", system)
 	}
@@ -247,7 +247,7 @@ func ParseCookieSyncResponse(raw []byte) map[string]string {
 // ---------- CAS 登录流程（内部） ----------
 
 func (c *VpnCasClient) getLoginPage(ctx context.Context, jar *cookiejar.Jar) (string, error) {
-	casHash := types.VpnHashMapping["cas"].Hash
+	casHash := vpncasDomain.VpnHashMapping["cas"].Hash
 	serviceURL := url.QueryEscape("https://vpncas.ahut.edu.cn/login?cas_login=true")
 	path := fmt.Sprintf("/https/%s/cas/login?service=%s", casHash, serviceURL)
 
@@ -276,7 +276,7 @@ func (c *VpnCasClient) getLoginPage(ctx context.Context, jar *cookiejar.Jar) (st
 }
 
 func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, username, password, execution string) error {
-	casHash := types.VpnHashMapping["cas"].Hash
+	casHash := vpncasDomain.VpnHashMapping["cas"].Hash
 	serviceURL := url.QueryEscape("https://vpncas.ahut.edu.cn/login?cas_login=true")
 	loginURL := fmt.Sprintf("%s/https/%s/cas/login?service=%s", VpnCasBaseURL, casHash, serviceURL)
 

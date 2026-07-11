@@ -1,0 +1,282 @@
+package interfaces
+
+import (
+	"github.com/domye/campus/common"
+	"github.com/domye/campus/internal/jwxt/application"
+	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
+	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/middleware"
+
+	"github.com/gin-gonic/gin"
+)
+
+// Handler 教务系统 HTTP 处理器
+type Handler struct {
+	svc *application.Service
+}
+
+// NewHandler 创建教务系统 HTTP 处理器
+func NewHandler(svc *application.Service) *Handler {
+	return &Handler{svc: svc}
+}
+
+// failJwxt 教务系统统一错误响应（区分业务错误与上游错误）
+func failJwxt(c *gin.Context, err error) {
+	common.FailWithError(c, common.NewAppError(common.ErrCodeUpstreamError, "查询失败: "+err.Error()))
+}
+
+// GetJwxtTextbooks godoc
+// @Summary 查询教材
+// @Description 查询教务系统教材确认信息
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param xnxqid query string true "开课学期，如 2025-2026-1"
+// @Success 200 {object} common.Response{data=[]JwxtTextbookItem}
+// @Failure 400 {object} common.Response "参数错误或查询失败"
+// @Failure 401 {object} common.Response "未登录"
+// @Router /jwxt/textbooks [get]
+func (h *Handler) GetJwxtTextbooks(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var req application.JwxtTextbookRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		return
+	}
+	if req.Xnxqid == "" {
+		req.Xnxqid = shared.GetCurrentSemester()
+	}
+
+	items, err := h.svc.GetJwxtTextbooks(c.Request.Context(), userID, req)
+	if err != nil {
+		failJwxt(c, err)
+		return
+	}
+
+	common.Success(c, items)
+}
+
+// GetJwxtGrades godoc
+// @Summary 查询成绩
+// @Description 查询教务系统成绩（若含未评教则用培养方案数据交叉校验）
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param semester query string false "开课学期，如 2024-2025-1"
+// @Param course query string false "课程名称，支持模糊查询"
+// @Param type query string false "课程性质，可选值：必修、选修"
+// @Success 200 {object} common.Response{data=[]JwxtGradeResponse}
+// @Failure 400 {object} common.Response "参数错误或查询失败"
+// @Failure 401 {object} common.Response "未登录"
+// @Failure 500 {object} common.Response "解析数据失败"
+// @Router /jwxt/grades [get]
+func (h *Handler) GetJwxtGrades(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var req application.JwxtGradeQueryRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		return
+	}
+
+	grades, err := h.svc.GetJwxtGradesWithPlan(c.Request.Context(), userID, req)
+	if err != nil {
+		failJwxt(c, err)
+		return
+	}
+
+	common.Success(c, grades)
+}
+
+// GetJwxtGradeDetail godoc
+// @Summary 查询成绩明细
+// @Description 查询某门课程的平时分、期末成绩等明细
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param jx0404id query string true "教学任务ID"
+// @Param cj0708id query string true "成绩记录ID"
+// @Param zcj query string true "总成绩"
+// @Success 200 {object} common.Response{data=JwxtGradeDetailResponse}
+// @Failure 400 {object} common.Response "参数错误或查询失败"
+// @Failure 401 {object} common.Response "未登录"
+// @Router /jwxt/grades/detail [get]
+func (h *Handler) GetJwxtGradeDetail(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var req application.JwxtGradeDetailRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		return
+	}
+	if req.Jx0404id == "" || req.Cj0708id == "" || req.Zcj == "" {
+		common.FailWithError(c, common.NewAppError(common.ErrCodeMissingParam, "参数不完整，需要 jx0404id、cj0708id、zcj"))
+		return
+	}
+
+	detail, err := h.svc.GetJwxtGradeDetail(userID, req)
+	if err != nil {
+		failJwxt(c, err)
+		return
+	}
+
+	common.Success(c, detail)
+}
+
+// GetJwxtExamSchedule godoc
+// @Summary 查询考试安排
+// @Description 查询教务系统考试安排
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param semester query string false "开课学期，如 2024-2025-1"
+// @Success 200 {object} common.Response{data=[]JwxtExamScheduleResponse}
+// @Failure 400 {object} common.Response "参数错误或查询失败"
+// @Failure 401 {object} common.Response "未登录"
+// @Router /jwxt/exam [get]
+func (h *Handler) GetJwxtExamSchedule(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var req application.JwxtExamScheduleRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		return
+	}
+	grade, err := h.svc.GetJwxtExamSchedule(c.Request.Context(), userID, req)
+	if err != nil {
+		failJwxt(c, err)
+		return
+	}
+	common.Success(c, grade)
+}
+
+// GetJwxtTrainingPlan godoc
+// @Summary 查询培养方案
+// @Description 查询教务系统培养方案，支持按课程体系/属性/名称/学期筛选与分页
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param course_system query string false "课程体系"
+// @Param course_attr query string false "课程属性（必修/选修）"
+// @Param course_name query string false "课程名称（模糊搜索）"
+// @Param semester query string false "开设学期"
+// @Param page query int false "页码（默认 1）"
+// @Param size query int false "每页条数（默认 20，最大 100）"
+// @Success 200 {object} common.Response{data=map[string]any}
+// @Failure 400 {object} common.Response "查询失败"
+// @Failure 401 {object} common.Response "未登录"
+// @Router /jwxt/training-plan [get]
+func (h *Handler) GetJwxtTrainingPlan(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var filter application.JwxtTrainingPlanFilter
+	if err := c.ShouldBindQuery(&filter); err != nil {
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		return
+	}
+
+	all, err := h.svc.GetJwxtTrainingPlan(c.Request.Context(), userID, filter)
+	if err != nil {
+		failJwxt(c, err)
+		return
+	}
+
+	// 分页
+	page := shared.GetPage(c)
+	size := shared.GetSize(c)
+	total := len(all)
+	start := (page - 1) * size
+	if start >= total {
+		common.Success(c, map[string]any{"total": total, "rows": []application.JwxtTrainingPlanItem{}})
+		return
+	}
+	end := start + size
+	if end > total {
+		end = total
+	}
+
+	common.Success(c, map[string]any{
+		"total": total,
+		"rows":  all[start:end],
+	})
+}
+
+// GetJwxtClassSchedule godoc
+// @Summary 查询课程表
+// @Description 查询整个学期的课程表
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param semester query string false "开课学期，如 2024-2025-1"
+// @Success 200 {object} common.Response{data=[]JwxtClassScheduleResponse}
+// @Failure 400 {object} common.Response "参数错误或查询失败"
+// @Failure 401 {object} common.Response "未登录"
+// @Failure 500 {object} common.Response "解析数据失败"
+// @Router /jwxt/course [get]
+func (h *Handler) GetJwxtClassSchedule(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var req application.JwxtClassScheduleRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		return
+	}
+	html, err := h.svc.GetJwxtClassSchedule(userID, req)
+	if err != nil {
+		failJwxt(c, err)
+		return
+	}
+	allList, err := parser.ParseClassSchedule(html)
+	if err != nil {
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInternal, "解析课表数据失败"))
+		return
+	}
+	common.Success(c, allList)
+}
+
+// GetJwxtRankingProof godoc
+// @Summary 查询成绩排名证明
+// @Description 从教务系统获取成绩排名证明 PDF 并解析为结构化 JSON（缓存 4 小时）
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param dyz query string false "打印纸张类型，默认 0"
+// @Success 200 {object} common.Response{data=JwxtRankingProofResponse}
+// @Failure 400 {object} common.Response "参数错误或查询失败"
+// @Failure 401 {object} common.Response "未登录"
+// @Router /jwxt/ranking [get]
+func (h *Handler) GetJwxtRankingProof(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		common.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	dyz := c.DefaultQuery("dyz", "0")
+
+	result, err := h.svc.GetJwxtRankingProof(c.Request.Context(), userID, dyz)
+	if err != nil {
+		failJwxt(c, err)
+		return
+	}
+
+	common.Success(c, result)
+}

@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/types"
+	dormDomain "github.com/domye/campus/internal/dorm/domain"
 	"github.com/go-resty/resty/v2"
 )
 
@@ -38,8 +38,8 @@ func NewDormClient(transport *http.Transport) DormClient {
 // ---------- HTTP 协议交互 ----------
 
 // DormLogin 登录晚寝系统，返回登录响应（不含 Redis 持久化）
-func (c DormClient) DormLogin(sysUserAccount, password string) (*types.DormLoginResponse, error) {
-	var result types.DormLoginResponse
+func (c DormClient) DormLogin(sysUserAccount, password string) (*dormDomain.DormLoginResponse, error) {
+	var result dormDomain.DormLoginResponse
 	var errResp map[string]any
 
 	resp, err := c.httpClient.R().
