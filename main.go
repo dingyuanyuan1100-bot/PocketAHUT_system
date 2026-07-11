@@ -15,23 +15,8 @@ import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/internal/campusmap"
-	"github.com/domye/campus/internal/canteen"
-	"github.com/domye/campus/internal/classroom"
-	"github.com/domye/campus/internal/comment"
-	"github.com/domye/campus/internal/dorm"
-	"github.com/domye/campus/internal/electricity"
-	"github.com/domye/campus/internal/jwxt"
-	"github.com/domye/campus/internal/laundry"
-	"github.com/domye/campus/internal/library"
-	"github.com/domye/campus/internal/mail"
-	"github.com/domye/campus/internal/news"
-	"github.com/domye/campus/internal/notification"
-	"github.com/domye/campus/internal/scheduler"
+	"github.com/domye/campus/internal/di"
 	"github.com/domye/campus/internal/shared"
-	"github.com/domye/campus/internal/stats"
-	"github.com/domye/campus/internal/user"
-	"github.com/domye/campus/internal/vpncas"
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/router"
@@ -112,116 +97,28 @@ func main() {
 	}()
 
 	recorder := shared.NewRecorder()
-
-	// ---------- 领域层装配（按依赖顺序） ----------
-
-	dormClient := clientFactory.NewDormClient()
-	dormSvc := dorm.NewService(dormClient, recorder)
-	dormHandler := dorm.NewHandler(dormSvc)
-
-	laundryClient := clientFactory.NewLaundryClient()
-	laundrySvc := laundry.NewService(laundryClient)
-	laundryHandler := laundry.NewHandler(laundrySvc)
-
-	electricityClient := clientFactory.NewElectricityClient()
-	electricitySvc := electricity.NewService(electricityClient)
-	electricityHandler := electricity.NewHandler(electricitySvc)
-
-	classroomClient := clientFactory.NewClassroomClient()
-	classroomSvc := classroom.NewService(classroomClient)
-	classroomHandler := classroom.NewHandler(classroomSvc)
-
-	vpnCasClient := clientFactory.NewVpnCasClient()
-	vpnCasSvc := vpncas.NewService(vpnCasClient)
-
-	jwxtClient := clientFactory.NewJwxtClient()
-	var jwxtVpn *vpncas.Service
-	if config.JwxtVpnEnabled() {
-		jwxtVpn = vpnCasSvc
-	}
-	jwxtSvc := jwxt.NewService(jwxtClient, jwxtVpn)
-	jwxtHandler := jwxt.NewHandler(jwxtSvc)
-
-	newsSvc := news.NewService()
-	newsHandler := news.NewHandler(newsSvc)
-	newsSvc.SetVpnClient(vpnCasSvc)
-
-	// 邮箱验证码服务（需要嵌入模板，在 NewService 前赋值）
-	mail.VerificationCodeTemplate = verificationCodeTemplate
-	mailSvc, err := mail.NewService(clientFactory.MailClient())
-	if err != nil {
-		common.FatalLog("初始化邮箱验证码服务失败: " + err.Error())
-		return
-	}
-
-	// statsService 用于启动后台清理协程
-	statsSvc := stats.NewService()
-	statsHandler := stats.NewHandler(statsSvc)
-
-	canteenSvc := canteen.NewService()
-	canteenHandler := canteen.NewHandler(canteenSvc)
-
-	campusMapSvc := campusmap.NewService()
-	campusMapHandler := campusmap.NewHandler(campusMapSvc)
-
-	librarySvc := library.NewService()
-	libraryHandler := library.NewHandler(librarySvc)
-
-	// userSvc 依赖 mailSvc 和 recorder
-	userSvc := user.NewService(recorder, mailSvc)
-	userHandler := user.NewHandler(userSvc, mailSvc, dormSvc, jwxtSvc, vpnCasSvc)
-
-	commentSvc := comment.NewService()
-	commentHandler := comment.NewHandler(commentSvc)
-
-	notificationSvc := notification.NewService()
-	notificationHandler := notification.NewHandler(notificationSvc)
-
-	// ---------- 后台清理协程 ----------
-
 	shutdown := make(chan struct{})
 	defer close(shutdown)
 
-	common.Go(func() { statsSvc.StartCleanup(shutdown) })
-	common.Go(func() { userSvc.StartAuthTokenCleanup(shutdown) })
+	// ---------- DI 装配 ----------
 
-	// ---------- 定时任务调度器 ----------
-
-	taskHandler := scheduler.NewHandler(nil)
-
-	if config.SchedulerEnabled() {
-		sch := scheduler.NewScheduler(electricitySvc, jwxtSvc, clientFactory.MailClient())
-		if err := sch.SetElectricityTemplate(lowElectricityTemplate); err != nil {
-			common.SysError(err.Error())
-		}
-		if err := sch.SetGradeTemplate(gradeUpdateTemplate); err != nil {
-			common.SysError(err.Error())
-		}
-		scheduler.SetGlobalScheduler(sch)
-		taskHandler = scheduler.NewHandler(sch)
-		common.Go(func() { sch.Start(context.Background()) })
+	app := di.Init(&di.Input{
+		ClientFactory: clientFactory,
+		Recorder:      recorder,
+		Shutdown:      shutdown,
+		Templates: di.Templates{
+			VerificationCode: verificationCodeTemplate,
+			LowElectricity:   lowElectricityTemplate,
+			GradeUpdate:      gradeUpdateTemplate,
+		},
+	})
+	if app == nil {
+		return // Init 内部已打 FatalLog
 	}
 
 	// ---------- 路由注册 ----------
 
-	router.SetRouter(server, router.Dependencies{
-		DormHandler:         dormHandler,
-		LaundryHandler:      laundryHandler,
-		ElectricityHandler:  electricityHandler,
-		ClassroomHandler:    classroomHandler,
-		JwxtHandler:         jwxtHandler,
-		NewsHandler:         newsHandler,
-		StatsHandler:        statsHandler,
-		CanteenHandler:      canteenHandler,
-		CampusMapHandler:    campusMapHandler,
-		LibraryHandler:      libraryHandler,
-		UserHandler:         userHandler,
-		NotificationHandler: notificationHandler,
-		CommentHandler:      commentHandler,
-		TaskHandler:         taskHandler,
-		AdminFS:             adminBuildFS,
-		AdminIndexPage:      adminIndexPage,
-	})
+	router.SetRouter(server, app.Registrants, adminBuildFS, adminIndexPage)
 
 	// HTTP Server
 	port := config.ServerPort()

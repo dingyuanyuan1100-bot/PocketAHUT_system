@@ -1,7 +1,6 @@
 package shared
 
 import (
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/logger"
 	logDB "github.com/domye/campus/storage/database/log"
 )
@@ -76,11 +75,16 @@ func (r *Recorder) RecordLogin(p *LoginParams) {
 		UserAgent:  p.UserAgent,
 		Type:       int(p.LoginType),
 		Success:    p.Success,
-		FailReason: common.StringPtr(p.FailReason),
+		FailReason: strPtr(p.FailReason),
 	})
 }
 
 // RecordOp 记录操作日志（含成功/失败状态和请求内容）
+// strPtr 返回字符串指针（避免依赖 common 包导致循环引用）
+func strPtr(s string) *string {
+	return &s
+}
+
 func (r *Recorder) RecordOp(p *OpParams) {
 	logger.Push(logDB.OperationLog{
 		UserID:       p.UserID,
@@ -90,6 +94,6 @@ func (r *Recorder) RecordOp(p *OpParams) {
 		Action:       p.Action,
 		Detail:       p.Detail,
 		Success:      p.Success,
-		ErrorMessage: common.StringPtr(p.ErrorMessage),
+		ErrorMessage: strPtr(p.ErrorMessage),
 	})
 }

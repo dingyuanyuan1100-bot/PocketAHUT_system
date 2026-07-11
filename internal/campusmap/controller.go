@@ -7,7 +7,6 @@ import (
 
 	"github.com/domye/campus/common"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
-	"github.com/domye/campus/types"
 	"github.com/gin-gonic/gin"
 )
 
@@ -18,7 +17,7 @@ func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 func pathID(c *gin.Context) (int, bool) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil || id <= 0 {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, "无效的ID"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, "无效的ID"))
 		return 0, false
 	}
 	return id, true
@@ -29,10 +28,10 @@ func floatQuery(c *gin.Context, key string) float64 {
 	return v
 }
 func dbFailure(c *gin.Context, err error) {
-	common.FailWithError(c, types.WrapAppError(types.ErrCodeDBError, "校园地图数据操作失败", err))
+	common.FailWithError(c, common.WrapAppError(common.ErrCodeDBError, "校园地图数据操作失败", err))
 }
 func badRequest(c *gin.Context, err error) {
-	common.FailWithError(c, types.NewAppError(types.ErrCodeInvalidParam, err.Error()))
+	common.FailWithError(c, common.NewAppError(common.ErrCodeInvalidParam, err.Error()))
 }
 
 func (h *Handler) Bootstrap(c *gin.Context) {
@@ -66,7 +65,7 @@ func (h *Handler) GetPlace(c *gin.Context) {
 	}
 	row, err := h.svc.GetPlace(c.Request.Context(), id, true)
 	if err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeNotFound, "地点不存在或未发布"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeNotFound, "地点不存在或未发布"))
 		return
 	}
 	common.Success(c, row)
@@ -77,7 +76,7 @@ func (h *Handler) ViewPlace(c *gin.Context) {
 		return
 	}
 	if err := h.svc.IncrementViews(c.Request.Context(), id); err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeNotFound, "地点不存在或未发布"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeNotFound, "地点不存在或未发布"))
 		return
 	}
 	common.Success(c, nil)
@@ -207,7 +206,7 @@ func (h *Handler) AdminGetPlace(c *gin.Context) {
 	}
 	row, err := h.svc.GetPlace(c.Request.Context(), id, false)
 	if err != nil {
-		common.FailWithError(c, types.NewAppError(types.ErrCodeNotFound, "地点不存在"))
+		common.FailWithError(c, common.NewAppError(common.ErrCodeNotFound, "地点不存在"))
 		return
 	}
 	common.Success(c, row)
@@ -455,7 +454,7 @@ func (h *Handler) AdminRunBenchmark(c *gin.Context) {
 	}
 	row, err := h.svc.RunBenchmark(c.Request.Context(), id)
 	if err != nil {
-		common.FailWithError(c, types.WrapAppError(types.ErrCodeUpstreamError, "腾讯路线测试失败", err))
+		common.FailWithError(c, common.WrapAppError(common.ErrCodeUpstreamError, "腾讯路线测试失败", err))
 		return
 	}
 	common.Success(c, row)

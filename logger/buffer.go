@@ -52,13 +52,13 @@ func worker() {
 	flush := func() {
 		if len(opBuf) > 0 {
 			if err := logDB.BatchCreateOperationLogs(opBuf); err != nil {
-				common.SysError(fmt.Sprintf("批量写入操作日志失败(%d条): %v", len(opBuf), err))
+				fmt.Printf("[SYS] 批量写入操作日志失败(%d条): %v\n", len(opBuf), err)
 			}
 			opBuf = opBuf[:0]
 		}
 		if len(loginBuf) > 0 {
 			if err := logDB.BatchCreateLoginLogs(loginBuf); err != nil {
-				common.SysError(fmt.Sprintf("批量写入登录日志失败(%d条): %v", len(loginBuf), err))
+				fmt.Printf("[SYS] 批量写入登录日志失败(%d条): %v\n", len(loginBuf), err)
 			}
 			loginBuf = loginBuf[:0]
 		}

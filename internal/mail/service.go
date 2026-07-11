@@ -57,10 +57,6 @@ type Service struct {
 	codeLength  int
 }
 
-// VerificationCodeTemplate 嵌入的邮件验证码模板 HTML。
-// 由 main.go 通过 go:embed 注入。
-var VerificationCodeTemplate []byte
-
 type templateData struct {
 	Code      string
 	Username  string
@@ -94,12 +90,12 @@ func (redisVerificationCodeStore) Delete(ctx context.Context, key string) error 
 }
 
 // NewService 创建邮箱验证码服务
-func NewService(mailGateway client.MailGateway) (*Service, error) {
+func NewService(mailGateway client.MailGateway, verificationCodeTemplate []byte) (*Service, error) {
 	if mailGateway == nil {
 		return nil, fmt.Errorf("mail gateway 未初始化")
 	}
 
-	tmplBytes := VerificationCodeTemplate
+	tmplBytes := verificationCodeTemplate
 	if tmplBytes == nil {
 		var err error
 		tmplBytes, err = os.ReadFile(verificationTemplatePath)

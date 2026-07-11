@@ -53,7 +53,7 @@ func copyDir(src, dst string) error {
 		return err
 	}
 
-	return filepath.WalkDir(src, func(path string, d fs.DirEntry, walkErr error) error {
+	return filepath.WalkDir(src, func(path string, dir fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -67,7 +67,7 @@ func copyDir(src, dst string) error {
 			target = filepath.Join(dst, rel)
 		}
 
-		if d.IsDir() {
+		if dir.IsDir() {
 			return os.MkdirAll(target, 0o755)
 		}
 
