@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/constants"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -67,5 +67,5 @@ func TestPoweredByAddsCampusVersionHeader(t *testing.T) {
 	r.ServeHTTP(w, req)
 
 	require.Equal(t, http.StatusOK, w.Code)
-	require.Equal(t, common.APP_VERSION, w.Header().Get("X-Campus-Version"))
+	require.Equal(t, constants.APP_VERSION, w.Header().Get("X-Campus-Version"))
 }

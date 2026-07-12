@@ -14,12 +14,12 @@ var ErrNotFound = errors.New("资源不存在")
 
 // Service 评论服务
 type Service struct {
-	dbRepo   *commentDB.Repo
-	userRepo *userDB.UserRepo
+	dbRepo   commentDB.RepoInterface
+	userRepo userDB.UserRepoInterface
 }
 
 // NewService 创建评论服务
-func NewService(dbRepo *commentDB.Repo, userRepo *userDB.UserRepo) *Service {
+func NewService(dbRepo commentDB.RepoInterface, userRepo userDB.UserRepoInterface) *Service {
 	return &Service{dbRepo: dbRepo, userRepo: userRepo}
 }
 

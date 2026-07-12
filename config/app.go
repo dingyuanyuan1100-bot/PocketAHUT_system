@@ -4,6 +4,13 @@ import (
 	"strconv"
 )
 
+// GetConfig 返回当前已加载的配置实例，供 DI 注入使用。
+// 必须在 Init() 调用之后使用。
+func GetConfig() *Config {
+	ensureInitialized()
+	return &currentConfig
+}
+
 // Init 初始化应用级环境配置。
 //
 // 确保log文件夹存在并可以正常读写

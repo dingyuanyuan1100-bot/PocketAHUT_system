@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/jwt"
+	"github.com/domye/campus/pkg/password"
 	"github.com/domye/campus/internal/mail"
 	"github.com/domye/campus/internal/shared"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
@@ -36,8 +38,8 @@ type authTokenStore interface {
 }
 
 type modelAuthTokenStore struct {
-	userRepo      *userDB.UserRepo
-	sessionRepo   *userDB.UserSessionRepo
+	userRepo      userDB.UserRepoInterface
+	sessionRepo   userDB.UserSessionRepoInterface
 }
 
 func (s modelAuthTokenStore) CreateUserSession(ctx context.Context, session *userDB.UserSession) error {
@@ -86,14 +88,14 @@ func setAuthTokenStoreForTesting(store authTokenStore) func() {
 type Service struct {
 	recorder          *shared.Recorder
 	mailSvc           *mail.Service
-	userRepo          *userDB.UserRepo
-	userSessionRepo   *userDB.UserSessionRepo
-	userTaskConfigRepo *userDB.UserTaskConfigRepo
-	extSysUserRepo    *extSysUserDB.ExtUserRepo
+	userRepo          userDB.UserRepoInterface
+	userSessionRepo   userDB.UserSessionRepoInterface
+	userTaskConfigRepo userDB.UserTaskConfigRepoInterface
+	extSysUserRepo    extSysUserDB.ExtUserRepoInterface
 }
 
 // NewService creates a new user Service.
-func NewService(recorder *shared.Recorder, mailSvc *mail.Service, userRepo *userDB.UserRepo, userSessionRepo *userDB.UserSessionRepo, userTaskConfigRepo *userDB.UserTaskConfigRepo, extSysUserRepo *extSysUserDB.ExtUserRepo) *Service {
+func NewService(recorder *shared.Recorder, mailSvc *mail.Service, userRepo userDB.UserRepoInterface, userSessionRepo userDB.UserSessionRepoInterface, userTaskConfigRepo userDB.UserTaskConfigRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface) *Service {
 	currentAuthTokenStore = modelAuthTokenStore{userRepo: userRepo, sessionRepo: userSessionRepo}
 	return &Service{
 		recorder:           recorder,
@@ -113,7 +115,7 @@ func (s *Service) Register(ctx context.Context, req *RegisterRequest, ip, userAg
 		return nil, err
 	}
 
-	hashedPassword, err := common.HashPassword(req.Password)
+	hashedPassword, err := password.HashPassword(req.Password)
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +170,7 @@ func (s *Service) Login(ctx context.Context, req *LoginRequest, ip, userAgent st
 		return nil, errors.New("不可登录空密码账号")
 	}
 
-	if !common.CheckPassword(req.Password, *user.Password) {
+	if !password.CheckPassword(req.Password, *user.Password) {
 		s.recorder.RecordLogin(&shared.LoginParams{
 			Username:   req.Username,
 			IP:         ip,
@@ -353,12 +355,12 @@ func (s *Service) ChangePassword(ctx context.Context, userID string, req *Change
 		if req.OldPassword == "" {
 			return errors.New("请输入旧密码")
 		}
-		if !common.CheckPassword(req.OldPassword, *user.Password) {
+		if !password.CheckPassword(req.OldPassword, *user.Password) {
 			return errors.New("旧密码错误")
 		}
 	}
 
-	hashedPassword, err := common.HashPassword(req.NewPassword)
+	hashedPassword, err := password.HashPassword(req.NewPassword)
 	if err != nil {
 		return fmt.Errorf("密码加密失败: %w", err)
 	}
@@ -382,7 +384,7 @@ func (s *Service) ForgotPasswordReset(ctx context.Context, req *ForgotPasswordRe
 		return errors.New("该邮箱未注册")
 	}
 
-	hashedPassword, err := common.HashPassword(req.NewPassword)
+	hashedPassword, err := password.HashPassword(req.NewPassword)
 	if err != nil {
 		return fmt.Errorf("密码加密失败: %w", err)
 	}
@@ -478,7 +480,7 @@ func (s *Service) RefreshToken(ctx context.Context, req *RefreshTokenRequest) (*
 	}
 
 	oldRefreshToken := strings.TrimSpace(req.RefreshToken)
-	oldHash := common.HashRefreshToken(oldRefreshToken)
+	oldHash := jwt.HashRefreshToken(oldRefreshToken)
 	session, err := currentAuthTokenStore.GetUserSessionByRefreshTokenHash(ctx, oldHash)
 	if err != nil {
 		return nil, errors.New("refresh token 无效或已过期")
@@ -494,17 +496,17 @@ func (s *Service) RefreshToken(ctx context.Context, req *RefreshTokenRequest) (*
 		return nil, errors.New("用户不存在")
 	}
 
-	accessToken, err := common.GenerateToken(strconv.Itoa(user.ID), user.Username)
+	accessToken, err := jwt.GenerateToken(strconv.Itoa(user.ID), user.Username)
 	if err != nil {
 		return nil, err
 	}
-	newRefreshToken, err := common.GenerateRefreshToken()
+	newRefreshToken, err := jwt.GenerateRefreshToken()
 	if err != nil {
 		return nil, err
 	}
-	newHash := common.HashRefreshToken(newRefreshToken)
+	newHash := jwt.HashRefreshToken(newRefreshToken)
 
-	if err := currentAuthTokenStore.RotateUserSession(ctx, session.ID, oldHash, newHash, now.Add(common.RefreshTokenTTL), now); err != nil {
+	if err := currentAuthTokenStore.RotateUserSession(ctx, session.ID, oldHash, newHash, now.Add(jwt.RefreshTokenTTL), now); err != nil {
 		return nil, errors.New("refresh token 无效或已过期")
 	}
 
@@ -520,18 +522,18 @@ func (s *Service) Logout(ctx context.Context, refreshToken string) error {
 	if refreshToken == "" {
 		return nil
 	}
-	return currentAuthTokenStore.RevokeUserSessionByRefreshTokenHash(ctx, common.HashRefreshToken(refreshToken), time.Now())
+	return currentAuthTokenStore.RevokeUserSessionByRefreshTokenHash(ctx, jwt.HashRefreshToken(refreshToken), time.Now())
 }
 
 // ---------- 内部：令牌辅助 ----------
 
 func (s *Service) issueAuthTokens(ctx context.Context, user *userDB.User) (*authTokenPair, error) {
-	accessToken, err := common.GenerateToken(strconv.Itoa(user.ID), user.Username)
+	accessToken, err := jwt.GenerateToken(strconv.Itoa(user.ID), user.Username)
 	if err != nil {
 		return nil, err
 	}
 
-	refreshToken, err := common.GenerateRefreshToken()
+	refreshToken, err := jwt.GenerateRefreshToken()
 	if err != nil {
 		return nil, err
 	}
@@ -539,8 +541,8 @@ func (s *Service) issueAuthTokens(ctx context.Context, user *userDB.User) (*auth
 	now := time.Now()
 	session := &userDB.UserSession{
 		UserID:           user.ID,
-		RefreshTokenHash: common.HashRefreshToken(refreshToken),
-		ExpiresAt:        now.Add(common.RefreshTokenTTL),
+		RefreshTokenHash: jwt.HashRefreshToken(refreshToken),
+		ExpiresAt:        now.Add(jwt.RefreshTokenTTL),
 	}
 	if err := currentAuthTokenStore.CreateUserSession(ctx, session); err != nil {
 		return nil, err

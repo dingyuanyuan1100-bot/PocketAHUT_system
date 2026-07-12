@@ -1,4 +1,5 @@
-package common
+// Package jwt 提供 JWT 令牌的生成和验证功能。
+package jwt
 
 import (
 	"crypto/rand"
@@ -17,16 +18,19 @@ const (
 	RefreshTokenTTL = 30 * 24 * time.Hour
 )
 
+// Claims 自定义 JWT 声明
 type Claims struct {
 	UserID   string `json:"user_id"`
 	Username string `json:"username"`
 	jwt.RegisteredClaims
 }
 
+// GenerateToken 生成访问令牌
 func GenerateToken(userID, username string) (string, error) {
 	return GenerateTokenWithDuration(userID, username, AccessTokenTTL)
 }
 
+// GenerateTokenWithDuration 生成指定有效期的访问令牌
 func GenerateTokenWithDuration(userID, username string, ttl time.Duration) (string, error) {
 	now := time.Now()
 	claims := Claims{
@@ -43,6 +47,7 @@ func GenerateTokenWithDuration(userID, username string, ttl time.Duration) (stri
 	return token.SignedString([]byte(config.JWTSecret()))
 }
 
+// GenerateRefreshToken 生成随机刷新令牌
 func GenerateRefreshToken() (string, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
@@ -51,11 +56,13 @@ func GenerateRefreshToken() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(raw), nil
 }
 
+// HashRefreshToken 对刷新令牌进行 SHA-256 哈希
 func HashRefreshToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
 }
 
+// ParseToken 解析并验证 JWT 令牌
 func ParseToken(tokenString string) (*Claims, error) {
 	token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(token *jwt.Token) (any, error) {
 		return []byte(config.JWTSecret()), nil

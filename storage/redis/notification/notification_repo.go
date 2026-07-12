@@ -5,29 +5,29 @@ import (
 	"time"
 
 	"github.com/domye/campus/storage/redis"
+	goredis "github.com/go-redis/redis/v8"
 )
 
 const latestKey = "cache:notification:latest"
 
-// ---------- Repo ----------
-
-type NotificationCacheRepo struct{}
-
-func NewNotificationCacheRepo() *NotificationCacheRepo {
-	return &NotificationCacheRepo{}
+// NotificationCacheRepo 通知公告缓存仓库
+type NotificationCacheRepo struct {
+	rc *redis.Client
 }
 
-// SetLatest 缓存最新通知
+// NewNotificationCacheRepo 创建通知公告缓存仓库
+func NewNotificationCacheRepo(client *goredis.Client) *NotificationCacheRepo {
+	return &NotificationCacheRepo{rc: redis.NewClient(client)}
+}
+
 func (r *NotificationCacheRepo) SetLatest(ctx context.Context, notification any, ttl time.Duration) error {
-	return redis.SetJSON(ctx, latestKey, notification, ttl)
+	return r.rc.SetJSON(ctx, latestKey, notification, ttl)
 }
 
-// GetLatest 获取最新通知缓存
 func (r *NotificationCacheRepo) GetLatest(ctx context.Context, dest any) error {
-	return redis.GetJSON(ctx, latestKey, dest)
+	return r.rc.GetJSON(ctx, latestKey, dest)
 }
 
-// DelLatest 删除最新通知缓存
 func (r *NotificationCacheRepo) DelLatest(ctx context.Context) error {
-	return redis.Del(ctx, latestKey)
+	return r.rc.Del(ctx, latestKey)
 }

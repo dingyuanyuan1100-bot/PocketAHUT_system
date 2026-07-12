@@ -14,9 +14,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
+	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/httputil"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	"github.com/go-resty/resty/v2"
 )
@@ -30,20 +31,20 @@ type ElectricityClient struct {
 // NewElectricityClient 初始化电费系统客户端
 func NewElectricityClient(transport *http.Transport) ElectricityClient {
 	http_client := resty.New().
-		SetBaseURL(common.ElectricityBaseURL).
+		SetBaseURL(constants.ElectricityBaseURL).
 		SetTimeout(20 * time.Second).
 		SetRetryCount(2).
 		SetRetryWaitTime(500 * time.Millisecond).
 		SetTransport(transport).
 		SetHeaders(map[string]string{
-			"User-Agent":       common.UA,
+			"User-Agent":       constants.UA,
 			"Accept":           "application/json, text/javascript, */*; q=0.01",
 			"Content-Type":     "application/x-www-form-urlencoded; charset=UTF-8",
 			"X-Requested-With": "XMLHttpRequest",
 		}).
-		OnBeforeRequest(common.InjectForgedIpHeaders)
+		OnBeforeRequest(httputil.InjectForgedIpHeaders)
 
-	common.SetProxyFromEnv(http_client)
+	httputil.SetProxyFromEnv(http_client)
 
 	return ElectricityClient{http_client: http_client}
 }
@@ -52,7 +53,7 @@ func NewElectricityClient(transport *http.Transport) ElectricityClient {
 func encryptElectricityPassword(password string) (string, error) {
 	pwdBase64 := base64.StdEncoding.EncodeToString([]byte(password))
 
-	block, _ := pem.Decode([]byte("-----BEGIN PUBLIC KEY-----\n" + common.ElectricityRSAPublicKey + "\n-----END PUBLIC KEY-----"))
+	block, _ := pem.Decode([]byte("-----BEGIN PUBLIC KEY-----\n" + constants.ElectricityRSAPublicKey + "\n-----END PUBLIC KEY-----"))
 	if block == nil {
 		return "", errors.New("failed to parse PEM block")
 	}
@@ -90,7 +91,7 @@ func (c *ElectricityClient) ElectricityLogin(username, password string) (*elecDo
 	}
 
 	resp, err := c.http_client.R().
-		SetHeader("Referer", common.ElectricityBaseURL+"/Account/Login").
+		SetHeader("Referer", constants.ElectricityBaseURL+"/Account/Login").
 		SetFormData(map[string]string{"username": username, "pwd": encryptedPwd}).
 		SetResult(&result).
 		Post("/Account/LoginService")

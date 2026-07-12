@@ -10,9 +10,6 @@ import (
 	"github.com/go-redis/redis/v8"
 )
 
-// RDB 全局 Redis 客户端，初始化后由 InitRedis 设置
-var RDB *redis.Client
-
 // connectRedis 根据配置创建 Redis 客户端
 func connectRedis(connString string, poolSize int) (*redis.Client, error) {
 	if connString == "" {

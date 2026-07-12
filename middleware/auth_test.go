@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/pkg/jwt"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"github.com/domye/campus/pkg/response"
@@ -91,7 +91,7 @@ func TestAuthRejectsInvalidToken(t *testing.T) {
 
 func TestAuthInjectsClaimsIntoContext(t *testing.T) {
 	ensureTestConfig(t)
-	token, err := common.GenerateToken("42", "alice")
+	token, err := jwt.GenerateToken("42", "alice")
 	require.NoError(t, err)
 
 	w := performAuthRequest(t, "Bearer "+token)

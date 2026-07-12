@@ -5,6 +5,7 @@ import (
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/logger"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
 	dormDB "github.com/domye/campus/storage/database/dorm"
@@ -42,16 +43,11 @@ func InitDB() (*gorm.DB, error) {
 		return nil, err
 	}
 
-	// 仅初始化需要全局 Default 的 repo（非 DI 场景：日志）
-	initRepos(db)
+	// 向 logger 注入日志仓库实例（非 DI 场景）
+	logger.SetLogRepo(logDB.NewLogRepo(db))
 
 	common.SysLog("数据库迁移已开始")
 	return db, migrateDB(db)
-}
-
-// initRepos 初始化各子包默认仓库（供 logger/buffer.go 等非 DI 场景使用）
-func initRepos(db *gorm.DB) {
-	logDB.SetDB(db)
 }
 
 // migrateModels AutoMigrate 注册的全部模型，同时用于序列同步

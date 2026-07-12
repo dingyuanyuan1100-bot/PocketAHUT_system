@@ -1,8 +1,10 @@
-package common
+// Package constants 提供跨模块共享的应用配置常量。
+package constants
 
+// contextKey 是一种自定义上下文键类型，用于避免冲突
 type contextKey string
 
-// RequestIdContextKey 是一种自定义上下文键类型，用于避免冲突
+// RequestIdContextKey 上下文中的请求ID键
 var RequestIdContextKey contextKey = "request-id"
 
 const (
@@ -16,7 +18,8 @@ const (
 	SYSTEM_NAME    = "Pocket AHUT"
 )
 
-var SyncFrequency int = 60 // unit is second
+// SyncFrequency 默认同步频率（秒），可根据需求调整
+var SyncFrequency int = 60
 
 const (
 	// DormSysCode 晚寝系统代码

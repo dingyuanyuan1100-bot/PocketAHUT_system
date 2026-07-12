@@ -37,10 +37,10 @@ type Scheduler struct {
 	electricityTmpl    *htmltemplate.Template
 	gradeTmpl          *htmltemplate.Template
 	kvRepo             *kvCache.KvRepo
-	userRepo           *userDB.UserRepo
-	userTaskConfigRepo *userDB.UserTaskConfigRepo
-	dormRepo           *dormDB.DormRepo
-	extSysUserRepo     *extSysUserDB.ExtUserRepo
+	userRepo           userDB.UserRepoInterface
+	userTaskConfigRepo userDB.UserTaskConfigRepoInterface
+	dormRepo           dormDB.DormRepoInterface
+	extSysUserRepo     extSysUserDB.ExtUserRepoInterface
 }
 
 // SetElectricityTemplate 设置电费提醒邮件模板
@@ -64,15 +64,15 @@ func (s *Scheduler) SetGradeTemplate(tmplBytes []byte) error {
 }
 
 // NewScheduler 创建调度器
-func NewScheduler(electricityService *electricityApp.Service, jwxtService *jwxtApp.Service, mailGW client.MailGateway, kvRepo *kvCache.KvRepo, userRepo *userDB.UserRepo, userTaskConfigRepo *userDB.UserTaskConfigRepo, dormRepo *dormDB.DormRepo, extSysUserRepo *extSysUserDB.ExtUserRepo) *Scheduler {
+func NewScheduler(cfg *config.Config, electricityService *electricityApp.Service, jwxtService *jwxtApp.Service, mailGW client.MailGateway, kvRepo *kvCache.KvRepo, userRepo userDB.UserRepoInterface, userTaskConfigRepo userDB.UserTaskConfigRepoInterface, dormRepo dormDB.DormRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface) *Scheduler {
 	return &Scheduler{
 		electricityService: electricityService,
 		jwxtService:        jwxtService,
 		mailGW:             mailGW,
-		airThreshold:       config.AirThreshold(),
-		roomThreshold:      config.RoomThreshold(),
-		gradeDisableDays:   config.AutoDisableGradeDays(),
-		elecDisableDays:    config.AutoDisableElectricityDays(),
+		airThreshold:       cfg.Scheduler.AirThreshold,
+		roomThreshold:      cfg.Scheduler.RoomThreshold,
+		gradeDisableDays:   cfg.Scheduler.AutoDisableGradeDays,
+		elecDisableDays:    cfg.Scheduler.AutoDisableElectricityDays,
 		sem:                make(chan struct{}, 10),
 		kvRepo:             kvRepo,
 		userRepo:           userRepo,

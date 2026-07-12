@@ -15,12 +15,15 @@ import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/internal/di"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/router"
 	"github.com/domye/campus/storage/database"
+	statsCache "github.com/domye/campus/storage/redis/stats"
+	"github.com/go-redis/redis/v8"
 	storageRedis "github.com/domye/campus/storage/redis"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -44,12 +47,12 @@ var gradeUpdateTemplate []byte
 func main() {
 	startTime := time.Now()
 
-	db, err := InitResources()
+	db, redisClient, err := InitResources()
 	if err != nil {
 		common.FatalLog("加载初始资源错误: " + err.Error())
 		return
 	}
-	common.SysLog(common.SYSTEM_NAME + " " + common.APP_VERSION + " started")
+	common.SysLog(constants.SYSTEM_NAME + " " + constants.APP_VERSION + " started")
 
 	if config.GinMode() != "debug" {
 		gin.SetMode(gin.ReleaseMode)
@@ -77,7 +80,8 @@ func main() {
 	server.Use(middleware.RequestId())
 	server.Use(middleware.PoweredBy())
 	middleware.SetUpLogger(server)
-	server.Use(middleware.StatsMiddleware())
+	statsRepo := statsCache.NewStatsRepo(redisClient)
+	server.Use(middleware.StatsMiddleware(statsRepo))
 
 	// 共享连接池
 	sharedTransport := &http.Transport{
@@ -105,6 +109,7 @@ func main() {
 
 	app := di.Init(&di.Input{
 		ClientFactory: clientFactory,
+		Config:        config.GetConfig(),
 		Recorder:      recorder,
 		Shutdown:      shutdown,
 		Templates: di.Templates{
@@ -112,7 +117,9 @@ func main() {
 			LowElectricity:   lowElectricityTemplate,
 			GradeUpdate:      gradeUpdateTemplate,
 		},
-		DB: db,
+		DB:        db,
+		Redis:     redisClient,
+		StatsRepo: statsRepo,
 	})
 	if app == nil {
 		return // Init 内部已打 FatalLog
@@ -159,26 +166,26 @@ func main() {
 	}
 
 	logger.Stop()
-	storageRedis.CloseRedis()
+	storageRedis.CloseRedis(redisClient)
 
 	common.SysLog("HTTP 服务器已安全关闭")
 }
 
-func InitResources() (*gorm.DB, error) {
+func InitResources() (*gorm.DB, *redis.Client, error) {
 	if err := config.Init(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	if loc, err := time.LoadLocation(config.Timezone()); err == nil {
 		time.Local = loc
 	} else {
 		common.FatalLog("加载时区配置失败: " + err.Error())
-		return nil, err
+		return nil, nil, err
 	}
 
-	if config.ConfigVersion() != common.CONFIG_VERSION {
+	if config.ConfigVersion() != constants.CONFIG_VERSION {
 		common.FatalLog("配置文件版本与程序要求的配置版本不匹配")
-		return nil, errors.New("配置文件版本与程序要求的配置版本不匹配，程序将退出。")
+		return nil, nil, errors.New("配置文件版本与程序要求的配置版本不匹配，程序将退出。")
 	}
 
 	if config.DebugEnabled() {
@@ -190,16 +197,17 @@ func InitResources() (*gorm.DB, error) {
 	db, err := database.InitDB()
 	if err != nil {
 		common.FatalLog("初始化数据库失败: " + err.Error())
-		return nil, err
+		return nil, nil, err
 	}
 
-	if err := storageRedis.InitRedis(); err != nil {
-		return nil, err
+	redisClient, err := storageRedis.InitRedis()
+	if err != nil {
+		return nil, nil, err
 	}
 
 	common.InitWeChatConfig()
 
-	return db, nil
+	return db, redisClient, nil
 }
 
 func generateSwaggerDocs() {

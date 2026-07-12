@@ -3,11 +3,9 @@ package common
 import (
 	"fmt"
 	"log"
-	"math/rand"
 	"net"
 	"os"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -88,95 +86,4 @@ func GetTimeString() string {
 	return fmt.Sprintf("%s%d", now.Format("20060102150405"), now.UnixNano()%1e9)
 }
 
-// 并发安全的随机数生成器
-var rngPool = &sync.Pool{
-	New: func() any {
-		return rand.New(rand.NewSource(time.Now().UnixNano()))
-	},
-}
 
-// RandomIPAddrV4 生成随机公网 IPv4 地址（并发安全）
-func RandomIPAddrV4() string {
-	r := rngPool.Get().(*rand.Rand)
-	defer rngPool.Put(r)
-
-	for {
-		a := r.Intn(256)
-		b := r.Intn(256)
-		c := r.Intn(256)
-		d := r.Intn(256)
-
-		if isSpecialOrPrivateIPv4(a, b, c) {
-			continue
-		}
-
-		return fmt.Sprintf("%d.%d.%d.%d", a, b, c, d)
-	}
-}
-
-// ipPrefix 定义私有网段前缀匹配规则
-// n 表示需要匹配的前缀字节数（1-3），a/b/c 为对应字节值
-type ipPrefix struct {
-	n   int
-	a, b, c int
-}
-
-var privatePrefixes = []ipPrefix{
-	{1, 0, 0, 0},        // 0.0.0.0/8
-	{1, 10, 0, 0},       // 10.0.0.0/8
-	{1, 127, 0, 0},      // 127.0.0.0/8
-	{2, 100, 64, 0},     // 100.64.0.0/10 (CGNAT)
-	{2, 169, 254, 0},    // 169.254.0.0/16
-	{2, 172, 16, 0},     // 172.16.0.0/12 (实际范围 172.16-31)
-	{2, 192, 0, 0},      // 192.0.0.0/24
-	{3, 192, 0, 2},      // 192.0.2.0/24 (TEST-NET-1)
-	{2, 192, 88, 99},    // 192.88.99.0/24
-	{2, 192, 168, 0},    // 192.168.0.0/16
-	{2, 198, 18, 0},     // 198.18.0.0/15
-	{3, 198, 51, 100},   // 198.51.100.0/24 (TEST-NET-2)
-	{3, 203, 0, 113},    // 203.0.113.0/24 (TEST-NET-3)
-}
-
-// isSpecialOrPrivateIPv4 判断是否为私有/特殊 IPv4 地址
-// 使用查表 + 范围匹配替代长串 if-else，圈复杂度 O(1)
-func isSpecialOrPrivateIPv4(a, b, c int) bool {
-	// 组播/保留地址
-	if a >= 224 {
-		return true
-	}
-
-	// 特殊 172.16-31 范围
-	if a == 172 && b >= 16 && b <= 31 {
-		return true
-	}
-
-	// 特殊 100.64-127 范围 (CGNAT)
-	if a == 100 && b >= 64 && b <= 127 {
-		return true
-	}
-
-	// 特殊 198.18-19 范围
-	if a == 198 && (b == 18 || b == 19) {
-		return true
-	}
-
-	// 查表匹配精确前缀
-	for _, p := range privatePrefixes {
-		switch p.n {
-		case 1:
-			if a == p.a {
-				return true
-			}
-		case 2:
-			if a == p.a && b == p.b {
-				return true
-			}
-		case 3:
-			if a == p.a && b == p.b && c == p.c {
-				return true
-			}
-		}
-	}
-
-	return false
-}

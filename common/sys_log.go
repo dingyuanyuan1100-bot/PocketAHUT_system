@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/domye/campus/pkg/constants"
 	"github.com/gin-gonic/gin"
 )
 
@@ -47,7 +48,7 @@ func LogStartupSuccess(startTime time.Time, port string) {
 	defer LogWriterMu.RUnlock()
 
 	fmt.Fprintf(gin.DefaultWriter, "\n")
-	fmt.Fprintf(gin.DefaultWriter, "  \033[32m%s %s\033[0m  ready in %d ms\n", SYSTEM_NAME, APP_VERSION, durationMs)
+	fmt.Fprintf(gin.DefaultWriter, "  \033[32m%s %s\033[0m  ready in %d ms\n", constants.SYSTEM_NAME, constants.APP_VERSION, durationMs)
 	fmt.Fprintf(gin.DefaultWriter, "\n")
 
 	if !IsRunningInContainer() {

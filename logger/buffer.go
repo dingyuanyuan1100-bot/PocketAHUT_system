@@ -9,6 +9,14 @@ import (
 	logDB "github.com/domye/campus/storage/database/log"
 )
 
+// logRepo 日志仓库实例，由 main 包在初始化时通过 SetLogRepo 注入。
+var logRepo *logDB.LogRepo
+
+// SetLogRepo 设置日志仓库实例（由 migrate.go 在初始化时注入）。
+func SetLogRepo(r *logDB.LogRepo) {
+	logRepo = r
+}
+
 // 统一的日志缓冲通道，供中间件和业务代码使用
 var ch = make(chan any, 2048)
 
@@ -50,14 +58,17 @@ func worker() {
 	defer ticker.Stop()
 
 	flush := func() {
+		if logRepo == nil {
+			return
+		}
 		if len(opBuf) > 0 {
-			if err := logDB.BatchCreateOperationLogs(opBuf); err != nil {
+			if err := logRepo.BatchCreateOperationLogs(opBuf); err != nil {
 				fmt.Printf("[SYS] 批量写入操作日志失败(%d条): %v\n", len(opBuf), err)
 			}
 			opBuf = opBuf[:0]
 		}
 		if len(loginBuf) > 0 {
-			if err := logDB.BatchCreateLoginLogs(loginBuf); err != nil {
+			if err := logRepo.BatchCreateLoginLogs(loginBuf); err != nil {
 				fmt.Printf("[SYS] 批量写入登录日志失败(%d条): %v\n", len(loginBuf), err)
 			}
 			loginBuf = loginBuf[:0]

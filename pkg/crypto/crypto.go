@@ -1,35 +1,14 @@
-package common
+// Package crypto 提供 AES-256-GCM 加密/解密功能。
+package crypto
 
 import (
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/md5"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"io"
-
-	"golang.org/x/crypto/bcrypt"
 )
-
-// HashPassword 对密码进行加密
-func HashPassword(password string) (string, error) {
-	bytes, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	return string(bytes), err
-}
-
-// CheckPassword 验证密码是否正确
-func CheckPassword(password, hash string) bool {
-	err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(password))
-	return err == nil
-}
-
-// MD5Hash 计算 MD5 哈希值
-func MD5Hash(text string) string {
-	hash := md5.Sum([]byte(text))
-	return hex.EncodeToString(hash[:])
-}
 
 // EncryptSecret 使用 AES-256-GCM 加密数据
 // 返回 base64(nonce + ciphertext)
@@ -93,9 +72,4 @@ func DecryptSecret(encrypted string, key []byte) (string, error) {
 func DeriveKey(passphrase string) []byte {
 	hash := sha256.Sum256([]byte(passphrase))
 	return hash[:]
-}
-
-// Base64Encode Base64 编码
-func Base64Encode(text string) string {
-	return base64.StdEncoding.EncodeToString([]byte(text))
 }

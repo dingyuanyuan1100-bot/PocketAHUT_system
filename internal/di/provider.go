@@ -3,9 +3,7 @@ package di
 import (
 	"context"
 
-	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/config"
 	canteenIF "github.com/domye/campus/internal/canteen/interfaces"
 	classroomIF "github.com/domye/campus/internal/classroom/interfaces"
 	commentIF "github.com/domye/campus/internal/comment/interfaces"
@@ -23,7 +21,6 @@ import (
 	notificationIF "github.com/domye/campus/internal/notification/interfaces"
 	schedulerApp "github.com/domye/campus/internal/scheduler/application"
 	schedulerIF "github.com/domye/campus/internal/scheduler/interfaces"
-	"github.com/domye/campus/internal/shared"
 	statsIF "github.com/domye/campus/internal/stats/interfaces"
 	userIF "github.com/domye/campus/internal/user/interfaces"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
@@ -41,110 +38,108 @@ import (
 	kvCache "github.com/domye/campus/storage/redis/kv"
 	newsCache "github.com/domye/campus/storage/redis/news"
 	notifCache "github.com/domye/campus/storage/redis/notification"
-	statsCache "github.com/domye/campus/storage/redis/stats"
-	"gorm.io/gorm"
 )
-
-// Templates 传递由 go:embed 注入的模板字节。
-type Templates struct {
-	VerificationCode []byte
-	LowElectricity   []byte
-	GradeUpdate      []byte
-}
-
-// Input DI 装配所需的外部资源（由 main 包提供）。
-type Input struct {
-	ClientFactory *client.ClientFactory
-	Recorder      *shared.Recorder
-	Shutdown      chan struct{}
-	Templates     Templates
-	DB            *gorm.DB
-}
-
-// Result DI 装配产物。
-type Result struct {
-	Registrants []router.Registrant
-}
 
 // Init 执行所有领域层的依赖装配。
 func Init(in *Input) *Result {
-	// ---------- 初始化 Repo 实例 ----------
+	r := initRepos(in)
+	svcs := initServices(in, r)
+	registrants := initModules(in, r, svcs)
+	registrants = append(registrants, initScheduler(in, r, svcs))
+	return &Result{Registrants: registrants}
+}
 
+// initRepos 初始化所有存储仓库。
+func initRepos(in *Input) *repos {
 	db := in.DB
+	rdb := in.Redis
 
-	// DB repos
-	canteenDBRepo := canteenDB.NewRepo(db)
-	commentDBRepo := commentDB.NewRepo(db)
-	dormDBRepo := dormDB.NewDormRepo(db)
-	extSysUserDBRepo := extSysUserDB.NewExtUserRepo(db)
-	logDBRepo := logDB.NewLogRepo(db)
-	notifDBRepo := notifDB.NewRepo(db)
-	userDBRepo := userDB.NewUserRepo(db)
-	userSessionDBRepo := userDB.NewUserSessionRepo(db)
-	userTaskConfigDBRepo := userDB.NewUserTaskConfigRepo(db)
+	r := &repos{
+		canteenDB:        canteenDB.NewRepo(db),
+		commentDB:        commentDB.NewRepo(db),
+		dormDB:           dormDB.NewDormRepo(db),
+		extSysUserDB:     extSysUserDB.NewExtUserRepo(db),
+		logDB:            logDB.NewLogRepo(db),
+		notifDB:          notifDB.NewRepo(db),
+		userDB:           userDB.NewUserRepo(db),
+		userSessionDB:    userDB.NewUserSessionRepo(db),
+		userTaskConfigDB: userDB.NewUserTaskConfigRepo(db),
 
-	// Cache repos
-	canteenCacheRepo := canteenCache.NewCanteenCacheRepo()
-	extSysUserCredRepo := extSysUserCache.NewSysCredentialRepo()
-	newsCacheRepo := newsCache.NewNewsCacheRepo()
-	jwxtCacheRepo := jwxtCache.NewJwxtCacheRepo()
-	kvCacheRepo := kvCache.NewKvRepo()
-	notifCacheRepo := notifCache.NewNotificationCacheRepo()
-	statsCacheRepo := statsCache.NewStatsRepo()
+		canteenCache:   canteenCache.NewCanteenCacheRepo(rdb),
+		extSysUserCred: extSysUserCache.NewSysCredentialRepo(rdb),
+		newsCache:      newsCache.NewNewsCacheRepo(rdb),
+		jwxtCache:      jwxtCache.NewJwxtCacheRepo(rdb),
+		kvCache:        kvCache.NewKvRepo(rdb),
+		notifCache:     notifCache.NewNotificationCacheRepo(rdb),
+		statsCache:     in.StatsRepo,
+	}
 
-	// ---------- 跨模块共享 service 图 ----------
+	// 设置包级默认实例（供 client 等非 DI 场景兼容）
+	extSysUserCache.SetDefault(r.extSysUserCred)
 
-	vpnCasSvc := vpncasApp.NewService(in.ClientFactory.NewVpnCasClient(), extSysUserDBRepo, extSysUserCredRepo)
+	return r
+}
 
-	mailSvc, err := mail.NewService(in.ClientFactory.MailClient(), in.Templates.VerificationCode)
+// initServices 初始化跨模块共享的 Service 层依赖。
+func initServices(in *Input, r *repos) *services {
+	vpnCasSvc := vpncasApp.NewService(in.ClientFactory.NewVpnCasClient(), r.extSysUserDB, r.extSysUserCred)
+
+	mailSvc, err := mail.NewService(in.Config, in.ClientFactory.MailClient(), in.Templates.VerificationCode, r.kvCache, r.userDB)
 	if err != nil {
 		common.FatalLog("初始化邮箱验证码服务失败: " + err.Error())
 		return nil
 	}
 
-	dormSvc := dormApp.NewService(in.ClientFactory.NewDormClient(), in.Recorder, dormDBRepo, extSysUserDBRepo, extSysUserCredRepo)
-	electricitySvc := electricityApp.NewService(in.ClientFactory.NewElectricityClient(), dormDBRepo)
+	dormSvc := dormApp.NewService(in.Config, in.ClientFactory.NewDormClient(), in.Recorder, r.dormDB, r.extSysUserDB, r.extSysUserCred)
+	electricitySvc := electricityApp.NewService(in.ClientFactory.NewElectricityClient(), r.dormDB)
 
-	var jwxtVpn *vpncasApp.Service
-	if config.JwxtVpnEnabled() {
-		jwxtVpn = vpnCasSvc
+	jwxtSvc := jwxtApp.NewService(in.ClientFactory.NewJwxtClient(), nil, r.extSysUserDB, r.extSysUserCred, r.jwxtCache)
+	if in.Config.Client.JwxtVpnEnabled {
+		jwxtSvc = jwxtApp.NewService(in.ClientFactory.NewJwxtClient(), vpnCasSvc, r.extSysUserDB, r.extSysUserCred, r.jwxtCache)
 	}
-	jwxtSvc := jwxtApp.NewService(in.ClientFactory.NewJwxtClient(), jwxtVpn, extSysUserDBRepo, extSysUserCredRepo, jwxtCacheRepo)
 
-	// ---------- 模块级 Provide ----------
+	return &services{
+		vpnCasSvc:      vpnCasSvc,
+		mailSvc:        mailSvc,
+		dormSvc:        dormSvc,
+		electricitySvc: electricitySvc,
+		jwxtSvc:        jwxtSvc,
+	}
+}
 
-	registrants := []router.Registrant{
-		canteenIF.Provide(canteenDBRepo, canteenCacheRepo),
+// initModules 初始化各模块 Handler 并收集 Registrant。
+func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
+	return []router.Registrant{
+		canteenIF.Provide(r.canteenDB, r.canteenCache),
 		classroomIF.Provide(in.ClientFactory),
-		commentIF.Provide(commentDBRepo, &userDBRepo),
-		dormIF.Provide(dormSvc),
-		electricityIF.Provide(electricitySvc),
-		jwxtIF.Provide(jwxtSvc),
-		laundryIF.Provide(in.ClientFactory, dormDBRepo),
+		commentIF.Provide(r.commentDB, &r.userDB),
+		dormIF.Provide(svcs.dormSvc),
+		electricityIF.Provide(svcs.electricitySvc),
+		jwxtIF.Provide(svcs.jwxtSvc),
+		laundryIF.Provide(in.ClientFactory, r.dormDB),
 		libIF.Provide(),
-		newsIF.Provide(vpnCasSvc, newsApp.NewService(newsCacheRepo)),
-		notificationIF.Provide(notifDBRepo, notifCacheRepo),
-		statsIF.Provide(in.Shutdown, logDBRepo, statsCacheRepo),
-		userIF.Provide(in.Recorder, mailSvc, dormSvc, jwxtSvc, vpnCasSvc, in.Shutdown, &userDBRepo, &userSessionDBRepo, &userTaskConfigDBRepo, extSysUserDBRepo),
+		newsIF.Provide(svcs.vpnCasSvc, newsApp.NewService(r.newsCache)),
+		notificationIF.Provide(r.notifDB, r.notifCache),
+		statsIF.Provide(in.Shutdown, r.logDB, r.statsCache),
+		userIF.Provide(in.Recorder, svcs.mailSvc, svcs.dormSvc, svcs.jwxtSvc, svcs.vpnCasSvc, in.Shutdown, &r.userDB, &r.userSessionDB, &r.userTaskConfigDB, r.extSysUserDB),
 	}
+}
 
-	// ---------- 调度器（条件注入 + 生命周期） ----------
+// initScheduler 初始化调度器并返回其 Registrant。
+func initScheduler(in *Input, r *repos, svcs *services) router.Registrant {
+	taskHandler := schedulerIF.NewHandler(nil, &r.userDB, &r.userTaskConfigDB)
 
-	taskHandler := schedulerIF.NewHandler(nil, &userDBRepo, &userTaskConfigDBRepo)
-
-	if config.SchedulerEnabled() {
-		sch := schedulerApp.NewScheduler(electricitySvc, jwxtSvc, in.ClientFactory.MailClient(), kvCacheRepo, &userDBRepo, &userTaskConfigDBRepo, dormDBRepo, extSysUserDBRepo)
+	if in.Config.Scheduler.Enabled {
+		sch := schedulerApp.NewScheduler(in.Config, svcs.electricitySvc, svcs.jwxtSvc, in.ClientFactory.MailClient(), r.kvCache, &r.userDB, &r.userTaskConfigDB, r.dormDB, r.extSysUserDB)
 		if err := sch.SetElectricityTemplate(in.Templates.LowElectricity); err != nil {
 			common.SysError(err.Error())
 		}
 		if err := sch.SetGradeTemplate(in.Templates.GradeUpdate); err != nil {
 			common.SysError(err.Error())
 		}
-		schedulerIF.SetGlobalScheduler(sch)
-		taskHandler = schedulerIF.NewHandler(sch, &userDBRepo, &userTaskConfigDBRepo)
+		taskHandler = schedulerIF.NewHandler(sch, &r.userDB, &r.userTaskConfigDB)
 		common.Go(func() { sch.Start(context.Background()) })
 	}
-	registrants = append(registrants, schedulerIF.RegisterRoutes(taskHandler))
 
-	return &Result{Registrants: registrants}
+	return schedulerIF.RegisterRoutes(taskHandler)
 }

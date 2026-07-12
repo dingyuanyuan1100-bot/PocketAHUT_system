@@ -13,6 +13,7 @@ import (
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/pkg/constants"
 	logDB "github.com/domye/campus/storage/database/log"
 
 	"github.com/gin-gonic/gin"
@@ -102,7 +103,7 @@ func LogDebug(ctx context.Context, msg string, args ...any) {
 func logHelper(ctx context.Context, level string, msg string) {
 	var id any = "SYSTEM"
 	if ctx != nil {
-		if requestID := ctx.Value(common.RequestIdContextKey); requestID != nil {
+		if requestID := ctx.Value(constants.RequestIdContextKey); requestID != nil {
 			id = requestID
 		}
 	}

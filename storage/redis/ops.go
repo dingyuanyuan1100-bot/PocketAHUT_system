@@ -4,27 +4,38 @@ import (
 	"context"
 	"encoding/json"
 	"time"
+
+	"github.com/go-redis/redis/v8"
 )
 
-// ---------- 通用操作 ----------
+// Client 封装 *redis.Client，提供结构化操作方法。
+// safe for concurrent calls.
+type Client struct {
+	client *redis.Client
+}
+
+// NewClient 创建 Redis 操作封装。
+func NewClient(client *redis.Client) *Client {
+	return &Client{client: client}
+}
 
 // Get 获取字符串值
-func Get(ctx context.Context, key string) (string, error) {
-	return RDB.Get(ctx, key).Result()
+func (c *Client) Get(ctx context.Context, key string) (string, error) {
+	return c.client.Get(ctx, key).Result()
 }
 
 // Set 设置带过期时间的值
-func Set(ctx context.Context, key string, value any, expiration time.Duration) error {
-	return RDB.Set(ctx, key, value, expiration).Err()
+func (c *Client) Set(ctx context.Context, key string, value any, expiration time.Duration) error {
+	return c.client.Set(ctx, key, value, expiration).Err()
 }
 
 // Del 删除键
-func Del(ctx context.Context, keys ...string) error {
-	return RDB.Del(ctx, keys...).Err()
+func (c *Client) Del(ctx context.Context, keys ...string) error {
+	return c.client.Del(ctx, keys...).Err()
 }
 
 // DelByPrefix 使用 Lua 脚本按前缀批量删除键
-func DelByPrefix(ctx context.Context, prefix string) error {
+func (c *Client) DelByPrefix(ctx context.Context, prefix string) error {
 	script := `
 local keys = redis.call("KEYS", ARGV[1])
 if #keys > 0 then
@@ -32,17 +43,17 @@ if #keys > 0 then
 end
 return 0
 `
-	return RDB.Eval(ctx, script, nil, prefix+"*").Err()
+	return c.client.Eval(ctx, script, nil, prefix+"*").Err()
 }
 
 // IsNil 判断错误是否为 redis 键不存在
-func IsNil(err error) bool {
+func (c *Client) IsNil(err error) bool {
 	return err != nil && err.Error() == "redis: nil"
 }
 
 // GetJSON 获取值并反序列化为 JSON 对象
-func GetJSON(ctx context.Context, key string, dest any) error {
-	data, err := Get(ctx, key)
+func (c *Client) GetJSON(ctx context.Context, key string, dest any) error {
+	data, err := c.Get(ctx, key)
 	if err != nil {
 		return err
 	}
@@ -50,17 +61,15 @@ func GetJSON(ctx context.Context, key string, dest any) error {
 }
 
 // SetJSON 将对象序列化为 JSON 并存入 Redis
-func SetJSON(ctx context.Context, key string, value any, expiration time.Duration) error {
+func (c *Client) SetJSON(ctx context.Context, key string, value any, expiration time.Duration) error {
 	data, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
-	return Set(ctx, key, data, expiration)
+	return c.Set(ctx, key, data, expiration)
 }
 
 // SetNX 原子地设置键值（仅键不存在时），返回是否设置成功
-func SetNX(ctx context.Context, key string, value any, expiration time.Duration) (bool, error) {
-	return RDB.SetNX(ctx, key, value, expiration).Result()
+func (c *Client) SetNX(ctx context.Context, key string, value any, expiration time.Duration) (bool, error) {
+	return c.client.SetNX(ctx, key, value, expiration).Result()
 }
-
-

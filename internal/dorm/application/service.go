@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"math/rand/v2"
 	"net/url"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/internal/shared"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
@@ -29,16 +29,18 @@ type DormGateway interface {
 
 // Service 宿舍领域服务
 type Service struct {
+	cfg            *config.Config
 	dormGateway    DormGateway
 	recorder       *shared.Recorder
-	dormRepo       *dormDB.DormRepo
-	extSysUserRepo *extSysUserDB.ExtUserRepo
-	sysCredRepo    *extSysUserCache.SysCredentialRepo
+	dormRepo       dormDB.DormRepoInterface
+	extSysUserRepo extSysUserDB.ExtUserRepoInterface
+	sysCredRepo    extSysUserCache.SysCredentialRepoInterface
 }
 
 // NewService 创建宿舍领域服务
-func NewService(gateway DormGateway, recorder *shared.Recorder, dormRepo *dormDB.DormRepo, extSysUserRepo *extSysUserDB.ExtUserRepo, sysCredRepo *extSysUserCache.SysCredentialRepo) *Service {
+func NewService(cfg *config.Config, gateway DormGateway, recorder *shared.Recorder, dormRepo dormDB.DormRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
 	return &Service{
+		cfg:            cfg,
 		dormGateway:    gateway,
 		recorder:       recorder,
 		dormRepo:       dormRepo,
@@ -107,20 +109,6 @@ func (s *Service) DeleteDormBindingService(ctx context.Context, userID int) *app
 
 // ========== 晚寝签到服务 ==========
 
-// generateStuTaskId 生成签到任务ID
-func generateStuTaskId(lat, lng, accuracyStr, date, taskId string) string {
-	data := map[string]string{
-		"latitude":         lat,
-		"longitude":        lng,
-		"locationAccuracy": accuracyStr,
-		"signDate":         date,
-		"taskId":           taskId,
-		"fileId":           "",
-	}
-	jsonBytes, _ := json.Marshal(data)
-	return common.MD5Hash(string(jsonBytes))
-}
-
 // ========== 晚寝系统业务编排 ==========
 
 // ensureDormToken 确保子系统账号有有效的 token，优先从 Redis 获取，失败则重新登录
@@ -170,12 +158,12 @@ func (s *Service) dormRequest(ctx context.Context, sysUserAccount, password, met
 
 // sendDormApiLog 发送API日志
 func (s *Service) sendDormApiLog(ctx context.Context, sysUserAccount, password string) error {
-	return s.dormRequest(ctx, sysUserAccount, password, "POST", common.DormApiLogURL, nil, nil, nil)
+	return s.dormRequest(ctx, sysUserAccount, password, "POST", constants.DormApiLogURL, nil, nil, nil)
 }
 
 // getDormWechatConfig 获取微信签名配置
 func (s *Service) getDormWechatConfig(ctx context.Context, sysUserAccount, password string) error {
-	pageURL := fmt.Sprintf("https://xskq.ahut.edu.cn/wise/pages/ssgl/dormsign?taskId=%s&autoSign=1&scanSign=0&userId=%s", config.DormTaskID(), sysUserAccount)
+	pageURL := fmt.Sprintf("https://xskq.ahut.edu.cn/wise/pages/ssgl/dormsign?taskId=%s&autoSign=1&scanSign=0&userId=%s", s.cfg.Dorm.TaskID, sysUserAccount)
 	doubleEncodedURL := url.QueryEscape(url.QueryEscape(pageURL))
 	wechatAPIURL := fmt.Sprintf("%s?configUrl=%s", DormWechatConfigURL, doubleEncodedURL)
 
@@ -189,7 +177,7 @@ func (s *Service) getDormTaskInfoRaw(ctx context.Context, sysUserAccount, passwo
 
 	var rawResp dormTaskResponse
 	err := s.dormRequest(ctx, sysUserAccount, password, "GET", "/api/flySource-yxgl/dormSignTask/getTaskByIdForApp", map[string]string{
-		"taskId":   config.DormTaskID(),
+		"taskId":   s.cfg.Dorm.TaskID,
 		"signDate": signDate,
 	}, nil, &rawResp)
 	if err != nil {
@@ -261,11 +249,11 @@ func (s *Service) DoDormSign(userID string) (*DormSignResult, *apperror.AppError
 	lngStr := taskInfo.LocationLng
 	randomAccuracy := 20 + rand.Float32()*180
 	accuracyStr := strconv.FormatFloat(float64(randomAccuracy), 'f', 1, 32)
-	stuTaskId := generateStuTaskId(latStr, lngStr, accuracyStr, signDate, config.DormTaskID())
+	stuTaskId := dormDomain.GenerateStuTaskId(latStr, lngStr, accuracyStr, signDate, s.cfg.Dorm.TaskID)
 
 	signData := dormSignRequest{
 		SignType:         0,
-		TaskId:           config.DormTaskID(),
+		TaskId:           s.cfg.Dorm.TaskID,
 		SignLat:          latStr,
 		SignLng:          lngStr,
 		LocationAccuracy: accuracyStr,

@@ -12,14 +12,6 @@ type LogRepo struct {
 	db *gorm.DB
 }
 
-// Default 包级默认日志仓库实例，由 InitDB 通过 SetDB 初始化
-var Default *LogRepo
-
-// SetDB 设置包级默认仓库（供 logger/buffer.go 等非 DI 场景使用）
-func SetDB(db *gorm.DB) {
-	Default = NewLogRepo(db)
-}
-
 func NewLogRepo(db *gorm.DB) *LogRepo {
 	return &LogRepo{db}
 }
@@ -149,22 +141,6 @@ func (r *LogRepo) ListOperationLogs(ctx context.Context, operationLogFilter Oper
 	}
 	err = query.Order("created_at desc").Offset((page - 1) * size).Limit(size).Find(&logs).Error
 	return
-}
-
-// ---------- 包级函数（logger 兼容） ----------
-
-func BatchCreateOperationLogs(logs []OperationLog) error {
-	if len(logs) == 0 {
-		return nil
-	}
-	return Default.BatchCreateOperationLogs(logs)
-}
-
-func BatchCreateLoginLogs(logs []LoginLog) error {
-	if len(logs) == 0 {
-		return nil
-	}
-	return Default.BatchCreateLoginLogs(logs)
 }
 
 // ---------- 清理 ----------
