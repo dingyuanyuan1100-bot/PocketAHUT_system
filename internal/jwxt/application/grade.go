@@ -1,0 +1,104 @@
+package application
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
+)
+
+// ---------- 成绩查询 ----------
+
+// GetJwxtGrades 查询成绩
+func (s *Service) GetJwxtGrades(ctx context.Context, userID string, params JwxtGradeQueryRequest) (string, error) {
+	body, err := s.JwxtRequest(ctx, userID, "GET", "/kscj/cjcx_list", map[string]string{
+		"kksj": params.Semester,
+		"kcxz": params.Type,
+		"kcmc": params.Course,
+	})
+	if err != nil {
+		return "", err
+	}
+	return string(body), nil
+}
+
+// buildPlanScoreMap 从培养方案缓存（或拉取）构建课程名→分数映射
+// 使用 Background context 避免 HTTP 请求取消影响后台富集
+func (s *Service) buildPlanScoreMap(ctx context.Context, userID string) map[string]string {
+	var items []JwxtTrainingPlanItem
+	if err := s.jwxtCacheRepo.GetTrainingPlan(ctx, userID, &items); err == nil && items != nil {
+		goto build
+	}
+	// 缓存未命中，用 Background context 拉取（防 HTTP 断开导致取消）
+	items, _ = s.GetJwxtTrainingPlan(context.Background(), userID, JwxtTrainingPlanFilter{})
+build:
+	m := make(map[string]string, len(items))
+	for _, item := range items {
+		if !strings.HasPrefix(item.Completion, "已修(") || !strings.HasSuffix(item.Completion, ")") {
+			continue
+		}
+		score := strings.TrimSuffix(strings.TrimPrefix(item.Completion, "已修("), ")")
+		if score != "" {
+			m[item.CourseName] = score
+		}
+	}
+	return m
+}
+
+// GetJwxtGradesWithPlan 查询成绩，空分数用培养方案数据交叉填充
+func (s *Service) GetJwxtGradesWithPlan(ctx context.Context, userID string, params JwxtGradeQueryRequest) ([]JwxtGradeResponse, error) {
+	html, err := s.GetJwxtGrades(ctx, userID, params)
+	if err != nil {
+		return nil, err
+	}
+
+	grades, err := parser.ParserJwxtGrades(html)
+	if err != nil {
+		return nil, err
+	}
+
+	// 检查是否有空分数需要填充
+	needsEnrich := false
+	for i := range grades {
+		if grades[i].Score == "" {
+			needsEnrich = true
+			break
+		}
+	}
+	if !needsEnrich {
+		return grades, nil
+	}
+
+	planScores := s.buildPlanScoreMap(ctx, userID)
+	if len(planScores) == 0 {
+		return grades, nil
+	}
+
+	for i := range grades {
+		if grades[i].Score == "" {
+			if score, ok := planScores[grades[i].CourseName]; ok {
+				grades[i].Score = score
+			}
+		}
+	}
+	return grades, nil
+}
+
+// GetJwxtGradeDetail 查询成绩明细
+func (s *Service) GetJwxtGradeDetail(userID string, params JwxtGradeDetailRequest) (*JwxtGradeDetailResponse, error) {
+	body, err := s.JwxtRequest(context.Background(), userID, "GET", "/kscj/pscj_list.do", map[string]string{
+		"jx0404id": params.Jx0404id,
+		"cj0708id": params.Cj0708id,
+		"zcj":      params.Zcj,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("查询成绩明细失败: %w", err)
+	}
+
+	detail, err := parser.ParserJwxtGradeDetail(string(body))
+	if err != nil {
+		return nil, fmt.Errorf("解析成绩明细失败: %w", err)
+	}
+	return detail, nil
+}

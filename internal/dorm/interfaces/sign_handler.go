@@ -1,0 +1,62 @@
+package interfaces
+
+import (
+	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/response"
+	"github.com/gin-gonic/gin"
+)
+
+// ---------- 晚寝签到 ----------
+
+// GetDormTaskInfo godoc
+// @Summary 获取宿舍任务信息
+// @Description 获取宿舍签到任务的详细信息
+// @Tags 宿舍
+// @Security BearerAuth
+// @Success 200 {object} response.Response{data=application.DormTaskInfo}
+// @Failure 401 {object} response.Response "未登录"
+// @Router /dorm/task [get]
+func (h *Handler) GetDormTaskInfo(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUnauthorized, "未登录"))
+		return
+	}
+
+	result, appErr := h.svc.GetDormTaskInfo(userID)
+	if appErr != nil {
+		response.FailWithError(c, appErr)
+		return
+	}
+
+	response.Success(c, result)
+}
+
+// DoDormSign godoc
+// @Summary 执行宿舍签到
+// @Description 执行宿舍签到，自动获取任务信息并完成签到
+// @Tags 宿舍
+// @Security BearerAuth
+// @Success 200 {object} response.Response{data=string}
+// @Failure 401 {object} response.Response "未登录"
+// @Router /dorm/sign [post]
+func (h *Handler) DoDormSign(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUnauthorized, "未登录"))
+		return
+	}
+
+	result, appErr := h.svc.DoDormSign(userID)
+	if appErr != nil {
+		response.FailWithError(c, appErr)
+		return
+	}
+
+	if result.Success {
+		response.Success(c, result.Msg)
+	} else {
+		response.Fail(c, result.Code, result.Msg)
+	}
+}

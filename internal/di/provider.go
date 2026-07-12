@@ -6,7 +6,6 @@ import (
 	"github.com/domye/campus/common"
 	canteenIF "github.com/domye/campus/internal/canteen/interfaces"
 	classroomIF "github.com/domye/campus/internal/classroom/interfaces"
-	commentIF "github.com/domye/campus/internal/comment/interfaces"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	dormIF "github.com/domye/campus/internal/dorm/interfaces"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
@@ -110,9 +109,8 @@ func initServices(in *Input, r *repos) *services {
 // initModules 初始化各模块 Handler 并收集 Registrant。
 func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 	return []router.Registrant{
-		canteenIF.Provide(r.canteenDB, r.canteenCache),
+		canteenIF.Provide(r.canteenDB, r.canteenCache, r.commentDB, &r.userDB),
 		classroomIF.Provide(in.ClientFactory),
-		commentIF.Provide(r.commentDB, &r.userDB),
 		dormIF.Provide(svcs.dormSvc),
 		electricityIF.Provide(svcs.electricitySvc),
 		jwxtIF.Provide(svcs.jwxtSvc),
