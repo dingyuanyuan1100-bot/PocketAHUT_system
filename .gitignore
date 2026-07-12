@@ -58,3 +58,5 @@ android/local.properties
 *.bin
 *.properties
 configs/mail.toml
+
+vendor/
