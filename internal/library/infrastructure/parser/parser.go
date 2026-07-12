@@ -1,4 +1,4 @@
-package domain
+package parser
 
 import (
 	"fmt"
@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
+	"github.com/domye/campus/internal/library/domain"
 )
 
 var availRe = regexp.MustCompile(`馆藏\((\d+)\)\s*/\s*可借\((\d+)\)`)
@@ -14,13 +15,13 @@ var totalRe = regexp.MustCompile(`共(\d+)条结果`)
 var callNoRe = regexp.MustCompile(`^[A-Z]\d+(?:\.\d+)?(?:/[A-Z]\d+(?:\.\d+)?)*(?:/[A-Z])?`)
 
 // ParseSearchResults 解析图书检索结果 HTML。
-func ParseSearchResults(html string, page int) (*SearchResponse, error) {
+func ParseSearchResults(html string, page int) (*domain.SearchResponse, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
 	if err != nil {
 		return nil, fmt.Errorf("解析检索结果HTML失败: %w", err)
 	}
 
-	result := &SearchResponse{Page: page, PageSize: 10}
+	result := &domain.SearchResponse{Page: page, PageSize: 10}
 
 	panelHd := doc.Find(".weui_panel_hd").First()
 	totalMatch := totalRe.FindStringSubmatch(panelHd.Text())
@@ -29,7 +30,7 @@ func ParseSearchResults(html string, page int) (*SearchResponse, error) {
 	}
 
 	doc.Find(".weui_media_box.weui_media_appmsg").Each(func(i int, s *goquery.Selection) {
-		item := SearchResult{}
+		item := domain.SearchResult{}
 		if href, exists := s.Attr("href"); exists {
 			if idIdx := strings.Index(href, "id="); idIdx >= 0 {
 				item.ID = href[idIdx+3:]
@@ -49,12 +50,12 @@ func ParseSearchResults(html string, page int) (*SearchResponse, error) {
 	})
 
 	if result.Results == nil {
-		result.Results = []SearchResult{}
+		result.Results = []domain.SearchResult{}
 	}
 	return result, nil
 }
 
-func parseDesc(desc string, item *SearchResult) {
+func parseDesc(desc string, item *domain.SearchResult) {
 	yearSep := " / "
 	lastIdx := strings.LastIndex(desc, yearSep)
 	if lastIdx < 0 {
@@ -78,16 +79,16 @@ func extractCallNo(s string) string {
 }
 
 // ParseBookDetail 解析图书详情 HTML。
-func ParseBookDetail(html, id string) (*BookDetail, error) {
+func ParseBookDetail(html, id string) (*domain.BookDetail, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
 	if err != nil {
 		return nil, fmt.Errorf("解析图书详情HTML失败: %w", err)
 	}
 
-	detail := &BookDetail{
+	detail := &domain.BookDetail{
 		ID:       id,
 		Authors:  []string{},
-		Holdings: []Holding{},
+		Holdings: []domain.Holding{},
 	}
 
 	detail.Title = strings.TrimSpace(doc.Find(".weui_media_title").First().Text())
@@ -119,7 +120,7 @@ func ParseBookDetail(html, id string) (*BookDetail, error) {
 			return
 		}
 		panel.Find(".weui_media_box.weui_media_appmsg").Each(func(j int, s *goquery.Selection) {
-			holding := Holding{
+			holding := domain.Holding{
 				CallNo:   strings.TrimSpace(s.Find(".weui_media_title").Text()),
 				Location: strings.TrimSpace(s.Find(".weui_media_desc").Text()),
 			}

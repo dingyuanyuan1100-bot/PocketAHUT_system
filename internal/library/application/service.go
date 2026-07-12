@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/domye/campus/internal/library/domain"
+	"github.com/domye/campus/internal/library/infrastructure/parser"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/go-resty/resty/v2"
 )
@@ -50,7 +50,7 @@ func (s *Service) SearchBooks(keyword string, page int) (*SearchResponse, error)
 		return nil, fmt.Errorf("请求图书馆检索接口失败: %w", err)
 	}
 
-	return domain.ParseSearchResults(string(resp.Body()), page)
+	return parser.ParseSearchResults(string(resp.Body()), page)
 }
 
 // GetBookDetail 获取图书详情
@@ -61,7 +61,7 @@ func (s *Service) GetBookDetail(id string) (*BookDetail, error) {
 		return nil, fmt.Errorf("请求图书馆详情接口失败: %w", err)
 	}
 
-	return domain.ParseBookDetail(string(resp.Body()), id)
+	return parser.ParseBookDetail(string(resp.Body()), id)
 }
 
 
