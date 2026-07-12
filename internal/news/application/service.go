@@ -2,9 +2,7 @@ package application
 
 import (
 	"context"
-	"crypto/md5"
 	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"regexp"
@@ -66,7 +64,7 @@ func (s *Service) SetVpnClient(v *vpncasApp.Service) {
 func (s *Service) GetNews(ctx context.Context, newsType NewsType) ([]NewsItem, error) {
 	var cached []newsdomain.NewsItem
 	if err := s.cacheRepo.GetList(ctx, string(newsType), &cached); err == nil && cached != nil {
-		return convertNewsItems(cached), nil
+		return newsdomain.ConvertNewsItems(cached), nil
 	}
 
 	items, err := s.fetchNews(newsType)
@@ -75,7 +73,7 @@ func (s *Service) GetNews(ctx context.Context, newsType NewsType) ([]NewsItem, e
 	}
 
 	// 转回 oldTypes 存入缓存
-	oldItems := toOldNewsItems(items)
+	oldItems := newsdomain.ToOldNewsItems(items)
 	_ = s.cacheRepo.SetList(ctx, string(newsType), oldItems, newsListCacheTTL+infrastructure.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
 	return items, nil
 }
@@ -114,7 +112,7 @@ func (s *Service) fetchNews(newsType NewsType) ([]NewsItem, error) {
 	if err != nil {
 		return nil, err
 	}
-	return convertNewsItems(oldItems), nil
+	return newsdomain.ConvertNewsItems(oldItems), nil
 }
 
 // GetAllNews 获取全部类别新闻，按时间降序排列
@@ -150,11 +148,11 @@ func (s *Service) GetAllNews(ctx context.Context) ([]NewsItem, error) {
 func (s *Service) GetArticleContent(ctx context.Context, articleURL string, userID string) (*ArticleContent, error) {
 	viaVPN := s.vpnClient != nil && strings.Contains(articleURL, "jwc.ahut.edu.cn/new-article.jsp") && userID != ""
 
-	urlHash := md5Hash(articleURL)
+	urlHash := newsdomain.MD5Hash(articleURL)
 
 	var cached newsdomain.ArticleContent
 	if err := s.cacheRepo.GetArticle(ctx, urlHash, viaVPN, &cached); err == nil && cached.Title != "" {
-		return convertArticleContent(&cached), nil
+		return newsdomain.ConvertArticleContent(&cached), nil
 	}
 
 	var content *ArticleContent
@@ -178,7 +176,7 @@ func (s *Service) GetArticleContent(ctx context.Context, articleURL string, user
 		}
 	}
 
-	oldContent := toOldArticleContent(content)
+	oldContent := newsdomain.ToOldArticleContent(content)
 	_ = s.cacheRepo.SetArticle(ctx, urlHash, viaVPN, oldContent, articleCacheTTL+infrastructure.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter))
 	return content, nil
 }
@@ -193,7 +191,7 @@ func (s *Service) getArticleDirect(articleURL string) (*ArticleContent, error) {
 	if err != nil {
 		return nil, err
 	}
-	return convertArticleContent(oldContent), nil
+	return newsdomain.ConvertArticleContent(oldContent), nil
 }
 
 // getArticleViaVPN 通过 VPN 代理获取 jwc 文章内容，图片转为 base64 内嵌
@@ -216,7 +214,7 @@ func (s *Service) getArticleViaVPN(ctx context.Context, articleURL string, userI
 		return nil, err
 	}
 
-	content := convertArticleContent(oldContent)
+	content := newsdomain.ConvertArticleContent(oldContent)
 
 	// 将正文中 VPN 内网图片转为 base64 内嵌，前端无需 VPN 即可显示
 	content.Content, err = s.convertVpnImagesToBase64(ctx, content.Content, userID)
@@ -279,47 +277,4 @@ func (s *Service) convertVpnImagesToBase64(ctx context.Context, html string, use
 	return html, nil
 }
 
-// ---------- 转换函数 ----------
 
-func convertNewsItems(items []newsdomain.NewsItem) []NewsItem {
-	if items == nil {
-		return nil
-	}
-	result := make([]NewsItem, len(items))
-	for i, item := range items {
-		result[i] = NewsItem(item)
-	}
-	return result
-}
-
-func toOldNewsItems(items []NewsItem) []newsdomain.NewsItem {
-	if items == nil {
-		return nil
-	}
-	result := make([]newsdomain.NewsItem, len(items))
-	for i, item := range items {
-		result[i] = newsdomain.NewsItem(item)
-	}
-	return result
-}
-
-func convertArticleContent(c *newsdomain.ArticleContent) *ArticleContent {
-	if c == nil {
-		return nil
-	}
-	return &ArticleContent{Title: c.Title, Content: c.Content}
-}
-
-func toOldArticleContent(c *ArticleContent) *newsdomain.ArticleContent {
-	if c == nil {
-		return nil
-	}
-	return &newsdomain.ArticleContent{Title: c.Title, Content: c.Content}
-}
-
-// ---------- 工具函数 ----------
-
-func md5Hash(s string) string {
-	h := md5.Sum([]byte(s))
-	return hex.EncodeToString(h[:])
-}

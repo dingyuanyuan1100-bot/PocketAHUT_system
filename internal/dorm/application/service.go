@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"math/rand/v2"
 	"net/url"
@@ -12,7 +11,6 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/pkg/constants"
-	"github.com/domye/campus/pkg/password"
 	"github.com/domye/campus/internal/shared"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
@@ -110,20 +108,6 @@ func (s *Service) DeleteDormBindingService(ctx context.Context, userID int) *app
 }
 
 // ========== 晚寝签到服务 ==========
-
-// generateStuTaskId 生成签到任务ID
-func generateStuTaskId(lat, lng, accuracyStr, date, taskId string) string {
-	data := map[string]string{
-		"latitude":         lat,
-		"longitude":        lng,
-		"locationAccuracy": accuracyStr,
-		"signDate":         date,
-		"taskId":           taskId,
-		"fileId":           "",
-	}
-	jsonBytes, _ := json.Marshal(data)
-	return password.MD5Hash(string(jsonBytes))
-}
 
 // ========== 晚寝系统业务编排 ==========
 
@@ -265,7 +249,7 @@ func (s *Service) DoDormSign(userID string) (*DormSignResult, *apperror.AppError
 	lngStr := taskInfo.LocationLng
 	randomAccuracy := 20 + rand.Float32()*180
 	accuracyStr := strconv.FormatFloat(float64(randomAccuracy), 'f', 1, 32)
-	stuTaskId := generateStuTaskId(latStr, lngStr, accuracyStr, signDate, s.cfg.Dorm.TaskID)
+	stuTaskId := dormDomain.GenerateStuTaskId(latStr, lngStr, accuracyStr, signDate, s.cfg.Dorm.TaskID)
 
 	signData := dormSignRequest{
 		SignType:         0,

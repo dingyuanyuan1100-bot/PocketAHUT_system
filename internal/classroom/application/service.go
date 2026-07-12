@@ -43,19 +43,10 @@ func (s *Service) QueryFree(req *FreeRequest) ([]FreeRow, *apperror.AppError) {
 
 	rows := make([]FreeRow, 0, len(externalResp.Rows))
 	for _, row := range externalResp.Rows {
-		if len(checkPeriods) > 0 && hasOccupiedPeriod(row.TimeSlots, checkPeriods) {
+		if len(checkPeriods) > 0 && classroomDomain.HasOccupiedPeriod(row.TimeSlots, checkPeriods) {
 			continue
 		}
 		rows = append(rows, FreeRow{ZWS: row.ZWS, JSMC: row.JSMC})
 	}
 	return rows, nil
-}
-
-func hasOccupiedPeriod(timeSlots map[string]int, periods []string) bool {
-	for _, p := range periods {
-		if v, ok := timeSlots[p]; ok && v != 0 {
-			return true
-		}
-	}
-	return false
 }

@@ -25,3 +25,13 @@ var CompoundTimeSlots = map[string]CompoundTimeSlot{
 	"9-11": {QueryTimeSlot: "9-10", CheckPeriods: []string{"11"}},
 	"1-11": {QueryTimeSlot: "1-2", CheckPeriods: []string{"03", "04", "05", "06", "07", "08", "09", "10", "11"}},
 }
+
+// HasOccupiedPeriod 判断时间段映射中是否包含已占用的指定节次
+func HasOccupiedPeriod(timeSlots map[string]int, periods []string) bool {
+	for _, p := range periods {
+		if v, ok := timeSlots[p]; ok && v != 0 {
+			return true
+		}
+	}
+	return false
+}
