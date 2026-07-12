@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/httputil"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/go-resty/resty/v2"
 	"golang.org/x/net/publicsuffix"
@@ -33,9 +35,9 @@ func NewVpnCasClient(transport *http.Transport) *VpnCasClient {
 		SetTimeout(30 * time.Second).
 		SetRetryCount(2).
 		SetRetryWaitTime(500 * time.Millisecond).
-		SetHeaders(map[string]string{"User-Agent": common.UA})
+		SetHeaders(map[string]string{"User-Agent": constants.UA})
 
-	common.SetProxyFromEnv(client)
+	httputil.SetProxyFromEnv(client)
 
 	return &VpnCasClient{
 		httpClient: client,
@@ -164,8 +166,8 @@ func (c *VpnCasClient) ProxyRequestTimeout(ctx context.Context, method, vpnURL s
 		SetTimeout(timeout).
 		SetRetryCount(2).
 		SetRetryWaitTime(500 * time.Millisecond).
-		SetHeaders(map[string]string{"User-Agent": common.UA})
-	common.SetProxyFromEnv(timeoutClient)
+		SetHeaders(map[string]string{"User-Agent": constants.UA})
+	httputil.SetProxyFromEnv(timeoutClient)
 	return proxyRequestWithClient(timeoutClient, ctx, method, vpnURL, cookies, formBody, headers)
 }
 
@@ -255,8 +257,8 @@ func (c *VpnCasClient) getLoginPage(ctx context.Context, jar *cookiejar.Jar) (st
 		SetCookieJar(jar).
 		SetTransport(c.transport).
 		SetTimeout(30 * time.Second).
-		SetHeaders(map[string]string{"User-Agent": common.UA})
-	common.SetProxyFromEnv(loginClient)
+		SetHeaders(map[string]string{"User-Agent": constants.UA})
+	httputil.SetProxyFromEnv(loginClient)
 	loginClient.SetRedirectPolicy(resty.FlexibleRedirectPolicy(10))
 
 	resp, err := loginClient.R().
@@ -306,7 +308,7 @@ func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, user
 		return fmt.Errorf("创建登录请求失败: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("User-Agent", common.UA)
+	req.Header.Set("User-Agent", constants.UA)
 	req.Header.Set("Referer", loginURL)
 	req.Header.Set("Origin", VpnCasBaseURL)
 

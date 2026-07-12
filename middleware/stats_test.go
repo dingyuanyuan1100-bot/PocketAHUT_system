@@ -1,30 +1,21 @@
 package middleware
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
-	"github.com/domye/campus/storage/redis/stats"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"github.com/domye/campus/pkg/response"
 )
 
-func TestStatsIncrCountersDoesNotPanicWhenRedisIsDisabled(t *testing.T) {
-	require.NotPanics(t, func() {
-		stats.IncrCounters(context.Background(), "/user/profile", time.Now())
-	})
-}
-
 func TestStatsMiddlewareSkipsManagementPaths(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	r := gin.New()
-	r.Use(StatsMiddleware())
+	r.Use(StatsMiddleware(nil))
 	r.GET("/docs/openapi", func(c *gin.Context) {
 		response.Success(c, gin.H{"ok": true})
 	})
@@ -44,7 +35,7 @@ func TestStatsMiddlewareDoesNotBlockNormalRequest(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	r := gin.New()
-	r.Use(StatsMiddleware())
+	r.Use(StatsMiddleware(nil))
 	r.GET("/user/profile", func(c *gin.Context) {
 		response.Success(c, gin.H{"ok": true})
 	})

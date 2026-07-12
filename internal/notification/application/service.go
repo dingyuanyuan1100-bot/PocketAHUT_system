@@ -15,12 +15,12 @@ const cacheTTL = 5 * time.Minute
 
 // Service 通知公告服务
 type Service struct {
-	dbRepo    *notificationDB.Repo
-	cacheRepo *notificationCache.NotificationCacheRepo
+	dbRepo    notificationDB.RepoInterface
+	cacheRepo notificationCache.CacheRepoInterface
 }
 
 // NewService 创建通知公告服务
-func NewService(dbRepo *notificationDB.Repo, cacheRepo *notificationCache.NotificationCacheRepo) *Service {
+func NewService(dbRepo notificationDB.RepoInterface, cacheRepo notificationCache.CacheRepoInterface) *Service {
 	return &Service{dbRepo: dbRepo, cacheRepo: cacheRepo}
 }
 

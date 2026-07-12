@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/go-resty/resty/v2"
 )
 
@@ -36,7 +36,7 @@ func NewService() *Service {
 	client := resty.New().
 		SetTimeout(requestTimeout).
 		SetHeaders(map[string]string{"User-Agent": userAgent})
-	common.SetProxyFromEnv(client)
+	httputil.SetProxyFromEnv(client)
 	return &Service{client: client}
 }
 

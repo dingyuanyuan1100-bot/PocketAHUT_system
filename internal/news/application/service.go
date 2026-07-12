@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/httputil"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/internal/news/infrastructure/parser"
 	newsCache "github.com/domye/campus/storage/redis/news"
@@ -50,7 +51,7 @@ func NewService(cacheRepo *newsCache.NewsCacheRepo) *Service {
 		SetHeaders(map[string]string{
 			"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
 		})
-	common.SetProxyFromEnv(client)
+	httputil.SetProxyFromEnv(client)
 	return &Service{client: client, cacheRepo: cacheRepo}
 }
 

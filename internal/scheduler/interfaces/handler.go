@@ -12,14 +12,6 @@ import (
 	"github.com/domye/campus/pkg/response"
 )
 
-// globalScheduler 供测试接口手动触发任务时引用
-var globalScheduler *application.Scheduler
-
-// SetGlobalScheduler 设置全局调度器引用（由 main.go 注入）
-func SetGlobalScheduler(s *application.Scheduler) {
-	globalScheduler = s
-}
-
 // Handler 定时任务 HTTP 处理器
 type Handler struct {
 	svc              *application.Scheduler
@@ -184,7 +176,7 @@ func (h *Handler) TestExecuteTask(c *gin.Context) {
 		return
 	}
 
-	if globalScheduler == nil {
+	if h.svc == nil {
 		response.Fail(c, http.StatusInternalServerError, "调度器未初始化")
 		return
 	}
@@ -193,10 +185,10 @@ func (h *Handler) TestExecuteTask(c *gin.Context) {
 	var err error
 	switch taskType {
 	case "electricity":
-		err = globalScheduler.TestExecuteElectricity(ctx, userID)
+		err = h.svc.TestExecuteElectricity(ctx, userID)
 	case "grade":
 		force := c.DefaultQuery("force", "false") == "true"
-		err = globalScheduler.TestExecuteGrade(ctx, userID, force)
+		err = h.svc.TestExecuteGrade(ctx, userID, force)
 	}
 
 	if err != nil {

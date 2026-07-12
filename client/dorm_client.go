@@ -10,7 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/httputil"
+	"github.com/domye/campus/pkg/password"
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
 	"github.com/go-resty/resty/v2"
 )
@@ -22,15 +24,15 @@ type DormClient struct {
 // NewDormClient 初始化 dorn 客户端
 func NewDormClient(transport *http.Transport) DormClient {
 	httpClient := resty.New().
-		SetBaseURL(common.DormBaseURL).
-		SetTimeout(common.DefaultHTTPTimeout).
-		SetRetryCount(common.DefaultRetryCount).
-		SetRetryWaitTime(common.DefaultRetryWaitTime).
-		SetHeader("User-Agent", common.UA).
+		SetBaseURL(constants.DormBaseURL).
+		SetTimeout(httputil.DefaultHTTPTimeout).
+		SetRetryCount(httputil.DefaultRetryCount).
+		SetRetryWaitTime(httputil.DefaultRetryWaitTime).
+		SetHeader("User-Agent", constants.UA).
 		SetTransport(transport).
-		OnBeforeRequest(common.InjectForgedIpHeaders)
+		OnBeforeRequest(httputil.InjectForgedIpHeaders)
 
-	common.SetProxyFromEnv(httpClient)
+	httputil.SetProxyFromEnv(httpClient)
 
 	return DormClient{httpClient: httpClient}
 }
@@ -38,19 +40,19 @@ func NewDormClient(transport *http.Transport) DormClient {
 // ---------- HTTP 协议交互 ----------
 
 // DormLogin 登录晚寝系统，返回登录响应（不含 Redis 持久化）
-func (c DormClient) DormLogin(sysUserAccount, password string) (*dormDomain.DormLoginResponse, error) {
+func (c DormClient) DormLogin(sysUserAccount, pwd string) (*dormDomain.DormLoginResponse, error) {
 	var result dormDomain.DormLoginResponse
 	var errResp map[string]any
 
 	resp, err := c.httpClient.R().
 		SetHeaders(map[string]string{
-			"Authorization": common.DormBasicAuth,
+			"Authorization": constants.DormBasicAuth,
 			"Content-Type":  "application/x-www-form-urlencoded",
 		}).
 		SetFormData(map[string]string{
 			"tenantId":   "000000",
 			"username":   sysUserAccount,
-			"password":   common.MD5Hash(password),
+			"password":   password.MD5Hash(pwd),
 			"type":       "account",
 			"grant_type": "password",
 			"scope":      "all",
@@ -127,7 +129,7 @@ func (c DormClient) DoSignedRequest(token, method, path string, params map[strin
 func GenerateDormSign(apiPath, token string) string {
 	timestamp := time.Now().UnixMilli()
 	apiURL := apiPath + "?sign="
-	innerHash := common.MD5Hash(fmt.Sprintf("%d%s", timestamp, token))
-	finalHash := common.MD5Hash(apiURL + innerHash)
+	innerHash := password.MD5Hash(fmt.Sprintf("%d%s", timestamp, token))
+	finalHash := password.MD5Hash(apiURL + innerHash)
 	return finalHash + "1." + base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%d", timestamp)))
 }

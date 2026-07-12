@@ -16,8 +16,8 @@ var statsSem = make(chan struct{}, 200)
 // ---------- 中间件 ----------
 
 // StatsMiddleware 全量请求自动采集中间件
-// 仅做 Redis pipeline 计数（PV/小时/路径），不再写入 OperationLog
-func StatsMiddleware() gin.HandlerFunc {
+// 接受 statsRepo 参数进行 Redis pipeline 计数
+func StatsMiddleware(statsRepo *statsCache.StatsRepo) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Next()
 
@@ -33,11 +33,10 @@ func StatsMiddleware() gin.HandlerFunc {
 		case statsSem <- struct{}{}:
 			common.Go(func() {
 				defer func() { <-statsSem }()
-				statsCache.IncrCounters(context.Background(), path, time.Now())
+				statsRepo.IncrCounters(context.Background(), path, time.Now())
 			})
 		default:
 			// 信号量已满，丢弃此次计数防止 goroutine 泄漏
 		}
 	}
 }
-

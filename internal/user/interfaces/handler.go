@@ -3,7 +3,6 @@ package interfaces
 import (
 	"errors"
 
-	"github.com/domye/campus/common"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/internal/mail"
@@ -11,6 +10,7 @@ import (
 	userApp "github.com/domye/campus/internal/user/application"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/constants"
 	"github.com/gin-gonic/gin"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
@@ -423,7 +423,7 @@ func (h *Handler) SysBind(c *gin.Context) {
 	}
 
 	switch req.SysCode {
-	case common.DormSysCode:
+	case constants.DormSysCode:
 		if h.dormSvc == nil {
 			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "宿舍服务未初始化"))
 			return
@@ -435,7 +435,7 @@ func (h *Handler) SysBind(c *gin.Context) {
 		}
 		response.Success(c, appResult)
 
-	case common.JwxtSysCode:
+	case constants.JwxtSysCode:
 		if h.jwxtSvc == nil {
 			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "教务服务未初始化"))
 			return
@@ -447,7 +447,7 @@ func (h *Handler) SysBind(c *gin.Context) {
 		}
 		response.Success(c, result)
 
-	case common.VpnCasSysCode:
+	case constants.VpnCasSysCode:
 		if h.vpnCasSvc == nil {
 			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "VPN服务未初始化"))
 			return

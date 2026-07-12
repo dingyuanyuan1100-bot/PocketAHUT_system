@@ -50,6 +50,7 @@ type Service struct {
 	mailGateway client.MailGateway
 	userRepo    UserEmailRepository
 	codeStore   VerificationCodeStore
+	kvRepo      *kvCache.KvRepo
 	tmpl        *htmltemplate.Template
 	subject     string
 	codeTTL     time.Duration
@@ -65,32 +66,36 @@ type templateData struct {
 	Year      int
 }
 
-type modelUserEmailRepository struct{}
-
-func (modelUserEmailRepository) GetUserByID(ctx context.Context, userID string) (*user.User, error) {
-	return user.GetUserByID(ctx, userID)
+type modelUserEmailRepository struct{
+	repo user.UserRepo
 }
 
-type redisVerificationCodeStore struct{}
-
-func (redisVerificationCodeStore) Set(ctx context.Context, key, value string, ttl time.Duration) error {
-	return kvCache.Set(ctx, key, value, ttl)
+func (r modelUserEmailRepository) GetUserByID(ctx context.Context, userID string) (*user.User, error) {
+	return r.repo.GetUserByID(ctx, userID)
 }
 
-func (redisVerificationCodeStore) Get(ctx context.Context, key string) (string, error) {
-	value, err := kvCache.Get(ctx, key)
-	if kvCache.IsNil(err) {
+type redisVerificationCodeStore struct{
+	repo *kvCache.KvRepo
+}
+
+func (s redisVerificationCodeStore) Set(ctx context.Context, key, value string, ttl time.Duration) error {
+	return s.repo.Set(ctx, key, value, ttl)
+}
+
+func (s redisVerificationCodeStore) Get(ctx context.Context, key string) (string, error) {
+	value, err := s.repo.Get(ctx, key)
+	if s.repo.IsNil(err) {
 		return "", ErrVerificationCodeExpired
 	}
 	return value, err
 }
 
-func (redisVerificationCodeStore) Delete(ctx context.Context, key string) error {
-	return kvCache.Del(ctx, key)
+func (s redisVerificationCodeStore) Delete(ctx context.Context, key string) error {
+	return s.repo.Del(ctx, key)
 }
 
 // NewService 创建邮箱验证码服务
-func NewService(mailGateway client.MailGateway, verificationCodeTemplate []byte) (*Service, error) {
+func NewService(mailGateway client.MailGateway, verificationCodeTemplate []byte, kvRepo *kvCache.KvRepo, userRepo user.UserRepo) (*Service, error) {
 	if mailGateway == nil {
 		return nil, fmt.Errorf("mail gateway 未初始化")
 	}
@@ -111,8 +116,9 @@ func NewService(mailGateway client.MailGateway, verificationCodeTemplate []byte)
 
 	return &Service{
 		mailGateway: mailGateway,
-		userRepo:    modelUserEmailRepository{},
-		codeStore:   redisVerificationCodeStore{},
+		userRepo:    modelUserEmailRepository{repo: userRepo},
+		codeStore:   redisVerificationCodeStore{repo: kvRepo},
+		kvRepo:      kvRepo,
 		tmpl:        tmpl,
 		subject:     defaultVerificationSubject,
 		codeTTL:     config.EmailVerifyCodeTTL(),
@@ -237,7 +243,7 @@ func (s *Service) acquireSendPermission(ctx context.Context, userID string) erro
 		return nil
 	}
 
-	ok, err := kvCache.SetNX(ctx, userID, "1", s.sendGap)
+	ok, err := s.kvRepo.SetNX(ctx, userID, "1", s.sendGap)
 	if err != nil {
 		return fmt.Errorf("校验验证码发送频率失败: %w", err)
 	}
@@ -249,7 +255,7 @@ func (s *Service) acquireSendPermission(ctx context.Context, userID string) erro
 }
 
 func (s *Service) releaseSendPermission(ctx context.Context, rateLimitKey string) {
-	if err := kvCache.Del(ctx, rateLimitKey); err != nil {
+	if err := s.kvRepo.Del(ctx, rateLimitKey); err != nil {
 		common.SysError("释放验证码发送频率限制失败: " + err.Error())
 	}
 }

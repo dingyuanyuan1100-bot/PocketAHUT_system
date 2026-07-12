@@ -29,12 +29,12 @@ func toDishVO(r canteenDB.DishRow, isLowest bool) DishVO {
 
 // Service 食堂服务
 type Service struct {
-	dbRepo    *canteenDB.Repo
-	cacheRepo *canteenCache.CanteenCacheRepo
+	dbRepo    canteenDB.RepoInterface
+	cacheRepo canteenCache.CacheRepoInterface
 }
 
 // NewService 创建食堂服务
-func NewService(dbRepo *canteenDB.Repo, cacheRepo *canteenCache.CanteenCacheRepo) *Service {
+func NewService(dbRepo canteenDB.RepoInterface, cacheRepo canteenCache.CacheRepoInterface) *Service {
 	return &Service{dbRepo: dbRepo, cacheRepo: cacheRepo}
 }
 

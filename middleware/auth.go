@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/jwt"
 	"github.com/gin-gonic/gin"
 	"github.com/domye/campus/pkg/response"
 )
@@ -36,7 +36,7 @@ func Auth() gin.HandlerFunc {
 		}
 
 		// 解析 token
-		claims, err := common.ParseToken(parts[1])
+		claims, err := jwt.ParseToken(parts[1])
 		if err != nil {
 			response.FailUnauthorized(c, "token 无效或已过期")
 			c.Abort()

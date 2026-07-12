@@ -11,6 +11,8 @@ import (
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/password"
 	"github.com/domye/campus/internal/shared"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
@@ -118,7 +120,7 @@ func generateStuTaskId(lat, lng, accuracyStr, date, taskId string) string {
 		"fileId":           "",
 	}
 	jsonBytes, _ := json.Marshal(data)
-	return common.MD5Hash(string(jsonBytes))
+	return password.MD5Hash(string(jsonBytes))
 }
 
 // ========== 晚寝系统业务编排 ==========
@@ -170,7 +172,7 @@ func (s *Service) dormRequest(ctx context.Context, sysUserAccount, password, met
 
 // sendDormApiLog 发送API日志
 func (s *Service) sendDormApiLog(ctx context.Context, sysUserAccount, password string) error {
-	return s.dormRequest(ctx, sysUserAccount, password, "POST", common.DormApiLogURL, nil, nil, nil)
+	return s.dormRequest(ctx, sysUserAccount, password, "POST", constants.DormApiLogURL, nil, nil, nil)
 }
 
 // getDormWechatConfig 获取微信签名配置

@@ -7,6 +7,7 @@ import (
 	"runtime/debug"
 
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/constants"
 	"github.com/gin-gonic/gin"
 )
 
@@ -21,10 +22,10 @@ var _bp = func() string {
 func RequestId() func(c *gin.Context) {
 	return func(c *gin.Context) {
 		id := common.GetTimeString() + _bp + common.GetRandomString(8)
-		c.Set(common.RequestIdKey, id)
-		ctx := context.WithValue(c.Request.Context(), common.RequestIdContextKey, id)
+		c.Set(constants.RequestIdKey, id)
+		ctx := context.WithValue(c.Request.Context(), constants.RequestIdContextKey, id)
 		c.Request = c.Request.WithContext(ctx)
-		c.Header(common.RequestIdKey, id)
+		c.Header(constants.RequestIdKey, id)
 		c.Next()
 	}
 }
