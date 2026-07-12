@@ -3,34 +3,36 @@ package interfaces
 import (
 	"strconv"
 
-	"github.com/domye/campus/internal/comment/application"
+	"github.com/domye/campus/internal/canteen/application"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/middleware"
-	"github.com/gin-gonic/gin"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
+	"github.com/gin-gonic/gin"
 )
 
-// Handler 评论 HTTP 处理器
-type Handler struct {
-	svc *application.Service
+// ---------- Handler ----------
+
+// CommentHandler 评论 HTTP 处理器
+type CommentHandler struct {
+	svc *application.CommentService
 }
 
-// NewHandler 创建评论处理器
-func NewHandler(svc *application.Service) *Handler {
-	return &Handler{svc: svc}
+// NewCommentHandler 创建评论处理器
+func NewCommentHandler(svc *application.CommentService) *CommentHandler {
+	return &CommentHandler{svc: svc}
 }
 
-type createRequest struct {
+type createCommentRequest struct {
 	Content string `json:"content" binding:"required"`
 }
 
-type approveRequest struct {
+type approveCommentRequest struct {
 	Status int `json:"status" binding:"required"`
 }
 
-// Create 发表评论
-func (h *Handler) Create(c *gin.Context) {
+// CreateComment 发表评论
+func (h *CommentHandler) CreateComment(c *gin.Context) {
 	windowID, err := strconv.Atoi(c.Param("id"))
 	if err != nil || windowID <= 0 {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的窗口ID"))
@@ -41,7 +43,7 @@ func (h *Handler) Create(c *gin.Context) {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUnauthorized, "未登录"))
 		return
 	}
-	var req createRequest
+	var req createCommentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -54,8 +56,8 @@ func (h *Handler) Create(c *gin.Context) {
 	response.Success(c, comment)
 }
 
-// List 获取窗口评论列表
-func (h *Handler) List(c *gin.Context) {
+// ListComments 获取窗口评论列表
+func (h *CommentHandler) ListComments(c *gin.Context) {
 	windowID, err := strconv.Atoi(c.Param("id"))
 	if err != nil || windowID <= 0 {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的窗口ID"))
@@ -73,8 +75,8 @@ func (h *Handler) List(c *gin.Context) {
 	response.Success(c, map[string]any{"total": total, "rows": list})
 }
 
-// Delete 删除自己的评论
-func (h *Handler) Delete(c *gin.Context) {
+// DeleteComment 删除自己的评论
+func (h *CommentHandler) DeleteComment(c *gin.Context) {
 	commentID, err := strconv.Atoi(c.Param("commentId"))
 	if err != nil || commentID <= 0 {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的评论ID"))
@@ -92,8 +94,8 @@ func (h *Handler) Delete(c *gin.Context) {
 	response.Success(c, nil)
 }
 
-// AdminDelete 管理员删除评论
-func (h *Handler) AdminDelete(c *gin.Context) {
+// AdminDeleteComment 管理员删除评论
+func (h *CommentHandler) AdminDeleteComment(c *gin.Context) {
 	commentID, err := strconv.Atoi(c.Param("commentId"))
 	if err != nil || commentID <= 0 {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的评论ID"))
@@ -106,14 +108,14 @@ func (h *Handler) AdminDelete(c *gin.Context) {
 	response.Success(c, nil)
 }
 
-// AdminApprove 管理员审核评论
-func (h *Handler) AdminApprove(c *gin.Context) {
+// AdminApproveComment 管理员审核评论
+func (h *CommentHandler) AdminApproveComment(c *gin.Context) {
 	commentID, err := strconv.Atoi(c.Param("commentId"))
 	if err != nil || commentID <= 0 {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的评论ID"))
 		return
 	}
-	var req approveRequest
+	var req approveCommentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
@@ -125,8 +127,8 @@ func (h *Handler) AdminApprove(c *gin.Context) {
 	response.Success(c, nil)
 }
 
-// AdminList 管理员评论列表
-func (h *Handler) AdminList(c *gin.Context) {
+// AdminListComments 管理员评论列表
+func (h *CommentHandler) AdminListComments(c *gin.Context) {
 	page := shared.GetPage(c)
 	size := shared.GetSize(c)
 	status := c.Query("status")
@@ -139,8 +141,8 @@ func (h *Handler) AdminList(c *gin.Context) {
 	response.Success(c, map[string]any{"total": total, "rows": rows})
 }
 
-// Random 随机获取已通过评论
-func (h *Handler) Random(c *gin.Context) {
+// RandomComments 随机获取已通过评论
+func (h *CommentHandler) RandomComments(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "5"))
 	list, err := h.svc.Random(c.Request.Context(), limit)
 	if err != nil {
