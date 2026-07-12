@@ -1,10 +1,15 @@
 .DEFAULT_GOAL := help
 
-# 构建入口统一委托给 [`build/main.go`](build/main.go:1)。
-BUILD_TOOL := go run ./build
+# 构建入口统一委托给 build/main.go
+# 先编译再执行，避免 Windows 上 go run 缓存路径报错
+BUILD_TOOL := build/build-tool$(shell go env GOEXE)
+
+$(BUILD_TOOL): build/main.go
+	go build -o $(BUILD_TOOL) ./build
 
 .PHONY: \
 	help \
+	linux \
 	deps \
 	admin-install \
 	admin-build \
@@ -18,8 +23,14 @@ BUILD_TOOL := go run ./build
 	clean \
 	clean-admin
 
+# 所有目标先确保编译构建工具
+help linux deps admin-install admin-build backend-build backend-build-cross build build-all run test fmt clean clean-admin: $(BUILD_TOOL)
+
 help:
 	$(BUILD_TOOL) help
+
+linux:
+	$(BUILD_TOOL) linux
 
 deps:
 	$(BUILD_TOOL) deps
