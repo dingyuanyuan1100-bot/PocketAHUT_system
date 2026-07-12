@@ -33,17 +33,21 @@ const (
 
 // ---------- 包级默认实例 ----------
 
+// Deprecated: 全局默认实例，供 client/electricity_client.go 向后兼容。
+// 新代码应通过 DI 注入 *SysCredentialRepo。
 var Default *SysCredentialRepo
 
-// SetDefault 设置默认实例（由 DI 在初始化时注入）
+// Deprecated: 使用 DI 注入替代全局默认实例。
 func SetDefault(r *SysCredentialRepo) { Default = r }
 
-// GetElectricityCredential 从 Redis 获取电费系统公共凭证（包级函数，供 client 兼容）
+// Deprecated: 包级函数，供 client/electricity_client.go 向后兼容。
+// 新代码应使用 (*SysCredentialRepo).GetElectricityCredential。
 func GetElectricityCredential(ctx context.Context) (map[string]string, error) {
 	return Default.GetElectricityCredential(ctx)
 }
 
-// SetElectricityCredential 设置电费系统公共凭证（包级函数，供 client 兼容）
+// Deprecated: 包级函数，供 client/electricity_client.go 向后兼容。
+// 新代码应使用 (*SysCredentialRepo).SetElectricityCredential。
 func SetElectricityCredential(ctx context.Context, cookies map[string]string) error {
 	return Default.SetElectricityCredential(ctx, cookies)
 }
