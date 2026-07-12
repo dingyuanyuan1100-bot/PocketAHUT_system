@@ -16,5 +16,5 @@ import (
 func Provide(recorder *shared.Recorder, mailSvc *mail.Service, dormSvc *dormApp.Service, jwxtSvc *jwxtApp.Service, vpnCasSvc *vpncasApp.Service, shutdown chan struct{}, userRepo *userDB.UserRepo, userSessionRepo *userDB.UserSessionRepo, userTaskConfigRepo *userDB.UserTaskConfigRepo, extSysUserRepo *extSysUserDB.ExtUserRepo) router.Registrant {
 	svc := userApp.NewService(recorder, mailSvc, userRepo, userSessionRepo, userTaskConfigRepo, extSysUserRepo)
 	common.Go(func() { svc.StartAuthTokenCleanup(shutdown) })
-	return RegisterRoutes(NewHandler(svc, mailSvc, dormSvc, jwxtSvc, vpnCasSvc))
+	return RegisterRoutes(NewHandler(svc, mailSvc), NewSysBindHandler(svc, dormSvc, jwxtSvc, vpnCasSvc))
 }
