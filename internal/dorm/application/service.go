@@ -31,6 +31,7 @@ type DormGateway interface {
 
 // Service 宿舍领域服务
 type Service struct {
+	cfg            *config.Config
 	dormGateway    DormGateway
 	recorder       *shared.Recorder
 	dormRepo       dormDB.DormRepoInterface
@@ -39,8 +40,9 @@ type Service struct {
 }
 
 // NewService 创建宿舍领域服务
-func NewService(gateway DormGateway, recorder *shared.Recorder, dormRepo dormDB.DormRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
+func NewService(cfg *config.Config, gateway DormGateway, recorder *shared.Recorder, dormRepo dormDB.DormRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
 	return &Service{
+		cfg:            cfg,
 		dormGateway:    gateway,
 		recorder:       recorder,
 		dormRepo:       dormRepo,
@@ -177,7 +179,7 @@ func (s *Service) sendDormApiLog(ctx context.Context, sysUserAccount, password s
 
 // getDormWechatConfig 获取微信签名配置
 func (s *Service) getDormWechatConfig(ctx context.Context, sysUserAccount, password string) error {
-	pageURL := fmt.Sprintf("https://xskq.ahut.edu.cn/wise/pages/ssgl/dormsign?taskId=%s&autoSign=1&scanSign=0&userId=%s", config.DormTaskID(), sysUserAccount)
+	pageURL := fmt.Sprintf("https://xskq.ahut.edu.cn/wise/pages/ssgl/dormsign?taskId=%s&autoSign=1&scanSign=0&userId=%s", s.cfg.Dorm.TaskID, sysUserAccount)
 	doubleEncodedURL := url.QueryEscape(url.QueryEscape(pageURL))
 	wechatAPIURL := fmt.Sprintf("%s?configUrl=%s", DormWechatConfigURL, doubleEncodedURL)
 
@@ -191,7 +193,7 @@ func (s *Service) getDormTaskInfoRaw(ctx context.Context, sysUserAccount, passwo
 
 	var rawResp dormTaskResponse
 	err := s.dormRequest(ctx, sysUserAccount, password, "GET", "/api/flySource-yxgl/dormSignTask/getTaskByIdForApp", map[string]string{
-		"taskId":   config.DormTaskID(),
+		"taskId":   s.cfg.Dorm.TaskID,
 		"signDate": signDate,
 	}, nil, &rawResp)
 	if err != nil {
@@ -263,11 +265,11 @@ func (s *Service) DoDormSign(userID string) (*DormSignResult, *apperror.AppError
 	lngStr := taskInfo.LocationLng
 	randomAccuracy := 20 + rand.Float32()*180
 	accuracyStr := strconv.FormatFloat(float64(randomAccuracy), 'f', 1, 32)
-	stuTaskId := generateStuTaskId(latStr, lngStr, accuracyStr, signDate, config.DormTaskID())
+	stuTaskId := generateStuTaskId(latStr, lngStr, accuracyStr, signDate, s.cfg.Dorm.TaskID)
 
 	signData := dormSignRequest{
 		SignType:         0,
-		TaskId:           config.DormTaskID(),
+		TaskId:           s.cfg.Dorm.TaskID,
 		SignLat:          latStr,
 		SignLng:          lngStr,
 		LocationAccuracy: accuracyStr,

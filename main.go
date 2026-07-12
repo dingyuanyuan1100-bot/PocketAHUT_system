@@ -109,6 +109,7 @@ func main() {
 
 	app := di.Init(&di.Input{
 		ClientFactory: clientFactory,
+		Config:        config.GetConfig(),
 		Recorder:      recorder,
 		Shutdown:      shutdown,
 		Templates: di.Templates{

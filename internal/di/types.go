@@ -2,6 +2,7 @@ package di
 
 import (
 	"github.com/domye/campus/client"
+	"github.com/domye/campus/config"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
@@ -67,6 +68,7 @@ type services struct {
 // Input DI 装配所需的外部资源（由 main 包提供）。
 type Input struct {
 	ClientFactory *client.ClientFactory
+	Config        *config.Config
 	Recorder      *shared.Recorder
 	Shutdown      chan struct{}
 	Templates     Templates

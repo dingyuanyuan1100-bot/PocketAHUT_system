@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/config"
 	canteenIF "github.com/domye/campus/internal/canteen/interfaces"
 	classroomIF "github.com/domye/campus/internal/classroom/interfaces"
 	commentIF "github.com/domye/campus/internal/comment/interfaces"
@@ -85,17 +84,17 @@ func initRepos(in *Input) *repos {
 func initServices(in *Input, r *repos) *services {
 	vpnCasSvc := vpncasApp.NewService(in.ClientFactory.NewVpnCasClient(), r.extSysUserDB, r.extSysUserCred)
 
-	mailSvc, err := mail.NewService(in.ClientFactory.MailClient(), in.Templates.VerificationCode, r.kvCache, r.userDB)
+	mailSvc, err := mail.NewService(in.Config, in.ClientFactory.MailClient(), in.Templates.VerificationCode, r.kvCache, r.userDB)
 	if err != nil {
 		common.FatalLog("初始化邮箱验证码服务失败: " + err.Error())
 		return nil
 	}
 
-	dormSvc := dormApp.NewService(in.ClientFactory.NewDormClient(), in.Recorder, r.dormDB, r.extSysUserDB, r.extSysUserCred)
+	dormSvc := dormApp.NewService(in.Config, in.ClientFactory.NewDormClient(), in.Recorder, r.dormDB, r.extSysUserDB, r.extSysUserCred)
 	electricitySvc := electricityApp.NewService(in.ClientFactory.NewElectricityClient(), r.dormDB)
 
 	jwxtSvc := jwxtApp.NewService(in.ClientFactory.NewJwxtClient(), nil, r.extSysUserDB, r.extSysUserCred, r.jwxtCache)
-	if config.JwxtVpnEnabled() {
+	if in.Config.Client.JwxtVpnEnabled {
 		jwxtSvc = jwxtApp.NewService(in.ClientFactory.NewJwxtClient(), vpnCasSvc, r.extSysUserDB, r.extSysUserCred, r.jwxtCache)
 	}
 
@@ -130,8 +129,8 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 func initScheduler(in *Input, r *repos, svcs *services) router.Registrant {
 	taskHandler := schedulerIF.NewHandler(nil, &r.userDB, &r.userTaskConfigDB)
 
-	if config.SchedulerEnabled() {
-		sch := schedulerApp.NewScheduler(svcs.electricitySvc, svcs.jwxtSvc, in.ClientFactory.MailClient(), r.kvCache, &r.userDB, &r.userTaskConfigDB, r.dormDB, r.extSysUserDB)
+	if in.Config.Scheduler.Enabled {
+		sch := schedulerApp.NewScheduler(in.Config, svcs.electricitySvc, svcs.jwxtSvc, in.ClientFactory.MailClient(), r.kvCache, &r.userDB, &r.userTaskConfigDB, r.dormDB, r.extSysUserDB)
 		if err := sch.SetElectricityTemplate(in.Templates.LowElectricity); err != nil {
 			common.SysError(err.Error())
 		}

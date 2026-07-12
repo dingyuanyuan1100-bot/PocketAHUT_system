@@ -47,6 +47,7 @@ type VerificationCodeStore interface {
 
 // Service 邮箱验证码服务
 type Service struct {
+	cfg         *config.Config
 	mailGateway client.MailGateway
 	userRepo    UserEmailRepository
 	codeStore   VerificationCodeStore
@@ -95,7 +96,7 @@ func (s redisVerificationCodeStore) Delete(ctx context.Context, key string) erro
 }
 
 // NewService 创建邮箱验证码服务
-func NewService(mailGateway client.MailGateway, verificationCodeTemplate []byte, kvRepo *kvCache.KvRepo, userRepo user.UserRepo) (*Service, error) {
+func NewService(cfg *config.Config, mailGateway client.MailGateway, verificationCodeTemplate []byte, kvRepo *kvCache.KvRepo, userRepo user.UserRepo) (*Service, error) {
 	if mailGateway == nil {
 		return nil, fmt.Errorf("mail gateway 未初始化")
 	}
@@ -115,15 +116,16 @@ func NewService(mailGateway client.MailGateway, verificationCodeTemplate []byte,
 	}
 
 	return &Service{
+		cfg:         cfg,
 		mailGateway: mailGateway,
 		userRepo:    modelUserEmailRepository{repo: userRepo},
 		codeStore:   redisVerificationCodeStore{repo: kvRepo},
 		kvRepo:      kvRepo,
 		tmpl:        tmpl,
 		subject:     defaultVerificationSubject,
-		codeTTL:     config.EmailVerifyCodeTTL(),
-		sendGap:     config.EmailVerifySendGap(),
-		codeLength:  config.EmailVerifyCodeLength(),
+		codeTTL:     time.Duration(cfg.EmailVerify.CodeTTL) * time.Second,
+		sendGap:     time.Duration(cfg.EmailVerify.SendGap) * time.Second,
+		codeLength:  cfg.EmailVerify.CodeLength,
 	}, nil
 }
 
@@ -290,7 +292,7 @@ func normalizeVerificationEmail(email string) string {
 
 func generateNumericVerificationCode(length int) string {
 	if length <= 0 {
-		length = config.EmailVerifyCodeLength()
+		length = 6
 	}
 
 	var builder strings.Builder
