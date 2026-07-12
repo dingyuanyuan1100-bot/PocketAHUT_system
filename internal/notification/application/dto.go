@@ -12,22 +12,10 @@ type (
 // ---------- 本地短名视图 ----------
 
 // VO 通知视图
-type VO struct {
-	ID        int    `json:"id"`
-	Title     string `json:"title"`
-	Content   string `json:"content"`
-	Status    string `json:"status"`
-	CreatedAt string `json:"created_at"`
-	UpdatedAt string `json:"updated_at"`
-}
+type VO = domain.NotificationVO
 
 // LatestVO 最新通知视图（客户端用）
-type LatestVO struct {
-	ID        int    `json:"id"`
-	Title     string `json:"title"`
-	Content   string `json:"content"`
-	CreatedAt string `json:"created_at"`
-}
+type LatestVO = domain.LatestNotificationVO
 
 // Query 通知查询参数
 type Query struct {
