@@ -41,14 +41,14 @@ type JwxtGateway interface {
 type Service struct {
 	jwxtClient      JwxtGateway
 	vpnCasService   *vpncasApp.Service // nil 表示直连模式
-	extSysUserRepo  *extSysUserDB.ExtUserRepo
-	sysCredRepo     *extSysUserCache.SysCredentialRepo
-	jwxtCacheRepo   *jwxtCache.JwxtCacheRepo
+	extSysUserRepo  extSysUserDB.ExtUserRepoInterface
+	sysCredRepo     extSysUserCache.SysCredentialRepoInterface
+	jwxtCacheRepo   jwxtCache.JwxtCacheRepoInterface
 }
 
 // NewJwxtService 新建教务系统服务
 // vpnCasService 为 nil 时走直连，非 nil 时走 VPN 代理
-func NewService(jwxtClient JwxtGateway, vpnCasService *vpncasApp.Service, extSysUserRepo *extSysUserDB.ExtUserRepo, sysCredRepo *extSysUserCache.SysCredentialRepo, jwxtCacheRepo *jwxtCache.JwxtCacheRepo) *Service {
+func NewService(jwxtClient JwxtGateway, vpnCasService *vpncasApp.Service, extSysUserRepo extSysUserDB.ExtUserRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface, jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface) *Service {
 	return &Service{
 		jwxtClient:     jwxtClient,
 		vpnCasService:  vpnCasService,

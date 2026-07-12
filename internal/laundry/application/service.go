@@ -20,11 +20,11 @@ type Gateway interface {
 // Service 洗衣机服务
 type Service struct {
 	client   Gateway
-	dormRepo *dormDB.DormRepo
+	dormRepo dormDB.DormRepoInterface
 }
 
 // NewService 创建洗衣机服务
-func NewService(client Gateway, dormRepo *dormDB.DormRepo) *Service {
+func NewService(client Gateway, dormRepo dormDB.DormRepoInterface) *Service {
 	return &Service{client: client, dormRepo: dormRepo}
 }
 

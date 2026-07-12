@@ -33,13 +33,13 @@ type DormGateway interface {
 type Service struct {
 	dormGateway    DormGateway
 	recorder       *shared.Recorder
-	dormRepo       *dormDB.DormRepo
-	extSysUserRepo *extSysUserDB.ExtUserRepo
-	sysCredRepo    *extSysUserCache.SysCredentialRepo
+	dormRepo       dormDB.DormRepoInterface
+	extSysUserRepo extSysUserDB.ExtUserRepoInterface
+	sysCredRepo    extSysUserCache.SysCredentialRepoInterface
 }
 
 // NewService 创建宿舍领域服务
-func NewService(gateway DormGateway, recorder *shared.Recorder, dormRepo *dormDB.DormRepo, extSysUserRepo *extSysUserDB.ExtUserRepo, sysCredRepo *extSysUserCache.SysCredentialRepo) *Service {
+func NewService(gateway DormGateway, recorder *shared.Recorder, dormRepo dormDB.DormRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
 	return &Service{
 		dormGateway:    gateway,
 		recorder:       recorder,

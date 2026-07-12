@@ -41,11 +41,11 @@ const (
 type Service struct {
 	client    *resty.Client
 	vpnClient *vpncasApp.Service
-	cacheRepo *newsCache.NewsCacheRepo
+	cacheRepo newsCache.NewsCacheRepoInterface
 }
 
 // NewService 创建新闻服务
-func NewService(cacheRepo *newsCache.NewsCacheRepo) *Service {
+func NewService(cacheRepo newsCache.NewsCacheRepoInterface) *Service {
 	client := resty.New().
 		SetTimeout(15 * time.Second).
 		SetHeaders(map[string]string{

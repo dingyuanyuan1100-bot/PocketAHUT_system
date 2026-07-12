@@ -15,12 +15,12 @@ import (
 // Handler 定时任务 HTTP 处理器
 type Handler struct {
 	svc              *application.Scheduler
-	userRepo          *userDB.UserRepo
-	userTaskConfigRepo *userDB.UserTaskConfigRepo
+	userRepo          userDB.UserRepoInterface
+	userTaskConfigRepo userDB.UserTaskConfigRepoInterface
 }
 
 // NewHandler 创建定时任务处理器
-func NewHandler(s *application.Scheduler, userRepo *userDB.UserRepo, userTaskConfigRepo *userDB.UserTaskConfigRepo) *Handler {
+func NewHandler(s *application.Scheduler, userRepo userDB.UserRepoInterface, userTaskConfigRepo userDB.UserTaskConfigRepoInterface) *Handler {
 	return &Handler{svc: s, userRepo: userRepo, userTaskConfigRepo: userTaskConfigRepo}
 }
 

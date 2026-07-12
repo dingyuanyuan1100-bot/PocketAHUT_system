@@ -38,8 +38,8 @@ type authTokenStore interface {
 }
 
 type modelAuthTokenStore struct {
-	userRepo      *userDB.UserRepo
-	sessionRepo   *userDB.UserSessionRepo
+	userRepo      userDB.UserRepoInterface
+	sessionRepo   userDB.UserSessionRepoInterface
 }
 
 func (s modelAuthTokenStore) CreateUserSession(ctx context.Context, session *userDB.UserSession) error {
@@ -88,14 +88,14 @@ func setAuthTokenStoreForTesting(store authTokenStore) func() {
 type Service struct {
 	recorder          *shared.Recorder
 	mailSvc           *mail.Service
-	userRepo          *userDB.UserRepo
-	userSessionRepo   *userDB.UserSessionRepo
-	userTaskConfigRepo *userDB.UserTaskConfigRepo
-	extSysUserRepo    *extSysUserDB.ExtUserRepo
+	userRepo          userDB.UserRepoInterface
+	userSessionRepo   userDB.UserSessionRepoInterface
+	userTaskConfigRepo userDB.UserTaskConfigRepoInterface
+	extSysUserRepo    extSysUserDB.ExtUserRepoInterface
 }
 
 // NewService creates a new user Service.
-func NewService(recorder *shared.Recorder, mailSvc *mail.Service, userRepo *userDB.UserRepo, userSessionRepo *userDB.UserSessionRepo, userTaskConfigRepo *userDB.UserTaskConfigRepo, extSysUserRepo *extSysUserDB.ExtUserRepo) *Service {
+func NewService(recorder *shared.Recorder, mailSvc *mail.Service, userRepo userDB.UserRepoInterface, userSessionRepo userDB.UserSessionRepoInterface, userTaskConfigRepo userDB.UserTaskConfigRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface) *Service {
 	currentAuthTokenStore = modelAuthTokenStore{userRepo: userRepo, sessionRepo: userSessionRepo}
 	return &Service{
 		recorder:           recorder,
