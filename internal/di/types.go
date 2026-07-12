@@ -69,7 +69,7 @@ type services struct {
 type Input struct {
 	ClientFactory *client.ClientFactory
 	Config        *config.Config
-	Recorder      *shared.Recorder
+	Recorder      shared.Recorder
 	Shutdown      chan struct{}
 	Templates     Templates
 	DB            *gorm.DB

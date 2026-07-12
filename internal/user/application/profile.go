@@ -10,7 +10,6 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/pkg/password"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
-	"github.com/domye/campus/internal/mail"
 )
 
 // ---------- 用户查询 ----------
@@ -93,7 +92,7 @@ func (s *Service) ChangePassword(ctx context.Context, userID string, req *Change
 
 // ForgotPasswordReset resets the password after verifying the email code.
 func (s *Service) ForgotPasswordReset(ctx context.Context, req *ForgotPasswordResetRequest) error {
-	if err := mail.VerifyEmailCode(ctx, req.Email, req.VerifyCode); err != nil {
+	if err := s.mailSvc.VerifyEmailCode(ctx, req.Email, req.VerifyCode); err != nil {
 		return err
 	}
 

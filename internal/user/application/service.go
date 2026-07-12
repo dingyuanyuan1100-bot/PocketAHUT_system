@@ -12,17 +12,17 @@ import (
 
 // Service provides all user-domain business logic.
 type Service struct {
-	recorder           *shared.Recorder
+	recorder           shared.Recorder
 	mailSvc            *mail.Service
 	userRepo           userDB.UserRepoInterface
 	userSessionRepo    userDB.UserSessionRepoInterface
 	userTaskConfigRepo userDB.UserTaskConfigRepoInterface
 	extSysUserRepo     extSysUserDB.ExtUserRepoInterface
+	authTokenStore     authTokenStore
 }
 
 // NewService creates a new user Service.
-func NewService(recorder *shared.Recorder, mailSvc *mail.Service, userRepo userDB.UserRepoInterface, userSessionRepo userDB.UserSessionRepoInterface, userTaskConfigRepo userDB.UserTaskConfigRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface) *Service {
-	currentAuthTokenStore = modelAuthTokenStore{userRepo: userRepo, sessionRepo: userSessionRepo}
+func NewService(recorder shared.Recorder, mailSvc *mail.Service, userRepo userDB.UserRepoInterface, userSessionRepo userDB.UserSessionRepoInterface, userTaskConfigRepo userDB.UserTaskConfigRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface) *Service {
 	return &Service{
 		recorder:           recorder,
 		mailSvc:            mailSvc,
@@ -30,6 +30,7 @@ func NewService(recorder *shared.Recorder, mailSvc *mail.Service, userRepo userD
 		userSessionRepo:    userSessionRepo,
 		userTaskConfigRepo: userTaskConfigRepo,
 		extSysUserRepo:     extSysUserRepo,
+		authTokenStore:     modelAuthTokenStore{userRepo: userRepo, sessionRepo: userSessionRepo},
 	}
 }
 

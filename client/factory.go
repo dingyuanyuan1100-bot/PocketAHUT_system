@@ -8,6 +8,7 @@ import (
 type ClientFactory struct {
 	sharedTransport *http.Transport
 	mailGateway     MailGateway
+	credStore       ElectricityCredStore
 }
 
 func NewClientFactory(sharedTransport *http.Transport) (*ClientFactory, error) {
@@ -20,6 +21,13 @@ func NewClientFactory(sharedTransport *http.Transport) (*ClientFactory, error) {
 		sharedTransport: sharedTransport,
 		mailGateway:     mailGateway,
 	}, nil
+}
+
+// SetCredStore 设置电费系统凭证存储（DI 注入）。
+func (f *ClientFactory) SetCredStore(store ElectricityCredStore) {
+	if f != nil {
+		f.credStore = store
+	}
 }
 
 func (f *ClientFactory) SharedTransport() *http.Transport {
@@ -39,7 +47,7 @@ func (f *ClientFactory) NewLaundryClient() LaundryClient {
 }
 
 func (f *ClientFactory) NewElectricityClient() *ElectricityClient {
-	client := NewElectricityClient(f.SharedTransport())
+	client := NewElectricityClient(f.SharedTransport(), f.credStore)
 	return &client
 }
 

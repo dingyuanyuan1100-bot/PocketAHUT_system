@@ -18,18 +18,24 @@ import (
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/httputil"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	"github.com/go-resty/resty/v2"
 )
+
+// ElectricityCredStore 电费系统公共凭证存储接口，用于避免依赖全局变量。
+type ElectricityCredStore interface {
+	GetElectricityCredential(ctx context.Context) (map[string]string, error)
+	SetElectricityCredential(ctx context.Context, cookies map[string]string) error
+}
 
 // ElectricityClient 电费系统客户端
 type ElectricityClient struct {
 	http_client *resty.Client
 	loginMu     sync.Mutex
+	credStore   ElectricityCredStore
 }
 
 // NewElectricityClient 初始化电费系统客户端
-func NewElectricityClient(transport *http.Transport) ElectricityClient {
+func NewElectricityClient(transport *http.Transport, credStore ElectricityCredStore) ElectricityClient {
 	http_client := resty.New().
 		SetBaseURL(constants.ElectricityBaseURL).
 		SetTimeout(20 * time.Second).
@@ -46,7 +52,7 @@ func NewElectricityClient(transport *http.Transport) ElectricityClient {
 
 	httputil.SetProxyFromEnv(http_client)
 
-	return ElectricityClient{http_client: http_client}
+	return ElectricityClient{http_client: http_client, credStore: credStore}
 }
 
 // encryptElectricityPassword 加密电费系统密码
@@ -120,7 +126,7 @@ func (c *ElectricityClient) ElectricityLogin(username, password string) (*elecDo
 // ensureLogin 确保 cookie 有效，无效则登录
 func (c *ElectricityClient) ensureLogin() (map[string]string, error) {
 	// 1. 无锁快速路径
-	cookies, err := extSysUserCache.GetElectricityCredential(context.Background())
+	cookies, err := c.credStore.GetElectricityCredential(context.Background())
 	if err == nil && cookies != nil {
 		return cookies, nil
 	}
@@ -129,7 +135,7 @@ func (c *ElectricityClient) ensureLogin() (map[string]string, error) {
 	c.loginMu.Lock()
 	defer c.loginMu.Unlock()
 
-	cookies, err = extSysUserCache.GetElectricityCredential(context.Background())
+	cookies, err = c.credStore.GetElectricityCredential(context.Background())
 	if err == nil && cookies != nil {
 		return cookies, nil
 	}
@@ -141,7 +147,7 @@ func (c *ElectricityClient) ensureLogin() (map[string]string, error) {
 	if !loginResult.Success {
 		return nil, fmt.Errorf("登录失败: %s", loginResult.Msg)
 	}
-	if err := extSysUserCache.SetElectricityCredential(context.Background(), loginResult.Cookies); err != nil {
+	if err := c.credStore.SetElectricityCredential(context.Background(), loginResult.Cookies); err != nil {
 		return nil, fmt.Errorf("保存凭证失败: %w", err)
 	}
 	return loginResult.Cookies, nil
@@ -203,7 +209,7 @@ func (c *ElectricityClient) ElectricityRequest(method, path string, body map[str
 		if !loginResult.Success {
 			return fmt.Errorf("重新登录失败: %s", loginResult.Msg)
 		}
-		if err := extSysUserCache.SetElectricityCredential(context.Background(), loginResult.Cookies); err != nil {
+		if err := c.credStore.SetElectricityCredential(context.Background(), loginResult.Cookies); err != nil {
 			return fmt.Errorf("保存凭证失败: %w", err)
 		}
 

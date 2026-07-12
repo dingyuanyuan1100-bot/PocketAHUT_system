@@ -64,17 +64,7 @@ func (s modelAuthTokenStore) GetUserByID(ctx context.Context, id string) (*userD
 	return s.userRepo.GetUserByID(ctx, id)
 }
 
-// currentAuthTokenStore is set once during init.
-var currentAuthTokenStore authTokenStore
 
-// setAuthTokenStoreForTesting replaces the token store for tests and returns a cleanup func.
-func setAuthTokenStoreForTesting(store authTokenStore) func() {
-	old := currentAuthTokenStore
-	currentAuthTokenStore = store
-	return func() {
-		currentAuthTokenStore = old
-	}
-}
 
 // ---------- 身份令牌管理 ----------
 
@@ -95,7 +85,7 @@ func (s *Service) issueAuthTokens(ctx context.Context, user *userDB.User) (*auth
 		RefreshTokenHash: jwt.HashRefreshToken(refreshToken),
 		ExpiresAt:        now.Add(jwt.RefreshTokenTTL),
 	}
-	if err := currentAuthTokenStore.CreateUserSession(ctx, session); err != nil {
+	if err := s.authTokenStore.CreateUserSession(ctx, session); err != nil {
 		return nil, err
 	}
 
@@ -107,7 +97,7 @@ func (s *Service) issueAuthTokens(ctx context.Context, user *userDB.User) (*auth
 
 // revokeUserSessionsAfterPasswordChange is best-effort; errors are logged but not returned.
 func (s *Service) revokeUserSessionsAfterPasswordChange(ctx context.Context, userID int) {
-	if err := currentAuthTokenStore.RevokeUserSessionsByUserID(ctx, userID, time.Now()); err != nil {
+	if err := s.authTokenStore.RevokeUserSessionsByUserID(ctx, userID, time.Now()); err != nil {
 		common.SysError("撤销用户 refresh token 失败: " + err.Error())
 	}
 }
@@ -120,7 +110,7 @@ func (s *Service) RefreshToken(ctx context.Context, req *RefreshTokenRequest) (*
 
 	oldRefreshToken := strings.TrimSpace(req.RefreshToken)
 	oldHash := jwt.HashRefreshToken(oldRefreshToken)
-	session, err := currentAuthTokenStore.GetUserSessionByRefreshTokenHash(ctx, oldHash)
+	session, err := s.authTokenStore.GetUserSessionByRefreshTokenHash(ctx, oldHash)
 	if err != nil {
 		return nil, errors.New("refresh token 无效或已过期")
 	}
@@ -130,7 +120,7 @@ func (s *Service) RefreshToken(ctx context.Context, req *RefreshTokenRequest) (*
 		return nil, errors.New("refresh token 无效或已过期")
 	}
 
-	user, err := currentAuthTokenStore.GetUserByID(ctx, strconv.Itoa(session.UserID))
+	user, err := s.authTokenStore.GetUserByID(ctx, strconv.Itoa(session.UserID))
 	if err != nil {
 		return nil, errors.New("用户不存在")
 	}
@@ -145,7 +135,7 @@ func (s *Service) RefreshToken(ctx context.Context, req *RefreshTokenRequest) (*
 	}
 	newHash := jwt.HashRefreshToken(newRefreshToken)
 
-	if err := currentAuthTokenStore.RotateUserSession(ctx, session.ID, oldHash, newHash, now.Add(jwt.RefreshTokenTTL), now); err != nil {
+	if err := s.authTokenStore.RotateUserSession(ctx, session.ID, oldHash, newHash, now.Add(jwt.RefreshTokenTTL), now); err != nil {
 		return nil, errors.New("refresh token 无效或已过期")
 	}
 
@@ -161,7 +151,7 @@ func (s *Service) Logout(ctx context.Context, refreshToken string) error {
 	if refreshToken == "" {
 		return nil
 	}
-	return currentAuthTokenStore.RevokeUserSessionByRefreshTokenHash(ctx, jwt.HashRefreshToken(refreshToken), time.Now())
+	return s.authTokenStore.RevokeUserSessionByRefreshTokenHash(ctx, jwt.HashRefreshToken(refreshToken), time.Now())
 }
 
 // ---------- 后台清理 ----------
@@ -199,7 +189,7 @@ func (s *Service) cleanupExpiredRefreshTokens(ctx context.Context, retention tim
 
 	before := time.Now().Add(-retention)
 	for {
-		deleted, err := currentAuthTokenStore.DeleteExpiredUserSessions(ctx, before, limit)
+		deleted, err := s.authTokenStore.DeleteExpiredUserSessions(ctx, before, limit)
 		if err != nil {
 			return err
 		}

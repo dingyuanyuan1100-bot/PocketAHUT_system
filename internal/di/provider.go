@@ -42,6 +42,10 @@ import (
 // Init 执行所有领域层的依赖装配。
 func Init(in *Input) *Result {
 	r := initRepos(in)
+
+	// 注入电费系统凭证存储（替代全局 Default）
+	in.ClientFactory.SetCredStore(r.extSysUserCred)
+
 	svcs := initServices(in, r)
 	registrants := initModules(in, r, svcs)
 	registrants = append(registrants, initScheduler(in, r, svcs))
@@ -72,9 +76,6 @@ func initRepos(in *Input) *repos {
 		notifCache:     notifCache.NewNotificationCacheRepo(rdb),
 		statsCache:     in.StatsRepo,
 	}
-
-	// 设置包级默认实例（供 client 等非 DI 场景兼容）
-	extSysUserCache.SetDefault(r.extSysUserCred)
 
 	return r
 }
@@ -119,7 +120,18 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 		newsIF.Provide(svcs.vpnCasSvc, newsApp.NewService(r.newsCache)),
 		notificationIF.Provide(r.notifDB, r.notifCache),
 		statsIF.Provide(in.Shutdown, r.logDB, r.statsCache),
-		userIF.Provide(in.Recorder, svcs.mailSvc, svcs.dormSvc, svcs.jwxtSvc, svcs.vpnCasSvc, in.Shutdown, &r.userDB, &r.userSessionDB, &r.userTaskConfigDB, r.extSysUserDB),
+		userIF.Provide(&userIF.ProvideDeps{
+			Recorder:           in.Recorder,
+			MailSvc:            svcs.mailSvc,
+			DormSvc:            svcs.dormSvc,
+			JwxtSvc:            svcs.jwxtSvc,
+			VpnCasSvc:          svcs.vpnCasSvc,
+			Shutdown:           in.Shutdown,
+			UserRepo:           &r.userDB,
+			UserSessionRepo:    &r.userSessionDB,
+			UserTaskConfigRepo: &r.userTaskConfigDB,
+			ExtSysUserRepo:     r.extSysUserDB,
+		}),
 	}
 }
 

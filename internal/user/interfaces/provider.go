@@ -13,8 +13,22 @@ import (
 	userDB "github.com/domye/campus/storage/database/user"
 )
 
-func Provide(recorder *shared.Recorder, mailSvc *mail.Service, dormSvc *dormApp.Service, jwxtSvc *jwxtApp.Service, vpnCasSvc *vpncasApp.Service, shutdown chan struct{}, userRepo *userDB.UserRepo, userSessionRepo *userDB.UserSessionRepo, userTaskConfigRepo *userDB.UserTaskConfigRepo, extSysUserRepo *extSysUserDB.ExtUserRepo) router.Registrant {
-	svc := userApp.NewService(recorder, mailSvc, userRepo, userSessionRepo, userTaskConfigRepo, extSysUserRepo)
-	common.Go(func() { svc.StartAuthTokenCleanup(shutdown) })
-	return RegisterRoutes(NewHandler(svc, mailSvc), NewSysBindHandler(svc, dormSvc, jwxtSvc, vpnCasSvc))
+// ProvideDeps 聚合 user 模块 Provide 所需的所有依赖。
+type ProvideDeps struct {
+	Recorder           shared.Recorder
+	MailSvc            *mail.Service
+	DormSvc            *dormApp.Service
+	JwxtSvc            *jwxtApp.Service
+	VpnCasSvc          *vpncasApp.Service
+	Shutdown           chan struct{}
+	UserRepo           *userDB.UserRepo
+	UserSessionRepo    *userDB.UserSessionRepo
+	UserTaskConfigRepo *userDB.UserTaskConfigRepo
+	ExtSysUserRepo     *extSysUserDB.ExtUserRepo
+}
+
+func Provide(deps *ProvideDeps) router.Registrant {
+	svc := userApp.NewService(deps.Recorder, deps.MailSvc, deps.UserRepo, deps.UserSessionRepo, deps.UserTaskConfigRepo, deps.ExtSysUserRepo)
+	common.Go(func() { svc.StartAuthTokenCleanup(deps.Shutdown) })
+	return RegisterRoutes(NewHandler(svc, deps.MailSvc), NewSysBindHandler(svc, deps.DormSvc, deps.JwxtSvc, deps.VpnCasSvc))
 }

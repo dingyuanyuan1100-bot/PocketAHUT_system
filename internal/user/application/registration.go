@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/internal/mail"
+
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/pkg/password"
 	userDB "github.com/domye/campus/storage/database/user"
@@ -19,7 +19,7 @@ import (
 
 // Register creates a new user after verifying the email code.
 func (s *Service) Register(ctx context.Context, req *RegisterRequest, ip, userAgent string) (*UserVO, error) {
-	if err := mail.VerifyEmailCode(ctx, req.Email, req.VerifyCode); err != nil {
+	if err := s.mailSvc.VerifyEmailCode(ctx, req.Email, req.VerifyCode); err != nil {
 		return nil, err
 	}
 

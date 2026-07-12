@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/internal/mail"
+
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 )
 
@@ -16,7 +16,7 @@ import (
 
 // BindEmail verifies the email code and binds the email to the user.
 func (s *Service) BindEmail(ctx context.Context, userID string, email, code string) error {
-	if err := mail.VerifyEmailCode(ctx, email, code); err != nil {
+	if err := s.mailSvc.VerifyEmailCode(ctx, email, code); err != nil {
 		return err
 	}
 

@@ -214,7 +214,7 @@ func (s *Service) VerifyCode(ctx context.Context, userID, code string) error {
 }
 
 // VerifyEmailCode 验证邮箱验证码（按 email，用于注册/忘记密码等场景）
-func VerifyEmailCode(ctx context.Context, email, code string) error {
+func (s *Service) VerifyEmailCode(ctx context.Context, email, code string) error {
 	normalizedEmail := normalizeVerificationEmail(email)
 	if normalizedEmail == "" {
 		return ErrVerificationEmailRequired
@@ -224,7 +224,7 @@ func VerifyEmailCode(ctx context.Context, email, code string) error {
 		return ErrVerificationCodeInvalid
 	}
 
-	storedCode, err := redisVerificationCodeStore{}.Get(ctx, verificationCodeEmailCacheKey(normalizedEmail))
+	storedCode, err := s.codeStore.Get(ctx, verificationCodeEmailCacheKey(normalizedEmail))
 	if err != nil {
 		return err
 	}
@@ -233,7 +233,7 @@ func VerifyEmailCode(ctx context.Context, email, code string) error {
 		return ErrVerificationCodeInvalid
 	}
 
-	if err := (redisVerificationCodeStore{}).Delete(ctx, verificationCodeEmailCacheKey(normalizedEmail)); err != nil {
+	if err := s.codeStore.Delete(ctx, verificationCodeEmailCacheKey(normalizedEmail)); err != nil {
 		common.SysError("删除已使用邮箱验证码失败: " + err.Error())
 	}
 

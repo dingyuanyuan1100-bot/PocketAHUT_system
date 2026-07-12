@@ -20,14 +20,14 @@ type DormGateway interface {
 type Service struct {
 	cfg            *config.Config
 	dormGateway    DormGateway
-	recorder       *shared.Recorder
+	recorder       shared.Recorder
 	dormRepo       dormDB.DormRepoInterface
 	extSysUserRepo extSysUserDB.ExtUserRepoInterface
 	sysCredRepo    extSysUserCache.SysCredentialRepoInterface
 }
 
 // NewService 创建宿舍领域服务
-func NewService(cfg *config.Config, gateway DormGateway, recorder *shared.Recorder, dormRepo dormDB.DormRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
+func NewService(cfg *config.Config, gateway DormGateway, recorder shared.Recorder, dormRepo dormDB.DormRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
 	return &Service{
 		cfg:            cfg,
 		dormGateway:    gateway,
