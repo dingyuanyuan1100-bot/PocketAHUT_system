@@ -27,21 +27,23 @@ const VpnCasBaseURL = "https://vpncas.ahut.edu.cn"
 type VpnCasClient struct {
 	httpClient *resty.Client
 	transport  *http.Transport
+	proxyURL   string
 }
 
 // NewVpnCasClient 创建 VPN 网关客户端
-func NewVpnCasClient(transport *http.Transport) *VpnCasClient {
+func NewVpnCasClient(transport *http.Transport, proxyURL string) *VpnCasClient {
 	client := resty.New().
 		SetTimeout(30 * time.Second).
 		SetRetryCount(2).
 		SetRetryWaitTime(500 * time.Millisecond).
 		SetHeaders(map[string]string{"User-Agent": constants.UA})
 
-	httputil.SetProxyFromEnv(client)
+	httputil.SetProxyFromEnv(client, proxyURL)
 
 	return &VpnCasClient{
 		httpClient: client,
 		transport:  transport,
+		proxyURL:   proxyURL,
 	}
 }
 
@@ -167,7 +169,7 @@ func (c *VpnCasClient) ProxyRequestTimeout(ctx context.Context, method, vpnURL s
 		SetRetryCount(2).
 		SetRetryWaitTime(500 * time.Millisecond).
 		SetHeaders(map[string]string{"User-Agent": constants.UA})
-	httputil.SetProxyFromEnv(timeoutClient)
+	httputil.SetProxyFromEnv(timeoutClient, c.proxyURL)
 	return proxyRequestWithClient(timeoutClient, ctx, method, vpnURL, cookies, formBody, headers)
 }
 
@@ -258,7 +260,7 @@ func (c *VpnCasClient) getLoginPage(ctx context.Context, jar *cookiejar.Jar) (st
 		SetTransport(c.transport).
 		SetTimeout(30 * time.Second).
 		SetHeaders(map[string]string{"User-Agent": constants.UA})
-	httputil.SetProxyFromEnv(loginClient)
+	httputil.SetProxyFromEnv(loginClient, c.proxyURL)
 	loginClient.SetRedirectPolicy(resty.FlexibleRedirectPolicy(10))
 
 	resp, err := loginClient.R().

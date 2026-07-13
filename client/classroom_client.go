@@ -19,7 +19,7 @@ type ClassroomClient struct {
 }
 
 // NewClassroomClient 初始化空教室查询客户端
-func NewClassroomClient(transport *http.Transport) ClassroomClient {
+func NewClassroomClient(transport *http.Transport, proxyURL string) ClassroomClient {
 	httpClient := resty.New().
 		SetBaseURL(ClassroomBaseURL).
 		SetTimeout(15 * time.Second).
@@ -30,7 +30,7 @@ func NewClassroomClient(transport *http.Transport) ClassroomClient {
 			"User-Agent": constants.UA,
 		})
 
-	httputil.SetProxyFromEnv(httpClient)
+	httputil.SetProxyFromEnv(httpClient, proxyURL)
 
 	return ClassroomClient{httpClient: httpClient}
 }

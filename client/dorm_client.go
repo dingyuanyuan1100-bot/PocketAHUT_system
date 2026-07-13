@@ -22,7 +22,7 @@ type DormClient struct {
 }
 
 // NewDormClient 初始化 dorn 客户端
-func NewDormClient(transport *http.Transport) DormClient {
+func NewDormClient(transport *http.Transport, proxyURL string) DormClient {
 	httpClient := resty.New().
 		SetBaseURL(constants.DormBaseURL).
 		SetTimeout(httputil.DefaultHTTPTimeout).
@@ -32,7 +32,7 @@ func NewDormClient(transport *http.Transport) DormClient {
 		SetTransport(transport).
 		OnBeforeRequest(httputil.InjectForgedIpHeaders)
 
-	httputil.SetProxyFromEnv(httpClient)
+	httputil.SetProxyFromEnv(httpClient, proxyURL)
 
 	return DormClient{httpClient: httpClient}
 }

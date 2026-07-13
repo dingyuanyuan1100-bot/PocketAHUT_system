@@ -14,7 +14,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/domye/campus/config"
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/httputil"
@@ -32,10 +31,12 @@ type ElectricityClient struct {
 	http_client *resty.Client
 	loginMu     sync.Mutex
 	credStore   ElectricityCredStore
+	username    string
+	password    string
 }
 
 // NewElectricityClient 初始化电费系统客户端
-func NewElectricityClient(transport *http.Transport, credStore ElectricityCredStore) ElectricityClient {
+func NewElectricityClient(transport *http.Transport, credStore ElectricityCredStore, proxyURL, username, password string) ElectricityClient {
 	http_client := resty.New().
 		SetBaseURL(constants.ElectricityBaseURL).
 		SetTimeout(20 * time.Second).
@@ -50,9 +51,9 @@ func NewElectricityClient(transport *http.Transport, credStore ElectricityCredSt
 		}).
 		OnBeforeRequest(httputil.InjectForgedIpHeaders)
 
-	httputil.SetProxyFromEnv(http_client)
+	httputil.SetProxyFromEnv(http_client, proxyURL)
 
-	return ElectricityClient{http_client: http_client, credStore: credStore}
+	return ElectricityClient{http_client: http_client, credStore: credStore, username: username, password: password}
 }
 
 // encryptElectricityPassword 加密电费系统密码
@@ -140,7 +141,7 @@ func (c *ElectricityClient) ensureLogin() (map[string]string, error) {
 		return cookies, nil
 	}
 
-	loginResult, err := c.ElectricityLogin(config.ElectricityUsername(), config.ElectricityPassword())
+	loginResult, err := c.ElectricityLogin(c.username, c.password)
 	if err != nil {
 		return nil, fmt.Errorf("登录失败: %w", err)
 	}
@@ -202,7 +203,7 @@ func (c *ElectricityClient) ElectricityRequest(method, path string, body map[str
 	// 检查是否未授权
 	if checkUnauthorized(result) {
 		// 重新登录
-		loginResult, err := c.ElectricityLogin(config.ElectricityUsername(), config.ElectricityPassword())
+		loginResult, err := c.ElectricityLogin(c.username, c.password)
 		if err != nil {
 			return fmt.Errorf("重新登录失败: %w", err)
 		}

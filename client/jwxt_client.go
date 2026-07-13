@@ -20,9 +20,10 @@ import (
 type JwxtClient struct {
 	httpClient *resty.Client
 	transport  *http.Transport
+	proxyURL   string
 }
 
-func NewJwxtClient(transport *http.Transport) *JwxtClient {
+func NewJwxtClient(transport *http.Transport, proxyURL string) *JwxtClient {
 	httpClient := resty.New().
 		SetBaseURL(constants.JwxtBaseURL).
 		SetTimeout(15 * time.Second).
@@ -33,11 +34,12 @@ func NewJwxtClient(transport *http.Transport) *JwxtClient {
 			"Content-Type": "application/x-www-form-urlencoded",
 		}).
 		SetTransport(transport)
-	httputil.SetProxyFromEnv(httpClient)
+	httputil.SetProxyFromEnv(httpClient, proxyURL)
 
 	return &JwxtClient{
 		httpClient: httpClient,
 		transport:  transport,
+		proxyURL:   proxyURL,
 	}
 }
 
@@ -78,7 +80,7 @@ func (c *JwxtClient) loginDirect(ctx context.Context, sysUserAccount, pwd string
 		SetBaseURL(constants.JwxtBaseURL).SetTimeout(15 * time.Second).SetCookieJar(jar).
 		SetTransport(c.transport).
 		SetHeaders(map[string]string{"User-Agent": constants.UA, "Content-Type": "application/x-www-form-urlencoded"})
-	httputil.SetProxyFromEnv(loginClient)
+	httputil.SetProxyFromEnv(loginClient, c.proxyURL)
 
 	var sessionID string
 	for attempt := 0; attempt < 2; attempt++ {
@@ -177,7 +179,7 @@ func (c *JwxtClient) DoRequestTimeout(ctx context.Context, cookies map[string]st
 			"Content-Type": "application/x-www-form-urlencoded",
 		}).
 		SetTransport(c.transport)
-	httputil.SetProxyFromEnv(timeoutClient)
+	httputil.SetProxyFromEnv(timeoutClient, c.proxyURL)
 	return doDirectWithClient(timeoutClient, ctx, cookies, method, path, params)
 }
 

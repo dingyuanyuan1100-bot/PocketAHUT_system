@@ -8,10 +8,10 @@ import (
 type ClientFactory struct {
 	sharedTransport *http.Transport
 	mailGateway     MailGateway
-	credStore       ElectricityCredStore
+	proxyURL        string
 }
 
-func NewClientFactory(sharedTransport *http.Transport) (*ClientFactory, error) {
+func NewClientFactory(sharedTransport *http.Transport, proxyURL string) (*ClientFactory, error) {
 	mailGateway, err := NewMailClient()
 	if err != nil {
 		return nil, err
@@ -20,14 +20,8 @@ func NewClientFactory(sharedTransport *http.Transport) (*ClientFactory, error) {
 	return &ClientFactory{
 		sharedTransport: sharedTransport,
 		mailGateway:     mailGateway,
+		proxyURL:        proxyURL,
 	}, nil
-}
-
-// SetCredStore 设置电费系统凭证存储（DI 注入）。
-func (f *ClientFactory) SetCredStore(store ElectricityCredStore) {
-	if f != nil {
-		f.credStore = store
-	}
 }
 
 func (f *ClientFactory) SharedTransport() *http.Transport {
@@ -39,28 +33,23 @@ func (f *ClientFactory) SharedTransport() *http.Transport {
 }
 
 func (f *ClientFactory) NewDormClient() DormClient {
-	return NewDormClient(f.SharedTransport())
+	return NewDormClient(f.SharedTransport(), f.proxyURL)
 }
 
 func (f *ClientFactory) NewLaundryClient() LaundryClient {
-	return NewLaundryClient(f.SharedTransport())
-}
-
-func (f *ClientFactory) NewElectricityClient() *ElectricityClient {
-	client := NewElectricityClient(f.SharedTransport(), f.credStore)
-	return &client
+	return NewLaundryClient(f.SharedTransport(), f.proxyURL)
 }
 
 func (f *ClientFactory) NewClassroomClient() ClassroomClient {
-	return NewClassroomClient(f.SharedTransport())
+	return NewClassroomClient(f.SharedTransport(), f.proxyURL)
 }
 
 func (f *ClientFactory) NewVpnCasClient() *VpnCasClient {
-	return NewVpnCasClient(f.SharedTransport())
+	return NewVpnCasClient(f.SharedTransport(), f.proxyURL)
 }
 
 func (f *ClientFactory) NewJwxtClient() *JwxtClient {
-	return NewJwxtClient(f.SharedTransport())
+	return NewJwxtClient(f.SharedTransport(), f.proxyURL)
 }
 
 func (f *ClientFactory) MailClient() MailGateway {
