@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/config"
 	"github.com/domye/campus/logger"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
@@ -17,15 +16,14 @@ import (
 )
 
 // InitDB 初始化数据库连接并执行自动迁移
-// 创建数据库连接，保存到全局 DB，然后执行 AutoMigrate
-func InitDB() (*gorm.DB, error) {
-	db, err := connectDB(DriverPostgres)
+func InitDB(dsn string, maxIdleConns, maxOpenConns, maxLifetime int, debug bool) (*gorm.DB, error) {
+	db, err := connectDB(dsn)
 	if err != nil {
 		common.FatalLog(err)
 		return nil, err
 	}
 
-	if config.DebugEnabled() {
+	if debug {
 		db = db.Debug()
 	}
 
@@ -34,9 +32,9 @@ func InitDB() (*gorm.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	sqlDB.SetMaxIdleConns(config.SQLMaxIdleConns())
-	sqlDB.SetMaxOpenConns(config.SQLMaxOpenConns())
-	sqlDB.SetConnMaxLifetime(time.Second * time.Duration(config.SQLMaxLifetime()))
+	sqlDB.SetMaxIdleConns(maxIdleConns)
+	sqlDB.SetMaxOpenConns(maxOpenConns)
+	sqlDB.SetConnMaxLifetime(time.Second * time.Duration(maxLifetime))
 
 	// 连接健康检查
 	if err := sqlDB.Ping(); err != nil {

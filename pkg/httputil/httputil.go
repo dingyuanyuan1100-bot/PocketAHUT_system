@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/domye/campus/config"
 	"github.com/gin-contrib/static"
 	"github.com/go-resty/resty/v2"
 )
@@ -107,9 +106,13 @@ func InjectForgedIpHeaders(c *resty.Client, req *resty.Request) error {
 	return nil
 }
 
-// SetProxyFromEnv 根据环境变量 CLIENT_HTTP_PROXY 设置代理
-func SetProxyFromEnv(c *resty.Client) *resty.Client {
-	if proxyURL := config.ClientHTTPProxy(); proxyURL != "" {
+// SetProxyFromEnv 根据代理设置代理。
+// 若 proxyURL 为空，则从环境变量 CLIENT_HTTP_PROXY 读取。
+func SetProxyFromEnv(c *resty.Client, proxyURL string) *resty.Client {
+	if proxyURL == "" {
+		proxyURL = os.Getenv("CLIENT_HTTP_PROXY")
+	}
+	if proxyURL != "" {
 		c.SetProxy(proxyURL)
 	}
 	return c

@@ -11,6 +11,18 @@ import (
 
 // ---------- 窗口 ----------
 
+// ListWindows godoc
+// @Summary 窗口列表
+// @Description 查询窗口列表，支持按校区/食堂/关键词筛选
+// @Tags 食堂管理
+// @Security AdminAuth
+// @Param campus_id query int false "校区ID"
+// @Param canteen_id query int false "食堂ID"
+// @Param keyword query string false "关键词"
+// @Param page query int false "页码"
+// @Param size query int false "每页条数"
+// @Success 200 {object} response.Response{data=object}
+// @Router /admin/window [get]
 func (h *Handler) ListWindows(c *gin.Context) {
 	q := &application.WindowQuery{
 		Page:      shared.GetPage(c),
@@ -27,6 +39,15 @@ func (h *Handler) ListWindows(c *gin.Context) {
 	response.Success(c, resp)
 }
 
+// CreateWindow godoc
+// @Summary 创建窗口
+// @Description 创建新的食堂窗口
+// @Tags 食堂管理
+// @Security AdminAuth
+// @Param request body canteenDB.Window true "窗口信息"
+// @Success 200 {object} response.Response{data=canteenDB.Window}
+// @Failure 400 {object} response.Response "参数错误"
+// @Router /admin/window [post]
 func (h *Handler) CreateWindow(c *gin.Context) {
 	var req canteenDB.Window
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -40,6 +61,16 @@ func (h *Handler) CreateWindow(c *gin.Context) {
 	response.Success(c, req)
 }
 
+// UpdateWindow godoc
+// @Summary 更新窗口
+// @Description 更新食堂窗口信息
+// @Tags 食堂管理
+// @Security AdminAuth
+// @Param id path int true "窗口ID"
+// @Param request body object true "窗口更新字段"
+// @Success 200 {object} response.Response
+// @Failure 400 {object} response.Response "参数错误"
+// @Router /admin/window/{id} [put]
 func (h *Handler) UpdateWindow(c *gin.Context) {
 	id := shared.GetPathInt(c, "id")
 	if id <= 0 {
@@ -59,6 +90,15 @@ func (h *Handler) UpdateWindow(c *gin.Context) {
 	response.Success(c, nil)
 }
 
+// DeleteWindow godoc
+// @Summary 删除窗口
+// @Description 删除食堂窗口
+// @Tags 食堂管理
+// @Security AdminAuth
+// @Param id path int true "窗口ID"
+// @Success 200 {object} response.Response
+// @Failure 400 {object} response.Response "参数错误"
+// @Router /admin/window/{id} [delete]
 func (h *Handler) DeleteWindow(c *gin.Context) {
 	id := shared.GetPathInt(c, "id")
 	if id <= 0 {

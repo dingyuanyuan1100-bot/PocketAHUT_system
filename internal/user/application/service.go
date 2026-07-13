@@ -19,10 +19,11 @@ type Service struct {
 	userTaskConfigRepo userDB.UserTaskConfigRepoInterface
 	extSysUserRepo     extSysUserDB.ExtUserRepoInterface
 	authTokenStore     authTokenStore
+	jwtSecret          string
 }
 
 // NewService creates a new user Service.
-func NewService(recorder shared.Recorder, mailSvc *mail.Service, userRepo userDB.UserRepoInterface, userSessionRepo userDB.UserSessionRepoInterface, userTaskConfigRepo userDB.UserTaskConfigRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface) *Service {
+func NewService(recorder shared.Recorder, mailSvc *mail.Service, userRepo userDB.UserRepoInterface, userSessionRepo userDB.UserSessionRepoInterface, userTaskConfigRepo userDB.UserTaskConfigRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface, jwtSecret string) *Service {
 	return &Service{
 		recorder:           recorder,
 		mailSvc:            mailSvc,
@@ -31,6 +32,7 @@ func NewService(recorder shared.Recorder, mailSvc *mail.Service, userRepo userDB
 		userTaskConfigRepo: userTaskConfigRepo,
 		extSysUserRepo:     extSysUserRepo,
 		authTokenStore:     modelAuthTokenStore{userRepo: userRepo, sessionRepo: userSessionRepo},
+		jwtSecret:          jwtSecret,
 	}
 }
 

@@ -31,7 +31,17 @@ type approveCommentRequest struct {
 	Status int `json:"status" binding:"required"`
 }
 
-// CreateComment 发表评论
+// CreateComment godoc
+// @Summary 发表评论
+// @Description 对食堂窗口发表评论
+// @Tags 食堂评论
+// @Security BearerAuth
+// @Param id path int true "窗口ID"
+// @Param request body createCommentRequest true "评论内容"
+// @Success 200 {object} response.Response{data=object}
+// @Failure 400 {object} response.Response "参数错误"
+// @Failure 401 {object} response.Response "未登录"
+// @Router /canteen/window/{id}/comments [post]
 func (h *CommentHandler) CreateComment(c *gin.Context) {
 	windowID, err := strconv.Atoi(c.Param("id"))
 	if err != nil || windowID <= 0 {
@@ -56,7 +66,16 @@ func (h *CommentHandler) CreateComment(c *gin.Context) {
 	response.Success(c, comment)
 }
 
-// ListComments 获取窗口评论列表
+// ListComments godoc
+// @Summary 评论列表
+// @Description 获取窗口的评论列表
+// @Tags 食堂评论
+// @Param id path int true "窗口ID"
+// @Param page query int false "页码"
+// @Param size query int false "每页条数"
+// @Success 200 {object} response.Response{data=object}
+// @Failure 400 {object} response.Response "参数错误"
+// @Router /canteen/window/{id}/comments [get]
 func (h *CommentHandler) ListComments(c *gin.Context) {
 	windowID, err := strconv.Atoi(c.Param("id"))
 	if err != nil || windowID <= 0 {
@@ -75,7 +94,17 @@ func (h *CommentHandler) ListComments(c *gin.Context) {
 	response.Success(c, map[string]any{"total": total, "rows": list})
 }
 
-// DeleteComment 删除自己的评论
+// DeleteComment godoc
+// @Summary 删除评论
+// @Description 删除自己的评论
+// @Tags 食堂评论
+// @Security BearerAuth
+// @Param id path int true "窗口ID"
+// @Param commentId path int true "评论ID"
+// @Success 200 {object} response.Response
+// @Failure 400 {object} response.Response "参数错误"
+// @Failure 401 {object} response.Response "未登录"
+// @Router /canteen/window/{id}/comments/{commentId} [delete]
 func (h *CommentHandler) DeleteComment(c *gin.Context) {
 	commentID, err := strconv.Atoi(c.Param("commentId"))
 	if err != nil || commentID <= 0 {
@@ -94,7 +123,16 @@ func (h *CommentHandler) DeleteComment(c *gin.Context) {
 	response.Success(c, nil)
 }
 
-// AdminDeleteComment 管理员删除评论
+// AdminDeleteComment godoc
+// @Summary 管理员删除评论
+// @Description 管理员删除任意评论
+// @Tags 食堂评论
+// @Security AdminAuth
+// @Param id path int true "窗口ID"
+// @Param commentId path int true "评论ID"
+// @Success 200 {object} response.Response
+// @Failure 400 {object} response.Response "参数错误"
+// @Router /admin/window/{id}/comments/{commentId} [delete]
 func (h *CommentHandler) AdminDeleteComment(c *gin.Context) {
 	commentID, err := strconv.Atoi(c.Param("commentId"))
 	if err != nil || commentID <= 0 {
@@ -108,7 +146,17 @@ func (h *CommentHandler) AdminDeleteComment(c *gin.Context) {
 	response.Success(c, nil)
 }
 
-// AdminApproveComment 管理员审核评论
+// AdminApproveComment godoc
+// @Summary 审核评论
+// @Description 管理员审核评论状态
+// @Tags 食堂评论
+// @Security AdminAuth
+// @Param id path int true "窗口ID"
+// @Param commentId path int true "评论ID"
+// @Param request body approveCommentRequest true "审核状态"
+// @Success 200 {object} response.Response
+// @Failure 400 {object} response.Response "参数错误"
+// @Router /admin/window/{id}/comments/{commentId}/approve [post]
 func (h *CommentHandler) AdminApproveComment(c *gin.Context) {
 	commentID, err := strconv.Atoi(c.Param("commentId"))
 	if err != nil || commentID <= 0 {
@@ -127,7 +175,16 @@ func (h *CommentHandler) AdminApproveComment(c *gin.Context) {
 	response.Success(c, nil)
 }
 
-// AdminListComments 管理员评论列表
+// AdminListComments godoc
+// @Summary 管理员评论列表
+// @Description 管理员查看所有评论，支持状态筛选
+// @Tags 食堂评论
+// @Security AdminAuth
+// @Param status query string false "状态筛选"
+// @Param page query int false "页码"
+// @Param size query int false "每页条数"
+// @Success 200 {object} response.Response{data=object}
+// @Router /admin/comments [get]
 func (h *CommentHandler) AdminListComments(c *gin.Context) {
 	page := shared.GetPage(c)
 	size := shared.GetSize(c)
@@ -141,7 +198,13 @@ func (h *CommentHandler) AdminListComments(c *gin.Context) {
 	response.Success(c, map[string]any{"total": total, "rows": rows})
 }
 
-// RandomComments 随机获取已通过评论
+// RandomComments godoc
+// @Summary 随机评论
+// @Description 随机获取已通过的评论
+// @Tags 食堂评论
+// @Param limit query int false "获取条数，默认5"
+// @Success 200 {object} response.Response{data=[]object}
+// @Router /canteen/comments/random [get]
 func (h *CommentHandler) RandomComments(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "5"))
 	list, err := h.svc.Random(c.Request.Context(), limit)

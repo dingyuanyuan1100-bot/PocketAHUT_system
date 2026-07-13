@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -52,12 +53,14 @@ func main() {
 		common.FatalLog("加载初始资源错误: " + err.Error())
 		return
 	}
+	cfg := config.GetConfig()
+
 	common.SysLog(constants.SYSTEM_NAME + " " + constants.APP_VERSION + " started")
 
-	if config.GinMode() != "debug" {
+	if cfg.App.GinMode != "debug" {
 		gin.SetMode(gin.ReleaseMode)
 	}
-	if config.DebugEnabled() {
+	if cfg.App.Debug {
 		common.SysLog("以调试模式运行")
 	}
 
@@ -90,7 +93,7 @@ func main() {
 		IdleConnTimeout:     90 * time.Second,
 	}
 
-	clientFactory, err := client.NewClientFactory(sharedTransport)
+	clientFactory, err := client.NewClientFactory(sharedTransport, cfg.Client.HTTPProxy)
 	if err != nil {
 		common.FatalLog("初始化客户端工厂失败: " + err.Error())
 		return
@@ -109,7 +112,7 @@ func main() {
 
 	app := di.Init(&di.Input{
 		ClientFactory: clientFactory,
-		Config:        config.GetConfig(),
+		Config:        cfg,
 		Recorder:      recorder,
 		Shutdown:      shutdown,
 		Templates: di.Templates{
@@ -130,7 +133,7 @@ func main() {
 	router.SetRouter(server, app.Registrants, adminBuildFS, adminIndexPage)
 
 	// HTTP Server
-	port := config.ServerPort()
+	port := strconv.Itoa(cfg.App.Port)
 	common.LogStartupSuccess(startTime, port)
 
 	httpServer := &http.Server{
@@ -176,31 +179,33 @@ func InitResources() (*gorm.DB, *redis.Client, error) {
 		return nil, nil, err
 	}
 
-	if loc, err := time.LoadLocation(config.Timezone()); err == nil {
+	cfg := config.GetConfig()
+
+	if loc, err := time.LoadLocation(cfg.App.Timezone); err == nil {
 		time.Local = loc
 	} else {
 		common.FatalLog("加载时区配置失败: " + err.Error())
 		return nil, nil, err
 	}
 
-	if config.ConfigVersion() != constants.CONFIG_VERSION {
+	if cfg.App.ConfigVersion != constants.CONFIG_VERSION {
 		common.FatalLog("配置文件版本与程序要求的配置版本不匹配")
 		return nil, nil, errors.New("配置文件版本与程序要求的配置版本不匹配，程序将退出。")
 	}
 
-	if config.DebugEnabled() {
+	if cfg.App.Debug {
 		generateSwaggerDocs()
 	}
 
-	logger.SetupLogger()
+	logger.SetupLogger(cfg.App.LogDir, cfg.App.Debug)
 
-	db, err := database.InitDB()
+	db, err := database.InitDB(cfg.Database.DSN, cfg.Database.MaxIdleConns, cfg.Database.MaxOpenConns, cfg.Database.MaxLifetime, cfg.App.Debug)
 	if err != nil {
 		common.FatalLog("初始化数据库失败: " + err.Error())
 		return nil, nil, err
 	}
 
-	redisClient, err := storageRedis.InitRedis()
+	redisClient, err := storageRedis.InitRedis(cfg.Redis.ConnString, cfg.Redis.PoolSize, cfg.App.Debug)
 	if err != nil {
 		return nil, nil, err
 	}

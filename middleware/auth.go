@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/domye/campus/config"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/gin-gonic/gin"
 	"github.com/domye/campus/pkg/response"
@@ -17,7 +18,10 @@ const (
 )
 
 // Auth JWT 认证中间件
+// Auth JWT 认证中间件。
+// 返回的 HandlerFunc 闭包捕获了 jwtSecret，避免每次请求都调用 config.GetConfig。
 func Auth() gin.HandlerFunc {
+	jwtSecret := config.GetConfig().Auth.JWTSecret
 	return func(c *gin.Context) {
 		// 从 Header 获取 token
 		authHeader := c.GetHeader("Authorization")
@@ -36,7 +40,7 @@ func Auth() gin.HandlerFunc {
 		}
 
 		// 解析 token
-		claims, err := jwt.ParseToken(parts[1])
+		claims, err := jwt.ParseToken(parts[1], jwtSecret)
 		if err != nil {
 			response.FailUnauthorized(c, "token 无效或已过期")
 			c.Abort()

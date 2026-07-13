@@ -15,7 +15,7 @@ import (
 // @Description 通过微信小程序 code 自动登录
 // @Tags 用户
 // @Param request body userApp.WeChatLoginRequest true "微信登录信息"
-// @Success 200 {object} response.Response{data=WeChatLoginResponse}
+// @Success 200 {object} response.Response{data=userApp.WeChatLoginResponse}
 // @Failure 400 {object} response.Response "参数错误或登录失败"
 // @Router /user/wechat/login [post]
 func (h *Handler) WeChatLogin(c *gin.Context) {
@@ -72,7 +72,7 @@ func (h *Handler) WeChatBind(c *gin.Context) {
 // @Description 获取当前登录用户的详细信息
 // @Tags 用户
 // @Security BearerAuth
-// @Success 200 {object} response.Response{data=UserVO}
+// @Success 200 {object} response.Response{data=userApp.UserVO}
 // @Failure 401 {object} response.Response "未登录"
 // @Failure 500 {object} response.Response "服务器错误"
 // @Router /user/info [get]
@@ -98,7 +98,7 @@ func (h *Handler) GetUserInfo(c *gin.Context) {
 // @Tags 用户
 // @Security BearerAuth
 // @Param request body userApp.UpdateProfileRequest true "用户资料"
-// @Success 200 {object} response.Response{data=UserVO}
+// @Success 200 {object} response.Response{data=userApp.UserVO}
 // @Failure 400 {object} response.Response "参数错误"
 // @Failure 401 {object} response.Response "未登录"
 // @Router /user/profile [put]

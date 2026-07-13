@@ -14,7 +14,7 @@ import (
 // @Description 注册新用户账号
 // @Tags 用户
 // @Param request body userApp.RegisterRequest true "注册信息"
-// @Success 200 {object} response.Response{data=UserVO}
+// @Success 200 {object} response.Response{data=userApp.UserVO}
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /user/register [post]
 func (h *Handler) Register(c *gin.Context) {
@@ -38,7 +38,7 @@ func (h *Handler) Register(c *gin.Context) {
 // @Description 用户登录获取 token
 // @Tags 用户
 // @Param request body userApp.LoginRequest true "登录信息"
-// @Success 200 {object} response.Response{data=LoginResponse}
+// @Success 200 {object} response.Response{data=userApp.LoginResponse}
 // @Failure 400 {object} response.Response "参数错误或登录失败"
 // @Router /user/login [post]
 func (h *Handler) Login(c *gin.Context) {
@@ -62,7 +62,7 @@ func (h *Handler) Login(c *gin.Context) {
 // @Description 使用 refresh_token 换取新的 token 和 refresh_token
 // @Tags 用户
 // @Param request body userApp.RefreshTokenRequest true "刷新 token 信息"
-// @Success 200 {object} response.Response{data=RefreshTokenResponse}
+// @Success 200 {object} response.Response{data=userApp.RefreshTokenResponse}
 // @Failure 400 {object} response.Response "参数错误"
 // @Failure 401 {object} response.Response "refresh token 无效或已过期"
 // @Router /user/token/refresh [post]

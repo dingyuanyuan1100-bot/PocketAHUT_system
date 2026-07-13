@@ -39,13 +39,13 @@ type Service struct {
 }
 
 // NewService 创建新闻服务
-func NewService(cacheRepo newsCache.NewsCacheRepoInterface) *Service {
+func NewService(cacheRepo newsCache.NewsCacheRepoInterface, proxyURL string) *Service {
 	client := resty.New().
 		SetTimeout(15 * time.Second).
 		SetHeaders(map[string]string{
 			"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
 		})
-	httputil.SetProxyFromEnv(client)
+	httputil.SetProxyFromEnv(client, proxyURL)
 	return &Service{client: client, cacheRepo: cacheRepo}
 }
 

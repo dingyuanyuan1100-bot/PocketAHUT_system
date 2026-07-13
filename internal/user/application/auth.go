@@ -69,7 +69,7 @@ func (s modelAuthTokenStore) GetUserByID(ctx context.Context, id string) (*userD
 // ---------- 身份令牌管理 ----------
 
 func (s *Service) issueAuthTokens(ctx context.Context, user *userDB.User) (*authTokenPair, error) {
-	accessToken, err := jwt.GenerateToken(strconv.Itoa(user.ID), user.Username)
+	accessToken, err := jwt.GenerateToken(strconv.Itoa(user.ID), user.Username, s.jwtSecret)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +125,7 @@ func (s *Service) RefreshToken(ctx context.Context, req *RefreshTokenRequest) (*
 		return nil, errors.New("用户不存在")
 	}
 
-	accessToken, err := jwt.GenerateToken(strconv.Itoa(user.ID), user.Username)
+	accessToken, err := jwt.GenerateToken(strconv.Itoa(user.ID), user.Username, s.jwtSecret)
 	if err != nil {
 		return nil, err
 	}

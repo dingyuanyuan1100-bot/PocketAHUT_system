@@ -17,7 +17,14 @@ func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 
-// GetSummary 获取监控概览
+// GetSummary godoc
+// @Summary 获取监控概览
+// @Description 获取系统监控统计概览数据
+// @Tags 监控统计
+// @Security AdminAuth
+// @Success 200 {object} response.Response{data=object}
+// @Failure 500 {object} response.Response "服务器错误"
+// @Router /admin/stats/summary [get]
 func (h *Handler) GetSummary(c *gin.Context) {
 	resp, err := h.svc.GetSummary(c.Request.Context())
 	if err != nil {
@@ -27,7 +34,21 @@ func (h *Handler) GetSummary(c *gin.Context) {
 	response.Success(c, resp)
 }
 
-// GetLoginLogs 查询登录日志
+// GetLoginLogs godoc
+// @Summary 查询登录日志
+// @Description 查询用户登录日志，支持多维度筛选
+// @Tags 监控统计
+// @Security AdminAuth
+// @Param user_id query string false "用户ID"
+// @Param type query int false "登录类型"
+// @Param success query string false "登录结果：1(成功)/0(失败)"
+// @Param start_date query string false "开始日期"
+// @Param end_date query string false "结束日期"
+// @Param page query int false "页码"
+// @Param size query int false "每页条数"
+// @Success 200 {object} response.Response{data=object}
+// @Failure 500 {object} response.Response "服务器错误"
+// @Router /admin/stats/login-logs [get]
 func (h *Handler) GetLoginLogs(c *gin.Context) {
 	var q application.LoginLogQuery
 	q.Page = shared.GetPage(c)
@@ -55,7 +76,22 @@ func (h *Handler) GetLoginLogs(c *gin.Context) {
 	response.Success(c, resp)
 }
 
-// GetOperationLogs 查询操作日志
+// GetOperationLogs godoc
+// @Summary 查询操作日志
+// @Description 查询用户操作日志，支持多维度筛选
+// @Tags 监控统计
+// @Security AdminAuth
+// @Param user_id query string false "用户ID"
+// @Param action query string false "操作类型"
+// @Param type query int false "操作类型编码"
+// @Param success query string false "操作结果：1(成功)/0(失败)"
+// @Param start_date query string false "开始日期"
+// @Param end_date query string false "结束日期"
+// @Param page query int false "页码"
+// @Param size query int false "每页条数"
+// @Success 200 {object} response.Response{data=object}
+// @Failure 500 {object} response.Response "服务器错误"
+// @Router /admin/stats/operation-logs [get]
 func (h *Handler) GetOperationLogs(c *gin.Context) {
 	var q application.OperationLogQuery
 	q.Page = shared.GetPage(c)

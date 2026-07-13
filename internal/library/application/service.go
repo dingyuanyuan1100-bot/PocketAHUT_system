@@ -26,11 +26,11 @@ type Service struct {
 }
 
 // NewService 创建图书馆检索服务
-func NewService() *Service {
+func NewService(proxyURL string) *Service {
 	client := resty.New().
 		SetTimeout(requestTimeout).
 		SetHeaders(map[string]string{"User-Agent": userAgent})
-	httputil.SetProxyFromEnv(client)
+	httputil.SetProxyFromEnv(client, proxyURL)
 	return &Service{client: client}
 }
 

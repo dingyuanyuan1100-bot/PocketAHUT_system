@@ -109,8 +109,8 @@ var (
 // 默认值：5 req/s, burst 10
 func AuthRateLimit() gin.HandlerFunc {
 	authOnce.Do(func() {
-		cfg := config.RateLimit()
-		authLimiter = NewIPRateLimiter(rate.Limit(cfg.Auth.Rate), cfg.Auth.Burst)
+		rlc := config.GetConfig().RateLimit
+		authLimiter = NewIPRateLimiter(rate.Limit(rlc.Auth.Rate), rlc.Auth.Burst)
 	})
 	return authLimiter.Middleware()
 }
@@ -121,8 +121,8 @@ func AuthRateLimit() gin.HandlerFunc {
 // 默认值：30 req/s, burst 60
 func APIRateLimit() gin.HandlerFunc {
 	apiOnce.Do(func() {
-		cfg := config.RateLimit()
-		apiLimiter = NewIPRateLimiter(rate.Limit(cfg.API.Rate), cfg.API.Burst)
+		rlc := config.GetConfig().RateLimit
+		apiLimiter = NewIPRateLimiter(rate.Limit(rlc.API.Rate), rlc.API.Burst)
 	})
 	return apiLimiter.Middleware()
 }
@@ -133,8 +133,8 @@ func APIRateLimit() gin.HandlerFunc {
 // 默认值：20 req/s, burst 40
 func PublicRateLimit() gin.HandlerFunc {
 	publicOnce.Do(func() {
-		cfg := config.RateLimit()
-		publicLimiter = NewIPRateLimiter(rate.Limit(cfg.Public.Rate), cfg.Public.Burst)
+		rlc := config.GetConfig().RateLimit
+		publicLimiter = NewIPRateLimiter(rate.Limit(rlc.Public.Rate), rlc.Public.Burst)
 	})
 	return publicLimiter.Middleware()
 }

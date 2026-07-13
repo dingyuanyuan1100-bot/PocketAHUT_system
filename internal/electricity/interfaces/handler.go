@@ -3,9 +3,9 @@ package interfaces
 import (
 	"github.com/domye/campus/internal/electricity/application"
 	"github.com/domye/campus/middleware"
-	"github.com/gin-gonic/gin"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
+	"github.com/gin-gonic/gin"
 )
 
 // Handler 电费 HTTP 处理器
@@ -18,7 +18,14 @@ func NewHandler(s *application.Service) *Handler {
 	return &Handler{svc: s}
 }
 
-// GetDormBuildingList 获取楼栋列表
+// GetDormBuildingList godoc
+// @Summary 获取楼栋列表
+// @Description 根据校区获取宿舍楼栋列表
+// @Tags 电费
+// @Param xiaoqu query string true "校区代码：OldS(本部)/NewS(东区)" Enums(OldS, NewS)
+// @Success 200 {object} response.Response{data=[]application.BuildingItem}
+// @Failure 400 {object} response.Response "参数错误"
+// @Router /electricity/buildings [get]
 func (h *Handler) GetDormBuildingList(c *gin.Context) {
 	xiaoqu := c.Query("xiaoqu")
 	if xiaoqu == "" {
@@ -38,7 +45,15 @@ func (h *Handler) GetDormBuildingList(c *gin.Context) {
 	response.Success(c, result)
 }
 
-// GetBalance 查询电费余额
+// GetBalance godoc
+// @Summary 查询电费余额
+// @Description 根据用户绑定的宿舍查询电费余额
+// @Tags 电费
+// @Security BearerAuth
+// @Success 200 {object} response.Response{data=application.BalanceResult}
+// @Failure 400 {object} response.Response "查询失败"
+// @Failure 401 {object} response.Response "未登录"
+// @Router /electricity/balance [get]
 func (h *Handler) GetBalance(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {

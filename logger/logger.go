@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/config"
 	"github.com/domye/campus/pkg/constants"
 	logDB "github.com/domye/campus/storage/database/log"
 
@@ -44,11 +43,19 @@ func GetCurrentLogPath() string {
 	return currentLogPath
 }
 
-func SetupLogger() {
+var globalLogDir string
+var globalDebug bool
+
+// SetupLogger 初始化日志系统。
+// logDir 为日志文件目录，debug 控制是否输出调试日志。
+func SetupLogger(logDir string, debug bool) {
+	globalLogDir = logDir
+	globalDebug = debug
+
 	defer func() {
 		setupLogWorking.Store(false)
 	}()
-	if config.LogDir() != "" {
+	if logDir != "" {
 		ok := setupLogLock.TryLock()
 		if !ok {
 			log.Println("安装日志已经在工作")
@@ -58,7 +65,7 @@ func SetupLogger() {
 			setupLogLock.Unlock()
 		}()
 
-		logPath := filepath.Join(config.LogDir(), fmt.Sprintf("ahut-%s.log", time.Now().Format("20060102150405")))
+		logPath := filepath.Join(logDir, fmt.Sprintf("ahut-%s.log", time.Now().Format("20060102150405")))
 		fd, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 		if err != nil {
 			log.Fatal("无法打开日志文件")
@@ -92,7 +99,7 @@ func LogError(ctx context.Context, msg string) {
 }
 
 func LogDebug(ctx context.Context, msg string, args ...any) {
-	if config.DebugEnabled() {
+	if globalDebug {
 		if len(args) > 0 {
 			msg = fmt.Sprintf(msg, args...)
 		}
@@ -139,6 +146,6 @@ func logHelper(ctx context.Context, level string, msg string) {
 	if cnt > maxLogCount && !setupLogWorking.Load() {
 		logCount.Store(0)
 		setupLogWorking.Store(true)
-		common.Go(SetupLogger)
+		common.Go(func() { SetupLogger(globalLogDir, globalDebug) })
 	}
 }

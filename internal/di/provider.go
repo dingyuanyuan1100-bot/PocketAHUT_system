@@ -3,6 +3,7 @@ package di
 import (
 	"context"
 
+	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	canteenIF "github.com/domye/campus/internal/canteen/interfaces"
 	classroomIF "github.com/domye/campus/internal/classroom/interfaces"
@@ -42,10 +43,6 @@ import (
 // Init 执行所有领域层的依赖装配。
 func Init(in *Input) *Result {
 	r := initRepos(in)
-
-	// 注入电费系统凭证存储（替代全局 Default）
-	in.ClientFactory.SetCredStore(r.extSysUserCred)
-
 	svcs := initServices(in, r)
 	registrants := initModules(in, r, svcs)
 	registrants = append(registrants, initScheduler(in, r, svcs))
@@ -82,6 +79,8 @@ func initRepos(in *Input) *repos {
 
 // initServices 初始化跨模块共享的 Service 层依赖。
 func initServices(in *Input, r *repos) *services {
+	proxyURL := in.Config.Client.HTTPProxy
+
 	vpnCasSvc := vpncasApp.NewService(in.ClientFactory.NewVpnCasClient(), r.extSysUserDB, r.extSysUserCred)
 
 	mailSvc, err := mail.NewService(in.Config, in.ClientFactory.MailClient(), in.Templates.VerificationCode, r.kvCache, r.userDB)
@@ -91,7 +90,8 @@ func initServices(in *Input, r *repos) *services {
 	}
 
 	dormSvc := dormApp.NewService(in.Config, in.ClientFactory.NewDormClient(), in.Recorder, r.dormDB, r.extSysUserDB, r.extSysUserCred)
-	electricitySvc := electricityApp.NewService(in.ClientFactory.NewElectricityClient(), r.dormDB)
+	elecClient := client.NewElectricityClient(in.ClientFactory.SharedTransport(), r.extSysUserCred, proxyURL, in.Config.Electricity.Username, in.Config.Electricity.Password)
+	electricitySvc := electricityApp.NewService(&elecClient, r.dormDB)
 
 	jwxtSvc := jwxtApp.NewService(in.ClientFactory.NewJwxtClient(), nil, r.extSysUserDB, r.extSysUserCred, r.jwxtCache)
 	if in.Config.Client.JwxtVpnEnabled {
@@ -117,7 +117,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 		jwxtIF.Provide(svcs.jwxtSvc),
 		laundryIF.Provide(in.ClientFactory, r.dormDB),
 		libIF.Provide(),
-		newsIF.Provide(svcs.vpnCasSvc, newsApp.NewService(r.newsCache)),
+		newsIF.Provide(svcs.vpnCasSvc, newsApp.NewService(r.newsCache, in.Config.Client.HTTPProxy)),
 		notificationIF.Provide(r.notifDB, r.notifCache),
 		statsIF.Provide(in.Shutdown, r.logDB, r.statsCache),
 		userIF.Provide(&userIF.ProvideDeps{
@@ -131,6 +131,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 			UserSessionRepo:    &r.userSessionDB,
 			UserTaskConfigRepo: &r.userTaskConfigDB,
 			ExtSysUserRepo:     r.extSysUserDB,
+			JWTSecret:          in.Config.Auth.JWTSecret,
 		}),
 	}
 }

@@ -40,7 +40,7 @@ func NewSysBindHandler(svc *userApp.Service, dormSvc *dormApp.Service, jwxtSvc *
 // @Tags 用户
 // @Security BearerAuth
 // @Param request body userApp.BindRequest true "绑定信息"
-// @Success 200 {object} response.Response{data=dormDomain.DormBindResponse}
+// @Success 200 {object} response.Response{data=domain.DormBindResponse}
 // @Failure 400 {object} response.Response "参数错误或绑定失败"
 // @Failure 401 {object} response.Response "未登录"
 // @Router /user/sys/bind [post]

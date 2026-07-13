@@ -10,6 +10,13 @@ import (
 
 // ---------- 分类 ----------
 
+// ListCategories godoc
+// @Summary 分类列表
+// @Description 获取菜品分类列表
+// @Tags 食堂管理
+// @Security AdminAuth
+// @Success 200 {object} response.Response{data=[]canteenDB.DishCategory}
+// @Router /admin/dish-category [get]
 func (h *Handler) ListCategories(c *gin.Context) {
 	list, err := h.svc.ListCategories()
 	if err != nil {
@@ -19,6 +26,15 @@ func (h *Handler) ListCategories(c *gin.Context) {
 	response.Success(c, list)
 }
 
+// CreateCategory godoc
+// @Summary 创建分类
+// @Description 创建菜品分类
+// @Tags 食堂管理
+// @Security AdminAuth
+// @Param request body canteenDB.DishCategory true "分类信息"
+// @Success 200 {object} response.Response{data=canteenDB.DishCategory}
+// @Failure 400 {object} response.Response "参数错误"
+// @Router /admin/dish-category [post]
 func (h *Handler) CreateCategory(c *gin.Context) {
 	var req canteenDB.DishCategory
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -32,6 +48,16 @@ func (h *Handler) CreateCategory(c *gin.Context) {
 	response.Success(c, req)
 }
 
+// UpdateCategory godoc
+// @Summary 更新分类
+// @Description 更新菜品分类信息
+// @Tags 食堂管理
+// @Security AdminAuth
+// @Param id path int true "分类ID"
+// @Param request body object true "分类更新字段"
+// @Success 200 {object} response.Response
+// @Failure 400 {object} response.Response "参数错误"
+// @Router /admin/dish-category/{id} [put]
 func (h *Handler) UpdateCategory(c *gin.Context) {
 	id := shared.GetPathInt(c, "id")
 	if id <= 0 {
@@ -51,6 +77,15 @@ func (h *Handler) UpdateCategory(c *gin.Context) {
 	response.Success(c, nil)
 }
 
+// DeleteCategory godoc
+// @Summary 删除分类
+// @Description 删除菜品分类
+// @Tags 食堂管理
+// @Security AdminAuth
+// @Param id path int true "分类ID"
+// @Success 200 {object} response.Response
+// @Failure 400 {object} response.Response "参数错误"
+// @Router /admin/dish-category/{id} [delete]
 func (h *Handler) DeleteCategory(c *gin.Context) {
 	id := shared.GetPathInt(c, "id")
 	if id <= 0 {

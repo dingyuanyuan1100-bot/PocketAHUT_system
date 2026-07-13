@@ -4,18 +4,19 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/domye/campus/config"
 	"github.com/go-redis/redis/v8"
 )
 
 // InitRedis 初始化 Redis 连接，返回客户端实例
-func InitRedis() (*redis.Client, error) {
-	client, err := connectRedis(config.RedisConnString(), config.RedisPoolSize())
+func InitRedis(connString string, poolSize int, debug bool) (*redis.Client, error) {
+	client, err := connectRedis(connString, poolSize, debug)
 	if err != nil {
 		return nil, err
 	}
 
-	fmt.Fprintf(os.Stdout, "[SYS] Redis 各领域缓存层已初始化\n")
+	if debug {
+		fmt.Fprintf(os.Stdout, "[SYS] Redis 各领域缓存层已初始化\n")
+	}
 	return client, nil
 }
 

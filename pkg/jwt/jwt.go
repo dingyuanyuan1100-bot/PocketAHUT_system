@@ -9,7 +9,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/domye/campus/config"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -26,12 +25,12 @@ type Claims struct {
 }
 
 // GenerateToken 生成访问令牌
-func GenerateToken(userID, username string) (string, error) {
-	return GenerateTokenWithDuration(userID, username, AccessTokenTTL)
+func GenerateToken(userID, username string, jwtSecret string) (string, error) {
+	return GenerateTokenWithDuration(userID, username, AccessTokenTTL, jwtSecret)
 }
 
 // GenerateTokenWithDuration 生成指定有效期的访问令牌
-func GenerateTokenWithDuration(userID, username string, ttl time.Duration) (string, error) {
+func GenerateTokenWithDuration(userID, username string, ttl time.Duration, jwtSecret string) (string, error) {
 	now := time.Now()
 	claims := Claims{
 		UserID:   userID,
@@ -44,7 +43,7 @@ func GenerateTokenWithDuration(userID, username string, ttl time.Duration) (stri
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString([]byte(config.JWTSecret()))
+	return token.SignedString([]byte(jwtSecret))
 }
 
 // GenerateRefreshToken 生成随机刷新令牌
@@ -63,9 +62,9 @@ func HashRefreshToken(token string) string {
 }
 
 // ParseToken 解析并验证 JWT 令牌
-func ParseToken(tokenString string) (*Claims, error) {
+func ParseToken(tokenString string, jwtSecret string) (*Claims, error) {
 	token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(token *jwt.Token) (any, error) {
-		return []byte(config.JWTSecret()), nil
+		return []byte(jwtSecret), nil
 	})
 
 	if err != nil {

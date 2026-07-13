@@ -32,7 +32,7 @@ func failJwxt(c *gin.Context, err error) {
 // @Tags 教务系统
 // @Security BearerAuth
 // @Param xnxqid query string true "开课学期，如 2025-2026-1"
-// @Success 200 {object} response.Response{data=[]JwxtTextbookItem}
+// @Success 200 {object} response.Response{data=[]application.JwxtTextbookItem}
 // @Failure 400 {object} response.Response "参数错误或查询失败"
 // @Failure 401 {object} response.Response "未登录"
 // @Router /jwxt/textbooks [get]
@@ -69,7 +69,7 @@ func (h *Handler) GetJwxtTextbooks(c *gin.Context) {
 // @Param semester query string false "开课学期，如 2024-2025-1"
 // @Param course query string false "课程名称，支持模糊查询"
 // @Param type query string false "课程性质，可选值：必修、选修"
-// @Success 200 {object} response.Response{data=[]JwxtGradeResponse}
+// @Success 200 {object} response.Response{data=[]application.JwxtGradeResponse}
 // @Failure 400 {object} response.Response "参数错误或查询失败"
 // @Failure 401 {object} response.Response "未登录"
 // @Failure 500 {object} response.Response "解析数据失败"
@@ -104,7 +104,7 @@ func (h *Handler) GetJwxtGrades(c *gin.Context) {
 // @Param jx0404id query string true "教学任务ID"
 // @Param cj0708id query string true "成绩记录ID"
 // @Param zcj query string true "总成绩"
-// @Success 200 {object} response.Response{data=JwxtGradeDetailResponse}
+// @Success 200 {object} response.Response{data=application.JwxtGradeDetailResponse}
 // @Failure 400 {object} response.Response "参数错误或查询失败"
 // @Failure 401 {object} response.Response "未登录"
 // @Router /jwxt/grades/detail [get]
@@ -140,7 +140,7 @@ func (h *Handler) GetJwxtGradeDetail(c *gin.Context) {
 // @Tags 教务系统
 // @Security BearerAuth
 // @Param semester query string false "开课学期，如 2024-2025-1"
-// @Success 200 {object} response.Response{data=[]JwxtExamScheduleResponse}
+// @Success 200 {object} response.Response{data=[]application.JwxtExamScheduleResponse}
 // @Failure 400 {object} response.Response "参数错误或查询失败"
 // @Failure 401 {object} response.Response "未登录"
 // @Router /jwxt/exam [get]
@@ -224,7 +224,7 @@ func (h *Handler) GetJwxtTrainingPlan(c *gin.Context) {
 // @Tags 教务系统
 // @Security BearerAuth
 // @Param semester query string false "开课学期，如 2024-2025-1"
-// @Success 200 {object} response.Response{data=[]JwxtClassScheduleResponse}
+// @Success 200 {object} response.Response{data=[]application.JwxtClassScheduleResponse}
 // @Failure 400 {object} response.Response "参数错误或查询失败"
 // @Failure 401 {object} response.Response "未登录"
 // @Failure 500 {object} response.Response "解析数据失败"
@@ -260,7 +260,7 @@ func (h *Handler) GetJwxtClassSchedule(c *gin.Context) {
 // @Tags 教务系统
 // @Security BearerAuth
 // @Param dyz query string false "打印纸张类型，默认 0"
-// @Success 200 {object} response.Response{data=JwxtRankingProofResponse}
+// @Success 200 {object} response.Response{data=application.JwxtRankingProofResponse}
 // @Failure 400 {object} response.Response "参数错误或查询失败"
 // @Failure 401 {object} response.Response "未登录"
 // @Router /jwxt/ranking [get]
