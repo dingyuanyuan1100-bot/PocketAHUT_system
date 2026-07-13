@@ -8,5 +8,14 @@ type BuildingItem struct {
 	LdName string `json:"ld_Name"`
 }
 
+// BuildingListResponse 楼栋列表响应（带 GetCode 用于 checkUnauthorized）
+type BuildingListResponse struct {
+	Code int            `json:"Code"`
+	Msg  string         `json:"Msg"`
+	Data []BuildingItem `json:"Data"`
+}
+
+func (r BuildingListResponse) GetCode() int { return r.Code }
+
 // BalanceResult 电费余额结果（别名至领域类型）
 type BalanceResult = domain.ElectricityBalanceResult

@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 
+	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	"github.com/domye/campus/pkg/apperror"
 )
@@ -25,11 +26,7 @@ func NewService(client Gateway, dormRepo dormDB.DormRepoInterface) *Service {
 
 // GetDormBuildingList 获取楼栋列表
 func (s *Service) GetDormBuildingList(xiaoqu string) ([]BuildingItem, *apperror.AppError) {
-	result := &struct {
-		Code int            `json:"Code"`
-		Msg  string         `json:"Msg"`
-		Data []BuildingItem `json:"Data"`
-	}{}
+	result := &BuildingListResponse{}
 	err := s.client.ElectricityRequest("POST", "/Charge/GetAHUTLDSelectService", map[string]string{"xiaoqu": xiaoqu}, result)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取楼栋列表失败，请稍后重试", err)
@@ -41,13 +38,7 @@ func (s *Service) GetDormBuildingList(xiaoqu string) ([]BuildingItem, *apperror.
 }
 
 func (s *Service) queryRemainAmp(xiaoqu, ldId, roomNo, etype string) (float64, *apperror.AppError) {
-	result := &struct {
-		Code int    `json:"Code"`
-		Msg  string `json:"Msg"`
-		Data *struct {
-			RemainAmp float64 `json:"RemainAmp"`
-		} `json:"Data"`
-	}{}
+	result := &elecDomain.ElectricityBalanceResponse{}
 	err := s.client.ElectricityRequest("POST", "/Charge/GetIMS_AHUTService", map[string]string{
 		"xiaoqu": xiaoqu, "ld_Id": ldId, "Room_No": roomNo, "etype": etype,
 	}, result)
