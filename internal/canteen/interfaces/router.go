@@ -35,7 +35,10 @@ func RegisterRoutes(h *Handler, ch *CommentHandler) router.Registrant {
 			admin.POST("/window/:id/comments/:commentId/approve", ch.AdminApproveComment)
 		}
 
-		// 公开 API
+		// 公开 API（客户端查询）
+		r.GET("/canteen/dishes", middleware.APIRateLimit(), h.ListDishes)
+		r.GET("/canteen/windows", middleware.APIRateLimit(), h.ListWindows)
+		r.GET("/canteen/categories", middleware.APIRateLimit(), h.ListCategories)
 		r.GET("/canteen/compare", middleware.APIRateLimit(), h.Compare)
 
 		// 评论（客户端）
