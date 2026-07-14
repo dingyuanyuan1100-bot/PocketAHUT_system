@@ -22,6 +22,23 @@ func (s *Service) GetJwxtExamSchedule(ctx context.Context, userID string, params
 		return cached, nil
 	}
 
+	results, err := s.fetchExamSchedules(ctx, userID, params.Semester)
+	if err != nil {
+		return nil, err
+	}
+
+	sortExamSchedules(results)
+	results = filterPastExams(results)
+
+	if err := s.jwxtCacheRepo.SetExam(ctx, userID, params.Semester, results, 3*time.Hour+infrastructure.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
+		common.SysError("写入考试安排缓存失败: " + err.Error())
+	}
+
+	return results, nil
+}
+
+// fetchExamSchedules 并发拉取正考和补考安排并解析
+func (s *Service) fetchExamSchedules(ctx context.Context, userID string, semester string) ([]JwxtExamScheduleResponse, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -32,14 +49,14 @@ func (s *Service) GetJwxtExamSchedule(ctx context.Context, userID string, params
 	chC := make(chan examResp, 1)
 	chD := make(chan examResp, 1)
 	common.Go(func() {
-		body, err := s.JwxtRequest(ctx, userID, "GET", "/xsks/xsksap_list", map[string]string{"xnxqid": params.Semester})
+		body, err := s.JwxtRequest(ctx, userID, "GET", "/xsks/xsksap_list", map[string]string{"xnxqid": semester})
 		select {
 		case chC <- examResp{body, err}:
 		case <-ctx.Done():
 		}
 	})
 	common.Go(func() {
-		body, err := s.JwxtRequest(ctx, userID, "GET", "/xsks/xsstk_list", map[string]string{"xnxqid": params.Semester})
+		body, err := s.JwxtRequest(ctx, userID, "GET", "/xsks/xsstk_list", map[string]string{"xnxqid": semester})
 		select {
 		case chD <- examResp{body, err}:
 		case <-ctx.Done():
@@ -57,33 +74,33 @@ func (s *Service) GetJwxtExamSchedule(ctx context.Context, userID string, params
 		return nil, rD.err
 	}
 
-	allList := append(parser.ParseExamSchedule(string(rC.body), domain.CExamSchedule), parser.ParseExamSchedule(string(rD.body), domain.DExamSchedule)...)
+	return append(parser.ParseExamSchedule(string(rC.body), domain.CExamSchedule),
+		parser.ParseExamSchedule(string(rD.body), domain.DExamSchedule)...), nil
+}
 
-	sort.Slice(allList, func(i, j int) bool {
-		tI, errI := parseExamTime(allList[i].ExamTime)
-		tJ, errJ := parseExamTime(allList[j].ExamTime)
+// sortExamSchedules 按考试时间升序排序
+func sortExamSchedules(schedules []JwxtExamScheduleResponse) {
+	sort.Slice(schedules, func(i, j int) bool {
+		tI, errI := parseExamTime(schedules[i].ExamTime)
+		tJ, errJ := parseExamTime(schedules[j].ExamTime)
 		if errI != nil || errJ != nil {
 			return errI == nil && errJ != nil
 		}
 		return tI.Before(tJ)
 	})
+}
 
-	// 过滤今日之前的考试
+// filterPastExams 过滤今日之前的考试
+func filterPastExams(schedules []JwxtExamScheduleResponse) []JwxtExamScheduleResponse {
 	today := shared.TodayZero()
-	filtered := allList[:0]
-	for _, e := range allList {
+	filtered := schedules[:0]
+	for _, e := range schedules {
 		t, err := parseExamTime(e.ExamTime)
 		if err != nil || !t.Before(today) {
 			filtered = append(filtered, e)
 		}
 	}
-	allList = filtered
-
-	if err := s.jwxtCacheRepo.SetExam(ctx, userID, params.Semester, allList, 3*time.Hour+infrastructure.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
-		common.SysError("写入考试安排缓存失败: " + err.Error())
-	}
-
-	return allList, nil
+	return filtered
 }
 
 func parseExamTime(s string) (time.Time, error) {

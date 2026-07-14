@@ -7,7 +7,6 @@ import (
 
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
-	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
 )
 
 // ---------- 绑定 ----------
@@ -50,4 +49,3 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 		BindTime: time.Now().Unix(),
 	}, nil
 }
-
