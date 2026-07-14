@@ -2,10 +2,16 @@ package application
 
 import "github.com/domye/campus/internal/electricity/domain"
 
-// BuildingItem 楼栋列表项
+// BuildingItem 上游响应的楼栋项（解析上游 JSON，字段匹配 PascalCase）
 type BuildingItem struct {
-	LdId   string `json:"ld_Id"`
-	LdName string `json:"ld_Name"`
+	LdId   string `json:"Id"`
+	LdName string `json:"Name"`
+}
+
+// BuildingItemResp 返回给前端的楼栋项（camelCase 适配前端 DormBuildingItem）
+type BuildingItemResp struct {
+	LdId   string `json:"id"`
+	LdName string `json:"name"`
 }
 
 // BuildingListResponse 楼栋列表响应（带 GetCode 用于 checkUnauthorized）

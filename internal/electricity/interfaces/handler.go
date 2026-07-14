@@ -23,7 +23,7 @@ func NewHandler(s *application.Service) *Handler {
 // @Description 根据校区获取宿舍楼栋列表
 // @Tags 电费
 // @Param xiaoqu query string true "校区代码：OldS(本部)/NewS(东区)" Enums(OldS, NewS)
-// @Success 200 {object} response.Response{data=[]application.BuildingItem}
+// @Success 200 {object} response.Response{data=[]application.BuildingItemResp}
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /electricity/buildings [get]
 func (h *Handler) GetDormBuildingList(c *gin.Context) {
@@ -42,7 +42,15 @@ func (h *Handler) GetDormBuildingList(c *gin.Context) {
 		response.FailWithError(c, err)
 		return
 	}
-	response.Success(c, result)
+	// 转换为前端期望的 camelCase 格式
+	items := make([]application.BuildingItemResp, len(result))
+	for i, item := range result {
+		items[i] = application.BuildingItemResp{
+			LdId:   item.LdId,
+			LdName: item.LdName,
+		}
+	}
+	response.Success(c, items)
 }
 
 // GetBalance godoc
