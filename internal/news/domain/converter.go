@@ -1,10 +1,5 @@
 package domain
 
-import (
-	"crypto/md5"
-	"encoding/hex"
-)
-
 // ConvertNewsItems 将 domain NewsItem 转换为 domain NewsItem（语义转换，实际是同一类型）。
 func ConvertNewsItems(items []NewsItem) []NewsItem {
 	if items == nil {
@@ -41,8 +36,3 @@ func ToOldArticleContent(c *ArticleContent) *ArticleContent {
 	return &ArticleContent{Title: c.Title, Content: c.Content}
 }
 
-// MD5Hash 计算字符串的 MD5 哈希值。
-func MD5Hash(s string) string {
-	h := md5.Sum([]byte(s))
-	return hex.EncodeToString(h[:])
-}

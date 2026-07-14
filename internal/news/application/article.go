@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/password"
 	newsdomain "github.com/domye/campus/internal/news/domain"
 	"github.com/domye/campus/internal/news/infrastructure/parser"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
@@ -20,7 +21,7 @@ import (
 func (s *Service) GetArticleContent(ctx context.Context, articleURL string, userID string) (*ArticleContent, error) {
 	viaVPN := s.vpnClient != nil && strings.Contains(articleURL, "jwc.ahut.edu.cn/new-article.jsp") && userID != ""
 
-	urlHash := newsdomain.MD5Hash(articleURL)
+	urlHash := password.MD5Hash(articleURL)
 
 	var cached newsdomain.ArticleContent
 	if err := s.cacheRepo.GetArticle(ctx, urlHash, viaVPN, &cached); err == nil && cached.Title != "" {

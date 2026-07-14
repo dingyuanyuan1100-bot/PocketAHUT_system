@@ -8,12 +8,14 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/domye/campus/pkg/password"
+
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/pkg/constants"
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/constants"
+	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
 // ---------- 晚寝系统业务编排 ----------
@@ -165,10 +167,11 @@ func (s *Service) DoDormSign(userID string) (*DormSignResult, *apperror.AppError
 		SignLng:          lngStr,
 		LocationAccuracy: accuracyStr,
 		StuTaskId:        stuTaskId,
-		ScanCode:         "",
 		ScanType:         "",
 		RoomId:           taskInfo.RoomId,
-		SignCode:         taskInfo.RoomId,
+		// SignCode:         taskInfo.RoomId,
+		SignKey:  taskInfo.RoomId,
+		SignCode: GetTsMD5(),
 	}
 
 	// 5. 执行签到
@@ -183,4 +186,21 @@ func (s *Service) DoDormSign(userID string) (*DormSignResult, *apperror.AppError
 		Success: result.Success,
 		Msg:     result.Msg,
 	}, nil
+}
+
+// GetTsMD5 获取签到验证码，与前端 JavaScript 的 (new Date).toString() 保持一致
+// 前端计算 signCode = MD5((new Date).toString())
+// JS Date.toString() 格式: "Tue Jul 14 2026 02:24:42 GMT+0800 (中国标准时间)"
+func GetTsMD5() string {
+	t := time.Now()
+	// 模拟 JavaScript Date.toString() 格式
+	weekday := t.Weekday().String()[:3]
+	month := t.Month().String()[:3]
+	day := t.Day()
+	year := t.Year()
+	hms := t.Format("15:04:05")
+	offset := t.Format("-0700")
+	zone := "中国标准时间"
+	dateStr := fmt.Sprintf("%s %s %d %d %s GMT%s (%s)", weekday, month, day, year, hms, offset, zone)
+	return password.MD5Hash(dateStr)
 }

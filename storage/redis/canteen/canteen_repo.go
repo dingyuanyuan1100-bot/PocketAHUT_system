@@ -2,12 +2,11 @@ package canteen
 
 import (
 	"context"
-	"crypto/md5"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"time"
 
+	"github.com/domye/campus/pkg/password"
 	"github.com/domye/campus/storage/redis"
 	goredis "github.com/go-redis/redis/v8"
 )
@@ -24,8 +23,7 @@ const (
 // keyHash 将任意参数序列化为 MD5 字符串，用于生成缓存键后缀
 func keyHash(prefix string, params any) string {
 	b, _ := json.Marshal(params)
-	h := md5.Sum(b)
-	return fmt.Sprintf("%s:%s", prefix, hex.EncodeToString(h[:]))
+	return fmt.Sprintf("%s:%s", prefix, password.MD5Hash(string(b)))
 }
 
 // WindowsKey 生成窗口列表缓存键

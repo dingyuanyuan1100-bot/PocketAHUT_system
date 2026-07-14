@@ -80,8 +80,6 @@ type dormRegisterVO struct {
 	LocationLng string `json:"locationLng"`
 }
 
-
-
 // dormWechatConfigResponse 微信签名配置响应
 type dormWechatConfigResponse struct {
 	Data dormWechatConfigData `json:"data"`
@@ -106,6 +104,7 @@ type dormSignRequest struct {
 	ScanType         string `json:"scanType"`
 	RoomId           string `json:"roomId"`
 	SignCode         string `json:"signCode"`
+	SignKey          string `json:"signKey"`
 }
 
 // dormSignResponse 签到原始响应
