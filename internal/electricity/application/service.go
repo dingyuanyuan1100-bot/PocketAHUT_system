@@ -24,19 +24,6 @@ func NewService(client Gateway, dormRepo dormDB.DormRepoInterface) *Service {
 	return &Service{client: client, dormRepo: dormRepo}
 }
 
-// GetDormBuildingList 获取楼栋列表
-func (s *Service) GetDormBuildingList(xiaoqu string) ([]BuildingItem, *apperror.AppError) {
-	result := &BuildingListResponse{}
-	err := s.client.ElectricityRequest("POST", "/Charge/GetAHUTLDSelectService", map[string]string{"xiaoqu": xiaoqu}, result)
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取楼栋列表失败，请稍后重试", err)
-	}
-	if result.Code != 0 {
-		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, result.Msg)
-	}
-	return result.Data, nil
-}
-
 func (s *Service) queryRemainAmp(xiaoqu, ldId, roomNo, etype string) (float64, *apperror.AppError) {
 	result := &elecDomain.ElectricityBalanceResponse{}
 	err := s.client.ElectricityRequest("POST", "/Charge/GetIMS_AHUTService", map[string]string{

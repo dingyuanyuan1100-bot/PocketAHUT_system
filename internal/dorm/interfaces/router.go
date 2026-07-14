@@ -9,8 +9,16 @@ import (
 // RegisterRoutes 注册宿舍相关路由
 func RegisterRoutes(h *Handler) router.Registrant {
 	return func(r gin.IRouter) {
+		// 公开接口（无需登录）
+		public := r.Group("/dorm")
+		public.Use(middleware.PublicRateLimit())
+		{
+			public.GET("/buildings", h.GetBuildings)
+		}
+
+		// 需登录
 		dormRouter := r.Group("/dorm")
-		dormRouter.Use(middleware.APIRateLimit(), middleware.Auth()) // 需要 JWT 认证
+		dormRouter.Use(middleware.APIRateLimit(), middleware.Auth())
 		{
 			// 宿舍绑定（电费查询）
 			dormRouter.POST("/bind", h.BindDormRoom)

@@ -37,3 +37,13 @@ func NewService(cfg *config.Config, gateway DormGateway, recorder shared.Recorde
 		sysCredRepo:    sysCredRepo,
 	}
 }
+
+// GetBuildings 获取楼栋列表（本地硬编码数据）
+func (s *Service) GetBuildings(xiaoqu string) []dormDomain.BuildingItem {
+	return dormDomain.GetBuildings(xiaoqu)
+}
+
+// ValidCampus 检查校区代码是否有效
+func (s *Service) ValidCampus(xiaoqu string) bool {
+	return dormDomain.ValidCampus(xiaoqu)
+}

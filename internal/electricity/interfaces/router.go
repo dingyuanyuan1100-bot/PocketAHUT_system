@@ -9,12 +9,6 @@ import (
 // RegisterRoutes 注册电费路由
 func RegisterRoutes(h *Handler) router.Registrant {
 	return func(r gin.IRouter) {
-		public := r.Group("/electricity")
-		public.Use(middleware.PublicRateLimit())
-		{
-			public.GET("/buildings", h.GetDormBuildingList)
-		}
-
 		auth := r.Group("/electricity")
 		auth.Use(middleware.APIRateLimit(), middleware.Auth())
 		{
