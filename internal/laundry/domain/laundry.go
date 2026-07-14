@@ -5,58 +5,50 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	dormDomain "github.com/domye/campus/internal/dorm/domain"
 )
 
-// ---------- 校区楼栋映射 ----------
+// ---------- 位置 ID 映射 ----------
 
 // CampusMap 校区楼栋映射类型
 type CampusMap map[string]string
 
-// NewSMap 新校区楼栋映射
-var NewSMap = CampusMap{
-	"01": "1", "02": "2", "03": "3", "04": "4", "05": "5",
-	"06": "6", "07": "7", "08": "8", "09": "9",
-	"10": "A", "11": "B", "13": "C", "14": "D", "15": "E", "16": "F",
-	"20": "G1", "21": "G2", "22": "G3", "31": "G4",
-	"17": "H1", "18": "H2", "19": "H3",
-	"23": "J1", "24": "J2", "25": "J3",
-	"26": "K1", "27": "K2", "28": "K3",
-	"29": "L1", "30": "L2",
-	"40": "M栋南", "41": "M栋北", "42": "N栋南", "43": "N栋北",
-	"36": "研1", "37": "研2", "38": "研3", "39": "研4",
-	"32": "研5", "33": "研6", "34": "研7", "35": "研8",
-	"10/p": "9283", "11/p": "9283", "13/p": "9283", "14/p": "9283", "15/p": "9283", "16/p": "9283",
-	"17/p": "9284", "18/p": "9284", "19/p": "9284",
-	"20/p": "9284", "21/p": "9284", "22/p": "9284", "31/p": "9284",
-	"23/p": "9284", "24/p": "9284", "25/p": "9284",
-	"26/p": "9284", "27/p": "9284", "28/p": "9284",
-	"29/p": "9284", "30/p": "9284",
-	"08/p": "11397",
-}
-
-// OldSMap 老校区楼栋映射
-var OldSMap = CampusMap{
-	"01": "一号楼", "02": "二号楼", "03": "三号楼", "04": "四号楼",
-	"05": "5A", "06": "5B",
-	"07": "矿东", "08": "矿西",
-	"01/p": "8993", "02/p": "8992", "03/p": "8967", "04/p": "8990",
-	"05/p": "8984", "06/p": "8986", "07/p": "33657", "08/p": "8939",
+// positionIDs 楼栋上游位置 ID 映射（仅 /p 条目，非 /p 简码统一由 dorm/domain 提供）
+var positionIDs = map[string]CampusMap{
+	dormDomain.CampusNewS: {
+		"10/p": "9283", "11/p": "9283", "13/p": "9283", "14/p": "9283", "15/p": "9283", "16/p": "9283",
+		"17/p": "9284", "18/p": "9284", "19/p": "9284",
+		"20/p": "9284", "21/p": "9284", "22/p": "9284", "31/p": "9284",
+		"23/p": "9284", "24/p": "9284", "25/p": "9284",
+		"26/p": "9284", "27/p": "9284", "28/p": "9284",
+		"29/p": "9284", "30/p": "9284",
+		"08/p": "11397",
+	},
+	dormDomain.CampusOldS: {
+		"01/p": "8993", "02/p": "8992", "03/p": "8967", "04/p": "8990",
+		"05/p": "8984", "06/p": "8986", "07/p": "33657", "08/p": "8939",
+	},
 }
 
 // GetMapVal 根据校区和键获取映射值
+//   key 以 /p 结尾 → 上游位置 ID（来自本包 positionIDs）
+//   否则 → 楼栋简编码（来自 dorm/domain.GetBuildingShortCode）
 func GetMapVal(xiaoqu, key string) (string, error) {
-	var m CampusMap
-	switch xiaoqu {
-	case "NewS":
-		m = NewSMap
-	case "OldS":
-		m = OldSMap
-	default:
-		return "", fmt.Errorf("校区 %s 暂不支持洗衣机查询", xiaoqu)
+	if strings.HasSuffix(key, "/p") {
+		m, ok := positionIDs[xiaoqu]
+		if !ok {
+			return "", fmt.Errorf("校区 %s 暂不支持洗衣机查询", xiaoqu)
+		}
+		v, ok := m[key]
+		if !ok {
+			return "", fmt.Errorf("楼栋 %s 暂不支持洗衣机查询", strings.TrimSuffix(key, "/p"))
+		}
+		return v, nil
 	}
-	v, ok := m[key]
+	v, ok := dormDomain.GetBuildingShortCode(xiaoqu, key)
 	if !ok {
-		return "", fmt.Errorf("楼栋 %s 暂不支持洗衣机查询", strings.TrimSuffix(key, "/p"))
+		return "", fmt.Errorf("楼栋 %s 暂不支持洗衣机查询", key)
 	}
 	return v, nil
 }

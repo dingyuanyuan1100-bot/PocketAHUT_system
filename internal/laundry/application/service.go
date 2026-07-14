@@ -25,41 +25,33 @@ func NewService(client Gateway, dormRepo dormDB.DormRepoInterface) *Service {
 	return &Service{client: client, dormRepo: dormRepo}
 }
 
-
-
 const j1j3PositionId = "5269"
 
-func (s *Service) fetchAndFilter(positionId string, floorCodes []string, buildingCode string, seen map[int]bool, needFloorFilter bool, floor string) []DeviceItem {
-	var matched []DeviceItem
+// fetchFloorVOs 按 floorCodes 逐组查询，过滤入住栋+楼层，直接输出 VO。
+func (s *Service) fetchFloorVOs(positionId, buildingCode string, floorCodes []string, needFloor bool, floor string, seen map[int]bool) []DeviceVO {
+	var items []DeviceVO
 	for _, fc := range floorCodes {
 		resp, err := s.client.QueryLaundryDevices(positionId, 1, 200, fc)
 		if err != nil || resp == nil || resp.Data == nil {
 			continue
 		}
-		for _, item := range resp.Data.Items {
-			if !domain.MatchDeviceBuilding(item.Name, buildingCode) {
+		for _, dev := range resp.Data.Items {
+			if !domain.MatchDeviceBuilding(dev.Name, buildingCode) {
 				continue
 			}
-			if needFloorFilter {
-				if itemFloor := domain.ExtractFloorFromName(item.Name); itemFloor != "" && itemFloor != floor {
+			if needFloor {
+				if f := domain.ExtractFloorFromName(dev.Name); f != "" && f != floor {
 					continue
 				}
 			}
-			if seen[item.Id] {
+			if seen[dev.Id] {
 				continue
 			}
-			seen[item.Id] = true
-			matched = append(matched, DeviceItem{
-				Id: item.Id, Name: item.Name, Imei: item.Imei,
-				FloorCode: item.FloorCode, State: item.State,
-				EnableReserve: item.EnableReserve, ReserveState: item.ReserveState,
-				LastMaintenanceTime: item.LastMaintenanceTime,
-				FinishTime:          item.FinishTime,
-				DeviceId:            item.DeviceId,
-			})
+			seen[dev.Id] = true
+			items = append(items, DeviceVO{Name: dev.Name, State: dev.State, FinishTime: dev.FinishTime})
 		}
 	}
-	return matched
+	return items
 }
 
 // QueryByUser 根据用户绑定的宿舍查询洗衣机设备
@@ -83,21 +75,16 @@ func (s *Service) QueryByUser(ctx context.Context, userID int) (*DeviceResult, *
 	needFilter := binding.LdId == "05" || binding.LdId == "06"
 
 	seen := make(map[int]bool)
-	matched := s.fetchAndFilter(positionId, fcs, buildingCode, seen, needFilter, floor)
+	items := s.fetchFloorVOs(positionId, buildingCode, fcs, needFilter, floor, seen)
 
 	if floor == "1" && (binding.LdId == "23" || binding.LdId == "24" || binding.LdId == "25") {
-		matched = append(matched, s.fetchAndFilter(j1j3PositionId, fcs, buildingCode, seen, false, "")...)
+		items = append(items, s.fetchFloorVOs(j1j3PositionId, buildingCode, fcs, false, "", seen)...)
 	}
 
-	if matched == nil {
-		matched = []DeviceItem{}
+	if items == nil {
+		items = []DeviceVO{}
 	}
-
-	voItems := make([]DeviceVO, len(matched))
-	for i, item := range matched {
-		voItems[i] = DeviceVO{Name: item.Name, State: item.State, FinishTime: item.FinishTime}
-	}
-	return &DeviceResult{Total: len(matched), Items: voItems}, nil
+	return &DeviceResult{Total: len(items), Items: items}, nil
 }
 
 // QueryByFloor 按楼栋查询所有楼层设备（无需绑定）
@@ -125,15 +112,7 @@ func (s *Service) QueryByFloor(xiaoqu, ldId string) (map[string][]DeviceItem, er
 			continue
 		}
 		floor := domain.ExtractFloorFromName(item.Name)
-		di := DeviceItem{
-			Id: item.Id, Name: item.Name, Imei: item.Imei,
-			FloorCode: item.FloorCode, State: item.State,
-			EnableReserve: item.EnableReserve, ReserveState: item.ReserveState,
-			LastMaintenanceTime: item.LastMaintenanceTime,
-			FinishTime:          item.FinishTime,
-			DeviceId:            item.DeviceId,
-		}
-		result[floor] = append(result[floor], di)
+		result[floor] = append(result[floor], item)
 	}
 	return result, nil
 }
