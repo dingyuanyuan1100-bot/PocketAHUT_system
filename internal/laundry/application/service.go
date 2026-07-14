@@ -49,14 +49,7 @@ func (s *Service) fetchAndFilter(positionId string, floorCodes []string, buildin
 				continue
 			}
 			seen[item.Id] = true
-			matched = append(matched, DeviceItem{
-				Id: item.Id, Name: item.Name, Imei: item.Imei,
-				FloorCode: item.FloorCode, State: item.State,
-				EnableReserve: item.EnableReserve, ReserveState: item.ReserveState,
-				LastMaintenanceTime: item.LastMaintenanceTime,
-				FinishTime:          item.FinishTime,
-				DeviceId:            item.DeviceId,
-			})
+			matched = append(matched, item)
 		}
 	}
 	return matched
@@ -125,15 +118,7 @@ func (s *Service) QueryByFloor(xiaoqu, ldId string) (map[string][]DeviceItem, er
 			continue
 		}
 		floor := domain.ExtractFloorFromName(item.Name)
-		di := DeviceItem{
-			Id: item.Id, Name: item.Name, Imei: item.Imei,
-			FloorCode: item.FloorCode, State: item.State,
-			EnableReserve: item.EnableReserve, ReserveState: item.ReserveState,
-			LastMaintenanceTime: item.LastMaintenanceTime,
-			FinishTime:          item.FinishTime,
-			DeviceId:            item.DeviceId,
-		}
-		result[floor] = append(result[floor], di)
+		result[floor] = append(result[floor], item)
 	}
 	return result, nil
 }
