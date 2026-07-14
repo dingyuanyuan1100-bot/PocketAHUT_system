@@ -3,10 +3,13 @@ package application
 import (
 	"context"
 	"fmt"
-	"strings"
+	"sort"
 	"time"
 
+	"github.com/domye/campus/common"
+	"github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
+	"github.com/domye/campus/internal/shared"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 )
 
@@ -21,53 +24,99 @@ func (s *Service) GetJwxtClassSchedule(userID string, params JwxtClassScheduleRe
 	return string(body), nil
 }
 
-// GetJwxtTrainingPlan 查询培养方案，支持缓存和筛选
-// 返回全量筛选后的数据，分页由 caller 处理
-func (s *Service) GetJwxtTrainingPlan(ctx context.Context, userID string, filter JwxtTrainingPlanFilter) ([]JwxtTrainingPlanItem, error) {
-	// 1. 尝试读缓存
-	var allItems []JwxtTrainingPlanItem
-	if err := s.jwxtCacheRepo.GetTrainingPlan(ctx, userID, &allItems); err == nil && allItems != nil {
-		// 缓存命中，直接筛选
-		return filterItems(allItems, filter), nil
+// ---------- 考试安排 ----------
+
+// GetJwxtExamSchedule 查询考试安排（缓存 3 小时左右）
+func (s *Service) GetJwxtExamSchedule(ctx context.Context, userID string, params JwxtExamScheduleRequest) ([]JwxtExamScheduleResponse, error) {
+	var cached []JwxtExamScheduleResponse
+	if err := s.jwxtCacheRepo.GetExam(ctx, userID, params.Semester, &cached); err == nil && cached != nil {
+		return cached, nil
 	}
 
-	// 2. 缓存未命中，从教务系统抓取
-	body, err := s.JwxtRequest(ctx, userID, "GET", "/pyfa/topyfamx", nil)
+	results, err := s.fetchExamSchedules(ctx, userID, params.Semester)
 	if err != nil {
 		return nil, err
 	}
 
-	allItems, err = parser.ParserTrainingPlan(string(body))
-	if err != nil {
-		return nil, fmt.Errorf("解析培养方案失败: %w", err)
+	sortExamSchedules(results)
+	results = filterPastExams(results)
+
+	if err := s.jwxtCacheRepo.SetExam(ctx, userID, params.Semester, results, 3*time.Hour+infrastructure.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
+		common.SysError("写入考试安排缓存失败: " + err.Error())
 	}
 
-	// 3. 写入缓存（24h + 随机偏移防雪崩）
-	_ = s.jwxtCacheRepo.SetTrainingPlan(ctx, userID, allItems, 8*time.Hour+infrastructure.AddRandomTimeShift(-2*time.Hour, 2*time.Hour))
-
-	return filterItems(allItems, filter), nil
+	return results, nil
 }
 
-// filterItems 通用筛选逻辑
-func filterItems(items []JwxtTrainingPlanItem, filter JwxtTrainingPlanFilter) []JwxtTrainingPlanItem {
-	if filter.CourseSystem == "" && filter.CourseAttr == "" && filter.CourseName == "" && filter.Semester == "" {
-		return items
+// fetchExamSchedules 并发拉取正考和补考安排并解析
+func (s *Service) fetchExamSchedules(ctx context.Context, userID string, semester string) ([]JwxtExamScheduleResponse, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	type examResp struct {
+		body []byte
+		err  error
 	}
-	var filtered []JwxtTrainingPlanItem
-	for _, item := range items {
-		if filter.CourseSystem != "" && item.CourseSystem != filter.CourseSystem {
-			continue
+	chC := make(chan examResp, 1)
+	chD := make(chan examResp, 1)
+	common.Go(func() {
+		body, err := s.JwxtRequest(ctx, userID, "GET", "/xsks/xsksap_list", map[string]string{"xnxqid": semester})
+		select {
+		case chC <- examResp{body, err}:
+		case <-ctx.Done():
 		}
-		if filter.CourseAttr != "" && item.CourseAttr != filter.CourseAttr {
-			continue
+	})
+	common.Go(func() {
+		body, err := s.JwxtRequest(ctx, userID, "GET", "/xsks/xsstk_list", map[string]string{"xnxqid": semester})
+		select {
+		case chD <- examResp{body, err}:
+		case <-ctx.Done():
 		}
-		if filter.CourseName != "" && !strings.Contains(strings.ToLower(item.CourseName), strings.ToLower(filter.CourseName)) {
-			continue
+	})
+
+	rC := <-chC
+	if rC.err != nil {
+		cancel()
+		return nil, rC.err
+	}
+	rD := <-chD
+	if rD.err != nil {
+		cancel()
+		return nil, rD.err
+	}
+
+	return append(parser.ParseExamSchedule(string(rC.body), domain.CExamSchedule),
+		parser.ParseExamSchedule(string(rD.body), domain.DExamSchedule)...), nil
+}
+
+// sortExamSchedules 按考试时间升序排序
+func sortExamSchedules(schedules []JwxtExamScheduleResponse) {
+	sort.Slice(schedules, func(i, j int) bool {
+		tI, errI := parseExamTime(schedules[i].ExamTime)
+		tJ, errJ := parseExamTime(schedules[j].ExamTime)
+		if errI != nil || errJ != nil {
+			return errI == nil && errJ != nil
 		}
-		if filter.Semester != "" && item.Semester != filter.Semester {
-			continue
+		return tI.Before(tJ)
+	})
+}
+
+// filterPastExams 过滤今日之前的考试
+func filterPastExams(schedules []JwxtExamScheduleResponse) []JwxtExamScheduleResponse {
+	today := shared.TodayZero()
+	filtered := schedules[:0]
+	for _, e := range schedules {
+		t, err := parseExamTime(e.ExamTime)
+		if err != nil || !t.Before(today) {
+			filtered = append(filtered, e)
 		}
-		filtered = append(filtered, item)
 	}
 	return filtered
+}
+
+func parseExamTime(s string) (time.Time, error) {
+	if len(s) >= 16 {
+		return time.Parse("2006-01-02 15:04", s[:16])
+	}
+	return time.Time{}, fmt.Errorf("无法解析考试时间: %s", s)
 }

@@ -36,3 +36,10 @@ type JwxtGradeDetailResponse struct {
 	RegularRatio   string `json:"regular_ratio"`    // 平时成绩比例
 	TotalScore     string `json:"total_score"`      // 总成绩
 }
+
+// JwxtRankingProofResponse 成绩排名证明解析结果
+type JwxtRankingProofResponse struct {
+	MajorRank  string `json:"major_rank"`  // 专业排名
+	MajorTotal string `json:"major_total"` // 专业总人数
+	AvgScore   string `json:"avg_score"`   // 平均学分绩
+}
