@@ -14,7 +14,7 @@ import (
 )
 
 func main() {
-	seedPath := flag.String("file", "data/campus-map/xiushan.json", "path to the campus map seed JSON file")
+	seedPath := flag.String("file", "data/campus-map/all-campuses.json", "path to the campus map seed JSON file")
 	flag.Parse()
 
 	if err := config.Init(); err != nil {
