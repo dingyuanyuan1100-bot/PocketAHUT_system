@@ -5,7 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/httputil"
 	classroomDomain "github.com/domye/campus/internal/classroom/domain"
 	"github.com/go-resty/resty/v2"
 )
@@ -18,7 +19,7 @@ type ClassroomClient struct {
 }
 
 // NewClassroomClient 初始化空教室查询客户端
-func NewClassroomClient(transport *http.Transport) ClassroomClient {
+func NewClassroomClient(transport *http.Transport, proxyURL string) ClassroomClient {
 	httpClient := resty.New().
 		SetBaseURL(ClassroomBaseURL).
 		SetTimeout(15 * time.Second).
@@ -26,10 +27,10 @@ func NewClassroomClient(transport *http.Transport) ClassroomClient {
 		SetRetryWaitTime(500 * time.Millisecond).
 		SetTransport(transport).
 		SetHeaders(map[string]string{
-			"User-Agent": common.UA,
+			"User-Agent": constants.UA,
 		})
 
-	common.SetProxyFromEnv(httpClient)
+	httputil.SetProxyFromEnv(httpClient, proxyURL)
 
 	return ClassroomClient{httpClient: httpClient}
 }

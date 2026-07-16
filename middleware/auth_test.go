@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/pkg/jwt"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"github.com/domye/campus/pkg/response"
@@ -16,7 +16,7 @@ import (
 
 var initConfigOnce sync.Once
 
-func ensureTestConfig(t *testing.T) {
+func ensureTestConfig(t *testing.T) *config.Config {
 	t.Helper()
 	initConfigOnce.Do(func() {
 		config.SetForTesting(config.Config{
@@ -29,6 +29,7 @@ func ensureTestConfig(t *testing.T) {
 			EmailVerify: config.EmailVerifyConfig{CodeLength: 6, CodeTTL: 600, SendGap: 60},
 		})
 	})
+	return config.GetConfig()
 }
 
 func performAuthRequest(t *testing.T, authHeader string) *httptest.ResponseRecorder {
@@ -90,8 +91,8 @@ func TestAuthRejectsInvalidToken(t *testing.T) {
 }
 
 func TestAuthInjectsClaimsIntoContext(t *testing.T) {
-	ensureTestConfig(t)
-	token, err := common.GenerateToken("42", "alice")
+	cfg := ensureTestConfig(t)
+	token, err := jwt.GenerateToken("42", "alice", cfg.Auth.JWTSecret)
 	require.NoError(t, err)
 
 	w := performAuthRequest(t, "Bearer "+token)

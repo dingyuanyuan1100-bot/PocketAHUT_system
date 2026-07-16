@@ -1,11 +1,11 @@
 package interfaces
 
 import (
-	"github.com/domye/campus/internal/electricity/application"
 	"github.com/domye/campus/middleware"
-	"github.com/gin-gonic/gin"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
+	"github.com/domye/campus/internal/electricity/application"
+	"github.com/gin-gonic/gin"
 )
 
 // Handler 电费 HTTP 处理器
@@ -18,27 +18,15 @@ func NewHandler(s *application.Service) *Handler {
 	return &Handler{svc: s}
 }
 
-// GetDormBuildingList 获取楼栋列表
-func (h *Handler) GetDormBuildingList(c *gin.Context) {
-	xiaoqu := c.Query("xiaoqu")
-	if xiaoqu == "" {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "缺少校区参数"))
-		return
-	}
-	if xiaoqu != "OldS" && xiaoqu != "NewS" {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "校区代码无效，可选值: OldS(本部), NewS(东区)"))
-		return
-	}
-
-	result, err := h.svc.GetDormBuildingList(xiaoqu)
-	if err != nil {
-		response.FailWithError(c, err)
-		return
-	}
-	response.Success(c, result)
-}
-
-// GetBalance 查询电费余额
+// GetBalance godoc
+// @Summary 查询电费余额
+// @Description 根据用户绑定的宿舍查询电费余额
+// @Tags 电费
+// @Security BearerAuth
+// @Success 200 {object} response.Response{data=application.BalanceResult}
+// @Failure 400 {object} response.Response "查询失败"
+// @Failure 401 {object} response.Response "未登录"
+// @Router /electricity/balance [get]
 func (h *Handler) GetBalance(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {

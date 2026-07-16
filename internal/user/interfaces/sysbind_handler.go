@@ -1,0 +1,183 @@
+package interfaces
+
+import (
+	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/response"
+	dormApp "github.com/domye/campus/internal/dorm/application"
+	jwxtApp "github.com/domye/campus/internal/jwxt/application"
+	userApp "github.com/domye/campus/internal/user/application"
+	vpncasApp "github.com/domye/campus/internal/vpncas/application"
+	"github.com/gin-gonic/gin"
+)
+
+// SysBindHandler 系统绑定 HTTP 处理器。
+type SysBindHandler struct {
+	svc       *userApp.Service
+	dormSvc   *dormApp.Service
+	jwxtSvc   *jwxtApp.Service
+	vpnCasSvc *vpncasApp.Service
+}
+
+// NewSysBindHandler 创建系统绑定 HTTP 处理器。
+func NewSysBindHandler(svc *userApp.Service, dormSvc *dormApp.Service, jwxtSvc *jwxtApp.Service, vpnCasSvc *vpncasApp.Service) *SysBindHandler {
+	return &SysBindHandler{
+		svc:       svc,
+		dormSvc:   dormSvc,
+		jwxtSvc:   jwxtSvc,
+		vpnCasSvc: vpnCasSvc,
+	}
+}
+
+// ========================
+// 系统绑定（宿舍/教务/VPN）
+// ========================
+
+// SysBind godoc
+// @Summary 绑定系统
+// @Description 绑定第三方系统账号
+// @Tags 用户
+// @Security BearerAuth
+// @Param request body userApp.BindRequest true "绑定信息"
+// @Success 200 {object} response.Response{data=domain.DormBindResponse}
+// @Failure 400 {object} response.Response "参数错误或绑定失败"
+// @Failure 401 {object} response.Response "未登录"
+// @Router /user/sys/bind [post]
+func (h *SysBindHandler) SysBind(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+
+	var req userApp.BindRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		return
+	}
+
+	switch req.SysCode {
+	case constants.DormSysCode:
+		if h.dormSvc == nil {
+			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "宿舍服务未初始化"))
+			return
+		}
+		appResult, appErr := h.dormSvc.BindDorm(c.Request.Context(), userID, req.Account, req.Password)
+		if appErr != nil {
+			response.FailWithError(c, appErr)
+			return
+		}
+		response.Success(c, appResult)
+
+	case constants.JwxtSysCode:
+		if h.jwxtSvc == nil {
+			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "教务服务未初始化"))
+			return
+		}
+		result, err := h.jwxtSvc.BindJwxt(c.Request.Context(), userID, req.Account, req.Password)
+		if err != nil {
+			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBindFailed, "绑定失败: "+err.Error()))
+			return
+		}
+		response.Success(c, result)
+
+	case constants.VpnCasSysCode:
+		if h.vpnCasSvc == nil {
+			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "VPN服务未初始化"))
+			return
+		}
+		appResult, appErr := h.vpnCasSvc.Bind(c.Request.Context(), userID, req.Account, req.Password)
+		if appErr != nil {
+			response.FailWithError(c, appErr)
+			return
+		}
+		response.Success(c, appResult)
+
+	default:
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "不支持的系统类型"))
+	}
+}
+
+// SysList godoc
+// @Summary 获取系统列表
+// @Description 获取用户已绑定的系统列表
+// @Tags 用户
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} response.Response{data=object}
+// @Failure 401 {object} response.Response "未登录"
+// @Failure 500 {object} response.Response "服务器错误"
+// @Router /user/sys/list [get]
+func (h *SysBindHandler) SysList(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		response.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	data, err := h.svc.ListSysBinds(c.Request.Context(), userID)
+	if err != nil {
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "获取系统列表失败: "+err.Error(), err))
+		return
+	}
+
+	response.Success(c, data)
+}
+
+// SysStatus godoc
+// @Summary 获取系统状态
+// @Description 获取指定系统的绑定状态
+// @Tags 用户
+// @Security BearerAuth
+// @Param sys_code query string true "系统代码"
+// @Success 200 {object} response.Response{data=string}
+// @Failure 400 {object} response.Response "参数错误"
+// @Failure 401 {object} response.Response "未登录"
+// @Router /user/sys/status [get]
+func (h *SysBindHandler) SysStatus(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		response.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var req userApp.CheckBindStatusRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		return
+	}
+	err := h.svc.CheckBindStatus(c.Request.Context(), userID, req.SysCode)
+	if err != nil {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeNotBound, "获取绑定状态失败: "+err.Error()))
+		return
+	}
+	response.Success(c, "绑定成功")
+}
+
+// SysUnbind godoc
+// @Summary 系统解绑
+// @Description 解绑第三方系统账号
+// @Tags 用户
+// @Security BearerAuth
+// @Param request body userApp.UnbindRequest true "解绑信息"
+// @Success 200 {object} response.Response{data=string}
+// @Failure 400 {object} response.Response "参数错误或解绑失败"
+// @Failure 401 {object} response.Response "未登录"
+// @Router /user/sys/unbind [post]
+func (h *SysBindHandler) SysUnbind(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		response.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var req userApp.UnbindRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		return
+	}
+
+	if err := h.svc.DeleteSysBind(c.Request.Context(), userID, req.SysCode); err != nil {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBadRequest, "解绑失败: "+err.Error()))
+		return
+	}
+
+	response.Success(c, "解绑成功")
+}

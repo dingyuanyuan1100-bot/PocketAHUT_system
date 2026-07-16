@@ -12,12 +12,12 @@ import (
 
 // Service 监控统计业务层
 type Service struct {
-	logRepo   *logDB.LogRepo
-	statsRepo *stats.StatsRepo
+	logRepo   logDB.LogRepoInterface
+	statsRepo stats.StatsRepoInterface
 }
 
 // NewService 创建监控统计服务
-func NewService(logRepo *logDB.LogRepo, statsRepo *stats.StatsRepo) *Service {
+func NewService(logRepo logDB.LogRepoInterface, statsRepo stats.StatsRepoInterface) *Service {
 	return &Service{logRepo: logRepo, statsRepo: statsRepo}
 }
 

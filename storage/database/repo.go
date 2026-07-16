@@ -4,48 +4,18 @@ import (
 	"fmt"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/config"
-	"gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
-const (
-	DriverMySQL    = "mysql"
-	DriverPostgres = "postgres"
-	DriverSQLite   = "sqlite"
-)
-
-// chooseDB 根据驱动类型初始化 GORM DB 连接
-// 必须只传入 "postgres"!!! 因为其他数据库后端没测试过(´Д` )
-func connectDB(dbType string) (*gorm.DB, error) {
-	var dialector gorm.Dialector
-
-	// 获取 DSN
-	dsn := config.SQLDSN()
-
-	switch dbType {
-	case DriverPostgres:
-		common.SysLog("使用 PostgreSQL 作为数据库")
-		dialector = postgres.New(postgres.Config{
-			DSN: dsn,
-		})
-
-	case DriverMySQL:
-		common.SysLog("使用 MySQL 作为数据库")
-		dialector = mysql.Open(dsn)
-
-	case DriverSQLite:
-		common.SysLog("使用 SQLite 作为数据库")
-		dialector = sqlite.Open(dsn)
-
-	default:
-		return nil, fmt.Errorf("不支持的数据库类型: %s", dbType)
+// connectDB 根据 DSN 初始化 GORM DB 连接（固定使用 PostgreSQL）。
+func connectDB(dsn string) (*gorm.DB, error) {
+	if dsn == "" {
+		return nil, fmt.Errorf("数据库 DSN 未设置")
 	}
 
-	// 通用的 GORM 配置
-	return gorm.Open(dialector, &gorm.Config{
-		PrepareStmt: true, // 预编译 SQL，提高性能
+	common.SysLog("使用 PostgreSQL 作为数据库")
+	return gorm.Open(postgres.New(postgres.Config{DSN: dsn}), &gorm.Config{
+		PrepareStmt: true,
 	})
 }

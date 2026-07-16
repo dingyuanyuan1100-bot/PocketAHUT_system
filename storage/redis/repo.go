@@ -6,15 +6,11 @@ import (
 	"os"
 	"time"
 
-	"github.com/domye/campus/config"
 	"github.com/go-redis/redis/v8"
 )
 
-// RDB 全局 Redis 客户端，初始化后由 InitRedis 设置
-var RDB *redis.Client
-
 // connectRedis 根据配置创建 Redis 客户端
-func connectRedis(connString string, poolSize int) (*redis.Client, error) {
+func connectRedis(connString string, poolSize int, debug bool) (*redis.Client, error) {
 	if connString == "" {
 		return nil, fmt.Errorf("Redis 连接字符串未设置")
 	}
@@ -35,7 +31,7 @@ func connectRedis(connString string, poolSize int) (*redis.Client, error) {
 		return nil, fmt.Errorf("Redis Ping 失败: %w", err)
 	}
 
-	if config.DebugEnabled() {
+	if debug {
 		fmt.Fprintf(os.Stdout, "[SYS] Redis 已连接到 %s (数据库 %d)\n", opt.Addr, opt.DB)
 	}
 

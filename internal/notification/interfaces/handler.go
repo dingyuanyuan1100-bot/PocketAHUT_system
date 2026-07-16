@@ -21,7 +21,14 @@ func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 
-// GetLatest 获取最新通知
+// GetLatest godoc
+// @Summary 获取最新通知
+// @Description 获取最新的通知公告（客户端用）
+// @Tags 通知公告
+// @Param since query string false "从指定时间之后获取，格式 RFC3339"
+// @Success 200 {object} response.Response{data=[]application.LatestVO}
+// @Failure 500 {object} response.Response "服务器错误"
+// @Router /notification/latest [get]
 func (h *Handler) GetLatest(c *gin.Context) {
 	since := c.Query("since")
 	n, err := h.svc.GetLatest(c.Request.Context(), since)
@@ -32,7 +39,16 @@ func (h *Handler) GetLatest(c *gin.Context) {
 	response.Success(c, n)
 }
 
-// List 通知列表
+// List godoc
+// @Summary 通知列表
+// @Description 管理员查看通知公告列表
+// @Tags 通知公告
+// @Security AdminAuth
+// @Param status query string false "状态: draft(草稿)/published(已发布)"
+// @Param page query int false "页码"
+// @Param size query int false "每页条数"
+// @Success 200 {object} response.Response{data=object}
+// @Router /admin/notification [get]
 func (h *Handler) List(c *gin.Context) {
 	q := &application.Query{
 		Page:   shared.GetPage(c),
@@ -48,7 +64,15 @@ func (h *Handler) List(c *gin.Context) {
 	response.Success(c, resp)
 }
 
-// Create 新增通知
+// Create godoc
+// @Summary 新增通知
+// @Description 管理员新增通知公告
+// @Tags 通知公告
+// @Security AdminAuth
+// @Param request body notifDomain.CreateNotificationReq true "通知信息"
+// @Success 200 {object} response.Response{data=domain.NotificationVO}
+// @Failure 400 {object} response.Response "参数错误"
+// @Router /admin/notification [post]
 func (h *Handler) Create(c *gin.Context) {
 	var req notifDomain.CreateNotificationReq
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -71,7 +95,16 @@ func (h *Handler) Create(c *gin.Context) {
 	response.Success(c, n)
 }
 
-// Update 编辑通知
+// Update godoc
+// @Summary 编辑通知
+// @Description 管理员编辑通知公告
+// @Tags 通知公告
+// @Security AdminAuth
+// @Param id path int true "通知ID"
+// @Param request body notifDomain.UpdateNotificationReq true "通知信息"
+// @Success 200 {object} response.Response{data=domain.NotificationVO}
+// @Failure 400 {object} response.Response "参数错误"
+// @Router /admin/notification/{id} [put]
 func (h *Handler) Update(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
@@ -99,7 +132,15 @@ func (h *Handler) Update(c *gin.Context) {
 	response.Success(c, n)
 }
 
-// Delete 删除通知
+// Delete godoc
+// @Summary 删除通知
+// @Description 管理员删除通知公告
+// @Tags 通知公告
+// @Security AdminAuth
+// @Param id path int true "通知ID"
+// @Success 200 {object} response.Response
+// @Failure 400 {object} response.Response "参数错误"
+// @Router /admin/notification/{id} [delete]
 func (h *Handler) Delete(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {

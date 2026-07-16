@@ -15,12 +15,13 @@ type Service struct {
 	repo    *campusmapDB.Repo
 	tencent *TencentClient
 	astar   AStarPlanner
+	cfg     config.CampusMapConfig
 }
 
 const currentLocationBoundaryToleranceMeters = 80.0
 
-func NewService() *Service {
-	return &Service{repo: &campusmapDB.Default, tencent: NewTencentClient(config.CampusMapTencentKey(), config.CampusMapTencentSecret())}
+func NewService(cfg config.CampusMapConfig, repo *campusmapDB.Repo) *Service {
+	return &Service{repo: repo, tencent: NewTencentClient(cfg.TencentKey, cfg.TencentSecret), cfg: cfg}
 }
 func NewServiceWithRepo(repo *campusmapDB.Repo, tencent *TencentClient) *Service {
 	return &Service{repo: repo, tencent: tencent}
@@ -39,7 +40,7 @@ func (s *Service) Bootstrap(ctx context.Context) (*BootstrapVO, error) {
 	if len(campuses) > 0 {
 		defaultID = campuses[0].ID
 	}
-	return &BootstrapVO{Campuses: campuses, Categories: categories, DefaultCampusID: defaultID, RouteEngine: config.CampusMapRouteEngine()}, nil
+	return &BootstrapVO{Campuses: campuses, Categories: categories, DefaultCampusID: defaultID, RouteEngine: s.cfg.RouteEngine}, nil
 }
 
 func toPlaceSummary(p campusmapDB.Place) PlaceSummaryVO {
@@ -180,8 +181,8 @@ func (s *Service) PlanRoute(ctx context.Context, req RoutePlanRequest) (*RoutePl
 			pairs = append(pairs, pair{from: f, to: t})
 		}
 	}
-	engine := config.CampusMapRouteEngine()
-	if engine == "tencent" && config.CampusMapRequireBenchmarkApproval() {
+	engine := s.cfg.RouteEngine
+	if engine == "tencent" && s.cfg.RequireBenchmarkApproval {
 		report, reportErr := s.BenchmarkReport(ctx, req.CampusID)
 		if reportErr != nil || !report.Accepted {
 			return nil, nil, apperror.NewAppError(apperror.ErrCodeRouteUnavailable, "腾讯路线尚未通过 20 条校园基准路线验收")

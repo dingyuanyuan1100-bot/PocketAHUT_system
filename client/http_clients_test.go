@@ -6,7 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/password"
 	classroomDomain "github.com/domye/campus/internal/classroom/domain"
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	laundryDomain "github.com/domye/campus/internal/laundry/domain"
@@ -88,10 +89,10 @@ func TestDormLoginSendsFormDataAndRequiresRefreshToken(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, http.MethodPost, r.Method)
 		require.Equal(t, "/api/flySource-auth/oauth/token", r.URL.Path)
-		require.Equal(t, common.DormBasicAuth, r.Header.Get("Authorization"))
+		require.Equal(t, constants.DormBasicAuth, r.Header.Get("Authorization"))
 		require.NoError(t, r.ParseForm())
 		require.Equal(t, "student", r.Form.Get("username"))
-		require.Equal(t, common.MD5Hash("secret"), r.Form.Get("password"))
+		require.Equal(t, password.MD5Hash("secret"), r.Form.Get("password"))
 		require.Equal(t, "account", r.Form.Get("type"))
 		require.Equal(t, "password", r.Form.Get("grant_type"))
 		w.Header().Set("Content-Type", "application/json")

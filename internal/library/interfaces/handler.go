@@ -18,7 +18,15 @@ func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 
-// SearchBooks 检索图书
+// SearchBooks godoc
+// @Summary 检索图书
+// @Description 根据关键词检索图书馆藏书
+// @Tags 图书馆
+// @Param keyword query string true "检索关键词"
+// @Param page query int false "页码"
+// @Success 200 {object} response.Response{data=application.SearchResponse}
+// @Failure 400 {object} response.Response "参数错误或检索失败"
+// @Router /library/search [get]
 func (h *Handler) SearchBooks(c *gin.Context) {
 	keyword := c.Query("keyword")
 	if keyword == "" {
@@ -34,7 +42,14 @@ func (h *Handler) SearchBooks(c *gin.Context) {
 	response.Success(c, result)
 }
 
-// GetBookDetail 获取图书详情
+// GetBookDetail godoc
+// @Summary 获取图书详情
+// @Description 获取图书馆藏书的详细信息和馆藏状况
+// @Tags 图书馆
+// @Param id query string true "图书ID"
+// @Success 200 {object} response.Response{data=application.BookDetail}
+// @Failure 400 {object} response.Response "参数错误或获取失败"
+// @Router /library/detail [get]
 func (h *Handler) GetBookDetail(c *gin.Context) {
 	id := c.Query("id")
 	if id == "" {

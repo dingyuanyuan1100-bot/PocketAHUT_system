@@ -8,9 +8,10 @@ import (
 type ClientFactory struct {
 	sharedTransport *http.Transport
 	mailGateway     MailGateway
+	proxyURL        string
 }
 
-func NewClientFactory(sharedTransport *http.Transport) (*ClientFactory, error) {
+func NewClientFactory(sharedTransport *http.Transport, proxyURL string) (*ClientFactory, error) {
 	mailGateway, err := NewMailClient()
 	if err != nil {
 		return nil, err
@@ -19,6 +20,7 @@ func NewClientFactory(sharedTransport *http.Transport) (*ClientFactory, error) {
 	return &ClientFactory{
 		sharedTransport: sharedTransport,
 		mailGateway:     mailGateway,
+		proxyURL:        proxyURL,
 	}, nil
 }
 
@@ -31,28 +33,23 @@ func (f *ClientFactory) SharedTransport() *http.Transport {
 }
 
 func (f *ClientFactory) NewDormClient() DormClient {
-	return NewDormClient(f.SharedTransport())
+	return NewDormClient(f.SharedTransport(), f.proxyURL)
 }
 
 func (f *ClientFactory) NewLaundryClient() LaundryClient {
-	return NewLaundryClient(f.SharedTransport())
-}
-
-func (f *ClientFactory) NewElectricityClient() *ElectricityClient {
-	client := NewElectricityClient(f.SharedTransport())
-	return &client
+	return NewLaundryClient(f.SharedTransport(), f.proxyURL)
 }
 
 func (f *ClientFactory) NewClassroomClient() ClassroomClient {
-	return NewClassroomClient(f.SharedTransport())
+	return NewClassroomClient(f.SharedTransport(), f.proxyURL)
 }
 
 func (f *ClientFactory) NewVpnCasClient() *VpnCasClient {
-	return NewVpnCasClient(f.SharedTransport())
+	return NewVpnCasClient(f.SharedTransport(), f.proxyURL)
 }
 
 func (f *ClientFactory) NewJwxtClient() *JwxtClient {
-	return NewJwxtClient(f.SharedTransport())
+	return NewJwxtClient(f.SharedTransport(), f.proxyURL)
 }
 
 func (f *ClientFactory) MailClient() MailGateway {

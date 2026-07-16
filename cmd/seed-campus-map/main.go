@@ -20,7 +20,14 @@ func main() {
 	if err := config.Init(); err != nil {
 		log.Fatalf("load config: %v", err)
 	}
-	db, err := database.InitDB()
+	cfg := config.GetConfig()
+	db, err := database.InitDB(
+		cfg.Database.DSN,
+		cfg.Database.MaxIdleConns,
+		cfg.Database.MaxOpenConns,
+		cfg.Database.MaxLifetime,
+		cfg.App.Debug,
+	)
 	if err != nil {
 		log.Fatalf("connect database: %v", err)
 	}

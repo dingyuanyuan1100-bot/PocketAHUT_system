@@ -22,9 +22,9 @@ var allowedImageTypes = map[string]string{"image/jpeg": ".jpg", "image/png": ".p
 
 func (h *Handler) Upload(c *gin.Context) {
 	kind := c.DefaultQuery("kind", "place")
-	maxMB := config.CampusMapPlaceImageMaxMB()
+	maxMB := h.svc.cfg.PlaceImageMaxMB
 	if kind == "overlay" {
-		maxMB = config.CampusMapOverlayImageMaxMB()
+		maxMB = h.svc.cfg.OverlayImageMaxMB
 	}
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxMB<<20)
 	file, header, err := c.Request.FormFile("file")
@@ -33,7 +33,7 @@ func (h *Handler) Upload(c *gin.Context) {
 		return
 	}
 	defer file.Close()
-	urlPath, err := saveImage(file, header, kind)
+	urlPath, err := saveImage(file, header, kind, h.svc.cfg)
 	if err != nil {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, err.Error()))
 		return
@@ -41,7 +41,7 @@ func (h *Handler) Upload(c *gin.Context) {
 	response.Success(c, gin.H{"url": urlPath})
 }
 
-func saveImage(file multipart.File, header *multipart.FileHeader, kind string) (string, error) {
+func saveImage(file multipart.File, header *multipart.FileHeader, kind string, cfg config.CampusMapConfig) (string, error) {
 	head := make([]byte, 512)
 	n, err := io.ReadFull(file, head)
 	if err != nil && err != io.ErrUnexpectedEOF {
@@ -58,7 +58,7 @@ func saveImage(file multipart.File, header *multipart.FileHeader, kind string) (
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return "", err
 	}
-	dir := filepath.Clean(config.CampusMapUploadDir())
+	dir := filepath.Clean(cfg.UploadDir)
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return "", err
 	}
@@ -94,5 +94,5 @@ func saveImage(file multipart.File, header *multipart.FileHeader, kind string) (
 		return "", err
 	}
 	written = true
-	return config.CampusMapPublicBaseURL() + "/" + name, nil
+	return cfg.PublicBaseURL + "/" + name, nil
 }

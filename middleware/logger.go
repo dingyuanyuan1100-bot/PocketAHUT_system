@@ -3,7 +3,7 @@ package middleware
 import (
 	"fmt"
 
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/constants"
 	"github.com/gin-gonic/gin"
 )
 
@@ -13,7 +13,7 @@ func SetUpLogger(server *gin.Engine) {
 	server.Use(gin.LoggerWithFormatter(func(param gin.LogFormatterParams) string {
 		var requestID string
 		if param.Keys != nil {
-			requestID, _ = param.Keys[common.RequestIdKey].(string)
+			requestID, _ = param.Keys[constants.RequestIdKey].(string)
 		}
 		tag, _ := param.Keys[RouteTagKey].(string)
 		if tag == "" {

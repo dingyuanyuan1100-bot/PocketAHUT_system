@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/config"
+	"github.com/domye/campus/logger"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
@@ -17,15 +17,14 @@ import (
 )
 
 // InitDB 初始化数据库连接并执行自动迁移
-// 创建数据库连接，保存到全局 DB，然后执行 AutoMigrate
-func InitDB() (*gorm.DB, error) {
-	db, err := connectDB(DriverPostgres)
+func InitDB(dsn string, maxIdleConns, maxOpenConns, maxLifetime int, debug bool) (*gorm.DB, error) {
+	db, err := connectDB(dsn)
 	if err != nil {
 		common.FatalLog(err)
 		return nil, err
 	}
 
-	if config.DebugEnabled() {
+	if debug {
 		db = db.Debug()
 	}
 
@@ -34,26 +33,20 @@ func InitDB() (*gorm.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	sqlDB.SetMaxIdleConns(config.SQLMaxIdleConns())
-	sqlDB.SetMaxOpenConns(config.SQLMaxOpenConns())
-	sqlDB.SetConnMaxLifetime(time.Second * time.Duration(config.SQLMaxLifetime()))
+	sqlDB.SetMaxIdleConns(maxIdleConns)
+	sqlDB.SetMaxOpenConns(maxOpenConns)
+	sqlDB.SetConnMaxLifetime(time.Second * time.Duration(maxLifetime))
 
 	// 连接健康检查
 	if err := sqlDB.Ping(); err != nil {
 		return nil, err
 	}
 
-	// 仅初始化需要全局 Default 的 repo（非 DI 场景：日志）
-	initRepos(db)
+	// 向 logger 注入日志仓库实例（非 DI 场景）
+	logger.SetLogRepo(logDB.NewLogRepo(db))
 
 	common.SysLog("数据库迁移已开始")
 	return db, migrateDB(db)
-}
-
-// initRepos 初始化各子包默认仓库（供 logger/buffer.go 等非 DI 场景使用）
-func initRepos(db *gorm.DB) {
-	logDB.SetDB(db)
-	campusmapDB.SetDB(db)
 }
 
 // migrateModels AutoMigrate 注册的全部模型，同时用于序列同步

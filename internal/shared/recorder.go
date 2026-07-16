@@ -34,13 +34,19 @@ const (
 	LoginTypeElectricity                   // 7-电费系统登录
 )
 
-// Recorder 操作/登录日志记录器
+// Recorder 操作/登录日志记录器接口
 // 各业务模块统一通过此接口记录关键操作
-type Recorder struct{}
+type Recorder interface {
+	RecordLogin(p *LoginParams)
+	RecordOp(p *OpParams)
+}
+
+// recorderImpl Recorder 的默认实现
+type recorderImpl struct{}
 
 // NewRecorder 创建日志记录器
-func NewRecorder() *Recorder {
-	return &Recorder{}
+func NewRecorder() Recorder {
+	return &recorderImpl{}
 }
 
 // LoginParams 登录日志参数
@@ -67,7 +73,7 @@ type OpParams struct {
 }
 
 // RecordLogin 记录登录日志
-func (r *Recorder) RecordLogin(p *LoginParams) {
+func (r *recorderImpl) RecordLogin(p *LoginParams) {
 	logger.Push(logDB.LoginLog{
 		UserID:     p.UserID,
 		Username:   p.Username,
@@ -85,7 +91,7 @@ func strPtr(s string) *string {
 	return &s
 }
 
-func (r *Recorder) RecordOp(p *OpParams) {
+func (r *recorderImpl) RecordOp(p *OpParams) {
 	logger.Push(logDB.OperationLog{
 		UserID:       p.UserID,
 		Username:     p.Username,

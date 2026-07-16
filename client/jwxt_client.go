@@ -10,7 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/httputil"
+	"github.com/domye/campus/pkg/password"
 	"github.com/go-resty/resty/v2"
 	"golang.org/x/net/publicsuffix"
 )
@@ -18,32 +20,34 @@ import (
 type JwxtClient struct {
 	httpClient *resty.Client
 	transport  *http.Transport
+	proxyURL   string
 }
 
-func NewJwxtClient(transport *http.Transport) *JwxtClient {
+func NewJwxtClient(transport *http.Transport, proxyURL string) *JwxtClient {
 	httpClient := resty.New().
-		SetBaseURL(common.JwxtBaseURL).
+		SetBaseURL(constants.JwxtBaseURL).
 		SetTimeout(15 * time.Second).
 		SetRetryCount(2).
 		SetRetryWaitTime(500 * time.Millisecond).
 		SetHeaders(map[string]string{
-			"User-Agent":   common.UA,
+			"User-Agent":   constants.UA,
 			"Content-Type": "application/x-www-form-urlencoded",
 		}).
 		SetTransport(transport)
-	common.SetProxyFromEnv(httpClient)
+	httputil.SetProxyFromEnv(httpClient, proxyURL)
 
 	return &JwxtClient{
 		httpClient: httpClient,
 		transport:  transport,
+		proxyURL:   proxyURL,
 	}
 }
 
 // ---------- JwxtGateway 实现 ----------
 
 // JwxtLogin 教务系统登录（直连模式）。
-func (c *JwxtClient) JwxtLogin(ctx context.Context, sysUserAccount, password string) (map[string]string, error) {
-	return c.loginDirect(ctx, sysUserAccount, password)
+func (c *JwxtClient) JwxtLogin(ctx context.Context, sysUserAccount, pwd string) (map[string]string, error) {
+	return c.loginDirect(ctx, sysUserAccount, pwd)
 }
 
 func (c *JwxtClient) DoRequest(ctx context.Context, cookies map[string]string, method, path string, params map[string]string) ([]byte, string, error) {
@@ -61,8 +65,8 @@ func (c *JwxtClient) Logout(ctx context.Context, cookies map[string]string) erro
 
 // ---------- 直连模式 ----------
 
-func (c *JwxtClient) loginDirect(ctx context.Context, sysUserAccount, password string) (map[string]string, error) {
-	encoded := BuildEncoded(sysUserAccount, password)
+func (c *JwxtClient) loginDirect(ctx context.Context, sysUserAccount, pwd string) (map[string]string, error) {
+	encoded := BuildEncoded(sysUserAccount, pwd)
 	formData := url.Values{
 		"userAccount":  {sysUserAccount},
 		"userPassword": {""},
@@ -73,17 +77,17 @@ func (c *JwxtClient) loginDirect(ctx context.Context, sysUserAccount, password s
 
 	jar, _ := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
 	loginClient := resty.New().
-		SetBaseURL(common.JwxtBaseURL).SetTimeout(15 * time.Second).SetCookieJar(jar).
+		SetBaseURL(constants.JwxtBaseURL).SetTimeout(15 * time.Second).SetCookieJar(jar).
 		SetTransport(c.transport).
-		SetHeaders(map[string]string{"User-Agent": common.UA, "Content-Type": "application/x-www-form-urlencoded"})
-	common.SetProxyFromEnv(loginClient)
+		SetHeaders(map[string]string{"User-Agent": constants.UA, "Content-Type": "application/x-www-form-urlencoded"})
+	httputil.SetProxyFromEnv(loginClient, c.proxyURL)
 
 	var sessionID string
 	for attempt := 0; attempt < 2; attempt++ {
 		resp, err := loginClient.R().
 			SetHeader("Content-Type", "application/x-www-form-urlencoded").
 			SetBody(formData.Encode()).
-			Post(common.JwxtLoginURL)
+			Post(constants.JwxtLoginURL)
 		if err != nil {
 			return nil, fmt.Errorf("登录失败: %w", err)
 		}
@@ -98,7 +102,7 @@ func (c *JwxtClient) loginDirect(ctx context.Context, sysUserAccount, password s
 		}
 
 		if strings.Contains(resp.RawResponse.Request.URL.String(), "xsMain.jsp") {
-			baseURL, _ := url.Parse(common.JwxtBaseURL)
+			baseURL, _ := url.Parse(constants.JwxtBaseURL)
 			for _, cookie := range jar.Cookies(baseURL) {
 				if cookie.Name == "JSESSIONID" {
 					sessionID = cookie.Value
@@ -119,7 +123,7 @@ func (c *JwxtClient) loginDirect(ctx context.Context, sysUserAccount, password s
 		return nil, errors.New("未获取到 session")
 	}
 
-	baseURL, _ := url.Parse(common.JwxtBaseURL)
+	baseURL, _ := url.Parse(constants.JwxtBaseURL)
 	result := make(map[string]string, len(jar.Cookies(baseURL)))
 	for _, cookie := range jar.Cookies(baseURL) {
 		result[cookie.Name] = cookie.Value
@@ -166,23 +170,23 @@ func doDirectWithClient(httpClient *resty.Client, ctx context.Context, cookies m
 // DoRequestTimeout 使用自定义超时执行请求，适用于上游响应较慢的场景（如 PDF 下载）。
 func (c *JwxtClient) DoRequestTimeout(ctx context.Context, cookies map[string]string, method, path string, params map[string]string, timeout time.Duration) ([]byte, string, error) {
 	timeoutClient := resty.New().
-		SetBaseURL(common.JwxtBaseURL).
+		SetBaseURL(constants.JwxtBaseURL).
 		SetTimeout(timeout).
 		SetRetryCount(2).
 		SetRetryWaitTime(500 * time.Millisecond).
 		SetHeaders(map[string]string{
-			"User-Agent":   common.UA,
+			"User-Agent":   constants.UA,
 			"Content-Type": "application/x-www-form-urlencoded",
 		}).
 		SetTransport(c.transport)
-	common.SetProxyFromEnv(timeoutClient)
+	httputil.SetProxyFromEnv(timeoutClient, c.proxyURL)
 	return doDirectWithClient(timeoutClient, ctx, cookies, method, path, params)
 }
 
 // ---------- 工具函数 ----------
 
-func BuildEncoded(sysUserAccount, password string) string {
-	return common.Base64Encode(sysUserAccount) + "%%%" + common.Base64Encode(password)
+func BuildEncoded(sysUserAccount, pwd string) string {
+	return password.Base64Encode(sysUserAccount) + "%%%" + password.Base64Encode(pwd)
 }
 
 

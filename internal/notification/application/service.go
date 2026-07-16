@@ -15,12 +15,12 @@ const cacheTTL = 5 * time.Minute
 
 // Service 通知公告服务
 type Service struct {
-	dbRepo    *notificationDB.Repo
-	cacheRepo *notificationCache.NotificationCacheRepo
+	dbRepo    notificationDB.RepoInterface
+	cacheRepo notificationCache.CacheRepoInterface
 }
 
 // NewService 创建通知公告服务
-func NewService(dbRepo *notificationDB.Repo, cacheRepo *notificationCache.NotificationCacheRepo) *Service {
+func NewService(dbRepo notificationDB.RepoInterface, cacheRepo notificationCache.CacheRepoInterface) *Service {
 	return &Service{dbRepo: dbRepo, cacheRepo: cacheRepo}
 }
 
@@ -30,22 +30,21 @@ func (s *Service) invalidateCache(ctx context.Context) {
 
 // Create 新增通知
 func (s *Service) Create(ctx context.Context, req *notifDomain.CreateNotificationReq) (*VO, error) {
-	now := time.Now()
-	n := notificationDB.Notification{
-		Title:     req.Title,
-		Content:   req.Content,
-		Status:    req.Status,
-		CreatedAt: now,
-		UpdatedAt: now,
+	entity := notifDomain.NewNotification(req.Title, req.Content, req.Status)
+	n := &notificationDB.Notification{
+		Title:     entity.Title,
+		Content:   entity.Content,
+		Status:    entity.Status,
+		CreatedAt: entity.CreatedAt,
+		UpdatedAt: entity.UpdatedAt,
 	}
-	if n.Status == "" {
-		n.Status = "draft"
-	}
-	if err := s.dbRepo.Create(ctx, &n); err != nil {
+	if err := s.dbRepo.Create(ctx, n); err != nil {
 		return nil, fmt.Errorf("创建通知失败: %w", err)
 	}
+	entity.ID = n.ID
 	s.invalidateCache(ctx)
-	return s.toVO(&n), nil
+	result := entity.ToVO()
+	return &result, nil
 }
 
 // Update 编辑通知
@@ -54,15 +53,25 @@ func (s *Service) Update(ctx context.Context, id int, req *notifDomain.UpdateNot
 	if err != nil {
 		return nil, fmt.Errorf("通知不存在")
 	}
-	n.Title = req.Title
-	n.Content = req.Content
-	n.Status = req.Status
-	n.UpdatedAt = time.Now()
+	entity := &notifDomain.NotificationEntity{
+		ID:        n.ID,
+		Title:     n.Title,
+		Content:   n.Content,
+		Status:    n.Status,
+		CreatedAt: n.CreatedAt,
+		UpdatedAt: n.UpdatedAt,
+	}
+	entity.Update(req.Title, req.Content, req.Status)
+	n.Title = entity.Title
+	n.Content = entity.Content
+	n.Status = entity.Status
+	n.UpdatedAt = entity.UpdatedAt
 	if err := s.dbRepo.Update(ctx, n); err != nil {
 		return nil, fmt.Errorf("更新通知失败: %w", err)
 	}
 	s.invalidateCache(ctx)
-	return s.toVO(n), nil
+	result := entity.ToVO()
+	return &result, nil
 }
 
 // Delete 删除通知
@@ -88,7 +97,16 @@ func (s *Service) List(ctx context.Context, q *Query) (*apperror.PaginatedRows, 
 
 	rows := make([]VO, len(list))
 	for i, n := range list {
-		rows[i] = *s.toVO(&n)
+		entity := &notifDomain.NotificationEntity{
+			ID:        n.ID,
+			Title:     n.Title,
+			Content:   n.Content,
+			Status:    n.Status,
+			CreatedAt: n.CreatedAt,
+			UpdatedAt: n.UpdatedAt,
+		}
+		vo := entity.ToVO()
+		rows[i] = vo
 	}
 	return &apperror.PaginatedRows{Total: total, Rows: rows}, nil
 }
@@ -97,15 +115,12 @@ func (s *Service) List(ctx context.Context, q *Query) (*apperror.PaginatedRows, 
 func (s *Service) GetLatest(ctx context.Context, since string) (*LatestVO, error) {
 	var cached LatestVO
 	if err := s.cacheRepo.GetLatest(ctx, &cached); err == nil {
-		if since == "" {
-			return &cached, nil
+		entity := &notifDomain.NotificationEntity{}
+		if cached.CreatedAt != "" {
+			t, _ := time.ParseInLocation("2006-01-02 15:04:05", cached.CreatedAt, time.Local)
+			entity.CreatedAt = t
 		}
-		sinceTime, err := time.ParseInLocation("2006-01-02 15:04:05", since, time.Local)
-		if err != nil {
-			return &cached, nil
-		}
-		cachedTime, _ := time.ParseInLocation("2006-01-02 15:04:05", cached.CreatedAt, time.Local)
-		if !cachedTime.Before(sinceTime) {
+		if entity.IsNewerThan(since) {
 			return &cached, nil
 		}
 	}
@@ -125,27 +140,15 @@ func (s *Service) GetLatest(ctx context.Context, since string) (*LatestVO, error
 		return nil, nil
 	}
 
-	result := s.toLatestVO(n)
-	_ = s.cacheRepo.SetLatest(ctx, result, cacheTTL)
-	return result, nil
-}
-
-func (s *Service) toVO(n *notificationDB.Notification) *VO {
-	return &VO{
+	entity := &notifDomain.NotificationEntity{
 		ID:        n.ID,
 		Title:     n.Title,
 		Content:   n.Content,
-		Status:    n.Status,
-		CreatedAt: n.CreatedAt.Format("2006-01-02 15:04:05"),
-		UpdatedAt: n.UpdatedAt.Format("2006-01-02 15:04:05"),
+		CreatedAt: n.CreatedAt,
 	}
+	result := entity.ToLatestVO()
+	_ = s.cacheRepo.SetLatest(ctx, &result, cacheTTL)
+	return &result, nil
 }
 
-func (s *Service) toLatestVO(n *notificationDB.Notification) *LatestVO {
-	return &LatestVO{
-		ID:        n.ID,
-		Title:     n.Title,
-		Content:   n.Content,
-		CreatedAt: n.CreatedAt.Format("2006-01-02 15:04:05"),
-	}
-}
+

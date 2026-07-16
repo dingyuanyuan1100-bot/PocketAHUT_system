@@ -30,9 +30,10 @@ var weChatConfig WeChatMiniConfig
 
 // InitWeChatConfig 初始化微信配置
 func InitWeChatConfig() {
+	cfg := config.GetConfig()
 	weChatConfig = WeChatMiniConfig{
-		AppID:     config.WeChatAppID(),
-		AppSecret: config.WeChatAppSecret(),
+		AppID:     cfg.WeChat.AppID,
+		AppSecret: cfg.WeChat.AppSecret,
 	}
 }
 

@@ -14,45 +14,53 @@ import (
 	"sync"
 	"time"
 
-	"github.com/domye/campus/common"
-	"github.com/domye/campus/config"
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/go-resty/resty/v2"
 )
+
+// ElectricityCredStore 电费系统公共凭证存储接口，用于避免依赖全局变量。
+type ElectricityCredStore interface {
+	GetElectricityCredential(ctx context.Context) (map[string]string, error)
+	SetElectricityCredential(ctx context.Context, cookies map[string]string) error
+}
 
 // ElectricityClient 电费系统客户端
 type ElectricityClient struct {
 	http_client *resty.Client
 	loginMu     sync.Mutex
+	credStore   ElectricityCredStore
+	username    string
+	password    string
 }
 
 // NewElectricityClient 初始化电费系统客户端
-func NewElectricityClient(transport *http.Transport) ElectricityClient {
+func NewElectricityClient(transport *http.Transport, credStore ElectricityCredStore, proxyURL, username, password string) ElectricityClient {
 	http_client := resty.New().
-		SetBaseURL(common.ElectricityBaseURL).
+		SetBaseURL(constants.ElectricityBaseURL).
 		SetTimeout(20 * time.Second).
 		SetRetryCount(2).
 		SetRetryWaitTime(500 * time.Millisecond).
 		SetTransport(transport).
 		SetHeaders(map[string]string{
-			"User-Agent":       common.UA,
+			"User-Agent":       constants.UA,
 			"Accept":           "application/json, text/javascript, */*; q=0.01",
 			"Content-Type":     "application/x-www-form-urlencoded; charset=UTF-8",
 			"X-Requested-With": "XMLHttpRequest",
 		}).
-		OnBeforeRequest(common.InjectForgedIpHeaders)
+		OnBeforeRequest(httputil.InjectForgedIpHeaders)
 
-	common.SetProxyFromEnv(http_client)
+	httputil.SetProxyFromEnv(http_client, proxyURL)
 
-	return ElectricityClient{http_client: http_client}
+	return ElectricityClient{http_client: http_client, credStore: credStore, username: username, password: password}
 }
 
 // encryptElectricityPassword 加密电费系统密码
 func encryptElectricityPassword(password string) (string, error) {
 	pwdBase64 := base64.StdEncoding.EncodeToString([]byte(password))
 
-	block, _ := pem.Decode([]byte("-----BEGIN PUBLIC KEY-----\n" + common.ElectricityRSAPublicKey + "\n-----END PUBLIC KEY-----"))
+	block, _ := pem.Decode([]byte("-----BEGIN PUBLIC KEY-----\n" + constants.ElectricityRSAPublicKey + "\n-----END PUBLIC KEY-----"))
 	if block == nil {
 		return "", errors.New("failed to parse PEM block")
 	}
@@ -90,7 +98,7 @@ func (c *ElectricityClient) ElectricityLogin(username, password string) (*elecDo
 	}
 
 	resp, err := c.http_client.R().
-		SetHeader("Referer", common.ElectricityBaseURL+"/Account/Login").
+		SetHeader("Referer", constants.ElectricityBaseURL+"/Account/Login").
 		SetFormData(map[string]string{"username": username, "pwd": encryptedPwd}).
 		SetResult(&result).
 		Post("/Account/LoginService")
@@ -119,7 +127,7 @@ func (c *ElectricityClient) ElectricityLogin(username, password string) (*elecDo
 // ensureLogin 确保 cookie 有效，无效则登录
 func (c *ElectricityClient) ensureLogin() (map[string]string, error) {
 	// 1. 无锁快速路径
-	cookies, err := extSysUserCache.GetElectricityCredential(context.Background())
+	cookies, err := c.credStore.GetElectricityCredential(context.Background())
 	if err == nil && cookies != nil {
 		return cookies, nil
 	}
@@ -128,19 +136,19 @@ func (c *ElectricityClient) ensureLogin() (map[string]string, error) {
 	c.loginMu.Lock()
 	defer c.loginMu.Unlock()
 
-	cookies, err = extSysUserCache.GetElectricityCredential(context.Background())
+	cookies, err = c.credStore.GetElectricityCredential(context.Background())
 	if err == nil && cookies != nil {
 		return cookies, nil
 	}
 
-	loginResult, err := c.ElectricityLogin(config.ElectricityUsername(), config.ElectricityPassword())
+	loginResult, err := c.ElectricityLogin(c.username, c.password)
 	if err != nil {
 		return nil, fmt.Errorf("登录失败: %w", err)
 	}
 	if !loginResult.Success {
 		return nil, fmt.Errorf("登录失败: %s", loginResult.Msg)
 	}
-	if err := extSysUserCache.SetElectricityCredential(context.Background(), loginResult.Cookies); err != nil {
+	if err := c.credStore.SetElectricityCredential(context.Background(), loginResult.Cookies); err != nil {
 		return nil, fmt.Errorf("保存凭证失败: %w", err)
 	}
 	return loginResult.Cookies, nil
@@ -195,14 +203,14 @@ func (c *ElectricityClient) ElectricityRequest(method, path string, body map[str
 	// 检查是否未授权
 	if checkUnauthorized(result) {
 		// 重新登录
-		loginResult, err := c.ElectricityLogin(config.ElectricityUsername(), config.ElectricityPassword())
+		loginResult, err := c.ElectricityLogin(c.username, c.password)
 		if err != nil {
 			return fmt.Errorf("重新登录失败: %w", err)
 		}
 		if !loginResult.Success {
 			return fmt.Errorf("重新登录失败: %s", loginResult.Msg)
 		}
-		if err := extSysUserCache.SetElectricityCredential(context.Background(), loginResult.Cookies); err != nil {
+		if err := c.credStore.SetElectricityCredential(context.Background(), loginResult.Cookies); err != nil {
 			return fmt.Errorf("保存凭证失败: %w", err)
 		}
 

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/gin-contrib/static"
 	"github.com/gin-gonic/gin"
 )
@@ -13,7 +13,7 @@ import (
 // SetAdminWebRouter 嵌入并托管管理后台前端 SPA
 // 访问域名 / 时自动显示管理后台界面（API 路径不受影响）
 func SetAdminWebRouter(router *gin.Engine, buildFS embed.FS, indexPage []byte) {
-	adminFS := common.EmbedFolder(buildFS, "web/admin/dist")
+	adminFS := httputil.EmbedFolder(buildFS, "web/admin/dist")
 
 	router.Use(static.Serve("/", adminFS))
 	router.NoRoute(func(c *gin.Context) {

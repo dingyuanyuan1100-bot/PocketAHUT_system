@@ -11,7 +11,7 @@ import (
 // AdminAuth 管理后台认证中间件
 // 校验 Authorization: Bearer <admin_secret>，admin_secret 由 config.toml 配置
 func AdminAuth() gin.HandlerFunc {
-	secret := config.AdminSecret()
+	secret := config.GetConfig().Auth.AdminSecret
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
 		if authHeader == "" {

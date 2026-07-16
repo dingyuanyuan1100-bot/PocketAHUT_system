@@ -58,6 +58,8 @@ func main() {
 		err = adminBuild()
 	case "backend-build", "build":
 		err = build()
+	case "linux":
+		err = buildLinux()
 	case "backend-build-cross":
 		err = buildCross()
 	case "build-all":
@@ -89,6 +91,7 @@ func printHelp() {
 	fmt.Println("  admin-install      - install admin frontend dependencies")
 	fmt.Println("  admin-build        - build admin frontend")
 	fmt.Println("  backend-build      - build Go backend")
+	fmt.Println("  linux              - build linux/amd64 backend only")
 	fmt.Printf("  backend-build-cross - build Go backend for release platforms (%s)\n", platformsLabel())
 	fmt.Println("  build              - build admin frontend + Go backend")
 	fmt.Println("  build-all          - build admin frontend + cross-compiled Go backends")
@@ -144,6 +147,20 @@ func buildCross() error {
 	}
 
 	return nil
+}
+
+// buildLinux 仅编译 linux/amd64 后端二进制。
+func buildLinux() error {
+	if err := mkdir(outputDir); err != nil {
+		return err
+	}
+	output := filepath.Join(outputDir, appName+"-linux-amd64")
+	env := map[string]string{
+		"CGO_ENABLED": "0",
+		"GOOS":        "linux",
+		"GOARCH":      "amd64",
+	}
+	return runCmdEnv("", env, "go", "build", "-ldflags", "-s -w", "-o", output, ".")
 }
 
 // buildAll 构建管理后台并生成全部后端发布产物。

@@ -1,0 +1,85 @@
+package di
+
+import (
+	"github.com/domye/campus/client"
+	"github.com/domye/campus/config"
+	dormApp "github.com/domye/campus/internal/dorm/application"
+	electricityApp "github.com/domye/campus/internal/electricity/application"
+	jwxtApp "github.com/domye/campus/internal/jwxt/application"
+	"github.com/domye/campus/internal/mail"
+	"github.com/domye/campus/internal/shared"
+	vpncasApp "github.com/domye/campus/internal/vpncas/application"
+	"github.com/domye/campus/router"
+	campusmapDB "github.com/domye/campus/storage/database/campusmap"
+	canteenDB "github.com/domye/campus/storage/database/canteen"
+	commentDB "github.com/domye/campus/storage/database/comment"
+	dormDB "github.com/domye/campus/storage/database/dorm"
+	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
+	logDB "github.com/domye/campus/storage/database/log"
+	notifDB "github.com/domye/campus/storage/database/notification"
+	userDB "github.com/domye/campus/storage/database/user"
+	canteenCache "github.com/domye/campus/storage/redis/canteen"
+	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
+	kvCache "github.com/domye/campus/storage/redis/kv"
+	newsCache "github.com/domye/campus/storage/redis/news"
+	notifCache "github.com/domye/campus/storage/redis/notification"
+	statsCache "github.com/domye/campus/storage/redis/stats"
+	"github.com/go-redis/redis/v8"
+	"gorm.io/gorm"
+)
+
+// Templates 传递由 go:embed 注入的模板字节。
+type Templates struct {
+	VerificationCode []byte
+	LowElectricity   []byte
+	GradeUpdate      []byte
+}
+
+// repos 聚合所有存储仓库依赖。
+type repos struct {
+	campusMapDB      *campusmapDB.Repo
+	canteenDB        *canteenDB.Repo
+	commentDB        *commentDB.Repo
+	dormDB           *dormDB.DormRepo
+	extSysUserDB     *extSysUserDB.ExtUserRepo
+	logDB            *logDB.LogRepo
+	notifDB          *notifDB.Repo
+	userDB           userDB.UserRepo
+	userSessionDB    userDB.UserSessionRepo
+	userTaskConfigDB userDB.UserTaskConfigRepo
+
+	canteenCache   *canteenCache.CanteenCacheRepo
+	extSysUserCred *extSysUserCache.SysCredentialRepo
+	newsCache      *newsCache.NewsCacheRepo
+	jwxtCache      *jwxtCache.JwxtCacheRepo
+	kvCache        *kvCache.KvRepo
+	notifCache     *notifCache.NotificationCacheRepo
+	statsCache     *statsCache.StatsRepo
+}
+
+// services 聚合跨模块共享的 Service 层依赖。
+type services struct {
+	vpnCasSvc      *vpncasApp.Service
+	mailSvc        *mail.Service
+	dormSvc        *dormApp.Service
+	electricitySvc *electricityApp.Service
+	jwxtSvc        *jwxtApp.Service
+}
+
+// Input DI 装配所需的外部资源（由 main 包提供）。
+type Input struct {
+	ClientFactory *client.ClientFactory
+	Config        *config.Config
+	Recorder      shared.Recorder
+	Shutdown      chan struct{}
+	Templates     Templates
+	DB            *gorm.DB
+	Redis         *redis.Client
+	StatsRepo     *statsCache.StatsRepo
+}
+
+// Result DI 装配产物。
+type Result struct {
+	Registrants []router.Registrant
+}
