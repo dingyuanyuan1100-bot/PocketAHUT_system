@@ -20,6 +20,8 @@ func SetAdminWebRouter(router *gin.Engine, buildFS embed.FS, indexPage []byte) {
 		// API 路径不走 SPA fallback
 		if strings.HasPrefix(c.Request.RequestURI, "/admin/") ||
 			strings.HasPrefix(c.Request.RequestURI, "/api/") ||
+			strings.HasPrefix(c.Request.RequestURI, "/campus-map/") ||
+			strings.HasPrefix(c.Request.RequestURI, "/uploads/") ||
 			strings.HasPrefix(c.Request.RequestURI, "/docs") {
 			c.AbortWithStatusJSON(http.StatusNotFound, gin.H{
 				"code":    404,

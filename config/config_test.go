@@ -134,6 +134,32 @@ func TestSetForTestingExposesRateLimitGetters(t *testing.T) {
 	require.Equal(t, 30, rl.Public.Burst)
 }
 
+func TestCampusMapTencentEnvironmentOverridesAndOptionalBenchmarkGate(t *testing.T) {
+	t.Setenv("CAMPUS_MAP_TENCENT_KEY", "env-tencent-key")
+	t.Setenv("CAMPUS_MAP_TENCENT_SECRET", "env-tencent-secret")
+	t.Setenv("CAMPUS_MAP_ROUTE_ENGINE", "tencent")
+	cfg := fullTestConfig()
+	cfg.CampusMap.RequireBenchmarkApproval = true
+	SetForTesting(cfg)
+
+	campusMap := GetConfig().CampusMap
+	require.Equal(t, "tencent", campusMap.RouteEngine)
+	require.Equal(t, "env-tencent-key", campusMap.TencentKey)
+	require.Equal(t, "env-tencent-secret", campusMap.TencentSecret)
+	require.True(t, campusMap.RequireBenchmarkApproval)
+}
+
+func TestValidateConfigRejectsTencentEngineWithoutKey(t *testing.T) {
+	t.Setenv("CAMPUS_MAP_TENCENT_KEY", "")
+	t.Setenv("CAMPUS_MAP_TENCENT_SECRET", "")
+	t.Setenv("CAMPUS_MAP_ROUTE_ENGINE", "")
+	cfg := fullTestConfig()
+	cfg.CampusMap.RouteEngine = "tencent"
+	applyDefaults(&cfg)
+
+	require.EqualError(t, validateConfig(cfg), "启用腾讯路线时必须配置 campus_map.tencent_key 或环境变量 CAMPUS_MAP_TENCENT_KEY")
+}
+
 func TestSetForTestingAppliesDefaultsAndTrimsValues(t *testing.T) {
 	SetForTesting(Config{
 		App: AppConfig{

@@ -24,6 +24,7 @@ type Config struct {
 	RateLimit   RateLimitConfig   `toml:"rate_limit"`
 	Scheduler   SchedulerConfig   `toml:"scheduler"`
 	WeChat      WeChatConfig      `toml:"wechat"`
+	CampusMap   CampusMapConfig   `toml:"campus_map"`
 }
 
 type AppConfig struct {
@@ -70,6 +71,19 @@ type ElectricityConfig struct {
 type WeChatConfig struct {
 	AppID     string `toml:"app_id"`
 	AppSecret string `toml:"app_secret"`
+}
+
+// CampusMapConfig 校园地图、上传目录与路线引擎配置。
+// RouteEngine 支持 disabled/tencent/astar；腾讯基准测试门禁默认关闭，可在上线前按需开启。
+type CampusMapConfig struct {
+	RouteEngine              string `toml:"route_engine"`
+	TencentKey               string `toml:"tencent_key"`
+	TencentSecret            string `toml:"tencent_secret"`
+	RequireBenchmarkApproval bool   `toml:"require_benchmark_approval"`
+	UploadDir                string `toml:"upload_dir"`
+	PublicBaseURL            string `toml:"public_base_url"`
+	PlaceImageMaxMB          int64  `toml:"place_image_max_mb"`
+	OverlayImageMaxMB        int64  `toml:"overlay_image_max_mb"`
 }
 
 type MailConfig struct {
@@ -208,6 +222,17 @@ func validateConfig(cfg Config) error {
 	}
 	if cfg.EmailVerify.SendGap <= 0 {
 		return fmt.Errorf("配置项 email_verify.send_gap 必须大于 0")
+	}
+	switch cfg.CampusMap.RouteEngine {
+	case "disabled", "tencent", "astar":
+	default:
+		return fmt.Errorf("配置项 campus_map.route_engine 仅支持 disabled/tencent/astar")
+	}
+	if cfg.CampusMap.RouteEngine == "tencent" && cfg.CampusMap.TencentKey == "" {
+		return fmt.Errorf("启用腾讯路线时必须配置 campus_map.tencent_key 或环境变量 CAMPUS_MAP_TENCENT_KEY")
+	}
+	if cfg.CampusMap.PlaceImageMaxMB <= 0 || cfg.CampusMap.OverlayImageMaxMB <= 0 {
+		return fmt.Errorf("配置项 campus_map 图片大小限制必须大于 0")
 	}
 
 	return nil

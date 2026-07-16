@@ -5,6 +5,7 @@ import (
 
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/internal/campusmap"
 	canteenIF "github.com/domye/campus/internal/canteen/interfaces"
 	classroomIF "github.com/domye/campus/internal/classroom/interfaces"
 	dormApp "github.com/domye/campus/internal/dorm/application"
@@ -25,6 +26,7 @@ import (
 	userIF "github.com/domye/campus/internal/user/interfaces"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/router"
+	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
 	dormDB "github.com/domye/campus/storage/database/dorm"
@@ -55,6 +57,7 @@ func initRepos(in *Input) *repos {
 	rdb := in.Redis
 
 	r := &repos{
+		campusMapDB:      campusmapDB.NewRepo(db),
 		canteenDB:        canteenDB.NewRepo(db),
 		commentDB:        commentDB.NewRepo(db),
 		dormDB:           dormDB.NewDormRepo(db),
@@ -110,6 +113,7 @@ func initServices(in *Input, r *repos) *services {
 // initModules 初始化各模块 Handler 并收集 Registrant。
 func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 	return []router.Registrant{
+		campusmap.Provide(in.Config, r.campusMapDB),
 		canteenIF.Provide(r.canteenDB, r.canteenCache, r.commentDB, &r.userDB),
 		classroomIF.Provide(in.ClientFactory),
 		dormIF.Provide(svcs.dormSvc),

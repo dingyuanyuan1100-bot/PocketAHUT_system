@@ -10,6 +10,7 @@ import (
 	"github.com/domye/campus/internal/shared"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/router"
+	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
 	dormDB "github.com/domye/campus/storage/database/dorm"
@@ -37,6 +38,7 @@ type Templates struct {
 
 // repos 聚合所有存储仓库依赖。
 type repos struct {
+	campusMapDB      *campusmapDB.Repo
 	canteenDB        *canteenDB.Repo
 	commentDB        *commentDB.Repo
 	dormDB           *dormDB.DormRepo

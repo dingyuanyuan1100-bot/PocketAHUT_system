@@ -5,6 +5,7 @@ import (
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/logger"
+	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
 	dormDB "github.com/domye/campus/storage/database/dorm"
@@ -59,6 +60,15 @@ var migrateModels = []any{
 	&canteenDB.DishCategory{},
 	&canteenDB.Window{},
 	&canteenDB.Dish{},
+	&campusmapDB.Campus{},
+	&campusmapDB.Category{},
+	&campusmapDB.Place{},
+	&campusmapDB.Entrance{},
+	&campusmapDB.PlaceImage{},
+	&campusmapDB.GraphVersion{},
+	&campusmapDB.RouteNode{},
+	&campusmapDB.RouteEdge{},
+	&campusmapDB.RouteBenchmark{},
 	&notificationDB.Notification{},
 	&commentDB.Comment{},
 	&userDB.UserTaskConfig{},

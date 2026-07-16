@@ -13,6 +13,8 @@ services:
       - /home/xxx/campus/configs/config.toml:/app/configs/config.toml:ro
       # 日志持久化到宿主机，方便直接 tail -f 查看
       - /home/xxx/campus/logs:/app/logs
+      # 校园地图、地点图片持久化
+      - /home/xxx/campus/uploads:/app/uploads
 
     networks:
       - 1panel-network
