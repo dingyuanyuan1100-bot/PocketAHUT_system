@@ -26,7 +26,6 @@ func RegisterRoutes(h *Handler, cfg config.CampusMapConfig) router.Registrant {
 			public.GET("/places/:id", h.GetPlace)
 			public.POST("/places/:id/view", h.ViewPlace)
 			public.GET("/trending", h.Trending)
-			public.POST("/routes/plan", h.PlanRoute)
 		}
 		if dir, publicBase := cfg.UploadDir, cfg.PublicBaseURL; dir != "" && strings.HasPrefix(publicBase, "/") {
 			r.StaticFS(publicBase, http.Dir(dir))
@@ -49,26 +48,7 @@ func RegisterRoutes(h *Handler, cfg config.CampusMapConfig) router.Registrant {
 			admin.DELETE("/places/:id", h.AdminDeletePlace)
 			admin.POST("/places/import", h.AdminImportPlaces)
 			admin.POST("/uploads", h.Upload)
-			admin.GET("/graphs", h.AdminListGraphs)
-			admin.POST("/graphs", h.AdminSaveGraph)
-			admin.PUT("/graphs/:id", h.AdminSaveGraph)
-			admin.DELETE("/graphs/:id", h.AdminDeleteGraph)
-			admin.POST("/graphs/:id/validate", h.AdminValidateGraph)
-			admin.POST("/graphs/:id/publish", h.AdminPublishGraph)
-			admin.GET("/nodes", h.AdminListNodes)
-			admin.POST("/nodes", h.AdminSaveNode)
-			admin.PUT("/nodes/:id", h.AdminSaveNode)
-			admin.DELETE("/nodes/:id", h.AdminDeleteNode)
-			admin.GET("/edges", h.AdminListEdges)
-			admin.POST("/edges", h.AdminSaveEdge)
-			admin.PUT("/edges/:id", h.AdminSaveEdge)
-			admin.DELETE("/edges/:id", h.AdminDeleteEdge)
-			admin.GET("/benchmarks", h.AdminListBenchmarks)
-			admin.POST("/benchmarks", h.AdminSaveBenchmark)
-			admin.PUT("/benchmarks/:id", h.AdminSaveBenchmark)
-			admin.DELETE("/benchmarks/:id", h.AdminDeleteBenchmark)
-			admin.POST("/benchmarks/:id/run", h.AdminRunBenchmark)
-			admin.GET("/benchmarks/report", h.AdminBenchmarkReport)
+
 		}
 	}
 }

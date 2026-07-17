@@ -61,3 +61,4 @@ configs/mail.toml
 
 vendor/
 build/build-tool
+__debug_bin*

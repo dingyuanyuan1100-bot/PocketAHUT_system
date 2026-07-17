@@ -420,12 +420,6 @@ export interface MapPlaceSummary extends Omit<MapPlace, 'images'> {
   cover_url?: string
 }
 
-export interface GraphVersion { id: number; campus_id: number; name: string; status: PublishStatus; published_at?: string }
-export interface RouteNode { id: number; graph_id: number; name: string; kind: string; latitude: number; longitude: number; enabled: boolean }
-export interface RouteEdge { id: number; graph_id: number; from_node_id: number; to_node_id: number; geometry: GeoPoint[]; length_meters: number; bidirectional: boolean; enabled: boolean }
-export interface RouteBenchmark { id: number; campus_id: number; name: string; from_point: GeoPoint; to_point: GeoPoint; expected_path: GeoPoint[]; result_path: GeoPoint[]; distance_meters: number; duration_seconds: number; verdict: 'pending' | 'passed' | 'detour' | 'impassable'; notes: string; last_run_at?: string }
-export interface BenchmarkReport { total: number; passed: number; detours: number; impassable: number; pending: number; pass_target: number; detour_limit: number; accepted: boolean }
-
 export async function fetchMapCampuses(): Promise<MapCampus[]> { const { data } = await api.get('/campus-map/campuses'); return data.data }
 export async function saveMapCampus(body: Partial<MapCampus>): Promise<MapCampus> { const { data } = body.id ? await api.put(`/campus-map/campuses/${body.id}`, body) : await api.post('/campus-map/campuses', body); return data.data }
 export async function deleteMapCampus(id: number): Promise<void> { await api.delete(`/campus-map/campuses/${id}`) }
@@ -439,20 +433,4 @@ export async function deleteMapPlace(id: number): Promise<void> { await api.dele
 export async function importMapPlaces(rows: Partial<MapPlace>[]): Promise<number> { const { data } = await api.post('/campus-map/places/import', { rows }); return data.data.imported }
 export async function uploadMapImage(file: File, kind: 'place' | 'overlay'): Promise<string> { const form = new FormData(); form.append('file', file); const { data } = await api.post('/campus-map/uploads', form, { params: { kind } }); return data.data.url }
 
-export async function fetchGraphs(campus_id?: number): Promise<GraphVersion[]> { const { data } = await api.get('/campus-map/graphs', { params: { campus_id } }); return data.data }
-export async function saveGraph(body: Partial<GraphVersion>): Promise<GraphVersion> { const { data } = body.id ? await api.put(`/campus-map/graphs/${body.id}`, body) : await api.post('/campus-map/graphs', body); return data.data }
-export async function deleteGraph(id: number): Promise<void> { await api.delete(`/campus-map/graphs/${id}`) }
-export async function fetchRouteNodes(graph_id: number): Promise<RouteNode[]> { const { data } = await api.get('/campus-map/nodes', { params: { graph_id } }); return data.data }
-export async function saveRouteNode(body: Partial<RouteNode>): Promise<RouteNode> { const { data } = body.id ? await api.put(`/campus-map/nodes/${body.id}`, body) : await api.post('/campus-map/nodes', body); return data.data }
-export async function deleteRouteNode(id: number): Promise<void> { await api.delete(`/campus-map/nodes/${id}`) }
-export async function fetchRouteEdges(graph_id: number): Promise<RouteEdge[]> { const { data } = await api.get('/campus-map/edges', { params: { graph_id } }); return data.data }
-export async function saveRouteEdge(body: Partial<RouteEdge>): Promise<RouteEdge> { const { data } = body.id ? await api.put(`/campus-map/edges/${body.id}`, body) : await api.post('/campus-map/edges', body); return data.data }
-export async function deleteRouteEdge(id: number): Promise<void> { await api.delete(`/campus-map/edges/${id}`) }
-export async function validateGraph(id: number): Promise<{ valid: boolean; issues: string[] }> { const { data } = await api.post(`/campus-map/graphs/${id}/validate`); return data.data }
-export async function publishGraph(id: number): Promise<void> { await api.post(`/campus-map/graphs/${id}/publish`) }
 
-export async function fetchBenchmarks(campus_id?: number): Promise<RouteBenchmark[]> { const { data } = await api.get('/campus-map/benchmarks', { params: { campus_id } }); return data.data }
-export async function saveBenchmark(body: Partial<RouteBenchmark>): Promise<RouteBenchmark> { const { data } = body.id ? await api.put(`/campus-map/benchmarks/${body.id}`, body) : await api.post('/campus-map/benchmarks', body); return data.data }
-export async function deleteBenchmark(id: number): Promise<void> { await api.delete(`/campus-map/benchmarks/${id}`) }
-export async function runBenchmark(id: number): Promise<RouteBenchmark> { const { data } = await api.post(`/campus-map/benchmarks/${id}/run`); return data.data }
-export async function fetchBenchmarkReport(campus_id: number): Promise<BenchmarkReport> { const { data } = await api.get('/campus-map/benchmarks/report', { params: { campus_id } }); return data.data }

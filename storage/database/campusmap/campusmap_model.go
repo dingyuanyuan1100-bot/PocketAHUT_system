@@ -103,63 +103,10 @@ type PlaceImage struct {
 
 func (PlaceImage) TableName() string { return "map_place_images" }
 
-type GraphVersion struct {
-	ID          int            `json:"id" gorm:"primaryKey;autoIncrement"`
-	CampusID    int            `json:"campus_id" gorm:"not null;index"`
-	Name        string         `json:"name" gorm:"size:128;not null"`
-	Status      string         `json:"status" gorm:"size:16;not null;default:draft;index"`
-	CreatedAt   time.Time      `json:"created_at"`
-	UpdatedAt   time.Time      `json:"updated_at"`
-	PublishedAt *time.Time     `json:"published_at,omitempty"`
-	DeletedAt   gorm.DeletedAt `json:"-" gorm:"index"`
-}
 
-func (GraphVersion) TableName() string { return "map_graph_versions" }
 
-type RouteNode struct {
-	ID        int       `json:"id" gorm:"primaryKey;autoIncrement"`
-	GraphID   int       `json:"graph_id" gorm:"not null;index"`
-	Name      string    `json:"name" gorm:"size:64"`
-	Kind      string    `json:"kind" gorm:"size:24;not null;default:junction"`
-	Latitude  float64   `json:"latitude" gorm:"not null"`
-	Longitude float64   `json:"longitude" gorm:"not null"`
-	Enabled   bool      `json:"enabled" gorm:"not null;default:true"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-}
 
-func (RouteNode) TableName() string { return "map_route_nodes" }
 
-type RouteEdge struct {
-	ID            int        `json:"id" gorm:"primaryKey;autoIncrement"`
-	GraphID       int        `json:"graph_id" gorm:"not null;index"`
-	FromNodeID    int        `json:"from_node_id" gorm:"not null;index"`
-	ToNodeID      int        `json:"to_node_id" gorm:"not null;index"`
-	Geometry      []GeoPoint `json:"geometry" gorm:"serializer:json;type:jsonb"`
-	LengthMeters  float64    `json:"length_meters" gorm:"not null"`
-	Bidirectional bool       `json:"bidirectional" gorm:"not null;default:true"`
-	Enabled       bool       `json:"enabled" gorm:"not null;default:true"`
-	CreatedAt     time.Time  `json:"created_at"`
-	UpdatedAt     time.Time  `json:"updated_at"`
-}
 
-func (RouteEdge) TableName() string { return "map_route_edges" }
 
-type RouteBenchmark struct {
-	ID              int        `json:"id" gorm:"primaryKey;autoIncrement"`
-	CampusID        int        `json:"campus_id" gorm:"not null;index"`
-	Name            string     `json:"name" gorm:"size:128;not null"`
-	FromPoint       GeoPoint   `json:"from_point" gorm:"serializer:json;type:jsonb"`
-	ToPoint         GeoPoint   `json:"to_point" gorm:"serializer:json;type:jsonb"`
-	ExpectedPath    []GeoPoint `json:"expected_path" gorm:"serializer:json;type:jsonb"`
-	ResultPath      []GeoPoint `json:"result_path" gorm:"serializer:json;type:jsonb"`
-	DistanceMeters  float64    `json:"distance_meters"`
-	DurationSeconds int        `json:"duration_seconds"`
-	Verdict         string     `json:"verdict" gorm:"size:24;not null;default:pending;index"`
-	Notes           string     `json:"notes" gorm:"size:512"`
-	LastRunAt       *time.Time `json:"last_run_at,omitempty"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
-}
 
-func (RouteBenchmark) TableName() string { return "map_route_benchmarks" }

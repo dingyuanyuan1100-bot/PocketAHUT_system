@@ -65,10 +65,7 @@ var migrateModels = []any{
 	&campusmapDB.Place{},
 	&campusmapDB.Entrance{},
 	&campusmapDB.PlaceImage{},
-	&campusmapDB.GraphVersion{},
-	&campusmapDB.RouteNode{},
-	&campusmapDB.RouteEdge{},
-	&campusmapDB.RouteBenchmark{},
+
 	&notificationDB.Notification{},
 	&commentDB.Comment{},
 	&userDB.UserTaskConfig{},
