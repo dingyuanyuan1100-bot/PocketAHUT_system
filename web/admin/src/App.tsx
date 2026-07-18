@@ -16,10 +16,8 @@ const Synonyms = lazy(() => import('./pages/Synonyms'))
 const Notifications = lazy(() => import('./pages/Notifications'))
 const Comments = lazy(() => import('./pages/Comments'))
 const MapManagement = lazy(() => import('./pages/MapManagement'))
-const MapBenchmarks = lazy(() => import('./pages/MapBenchmarks'))
-const MapGraphEditor = lazy(() => import('./pages/MapGraphEditor'))
 
-export type PageKey = 'dashboard' | 'login-logs' | 'operation-logs' | 'windows' | 'dishes' | 'dish-categories' | 'synonyms' | 'notifications' | 'comments' | 'map-data' | 'map-benchmarks' | 'map-graph'
+export type PageKey = 'dashboard' | 'login-logs' | 'operation-logs' | 'windows' | 'dishes' | 'dish-categories' | 'synonyms' | 'notifications' | 'comments' | 'map-data'
 
 const pageTitles: Record<PageKey, string> = {
   dashboard: '监控概览',
@@ -32,8 +30,6 @@ const pageTitles: Record<PageKey, string> = {
   notifications: '通知管理',
   comments: '评论管理',
   'map-data': '校园地图数据',
-  'map-benchmarks': '路线基准测试',
-  'map-graph': '校内路网',
 }
 
 const pageComponents: Record<PageKey, React.LazyExoticComponent<React.ComponentType>> = {
@@ -47,8 +43,6 @@ const pageComponents: Record<PageKey, React.LazyExoticComponent<React.ComponentT
   notifications: Notifications,
   comments: Comments,
   'map-data': MapManagement,
-  'map-benchmarks': MapBenchmarks,
-  'map-graph': MapGraphEditor,
 }
 
 export default function App() {
