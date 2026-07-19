@@ -21,25 +21,6 @@ type GeoBounds struct {
 	Northeast GeoPoint `json:"northeast"`
 }
 
-type Campus struct {
-	ID              int            `json:"id" gorm:"primaryKey;autoIncrement"`
-	Code            string         `json:"code" gorm:"size:32;not null;uniqueIndex"`
-	Name            string         `json:"name" gorm:"size:64;not null"`
-	CenterLatitude  float64        `json:"center_latitude" gorm:"not null"`
-	CenterLongitude float64        `json:"center_longitude" gorm:"not null"`
-	Boundary        []GeoPoint     `json:"boundary" gorm:"serializer:json;type:jsonb"`
-	OverlayURL      string         `json:"overlay_url" gorm:"size:512"`
-	OverlayBounds   GeoBounds      `json:"overlay_bounds" gorm:"serializer:json;type:jsonb"`
-	OverlayOpacity  float64        `json:"overlay_opacity" gorm:"not null;default:0.8"`
-	SortOrder       int            `json:"sort_order" gorm:"not null;default:0"`
-	Status          string         `json:"status" gorm:"size:16;not null;default:draft;index"`
-	CreatedAt       time.Time      `json:"created_at"`
-	UpdatedAt       time.Time      `json:"updated_at"`
-	DeletedAt       gorm.DeletedAt `json:"-" gorm:"index"`
-}
-
-func (Campus) TableName() string { return "map_campuses" }
-
 type Category struct {
 	ID        int            `json:"id" gorm:"primaryKey;autoIncrement"`
 	Name      string         `json:"name" gorm:"size:64;not null;uniqueIndex"`
@@ -69,27 +50,11 @@ type Place struct {
 	CreatedAt   time.Time      `json:"created_at"`
 	UpdatedAt   time.Time      `json:"updated_at"`
 	DeletedAt   gorm.DeletedAt `json:"-" gorm:"index"`
-	Campus      Campus         `json:"campus,omitempty" gorm:"foreignKey:CampusID"`
 	Category    Category       `json:"category,omitempty" gorm:"foreignKey:CategoryID"`
 	ImageURL    string         `json:"image_url,omitempty" gorm:"size:512"`
-	Entrances   []Entrance     `json:"entrances,omitempty" gorm:"foreignKey:PlaceID;constraint:OnDelete:CASCADE"`
 }
 
 func (Place) TableName() string { return "map_places" }
-
-type Entrance struct {
-	ID          int       `json:"id" gorm:"primaryKey;autoIncrement"`
-	PlaceID     int       `json:"place_id" gorm:"not null;index"`
-	Name        string    `json:"name" gorm:"size:64;not null"`
-	Latitude    float64   `json:"latitude" gorm:"not null"`
-	Longitude   float64   `json:"longitude" gorm:"not null"`
-	IsPrimary   bool      `json:"is_primary" gorm:"not null;default:false"`
-	SortOrder   int       `json:"sort_order" gorm:"not null;default:0"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
-}
-
-func (Entrance) TableName() string { return "map_place_entrances" }
 
 
 

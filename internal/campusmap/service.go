@@ -17,23 +17,15 @@ func NewService(repo *campusmapDB.Repo) *Service {
 }
 
 func (s *Service) Bootstrap(ctx context.Context) (*BootstrapVO, error) {
-	campuses, err := s.repo.ListCampuses(ctx, true)
-	if err != nil {
-		return nil, err
-	}
 	categories, err := s.repo.ListCategories(ctx, true)
 	if err != nil {
 		return nil, err
 	}
-	defaultID := 0
-	if len(campuses) > 0 {
-		defaultID = campuses[0].ID
-	}
-	return &BootstrapVO{Campuses: campuses, Categories: categories, DefaultCampusID: defaultID}, nil
+	return &BootstrapVO{Categories: categories}, nil
 }
 
 func toPlaceSummary(p campusmapDB.Place) PlaceSummaryVO {
-	return PlaceSummaryVO{ID: p.ID, CampusID: p.CampusID, CategoryID: p.CategoryID, CategoryName: p.Category.Name, CategoryIcon: p.Category.Icon, CategoryColor: p.Category.Color, Name: p.Name, Aliases: p.Aliases, Description: p.Description, Latitude: p.Latitude, Longitude: p.Longitude, CoverURL: p.ImageURL, ViewCount: p.ViewCount, Entrances: p.Entrances}
+	return PlaceSummaryVO{ID: p.ID, CampusID: p.CampusID, CategoryID: p.CategoryID, CategoryName: p.Category.Name, CategoryIcon: p.Category.Icon, CategoryColor: p.Category.Color, Name: p.Name, Aliases: p.Aliases, Description: p.Description, Latitude: p.Latitude, Longitude: p.Longitude, CoverURL: p.ImageURL, ViewCount: p.ViewCount}
 }
 
 func (s *Service) ListPlaces(ctx context.Context, f campusmapDB.PlaceFilter, public bool) (*PlaceListVO, error) {
@@ -74,29 +66,6 @@ func validateStatus(status string) string {
 	}
 	return campusmapDB.StatusDraft
 }
-func (s *Service) SaveCampus(ctx context.Context, row *campusmapDB.Campus) error {
-	row.Code = strings.TrimSpace(row.Code)
-	row.Name = strings.TrimSpace(row.Name)
-	row.Status = validateStatus(row.Status)
-	if row.Code == "" || row.Name == "" {
-		return fmt.Errorf("校区编码和名称不能为空")
-	}
-	if !validCoordinate(campusmapDB.GeoPoint{Latitude: row.CenterLatitude, Longitude: row.CenterLongitude}) {
-		return fmt.Errorf("校区中心点坐标无效")
-	}
-	if row.Status == campusmapDB.StatusPublished && len(row.Boundary) < 3 {
-		return fmt.Errorf("发布校区前必须绘制完整校区边界")
-	}
-	for _, point := range row.Boundary {
-		if !validCoordinate(point) {
-			return fmt.Errorf("校区边界包含无效坐标")
-		}
-	}
-	if row.OverlayOpacity <= 0 || row.OverlayOpacity > 1 {
-		row.OverlayOpacity = .8
-	}
-	return s.repo.SaveCampus(ctx, row)
-}
 func (s *Service) SaveCategory(ctx context.Context, row *campusmapDB.Category) error {
 	row.Name = strings.TrimSpace(row.Name)
 	row.Status = validateStatus(row.Status)
@@ -113,23 +82,6 @@ func (s *Service) SavePlace(ctx context.Context, row *campusmapDB.Place) error {
 	}
 	if row.Status == campusmapDB.StatusPublished && !validCoordinate(campusmapDB.GeoPoint{Latitude: row.Latitude, Longitude: row.Longitude}) {
 		return fmt.Errorf("发布地点前必须设置有效坐标")
-	}
-	primary := false
-	for i := range row.Entrances {
-		if !validCoordinate(campusmapDB.GeoPoint{Latitude: row.Entrances[i].Latitude, Longitude: row.Entrances[i].Longitude}) {
-			return fmt.Errorf("入口“%s”的坐标无效", row.Entrances[i].Name)
-		}
-		if row.Entrances[i].Name == "" {
-			row.Entrances[i].Name = fmt.Sprintf("入口%d", i+1)
-		}
-		if row.Entrances[i].IsPrimary && !primary {
-			primary = true
-		} else if row.Entrances[i].IsPrimary {
-			row.Entrances[i].IsPrimary = false
-		}
-	}
-	if len(row.Entrances) > 0 && !primary {
-		row.Entrances[0].IsPrimary = true
 	}
 	return s.repo.SavePlace(ctx, row)
 }
@@ -149,4 +101,3 @@ func (s *Service) ImportPlaces(ctx context.Context, rows []campusmapDB.Place) (i
 	}
 	return len(rows), nil
 }
-

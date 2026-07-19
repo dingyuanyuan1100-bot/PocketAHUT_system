@@ -12,16 +12,13 @@ const campusMapSeedVersion = 1
 
 type SeedData struct {
 	Version    int        `json:"version"`
-	Campuses   []Campus   `json:"campuses"`
 	Categories []Category `json:"categories"`
 	Places     []Place    `json:"places"`
 }
 
 type SeedResult struct {
-	Campuses   int
 	Categories int
 	Places     int
-	Entrances  int
 }
 
 func ImportSeed(ctx context.Context, db *gorm.DB, data SeedData) (SeedResult, error) {
@@ -30,20 +27,11 @@ func ImportSeed(ctx context.Context, db *gorm.DB, data SeedData) (SeedResult, er
 	}
 
 	result := SeedResult{
-		Campuses:   len(data.Campuses),
 		Categories: len(data.Categories),
 		Places:     len(data.Places),
 	}
 
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		for i := range data.Campuses {
-			row := data.Campuses[i]
-			row.Status = StatusPublished
-			if err := upsertSeedRow(tx, &row, campusSeedColumns); err != nil {
-				return fmt.Errorf("upsert campus %d: %w", row.ID, err)
-			}
-		}
-
 		for i := range data.Categories {
 			row := data.Categories[i]
 			row.Status = StatusPublished
@@ -54,22 +42,10 @@ func ImportSeed(ctx context.Context, db *gorm.DB, data SeedData) (SeedResult, er
 
 		for i := range data.Places {
 			row := data.Places[i]
-			entrances := row.Entrances
-			row.Entrances = nil
-			row.Campus = Campus{}
 			row.Category = Category{}
 			row.Status = StatusPublished
 			if err := upsertSeedRow(tx, &row, placeSeedColumns); err != nil {
 				return fmt.Errorf("upsert place %d: %w", row.ID, err)
-			}
-
-			for j := range entrances {
-				entrance := entrances[j]
-				entrance.PlaceID = row.ID
-				if err := upsertSeedRow(tx, &entrance, entranceSeedColumns); err != nil {
-					return fmt.Errorf("upsert entrance %d: %w", entrance.ID, err)
-				}
-				result.Entrances++
 			}
 		}
 
@@ -85,19 +61,8 @@ func validateSeed(data SeedData) error {
 	if data.Version != campusMapSeedVersion {
 		return fmt.Errorf("unsupported campus map seed version %d", data.Version)
 	}
-	if len(data.Campuses) == 0 || len(data.Categories) == 0 || len(data.Places) == 0 {
-		return fmt.Errorf("campuses, categories, and places must not be empty")
-	}
-
-	campuses := make(map[int]struct{}, len(data.Campuses))
-	for _, row := range data.Campuses {
-		if row.ID <= 0 || row.Code == "" || row.Name == "" {
-			return fmt.Errorf("campus seed contains an invalid row")
-		}
-		if _, exists := campuses[row.ID]; exists {
-			return fmt.Errorf("duplicate campus id %d", row.ID)
-		}
-		campuses[row.ID] = struct{}{}
+	if len(data.Categories) == 0 || len(data.Places) == 0 {
+		return fmt.Errorf("categories and places must not be empty")
 	}
 
 	categories := make(map[int]struct{}, len(data.Categories))
@@ -112,13 +77,12 @@ func validateSeed(data SeedData) error {
 	}
 
 	places := make(map[int]struct{}, len(data.Places))
-	entrances := make(map[int]struct{})
 	for _, row := range data.Places {
 		if row.ID <= 0 || row.Name == "" {
 			return fmt.Errorf("place seed contains an invalid row")
 		}
-		if _, exists := campuses[row.CampusID]; !exists {
-			return fmt.Errorf("place %d references unknown campus %d", row.ID, row.CampusID)
+		if row.CampusID <= 0 || row.CampusID > 2 {
+			return fmt.Errorf("place %d references invalid campus id %d", row.ID, row.CampusID)
 		}
 		if _, exists := categories[row.CategoryID]; !exists {
 			return fmt.Errorf("place %d references unknown category %d", row.ID, row.CategoryID)
@@ -127,15 +91,6 @@ func validateSeed(data SeedData) error {
 			return fmt.Errorf("duplicate place id %d", row.ID)
 		}
 		places[row.ID] = struct{}{}
-		for _, entrance := range row.Entrances {
-			if entrance.ID <= 0 || entrance.Name == "" {
-				return fmt.Errorf("place %d contains an invalid entrance", row.ID)
-			}
-			if _, exists := entrances[entrance.ID]; exists {
-				return fmt.Errorf("duplicate entrance id %d", entrance.ID)
-			}
-			entrances[entrance.ID] = struct{}{}
-		}
 	}
 	return nil
 }
@@ -151,7 +106,7 @@ func syncSeedSequences(tx *gorm.DB) error {
 	if tx.Dialector.Name() != "postgres" {
 		return nil
 	}
-	for _, table := range []string{"map_campuses", "map_categories", "map_places", "map_place_entrances"} {
+	for _, table := range []string{"map_categories", "map_places"} {
 		statement := fmt.Sprintf(
 			"SELECT setval(pg_get_serial_sequence('%s', 'id'), GREATEST(COALESCE((SELECT MAX(id) FROM %s), 0) + 1, 1), false)",
 			table,
@@ -164,20 +119,11 @@ func syncSeedSequences(tx *gorm.DB) error {
 	return nil
 }
 
-var campusSeedColumns = []string{
-	"code", "name", "center_latitude", "center_longitude", "boundary", "overlay_url",
-	"overlay_bounds", "overlay_opacity", "sort_order", "status", "updated_at", "deleted_at",
-}
-
 var categorySeedColumns = []string{
 	"name", "icon", "color", "sort_order", "status", "updated_at", "deleted_at",
 }
 
 var placeSeedColumns = []string{
 	"campus_id", "category_id", "name", "aliases", "description", "latitude", "longitude",
-	"view_count", "sort_order", "status", "updated_at", "deleted_at",
-}
-
-var entranceSeedColumns = []string{
-	"place_id", "name", "latitude", "longitude", "is_primary", "sort_order", "updated_at",
+	"image_url", "view_count", "sort_order", "status", "updated_at", "deleted_at",
 }

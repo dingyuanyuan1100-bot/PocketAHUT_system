@@ -55,10 +55,8 @@ func main() {
 		log.Fatalf("import campus map seed: %v", err)
 	}
 	fmt.Printf(
-		"Campus map seed imported: %d campus, %d categories, %d places, %d entrances\n",
-		result.Campuses,
+		"Campus map seed imported: %d categories, %d places\n",
 		result.Categories,
 		result.Places,
-		result.Entrances,
 	)
 }

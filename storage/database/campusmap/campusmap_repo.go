@@ -20,34 +20,6 @@ type Repo struct{ db *gorm.DB }
 
 func NewRepo(db *gorm.DB) *Repo { return &Repo{db: db} }
 
-func (r *Repo) ListCampuses(ctx context.Context, publishedOnly bool) ([]Campus, error) {
-	var rows []Campus
-	q := r.db.WithContext(ctx).Order("sort_order asc, id asc")
-	if publishedOnly {
-		q = q.Where("status = ?", StatusPublished)
-	}
-	return rows, q.Find(&rows).Error
-}
-
-func (r *Repo) GetCampus(ctx context.Context, id int, publishedOnly bool) (*Campus, error) {
-	var row Campus
-	q := r.db.WithContext(ctx).Where("id = ?", id)
-	if publishedOnly {
-		q = q.Where("status = ?", StatusPublished)
-	}
-	if err := q.First(&row).Error; err != nil {
-		return nil, err
-	}
-	return &row, nil
-}
-
-func (r *Repo) SaveCampus(ctx context.Context, row *Campus) error {
-	return r.db.WithContext(ctx).Save(row).Error
-}
-func (r *Repo) DeleteCampus(ctx context.Context, id int) error {
-	return r.db.WithContext(ctx).Delete(&Campus{}, id).Error
-}
-
 func (r *Repo) ListCategories(ctx context.Context, publishedOnly bool) ([]Category, error) {
 	var rows []Category
 	q := r.db.WithContext(ctx).Order("sort_order asc, id asc")
@@ -109,15 +81,14 @@ func (r *Repo) ListPlaces(ctx context.Context, f PlaceFilter) (int64, []Place, e
 		return 0, nil, err
 	}
 	var rows []Place
-	err := q.Preload("Category").Preload("Entrances", func(tx *gorm.DB) *gorm.DB { return tx.Order("sort_order asc, id asc") }).
-			Order("sort_order asc, id asc").Offset((f.Page - 1) * f.Size).Limit(f.Size).Find(&rows).Error
+	err := q.Preload("Category").
+		Order("sort_order asc, id asc").Offset((f.Page - 1) * f.Size).Limit(f.Size).Find(&rows).Error
 	return total, rows, err
 }
 
 func (r *Repo) GetPlace(ctx context.Context, id int, publishedOnly bool) (*Place, error) {
 	var row Place
-	q := r.db.WithContext(ctx).Preload("Campus").Preload("Category").
-		Preload("Entrances", func(tx *gorm.DB) *gorm.DB { return tx.Order("sort_order asc, id asc") }).Where("id = ?", id)
+	q := r.db.WithContext(ctx).Preload("Category").Where("id = ?", id)
 	if publishedOnly {
 		q = q.Where("status = ?", StatusPublished)
 	}
@@ -128,27 +99,7 @@ func (r *Repo) GetPlace(ctx context.Context, id int, publishedOnly bool) (*Place
 }
 
 func (r *Repo) SavePlace(ctx context.Context, row *Place) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		entrances := row.Entrances
-		row.Entrances = nil
-		if err := tx.Save(row).Error; err != nil {
-			return err
-		}
-		if err := tx.Where("place_id = ?", row.ID).Delete(&Entrance{}).Error; err != nil {
-			return err
-		}
-		for i := range entrances {
-			entrances[i].ID = 0
-			entrances[i].PlaceID = row.ID
-		}
-		if len(entrances) > 0 {
-			if err := tx.Create(&entrances).Error; err != nil {
-				return err
-			}
-		}
-		row.Entrances = entrances
-		return nil
-	})
+	return r.db.WithContext(ctx).Save(row).Error
 }
 
 func (r *Repo) BatchCreatePlaces(ctx context.Context, rows []Place) error {
@@ -186,6 +137,5 @@ func (r *Repo) Trending(ctx context.Context, campusID, limit int) ([]Place, erro
 		Order("view_count desc, sort_order asc, id asc").Limit(limit).Find(&rows).Error
 	return rows, err
 }
-
 
 func IsNotFound(err error) bool { return errors.Is(err, gorm.ErrRecordNotFound) }

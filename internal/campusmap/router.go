@@ -25,10 +25,6 @@ func RegisterRoutes(h *Handler) router.Registrant {
 		admin := r.Group("/admin/campus-map")
 		admin.Use(middleware.AdminAuth())
 		{
-			admin.GET("/campuses", h.AdminListCampuses)
-			admin.POST("/campuses", h.AdminSaveCampus)
-			admin.PUT("/campuses/:id", h.AdminSaveCampus)
-			admin.DELETE("/campuses/:id", h.AdminDeleteCampus)
 			admin.GET("/categories", h.AdminListCategories)
 			admin.POST("/categories", h.AdminSaveCategory)
 			admin.PUT("/categories/:id", h.AdminSaveCategory)

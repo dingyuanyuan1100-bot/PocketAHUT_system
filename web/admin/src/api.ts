@@ -360,20 +360,6 @@ export interface GeoPoint { latitude: number; longitude: number }
 export interface GeoBounds { southwest: GeoPoint; northeast: GeoPoint }
 export type PublishStatus = 'draft' | 'published'
 
-export interface MapCampus {
-  id: number
-  code: string
-  name: string
-  center_latitude: number
-  center_longitude: number
-  boundary: GeoPoint[]
-  overlay_url: string
-  overlay_bounds: GeoBounds
-  overlay_opacity: number
-  sort_order: number
-  status: PublishStatus
-}
-
 export interface MapCategory {
   id: number
   name: string
@@ -381,16 +367,6 @@ export interface MapCategory {
   color: string
   sort_order: number
   status: PublishStatus
-}
-
-export interface MapEntrance {
-  id?: number
-  place_id?: number
-  name: string
-  latitude: number
-  longitude: number
-  is_primary: boolean
-  sort_order: number
 }
 
 export interface MapPlace {
@@ -407,7 +383,6 @@ export interface MapPlace {
   status: PublishStatus
   category?: MapCategory
   image_url?: string
-  entrances: MapEntrance[]
 }
 
 export interface MapPlaceSummary extends Omit<MapPlace, 'category'> {
@@ -417,9 +392,6 @@ export interface MapPlaceSummary extends Omit<MapPlace, 'category'> {
   cover_url?: string
 }
 
-export async function fetchMapCampuses(): Promise<MapCampus[]> { const { data } = await api.get('/campus-map/campuses'); return data.data }
-export async function saveMapCampus(body: Partial<MapCampus>): Promise<MapCampus> { const { data } = body.id ? await api.put(`/campus-map/campuses/${body.id}`, body) : await api.post('/campus-map/campuses', body); return data.data }
-export async function deleteMapCampus(id: number): Promise<void> { await api.delete(`/campus-map/campuses/${id}`) }
 export async function fetchMapCategories(): Promise<MapCategory[]> { const { data } = await api.get('/campus-map/categories'); return data.data }
 export async function saveMapCategory(body: Partial<MapCategory>): Promise<MapCategory> { const { data } = body.id ? await api.put(`/campus-map/categories/${body.id}`, body) : await api.post('/campus-map/categories', body); return data.data }
 export async function deleteMapCategory(id: number): Promise<void> { await api.delete(`/campus-map/categories/${id}`) }

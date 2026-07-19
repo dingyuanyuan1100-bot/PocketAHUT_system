@@ -1,7 +1,7 @@
 package campusmap
 
 import (
-		"strconv"
+	"strconv"
 
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
@@ -89,44 +89,6 @@ func (h *Handler) Trending(c *gin.Context) {
 	response.Success(c, rows)
 }
 
-func (h *Handler) AdminListCampuses(c *gin.Context) {
-	rows, err := h.svc.repo.ListCampuses(c.Request.Context(), false)
-	if err != nil {
-		dbFailure(c, err)
-		return
-	}
-	response.Success(c, rows)
-}
-func (h *Handler) AdminSaveCampus(c *gin.Context) {
-	var row campusmapDB.Campus
-	if err := c.ShouldBindJSON(&row); err != nil {
-		badRequest(c, err)
-		return
-	}
-	if c.Param("id") != "" {
-		id, ok := pathID(c)
-		if !ok {
-			return
-		}
-		row.ID = id
-	}
-	if err := h.svc.SaveCampus(c.Request.Context(), &row); err != nil {
-		badRequest(c, err)
-		return
-	}
-	response.Success(c, row)
-}
-func (h *Handler) AdminDeleteCampus(c *gin.Context) {
-	id, ok := pathID(c)
-	if !ok {
-		return
-	}
-	if err := h.svc.repo.DeleteCampus(c.Request.Context(), id); err != nil {
-		dbFailure(c, err)
-		return
-	}
-	response.Success(c, nil)
-}
 func (h *Handler) AdminListCategories(c *gin.Context) {
 	rows, err := h.svc.repo.ListCategories(c.Request.Context(), false)
 	if err != nil {
@@ -238,4 +200,3 @@ func (h *Handler) AdminImportPlaces(c *gin.Context) {
 	}
 	response.Success(c, gin.H{"imported": count})
 }
-

@@ -60,10 +60,8 @@ var migrateModels = []any{
 	&canteenDB.DishCategory{},
 	&canteenDB.Window{},
 	&canteenDB.Dish{},
-	&campusmapDB.Campus{},
 	&campusmapDB.Category{},
 	&campusmapDB.Place{},
-	&campusmapDB.Entrance{},
 
 	&notificationDB.Notification{},
 	&commentDB.Comment{},
