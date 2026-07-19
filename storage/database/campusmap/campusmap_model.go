@@ -18,12 +18,6 @@ type GeoPoint struct {
 	Longitude float64 `json:"longitude"`
 }
 
-// GeoBounds 地理范围矩形
-type GeoBounds struct {
-	Southwest GeoPoint `json:"southwest"` // 西南角（左下）
-	Northeast GeoPoint `json:"northeast"` // 东北角（右上）
-}
-
 // Category 地点分类
 type Category struct {
 	ID        int            `json:"id" gorm:"primaryKey;autoIncrement"`

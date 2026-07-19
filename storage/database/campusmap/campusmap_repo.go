@@ -32,15 +32,6 @@ func (r *Repo) ListCategories(ctx context.Context, publishedOnly bool) ([]Catego
 	return rows, q.Find(&rows).Error
 }
 
-// GetCategory 根据 ID 获取单个分类
-func (r *Repo) GetCategory(ctx context.Context, id int) (*Category, error) {
-	var row Category
-	if err := r.db.WithContext(ctx).First(&row, id).Error; err != nil {
-		return nil, err
-	}
-	return &row, nil
-}
-
 // SaveCategory 创建或更新分类（主键存在则更新）
 func (r *Repo) SaveCategory(ctx context.Context, row *Category) error {
 	return r.db.WithContext(ctx).Save(row).Error
