@@ -3,53 +3,26 @@ package campusmap
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
-	"time"
 
 	"gorm.io/gorm"
 )
 
+// PlaceFilter 地点的查询过滤条件
 type PlaceFilter struct {
-	CampusID, CategoryID int
-	Keyword, Status      string
-	Page, Size           int
-	MinLat, MaxLat       float64
-	MinLng, MaxLng       float64
+	CampusID, CategoryID int    // 按校区 / 分类筛选
+	Keyword, Status      string // 关键词模糊搜索 / 状态筛选
+	Page, Size           int    // 分页
+	MinLat, MaxLat       float64 // 纬度范围
+	MinLng, MaxLng       float64 // 经度范围
 }
 
+// Repo 校园地图数据库操作层
 type Repo struct{ db *gorm.DB }
 
 func NewRepo(db *gorm.DB) *Repo { return &Repo{db: db} }
 
-func (r *Repo) ListCampuses(ctx context.Context, publishedOnly bool) ([]Campus, error) {
-	var rows []Campus
-	q := r.db.WithContext(ctx).Order("sort_order asc, id asc")
-	if publishedOnly {
-		q = q.Where("status = ?", StatusPublished)
-	}
-	return rows, q.Find(&rows).Error
-}
-
-func (r *Repo) GetCampus(ctx context.Context, id int, publishedOnly bool) (*Campus, error) {
-	var row Campus
-	q := r.db.WithContext(ctx).Where("id = ?", id)
-	if publishedOnly {
-		q = q.Where("status = ?", StatusPublished)
-	}
-	if err := q.First(&row).Error; err != nil {
-		return nil, err
-	}
-	return &row, nil
-}
-
-func (r *Repo) SaveCampus(ctx context.Context, row *Campus) error {
-	return r.db.WithContext(ctx).Save(row).Error
-}
-func (r *Repo) DeleteCampus(ctx context.Context, id int) error {
-	return r.db.WithContext(ctx).Delete(&Campus{}, id).Error
-}
-
+// ListCategories 获取分类列表，publishedOnly=true 只返回已发布的
 func (r *Repo) ListCategories(ctx context.Context, publishedOnly bool) ([]Category, error) {
 	var rows []Category
 	q := r.db.WithContext(ctx).Order("sort_order asc, id asc")
@@ -59,21 +32,18 @@ func (r *Repo) ListCategories(ctx context.Context, publishedOnly bool) ([]Catego
 	return rows, q.Find(&rows).Error
 }
 
-func (r *Repo) GetCategory(ctx context.Context, id int) (*Category, error) {
-	var row Category
-	if err := r.db.WithContext(ctx).First(&row, id).Error; err != nil {
-		return nil, err
-	}
-	return &row, nil
-}
-
+// SaveCategory 创建或更新分类（主键存在则更新）
 func (r *Repo) SaveCategory(ctx context.Context, row *Category) error {
 	return r.db.WithContext(ctx).Save(row).Error
 }
+
+// DeleteCategory 软删除分类
 func (r *Repo) DeleteCategory(ctx context.Context, id int) error {
 	return r.db.WithContext(ctx).Delete(&Category{}, id).Error
 }
 
+// placeQuery 构建地点查询的 GORM 链，支持复合过滤
+// 注意：关键词搜索使用 LIKE，name/description 上有常规索引可部分利用
 func (r *Repo) placeQuery(ctx context.Context, f PlaceFilter) *gorm.DB {
 	q := r.db.WithContext(ctx).Model(&Place{})
 	if f.CampusID > 0 {
@@ -87,7 +57,7 @@ func (r *Repo) placeQuery(ctx context.Context, f PlaceFilter) *gorm.DB {
 	}
 	if keyword := strings.TrimSpace(f.Keyword); keyword != "" {
 		pattern := "%" + strings.ToLower(keyword) + "%"
-		q = q.Where("LOWER(name) LIKE ? OR LOWER(CAST(aliases AS TEXT)) LIKE ? OR LOWER(description) LIKE ?", pattern, pattern, pattern)
+		q = q.Where("LOWER(name) LIKE ? OR LOWER(description) LIKE ?", pattern, pattern)
 	}
 	if f.MinLat != 0 || f.MaxLat != 0 || f.MinLng != 0 || f.MaxLng != 0 {
 		q = q.Where("latitude BETWEEN ? AND ? AND longitude BETWEEN ? AND ?", f.MinLat, f.MaxLat, f.MinLng, f.MaxLng)
@@ -95,6 +65,7 @@ func (r *Repo) placeQuery(ctx context.Context, f PlaceFilter) *gorm.DB {
 	return q
 }
 
+// ListPlaces 分页查询地点列表，返回总数和当前页数据
 func (r *Repo) ListPlaces(ctx context.Context, f PlaceFilter) (int64, []Place, error) {
 	if f.Page < 1 {
 		f.Page = 1
@@ -111,17 +82,15 @@ func (r *Repo) ListPlaces(ctx context.Context, f PlaceFilter) (int64, []Place, e
 		return 0, nil, err
 	}
 	var rows []Place
-	err := q.Preload("Category").Preload("Entrances", func(tx *gorm.DB) *gorm.DB { return tx.Order("sort_order asc, id asc") }).
-		Preload("Images", func(tx *gorm.DB) *gorm.DB { return tx.Order("sort_order asc, id asc") }).
+	err := q.Preload("Category").
 		Order("sort_order asc, id asc").Offset((f.Page - 1) * f.Size).Limit(f.Size).Find(&rows).Error
 	return total, rows, err
 }
 
+// GetPlace 根据 ID 获取单个地点，publishedOnly=true 时仅返回已发布的
 func (r *Repo) GetPlace(ctx context.Context, id int, publishedOnly bool) (*Place, error) {
 	var row Place
-	q := r.db.WithContext(ctx).Preload("Campus").Preload("Category").
-		Preload("Entrances", func(tx *gorm.DB) *gorm.DB { return tx.Order("sort_order asc, id asc") }).
-		Preload("Images", func(tx *gorm.DB) *gorm.DB { return tx.Order("sort_order asc, id asc") }).Where("id = ?", id)
+	q := r.db.WithContext(ctx).Preload("Category").Where("id = ?", id)
 	if publishedOnly {
 		q = q.Where("status = ?", StatusPublished)
 	}
@@ -131,52 +100,17 @@ func (r *Repo) GetPlace(ctx context.Context, id int, publishedOnly bool) (*Place
 	return &row, nil
 }
 
+// SavePlace 创建或更新地点（主键存在则更新）
 func (r *Repo) SavePlace(ctx context.Context, row *Place) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		entrances, images := row.Entrances, row.Images
-		row.Entrances, row.Images = nil, nil
-		if err := tx.Save(row).Error; err != nil {
-			return err
-		}
-		if err := tx.Where("place_id = ?", row.ID).Delete(&Entrance{}).Error; err != nil {
-			return err
-		}
-		if err := tx.Where("place_id = ?", row.ID).Delete(&PlaceImage{}).Error; err != nil {
-			return err
-		}
-		for i := range entrances {
-			entrances[i].ID = 0
-			entrances[i].PlaceID = row.ID
-		}
-		for i := range images {
-			images[i].ID = 0
-			images[i].PlaceID = row.ID
-		}
-		if len(entrances) > 0 {
-			if err := tx.Create(&entrances).Error; err != nil {
-				return err
-			}
-		}
-		if len(images) > 0 {
-			if err := tx.Create(&images).Error; err != nil {
-				return err
-			}
-		}
-		row.Entrances, row.Images = entrances, images
-		return nil
-	})
+	return r.db.WithContext(ctx).Save(row).Error
 }
 
-func (r *Repo) BatchCreatePlaces(ctx context.Context, rows []Place) error {
-	if len(rows) == 0 {
-		return nil
-	}
-	return r.db.WithContext(ctx).CreateInBatches(rows, 100).Error
-}
-
+// DeletePlace 软删除地点
 func (r *Repo) DeletePlace(ctx context.Context, id int) error {
 	return r.db.WithContext(ctx).Delete(&Place{}, id).Error
 }
+
+// IncrementViews 增加地点浏览次数（仅对已发布地点生效）
 func (r *Repo) IncrementViews(ctx context.Context, id int) error {
 	result := r.db.WithContext(ctx).Model(&Place{}).Where("id = ? AND status = ?", id, StatusPublished).
 		UpdateColumn("view_count", gorm.Expr("view_count + 1"))
@@ -189,6 +123,7 @@ func (r *Repo) IncrementViews(ctx context.Context, id int) error {
 	return nil
 }
 
+// Trending 获取热门地点列表（按浏览次数降序，用于首页推荐）
 func (r *Repo) Trending(ctx context.Context, campusID, limit int) ([]Place, error) {
 	if limit < 1 || limit > 20 {
 		limit = 8
@@ -198,170 +133,10 @@ func (r *Repo) Trending(ctx context.Context, campusID, limit int) ([]Place, erro
 	if campusID > 0 {
 		q = q.Where("campus_id = ?", campusID)
 	}
-	err := q.Preload("Category").Preload("Images", func(tx *gorm.DB) *gorm.DB { return tx.Order("sort_order asc, id asc").Limit(1) }).
+	err := q.Preload("Category").
 		Order("view_count desc, sort_order asc, id asc").Limit(limit).Find(&rows).Error
 	return rows, err
 }
 
-func (r *Repo) SaveGraph(ctx context.Context, row *GraphVersion) error {
-	return r.db.WithContext(ctx).Save(row).Error
-}
-func (r *Repo) ListGraphs(ctx context.Context, campusID int) ([]GraphVersion, error) {
-	var rows []GraphVersion
-	q := r.db.WithContext(ctx)
-	if campusID > 0 {
-		q = q.Where("campus_id = ?", campusID)
-	}
-	return rows, q.Order("id desc").Find(&rows).Error
-}
-func (r *Repo) GetGraph(ctx context.Context, id int) (*GraphVersion, error) {
-	var row GraphVersion
-	if err := r.db.WithContext(ctx).First(&row, id).Error; err != nil {
-		return nil, err
-	}
-	return &row, nil
-}
-func (r *Repo) DeleteGraph(ctx context.Context, id int) error {
-	return r.db.WithContext(ctx).Delete(&GraphVersion{}, id).Error
-}
-func (r *Repo) PublishedGraph(ctx context.Context, campusID int) (*GraphVersion, []RouteNode, []RouteEdge, error) {
-	var graph GraphVersion
-	if err := r.db.WithContext(ctx).Where("campus_id = ? AND status = ?", campusID, StatusPublished).Order("published_at desc, id desc").First(&graph).Error; err != nil {
-		return nil, nil, nil, err
-	}
-	var nodes []RouteNode
-	var edges []RouteEdge
-	if err := r.db.WithContext(ctx).Where("graph_id = ? AND enabled = ?", graph.ID, true).Find(&nodes).Error; err != nil {
-		return nil, nil, nil, err
-	}
-	if err := r.db.WithContext(ctx).Where("graph_id = ? AND enabled = ?", graph.ID, true).Find(&edges).Error; err != nil {
-		return nil, nil, nil, err
-	}
-	return &graph, nodes, edges, nil
-}
-func (r *Repo) ListNodes(ctx context.Context, graphID int) ([]RouteNode, error) {
-	var rows []RouteNode
-	return rows, r.db.WithContext(ctx).Where("graph_id = ?", graphID).Order("id").Find(&rows).Error
-}
-func (r *Repo) SaveNode(ctx context.Context, row *RouteNode) error {
-	return r.db.WithContext(ctx).Save(row).Error
-}
-func (r *Repo) DeleteNode(ctx context.Context, id int) error {
-	return r.db.WithContext(ctx).Delete(&RouteNode{}, id).Error
-}
-func (r *Repo) ListEdges(ctx context.Context, graphID int) ([]RouteEdge, error) {
-	var rows []RouteEdge
-	return rows, r.db.WithContext(ctx).Where("graph_id = ?", graphID).Order("id").Find(&rows).Error
-}
-func (r *Repo) SaveEdge(ctx context.Context, row *RouteEdge) error {
-	return r.db.WithContext(ctx).Save(row).Error
-}
-func (r *Repo) DeleteEdge(ctx context.Context, id int) error {
-	return r.db.WithContext(ctx).Delete(&RouteEdge{}, id).Error
-}
-func (r *Repo) PublishGraph(ctx context.Context, id int) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var graph GraphVersion
-		if err := tx.First(&graph, id).Error; err != nil {
-			return err
-		}
-		if err := tx.Model(&GraphVersion{}).Where("campus_id = ? AND status = ?", graph.CampusID, StatusPublished).Updates(map[string]any{"status": StatusDraft, "published_at": nil}).Error; err != nil {
-			return err
-		}
-		now := time.Now()
-		return tx.Model(&graph).Updates(map[string]any{"status": StatusPublished, "published_at": &now}).Error
-	})
-}
-
-func (r *Repo) ListBenchmarks(ctx context.Context, campusID int) ([]RouteBenchmark, error) {
-	var rows []RouteBenchmark
-	q := r.db.WithContext(ctx)
-	if campusID > 0 {
-		q = q.Where("campus_id = ?", campusID)
-	}
-	return rows, q.Order("id asc").Find(&rows).Error
-}
-func (r *Repo) GetBenchmark(ctx context.Context, id int) (*RouteBenchmark, error) {
-	var row RouteBenchmark
-	if err := r.db.WithContext(ctx).First(&row, id).Error; err != nil {
-		return nil, err
-	}
-	return &row, nil
-}
-func (r *Repo) SaveBenchmark(ctx context.Context, row *RouteBenchmark) error {
-	return r.db.WithContext(ctx).Save(row).Error
-}
-func (r *Repo) DeleteBenchmark(ctx context.Context, id int) error {
-	return r.db.WithContext(ctx).Delete(&RouteBenchmark{}, id).Error
-}
-
-func ValidateGraph(nodes []RouteNode, edges []RouteEdge) []string {
-	issues := make([]string, 0)
-	nodeSet := map[int]bool{}
-	degree := map[int]int{}
-	for _, n := range nodes {
-		if n.Enabled {
-			nodeSet[n.ID] = true
-		}
-	}
-	seen := map[string]bool{}
-	adjacency := map[int][]int{}
-	for _, e := range edges {
-		if !e.Enabled {
-			continue
-		}
-		if !nodeSet[e.FromNodeID] || !nodeSet[e.ToNodeID] {
-			issues = append(issues, fmt.Sprintf("边 %d 引用了不存在或停用的节点", e.ID))
-		}
-		if e.FromNodeID == e.ToNodeID {
-			issues = append(issues, fmt.Sprintf("边 %d 起终点相同", e.ID))
-		}
-		if len(e.Geometry) < 2 {
-			issues = append(issues, fmt.Sprintf("边 %d 缺少完整折线", e.ID))
-		}
-		key := fmt.Sprintf("%d:%d", e.FromNodeID, e.ToNodeID)
-		if e.Bidirectional && e.FromNodeID > e.ToNodeID {
-			key = fmt.Sprintf("%d:%d", e.ToNodeID, e.FromNodeID)
-		}
-		if seen[key] {
-			issues = append(issues, fmt.Sprintf("边 %d 与已有边重复", e.ID))
-		}
-		seen[key] = true
-		degree[e.FromNodeID]++
-		degree[e.ToNodeID]++
-		if nodeSet[e.FromNodeID] && nodeSet[e.ToNodeID] {
-			adjacency[e.FromNodeID] = append(adjacency[e.FromNodeID], e.ToNodeID)
-			adjacency[e.ToNodeID] = append(adjacency[e.ToNodeID], e.FromNodeID)
-		}
-	}
-	for id := range nodeSet {
-		if degree[id] == 0 {
-			issues = append(issues, fmt.Sprintf("节点 %d 为孤立节点", id))
-		}
-	}
-	if len(nodeSet) > 0 {
-		var start int
-		for id := range nodeSet {
-			start = id
-			break
-		}
-		visited := map[int]bool{start: true}
-		queue := []int{start}
-		for len(queue) > 0 {
-			current := queue[0]
-			queue = queue[1:]
-			for _, next := range adjacency[current] {
-				if !visited[next] {
-					visited[next] = true
-					queue = append(queue, next)
-				}
-			}
-		}
-		if len(visited) != len(nodeSet) {
-			issues = append(issues, fmt.Sprintf("路网存在断开的连通分量：%d 个节点不可从主路网到达", len(nodeSet)-len(visited)))
-		}
-	}
-	return issues
-}
-
+// IsNotFound 判断错误是否为 GORM 记录未找到
 func IsNotFound(err error) bool { return errors.Is(err, gorm.ErrRecordNotFound) }

@@ -1,6 +1,11 @@
-import type { GeoPoint, MapCampus } from '../api'
+import type { GeoPoint } from '../api'
 import type { MouseEvent } from 'react'
 
+interface MapCampus {
+  id: number; code: string; name: string; center_latitude: number; center_longitude: number
+  boundary: GeoPoint[]; overlay_url: string; overlay_bounds: { southwest: GeoPoint; northeast: GeoPoint }
+  overlay_opacity: number; sort_order: number; status: string
+}
 
 interface LineLayer { points: GeoPoint[]; color: string; width?: number; dashed?: boolean }
 interface PointLayer { point: GeoPoint; color?: string; label?: string }
