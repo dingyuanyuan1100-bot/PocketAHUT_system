@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
-import * as XLSX from 'xlsx'
 
 import {
   deleteMapCategory, deleteMapPlace,
   fetchMapCategories, fetchMapPlace, fetchMapPlaces,
-  importMapPlaces, saveMapCategory, saveMapPlace,
+  saveMapCategory, saveMapPlace,
   type GeoPoint, type MapCategory, type MapPlace, type MapPlaceSummary,
 } from '../api'
 import CampusCoordinateCanvas from '../components/CampusCoordinateCanvas'
@@ -35,8 +34,6 @@ export default function MapManagement() {
   const [categoryForm, setCategoryForm] = useState<Partial<MapCategory>>(emptyCategory)
   const [placeForm, setPlaceForm] = useState<Partial<MapPlace>>(emptyPlace)
   const [pickTarget, setPickTarget] = useState<'place'>('place')
-  const [importPreview, setImportPreview] = useState<MapPlace[]>([])
-  const [importFileName, setImportFileName] = useState('')
   const [loading, setLoading] = useState(false)
 
   const selectedCampus = useMemo(() => CAMPUSES.find((c) => c.id === Number(placeForm.campus_id)), [placeForm.campus_id])
@@ -69,42 +66,7 @@ export default function MapManagement() {
     setPlaceForm((prev) => ({ ...prev, latitude: point.latitude, longitude: point.longitude }))
   }
 
-  const importSheet = async (file?: File) => {
-    if (!file) {return}
-    try {
-      const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' })
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets[workbook.SheetNames[0]], { defval: '' })
-      const categoryByName = new Map(categories.map((c) => [c.name, c.id]))
-      const normalized: MapPlace[] = rows.map((row, index) => {
-        const campusID = Number(row.campus_id || CAMPUSES.find((c) => c.code === String(row.campus_code || row['校区编码']))?.id || 0)
-        const categoryID = Number(row.category_id || categoryByName.get(String(row.category_name || row['分类'])) || 0)
-        const name = String(row.name || row['地点名称'] || '').trim()
-        if (!campusID || !categoryID || !name) {throw new Error(`第 ${index + 2} 行缺少有效校区、分类或地点名称`)}
-        const latitude = Number(row.latitude || row['纬度'] || 0)
-        const longitude = Number(row.longitude || row['经度'] || 0)
-        const status = String(row.status || row['状态'] || 'draft')
-        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {throw new Error(`第 ${index + 2} 行坐标格式无效`)}
-        if (status !== 'draft' && status !== 'published') {throw new Error(`第 ${index + 2} 行状态只能是 draft 或 published`)}
-        return { id: 0, campus_id: campusID, category_id: categoryID, name, aliases: String(row.aliases || row['别名'] || '').split(/[、,，|]/).map((v) => v.trim()).filter(Boolean), description: String(row.description || row['简介'] || ''), latitude, longitude, view_count: 0, sort_order: Number(row.sort_order || row['排序'] || 0), status, image_url: '' }
-      })
-      if (normalized.length === 0) {throw new Error('表格中没有可导入的地点')}
-      setImportPreview(normalized)
-      setImportFileName(file.name)
-      toast.success(`已解析 ${normalized.length} 条地点，请核对预览后确认导入`)
-    } catch (error) { toast.error(error instanceof Error ? error.message : '表格解析失败') }
-  }
 
-  const confirmImport = async () => {
-    if (importPreview.length === 0) {return}
-    try {
-      setLoading(true)
-      const imported = await importMapPlaces(importPreview)
-      toast.success(`成功导入 ${imported} 条地点`)
-      setImportPreview([])
-      setImportFileName('')
-      await loadPlaces()
-    } catch { toast.error('导入失败，数据库未写入任何地点') } finally { setLoading(false) }
-  }
 
   return (
     <div className="space-y-5">
@@ -124,10 +86,6 @@ export default function MapManagement() {
 
       {tab === 'places' && (
         <div className="space-y-5">
-          <section className="rounded-2xl bg-white p-4 border border-[#e9ecef] space-y-3">
-            <div className="flex flex-wrap items-center gap-3"><span className="text-sm text-[#6c757d]">从模板导入地点基础信息：</span><input type="file" accept=".xlsx,.xls,.csv" className="text-sm" onChange={(e) => void importSheet(e.target.files?.[0])} /><span className="text-xs text-[#adb5bd]">解析仅生成预览，不会直接写入数据库</span></div>
-            {importPreview.length > 0 && <div className="rounded-xl border border-[#ffe0eb] bg-[#fff8fb] p-3 space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><div className="text-sm"><span className="font-semibold">导入预览</span><span className="ml-2 text-[#868e96]">{importFileName} · 共 {importPreview.length} 条</span></div><div className="flex gap-2"><button disabled={loading} className={`${buttonClass} bg-[#F33B7C] text-white`} onClick={() => void confirmImport()}>确认写入</button><button className={`${buttonClass} bg-white text-[#6c757d]`} onClick={() => { setImportPreview([]); setImportFileName('') }}>取消</button></div></div><div className="overflow-x-auto"><table className="min-w-full text-left text-xs"><thead className="text-[#868e96]"><tr><th className="px-2 py-1">校区</th><th className="px-2 py-1">分类</th><th className="px-2 py-1">地点</th><th className="px-2 py-1">别名</th><th className="px-2 py-1">坐标</th><th className="px-2 py-1">状态</th></tr></thead><tbody>{importPreview.slice(0, 20).map((row, index) => <tr key={`${row.name}-${index}`} className="border-t border-[#f4dce5]"><td className="px-2 py-1">{CAMPUSES.find((item) => item.id === row.campus_id)?.name}</td><td className="px-2 py-1">{categories.find((item) => item.id === row.category_id)?.name}</td><td className="px-2 py-1 font-medium">{row.name}</td><td className="px-2 py-1">{row.aliases.join('、') || '—'}</td><td className="px-2 py-1">{row.latitude || row.longitude ? `${row.latitude.toFixed(6)}, ${row.longitude.toFixed(6)}` : '待后台选点'}</td><td className="px-2 py-1">{row.status}</td></tr>)}</tbody></table></div>{importPreview.length > 20 && <p className="text-xs text-[#868e96]">当前显示前 20 条，确认后将写入全部 {importPreview.length} 条。</p>}</div>}
-          </section>
           <div className="grid gap-5 xl:grid-cols-[1fr_1fr]">
             <section className="rounded-2xl bg-white p-5 border border-[#e9ecef] space-y-3">
               <h2 className="font-semibold">{placeForm.id ? '编辑地点' : '新增地点'}</h2>

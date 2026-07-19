@@ -399,7 +399,6 @@ export async function fetchMapPlaces(page = 1, size = 50, params: Record<string,
 export async function fetchMapPlace(id: number): Promise<MapPlace> { const { data } = await api.get(`/campus-map/places/${id}`); return data.data }
 export async function saveMapPlace(body: Partial<MapPlace>): Promise<MapPlace> { const { data } = body.id ? await api.put(`/campus-map/places/${body.id}`, body) : await api.post('/campus-map/places', body); return data.data }
 export async function deleteMapPlace(id: number): Promise<void> { await api.delete(`/campus-map/places/${id}`) }
-export async function importMapPlaces(rows: Partial<MapPlace>[]): Promise<number> { const { data } = await api.post('/campus-map/places/import', { rows }); return data.data.imported }
 
 
 
