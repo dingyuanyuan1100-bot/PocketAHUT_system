@@ -71,8 +71,8 @@ type Place struct {
 	DeletedAt   gorm.DeletedAt `json:"-" gorm:"index"`
 	Campus      Campus         `json:"campus,omitempty" gorm:"foreignKey:CampusID"`
 	Category    Category       `json:"category,omitempty" gorm:"foreignKey:CategoryID"`
+	ImageURL    string         `json:"image_url,omitempty" gorm:"size:512"`
 	Entrances   []Entrance     `json:"entrances,omitempty" gorm:"foreignKey:PlaceID;constraint:OnDelete:CASCADE"`
-	Images      []PlaceImage   `json:"images,omitempty" gorm:"foreignKey:PlaceID;constraint:OnDelete:CASCADE"`
 }
 
 func (Place) TableName() string { return "map_places" }
@@ -84,7 +84,6 @@ type Entrance struct {
 	Latitude    float64   `json:"latitude" gorm:"not null"`
 	Longitude   float64   `json:"longitude" gorm:"not null"`
 	IsPrimary   bool      `json:"is_primary" gorm:"not null;default:false"`
-	GraphNodeID *int      `json:"graph_node_id,omitempty" gorm:"index"`
 	SortOrder   int       `json:"sort_order" gorm:"not null;default:0"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
@@ -92,16 +91,7 @@ type Entrance struct {
 
 func (Entrance) TableName() string { return "map_place_entrances" }
 
-type PlaceImage struct {
-	ID        int       `json:"id" gorm:"primaryKey;autoIncrement"`
-	PlaceID   int       `json:"place_id" gorm:"not null;index"`
-	URL       string    `json:"url" gorm:"size:512;not null"`
-	Caption   string    `json:"caption" gorm:"size:128"`
-	SortOrder int       `json:"sort_order" gorm:"not null;default:0"`
-	CreatedAt time.Time `json:"created_at"`
-}
 
-func (PlaceImage) TableName() string { return "map_place_images" }
 
 
 

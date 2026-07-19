@@ -45,18 +45,7 @@ func applyDefaults(cfg *Config) {
 	if cfg.App.Timezone == "" {
 		cfg.App.Timezone = "Asia/Shanghai"
 	}
-	if cfg.CampusMap.UploadDir == "" {
-		cfg.CampusMap.UploadDir = "./uploads/campus-map"
-	}
-	if cfg.CampusMap.PublicBaseURL == "" {
-		cfg.CampusMap.PublicBaseURL = "/uploads/campus-map"
-	}
-	if cfg.CampusMap.PlaceImageMaxMB == 0 {
-		cfg.CampusMap.PlaceImageMaxMB = 5
-	}
-	if cfg.CampusMap.OverlayImageMaxMB == 0 {
-		cfg.CampusMap.OverlayImageMaxMB = 20
-	}
+
 
 	cfg.App.GinMode = strings.ToLower(cfg.App.GinMode)
 	cfg.App.ConfigVersion = strings.TrimSpace(cfg.App.ConfigVersion)
@@ -77,8 +66,6 @@ func applyDefaults(cfg *Config) {
 	cfg.Mail.FromName = strings.TrimSpace(cfg.Mail.FromName)
 	cfg.App.LogDir = strings.TrimSpace(cfg.App.LogDir)
 	cfg.Auth.AdminSecret = strings.TrimSpace(cfg.Auth.AdminSecret)
-	cfg.CampusMap.UploadDir = strings.TrimSpace(cfg.CampusMap.UploadDir)
-	cfg.CampusMap.PublicBaseURL = strings.TrimRight(strings.TrimSpace(cfg.CampusMap.PublicBaseURL), "/")
 
 
 	if cfg.Scheduler.AirThreshold == 0 {

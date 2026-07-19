@@ -64,7 +64,6 @@ var migrateModels = []any{
 	&campusmapDB.Category{},
 	&campusmapDB.Place{},
 	&campusmapDB.Entrance{},
-	&campusmapDB.PlaceImage{},
 
 	&notificationDB.Notification{},
 	&commentDB.Comment{},

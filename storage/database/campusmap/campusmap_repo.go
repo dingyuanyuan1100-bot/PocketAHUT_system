@@ -110,16 +110,14 @@ func (r *Repo) ListPlaces(ctx context.Context, f PlaceFilter) (int64, []Place, e
 	}
 	var rows []Place
 	err := q.Preload("Category").Preload("Entrances", func(tx *gorm.DB) *gorm.DB { return tx.Order("sort_order asc, id asc") }).
-		Preload("Images", func(tx *gorm.DB) *gorm.DB { return tx.Order("sort_order asc, id asc") }).
-		Order("sort_order asc, id asc").Offset((f.Page - 1) * f.Size).Limit(f.Size).Find(&rows).Error
+			Order("sort_order asc, id asc").Offset((f.Page - 1) * f.Size).Limit(f.Size).Find(&rows).Error
 	return total, rows, err
 }
 
 func (r *Repo) GetPlace(ctx context.Context, id int, publishedOnly bool) (*Place, error) {
 	var row Place
 	q := r.db.WithContext(ctx).Preload("Campus").Preload("Category").
-		Preload("Entrances", func(tx *gorm.DB) *gorm.DB { return tx.Order("sort_order asc, id asc") }).
-		Preload("Images", func(tx *gorm.DB) *gorm.DB { return tx.Order("sort_order asc, id asc") }).Where("id = ?", id)
+		Preload("Entrances", func(tx *gorm.DB) *gorm.DB { return tx.Order("sort_order asc, id asc") }).Where("id = ?", id)
 	if publishedOnly {
 		q = q.Where("status = ?", StatusPublished)
 	}
@@ -131,36 +129,24 @@ func (r *Repo) GetPlace(ctx context.Context, id int, publishedOnly bool) (*Place
 
 func (r *Repo) SavePlace(ctx context.Context, row *Place) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		entrances, images := row.Entrances, row.Images
-		row.Entrances, row.Images = nil, nil
+		entrances := row.Entrances
+		row.Entrances = nil
 		if err := tx.Save(row).Error; err != nil {
 			return err
 		}
 		if err := tx.Where("place_id = ?", row.ID).Delete(&Entrance{}).Error; err != nil {
 			return err
 		}
-		if err := tx.Where("place_id = ?", row.ID).Delete(&PlaceImage{}).Error; err != nil {
-			return err
-		}
 		for i := range entrances {
 			entrances[i].ID = 0
 			entrances[i].PlaceID = row.ID
-		}
-		for i := range images {
-			images[i].ID = 0
-			images[i].PlaceID = row.ID
 		}
 		if len(entrances) > 0 {
 			if err := tx.Create(&entrances).Error; err != nil {
 				return err
 			}
 		}
-		if len(images) > 0 {
-			if err := tx.Create(&images).Error; err != nil {
-				return err
-			}
-		}
-		row.Entrances, row.Images = entrances, images
+		row.Entrances = entrances
 		return nil
 	})
 }
@@ -196,7 +182,7 @@ func (r *Repo) Trending(ctx context.Context, campusID, limit int) ([]Place, erro
 	if campusID > 0 {
 		q = q.Where("campus_id = ?", campusID)
 	}
-	err := q.Preload("Category").Preload("Images", func(tx *gorm.DB) *gorm.DB { return tx.Order("sort_order asc, id asc").Limit(1) }).
+	err := q.Preload("Category").
 		Order("view_count desc, sort_order asc, id asc").Limit(limit).Find(&rows).Error
 	return rows, err
 }

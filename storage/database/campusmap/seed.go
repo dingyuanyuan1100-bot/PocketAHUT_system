@@ -56,7 +56,6 @@ func ImportSeed(ctx context.Context, db *gorm.DB, data SeedData) (SeedResult, er
 			row := data.Places[i]
 			entrances := row.Entrances
 			row.Entrances = nil
-			row.Images = nil
 			row.Campus = Campus{}
 			row.Category = Category{}
 			row.Status = StatusPublished
@@ -180,5 +179,5 @@ var placeSeedColumns = []string{
 }
 
 var entranceSeedColumns = []string{
-	"place_id", "name", "latitude", "longitude", "is_primary", "graph_node_id", "sort_order", "updated_at",
+	"place_id", "name", "latitude", "longitude", "is_primary", "sort_order", "updated_at",
 }

@@ -1,22 +1,17 @@
 package campusmap
 
 import (
-	"net/http"
-	"strings"
-
-	"github.com/domye/campus/config"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/router"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	"github.com/gin-gonic/gin"
 )
 
-func Provide(cfg *config.Config, repo *campusmapDB.Repo) router.Registrant {
-	campusCfg := cfg.CampusMap
-	return RegisterRoutes(NewHandler(NewService(campusCfg, repo)), campusCfg)
+func Provide(repo *campusmapDB.Repo) router.Registrant {
+	return RegisterRoutes(NewHandler(NewService(repo)))
 }
 
-func RegisterRoutes(h *Handler, cfg config.CampusMapConfig) router.Registrant {
+func RegisterRoutes(h *Handler) router.Registrant {
 	return func(r gin.IRouter) {
 		public := r.Group("/campus-map")
 		public.Use(middleware.PublicRateLimit())
@@ -26,9 +21,6 @@ func RegisterRoutes(h *Handler, cfg config.CampusMapConfig) router.Registrant {
 			public.GET("/places/:id", h.GetPlace)
 			public.POST("/places/:id/view", h.ViewPlace)
 			public.GET("/trending", h.Trending)
-		}
-		if dir, publicBase := cfg.UploadDir, cfg.PublicBaseURL; dir != "" && strings.HasPrefix(publicBase, "/") {
-			r.StaticFS(publicBase, http.Dir(dir))
 		}
 		admin := r.Group("/admin/campus-map")
 		admin.Use(middleware.AdminAuth())
@@ -47,8 +39,6 @@ func RegisterRoutes(h *Handler, cfg config.CampusMapConfig) router.Registrant {
 			admin.PUT("/places/:id", h.AdminSavePlace)
 			admin.DELETE("/places/:id", h.AdminDeletePlace)
 			admin.POST("/places/import", h.AdminImportPlaces)
-			admin.POST("/uploads", h.Upload)
-
 		}
 	}
 }

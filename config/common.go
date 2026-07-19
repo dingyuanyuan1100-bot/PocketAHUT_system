@@ -24,7 +24,7 @@ type Config struct {
 	RateLimit   RateLimitConfig   `toml:"rate_limit"`
 	Scheduler   SchedulerConfig   `toml:"scheduler"`
 	WeChat      WeChatConfig      `toml:"wechat"`
-	CampusMap   CampusMapConfig   `toml:"campus_map"`
+
 }
 
 type AppConfig struct {
@@ -73,13 +73,7 @@ type WeChatConfig struct {
 	AppSecret string `toml:"app_secret"`
 }
 
-// CampusMapConfig 校园地图相关配置。
-type CampusMapConfig struct {
-	UploadDir                string `toml:"upload_dir"`
-	PublicBaseURL            string `toml:"public_base_url"`
-	PlaceImageMaxMB          int64  `toml:"place_image_max_mb"`
-	OverlayImageMaxMB        int64  `toml:"overlay_image_max_mb"`
-}
+
 
 type MailConfig struct {
 	Host     string `toml:"host"`
@@ -218,9 +212,5 @@ func validateConfig(cfg Config) error {
 	if cfg.EmailVerify.SendGap <= 0 {
 		return fmt.Errorf("配置项 email_verify.send_gap 必须大于 0")
 	}
-	if cfg.CampusMap.PlaceImageMaxMB <= 0 || cfg.CampusMap.OverlayImageMaxMB <= 0 {
-		return fmt.Errorf("配置项 campus_map 图片大小限制必须大于 0")
-	}
-
 	return nil
 }

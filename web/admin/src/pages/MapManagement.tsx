@@ -5,7 +5,7 @@ import * as XLSX from 'xlsx'
 import {
   deleteMapCampus, deleteMapCategory, deleteMapPlace,
   fetchMapCampuses, fetchMapCategories, fetchMapPlace, fetchMapPlaces,
-  importMapPlaces, saveMapCampus, saveMapCategory, saveMapPlace, uploadMapImage,
+  importMapPlaces, saveMapCampus, saveMapCategory, saveMapPlace,
   type GeoPoint, type MapCampus, type MapCategory, type MapEntrance, type MapPlace, type MapPlaceSummary,
 } from '../api'
 import CampusCoordinateCanvas from '../components/CampusCoordinateCanvas'
@@ -15,7 +15,7 @@ type Tab = 'campuses' | 'categories' | 'places'
 const emptyBounds = { southwest: { latitude: 0, longitude: 0 }, northeast: { latitude: 0, longitude: 0 } }
 const emptyCampus: Partial<MapCampus> = { code: '', name: '', center_latitude: 0, center_longitude: 0, boundary: [], overlay_url: '', overlay_bounds: emptyBounds, overlay_opacity: 0.8, sort_order: 0, status: 'draft' }
 const emptyCategory: Partial<MapCategory> = { name: '', icon: 'map-pin', color: '#C4785A', sort_order: 0, status: 'draft' }
-const emptyPlace: Partial<MapPlace> = { campus_id: 0, category_id: 0, name: '', aliases: [], description: '', latitude: 0, longitude: 0, sort_order: 0, status: 'draft', entrances: [], images: [] }
+const emptyPlace: Partial<MapPlace> = { campus_id: 0, category_id: 0, name: '', aliases: [], description: '', latitude: 0, longitude: 0, sort_order: 0, status: 'draft', entrances: [], image_url: '' }
 
 const inputClass = 'w-full rounded-xl border border-[#dee2e6] bg-white px-3 py-2 text-sm outline-none focus:border-[#FF7FAC]'
 const buttonClass = 'rounded-xl px-4 py-2 text-sm font-medium transition-colors'
@@ -84,16 +84,6 @@ export default function MapManagement() {
     setCampusForm((prev) => ({ ...prev, boundary: [...(prev.boundary || []), point] }))
   }
 
-  const uploadOverlay = async (file?: File) => {
-    if (!file) {return}
-    try { const url = await uploadMapImage(file, 'overlay'); setCampusForm((prev) => ({ ...prev, overlay_url: url })); toast.success('校园图已上传，保存校区后生效') } catch { toast.error('校园图上传失败') }
-  }
-
-  const uploadPlaceImage = async (file?: File) => {
-    if (!file) {return}
-    try { const url = await uploadMapImage(file, 'place'); setPlaceForm((prev) => ({ ...prev, images: [...(prev.images || []), { url, caption: '', sort_order: prev.images?.length || 0 }] })); toast.success('地点图片已上传') } catch { toast.error('地点图片上传失败') }
-  }
-
   const importSheet = async (file?: File) => {
     if (!file) {return}
     try {
@@ -111,7 +101,7 @@ export default function MapManagement() {
         const status = String(row.status || row['状态'] || 'draft')
         if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {throw new Error(`第 ${index + 2} 行坐标格式无效`)}
         if (status !== 'draft' && status !== 'published') {throw new Error(`第 ${index + 2} 行状态只能是 draft 或 published`)}
-        return { id: 0, campus_id: campusID, category_id: categoryID, name, aliases: String(row.aliases || row['别名'] || '').split(/[、,，|]/).map((v) => v.trim()).filter(Boolean), description: String(row.description || row['简介'] || ''), latitude, longitude, view_count: 0, sort_order: Number(row.sort_order || row['排序'] || 0), status, entrances: [], images: [] }
+        return { id: 0, campus_id: campusID, category_id: categoryID, name, aliases: String(row.aliases || row['别名'] || '').split(/[、,，|]/).map((v) => v.trim()).filter(Boolean), description: String(row.description || row['简介'] || ''), latitude, longitude, view_count: 0, sort_order: Number(row.sort_order || row['排序'] || 0), status, entrances: [], image_url: '' }
       })
       if (normalized.length === 0) {throw new Error('表格中没有可导入的地点')}
       setImportPreview(normalized)
@@ -147,8 +137,7 @@ export default function MapManagement() {
             <h2 className="font-semibold">{campusForm.id ? '编辑校区' : '新增校区'}</h2>
             <div className="grid grid-cols-2 gap-3"><input className={inputClass} placeholder="校区编码，如 xiushan" value={campusForm.code || ''} onChange={(e) => setCampusForm({ ...campusForm, code: e.target.value })} /><input className={inputClass} placeholder="校区名称" value={campusForm.name || ''} onChange={(e) => setCampusForm({ ...campusForm, name: e.target.value })} /></div>
             <div className="grid grid-cols-2 gap-3"><NumberInput value={campusForm.center_latitude} onChange={(v) => setCampusForm({ ...campusForm, center_latitude: v })} /><NumberInput value={campusForm.center_longitude} onChange={(v) => setCampusForm({ ...campusForm, center_longitude: v })} /></div>
-            <label className="block text-xs text-[#868e96]">上传正北朝上的校园图（JPEG/PNG/WebP，≤20MB）<input className="mt-2 block w-full text-sm" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => void uploadOverlay(e.target.files?.[0])} /></label>
-            <input className={inputClass} placeholder="或填写校园图 URL" value={campusForm.overlay_url || ''} onChange={(e) => setCampusForm({ ...campusForm, overlay_url: e.target.value })} />
+            <input className={inputClass} placeholder="校园图 URL" value={campusForm.overlay_url || ''} onChange={(e) => setCampusForm({ ...campusForm, overlay_url: e.target.value })} />
             <p className="text-xs font-medium text-[#6c757d]">校园图范围（西南角 / 东北角）</p>
             <div className="grid grid-cols-2 gap-3"><NumberInput value={campusForm.overlay_bounds?.southwest.latitude} onChange={(v) => setCampusForm({ ...campusForm, overlay_bounds: { ...(campusForm.overlay_bounds || emptyBounds), southwest: { ...(campusForm.overlay_bounds?.southwest || emptyBounds.southwest), latitude: v } } })} /><NumberInput value={campusForm.overlay_bounds?.southwest.longitude} onChange={(v) => setCampusForm({ ...campusForm, overlay_bounds: { ...(campusForm.overlay_bounds || emptyBounds), southwest: { ...(campusForm.overlay_bounds?.southwest || emptyBounds.southwest), longitude: v } } })} /><NumberInput value={campusForm.overlay_bounds?.northeast.latitude} onChange={(v) => setCampusForm({ ...campusForm, overlay_bounds: { ...(campusForm.overlay_bounds || emptyBounds), northeast: { ...(campusForm.overlay_bounds?.northeast || emptyBounds.northeast), latitude: v } } })} /><NumberInput value={campusForm.overlay_bounds?.northeast.longitude} onChange={(v) => setCampusForm({ ...campusForm, overlay_bounds: { ...(campusForm.overlay_bounds || emptyBounds), northeast: { ...(campusForm.overlay_bounds?.northeast || emptyBounds.northeast), longitude: v } } })} /></div>
             <div className="grid grid-cols-3 gap-3"><NumberInput value={campusForm.overlay_opacity} onChange={(v) => setCampusForm({ ...campusForm, overlay_opacity: v })} /><NumberInput value={campusForm.sort_order} onChange={(v) => setCampusForm({ ...campusForm, sort_order: v })} /><select className={inputClass} value={campusForm.status} onChange={(e) => setCampusForm({ ...campusForm, status: e.target.value as 'draft' | 'published' })}><option value="draft">草稿</option><option value="published">发布</option></select></div>
@@ -181,9 +170,10 @@ export default function MapManagement() {
               <div className="grid grid-cols-2 gap-3"><select className={inputClass} value={placeForm.campus_id} onChange={(e) => setPlaceForm({ ...placeForm, campus_id: Number(e.target.value) })}><option value={0}>选择校区</option>{campuses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select><select className={inputClass} value={placeForm.category_id} onChange={(e) => setPlaceForm({ ...placeForm, category_id: Number(e.target.value) })}><option value={0}>选择分类</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
               <input className={inputClass} placeholder="地点名称" value={placeForm.name || ''} onChange={(e) => setPlaceForm({ ...placeForm, name: e.target.value })} /><input className={inputClass} placeholder="别名，用顿号或逗号分隔" value={(placeForm.aliases || []).join('、')} onChange={(e) => setPlaceForm({ ...placeForm, aliases: e.target.value.split(/[、,，]/).map((v) => v.trim()).filter(Boolean) })} /><textarea className={`${inputClass} min-h-24`} placeholder="地点简介" value={placeForm.description || ''} onChange={(e) => setPlaceForm({ ...placeForm, description: e.target.value })} />
               <div className="grid grid-cols-2 gap-3"><NumberInput value={placeForm.latitude} onChange={(v) => setPlaceForm({ ...placeForm, latitude: v })} /><NumberInput value={placeForm.longitude} onChange={(v) => setPlaceForm({ ...placeForm, longitude: v })} /></div>
-              <div className="flex flex-wrap gap-2"><button className={`${buttonClass} ${pickTarget === 'place' ? 'bg-[#FFF0F5] text-[#F33B7C]' : 'bg-[#f1f3f5]'}`} onClick={() => setPickTarget('place')}>地图点选主标记</button><button className={`${buttonClass} bg-[#f1f3f5]`} onClick={addEntrance}>添加入口</button><label className={`${buttonClass} bg-[#f1f3f5] cursor-pointer`}>上传地点图<input className="hidden" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => void uploadPlaceImage(e.target.files?.[0])} /></label></div>
+              <div className="flex flex-wrap gap-2"><button className={`${buttonClass} ${pickTarget === 'place' ? 'bg-[#FFF0F5] text-[#F33B7C]' : 'bg-[#f1f3f5]'}`} onClick={() => setPickTarget('place')}>地图点选主标记</button><button className={`${buttonClass} bg-[#f1f3f5]`} onClick={addEntrance}>添加入口</button></div>
               {(placeForm.entrances || []).map((entry, index) => <div key={index} className="rounded-xl border border-[#e9ecef] p-3 space-y-2"><div className="flex gap-2"><input className={inputClass} value={entry.name} onChange={(e) => updateEntrance(index, { name: e.target.value })} /><button className={`${buttonClass} ${pickTarget === index ? 'bg-[#FFF0F5] text-[#F33B7C]' : 'bg-[#f1f3f5]'}`} onClick={() => setPickTarget(index)}>点选</button><button className={`${buttonClass} text-red-500`} onClick={() => setPlaceForm((prev) => ({ ...prev, entrances: (prev.entrances || []).filter((_, i) => i !== index) }))}>移除</button></div><div className="grid grid-cols-2 gap-2"><NumberInput value={entry.latitude} onChange={(v) => updateEntrance(index, { latitude: v })} /><NumberInput value={entry.longitude} onChange={(v) => updateEntrance(index, { longitude: v })} /></div><label className="text-xs text-[#6c757d]"><input type="checkbox" checked={entry.is_primary} onChange={() => updateEntrance(index, { is_primary: true })} /> 主入口</label></div>)}
-              {(placeForm.images || []).map((image, index) => <div key={index} className="flex items-center gap-2"><img src={image.url} className="h-12 w-16 rounded object-cover" /><input className={inputClass} placeholder="图片说明" value={image.caption} onChange={(e) => setPlaceForm((prev) => ({ ...prev, images: (prev.images || []).map((item, i) => i === index ? { ...item, caption: e.target.value } : item) }))} /><button className="text-sm text-red-500" onClick={() => setPlaceForm((prev) => ({ ...prev, images: (prev.images || []).filter((_, i) => i !== index) }))}>删除</button></div>)}
+              <input className={inputClass} placeholder="地点图片 URL" value={placeForm.image_url || ''} onChange={(e) => setPlaceForm({ ...placeForm, image_url: e.target.value })} />
+              {placeForm.image_url && <div className="flex items-center gap-2"><img src={placeForm.image_url} className="h-12 w-16 rounded object-cover" /><button className="text-sm text-red-500" onClick={() => setPlaceForm({ ...placeForm, image_url: '' })}>清除</button></div>}
               <div className="grid grid-cols-2 gap-3"><NumberInput value={placeForm.sort_order} onChange={(v) => setPlaceForm({ ...placeForm, sort_order: v })} /><select className={inputClass} value={placeForm.status} onChange={(e) => setPlaceForm({ ...placeForm, status: e.target.value as 'draft' | 'published' })}><option value="draft">草稿</option><option value="published">发布</option></select></div>
               <div className="flex gap-2"><button className={`${buttonClass} bg-[#F33B7C] text-white`} onClick={() => void savePlace()}>保存地点</button><button className={`${buttonClass} bg-[#f1f3f5]`} onClick={() => setPlaceForm({ ...emptyPlace, campus_id: campuses[0]?.id || 0, category_id: categories[0]?.id || 0 })}>新建</button></div>
             </section>

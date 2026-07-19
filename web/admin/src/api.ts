@@ -390,11 +390,8 @@ export interface MapEntrance {
   latitude: number
   longitude: number
   is_primary: boolean
-  graph_node_id?: number | null
   sort_order: number
 }
-
-export interface MapPlaceImage { id?: number; url: string; caption: string; sort_order: number }
 
 export interface MapPlace {
   id: number
@@ -409,11 +406,11 @@ export interface MapPlace {
   sort_order: number
   status: PublishStatus
   category?: MapCategory
+  image_url?: string
   entrances: MapEntrance[]
-  images: MapPlaceImage[]
 }
 
-export interface MapPlaceSummary extends Omit<MapPlace, 'images'> {
+export interface MapPlaceSummary extends Omit<MapPlace, 'category'> {
   category_name: string
   category_icon: string
   category_color: string
@@ -431,6 +428,6 @@ export async function fetchMapPlace(id: number): Promise<MapPlace> { const { dat
 export async function saveMapPlace(body: Partial<MapPlace>): Promise<MapPlace> { const { data } = body.id ? await api.put(`/campus-map/places/${body.id}`, body) : await api.post('/campus-map/places', body); return data.data }
 export async function deleteMapPlace(id: number): Promise<void> { await api.delete(`/campus-map/places/${id}`) }
 export async function importMapPlaces(rows: Partial<MapPlace>[]): Promise<number> { const { data } = await api.post('/campus-map/places/import', { rows }); return data.data.imported }
-export async function uploadMapImage(file: File, kind: 'place' | 'overlay'): Promise<string> { const form = new FormData(); form.append('file', file); const { data } = await api.post('/campus-map/uploads', form, { params: { kind } }); return data.data.url }
+
 
 

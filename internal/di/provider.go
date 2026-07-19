@@ -113,7 +113,7 @@ func initServices(in *Input, r *repos) *services {
 // initModules 初始化各模块 Handler 并收集 Registrant。
 func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 	return []router.Registrant{
-		campusmap.Provide(in.Config, r.campusMapDB),
+		campusmap.Provide(r.campusMapDB),
 		canteenIF.Provide(r.canteenDB, r.canteenCache, r.commentDB, &r.userDB),
 		classroomIF.Provide(in.ClientFactory),
 		dormIF.Provide(svcs.dormSvc),

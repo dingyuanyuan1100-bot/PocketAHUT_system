@@ -5,17 +5,15 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/domye/campus/config"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 )
 
 type Service struct {
 	repo *campusmapDB.Repo
-	cfg  config.CampusMapConfig
 }
 
-func NewService(cfg config.CampusMapConfig, repo *campusmapDB.Repo) *Service {
-	return &Service{repo: repo, cfg: cfg}
+func NewService(repo *campusmapDB.Repo) *Service {
+	return &Service{repo: repo}
 }
 
 func (s *Service) Bootstrap(ctx context.Context) (*BootstrapVO, error) {
@@ -35,11 +33,7 @@ func (s *Service) Bootstrap(ctx context.Context) (*BootstrapVO, error) {
 }
 
 func toPlaceSummary(p campusmapDB.Place) PlaceSummaryVO {
-	cover := ""
-	if len(p.Images) > 0 {
-		cover = p.Images[0].URL
-	}
-	return PlaceSummaryVO{ID: p.ID, CampusID: p.CampusID, CategoryID: p.CategoryID, CategoryName: p.Category.Name, CategoryIcon: p.Category.Icon, CategoryColor: p.Category.Color, Name: p.Name, Aliases: p.Aliases, Description: p.Description, Latitude: p.Latitude, Longitude: p.Longitude, CoverURL: cover, ViewCount: p.ViewCount, Entrances: p.Entrances}
+	return PlaceSummaryVO{ID: p.ID, CampusID: p.CampusID, CategoryID: p.CategoryID, CategoryName: p.Category.Name, CategoryIcon: p.Category.Icon, CategoryColor: p.Category.Color, Name: p.Name, Aliases: p.Aliases, Description: p.Description, Latitude: p.Latitude, Longitude: p.Longitude, CoverURL: p.ImageURL, ViewCount: p.ViewCount, Entrances: p.Entrances}
 }
 
 func (s *Service) ListPlaces(ctx context.Context, f campusmapDB.PlaceFilter, public bool) (*PlaceListVO, error) {

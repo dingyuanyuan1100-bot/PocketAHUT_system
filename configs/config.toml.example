@@ -59,10 +59,7 @@ tencent_key = ""
 tencent_secret = ""
 # 默认不阻断正式规划；需要强制执行 20 条路线验收时再改为 true。
 require_benchmark_approval = false
-upload_dir = "./uploads/campus-map"
-public_base_url = "/uploads/campus-map"
-place_image_max_mb = 5
-overlay_image_max_mb = 20
+
 
 [scheduler]
 enabled = true            # 调度器开关
