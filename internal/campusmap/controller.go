@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	"github.com/gin-gonic/gin"
@@ -23,28 +24,6 @@ func pathID(c *gin.Context) (int, bool) {
 		return 0, false
 	}
 	return id, true
-}
-
-func intQuery(c *gin.Context, key string) int {
-	v, _ := strconv.Atoi(c.Query(key))
-	return v
-}
-
-func floatQuery(c *gin.Context, key string) float64 {
-	v, _ := strconv.ParseFloat(c.Query(key), 64)
-	return v
-}
-
-func parsePagination(c *gin.Context, defaultSize int) (page, size int) {
-	page = intQuery(c, "page")
-	size = intQuery(c, "size")
-	if page < 1 {
-		page = 1
-	}
-	if size < 1 {
-		size = defaultSize
-	}
-	return
 }
 
 // resolveID sets rowID from :id path param. Returns false if the handler should return early.
@@ -80,17 +59,21 @@ func (h *Handler) Bootstrap(c *gin.Context) {
 }
 
 func (h *Handler) ListPlaces(c *gin.Context) {
-	page, size := parsePagination(c, 100)
+	page := httputil.GetPage(c)
+	size := httputil.GetQueryInt(c, "size")
+	if size < 1 {
+		size = 100
+	}
 	vo, err := h.svc.ListPlaces(c.Request.Context(), campusmapDB.PlaceFilter{
-		CampusID:   intQuery(c, "campus_id"),
-		CategoryID: intQuery(c, "category_id"),
+		CampusID:   httputil.GetQueryInt(c, "campus_id"),
+		CategoryID: httputil.GetQueryInt(c, "category_id"),
 		Keyword:    c.Query("keyword"),
 		Page:       page,
 		Size:       size,
-		MinLat:     floatQuery(c, "min_lat"),
-		MaxLat:     floatQuery(c, "max_lat"),
-		MinLng:     floatQuery(c, "min_lng"),
-		MaxLng:     floatQuery(c, "max_lng"),
+		MinLat:     httputil.GetQueryFloat(c, "min_lat"),
+		MaxLat:     httputil.GetQueryFloat(c, "max_lat"),
+		MinLng:     httputil.GetQueryFloat(c, "min_lng"),
+		MaxLng:     httputil.GetQueryFloat(c, "max_lng"),
 	}, true)
 	if err != nil {
 		dbFailure(c, err)
@@ -125,7 +108,7 @@ func (h *Handler) ViewPlace(c *gin.Context) {
 }
 
 func (h *Handler) Trending(c *gin.Context) {
-	rows, err := h.svc.Trending(c.Request.Context(), intQuery(c, "campus_id"), intQuery(c, "limit"))
+	rows, err := h.svc.Trending(c.Request.Context(), httputil.GetQueryInt(c, "campus_id"), httputil.GetQueryInt(c, "limit"))
 	if err != nil {
 		dbFailure(c, err)
 		return
@@ -173,10 +156,11 @@ func (h *Handler) AdminDeleteCategory(c *gin.Context) {
 }
 
 func (h *Handler) AdminListPlaces(c *gin.Context) {
-	page, size := parsePagination(c, 20)
+	page := httputil.GetPage(c)
+	size := httputil.GetSize(c)
 	vo, err := h.svc.ListPlaces(c.Request.Context(), campusmapDB.PlaceFilter{
-		CampusID:   intQuery(c, "campus_id"),
-		CategoryID: intQuery(c, "category_id"),
+		CampusID:   httputil.GetQueryInt(c, "campus_id"),
+		CategoryID: httputil.GetQueryInt(c, "category_id"),
 		Keyword:    c.Query("keyword"),
 		Status:     c.Query("status"),
 		Page:       page,

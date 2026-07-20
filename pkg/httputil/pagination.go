@@ -47,3 +47,9 @@ func ParseIntQuery(v string) int {
 	}
 	return n
 }
+
+// GetQueryFloat 从查询参数中提取浮点数，解析失败返回 0
+func GetQueryFloat(c *gin.Context, name string) float64 {
+	v, _ := strconv.ParseFloat(c.Query(name), 64)
+	return v
+}
