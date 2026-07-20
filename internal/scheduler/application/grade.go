@@ -5,11 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"time"
 
 	"github.com/domye/campus/client"
+	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/timeutil"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	userDB "github.com/domye/campus/storage/database/user"
@@ -58,6 +60,10 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskConfig)
 	})
 	if err != nil {
 		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
+		var appErr *apperror.AppError
+		if errors.As(err, &appErr) {
+			return appErr
+		}
 		return fmt.Errorf("成绩查询失败: %w", err)
 	}
 

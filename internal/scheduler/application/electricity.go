@@ -14,7 +14,7 @@ func (s *Scheduler) executeElectricity(ctx context.Context, cfg userDB.UserTaskC
 	balance, appErr := s.electricityService.GetBalanceByUser(ctx, cfg.UserID)
 	if appErr != nil {
 		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
-		return fmt.Errorf("电费查询失败: %w", appErr)
+		return appErr
 	}
 
 	if balance.AirRemainAmp >= s.airThreshold && balance.RoomRemainAmp >= s.roomThreshold {
