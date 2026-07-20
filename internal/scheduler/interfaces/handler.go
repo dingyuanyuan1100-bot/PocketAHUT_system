@@ -5,7 +5,7 @@ import (
 	"strconv"
 
 	"github.com/domye/campus/internal/scheduler/application"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/middleware"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/gin-gonic/gin"
@@ -166,7 +166,7 @@ func (h *Handler) UpsertGradeTask(c *gin.Context) {
 // @Router /admin/tasks/test/{taskType}/{userId} [post]
 func (h *Handler) TestExecuteTask(c *gin.Context) {
 	taskType := c.Param("taskType")
-	userID := shared.GetPathInt(c, "userId")
+	userID := httputil.GetPathInt(c, "userId")
 	if userID <= 0 {
 		response.Fail(c, http.StatusBadRequest, "无效的用户ID")
 		return

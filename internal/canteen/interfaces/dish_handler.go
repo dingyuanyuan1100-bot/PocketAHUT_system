@@ -4,7 +4,7 @@ import (
 	"strconv"
 
 	"github.com/domye/campus/internal/canteen/application"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
@@ -32,14 +32,14 @@ import (
 // @Router /admin/dish [get]
 func (h *Handler) ListDishes(c *gin.Context) {
 	q := &application.DishQuery{
-		Page:       shared.GetPage(c),
-		Size:       shared.GetSize(c),
-		CampusID:   shared.GetQueryInt(c, "campus_id"),
-		CanteenID:  shared.GetQueryInt(c, "canteen_id"),
-		WindowID:   shared.GetQueryInt(c, "window_id"),
-		CategoryID: shared.GetQueryInt(c, "category_id"),
+		Page:       httputil.GetPage(c),
+		Size:       httputil.GetSize(c),
+		CampusID:   httputil.GetQueryInt(c, "campus_id"),
+		CanteenID:  httputil.GetQueryInt(c, "canteen_id"),
+		WindowID:   httputil.GetQueryInt(c, "window_id"),
+		CategoryID: httputil.GetQueryInt(c, "category_id"),
 		Keyword:    c.Query("keyword"),
-		Status:     shared.GetQueryInt(c, "status"),
+		Status:     httputil.GetQueryInt(c, "status"),
 	}
 	q.PriceMin, _ = strconv.ParseFloat(c.Query("price_min"), 64)
 	q.PriceMax, _ = strconv.ParseFloat(c.Query("price_max"), 64)
@@ -67,7 +67,7 @@ func (h *Handler) CreateDish(c *gin.Context) {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
-	if err := h.svc.CreateDish(&req); err != nil {
+	if err := h.svc.CreateDish(c.Request.Context(), &req); err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
 		return
 	}
@@ -85,7 +85,7 @@ func (h *Handler) CreateDish(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/dish/{id} [put]
 func (h *Handler) UpdateDish(c *gin.Context) {
-	id := shared.GetPathInt(c, "id")
+	id := httputil.GetPathInt(c, "id")
 	if id <= 0 {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的菜品ID"))
 		return
@@ -96,7 +96,7 @@ func (h *Handler) UpdateDish(c *gin.Context) {
 		return
 	}
 	delete(data, "id")
-	if err := h.svc.UpdateDish(id, data); err != nil {
+	if err := h.svc.UpdateDish(c.Request.Context(), id, data); err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
 		return
 	}
@@ -113,12 +113,12 @@ func (h *Handler) UpdateDish(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/dish/{id} [delete]
 func (h *Handler) DeleteDish(c *gin.Context) {
-	id := shared.GetPathInt(c, "id")
+	id := httputil.GetPathInt(c, "id")
 	if id <= 0 {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的菜品ID"))
 		return
 	}
-	if err := h.svc.DeleteDish(id); err != nil {
+	if err := h.svc.DeleteDish(c.Request.Context(), id); err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
 		return
 	}
@@ -144,7 +144,7 @@ func (h *Handler) BatchCreateDishes(c *gin.Context) {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "至少需要导入一条菜品"))
 		return
 	}
-	count, err := h.svc.BatchCreateDishes(&req)
+	count, err := h.svc.BatchCreateDishes(c.Request.Context(), &req)
 	if err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
 		return
@@ -169,11 +169,11 @@ func (h *Handler) BatchCreateDishes(c *gin.Context) {
 // @Router /canteen/compare [get]
 func (h *Handler) Compare(c *gin.Context) {
 	q := &application.CompareQuery{
-		Page:       shared.GetPage(c),
-		Size:       shared.GetSize(c),
-		CampusID:   shared.GetQueryInt(c, "campus_id"),
-		CanteenID:  shared.GetQueryInt(c, "canteen_id"),
-		CategoryID: shared.GetQueryInt(c, "category_id"),
+		Page:       httputil.GetPage(c),
+		Size:       httputil.GetSize(c),
+		CampusID:   httputil.GetQueryInt(c, "campus_id"),
+		CanteenID:  httputil.GetQueryInt(c, "canteen_id"),
+		CategoryID: httputil.GetQueryInt(c, "category_id"),
 		Keyword:    c.Query("keyword"),
 	}
 	q.Sort = c.Query("sort")

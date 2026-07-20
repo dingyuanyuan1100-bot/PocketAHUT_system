@@ -42,11 +42,21 @@ type Recorder interface {
 }
 
 // recorderImpl Recorder 的默认实现
-type recorderImpl struct{}
+type recorderImpl struct {
+	logger *logger.Logger
+}
 
 // NewRecorder 创建日志记录器
 func NewRecorder() Recorder {
 	return &recorderImpl{}
+}
+
+// InjectRecorderLogger 向 Recorder 注入 Logger 实例（DI 使用）。
+// 如果 r 不是内部 *recorderImpl 类型，静默忽略。
+func InjectRecorderLogger(r Recorder, l *logger.Logger) {
+	if impl, ok := r.(*recorderImpl); ok {
+		impl.logger = l
+	}
 }
 
 // LoginParams 登录日志参数
@@ -74,6 +84,19 @@ type OpParams struct {
 
 // RecordLogin 记录登录日志
 func (r *recorderImpl) RecordLogin(p *LoginParams) {
+	if r.logger != nil {
+		r.logger.Push(logDB.LoginLog{
+			UserID:     p.UserID,
+			Username:   p.Username,
+			IP:         p.IP,
+			UserAgent:  p.UserAgent,
+			Type:       int(p.LoginType),
+			Success:    p.Success,
+			FailReason: strPtr(p.FailReason),
+		})
+		return
+	}
+	// 后备：使用全局 Push（兼容未注入 DI 的场景）
 	logger.Push(logDB.LoginLog{
 		UserID:     p.UserID,
 		Username:   p.Username,
@@ -85,13 +108,27 @@ func (r *recorderImpl) RecordLogin(p *LoginParams) {
 	})
 }
 
-// RecordOp 记录操作日志（含成功/失败状态和请求内容）
 // strPtr 返回字符串指针（避免依赖 common 包导致循环引用）
 func strPtr(s string) *string {
 	return &s
 }
 
+// RecordOp 记录操作日志（含成功/失败状态和请求内容）
 func (r *recorderImpl) RecordOp(p *OpParams) {
+	if r.logger != nil {
+		r.logger.Push(logDB.OperationLog{
+			UserID:       p.UserID,
+			Username:     p.Username,
+			IP:           p.IP,
+			Type:         int(p.OpType),
+			Action:       p.Action,
+			Detail:       p.Detail,
+			Success:      p.Success,
+			ErrorMessage: strPtr(p.ErrorMessage),
+		})
+		return
+	}
+	// 后备：使用全局 Push
 	logger.Push(logDB.OperationLog{
 		UserID:       p.UserID,
 		Username:     p.Username,

@@ -5,7 +5,7 @@ import (
 
 	"github.com/domye/campus/internal/notification/application"
 	notifDomain "github.com/domye/campus/internal/notification/domain"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/gin-gonic/gin"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
@@ -51,8 +51,8 @@ func (h *Handler) GetLatest(c *gin.Context) {
 // @Router /admin/notification [get]
 func (h *Handler) List(c *gin.Context) {
 	q := &application.Query{
-		Page:   shared.GetPage(c),
-		Size:   shared.GetSize(c),
+		Page:   httputil.GetPage(c),
+		Size:   httputil.GetSize(c),
 		Status: c.Query("status"),
 	}
 

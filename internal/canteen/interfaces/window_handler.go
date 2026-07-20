@@ -2,7 +2,7 @@ package interfaces
 
 import (
 	"github.com/domye/campus/internal/canteen/application"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/pkg/httputil"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	"github.com/gin-gonic/gin"
 	"github.com/domye/campus/pkg/apperror"
@@ -25,10 +25,10 @@ import (
 // @Router /admin/window [get]
 func (h *Handler) ListWindows(c *gin.Context) {
 	q := &application.WindowQuery{
-		Page:      shared.GetPage(c),
-		Size:      shared.GetSize(c),
-		CampusID:  shared.GetQueryInt(c, "campus_id"),
-		CanteenID: shared.GetQueryInt(c, "canteen_id"),
+		Page:      httputil.GetPage(c),
+		Size:      httputil.GetSize(c),
+		CampusID:  httputil.GetQueryInt(c, "campus_id"),
+		CanteenID: httputil.GetQueryInt(c, "canteen_id"),
 		Keyword:   c.Query("keyword"),
 	}
 	resp, err := h.svc.ListWindows(q)
@@ -54,7 +54,7 @@ func (h *Handler) CreateWindow(c *gin.Context) {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
-	if err := h.svc.CreateWindow(&req); err != nil {
+	if err := h.svc.CreateWindow(c.Request.Context(), &req); err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
 		return
 	}
@@ -72,7 +72,7 @@ func (h *Handler) CreateWindow(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/window/{id} [put]
 func (h *Handler) UpdateWindow(c *gin.Context) {
-	id := shared.GetPathInt(c, "id")
+	id := httputil.GetPathInt(c, "id")
 	if id <= 0 {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的窗口ID"))
 		return
@@ -83,7 +83,7 @@ func (h *Handler) UpdateWindow(c *gin.Context) {
 		return
 	}
 	delete(data, "id")
-	if err := h.svc.UpdateWindow(id, data); err != nil {
+	if err := h.svc.UpdateWindow(c.Request.Context(), id, data); err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
 		return
 	}
@@ -100,12 +100,12 @@ func (h *Handler) UpdateWindow(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/window/{id} [delete]
 func (h *Handler) DeleteWindow(c *gin.Context) {
-	id := shared.GetPathInt(c, "id")
+	id := httputil.GetPathInt(c, "id")
 	if id <= 0 {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的窗口ID"))
 		return
 	}
-	if err := h.svc.DeleteWindow(id); err != nil {
+	if err := h.svc.DeleteWindow(c.Request.Context(), id); err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
 		return
 	}

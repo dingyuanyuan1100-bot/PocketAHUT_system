@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/domye/campus/internal/laundry/domain"
 	dormDB "github.com/domye/campus/storage/database/dorm"
@@ -100,7 +99,7 @@ func (s *Service) QueryByFloor(xiaoqu, ldId string) (map[string][]DeviceItem, er
 
 	resp, err := s.client.QueryLaundryDevices(positionId, 1, 200, "")
 	if err != nil {
-		return nil, fmt.Errorf("查询洗衣机失败: %w", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询洗衣机失败", err)
 	}
 	if resp == nil || resp.Data == nil {
 		return map[string][]DeviceItem{}, nil

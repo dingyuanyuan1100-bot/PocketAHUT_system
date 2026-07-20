@@ -3,7 +3,6 @@ package application
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"github.com/domye/campus/common"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/logger"
+	"github.com/domye/campus/pkg/apperror"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	logDB "github.com/domye/campus/storage/database/log"
 )
@@ -85,7 +85,7 @@ func (s *Service) ensureSession(ctx context.Context, sysUserAccount, password st
 
 		cookies = s.loadCookies(ctx, sysUserAccount)
 		if cookies == nil || cookies["JSESSIONID"] == "" {
-			return nil, errors.New("教务系统登录成功但是无法获取凭证")
+			return nil, apperror.NewAppError(apperror.ErrCodeInternal, "教务系统登录成功但是无法获取凭证")
 		}
 		return cookies, nil
 	})
@@ -142,12 +142,12 @@ func (s *Service) jwxtLoginViaVPN(ctx context.Context, sysUserAccount, password 
 
 	vpnCookies, err := s.vpnCasService.EnsureSession(ctx, vpnUser, vpnPass)
 	if err != nil {
-		return nil, fmt.Errorf("VPN 登录失败: %w", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "VPN 登录失败", err)
 	}
 
 	preAuthCookies := s.vpnCasService.SyncCookies(ctx, vpnUser, vpnPass, vpnCookies, "jwxt.ahut.edu.cn", "http", "/")
 	if preAuthCookies == nil || preAuthCookies["JSESSIONID"] == "" {
-		return nil, errors.New("VPN Cookie 同步失败")
+		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "VPN Cookie 同步失败")
 	}
 
 	// 通过 VPN 提交教务系统登录表单
@@ -159,14 +159,14 @@ func (s *Service) jwxtLoginViaVPN(ctx context.Context, sysUserAccount, password 
 			"pwdstr1": "", "pwdstr2": "",
 		}, nil)
 	if err != nil {
-		return nil, fmt.Errorf("登录请求失败: %w", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "登录请求失败", err)
 	}
 
 	// VPN 会话过期时清除缓存后重试
 	if client.IsVpnLoginPage(loginBody) {
 		_ = s.sysCredRepo.Delete(ctx, vpnUser, extSysUserCache.VpnCasSysCode)
 		if vpnCookies, err = s.vpnCasService.EnsureSession(ctx, vpnUser, vpnPass); err != nil {
-			return nil, fmt.Errorf("VPN 重新登录失败: %w", err)
+			return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "VPN 重新登录失败", err)
 		}
 		loginBody, err = vpnClient.ProxyRequest(ctx, "POST",
 			buildJwxtVPNURL("/jsxsd/xk/LoginToXk", nil), vpnCookies,
@@ -176,14 +176,14 @@ func (s *Service) jwxtLoginViaVPN(ctx context.Context, sysUserAccount, password 
 				"pwdstr1": "", "pwdstr2": "",
 			}, nil)
 		if err != nil {
-			return nil, fmt.Errorf("重试登录失败: %w", err)
+			return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "重试登录失败", err)
 		}
 	}
 
 	// 验证登录结果
 	bodyStr := string(loginBody)
 	if strings.Contains(bodyStr, "<title>登录</title>") && !strings.Contains(bodyStr, "xsMain.jsp") {
-		return nil, errors.New("教务系统登录失败，请检查密码")
+		return nil, apperror.NewAppError(apperror.ErrCodeLoginFailed, "教务系统登录失败，请检查密码")
 	}
 
 	// 获取登录后的 session
@@ -222,7 +222,7 @@ func (s *Service) jwxtRequestDirect(ctx context.Context, userID, method, path st
 	}
 
 	if clientIsSessionExpired(body) {
-		return nil, errors.New("登录凭证异常，请重新绑定教务系统")
+		return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "登录凭证异常，请重新绑定教务系统")
 	}
 
 	if newSessionID != "" && newSessionID != sessionID {
@@ -264,7 +264,7 @@ func (s *Service) jwxtRequestDirectTimeout(ctx context.Context, userID, method, 
 	}
 
 	if clientIsSessionExpired(body) {
-		return nil, errors.New("登录凭证异常，请重新绑定教务系统")
+		return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "登录凭证异常，请重新绑定教务系统")
 	}
 
 	if newSessionID != "" && newSessionID != sessionID {
@@ -318,7 +318,7 @@ func (s *Service) jwxtRequestViaVPN(ctx context.Context, userID, method, path st
 			return nil, err
 		}
 	}
-	return nil, errors.New("登录凭证异常，请重新绑定教务系统")
+	return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "登录凭证异常，请重新绑定教务系统")
 }
 
 // jwxtRequestViaVPNTimeout 通过 VPN 代理请求教务系统（自定义超时），适用于上游响应较慢的场景。
@@ -359,7 +359,7 @@ func (s *Service) jwxtRequestViaVPNTimeout(ctx context.Context, userID, method, 
 			return nil, err
 		}
 	}
-	return nil, errors.New("登录凭证异常，请重新绑定教务系统")
+	return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "登录凭证异常，请重新绑定教务系统")
 }
 
 // clientIsSessionExpired 检查 jwxt 响应是否表示 session 过期

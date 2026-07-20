@@ -2,11 +2,11 @@ package application
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
 	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
+	"github.com/domye/campus/pkg/apperror"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 )
 
@@ -95,12 +95,12 @@ func (s *Service) GetJwxtGradeDetail(userID string, params JwxtGradeDetailReques
 		"zcj":      params.Zcj,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("查询成绩明细失败: %w", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询成绩明细失败", err)
 	}
 
 	detail, err := parser.ParserJwxtGradeDetail(string(body))
 	if err != nil {
-		return nil, fmt.Errorf("解析成绩明细失败: %w", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "解析成绩明细失败", err)
 	}
 	return detail, nil
 }
@@ -115,17 +115,17 @@ func (s *Service) GetJwxtRankingProof(ctx context.Context, userID string, dyz st
 
 	body, err := s.JwxtRequestTimeout(ctx, userID, "GET", "dzqd/cjpmzmdy.do", map[string]string{"dyz": dyz}, 60*time.Second)
 	if err != nil {
-		return nil, fmt.Errorf("查询排名证明失败: %w", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询排名证明失败", err)
 	}
 
 	text, err := parser.ExtractPDFText(body)
 	if err != nil {
-		return nil, fmt.Errorf("PDF 文本提取失败: %w", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "PDF 文本提取失败", err)
 	}
 
 	result, err := parser.ParseRankingProof(text)
 	if err != nil {
-		return nil, fmt.Errorf("排名数据解析失败: %w", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "排名数据解析失败", err)
 	}
 
 	_ = s.jwxtCacheRepo.SetRankingProof(ctx, userID, result, 4*time.Hour+infrastructure.AddRandomTimeShift(-1*time.Hour, 1*time.Hour))

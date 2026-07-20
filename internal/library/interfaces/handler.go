@@ -2,7 +2,7 @@ package interfaces
 
 import (
 	"github.com/domye/campus/internal/library/application"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/gin-gonic/gin"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
@@ -34,7 +34,7 @@ func (h *Handler) SearchBooks(c *gin.Context) {
 		return
 	}
 
-	result, err := h.svc.SearchBooks(keyword, shared.GetPage(c))
+	result, err := h.svc.SearchBooks(keyword, httputil.GetPage(c))
 	if err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "图书馆检索失败", err))
 		return

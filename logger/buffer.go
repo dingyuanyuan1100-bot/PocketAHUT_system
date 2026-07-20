@@ -9,44 +9,71 @@ import (
 	logDB "github.com/domye/campus/storage/database/log"
 )
 
-// logRepo 日志仓库实例，由 main 包在初始化时通过 SetLogRepo 注入。
-var logRepo *logDB.LogRepo
-
-// SetLogRepo 设置日志仓库实例（由 migrate.go 在初始化时注入）。
-func SetLogRepo(r *logDB.LogRepo) {
-	logRepo = r
+// Logger 日志缓冲器，封装批量写入与优雅关闭逻辑。
+// 通过 DI 注入以替代包级全局变量。
+type Logger struct {
+	logRepo *logDB.LogRepo
+	ch      chan any
+	closeCh chan struct{}
+	wg      sync.WaitGroup
 }
 
-// 统一的日志缓冲通道，供中间件和业务代码使用
-var ch = make(chan any, 2048)
-
-// closeCh 关闭信号，用于优雅停止后台工作协程
-var closeCh = make(chan struct{})
-
-// wg 等待后台工作协程完成
-var wg sync.WaitGroup
+// defaultLogger 是包级默认实例，保证全局 Push/Stop/SetLogRepo 向后兼容。
+var defaultLogger = &Logger{
+	ch:      make(chan any, 2048),
+	closeCh: make(chan struct{}),
+}
 
 func init() {
-	wg.Add(1)
-	common.Go(worker)
+	defaultLogger.wg.Add(1)
+	common.Go(defaultLogger.worker)
 }
 
-// Stop 优雅关闭日志缓冲协程：等待未处理日志刷入数据库后退出。
+// NewLogger 创建并启动一个独立的 Logger 实例。
+// repo 参数为日志仓库实例，不可为 nil。
+func NewLogger(repo *logDB.LogRepo) *Logger {
+	l := &Logger{
+		logRepo: repo,
+		ch:      make(chan any, 2048),
+		closeCh: make(chan struct{}),
+	}
+	l.wg.Add(1)
+	common.Go(l.worker)
+	return l
+}
+
+// SetLogRepo 设置默认日志仓库实例（由 migrate.go 在初始化时注入）。
+// 向后兼容保留，新代码应通过 DI 注入 Logger。
+func SetLogRepo(r *logDB.LogRepo) {
+	defaultLogger.logRepo = r
+}
+
+// Stop 优雅关闭默认 Logger 的后台工作协程。
 func Stop() {
-	close(closeCh)
-	wg.Wait()
+	defaultLogger.Stop()
 }
 
-// Push 推入日志条目（非阻塞，满则丢弃）
+// Stop 优雅关闭 Logger 的后台工作协程：等待未处理日志刷入数据库后退出。
+func (l *Logger) Stop() {
+	close(l.closeCh)
+	l.wg.Wait()
+}
+
+// Push 推入日志条目到默认 Logger（非阻塞，满则丢弃）。
 func Push(v any) {
+	defaultLogger.Push(v)
+}
+
+// Push 推入日志条目（非阻塞，满则丢弃）。
+func (l *Logger) Push(v any) {
 	select {
-	case ch <- v:
+	case l.ch <- v:
 	default:
 	}
 }
 
-func worker() {
-	defer wg.Done()
+func (l *Logger) worker() {
+	defer l.wg.Done()
 
 	const (
 		batchSize     = 100
@@ -58,17 +85,17 @@ func worker() {
 	defer ticker.Stop()
 
 	flush := func() {
-		if logRepo == nil {
+		if l.logRepo == nil {
 			return
 		}
 		if len(opBuf) > 0 {
-			if err := logRepo.BatchCreateOperationLogs(opBuf); err != nil {
+			if err := l.logRepo.BatchCreateOperationLogs(opBuf); err != nil {
 				fmt.Printf("[SYS] 批量写入操作日志失败(%d条): %v\n", len(opBuf), err)
 			}
 			opBuf = opBuf[:0]
 		}
 		if len(loginBuf) > 0 {
-			if err := logRepo.BatchCreateLoginLogs(loginBuf); err != nil {
+			if err := l.logRepo.BatchCreateLoginLogs(loginBuf); err != nil {
 				fmt.Printf("[SYS] 批量写入登录日志失败(%d条): %v\n", len(loginBuf), err)
 			}
 			loginBuf = loginBuf[:0]
@@ -77,11 +104,11 @@ func worker() {
 
 	for {
 		select {
-		case <-closeCh:
+		case <-l.closeCh:
 			// 收到关闭信号，刷完缓冲区后退出
 			flush()
 			return
-		case entry := <-ch:
+		case entry := <-l.ch:
 			switch v := entry.(type) {
 			case logDB.OperationLog:
 				opBuf = append(opBuf, v)

@@ -22,9 +22,11 @@ import (
 	notificationIF "github.com/domye/campus/internal/notification/interfaces"
 	schedulerApp "github.com/domye/campus/internal/scheduler/application"
 	schedulerIF "github.com/domye/campus/internal/scheduler/interfaces"
+	"github.com/domye/campus/internal/shared"
 	statsIF "github.com/domye/campus/internal/stats/interfaces"
 	userIF "github.com/domye/campus/internal/user/interfaces"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
+	"github.com/domye/campus/logger"
 	"github.com/domye/campus/router"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
@@ -45,6 +47,11 @@ import (
 // Init 执行所有领域层的依赖装配。
 func Init(in *Input) *Result {
 	r := initRepos(in)
+
+	// 创建 Logger 实例并通过 DI 注入到 Recorder
+	in.Logger = logger.NewLogger(r.logDB)
+	shared.InjectRecorderLogger(in.Recorder, in.Logger)
+
 	svcs := initServices(in, r)
 	registrants := initModules(in, r, svcs)
 	registrants = append(registrants, initScheduler(in, r, svcs))
@@ -153,7 +160,13 @@ func initScheduler(in *Input, r *repos, svcs *services) router.Registrant {
 			common.SysError(err.Error())
 		}
 		taskHandler = schedulerIF.NewHandler(sch, &r.userDB, &r.userTaskConfigDB)
-		common.Go(func() { sch.Start(context.Background()) })
+		// 创建与应用程序关闭信号关联的生命周期 context
+		schedCtx, schedCancel := context.WithCancel(context.Background())
+		common.Go(func() {
+			<-in.Shutdown
+			schedCancel()
+		})
+		common.Go(func() { sch.Start(schedCtx) })
 	}
 
 	return schedulerIF.RegisterRoutes(taskHandler)

@@ -1,4 +1,5 @@
-package shared
+// Package timeutil 提供日期相关的工具函数。
+package timeutil
 
 import (
 	"fmt"

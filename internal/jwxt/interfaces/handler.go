@@ -3,8 +3,9 @@ package interfaces
 import (
 	"github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
-	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/httputil"
+	"github.com/domye/campus/pkg/timeutil"
 
 	"github.com/gin-gonic/gin"
 	"github.com/domye/campus/pkg/apperror"
@@ -49,7 +50,7 @@ func (h *Handler) GetJwxtTextbooks(c *gin.Context) {
 		return
 	}
 	if req.Xnxqid == "" {
-		req.Xnxqid = shared.GetCurrentSemester()
+		req.Xnxqid = timeutil.GetCurrentSemester()
 	}
 
 	items, err := h.svc.GetJwxtTextbooks(c.Request.Context(), userID, req)
@@ -199,8 +200,8 @@ func (h *Handler) GetJwxtTrainingPlan(c *gin.Context) {
 	}
 
 	// 分页
-	page := shared.GetPage(c)
-	size := shared.GetSize(c)
+	page := httputil.GetPage(c)
+	size := httputil.GetSize(c)
 	total := len(all)
 	start := (page - 1) * size
 	if start >= total {

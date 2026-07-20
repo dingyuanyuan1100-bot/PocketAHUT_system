@@ -33,15 +33,15 @@ func (s *Service) ListDishes(q *DishQuery) (*apperror.PaginatedRows, error) {
 	return result, nil
 }
 
-func (s *Service) CreateDish(d *canteenDB.Dish) error {
+func (s *Service) CreateDish(ctx context.Context, d *canteenDB.Dish) error {
 	if err := s.dbRepo.CreateDish(context.Background(), d); err != nil {
 		return err
 	}
-	s.invalidateCache("cache:canteen:dishes", "cache:canteen:compare")
+	s.invalidateCache(ctx, "cache:canteen:dishes", "cache:canteen:compare")
 	return nil
 }
 
-func (s *Service) BatchCreateDishes(req *BatchCreateDishRequest) (int, error) {
+func (s *Service) BatchCreateDishes(ctx context.Context, req *BatchCreateDishRequest) (int, error) {
 	dishes := make([]canteenDB.Dish, len(req.Dishes))
 	for i, item := range req.Dishes {
 		dishes[i] = canteenDB.Dish{
@@ -57,23 +57,23 @@ func (s *Service) BatchCreateDishes(req *BatchCreateDishRequest) (int, error) {
 	if err := s.dbRepo.BatchCreateDishes(context.Background(), dishes); err != nil {
 		return 0, err
 	}
-	s.invalidateCache("cache:canteen:dishes", "cache:canteen:compare")
+	s.invalidateCache(ctx, "cache:canteen:dishes", "cache:canteen:compare")
 	return len(dishes), nil
 }
 
-func (s *Service) UpdateDish(id int, data map[string]any) error {
+func (s *Service) UpdateDish(ctx context.Context, id int, data map[string]any) error {
 	if err := s.dbRepo.UpdateDish(context.Background(), id, data); err != nil {
 		return err
 	}
-	s.invalidateCache("cache:canteen:dishes", "cache:canteen:compare")
+	s.invalidateCache(ctx, "cache:canteen:dishes", "cache:canteen:compare")
 	return nil
 }
 
-func (s *Service) DeleteDish(id int) error {
+func (s *Service) DeleteDish(ctx context.Context, id int) error {
 	if err := s.dbRepo.DeleteDish(context.Background(), id); err != nil {
 		return err
 	}
-	s.invalidateCache("cache:canteen:dishes", "cache:canteen:compare")
+	s.invalidateCache(ctx, "cache:canteen:dishes", "cache:canteen:compare")
 	return nil
 }
 

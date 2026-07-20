@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/client"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/pkg/timeutil"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	userDB "github.com/domye/campus/storage/database/user"
 )
@@ -54,7 +54,7 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskConfig)
 	defer cancel()
 
 	grades, err := s.jwxtService.GetJwxtGradesWithPlan(reqCtx, uid, jwxtApp.JwxtGradeQueryRequest{
-		Semester: shared.GetCurrentSemester(),
+		Semester: timeutil.GetCurrentSemester(),
 	})
 	if err != nil {
 		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
@@ -95,7 +95,7 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskConfig)
 	if err := s.mailGW.Send(ctx, client.MailMessage{
 		To:          []string{*user.Email},
 		Subject:     "口袋安工大 · 成绩更新提醒",
-		Body:        s.renderGradeBody(user, grades, shared.GetCurrentSemester()),
+		Body:        s.renderGradeBody(user, grades, timeutil.GetCurrentSemester()),
 		ContentType: "text/html",
 	}); err != nil {
 		s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)

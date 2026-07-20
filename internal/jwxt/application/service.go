@@ -2,12 +2,11 @@ package application
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"time"
 
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/pkg/apperror"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
@@ -50,11 +49,11 @@ func NewService(jwxtClient JwxtGateway, vpnCasService *vpncasApp.Service, extSys
 func (s *Service) resolveJwxtCreds(ctx context.Context, userID string) (sysUserAccount, password string, err error) {
 	sysUser, err := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, extSysUserCache.JwxtSysCode)
 	if err != nil {
-		return "", "", errors.New("未绑定教务系统")
+		return "", "", apperror.NewAppError(apperror.ErrCodeNotBound, "未绑定教务系统")
 	}
 	plainPwd, err := infrastructure.DecryptSysPassword(sysUser.Password)
 	if err != nil {
-		return "", "", fmt.Errorf("密码解密失败: %w", err)
+		return "", "", apperror.WrapAppError(apperror.ErrCodeInternal, "密码解密失败", err)
 	}
 	return sysUser.Username, plainPwd, nil
 }
@@ -63,7 +62,7 @@ func (s *Service) resolveJwxtCreds(ctx context.Context, userID string) (sysUserA
 func (s *Service) resolveVPNCreds(ctx context.Context, sysUserAccount string) (string, string, error) {
 	vpnUser, err := s.extSysUserRepo.GetSysUserByUsername(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode)
 	if err != nil {
-		return "", "", fmt.Errorf("VPN 未绑定: %w", err)
+		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "VPN 未绑定", err)
 	}
 	return vpnUser.Username, vpnUser.Password, nil
 }

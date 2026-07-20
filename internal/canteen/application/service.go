@@ -37,8 +37,7 @@ func NewService(dbRepo canteenDB.RepoInterface, cacheRepo canteenCache.CacheRepo
 	return &Service{dbRepo: dbRepo, cacheRepo: cacheRepo}
 }
 
-func (s *Service) invalidateCache(prefixes ...string) {
-	ctx := context.Background()
+func (s *Service) invalidateCache(ctx context.Context, prefixes ...string) {
 	for _, p := range prefixes {
 		_ = s.cacheRepo.InvalidateByPrefix(ctx, p)
 	}

@@ -1,7 +1,7 @@
 package interfaces
 
 import (
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/pkg/httputil"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	"github.com/gin-gonic/gin"
 	"github.com/domye/campus/pkg/apperror"
@@ -41,7 +41,7 @@ func (h *Handler) CreateCategory(c *gin.Context) {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
-	if err := h.svc.CreateCategory(&req); err != nil {
+	if err := h.svc.CreateCategory(c.Request.Context(), &req); err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
 		return
 	}
@@ -59,7 +59,7 @@ func (h *Handler) CreateCategory(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/dish-category/{id} [put]
 func (h *Handler) UpdateCategory(c *gin.Context) {
-	id := shared.GetPathInt(c, "id")
+	id := httputil.GetPathInt(c, "id")
 	if id <= 0 {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的分类ID"))
 		return
@@ -70,7 +70,7 @@ func (h *Handler) UpdateCategory(c *gin.Context) {
 		return
 	}
 	delete(data, "id")
-	if err := h.svc.UpdateCategory(id, data); err != nil {
+	if err := h.svc.UpdateCategory(c.Request.Context(), id, data); err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
 		return
 	}
@@ -87,12 +87,12 @@ func (h *Handler) UpdateCategory(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/dish-category/{id} [delete]
 func (h *Handler) DeleteCategory(c *gin.Context) {
-	id := shared.GetPathInt(c, "id")
+	id := httputil.GetPathInt(c, "id")
 	if id <= 0 {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的分类ID"))
 		return
 	}
-	if err := h.svc.DeleteCategory(id); err != nil {
+	if err := h.svc.DeleteCategory(c.Request.Context(), id); err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
 		return
 	}

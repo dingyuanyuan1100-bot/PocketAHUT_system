@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/library/infrastructure/parser"
+	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/go-resty/resty/v2"
 )
@@ -47,7 +48,7 @@ func (s *Service) SearchBooks(keyword string, page int) (*SearchResponse, error)
 	searchURL := baseURL + searchURI + "?" + params.Encode()
 	resp, err := s.client.R().Get(searchURL)
 	if err != nil {
-		return nil, fmt.Errorf("请求图书馆检索接口失败: %w", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "请求图书馆检索接口失败", err)
 	}
 
 	return parser.ParseSearchResults(string(resp.Body()), page)
@@ -58,7 +59,7 @@ func (s *Service) GetBookDetail(id string) (*BookDetail, error) {
 	detailURL := fmt.Sprintf("%s%s?id=%s", baseURL, detailURI, url.QueryEscape(id))
 	resp, err := s.client.R().Get(detailURL)
 	if err != nil {
-		return nil, fmt.Errorf("请求图书馆详情接口失败: %w", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "请求图书馆详情接口失败", err)
 	}
 
 	return parser.ParseBookDetail(string(resp.Body()), id)

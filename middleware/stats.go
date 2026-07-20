@@ -1,7 +1,6 @@
 package middleware
 
 import (
-	"context"
 	"strings"
 	"time"
 
@@ -31,9 +30,10 @@ func StatsMiddleware(statsRepo *statsCache.StatsRepo) gin.HandlerFunc {
 		// Redis 计数走 pipeline，通过信号量限制并发 goroutine 数
 		select {
 		case statsSem <- struct{}{}:
+			reqCtx := c.Request.Context()
 			common.Go(func() {
 				defer func() { <-statsSem }()
-				statsRepo.IncrCounters(context.Background(), path, time.Now())
+				statsRepo.IncrCounters(reqCtx, path, time.Now())
 			})
 		default:
 			// 信号量已满，丢弃此次计数防止 goroutine 泄漏

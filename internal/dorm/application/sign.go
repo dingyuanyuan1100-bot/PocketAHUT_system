@@ -28,10 +28,10 @@ func (s *Service) ensureDormToken(ctx context.Context, sysUserAccount, password 
 	}
 	loginResp, err := s.dormGateway.DormLogin(sysUserAccount, password)
 	if err != nil {
-		return "", fmt.Errorf("登录失败: %w", err)
+		return "", apperror.WrapAppError(apperror.ErrCodeBindFailed, "登录失败", err)
 	}
 	if err := s.sysCredRepo.Set(ctx, sysUserAccount, extSysUserCache.DormSysCode, loginResp.RefreshToken); err != nil {
-		return "", fmt.Errorf("存储凭证失败: %w", err)
+		return "", apperror.WrapAppError(apperror.ErrCodeInternal, "存储凭证失败", err)
 	}
 	return loginResp.RefreshToken, nil
 }
@@ -52,10 +52,10 @@ func (s *Service) dormRequest(ctx context.Context, sysUserAccount, password, met
 	if statusCode == 401 {
 		loginResp, err := s.dormGateway.DormLogin(sysUserAccount, password)
 		if err != nil {
-			return fmt.Errorf("重新登录失败: %w", err)
+			return apperror.WrapAppError(apperror.ErrCodeBindFailed, "重新登录失败", err)
 		}
 		if err := s.sysCredRepo.Set(ctx, sysUserAccount, extSysUserCache.DormSysCode, loginResp.RefreshToken); err != nil {
-			return fmt.Errorf("存储凭证失败: %w", err)
+			return apperror.WrapAppError(apperror.ErrCodeInternal, "存储凭证失败", err)
 		}
 		_, err = s.dormGateway.DoSignedRequest(loginResp.RefreshToken, method, path, params, body, result)
 		if err != nil {

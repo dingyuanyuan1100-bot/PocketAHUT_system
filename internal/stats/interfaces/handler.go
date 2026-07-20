@@ -1,7 +1,7 @@
 package interfaces
 
 import (
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/internal/stats/application"
 	"github.com/gin-gonic/gin"
 	"github.com/domye/campus/pkg/response"
@@ -51,10 +51,10 @@ func (h *Handler) GetSummary(c *gin.Context) {
 // @Router /admin/stats/login-logs [get]
 func (h *Handler) GetLoginLogs(c *gin.Context) {
 	var q application.LoginLogQuery
-	q.Page = shared.GetPage(c)
-	q.Size = shared.GetSize(c)
+	q.Page = httputil.GetPage(c)
+	q.Size = httputil.GetSize(c)
 	q.UserID = c.Query("user_id")
-	q.Type = shared.ParseIntQuery(c.Query("type"))
+	q.Type = httputil.ParseIntQuery(c.Query("type"))
 	q.StartDate = c.Query("start_date")
 	q.EndDate = c.Query("end_date")
 
@@ -94,11 +94,11 @@ func (h *Handler) GetLoginLogs(c *gin.Context) {
 // @Router /admin/stats/operation-logs [get]
 func (h *Handler) GetOperationLogs(c *gin.Context) {
 	var q application.OperationLogQuery
-	q.Page = shared.GetPage(c)
-	q.Size = shared.GetSize(c)
+	q.Page = httputil.GetPage(c)
+	q.Size = httputil.GetSize(c)
 	q.UserID = c.Query("user_id")
 	q.Action = c.Query("action")
-	q.Type = shared.ParseIntQuery(c.Query("type"))
+	q.Type = httputil.ParseIntQuery(c.Query("type"))
 	q.StartDate = c.Query("start_date")
 	q.EndDate = c.Query("end_date")
 

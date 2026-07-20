@@ -2,9 +2,9 @@ package campusmap
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
+	"github.com/domye/campus/pkg/apperror"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 )
 
@@ -84,7 +84,7 @@ func (s *Service) SaveCategory(ctx context.Context, row *campusmapDB.Category) e
 	row.Name = strings.TrimSpace(row.Name)
 	row.Status = validateStatus(row.Status)
 	if row.Name == "" {
-		return fmt.Errorf("分类名称不能为空")
+		return apperror.NewAppError(apperror.ErrCodeInvalidParam, "分类名称不能为空")
 	}
 	return s.repo.SaveCategory(ctx, row)
 }
@@ -94,10 +94,10 @@ func (s *Service) SavePlace(ctx context.Context, row *campusmapDB.Place) error {
 	row.Name = strings.TrimSpace(row.Name)
 	row.Status = validateStatus(row.Status)
 	if row.CampusID <= 0 || row.CategoryID <= 0 || row.Name == "" {
-		return fmt.Errorf("校区、分类和地点名称不能为空")
+		return apperror.NewAppError(apperror.ErrCodeInvalidParam, "校区、分类和地点名称不能为空")
 	}
 	if row.Status == campusmapDB.StatusPublished && !validCoordinate(campusmapDB.GeoPoint{Latitude: row.Latitude, Longitude: row.Longitude}) {
-		return fmt.Errorf("发布地点前必须设置有效坐标")
+		return apperror.NewAppError(apperror.ErrCodeInvalidParam, "发布地点前必须设置有效坐标")
 	}
 	return s.repo.SavePlace(ctx, row)
 }

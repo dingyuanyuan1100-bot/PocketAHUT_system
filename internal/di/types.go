@@ -9,6 +9,7 @@ import (
 	"github.com/domye/campus/internal/mail"
 	"github.com/domye/campus/internal/shared"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
+	"github.com/domye/campus/logger"
 	"github.com/domye/campus/router"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
@@ -71,6 +72,7 @@ type services struct {
 type Input struct {
 	ClientFactory *client.ClientFactory
 	Config        *config.Config
+	Logger        *logger.Logger
 	Recorder      shared.Recorder
 	Shutdown      chan struct{}
 	Templates     Templates

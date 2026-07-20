@@ -4,7 +4,7 @@ import (
 	"strconv"
 
 	"github.com/domye/campus/internal/canteen/application"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
@@ -82,8 +82,8 @@ func (h *CommentHandler) ListComments(c *gin.Context) {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的窗口ID"))
 		return
 	}
-	page := shared.GetPage(c)
-	size := shared.GetSize(c)
+	page := httputil.GetPage(c)
+	size := httputil.GetSize(c)
 	currentUserID, _ := middleware.GetUserIDInt(c)
 
 	total, list, err := h.svc.ListByWindow(c.Request.Context(), windowID, page, size, currentUserID)
@@ -186,8 +186,8 @@ func (h *CommentHandler) AdminApproveComment(c *gin.Context) {
 // @Success 200 {object} response.Response{data=object}
 // @Router /admin/comments [get]
 func (h *CommentHandler) AdminListComments(c *gin.Context) {
-	page := shared.GetPage(c)
-	size := shared.GetSize(c)
+	page := httputil.GetPage(c)
+	size := httputil.GetSize(c)
 	status := c.Query("status")
 
 	total, rows, err := h.svc.AdminList(c.Request.Context(), page, size, status)

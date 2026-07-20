@@ -2,14 +2,14 @@ package application
 
 import (
 	"context"
-	"fmt"
 	"sort"
 	"time"
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/timeutil"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 )
 
@@ -103,7 +103,7 @@ func sortExamSchedules(schedules []JwxtExamScheduleResponse) {
 
 // filterPastExams 过滤今日之前的考试
 func filterPastExams(schedules []JwxtExamScheduleResponse) []JwxtExamScheduleResponse {
-	today := shared.TodayZero()
+	today := timeutil.TodayZero()
 	filtered := schedules[:0]
 	for _, e := range schedules {
 		t, err := parseExamTime(e.ExamTime)
@@ -118,5 +118,5 @@ func parseExamTime(s string) (time.Time, error) {
 	if len(s) >= 16 {
 		return time.Parse("2006-01-02 15:04", s[:16])
 	}
-	return time.Time{}, fmt.Errorf("无法解析考试时间: %s", s)
+	return time.Time{}, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无法解析考试时间: "+s)
 }

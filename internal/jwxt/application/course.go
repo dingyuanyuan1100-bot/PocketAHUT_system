@@ -2,12 +2,11 @@ package application
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"strings"
 	"time"
 
 	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
+	"github.com/domye/campus/pkg/apperror"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 )
 
@@ -24,12 +23,12 @@ func (s *Service) GetJwxtTextbooks(ctx context.Context, userID string, params Jw
 		"xnxqid": params.Xnxqid,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("查询教材失败: %w", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询教材失败", err)
 	}
 
 	items := parser.ParseJwxtTextbooks(string(body))
 	if items == nil {
-		return nil, errors.New("解析教材数据失败")
+		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "解析教材数据失败")
 	}
 
 	_ = s.jwxtCacheRepo.SetTextbook(ctx, userID, params.Xnxqid, items, 6*time.Hour+infrastructure.AddRandomTimeShift(-1*time.Hour, 1*time.Hour))
@@ -54,7 +53,7 @@ func (s *Service) GetJwxtTrainingPlan(ctx context.Context, userID string, filter
 
 	allItems, err = parser.ParserTrainingPlan(string(body))
 	if err != nil {
-		return nil, fmt.Errorf("解析培养方案失败: %w", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "解析培养方案失败", err)
 	}
 
 	// 3. 写入缓存（24h + 随机偏移防雪崩）

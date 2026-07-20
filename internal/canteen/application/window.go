@@ -26,26 +26,26 @@ func (s *Service) ListWindows(q *WindowQuery) (*apperror.PaginatedRows, error) {
 	return result, nil
 }
 
-func (s *Service) CreateWindow(w *canteenDB.Window) error {
+func (s *Service) CreateWindow(ctx context.Context, w *canteenDB.Window) error {
 	if err := s.dbRepo.CreateWindow(context.Background(), w); err != nil {
 		return err
 	}
-	s.invalidateCache("cache:canteen:windows")
+	s.invalidateCache(ctx, "cache:canteen:windows")
 	return nil
 }
 
-func (s *Service) UpdateWindow(id int, data map[string]any) error {
+func (s *Service) UpdateWindow(ctx context.Context, id int, data map[string]any) error {
 	if err := s.dbRepo.UpdateWindow(context.Background(), id, data); err != nil {
 		return err
 	}
-	s.invalidateCache("cache:canteen:windows")
+	s.invalidateCache(ctx, "cache:canteen:windows")
 	return nil
 }
 
-func (s *Service) DeleteWindow(id int) error {
+func (s *Service) DeleteWindow(ctx context.Context, id int) error {
 	if err := s.dbRepo.DeleteWindow(context.Background(), id); err != nil {
 		return err
 	}
-	s.invalidateCache("cache:canteen:windows")
+	s.invalidateCache(ctx, "cache:canteen:windows")
 	return nil
 }
