@@ -127,7 +127,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 		electricityIF.Provide(svcs.electricitySvc),
 		jwxtIF.Provide(svcs.jwxtSvc),
 		laundryIF.Provide(in.ClientFactory, r.dormDB),
-		libIF.Provide(),
+		libIF.Provide(in.ClientFactory),
 		newsIF.Provide(svcs.vpnCasSvc, newsApp.NewService(r.newsCache, in.Config.Client.HTTPProxy)),
 		notificationIF.Provide(r.notifDB, r.notifCache),
 		statsIF.Provide(in.Shutdown, r.logDB, r.statsCache),

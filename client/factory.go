@@ -3,6 +3,8 @@ package client
 import (
 	"context"
 	"net/http"
+
+	"github.com/go-resty/resty/v2"
 )
 
 type ClientFactory struct {
@@ -50,6 +52,10 @@ func (f *ClientFactory) NewVpnCasClient() *VpnCasClient {
 
 func (f *ClientFactory) NewJwxtClient() *JwxtClient {
 	return NewJwxtClient(f.SharedTransport(), f.proxyURL)
+}
+
+func (f *ClientFactory) NewLibraryClient() *resty.Client {
+	return NewLibraryClient(f.SharedTransport(), f.proxyURL)
 }
 
 func (f *ClientFactory) MailClient() MailGateway {
