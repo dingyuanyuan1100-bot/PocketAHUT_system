@@ -83,11 +83,13 @@ func (h *Handler) UpsertElectricityTask(c *gin.Context) {
 	}
 
 	cfg := &userDB.UserTaskConfig{
-		UserID:   userID,
-		TaskType: "electricity",
-		Enabled:  req.Enabled,
-		Window:   req.Window,
-		PushTime: userDB.RandomPushTimeInWindow(req.Window),
+		UserID:               userID,
+		TaskType:             "electricity",
+		Enabled:              req.Enabled,
+		Window:               req.Window,
+		PushTime:             userDB.RandomPushTimeInWindow(req.Window),
+		AirRemindThreshold:   req.AirRemindThreshold,
+		RoomRemindThreshold:  req.RoomRemindThreshold,
 	}
 
 	// 如果已有配置，保留 ID 实现更新

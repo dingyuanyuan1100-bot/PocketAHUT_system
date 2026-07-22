@@ -8,8 +8,10 @@ type UserTaskConfig struct {
 	Enabled  bool   `json:"enabled" gorm:"not null;default:true;comment:是否启用"`
 
 	// 电费专有字段
-	Window   string `json:"window,omitempty" gorm:"size:11;comment:电费时间窗口"`
-	PushTime string `json:"push_time,omitempty" gorm:"size:5;index;comment:电费推送时间 HH:MM"`
+	Window               string   `json:"window,omitempty" gorm:"size:11;comment:电费时间窗口"`
+	PushTime             string   `json:"push_time,omitempty" gorm:"size:5;index;comment:电费推送时间 HH:MM"`
+	AirRemindThreshold   *float64 `json:"air_remind_threshold,omitempty" gorm:"comment:空调余额告警阈值(A)，为空则走系统默认"`
+	RoomRemindThreshold  *float64 `json:"room_remind_threshold,omitempty" gorm:"comment:房间余额告警阈值(A)，为空则走系统默认"`
 
 	// 成绩专有字段
 	CheckOffset int `json:"check_offset,omitempty" gorm:"default:180;comment:成绩检查间隔（分钟），首次启用时 3~5 小时随机"`
