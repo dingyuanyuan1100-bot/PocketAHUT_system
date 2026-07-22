@@ -4,8 +4,8 @@ import (
 	"strconv"
 
 	"github.com/domye/campus/internal/canteen/application"
-	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	"github.com/gin-gonic/gin"
@@ -44,7 +44,7 @@ func (h *Handler) ListDishes(c *gin.Context) {
 	q.PriceMin, _ = strconv.ParseFloat(c.Query("price_min"), 64)
 	q.PriceMax, _ = strconv.ParseFloat(c.Query("price_max"), 64)
 
-	resp, err := h.svc.ListDishes(q)
+	resp, err := h.svc.ListDishes(c.Request.Context(), q)
 	if err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
 		return
@@ -181,7 +181,7 @@ func (h *Handler) Compare(c *gin.Context) {
 		q.Sort = "asc"
 	}
 
-	resp, err := h.svc.Compare(q)
+	resp, err := h.svc.Compare(c.Request.Context(), q)
 	if err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
 		return

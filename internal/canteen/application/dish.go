@@ -2,16 +2,17 @@ package application
 
 import (
 	"context"
+	"time"
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/pkg/apperror"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
+	"gorm.io/gorm"
 )
 
 // ---------- 菜品 ----------
 
-func (s *Service) ListDishes(q *DishQuery) (*apperror.PaginatedRows, error) {
-	ctx := context.Background()
+func (s *Service) ListDishes(ctx context.Context, q *DishQuery) (*apperror.PaginatedRows, error) {
 	paramsHash := s.cacheRepo.DishesKey(q)
 	var cached apperror.PaginatedRows
 	if err := s.cacheRepo.GetDishes(ctx, paramsHash, &cached); err == nil {
@@ -29,12 +30,30 @@ func (s *Service) ListDishes(q *DishQuery) (*apperror.PaginatedRows, error) {
 		rows = append(rows, toDishVO(r, false))
 	}
 	result := &apperror.PaginatedRows{Total: total, Rows: rows}
-	_ = s.cacheRepo.SetDishes(ctx, paramsHash, result, cacheTTLDishes)
+	_ = s.cacheRepo.SetDishes(ctx, paramsHash, result, time.Duration(s.ttlConfig.Dishes)*time.Second)
 	return result, nil
 }
 
+func (s *Service) windowExists(ctx context.Context, id int) (bool, error) {
+	_, err := s.dbRepo.GetWindowByID(ctx, id)
+	if err == gorm.ErrRecordNotFound {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func (s *Service) CreateDish(ctx context.Context, d *canteenDB.Dish) error {
-	if err := s.dbRepo.CreateDish(context.Background(), d); err != nil {
+	ok, err := s.windowExists(ctx, d.WindowID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return apperror.NewAppError(apperror.ErrCodeNotFound, "窗口不存在")
+	}
+	if err := s.dbRepo.CreateDish(ctx, d); err != nil {
 		return err
 	}
 	s.invalidateCache(ctx, "cache:canteen:dishes", "cache:canteen:compare")
@@ -42,6 +61,13 @@ func (s *Service) CreateDish(ctx context.Context, d *canteenDB.Dish) error {
 }
 
 func (s *Service) BatchCreateDishes(ctx context.Context, req *BatchCreateDishRequest) (int, error) {
+	ok, err := s.windowExists(ctx, req.WindowID)
+	if err != nil {
+		return 0, err
+	}
+	if !ok {
+		return 0, apperror.NewAppError(apperror.ErrCodeNotFound, "窗口不存在")
+	}
 	dishes := make([]canteenDB.Dish, len(req.Dishes))
 	for i, item := range req.Dishes {
 		dishes[i] = canteenDB.Dish{
@@ -54,7 +80,7 @@ func (s *Service) BatchCreateDishes(ctx context.Context, req *BatchCreateDishReq
 			Status:      1,
 		}
 	}
-	if err := s.dbRepo.BatchCreateDishes(context.Background(), dishes); err != nil {
+	if err := s.dbRepo.BatchCreateDishes(ctx, dishes); err != nil {
 		return 0, err
 	}
 	s.invalidateCache(ctx, "cache:canteen:dishes", "cache:canteen:compare")
@@ -62,7 +88,7 @@ func (s *Service) BatchCreateDishes(ctx context.Context, req *BatchCreateDishReq
 }
 
 func (s *Service) UpdateDish(ctx context.Context, id int, data map[string]any) error {
-	if err := s.dbRepo.UpdateDish(context.Background(), id, data); err != nil {
+	if err := s.dbRepo.UpdateDish(ctx, id, data); err != nil {
 		return err
 	}
 	s.invalidateCache(ctx, "cache:canteen:dishes", "cache:canteen:compare")
@@ -70,7 +96,7 @@ func (s *Service) UpdateDish(ctx context.Context, id int, data map[string]any) e
 }
 
 func (s *Service) DeleteDish(ctx context.Context, id int) error {
-	if err := s.dbRepo.DeleteDish(context.Background(), id); err != nil {
+	if err := s.dbRepo.DeleteDish(ctx, id); err != nil {
 		return err
 	}
 	s.invalidateCache(ctx, "cache:canteen:dishes", "cache:canteen:compare")
@@ -79,8 +105,7 @@ func (s *Service) DeleteDish(ctx context.Context, id int) error {
 
 // ---------- 比价 ----------
 
-func (s *Service) Compare(q *CompareQuery) (*CompareResponse, error) {
-	ctx := context.Background()
+func (s *Service) Compare(ctx context.Context, q *CompareQuery) (*CompareResponse, error) {
 	paramsHash := s.cacheRepo.CompareKey(q)
 	var cached CompareResponse
 	if err := s.cacheRepo.GetCompare(ctx, paramsHash, &cached); err == nil {
@@ -116,6 +141,6 @@ func (s *Service) Compare(q *CompareQuery) (*CompareResponse, error) {
 	}
 
 	result := &CompareResponse{Items: rows, Total: stats.Count, Stats: dishStats}
-	_ = s.cacheRepo.SetCompare(ctx, paramsHash, result, cacheTTLCompare)
+	_ = s.cacheRepo.SetCompare(ctx, paramsHash, result, time.Duration(s.ttlConfig.Compare)*time.Second)
 	return result, nil
 }

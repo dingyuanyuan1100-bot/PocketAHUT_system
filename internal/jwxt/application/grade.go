@@ -88,8 +88,8 @@ func (s *Service) GetJwxtGradesWithPlan(ctx context.Context, userID string, para
 }
 
 // GetJwxtGradeDetail 查询成绩明细
-func (s *Service) GetJwxtGradeDetail(userID string, params JwxtGradeDetailRequest) (*JwxtGradeDetailResponse, error) {
-	body, err := s.JwxtRequest(context.Background(), userID, "GET", "/kscj/pscj_list.do", map[string]string{
+func (s *Service) GetJwxtGradeDetail(ctx context.Context, userID string, params JwxtGradeDetailRequest) (*JwxtGradeDetailResponse, error) {
+	body, err := s.JwxtRequest(ctx, userID, "GET", "/kscj/pscj_list.do", map[string]string{
 		"jx0404id": params.Jx0404id,
 		"cj0708id": params.Cj0708id,
 		"zcj":      params.Zcj,

@@ -41,10 +41,12 @@ const (
 	ErrCodeVerifyCodeExpired ErrorCode = "VERIFY_CODE_EXPIRED"
 	ErrCodeSendTooFrequent   ErrorCode = "SEND_TOO_FREQUENT"
 
+	// ---- 验证码 ----
+	ErrCodeCaptchaRequired ErrorCode = "CAPTCHA_REQUIRED"
+
 	// ---- 数据库 ----
 	ErrCodeDBError      ErrorCode = "DB_ERROR"
 	ErrCodeDuplicateKey ErrorCode = "DUPLICATE_KEY"
-
 
 )
 
@@ -88,6 +90,8 @@ func CodeToHttpStatus(code ErrorCode) int {
 		return http.StatusNotFound
 	case ErrCodeRateLimited, ErrCodeSendTooFrequent:
 		return http.StatusTooManyRequests
+	case ErrCodeCaptchaRequired:
+		return http.StatusBadRequest
 	case ErrCodeNotBound, ErrCodeAlreadyBound, ErrCodeBindFailed, ErrCodeDuplicateKey:
 		return http.StatusBadRequest
 	case ErrCodeUpstreamError, ErrCodeUpstreamTimeout, ErrCodeDBError, ErrCodeInternal:

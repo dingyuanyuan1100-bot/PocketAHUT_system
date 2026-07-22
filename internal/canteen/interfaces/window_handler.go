@@ -31,7 +31,7 @@ func (h *Handler) ListWindows(c *gin.Context) {
 		CanteenID: httputil.GetQueryInt(c, "canteen_id"),
 		Keyword:   c.Query("keyword"),
 	}
-	resp, err := h.svc.ListWindows(q)
+	resp, err := h.svc.ListWindows(c.Request.Context(), q)
 	if err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
 		return

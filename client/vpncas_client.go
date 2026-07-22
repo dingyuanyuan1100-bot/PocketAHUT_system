@@ -23,6 +23,19 @@ import (
 // VpnCasBaseURL VPN 网关地址
 const VpnCasBaseURL = "https://vpncas.ahut.edu.cn"
 
+// ErrCaptchaRequired 验证码已启用，需要在浏览器中完成登录
+var ErrCaptchaRequired = errors.New("验证码已启用，请在浏览器中完成登录")
+
+// VpnUpstreamIPDefault 默认 VPN 上游 IP（配置化入口）
+var VpnUpstreamIPDefault = "10.83.0.3"
+
+// SetVpnUpstreamIP 设置默认 VPN 上游 IP（可在初始化时覆盖）
+func SetVpnUpstreamIP(ip string) {
+	if ip != "" {
+		VpnUpstreamIPDefault = ip
+	}
+}
+
 // VpnCasClient VPN 网关 HTTP 客户端，只负责请求发送，不负责业务编排
 type VpnCasClient struct {
 	httpClient *resty.Client
@@ -80,7 +93,7 @@ func (c *VpnCasClient) LoginFlow(ctx context.Context, sysUserAccount, password s
 	}
 	if !hasUpstream {
 		jar.SetCookies(u, []*http.Cookie{
-			{Name: "wrdvpn_upstream_ip", Value: "10.83.0.3"},
+			{Name: "wrdvpn_upstream_ip", Value: VpnUpstreamIPDefault},
 		})
 	}
 
@@ -323,6 +336,12 @@ func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, user
 	location := resp.Header.Get("Location")
 	if !strings.Contains(location, "ticket=") {
 		body, _ := io.ReadAll(resp.Body)
+
+		// 检查是否因为验证码导致失败
+		if isCaptchaVisible(body) {
+			return ErrCaptchaRequired
+		}
+
 		if msg := extractLoginError(body); msg != "" {
 			return fmt.Errorf("CAS 登录失败: %s", msg)
 		}
@@ -369,6 +388,16 @@ func cookieMap(cookies []*http.Cookie) map[string]string {
 
 func extractLoginError(body []byte) string {
 	s := string(body)
+
+	// 1) JavaScript errors 数组（CAS 实际格式）：errors = ["..."]
+	reJS := regexp.MustCompile(`errors\s*=\s*\["([^"]+)"\]`)
+	if matches := reJS.FindStringSubmatch(s); len(matches) >= 2 {
+		if msg := strings.TrimSpace(matches[1]); msg != "" {
+			return msg
+		}
+	}
+
+	// 2) HTML 元素格式（保留向后兼容）
 	patterns := []string{
 		`class="errors"[^>]*>([^<]+)`,
 		`id="errormsg"[^>]*>([^<]+)`,
@@ -383,4 +412,22 @@ func extractLoginError(body []byte) string {
 		}
 	}
 	return ""
+}
+
+// isCaptchaVisible 检查登录页面中验证码区域是否可见（非 display:none）
+func isCaptchaVisible(body []byte) bool {
+	s := string(body)
+	if !strings.Contains(s, `name="captcha"`) {
+		return false
+	}
+	idx := strings.Index(s, `id="captchaDiv"`)
+	if idx < 0 {
+		return false
+	}
+	end := idx + 300
+	if end > len(s) {
+		end = len(s)
+	}
+	chunk := s[idx:end]
+	return strings.Contains(chunk, `src`) && !strings.Contains(chunk, `display: none`)
 }

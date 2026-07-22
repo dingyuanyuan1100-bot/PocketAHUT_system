@@ -118,7 +118,7 @@ func initServices(in *Input, r *repos) *services {
 func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 	return []router.Registrant{
 		campusmap.Provide(r.campusMapDB),
-		canteenIF.Provide(r.canteenDB, r.canteenCache, r.commentDB, &r.userDB),
+		canteenIF.Provide(r.canteenDB, r.canteenCache, r.commentDB, &r.userDB, in.Config.Canteen),
 		classroomIF.Provide(in.ClientFactory),
 		dormIF.Provide(svcs.dormSvc),
 		electricityIF.Provide(svcs.electricitySvc),

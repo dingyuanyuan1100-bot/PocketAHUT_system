@@ -24,8 +24,8 @@ type Window struct {
 // Dish 菜品
 type Dish struct {
 	ID          int       `json:"id" gorm:"primaryKey;autoIncrement"`
-	WindowID    int       `json:"window_id" gorm:"index;not null"`
-	CategoryID  int       `json:"category_id" gorm:"index;not null"`
+	WindowID    int       `json:"window_id" gorm:"index;not null;constraint:OnUpdate:CASCADE,OnDelete:CASCADE"`
+	CategoryID  int       `json:"category_id" gorm:"index;constraint:OnUpdate:CASCADE,OnDelete:SET NULL"`
 	Name        string    `json:"name" gorm:"size:128;not null"`
 	Price       float64   `json:"price" gorm:"type:decimal(10,2);not null"`
 	OriginPrice float64   `json:"origin_price" gorm:"type:decimal(10,2);not null;default:0"`

@@ -1,6 +1,8 @@
 package interfaces
 
 import (
+	"errors"
+
 	"github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
 	"github.com/domye/campus/middleware"
@@ -22,8 +24,14 @@ func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 
-// failJwxt 教务系统统一错误响应（区分业务错误与上游错误）
+// failJwxt 教务系统统一错误响应
+// 如果 err 已经是 AppError，直接透传以保留具体错误码；否则包装为 ErrCodeUpstreamError
 func failJwxt(c *gin.Context, err error) {
+	var appErr *apperror.AppError
+	if errors.As(err, &appErr) {
+		response.FailWithError(c, appErr)
+		return
+	}
 	response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUpstreamError, "查询失败: "+err.Error()))
 }
 
@@ -126,7 +134,7 @@ func (h *Handler) GetJwxtGradeDetail(c *gin.Context) {
 		return
 	}
 
-	detail, err := h.svc.GetJwxtGradeDetail(userID, req)
+	detail, err := h.svc.GetJwxtGradeDetail(c.Request.Context(), userID, req)
 	if err != nil {
 		failJwxt(c, err)
 		return
@@ -242,7 +250,7 @@ func (h *Handler) GetJwxtClassSchedule(c *gin.Context) {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
-	html, err := h.svc.GetJwxtClassSchedule(userID, req)
+	html, err := h.svc.GetJwxtClassSchedule(c.Request.Context(), userID, req)
 	if err != nil {
 		failJwxt(c, err)
 		return
