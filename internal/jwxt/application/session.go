@@ -146,9 +146,8 @@ func (s *Service) jwxtLoginViaVPN(ctx context.Context, sysUserAccount, password 
 	}
 
 	preAuthCookies := s.vpnCasService.SyncCookies(ctx, vpnUser, vpnPass, vpnCookies, "jwxt.ahut.edu.cn", "http", "/")
-	if preAuthCookies == nil || preAuthCookies["JSESSIONID"] == "" {
-		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "VPN Cookie 同步失败")
-	}
+	// preAuthCookies 是 best-effort: VPN 重新登录后上游 jar 为空，无 JSESSIONID 属于正常
+	// JSESSIONID 会通过登录 POST 后的 postAuthCookies 获取
 
 	// 通过 VPN 提交教务系统登录表单
 	loginBody, err := vpnClient.ProxyRequest(ctx, "POST",
