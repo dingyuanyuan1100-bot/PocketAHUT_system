@@ -7,6 +7,11 @@ type BindRequest struct {
 	SysCode  string `json:"sys_code" binding:"required"`
 }
 
+// VpnToggleRequest 教务系统 VPN 开关切换请求
+type VpnToggleRequest struct {
+	Enabled bool `json:"enabled"`
+}
+
 // UnbindRequest 取消绑定请求
 type UnbindRequest struct {
 	SysCode string `json:"sys_code" binding:"required"`

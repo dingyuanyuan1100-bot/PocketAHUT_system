@@ -10,4 +10,5 @@ type ExtUserRepoInterface interface {
 	UpsertSysUser(ctx context.Context, userID, sysCode, username, password string) error
 	GetSysUserByUsername(ctx context.Context, username, sysCode string) (*SysUser, error)
 	HasBinding(ctx context.Context, userID, sysCode string) (bool, error)
+	UpdateVpnEnabled(ctx context.Context, userID, sysCode string, enabled *bool) error
 }

@@ -16,6 +16,7 @@ type (
 	UserVO                  = domain.UserVO
 	BindRequest             = domain.BindRequest
 	UnbindRequest           = domain.UnbindRequest
+	VpnToggleRequest        = domain.VpnToggleRequest
 	CheckBindStatusRequest  = domain.CheckBindStatusRequest
 	WeChatLoginRequest      = domain.WeChatLoginRequest
 	WeChatLoginResponse     = domain.WeChatLoginResponse

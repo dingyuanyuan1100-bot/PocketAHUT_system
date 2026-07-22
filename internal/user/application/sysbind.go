@@ -21,6 +21,7 @@ func (s *Service) ListSysBinds(ctx context.Context, userID string) ([]userDB.Sys
 			UserID:      su.UserID,
 			SysCode:     su.SysCode,
 			Username:    su.Username,
+			VpnEnabled:  su.VpnEnabled,
 			CreatedAt:   su.CreatedAt,
 			LastLoginAt: su.LastLoginAt,
 		})
@@ -40,4 +41,10 @@ func (s *Service) CheckBindStatus(ctx context.Context, userID, sysCode string) e
 		return errors.New("未绑定")
 	}
 	return nil
+}
+
+// ToggleVpnEnabled 切换教务系统 VPN 开关
+func (s *Service) ToggleVpnEnabled(ctx context.Context, userID string, enabled bool) error {
+	v := enabled
+	return s.extSysUserRepo.UpdateVpnEnabled(ctx, userID, "jwxt", &v)
 }
