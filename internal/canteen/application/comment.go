@@ -3,12 +3,12 @@ package application
 import (
 	"context"
 	"errors"
-	"strconv"
 	"time"
 
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
 	userDB "github.com/domye/campus/storage/database/user"
+	"gorm.io/gorm"
 )
 
 // ---------- Comment DTO ----------
@@ -50,25 +50,35 @@ type CommentAdminListRow struct {
 	CampusName  string `json:"campus_name"`
 }
 
-var ErrCommentNotFound = errors.New("资源不存在")
+var (
+	ErrCommentNotFound  = errors.New("资源不存在")
+	ErrContentEmpty     = errors.New("评论内容不能为空")
+)
 
 // ---------- CommentService ----------
 
 // CommentService 评论服务
 type CommentService struct {
-	dbRepo   commentDB.RepoInterface
-	userRepo userDB.UserRepoInterface
+	dbRepo       commentDB.RepoInterface
+	userRepo     userDB.UserRepoInterface
+	windowRepo   canteenDB.RepoInterface
 }
 
 // NewCommentService 创建评论服务
-func NewCommentService(dbRepo commentDB.RepoInterface, userRepo userDB.UserRepoInterface) *CommentService {
-	return &CommentService{dbRepo: dbRepo, userRepo: userRepo}
+func NewCommentService(dbRepo commentDB.RepoInterface, userRepo userDB.UserRepoInterface, windowRepo canteenDB.RepoInterface) *CommentService {
+	return &CommentService{dbRepo: dbRepo, userRepo: userRepo, windowRepo: windowRepo}
 }
 
 // Create 发表评论
 func (cs *CommentService) Create(ctx context.Context, windowID, userID int, content string) (*commentDB.Comment, error) {
 	if content == "" {
-		return nil, strconv.ErrSyntax
+		return nil, ErrContentEmpty
+	}
+	if _, err := cs.windowRepo.GetWindowByID(ctx, windowID); err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, errors.New("窗口不存在")
+		}
+		return nil, err
 	}
 	comment := &commentDB.Comment{
 		WindowID: windowID,

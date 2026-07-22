@@ -7,6 +7,7 @@ import (
 // RepoInterface 食堂 DB 仓库接口。
 type RepoInterface interface {
 	ListWindows(ctx context.Context, campusID, canteenID int, keyword string, page, size int) (total int64, windows []Window, err error)
+	GetWindowByID(ctx context.Context, id int) (*Window, error)
 	CreateWindow(ctx context.Context, w *Window) error
 	UpdateWindow(ctx context.Context, id int, data map[string]any) error
 	DeleteWindow(ctx context.Context, id int) error

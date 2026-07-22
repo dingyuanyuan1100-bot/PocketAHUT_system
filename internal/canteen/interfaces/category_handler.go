@@ -1,11 +1,11 @@
 package interfaces
 
 import (
+	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
+	"github.com/domye/campus/pkg/response"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	"github.com/gin-gonic/gin"
-	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/response"
 )
 
 // ---------- 分类 ----------
@@ -18,7 +18,7 @@ import (
 // @Success 200 {object} response.Response{data=[]canteenDB.DishCategory}
 // @Router /admin/dish-category [get]
 func (h *Handler) ListCategories(c *gin.Context) {
-	list, err := h.svc.ListCategories()
+	list, err := h.svc.ListCategories(c.Request.Context())
 	if err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
 		return

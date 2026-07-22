@@ -99,4 +99,18 @@ func applyDefaults(cfg *Config) {
 	if cfg.RateLimit.Public.Burst == 0 {
 		cfg.RateLimit.Public.Burst = 40
 	}
+
+	// 食堂缓存 TTL 默认值（秒）
+	if cfg.Canteen.CacheTTLWindows == 0 {
+		cfg.Canteen.CacheTTLWindows = 300
+	}
+	if cfg.Canteen.CacheTTLCategories == 0 {
+		cfg.Canteen.CacheTTLCategories = 300
+	}
+	if cfg.Canteen.CacheTTLDishes == 0 {
+		cfg.Canteen.CacheTTLDishes = 120
+	}
+	if cfg.Canteen.CacheTTLCompare == 0 {
+		cfg.Canteen.CacheTTLCompare = 120
+	}
 }

@@ -55,6 +55,14 @@ func (r *Repo) ListWindows(ctx context.Context, campusID, canteenID int, keyword
 	return
 }
 
+func (r *Repo) GetWindowByID(ctx context.Context, id int) (*Window, error) {
+	var w Window
+	if err := r.db.WithContext(ctx).First(&w, id).Error; err != nil {
+		return nil, err
+	}
+	return &w, nil
+}
+
 func (r *Repo) CreateWindow(ctx context.Context, w *Window) error {
 	return r.db.WithContext(ctx).Create(w).Error
 }
