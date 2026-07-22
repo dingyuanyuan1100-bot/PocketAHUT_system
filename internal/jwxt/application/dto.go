@@ -28,11 +28,6 @@ type JwxtClassScheduleRequest struct {
 	Semester string `form:"semester"`
 }
 
-// JwxtWeeklyScheduleRequest 按日期查询周课表请求
-type JwxtWeeklyScheduleRequest struct {
-	Rq string `form:"rq"`
-}
-
 // JwxtTrainingPlanFilter 培养方案筛选参数
 type JwxtTrainingPlanFilter struct {
 	CourseSystem string `form:"course_system"`
@@ -44,11 +39,6 @@ type JwxtTrainingPlanFilter struct {
 // JwxtTextbookRequest 教材查询请求
 type JwxtTextbookRequest struct {
 	Xnxqid string `form:"xnxqid"`
-}
-
-// JwxtRankingProofRequest 成绩排名证明查询请求
-type JwxtRankingProofRequest struct {
-	Dyz string `form:"dyz"` // 打印纸张类型，默认 "0"
 }
 
 // ---------- 对外暴露别名 ----------
