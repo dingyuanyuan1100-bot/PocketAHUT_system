@@ -20,6 +20,7 @@ type SysUserVO struct {
 	UserID      string `json:"user_id"`
 	SysCode     string `json:"sys_code"`
 	Username    string `json:"username"`
+	VpnEnabled  *bool  `json:"vpn_enabled,omitempty"`
 	CreatedAt   int    `json:"created_at"`
 	LastLoginAt int    `json:"last_login_at"`
 }

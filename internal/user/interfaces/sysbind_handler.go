@@ -181,3 +181,34 @@ func (h *SysBindHandler) SysUnbind(c *gin.Context) {
 
 	response.Success(c, "解绑成功")
 }
+
+// SysVpnToggle godoc
+// @Summary 切换教务系统 VPN 开关
+// @Description 切换教务系统请求是否通过智慧校园 VPN 代理
+// @Tags 用户
+// @Security BearerAuth
+// @Param request body userApp.VpnToggleRequest true "VPN 开关"
+// @Success 200 {object} response.Response
+// @Failure 400 {object} response.Response "参数错误"
+// @Failure 401 {object} response.Response "未登录"
+// @Router /user/sys/vpn [put]
+func (h *SysBindHandler) SysVpnToggle(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		response.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	var req userApp.VpnToggleRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		return
+	}
+
+	if err := h.svc.ToggleVpnEnabled(c.Request.Context(), userID, req.Enabled); err != nil {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBadRequest, "切换失败: "+err.Error()))
+		return
+	}
+
+	response.Success(c, gin.H{"vpn_enabled": req.Enabled})
+}

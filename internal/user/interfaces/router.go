@@ -42,6 +42,7 @@ func RegisterRoutes(h *Handler, sysBindH *SysBindHandler) router.Registrant {
 					sysGroup.GET("/list", sysBindH.SysList)
 					sysGroup.GET("/status", sysBindH.SysStatus)
 					sysGroup.POST("/unbind", sysBindH.SysUnbind)
+					sysGroup.PUT("/vpn", sysBindH.SysVpnToggle)
 				}
 			}
 		}

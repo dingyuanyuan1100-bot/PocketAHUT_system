@@ -103,10 +103,7 @@ func initServices(in *Input, r *repos) *services {
 	elecClient := client.NewElectricityClient(in.ClientFactory.SharedTransport(), r.extSysUserCred, proxyURL, in.Config.Electricity.Username, in.Config.Electricity.Password)
 	electricitySvc := electricityApp.NewService(&elecClient, r.dormDB)
 
-	jwxtSvc := jwxtApp.NewService(in.ClientFactory.NewJwxtClient(), nil, r.extSysUserDB, r.extSysUserCred, r.jwxtCache)
-	if in.Config.Client.JwxtVpnEnabled {
-		jwxtSvc = jwxtApp.NewService(in.ClientFactory.NewJwxtClient(), vpnCasSvc, r.extSysUserDB, r.extSysUserCred, r.jwxtCache)
-	}
+	jwxtSvc := jwxtApp.NewService(in.ClientFactory.NewJwxtClient(), vpnCasSvc, r.extSysUserDB, r.extSysUserCred, r.jwxtCache)
 
 	return &services{
 		vpnCasSvc:      vpnCasSvc,

@@ -67,11 +67,23 @@ func (s *Service) resolveVPNCreds(ctx context.Context, sysUserAccount string) (s
 	return vpnUser.Username, vpnUser.Password, nil
 }
 
+// isVpnEnabled 检查当前用户是否启用 VPN 代理
+func (s *Service) isVpnEnabled(ctx context.Context, userID string) bool {
+	if s.vpnCasService == nil {
+		return false
+	}
+	sysUser, err := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, extSysUserCache.JwxtSysCode)
+	if err != nil || sysUser.VpnEnabled == nil {
+		return false
+	}
+	return *sysUser.VpnEnabled
+}
+
 // ---------- 通用请求入口 ----------
 
 // JwxtRequest 通用请求（自动 session 管理 + 重试，VPN/直连自适应）
 func (s *Service) JwxtRequest(ctx context.Context, userID, method, path string, params map[string]string) ([]byte, error) {
-	if s.vpnCasService != nil {
+	if s.isVpnEnabled(ctx, userID) {
 		return s.jwxtRequestViaVPN(ctx, userID, method, path, params)
 	}
 	return s.jwxtRequestDirect(ctx, userID, method, path, params)
@@ -79,7 +91,7 @@ func (s *Service) JwxtRequest(ctx context.Context, userID, method, path string, 
 
 // JwxtRequestTimeout 使用自定义超时执行教务系统请求，适用于上游响应较慢的场景（如 PDF 下载）。
 func (s *Service) JwxtRequestTimeout(ctx context.Context, userID, method, path string, params map[string]string, timeout time.Duration) ([]byte, error) {
-	if s.vpnCasService != nil {
+	if s.isVpnEnabled(ctx, userID) {
 		return s.jwxtRequestViaVPNTimeout(ctx, userID, method, path, params, timeout)
 	}
 	return s.jwxtRequestDirectTimeout(ctx, userID, method, path, params, timeout)
