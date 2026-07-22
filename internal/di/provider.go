@@ -152,7 +152,13 @@ func initScheduler(in *Input, r *repos, svcs *services) router.Registrant {
 	taskHandler := schedulerIF.NewHandler(nil, &r.userDB, &r.userTaskConfigDB)
 
 	if in.Config.Scheduler.Enabled {
-		sch := schedulerApp.NewScheduler(in.Config, svcs.electricitySvc, svcs.jwxtSvc, in.ClientFactory.MailClient(), r.kvCache, &r.userDB, &r.userTaskConfigDB, r.dormDB, r.extSysUserDB)
+		schedulerCfg := schedulerApp.SchedulerConfig{
+			AirThreshold:               in.Config.Scheduler.AirThreshold,
+			RoomThreshold:              in.Config.Scheduler.RoomThreshold,
+			AutoDisableGradeDays:       in.Config.Scheduler.AutoDisableGradeDays,
+			AutoDisableElectricityDays: in.Config.Scheduler.AutoDisableElectricityDays,
+		}
+		sch := schedulerApp.NewScheduler(schedulerCfg, svcs.electricitySvc, svcs.jwxtSvc, in.ClientFactory.MailClient(), r.kvCache, &r.userDB, &r.userTaskConfigDB, r.dormDB, r.extSysUserDB)
 		if err := sch.SetElectricityTemplate(in.Templates.LowElectricity); err != nil {
 			common.SysError(err.Error())
 		}

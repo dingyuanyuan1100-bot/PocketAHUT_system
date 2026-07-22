@@ -8,7 +8,6 @@ import (
 
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/config"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	kvCache "github.com/domye/campus/storage/redis/kv"
@@ -16,6 +15,14 @@ import (
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	userDB "github.com/domye/campus/storage/database/user"
 )
+
+// SchedulerConfig 调度器配置参数
+type SchedulerConfig struct {
+	AirThreshold               float64
+	RoomThreshold              float64
+	AutoDisableGradeDays       int
+	AutoDisableElectricityDays int
+}
 
 // Scheduler 定时任务调度器
 type Scheduler struct {
@@ -57,15 +64,15 @@ func (s *Scheduler) SetGradeTemplate(tmplBytes []byte) error {
 }
 
 // NewScheduler 创建调度器
-func NewScheduler(cfg *config.Config, electricityService *electricityApp.Service, jwxtService *jwxtApp.Service, mailGW client.MailGateway, kvRepo *kvCache.KvRepo, userRepo userDB.UserRepoInterface, userTaskConfigRepo userDB.UserTaskConfigRepoInterface, dormRepo dormDB.DormRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface) *Scheduler {
+func NewScheduler(cfg SchedulerConfig, electricityService *electricityApp.Service, jwxtService *jwxtApp.Service, mailGW client.MailGateway, kvRepo *kvCache.KvRepo, userRepo userDB.UserRepoInterface, userTaskConfigRepo userDB.UserTaskConfigRepoInterface, dormRepo dormDB.DormRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface) *Scheduler {
 	return &Scheduler{
 		electricityService: electricityService,
 		jwxtService:        jwxtService,
 		mailGW:             mailGW,
-		airThreshold:       cfg.Scheduler.AirThreshold,
-		roomThreshold:      cfg.Scheduler.RoomThreshold,
-		gradeDisableDays:   cfg.Scheduler.AutoDisableGradeDays,
-		elecDisableDays:    cfg.Scheduler.AutoDisableElectricityDays,
+		airThreshold:       cfg.AirThreshold,
+		roomThreshold:      cfg.RoomThreshold,
+		gradeDisableDays:   cfg.AutoDisableGradeDays,
+		elecDisableDays:    cfg.AutoDisableElectricityDays,
 		sem:                make(chan struct{}, 10),
 		kvRepo:             kvRepo,
 		userRepo:           userRepo,
