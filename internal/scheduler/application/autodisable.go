@@ -45,8 +45,7 @@ func (s *Scheduler) checkAutoDisable(ctx context.Context, userID int, taskType s
 	}
 
 	// 超过最大天数 → 自动关闭
-	_ = s.userTaskConfigRepo.DeleteTaskConfig(ctx, userID, taskType)
-	_ = s.kvRepo.Del(ctx, key)
+	// TODO: 关闭任务实现
 
 	// 发送关闭通知邮件
 	user, _ := s.userRepo.GetUserByID(ctx, fmt.Sprintf("%d", userID))
