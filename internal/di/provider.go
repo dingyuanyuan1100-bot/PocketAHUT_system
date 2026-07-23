@@ -146,7 +146,10 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 
 // initScheduler 初始化调度器并返回其 Registrant。
 func initScheduler(in *Input, r *repos, svcs *services) router.Registrant {
-	taskHandler := schedulerIF.NewHandler(nil, &r.userDB, &r.userTaskConfigDB)
+	taskHandler := schedulerIF.NewHandler(
+		nil,
+		&r.userDB,
+		&r.userTaskConfigDB)
 
 	if in.Config.Scheduler.Enabled {
 		schedulerCfg := schedulerApp.SchedulerConfig{
@@ -155,7 +158,16 @@ func initScheduler(in *Input, r *repos, svcs *services) router.Registrant {
 			AutoDisableGradeDays:       in.Config.Scheduler.AutoDisableGradeDays,
 			AutoDisableElectricityDays: in.Config.Scheduler.AutoDisableElectricityDays,
 		}
-		sch := schedulerApp.NewScheduler(schedulerCfg, svcs.electricitySvc, svcs.jwxtSvc, in.ClientFactory.MailClient(), r.kvCache, &r.userDB, &r.userTaskConfigDB, r.dormDB, r.extSysUserDB)
+		sch := schedulerApp.NewScheduler(
+			schedulerCfg,
+			svcs.electricitySvc,
+			svcs.jwxtSvc,
+			in.ClientFactory.MailClient(),
+			r.kvCache,
+			&r.userDB,
+			&r.userTaskConfigDB,
+			r.dormDB,
+			r.extSysUserDB)
 		if err := sch.SetElectricityTemplate(in.Templates.LowElectricity); err != nil {
 			common.SysError(err.Error())
 		}
