@@ -39,20 +39,16 @@ type UserTaskConfigRepoInterface interface {
 
 // UserElectricityTaskConfigRepoInterface 用户电费任务配置仓库接口
 type UserElectricityTaskConfigRepoInterface interface {
-	CreateElectricityTaskConfig(ctx context.Context, taskCfg *UserTaskConfig, elecCfg *UserElectricityTaskConfig) error
-	GetElectricityTaskConfig(ctx context.Context, userID int) (*UserElectricityTaskConfigWithTask, error)
-	GetElectricityConfigsByPushTime(ctx context.Context, hhmm string) ([]UserElectricityTaskConfigWithTask, error)
-	UpdateElectricityTaskConfig(ctx context.Context, taskCfg *UserTaskConfig, elecCfg *UserElectricityTaskConfig) error
+	CreateElectricityTask(ctx context.Context, input UserElectricityTaskCreate) error
+	GetElectricityTaskConfig(ctx context.Context, userID int) (*UserElectricityTaskResult, error)
+	UpdateElectricityTask(ctx context.Context, input UserElectricityTaskUpdate) error
 	DeleteElectricityTaskConfig(ctx context.Context, userID int) error
 }
 
 // UserGradeTaskConfigRepoInterface 用户成绩任务配置仓库接口
 type UserGradeTaskConfigRepoInterface interface {
-	CreateGradeTaskConfig(ctx context.Context, taskCfg *UserTaskConfig, gradeCfg *UserGradeTaskConfig) error
-	GetGradeTaskConfig(ctx context.Context, userID int) (*UserGradeTaskConfigWithTask, error)
-	GetEnabledGradeConfigs(ctx context.Context) ([]UserGradeTaskConfigWithTask, error)
-	GetDueGradeConfigs(ctx context.Context, nowUnix int64) ([]UserGradeTaskConfigWithTask, error)
-	UpdateGradeTaskConfig(ctx context.Context, taskCfg *UserTaskConfig, gradeCfg *UserGradeTaskConfig) error
-	UpdateGradeTaskCheckTime(ctx context.Context, taskConfigID int) error
+	CreateGradeTask(ctx context.Context, input UserGradeTaskCreate) error
+	GetGradeTaskConfig(ctx context.Context, userID int) (*UserGradeTaskResult, error)
+	UpdateGradeTask(ctx context.Context, input UserGradeTaskUpdate) error
 	DeleteGradeTaskConfig(ctx context.Context, userID int) error
 }
