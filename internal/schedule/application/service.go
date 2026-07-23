@@ -1,10 +1,11 @@
 package application
 
 import (
+	"context"
 	"fmt"
 	htmltemplate "html/template"
+	"strconv"
 	"sync"
-	"time"
 
 	"github.com/domye/campus/client"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
@@ -23,6 +24,83 @@ type SchedulerConfig struct {
 	AutoDisableElectricityDays int
 }
 
+// TaskConfigService 处理用户定时任务配置用例。
+type TaskConfigService struct {
+	userRepo           userDB.UserRepoInterface
+	userTaskConfigRepo userDB.UserTaskConfigRepoInterface
+	userElecTaskRepo   userDB.UserElectricityTaskConfigRepoInterface
+	userGradeTaskRepo  userDB.UserGradeTaskConfigRepoInterface
+}
+
+// NewTaskConfigService 创建用户定时任务配置服务。
+func NewTaskConfigService(userRepo userDB.UserRepoInterface, userTaskConfigRepo userDB.UserTaskConfigRepoInterface, userElecTaskRepo userDB.UserElectricityTaskConfigRepoInterface, userGradeTaskRepo userDB.UserGradeTaskConfigRepoInterface) *TaskConfigService {
+	return &TaskConfigService{
+		userRepo:           userRepo,
+		userTaskConfigRepo: userTaskConfigRepo,
+		userElecTaskRepo:   userElecTaskRepo,
+		userGradeTaskRepo:  userGradeTaskRepo,
+	}
+}
+
+// HasBoundEmail 判断用户是否已绑定邮箱。
+func (s *TaskConfigService) HasBoundEmail(ctx context.Context, userID int) (bool, error) {
+	user, err := s.userRepo.GetUserByID(ctx, strconv.Itoa(userID))
+	if err != nil {
+		return false, err
+	}
+	return user.Email != nil && *user.Email != "", nil
+}
+
+// ListTasks 获取用户所有任务配置。
+func (s *TaskConfigService) ListTasks(ctx context.Context, userID int) (*ListTasksResponse, error) {
+	configs, err := s.userTaskConfigRepo.GetTaskConfigsByUserID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	tasks := make([]TaskConfigResponse, 0, len(configs))
+	for _, cfg := range configs {
+		tasks = append(tasks, TaskConfigResponse{
+			TaskType:             cfg.TaskType,
+			Enabled:              cfg.Enabled,
+			WindowStartMinute:    cfg.WindowStartMinute,
+			WindowEndMinute:      cfg.WindowEndMinute,
+			CheckIntervalMinutes: cfg.CheckIntervalMinutes,
+		})
+	}
+
+	return &ListTasksResponse{Tasks: tasks}, nil
+}
+
+// UpsertElectricityTask 创建或更新电费提醒任务配置。
+func (s *TaskConfigService) UpsertElectricityTask(ctx context.Context, userID int, req UpsertElectricityRequest) error {
+	return s.userElecTaskRepo.UpsertElectricityTask(ctx, userDB.UserElectricityTaskUpdate{
+		UserID:               userID,
+		Enabled:              req.Enabled,
+		WindowStartMinute:    req.WindowStartMinute,
+		WindowEndMinute:      req.WindowEndMinute,
+		CheckIntervalMinutes: req.CheckIntervalMinutes,
+		AirRemindThreshold:   req.AirRemindThreshold,
+		RoomRemindThreshold:  req.RoomRemindThreshold,
+	})
+}
+
+// UpsertGradeTask 创建或更新成绩提醒任务配置。
+func (s *TaskConfigService) UpsertGradeTask(ctx context.Context, userID int, req UpsertGradeRequest) error {
+	return s.userGradeTaskRepo.UpsertGradeTask(ctx, userDB.UserGradeTaskUpdate{
+		UserID:               userID,
+		Enabled:              req.Enabled,
+		WindowStartMinute:    req.WindowStartMinute,
+		WindowEndMinute:      req.WindowEndMinute,
+		CheckIntervalMinutes: req.CheckIntervalMinutes,
+	})
+}
+
+// DeleteTask 删除指定类型的任务配置。
+func (s *TaskConfigService) DeleteTask(ctx context.Context, userID int, taskType string) error {
+	return s.userTaskConfigRepo.DeleteTaskConfig(ctx, userID, taskType)
+}
+
 // Scheduler 定时任务调度器
 type Scheduler struct {
 	electricityService *electricityApp.Service
@@ -38,6 +116,7 @@ type Scheduler struct {
 	kvRepo             *kvCache.KvRepo
 	userRepo           userDB.UserRepoInterface
 	userTaskConfigRepo userDB.UserTaskConfigRepoInterface
+	userElecTaskRepo   userDB.UserElectricityTaskConfigRepoInterface
 	dormRepo           dormDB.DormRepoInterface
 	extSysUserRepo     extSysUserDB.ExtUserRepoInterface
 
@@ -46,45 +125,6 @@ type Scheduler struct {
 	tasks    map[int]*schedulerTask
 	wakeCh   chan struct{}
 	versions map[int]int64
-}
-
-type schedulerTask struct {
-	schedule userDB.UserTaskSchedule
-	nextRun  time.Time
-	index    int
-	version  int64
-}
-
-type schedulerTaskHeap []*schedulerTask
-
-func (h schedulerTaskHeap) Len() int { return len(h) }
-
-func (h schedulerTaskHeap) Less(i, j int) bool {
-	if h[i].nextRun.Equal(h[j].nextRun) {
-		return h[i].schedule.TaskConfigID < h[j].schedule.TaskConfigID
-	}
-	return h[i].nextRun.Before(h[j].nextRun)
-}
-
-func (h schedulerTaskHeap) Swap(i, j int) {
-	h[i], h[j] = h[j], h[i]
-	h[i].index = i
-	h[j].index = j
-}
-
-func (h *schedulerTaskHeap) Push(x any) {
-	task := x.(*schedulerTask)
-	task.index = len(*h)
-	*h = append(*h, task)
-}
-
-func (h *schedulerTaskHeap) Pop() any {
-	old := *h
-	n := len(old)
-	task := old[n-1]
-	task.index = -1
-	*h = old[:n-1]
-	return task
 }
 
 // SetElectricityTemplate 设置电费提醒邮件模板
@@ -108,7 +148,7 @@ func (s *Scheduler) SetGradeTemplate(tmplBytes []byte) error {
 }
 
 // NewScheduler 创建调度器
-func NewScheduler(cfg SchedulerConfig, electricityService *electricityApp.Service, jwxtService *jwxtApp.Service, mailGW client.MailGateway, kvRepo *kvCache.KvRepo, userRepo userDB.UserRepoInterface, userTaskConfigRepo userDB.UserTaskConfigRepoInterface, dormRepo dormDB.DormRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface) *Scheduler {
+func NewScheduler(cfg SchedulerConfig, electricityService *electricityApp.Service, jwxtService *jwxtApp.Service, mailGW client.MailGateway, kvRepo *kvCache.KvRepo, userRepo userDB.UserRepoInterface, userTaskConfigRepo userDB.UserTaskConfigRepoInterface, userElecTaskRepo userDB.UserElectricityTaskConfigRepoInterface, dormRepo dormDB.DormRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface) *Scheduler {
 	return &Scheduler{
 		electricityService: electricityService,
 		jwxtService:        jwxtService,
@@ -121,6 +161,7 @@ func NewScheduler(cfg SchedulerConfig, electricityService *electricityApp.Servic
 		kvRepo:             kvRepo,
 		userRepo:           userRepo,
 		userTaskConfigRepo: userTaskConfigRepo,
+		userElecTaskRepo:   userElecTaskRepo,
 		dormRepo:           dormRepo,
 		extSysUserRepo:     extSysUserRepo,
 		queue:              schedulerTaskHeap{},

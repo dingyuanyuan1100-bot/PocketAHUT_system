@@ -2,7 +2,6 @@ package interfaces
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/domye/campus/internal/schedule/application"
 	"github.com/domye/campus/middleware"
@@ -13,17 +12,14 @@ import (
 
 // Handler 定时任务 HTTP 处理器
 type Handler struct {
-	svc                     *application.Scheduler
-	userRepo                userDB.UserRepoInterface
-	userTaskConfigRepo      userDB.UserTaskConfigRepoInterface
-	userTaskElectricityRepo userDB.UserElectricityTaskConfigRepoInterface
-	userTaskGradeRepo       userDB.UserGradeTaskConfigRepoInterface
+	scheduler     *application.Scheduler
+	taskConfigSvc *application.TaskConfigService
 }
 
 // requireBoundEmail 检查当前用户是否已绑定邮箱，未绑定时直接写入 HTTP 错误响应。
 func (h *Handler) requireBoundEmail(c *gin.Context, userID int) bool {
-	user, err := h.userRepo.GetUserByID(c.Request.Context(), strconv.Itoa(userID))
-	if err != nil || user.Email == nil || *user.Email == "" {
+	bound, err := h.taskConfigSvc.HasBoundEmail(c.Request.Context(), userID)
+	if err != nil || !bound {
 		response.Fail(c, http.StatusBadRequest, "请先绑定邮箱")
 		return false
 	}
@@ -31,8 +27,8 @@ func (h *Handler) requireBoundEmail(c *gin.Context, userID int) bool {
 }
 
 // NewHandler 创建定时任务处理器
-func NewHandler(s *application.Scheduler, userRepo userDB.UserRepoInterface, userTaskConfigRepo userDB.UserTaskConfigRepoInterface) *Handler {
-	return &Handler{svc: s, userRepo: userRepo, userTaskConfigRepo: userTaskConfigRepo}
+func NewHandler(s *application.Scheduler, taskConfigSvc *application.TaskConfigService) *Handler {
+	return &Handler{scheduler: s, taskConfigSvc: taskConfigSvc}
 }
 
 // ListTasks 获取当前用户所有任务配置
@@ -49,27 +45,14 @@ func (h *Handler) ListTasks(c *gin.Context) {
 		return
 	}
 
-	// 从数据库查询通用任务列表
-	configs, err := h.userTaskConfigRepo.GetTaskConfigsByUserID(c.Request.Context(), userID)
+	tasks, err := h.taskConfigSvc.ListTasks(c.Request.Context(), userID)
 	if err != nil {
 		response.Fail(c, http.StatusInternalServerError, "查询失败")
 		return
 	}
 
-	// 构造给前端的dto并将数据库数据写入
-	tasks := make([]application.TaskConfigResponse, 0, len(configs))
-	for _, cfg := range configs {
-		tasks = append(tasks, application.TaskConfigResponse{
-			TaskType:             cfg.TaskType,
-			Enabled:              cfg.Enabled,
-			WindowStartMinute:    cfg.WindowStartMinute,
-			WindowEndMinute:      cfg.WindowEndMinute,
-			CheckIntervalMinutes: cfg.CheckIntervalMinutes,
-		})
-	}
-
 	// 返回任务列表成功响应
-	response.Success(c, application.ListTasksResponse{Tasks: tasks})
+	response.Success(c, tasks)
 }
 
 // UpsertElectricityTask 创建或更新电费提醒任务配置
@@ -100,21 +83,7 @@ func (h *Handler) UpsertElectricityTask(c *gin.Context) {
 		return
 	}
 
-	// 转换请求层DTO到数据库DTO
-	update := userDB.UserElectricityTaskUpdate{
-		UserID:               userID,
-		Enabled:              req.Enabled,
-		WindowStartMinute:    req.WindowStartMinute,
-		WindowEndMinute:      req.WindowEndMinute,
-		CheckIntervalMinutes: req.CheckIntervalMinutes,
-		AirRemindThreshold:   req.AirRemindThreshold,
-		RoomRemindThreshold:  req.RoomRemindThreshold,
-	}
-
-	// 更新落库
-	if err := h.userTaskElectricityRepo.UpsertElectricityTask(
-		c.Request.Context(),
-		update); err != nil {
+	if err := h.taskConfigSvc.UpsertElectricityTask(c.Request.Context(), userID, req); err != nil {
 		response.Fail(c, http.StatusInternalServerError, "保存失败")
 		return
 	}
@@ -148,16 +117,7 @@ func (h *Handler) UpsertGradeTask(c *gin.Context) {
 		return
 	}
 
-	update := &userDB.UserGradeTaskUpdate{
-		UserID:               userID,
-		Enabled:              req.Enabled,
-		WindowStartMinute:    req.WindowStartMinute,
-		WindowEndMinute:      req.WindowEndMinute,
-		CheckIntervalMinutes: req.CheckIntervalMinutes,
-	}
-
-	if err := h.userTaskGradeRepo.UpsertGradeTask(c.Request.Context(),
-		*update); err != nil {
+	if err := h.taskConfigSvc.UpsertGradeTask(c.Request.Context(), userID, req); err != nil {
 		response.Fail(c, http.StatusInternalServerError, "保存失败")
 		return
 	}
@@ -185,7 +145,7 @@ func (h *Handler) DeleteTask(c *gin.Context) {
 		return
 	}
 
-	if err := h.userTaskConfigRepo.DeleteTaskConfig(c.Request.Context(), userID, taskType); err != nil {
+	if err := h.taskConfigSvc.DeleteTask(c.Request.Context(), userID, taskType); err != nil {
 		response.Fail(c, http.StatusInternalServerError, "删除失败")
 		return
 	}

@@ -74,6 +74,8 @@ func initRepos(in *Input) *repos {
 		userDB:           userDB.NewUserRepo(db),
 		userSessionDB:    userDB.NewUserSessionRepo(db),
 		userTaskConfigDB: userDB.NewUserTaskConfigRepo(db),
+		userElecTaskDB:   userDB.NewUserElectricityTaskConfigRepo(db),
+		userGradeTaskDB:  userDB.NewUserGradeTaskConfigRepo(db),
 
 		canteenCache:   canteenCache.NewCanteenCacheRepo(rdb),
 		extSysUserCred: extSysUserCache.NewSysCredentialRepo(rdb),
@@ -146,10 +148,12 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 
 // initScheduler 初始化调度器并返回其 Registrant。
 func initScheduler(in *Input, r *repos, svcs *services) router.Registrant {
-	taskHandler := schedulerIF.NewHandler(
-		nil,
+	taskConfigSvc := schedulerApp.NewTaskConfigService(
 		&r.userDB,
-		&r.userTaskConfigDB)
+		&r.userTaskConfigDB,
+		&r.userElecTaskDB,
+		&r.userGradeTaskDB)
+	taskHandler := schedulerIF.NewHandler(nil, taskConfigSvc)
 
 	if in.Config.Scheduler.Enabled {
 		schedulerCfg := schedulerApp.SchedulerConfig{
@@ -166,6 +170,7 @@ func initScheduler(in *Input, r *repos, svcs *services) router.Registrant {
 			r.kvCache,
 			&r.userDB,
 			&r.userTaskConfigDB,
+			&r.userElecTaskDB,
 			r.dormDB,
 			r.extSysUserDB)
 		if err := sch.SetElectricityTemplate(in.Templates.LowElectricity); err != nil {
@@ -174,7 +179,7 @@ func initScheduler(in *Input, r *repos, svcs *services) router.Registrant {
 		if err := sch.SetGradeTemplate(in.Templates.GradeUpdate); err != nil {
 			common.SysError(err.Error())
 		}
-		taskHandler = schedulerIF.NewHandler(sch, &r.userDB, &r.userTaskConfigDB)
+		taskHandler = schedulerIF.NewHandler(sch, taskConfigSvc)
 		// 创建与应用程序关闭信号关联的生命周期 context
 		schedCtx, schedCancel := context.WithCancel(context.Background())
 		common.Go(func() {

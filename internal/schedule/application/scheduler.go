@@ -4,7 +4,6 @@ import (
 	"container/heap"
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/domye/campus/common"
@@ -13,9 +12,9 @@ import (
 
 // Start 启动调度器，初始化内存任务队列后按队首任务时间驱动 timer。
 func (s *Scheduler) Start(ctx context.Context) {
-	common.SysLog(fmt.Sprintf("scheduler: 已启动（空调阈值=%.1f度, 房间阈值=%.1f度）", s.airThreshold, s.roomThreshold))
+	common.SysLog("定时任务调度器已启动")
 	if err := s.loadSchedules(ctx); err != nil {
-		common.SysError("scheduler: 初始化任务队列失败: " + err.Error())
+		common.SysError("定时调度器初始化任务队列失败: " + err.Error())
 	}
 
 	timer := time.NewTimer(time.Hour)
@@ -25,6 +24,7 @@ func (s *Scheduler) Start(ctx context.Context) {
 	defer timer.Stop()
 
 	for {
+		// 每轮循环都重新读取堆顶时间，保证 RefreshTask/RemoveTask 唤醒后能立即调整 timer。
 		next, ok := s.peekNextRun()
 		if ok {
 			d := time.Until(next)
@@ -38,9 +38,10 @@ func (s *Scheduler) Start(ctx context.Context) {
 
 		select {
 		case <-ctx.Done():
-			common.SysLog("scheduler: 已停止")
+			common.SysLog("定时调度器已停止")
 			return
 		case <-s.wakeCh:
+			// 内存队列发生变更，仅重算下一次触发时间，不直接执行任务。
 			continue
 		case <-timer.C:
 			s.dispatchDue(ctx, time.Now())
@@ -48,6 +49,8 @@ func (s *Scheduler) Start(ctx context.Context) {
 	}
 }
 
+// loadSchedules 将数据库中所有启用任务加载到内存最小堆。
+// 如果任务还没有 runtime 记录，会按当前配置计算首次执行时间并补齐持久化数据。
 func (s *Scheduler) loadSchedules(ctx context.Context) error {
 	now := time.Now()
 	schedules, err := s.userTaskConfigRepo.ListEnabledTaskSchedules(ctx)
@@ -60,6 +63,7 @@ func (s *Scheduler) loadSchedules(ctx context.Context) error {
 	for _, schedule := range schedules {
 		nextRun := time.Unix(schedule.NextRunAt, 0)
 		if schedule.NextRunAt <= 0 {
+			// 历史任务或新任务可能没有 next_run_at，这里即时补种，避免启动后立即全部执行。
 			nextRun = s.calculateNextRunAt(schedule, now)
 			seeds = append(seeds, userDB.TaskRuntimeSeed{
 				TaskConfigID: schedule.TaskConfigID,
@@ -81,6 +85,7 @@ func (s *Scheduler) loadSchedules(ctx context.Context) error {
 	}
 
 	s.mu.Lock()
+	// 重新构建整棵堆，确保启动阶段不会继承旧的内存状态。
 	s.queue = schedulerTaskHeap{}
 	s.tasks = make(map[int]*schedulerTask, len(tasks))
 	s.versions = make(map[int]int64, len(tasks))
@@ -90,7 +95,7 @@ func (s *Scheduler) loadSchedules(ctx context.Context) error {
 	}
 	s.mu.Unlock()
 	s.wake()
-	common.SysLog(fmt.Sprintf("scheduler: 已加载 %d 个启用任务", len(tasks)))
+	common.SysLog(fmt.Sprintf("定时调度器: 已加载 %d 个启用任务", len(tasks)))
 	return nil
 }
 
@@ -127,163 +132,16 @@ func (s *Scheduler) RemoveTask(taskConfigID int) {
 		heap.Remove(&s.queue, old.index)
 	}
 	delete(s.tasks, taskConfigID)
+	// 递增版本号，使已经弹出并正在执行的旧任务完成后不会重新入队。
 	s.versions[taskConfigID]++
 	s.mu.Unlock()
 	s.wake()
 }
 
-func (s *Scheduler) dispatchDue(ctx context.Context, now time.Time) {
-	for {
-		task := s.popDue(now)
-		if task == nil {
-			return
-		}
-		s.dispatch(ctx, task)
-	}
-}
-
-func (s *Scheduler) dispatch(ctx context.Context, task *schedulerTask) {
-	s.sem <- struct{}{}
-	common.Go(func() {
-		defer func() { <-s.sem }()
-
-		// 幂等锁：同用户同任务同天只执行一次
-		lockKey := fmt.Sprintf("task:lock:%d:%s:%s", task.schedule.UserID, task.schedule.TaskType, time.Now().Format("2006-01-02"))
-		ok, err := s.kvRepo.SetNX(ctx, lockKey, "1", 2*time.Hour)
-		if err != nil {
-			s.finishTask(ctx, task, false, err)
-			return
-		}
-		if !ok {
-			s.finishTask(ctx, task, true, nil)
-			return
-		}
-
-		// 任务具体执行逻辑后续接入；当前先搭建调度、持久化和重新入队框架。
-		common.SysLog(fmt.Sprintf("scheduler: dispatch task_config_id=%d user=%d type=%s", task.schedule.TaskConfigID, task.schedule.UserID, task.schedule.TaskType))
-		s.finishTask(ctx, task, true, nil)
-	})
-}
-
-func (s *Scheduler) finishTask(ctx context.Context, task *schedulerTask, success bool, runErr error) {
-	now := time.Now()
-	nextRun := s.calculateNextRunAt(task.schedule, now)
-	lastError := ""
-	if runErr != nil {
-		lastError = truncateString(runErr.Error(), 512)
-		common.SysLog(fmt.Sprintf("scheduler: task_config_id=%d user=%d type=%s: %v", task.schedule.TaskConfigID, task.schedule.UserID, task.schedule.TaskType, runErr))
-	}
-
-	update := userDB.TaskRuntimeUpdate{
-		TaskConfigID: task.schedule.TaskConfigID,
-		LastRunAt:    now.Unix(),
-		NextRunAt:    nextRun.Unix(),
-		Success:      success,
-		LastError:    lastError,
-	}
-	if success {
-		update.LastSuccessAt = now.Unix()
-	}
-
-	if err := s.userTaskConfigRepo.UpdateTaskRuntimeAfterRun(ctx, update); err != nil {
-		common.SysError(fmt.Sprintf("scheduler: 持久化任务运行状态失败 task_config_id=%d: %v", task.schedule.TaskConfigID, err))
-		nextRun = now.Add(time.Minute)
-	}
-
-	task.schedule.LastRunAt = update.LastRunAt
-	task.schedule.NextRunAt = nextRun.Unix()
-	if success {
-		task.schedule.LastSuccessAt = update.LastSuccessAt
-		task.schedule.LastError = ""
-		task.schedule.FailCount = 0
-	} else {
-		task.schedule.LastError = lastError
-		task.schedule.FailCount++
-	}
-	task.nextRun = nextRun
-	task.index = -1
-
-	s.mu.Lock()
-	if s.versions[task.schedule.TaskConfigID] == task.version {
-		s.pushOrReplaceLocked(task)
-	}
-	s.mu.Unlock()
-	s.wake()
-}
-
-func (s *Scheduler) calculateNextRunAt(schedule userDB.UserTaskSchedule, now time.Time) time.Time {
-	base := now.Add(time.Duration(schedule.CheckIntervalMinutes) * time.Minute)
-	return clampToWindow(base, schedule.WindowStartMinute, schedule.WindowEndMinute)
-}
-
-func clampToWindow(t time.Time, startMinute, endMinute int) time.Time {
-	dayStart := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
-	windowStart := dayStart.Add(time.Duration(startMinute) * time.Minute)
-	windowEnd := dayStart.Add(time.Duration(endMinute) * time.Minute)
-	if t.Before(windowStart) {
-		return windowStart
-	}
-	if !t.Before(windowEnd) {
-		return dayStart.AddDate(0, 0, 1).Add(time.Duration(startMinute) * time.Minute)
-	}
-	return t
-}
-
-func (s *Scheduler) pushOrReplaceLocked(task *schedulerTask) {
-	id := task.schedule.TaskConfigID
-	if old := s.tasks[id]; old != nil && old.index >= 0 {
-		heap.Remove(&s.queue, old.index)
-	}
-	s.versions[id]++
-	task.version = s.versions[id]
-	s.tasks[id] = task
-	heap.Push(&s.queue, task)
-}
-
-func (s *Scheduler) peekNextRun() (time.Time, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if len(s.queue) == 0 {
-		return time.Time{}, false
-	}
-	return s.queue[0].nextRun, true
-}
-
-func (s *Scheduler) popDue(now time.Time) *schedulerTask {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if len(s.queue) == 0 || s.queue[0].nextRun.After(now) {
-		return nil
-	}
-	task := heap.Pop(&s.queue).(*schedulerTask)
-	delete(s.tasks, task.schedule.TaskConfigID)
-	return task
-}
-
+// wake 非阻塞通知 Start 重新计算 timer，通道满时说明已有唤醒信号待处理。
 func (s *Scheduler) wake() {
 	select {
 	case s.wakeCh <- struct{}{}:
 	default:
 	}
-}
-
-func resetTimer(timer *time.Timer, d time.Duration) {
-	stopTimer(timer)
-	timer.Reset(d)
-}
-
-func stopTimer(timer *time.Timer) {
-	if !timer.Stop() {
-		select {
-		case <-timer.C:
-		default:
-		}
-	}
-}
-
-func truncateString(s string, max int) string {
-	if max <= 0 || len(s) <= max {
-		return s
-	}
-	return strings.TrimSpace(s[:max])
 }
