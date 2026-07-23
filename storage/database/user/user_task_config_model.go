@@ -8,9 +8,9 @@ import (
 
 // UserTaskConfig 用户通用定时任务配置
 type UserTaskConfig struct {
-	ID                   int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	ID                   int    `json:"id" gorm:"primaryKey;autoIncrement;uniqueIndex:idx_user_task_config_id_type"`
 	UserID               int    `json:"user_id" gorm:"not null;uniqueIndex:idx_user_task_type;comment:用户ID"`
-	TaskType             string `json:"task_type" gorm:"size:20;not null;uniqueIndex:idx_user_task_type;comment:任务类型: electricity/grade"`
+	TaskType             string `json:"task_type" gorm:"size:20;not null;uniqueIndex:idx_user_task_type;uniqueIndex:idx_user_task_config_id_type;comment:任务类型: electricity/grade"`
 	Enabled              bool   `json:"enabled" gorm:"not null;default:true;comment:是否启用"`
 	WindowStartMinute    int    `json:"window_start_minute" gorm:"not null;default:480;check:chk_user_task_configs_window_start_minute,window_start_minute >= 0 AND window_start_minute <= 1439;comment:时间窗口开始分钟，范围 0-1439"`
 	WindowEndMinute      int    `json:"window_end_minute" gorm:"not null;default:720;check:chk_user_task_configs_window_end_minute,window_end_minute >= 1 AND window_end_minute <= 1440;check:chk_user_task_configs_window_range,window_start_minute < window_end_minute;comment:时间窗口结束分钟，范围 1-1440"`
@@ -43,7 +43,10 @@ func (c *UserTaskConfig) BeforeSave(tx *gorm.DB) error {
 type UserElectricityTaskConfig struct {
 	ID                  int            `json:"id" gorm:"primaryKey;autoIncrement"`
 	TaskConfigID        int            `json:"task_config_id" gorm:"not null;uniqueIndex:idx_user_electricity_task_config_id;comment:用户任务配置ID"`
-	TaskConfig          UserTaskConfig `json:"-" gorm:"foreignKey:TaskConfigID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE"`
+	// TaskType 固定为 electricity，并与 TaskConfigID 组成组合外键引用主表 (ID, TaskType)，
+	// 避免电费、成绩等不同子表同时合法引用同一条 UserTaskConfig 主表记录。
+	TaskType            string         `json:"task_type" gorm:"size:20;not null;default:electricity;check:chk_user_electricity_task_configs_task_type,task_type = 'electricity';comment:任务类型固定为 electricity"`
+	TaskConfig          UserTaskConfig `json:"-" gorm:"foreignKey:TaskConfigID,TaskType;references:ID,TaskType;constraint:OnUpdate:CASCADE,OnDelete:CASCADE"`
 	AirRemindThreshold  *float64       `json:"air_remind_threshold,omitempty" gorm:"comment:空调余额告警阈值(A)，为空则走系统默认"`
 	RoomRemindThreshold *float64       `json:"room_remind_threshold,omitempty" gorm:"comment:房间余额告警阈值(A)，为空则走系统默认"`
 	CreatedAt           int64          `json:"created_at" gorm:"autoCreateTime"`
@@ -54,7 +57,10 @@ type UserElectricityTaskConfig struct {
 type UserGradeTaskConfig struct {
 	ID           int            `json:"id" gorm:"primaryKey;autoIncrement"`
 	TaskConfigID int            `json:"task_config_id" gorm:"not null;uniqueIndex:idx_user_grade_task_config_id;comment:用户任务配置ID"`
-	TaskConfig   UserTaskConfig `json:"-" gorm:"foreignKey:TaskConfigID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE"`
+	// TaskType 固定为 grade，并与 TaskConfigID 组成组合外键引用主表 (ID, TaskType)，
+	// 避免电费、成绩等不同子表同时合法引用同一条 UserTaskConfig 主表记录。
+	TaskType     string         `json:"task_type" gorm:"size:20;not null;default:grade;check:chk_user_grade_task_configs_task_type,task_type = 'grade';comment:任务类型固定为 grade"`
+	TaskConfig   UserTaskConfig `json:"-" gorm:"foreignKey:TaskConfigID,TaskType;references:ID,TaskType;constraint:OnUpdate:CASCADE,OnDelete:CASCADE"`
 	CreatedAt    int64          `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt    int64          `json:"updated_at" gorm:"autoUpdateTime"`
 }

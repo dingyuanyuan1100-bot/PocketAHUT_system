@@ -155,6 +155,7 @@ func (r UserElectricityTaskConfigRepo) createElectricityTaskConfig(ctx context.C
 			return err
 		}
 		elecCfg.TaskConfigID = taskCfg.ID
+		elecCfg.TaskType = TaskTypeElectricity
 		return tx.Create(elecCfg).Error
 	})
 }
@@ -202,6 +203,7 @@ func (r UserGradeTaskConfigRepo) createGradeTaskConfig(ctx context.Context, task
 			return err
 		}
 		gradeCfg.TaskConfigID = taskCfg.ID
+		gradeCfg.TaskType = TaskTypeGrade
 		return tx.Create(gradeCfg).Error
 	})
 }
