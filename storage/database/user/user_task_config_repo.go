@@ -13,6 +13,16 @@ const (
 	TaskTypeGrade       = "grade"
 )
 
+// IsValidTaskType 判断任务类型是否为系统支持的定时任务类型。
+func IsValidTaskType(taskType string) bool {
+	switch taskType {
+	case TaskTypeElectricity, TaskTypeGrade:
+		return true
+	default:
+		return false
+	}
+}
+
 type UserTaskConfigRepo struct {
 	db *gorm.DB
 }
@@ -60,6 +70,11 @@ func (r UserTaskConfigRepo) GetTaskConfig(ctx context.Context, userID int, taskT
 		return nil, err
 	}
 	return &cfg, nil
+}
+
+// DeleteTaskConfig 删除用户指定类型的任务配置。
+func (r UserTaskConfigRepo) DeleteTaskConfig(ctx context.Context, userID int, taskType string) error {
+	return deleteTypedTaskConfig(r.db, ctx, userID, taskType)
 }
 
 // ListEnabledTaskSchedules 获取所有启用任务的调度配置和运行状态，供调度器初始化内存执行列表。
