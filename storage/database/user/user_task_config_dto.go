@@ -46,6 +46,38 @@ type UserGradeTaskResult struct {
 	TaskScheduleSettings
 }
 
+// UserTaskSchedule 用户任务调度器内部投影，包含通用配置和运行状态。
+type UserTaskSchedule struct {
+	TaskConfigID         int    `json:"task_config_id"`
+	UserID               int    `json:"user_id"`
+	TaskType             string `json:"task_type"`
+	Enabled              bool   `json:"enabled"`
+	WindowStartMinute    int    `json:"window_start_minute"`
+	WindowEndMinute      int    `json:"window_end_minute"`
+	CheckIntervalMinutes int    `json:"check_interval_minutes"`
+	LastRunAt            int64  `json:"last_run_at"`
+	NextRunAt            int64  `json:"next_run_at"`
+	LastSuccessAt        int64  `json:"last_success_at"`
+	LastError            string `json:"last_error,omitempty"`
+	FailCount            int    `json:"fail_count"`
+}
+
+// TaskRuntimeSeed 用户任务运行状态初始化参数。
+type TaskRuntimeSeed struct {
+	TaskConfigID int   `json:"task_config_id"`
+	NextRunAt    int64 `json:"next_run_at"`
+}
+
+// TaskRuntimeUpdate 用户任务执行完成后的运行状态更新参数。
+type TaskRuntimeUpdate struct {
+	TaskConfigID  int    `json:"task_config_id"`
+	LastRunAt     int64  `json:"last_run_at"`
+	NextRunAt     int64  `json:"next_run_at"`
+	LastSuccessAt int64  `json:"last_success_at"`
+	LastError     string `json:"last_error,omitempty"`
+	Success       bool   `json:"success"`
+}
+
 // UserElectricityTaskConfigWithTask 电费任务仓储内部投影，供调度器等内部流程使用
 type UserElectricityTaskConfigWithTask struct {
 	ID                   int      `json:"id"`

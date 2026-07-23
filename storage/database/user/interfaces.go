@@ -35,6 +35,12 @@ type UserSessionRepoInterface interface {
 type UserTaskConfigRepoInterface interface {
 	GetTaskConfigsByUserID(ctx context.Context, userID int) ([]UserTaskConfig, error)
 	GetTaskConfig(ctx context.Context, userID int, taskType string) (*UserTaskConfig, error)
+	ListEnabledTaskSchedules(ctx context.Context) ([]UserTaskSchedule, error)
+	GetTaskScheduleByID(ctx context.Context, taskConfigID int) (*UserTaskSchedule, error)
+	EnsureTaskRuntime(ctx context.Context, taskConfigID int, nextRunAt int64) error
+	EnsureTaskRuntimes(ctx context.Context, seeds []TaskRuntimeSeed) error
+	UpdateTaskRuntimeNextRunAt(ctx context.Context, taskConfigID int, nextRunAt int64) error
+	UpdateTaskRuntimeAfterRun(ctx context.Context, input TaskRuntimeUpdate) error
 }
 
 // UserElectricityTaskConfigRepoInterface 用户电费任务配置仓库接口

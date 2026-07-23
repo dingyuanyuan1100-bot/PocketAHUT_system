@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const (
@@ -58,6 +59,97 @@ func (r UserTaskConfigRepo) GetTaskConfig(ctx context.Context, userID int, taskT
 		return nil, err
 	}
 	return &cfg, nil
+}
+
+// ListEnabledTaskSchedules 获取所有启用任务的调度配置和运行状态，供调度器初始化内存执行列表。
+func (r UserTaskConfigRepo) ListEnabledTaskSchedules(ctx context.Context) ([]UserTaskSchedule, error) {
+	var schedules []UserTaskSchedule
+	err := taskScheduleQuery(r.db, ctx).
+		Where("utc.enabled = ?", true).
+		Order("COALESCE(utr.next_run_at, 0) ASC, utc.id ASC").
+		Find(&schedules).Error
+	return schedules, err
+}
+
+// GetTaskScheduleByID 根据通用任务配置 ID 获取调度器执行所需配置和运行状态。
+func (r UserTaskConfigRepo) GetTaskScheduleByID(ctx context.Context, taskConfigID int) (*UserTaskSchedule, error) {
+	var schedule UserTaskSchedule
+	err := taskScheduleQuery(r.db, ctx).
+		Where("utc.id = ?", taskConfigID).
+		First(&schedule).Error
+	if err != nil {
+		return nil, err
+	}
+	return &schedule, nil
+}
+
+// EnsureTaskRuntime 初始化单个任务运行状态；若记录已存在则不覆盖已有运行信息，仅在 next_run_at 为 0 时补齐。
+func (r UserTaskConfigRepo) EnsureTaskRuntime(ctx context.Context, taskConfigID int, nextRunAt int64) error {
+	return ensureTaskRuntime(r.db.WithContext(ctx), TaskRuntimeSeed{
+		TaskConfigID: taskConfigID,
+		NextRunAt:    nextRunAt,
+	})
+}
+
+// EnsureTaskRuntimes 批量初始化任务运行状态，供调度器启动时补齐缺失 runtime。
+func (r UserTaskConfigRepo) EnsureTaskRuntimes(ctx context.Context, seeds []TaskRuntimeSeed) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, seed := range seeds {
+			if err := ensureTaskRuntime(tx, seed); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// UpdateTaskRuntimeNextRunAt 更新任务下次运行时间；runtime 不存在时自动创建。
+func (r UserTaskConfigRepo) UpdateTaskRuntimeNextRunAt(ctx context.Context, taskConfigID int, nextRunAt int64) error {
+	return r.db.WithContext(ctx).
+		Clauses(clause.OnConflict{
+			Columns: []clause.Column{{Name: "task_config_id"}},
+			DoUpdates: clause.Assignments(map[string]any{
+				"next_run_at": nextRunAt,
+			}),
+		}).
+		Create(&UserTaskRuntime{
+			TaskConfigID: taskConfigID,
+			NextRunAt:    nextRunAt,
+		}).Error
+}
+
+// UpdateTaskRuntimeAfterRun 在任务执行完成后更新运行状态；无论执行成功或失败都会更新 last_run_at 和 next_run_at。
+func (r UserTaskConfigRepo) UpdateTaskRuntimeAfterRun(ctx context.Context, input TaskRuntimeUpdate) error {
+	runtime := UserTaskRuntime{
+		TaskConfigID:  input.TaskConfigID,
+		LastRunAt:     input.LastRunAt,
+		NextRunAt:     input.NextRunAt,
+		LastSuccessAt: input.LastSuccessAt,
+		LastError:     input.LastError,
+	}
+
+	assignments := map[string]any{
+		"last_run_at": input.LastRunAt,
+		"next_run_at": input.NextRunAt,
+	}
+	if input.Success {
+		runtime.LastError = ""
+		runtime.FailCount = 0
+		assignments["last_success_at"] = input.LastSuccessAt
+		assignments["last_error"] = ""
+		assignments["fail_count"] = 0
+	} else {
+		runtime.FailCount = 1
+		assignments["last_error"] = input.LastError
+		assignments["fail_count"] = gorm.Expr("fail_count + 1")
+	}
+
+	return r.db.WithContext(ctx).
+		Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "task_config_id"}},
+			DoUpdates: clause.Assignments(assignments),
+		}).
+		Create(&runtime).Error
 }
 
 // CreateElectricityTask 创建电费任务配置
@@ -265,6 +357,41 @@ func gradeTaskConfigQuery(db *gorm.DB, ctx context.Context) *gorm.DB {
 		`).
 		Joins("INNER JOIN user_grade_task_configs AS ugtc ON ugtc.task_config_id = utc.id").
 		Where("utc.task_type = ?", TaskTypeGrade)
+}
+
+// taskScheduleQuery 构造调度器所需的通用任务配置 + runtime 投影查询。
+func taskScheduleQuery(db *gorm.DB, ctx context.Context) *gorm.DB {
+	return db.WithContext(ctx).
+		Table("user_task_configs AS utc").
+		Select(`
+			utc.id AS task_config_id,
+			utc.user_id,
+			utc.task_type,
+			utc.enabled,
+			utc.window_start_minute,
+			utc.window_end_minute,
+			utc.check_interval_minutes,
+			COALESCE(utr.last_run_at, 0) AS last_run_at,
+			COALESCE(utr.next_run_at, 0) AS next_run_at,
+			COALESCE(utr.last_success_at, 0) AS last_success_at,
+			COALESCE(utr.last_error, '') AS last_error,
+			COALESCE(utr.fail_count, 0) AS fail_count
+		`).
+		Joins("LEFT JOIN user_task_runtimes AS utr ON utr.task_config_id = utc.id")
+}
+
+func ensureTaskRuntime(db *gorm.DB, seed TaskRuntimeSeed) error {
+	return db.
+		Clauses(clause.OnConflict{
+			Columns: []clause.Column{{Name: "task_config_id"}},
+			DoUpdates: clause.Assignments(map[string]any{
+				"next_run_at": gorm.Expr("CASE WHEN next_run_at = 0 THEN ? ELSE next_run_at END", seed.NextRunAt),
+			}),
+		}).
+		Create(&UserTaskRuntime{
+			TaskConfigID: seed.TaskConfigID,
+			NextRunAt:    seed.NextRunAt,
+		}).Error
 }
 
 // deleteTypedTaskConfig 删除指定任务类型的通用任务配置；详情配置和运行状态依赖数据库外键级联删除。
