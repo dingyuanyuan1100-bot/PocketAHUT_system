@@ -157,13 +157,6 @@ export interface DishCategoryRow {
   created_at: string
 }
 
-export interface SynonymRow {
-  id: number
-  word: string
-  synonym: string
-  created_at: string
-}
-
 export interface WindowQuery {
   campus_id?: number
   cafeteria_id?: number
@@ -200,11 +193,6 @@ export interface DishPayload {
   origin_price: number
   status: number
   tags: string
-}
-
-export interface SynonymPayload {
-  word: string
-  synonym: string
 }
 
 // 窗口
@@ -275,25 +263,6 @@ export interface BatchDishItem {
 export async function batchCreateDishes(window_id: number, dishes: BatchDishItem[]): Promise<{ imported: number }> {
   const { data } = await api.post('/dish/batch', { window_id, dishes })
   return data.data
-}
-
-// 同义词
-
-export async function fetchSynonyms(page = 1, size = 20, keyword?: string): Promise<Paginated<SynonymRow>> {
-  const { data } = await api.get('/synonym', { params: { page, size, keyword } })
-  return data.data
-}
-
-export async function createSynonym(body: SynonymPayload): Promise<void> {
-  await api.post('/synonym', body)
-}
-
-export async function updateSynonym(id: number, body: SynonymPayload): Promise<void> {
-  await api.put(`/synonym/${id}`, body)
-}
-
-export async function deleteSynonym(id: number): Promise<void> {
-  await api.delete(`/synonym/${id}`)
 }
 
 // ---------- 评论管理 ----------
