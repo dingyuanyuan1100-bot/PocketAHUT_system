@@ -48,5 +48,15 @@ func truncateString(s string, max int) string {
 	if max <= 0 || len(s) <= max {
 		return s
 	}
-	return strings.TrimSpace(s[:max])
+	end := 0
+	for i := range s {
+		if i > max {
+			break
+		}
+		end = i
+	}
+	if end == 0 {
+		return ""
+	}
+	return strings.TrimSpace(s[:end])
 }
