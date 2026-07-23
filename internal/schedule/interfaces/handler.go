@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/domye/campus/internal/scheduler/application"
+	"github.com/domye/campus/internal/schedule/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/response"
 	userDB "github.com/domye/campus/storage/database/user"

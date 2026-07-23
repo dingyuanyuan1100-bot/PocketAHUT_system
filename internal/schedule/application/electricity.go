@@ -20,12 +20,6 @@ func (s *Scheduler) executeElectricity(ctx context.Context, cfg userDB.UserTaskC
 	// 用户自定义阈值优先，无配置则走系统默认
 	airThreshold := s.airThreshold
 	roomThreshold := s.roomThreshold
-	if cfg.AirRemindThreshold != nil {
-		airThreshold = *cfg.AirRemindThreshold
-	}
-	if cfg.RoomRemindThreshold != nil {
-		roomThreshold = *cfg.RoomRemindThreshold
-	}
 
 	if balance.AirRemainAmp >= airThreshold && balance.RoomRemainAmp >= roomThreshold {
 		s.checkAutoDisable(ctx, cfg.UserID, cfg.TaskType, s.elecDisableDays)

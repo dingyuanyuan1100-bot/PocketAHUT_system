@@ -76,7 +76,6 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskConfig)
 				return fmt.Errorf("成绩快照写入失败: %w", err)
 			}
 			s.checkAutoDisable(ctx, cfg.UserID, cfg.TaskType, s.gradeDisableDays)
-			_ = s.userTaskConfigRepo.UpdateTaskConfigCheckTime(ctx, cfg.ID)
 			return fmt.Errorf("成绩缓存已初始化")
 		}
 		return fmt.Errorf("读取成绩缓存失败: %w", err)
@@ -84,7 +83,6 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskConfig)
 
 	if oldHash == hash {
 		s.checkAutoDisable(ctx, cfg.UserID, cfg.TaskType, s.gradeDisableDays)
-		_ = s.userTaskConfigRepo.UpdateTaskConfigCheckTime(ctx, cfg.ID)
 		return fmt.Errorf("成绩无变化")
 	}
 
@@ -109,7 +107,6 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskConfig)
 	}
 
 	s.updateLastSent(ctx, cfg.UserID, cfg.TaskType)
-	_ = s.userTaskConfigRepo.UpdateTaskConfigCheckTime(ctx, cfg.ID)
 	return nil
 }
 
