@@ -82,7 +82,7 @@ func (r *Repo) ListPlaces(ctx context.Context, f PlaceFilter) (int64, []Place, e
 		return 0, nil, err
 	}
 	var rows []Place
-	err := q.Preload("Category").
+	err := q.Joins("Category").
 		Order("sort_order asc, id asc").Offset((f.Page - 1) * f.Size).Limit(f.Size).Find(&rows).Error
 	return total, rows, err
 }
@@ -90,7 +90,7 @@ func (r *Repo) ListPlaces(ctx context.Context, f PlaceFilter) (int64, []Place, e
 // GetPlace 根据 ID 获取单个地点，publishedOnly=true 时仅返回已发布的
 func (r *Repo) GetPlace(ctx context.Context, id int, publishedOnly bool) (*Place, error) {
 	var row Place
-	q := r.db.WithContext(ctx).Preload("Category").Where("id = ?", id)
+	q := r.db.WithContext(ctx).Joins("Category").Where("id = ?", id)
 	if publishedOnly {
 		q = q.Where("status = ?", StatusPublished)
 	}
@@ -133,7 +133,7 @@ func (r *Repo) Trending(ctx context.Context, campusID, limit int) ([]Place, erro
 	if campusID > 0 {
 		q = q.Where("campus_id = ?", campusID)
 	}
-	err := q.Preload("Category").
+	err := q.Joins("Category").
 		Order("view_count desc, sort_order asc, id asc").Limit(limit).Find(&rows).Error
 	return rows, err
 }

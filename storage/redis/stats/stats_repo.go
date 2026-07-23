@@ -39,12 +39,18 @@ func (r *StatsRepo) GetTodayCount(ctx context.Context, now time.Time) int64 {
 }
 
 func (r *StatsRepo) GetHourlyCounts(ctx context.Context, now time.Time) []int64 {
-	result := make([]int64, 24)
+	date := now.Format("20060102")
+	pipe := r.rdb.Pipeline()
+	cmds := make([]*goredis.StringCmd, 24)
 	for i := 0; i < 24; i++ {
-		h, err := r.rdb.Get(ctx,
-			fmt.Sprintf("stats:%s:pv:hour:%02d", now.Format("20060102"), i)).Int64()
-		if err == nil {
-			result[i] = h
+		cmds[i] = pipe.Get(ctx, fmt.Sprintf("stats:%s:pv:hour:%02d", date, i))
+	}
+	_, _ = pipe.Exec(ctx)
+
+	result := make([]int64, 24)
+	for i, cmd := range cmds {
+		if v, err := cmd.Int64(); err == nil {
+			result[i] = v
 		}
 	}
 	return result

@@ -2,6 +2,7 @@ package comment
 
 import (
 	"context"
+	"math/rand"
 	"strconv"
 
 	"gorm.io/gorm"
@@ -72,10 +73,9 @@ func (r *Repo) Approve(ctx context.Context, commentID, status int) (int64, error
 
 // AdminCount 管理后台评论计数
 func (r *Repo) AdminCount(ctx context.Context, statusFilter string) (int64, error) {
-	countQ := r.db.WithContext(ctx).Model(&Comment{}).
-		Joins("LEFT JOIN windows ON windows.id = comments.window_id")
+	countQ := r.db.WithContext(ctx).Model(&Comment{})
 	if v, e := strconv.Atoi(statusFilter); e == nil {
-		countQ = countQ.Where("comments.status = ?", v)
+		countQ = countQ.Where("status = ?", v)
 	}
 	var total int64
 	err := countQ.Count(&total).Error
@@ -98,13 +98,34 @@ func (r *Repo) AdminList(ctx context.Context, statusFilter string, page, size in
 }
 
 // Random 随机获取已通过评论
+// 使用随机偏移量分页，避免 ORDER BY RANDOM() 全表排序
 func (r *Repo) Random(ctx context.Context, limit int) ([]RandomCommentRow, error) {
+	// 1. 统计符合条件的评论总数
+	var total int64
+	countQuery := r.db.WithContext(ctx).Model(&Comment{}).
+		Joins("LEFT JOIN windows ON windows.id = comments.window_id").
+		Where("windows.id IS NOT NULL AND comments.status = ?", CommentStatusApproved)
+	if err := countQuery.Count(&total).Error; err != nil {
+		return nil, err
+	}
+	if total == 0 {
+		return []RandomCommentRow{}, nil
+	}
+
+	// 2. 随机选择一个起始偏移量
+	offset := 0
+	if total > int64(limit) {
+		offset = rand.Intn(int(total) - limit)
+	}
+
+	// 3. 从偏移量开始取连续 limit 条
 	var rows []RandomCommentRow
 	err := r.db.WithContext(ctx).Table("comments").
 		Select(`comments.*, windows.name as window_name, windows.canteen_id, windows.campus_id`).
 		Joins("LEFT JOIN windows ON windows.id = comments.window_id").
 		Where("windows.id IS NOT NULL AND comments.status = ?", CommentStatusApproved).
-		Order("RANDOM()").
+		Order("comments.id asc").
+		Offset(offset).
 		Limit(limit).
 		Scan(&rows).Error
 	if err != nil {
