@@ -2,6 +2,7 @@ package user
 
 import (
 	"context"
+	"errors"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -178,9 +179,9 @@ func (r UserElectricityTaskConfigRepo) GetElectricityTaskConfig(ctx context.Cont
 	return &cfg, nil
 }
 
-// UpdateElectricityTask 更新电费任务配置
-func (r UserElectricityTaskConfigRepo) UpdateElectricityTask(ctx context.Context, input UserElectricityTaskUpdate) error {
-	return r.updateElectricityTaskConfig(ctx, &UserTaskConfig{
+// UpsertElectricityTask 创建或更新电费任务配置。
+func (r UserElectricityTaskConfigRepo) UpsertElectricityTask(ctx context.Context, input UserElectricityTaskUpdate) error {
+	return r.upsertElectricityTaskConfig(ctx, &UserTaskConfig{
 		UserID:               input.UserID,
 		Enabled:              input.Enabled,
 		WindowStartMinute:    input.WindowStartMinute,
@@ -220,9 +221,9 @@ func (r UserGradeTaskConfigRepo) GetGradeTaskConfig(ctx context.Context, userID 
 	return &cfg, nil
 }
 
-// UpdateGradeTask 更新成绩任务配置
-func (r UserGradeTaskConfigRepo) UpdateGradeTask(ctx context.Context, input UserGradeTaskUpdate) error {
-	return r.updateGradeTaskConfig(ctx, &UserTaskConfig{
+// UpsertGradeTask 创建或更新成绩任务配置。
+func (r UserGradeTaskConfigRepo) UpsertGradeTask(ctx context.Context, input UserGradeTaskUpdate) error {
+	return r.upsertGradeTaskConfig(ctx, &UserTaskConfig{
 		UserID:               input.UserID,
 		Enabled:              input.Enabled,
 		WindowStartMinute:    input.WindowStartMinute,
@@ -252,8 +253,8 @@ func (r UserElectricityTaskConfigRepo) createElectricityTaskConfig(ctx context.C
 	})
 }
 
-// updateElectricityTaskConfig 在事务中更新通用任务配置和电费任务详情配置。
-func (r UserElectricityTaskConfigRepo) updateElectricityTaskConfig(ctx context.Context, taskCfg *UserTaskConfig, elecCfg *UserElectricityTaskConfig) error {
+// upsertElectricityTaskConfig 在事务中创建或更新通用任务配置和电费任务详情配置。
+func (r UserElectricityTaskConfigRepo) upsertElectricityTaskConfig(ctx context.Context, taskCfg *UserTaskConfig, elecCfg *UserElectricityTaskConfig) error {
 	taskCfg.TaskType = TaskTypeElectricity
 	if err := taskCfg.Validate(); err != nil {
 		return err
@@ -261,7 +262,16 @@ func (r UserElectricityTaskConfigRepo) updateElectricityTaskConfig(ctx context.C
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var existing UserTaskConfig
 		if err := tx.Where("user_id = ? AND task_type = ?", taskCfg.UserID, TaskTypeElectricity).First(&existing).Error; err != nil {
-			return err
+			if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+
+			if err := tx.Create(taskCfg).Error; err != nil {
+				return err
+			}
+			elecCfg.TaskConfigID = taskCfg.ID
+			elecCfg.TaskType = TaskTypeElectricity
+			return tx.Create(elecCfg).Error
 		}
 
 		if err := tx.Model(&UserTaskConfig{}).
@@ -275,12 +285,15 @@ func (r UserElectricityTaskConfigRepo) updateElectricityTaskConfig(ctx context.C
 			return err
 		}
 
-		return tx.Model(&UserElectricityTaskConfig{}).
-			Where("task_config_id = ?", existing.ID).
-			Updates(map[string]any{
+		elecCfg.TaskConfigID = existing.ID
+		elecCfg.TaskType = TaskTypeElectricity
+		return tx.Clauses(clause.OnConflict{
+			Columns: []clause.Column{{Name: "task_config_id"}},
+			DoUpdates: clause.Assignments(map[string]any{
 				"air_remind_threshold":  elecCfg.AirRemindThreshold,
 				"room_remind_threshold": elecCfg.RoomRemindThreshold,
-			}).Error
+			}),
+		}).Create(elecCfg).Error
 	})
 }
 
@@ -300,8 +313,8 @@ func (r UserGradeTaskConfigRepo) createGradeTaskConfig(ctx context.Context, task
 	})
 }
 
-// updateGradeTaskConfig 在事务中更新通用任务配置和成绩任务详情配置。
-func (r UserGradeTaskConfigRepo) updateGradeTaskConfig(ctx context.Context, taskCfg *UserTaskConfig, gradeCfg *UserGradeTaskConfig) error {
+// upsertGradeTaskConfig 在事务中创建或更新通用任务配置和成绩任务详情配置。
+func (r UserGradeTaskConfigRepo) upsertGradeTaskConfig(ctx context.Context, taskCfg *UserTaskConfig, gradeCfg *UserGradeTaskConfig) error {
 	taskCfg.TaskType = TaskTypeGrade
 	if err := taskCfg.Validate(); err != nil {
 		return err
@@ -309,7 +322,16 @@ func (r UserGradeTaskConfigRepo) updateGradeTaskConfig(ctx context.Context, task
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var existing UserTaskConfig
 		if err := tx.Where("user_id = ? AND task_type = ?", taskCfg.UserID, TaskTypeGrade).First(&existing).Error; err != nil {
-			return err
+			if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+
+			if err := tx.Create(taskCfg).Error; err != nil {
+				return err
+			}
+			gradeCfg.TaskConfigID = taskCfg.ID
+			gradeCfg.TaskType = TaskTypeGrade
+			return tx.Create(gradeCfg).Error
 		}
 
 		if err := tx.Model(&UserTaskConfig{}).
@@ -323,9 +345,12 @@ func (r UserGradeTaskConfigRepo) updateGradeTaskConfig(ctx context.Context, task
 			return err
 		}
 
-		return tx.Model(&UserGradeTaskConfig{}).
-			Where("task_config_id = ?", existing.ID).
-			Updates(gradeCfg).Error
+		gradeCfg.TaskConfigID = existing.ID
+		gradeCfg.TaskType = TaskTypeGrade
+		return tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "task_config_id"}},
+			DoUpdates: clause.AssignmentColumns([]string{"task_type"}),
+		}).Create(gradeCfg).Error
 	})
 }
 

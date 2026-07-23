@@ -47,7 +47,7 @@ type UserTaskConfigRepoInterface interface {
 type UserElectricityTaskConfigRepoInterface interface {
 	CreateElectricityTask(ctx context.Context, input UserElectricityTaskCreate) error
 	GetElectricityTaskConfig(ctx context.Context, userID int) (*UserElectricityTaskResult, error)
-	UpdateElectricityTask(ctx context.Context, input UserElectricityTaskUpdate) error
+	UpsertElectricityTask(ctx context.Context, input UserElectricityTaskUpdate) error
 	DeleteElectricityTaskConfig(ctx context.Context, userID int) error
 }
 
@@ -55,6 +55,6 @@ type UserElectricityTaskConfigRepoInterface interface {
 type UserGradeTaskConfigRepoInterface interface {
 	CreateGradeTask(ctx context.Context, input UserGradeTaskCreate) error
 	GetGradeTaskConfig(ctx context.Context, userID int) (*UserGradeTaskResult, error)
-	UpdateGradeTask(ctx context.Context, input UserGradeTaskUpdate) error
+	UpsertGradeTask(ctx context.Context, input UserGradeTaskUpdate) error
 	DeleteGradeTaskConfig(ctx context.Context, userID int) error
 }
