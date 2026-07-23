@@ -1,14 +1,42 @@
 package user
 
+import (
+	"fmt"
+
+	"gorm.io/gorm"
+)
+
 // UserTaskConfig 用户通用定时任务配置
 type UserTaskConfig struct {
 	ID                   int    `json:"id" gorm:"primaryKey;autoIncrement"`
 	UserID               int    `json:"user_id" gorm:"not null;uniqueIndex:idx_user_task_type;comment:用户ID"`
 	TaskType             string `json:"task_type" gorm:"size:20;not null;uniqueIndex:idx_user_task_type;comment:任务类型: electricity/grade"`
 	Enabled              bool   `json:"enabled" gorm:"not null;default:true;comment:是否启用"`
-	WindowStartMinute    int    `json:"window_start_minute" gorm:"not null;default:480;comment:时间窗口开始分钟，范围 0-1439"`
-	WindowEndMinute      int    `json:"window_end_minute" gorm:"not null;default:720;comment:时间窗口结束分钟，范围 1-1440"`
-	CheckIntervalMinutes int    `json:"check_interval_minutes" gorm:"not null;default:1440;comment:检查间隔(分钟)"`
+	WindowStartMinute    int    `json:"window_start_minute" gorm:"not null;default:480;check:chk_user_task_configs_window_start_minute,window_start_minute >= 0 AND window_start_minute <= 1439;comment:时间窗口开始分钟，范围 0-1439"`
+	WindowEndMinute      int    `json:"window_end_minute" gorm:"not null;default:720;check:chk_user_task_configs_window_end_minute,window_end_minute >= 1 AND window_end_minute <= 1440;check:chk_user_task_configs_window_range,window_start_minute < window_end_minute;comment:时间窗口结束分钟，范围 1-1440"`
+	CheckIntervalMinutes int    `json:"check_interval_minutes" gorm:"not null;default:1440;check:chk_user_task_configs_check_interval_minutes,check_interval_minutes > 0;comment:检查间隔(分钟)"`
+}
+
+// Validate 校验用户任务通用调度配置。
+func (c *UserTaskConfig) Validate() error {
+	if c.WindowStartMinute < 0 || c.WindowStartMinute > 1439 {
+		return fmt.Errorf("window_start_minute must be between 0 and 1439, got %d", c.WindowStartMinute)
+	}
+	if c.WindowEndMinute < 1 || c.WindowEndMinute > 1440 {
+		return fmt.Errorf("window_end_minute must be between 1 and 1440, got %d", c.WindowEndMinute)
+	}
+	if c.WindowStartMinute >= c.WindowEndMinute {
+		return fmt.Errorf("window_start_minute must be less than window_end_minute, got %d >= %d", c.WindowStartMinute, c.WindowEndMinute)
+	}
+	if c.CheckIntervalMinutes <= 0 {
+		return fmt.Errorf("check_interval_minutes must be greater than 0, got %d", c.CheckIntervalMinutes)
+	}
+	return nil
+}
+
+// BeforeSave 在 GORM 写入前进行数据库层模型校验。
+func (c *UserTaskConfig) BeforeSave(tx *gorm.DB) error {
+	return c.Validate()
 }
 
 // UserElectricityTaskConfig 用户电费提醒定时任务配置
@@ -43,85 +71,4 @@ type UserTaskRuntime struct {
 	FailCount     int            `json:"fail_count" gorm:"not null;default:0;comment:连续失败次数"`
 	CreatedAt     int64          `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt     int64          `json:"updated_at" gorm:"autoUpdateTime"`
-}
-
-// ~~~上面是数据库表定义~~~
-// ~~~下面是DTO~~~
-
-// TaskScheduleSettings 用户任务通用调度设置
-type TaskScheduleSettings struct {
-	Enabled              bool `json:"enabled"`
-	WindowStartMinute    int  `json:"window_start_minute"`
-	WindowEndMinute      int  `json:"window_end_minute"`
-	CheckIntervalMinutes int  `json:"check_interval_minutes"`
-}
-
-// UserElectricityTaskCreate 用户电费任务创建参数
-type UserElectricityTaskCreate struct {
-	UserID               int      `json:"-"`
-	Enabled              bool     `json:"enabled"`
-	WindowStartMinute    int      `json:"window_start_minute"`
-	WindowEndMinute      int      `json:"window_end_minute"`
-	CheckIntervalMinutes int      `json:"check_interval_minutes"`
-	AirRemindThreshold   *float64 `json:"air_remind_threshold,omitempty"`
-	RoomRemindThreshold  *float64 `json:"room_remind_threshold,omitempty"`
-}
-
-// UserElectricityTaskUpdate 用户电费任务更新参数
-type UserElectricityTaskUpdate = UserElectricityTaskCreate
-
-// UserElectricityTaskResult 用户电费任务配置查询结果，面向业务调用方，不暴露配置表主键
-type UserElectricityTaskResult struct {
-	TaskScheduleSettings
-	AirRemindThreshold  *float64 `json:"air_remind_threshold,omitempty"`
-	RoomRemindThreshold *float64 `json:"room_remind_threshold,omitempty"`
-}
-
-// UserGradeTaskCreate 用户成绩任务创建参数
-type UserGradeTaskCreate struct {
-	UserID               int  `json:"-"`
-	Enabled              bool `json:"enabled"`
-	WindowStartMinute    int  `json:"window_start_minute"`
-	WindowEndMinute      int  `json:"window_end_minute"`
-	CheckIntervalMinutes int  `json:"check_interval_minutes"`
-}
-
-// UserGradeTaskUpdate 用户成绩任务更新参数
-type UserGradeTaskUpdate = UserGradeTaskCreate
-
-// UserGradeTaskResult 用户成绩任务配置查询结果，面向业务调用方，不暴露配置表主键
-type UserGradeTaskResult struct {
-	TaskScheduleSettings
-}
-
-// UserElectricityTaskConfigWithTask 电费任务仓储内部投影，供调度器等内部流程使用
-type UserElectricityTaskConfigWithTask struct {
-	ID                   int      `json:"id"`
-	UserID               int      `json:"user_id"`
-	TaskType             string   `json:"task_type"`
-	Enabled              bool     `json:"enabled"`
-	WindowStartMinute    int      `json:"window_start_minute"`
-	WindowEndMinute      int      `json:"window_end_minute"`
-	CheckIntervalMinutes int      `json:"check_interval_minutes"`
-	ElectricityConfigID  int      `json:"electricity_config_id"`
-	TaskConfigID         int      `json:"task_config_id"`
-	AirRemindThreshold   *float64 `json:"air_remind_threshold,omitempty"`
-	RoomRemindThreshold  *float64 `json:"room_remind_threshold,omitempty"`
-	CreatedAt            int64    `json:"created_at"`
-	UpdatedAt            int64    `json:"updated_at"`
-}
-
-// UserGradeTaskConfigWithTask 成绩任务仓储内部投影，供调度器等内部流程使用
-type UserGradeTaskConfigWithTask struct {
-	ID                   int    `json:"id"`
-	UserID               int    `json:"user_id"`
-	TaskType             string `json:"task_type"`
-	Enabled              bool   `json:"enabled"`
-	WindowStartMinute    int    `json:"window_start_minute"`
-	WindowEndMinute      int    `json:"window_end_minute"`
-	CheckIntervalMinutes int    `json:"check_interval_minutes"`
-	GradeConfigID        int    `json:"grade_config_id"`
-	TaskConfigID         int    `json:"task_config_id"`
-	CreatedAt            int64  `json:"created_at"`
-	UpdatedAt            int64  `json:"updated_at"`
 }
