@@ -206,8 +206,7 @@ export default function Dashboard() {
         <h3 className="text-sm font-semibold text-[#212529] mb-4">
           调用最多的接口
         </h3>
-        <div className="-mx-4 sm:mx-0">
-          <DataTable
+        <DataTable
             columns={topPathColumns}
             rows={summary.top_paths}
             page={1}
@@ -215,7 +214,6 @@ export default function Dashboard() {
             pageSize={10}
             onPageChange={() => {}}
           />
-        </div>
       </div>
     </motion.div>
   );

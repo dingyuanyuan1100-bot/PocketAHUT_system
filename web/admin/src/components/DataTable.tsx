@@ -61,7 +61,7 @@ export default function DataTable<T extends object>({
   return (
     <div>
       {/* Horizontally scrollable table on mobile */}
-      <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
+      <div className="overflow-x-auto">
         <table className="w-full min-w-[500px] sm:min-w-0">
           <thead>
             <tr className="border-b border-[#e9ecef]">

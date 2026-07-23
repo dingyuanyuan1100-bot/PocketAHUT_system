@@ -160,8 +160,7 @@ export default function LoginLogs() {
             </button>
           )}
         </div>
-        <div className="-mx-4 sm:mx-0">
-          <DataTable
+        <DataTable
             columns={columns}
             rows={data}
             page={page}
@@ -170,7 +169,6 @@ export default function LoginLogs() {
             onPageChange={setPage}
             loading={loading}
           />
-        </div>
       </div>
     </motion.div>
   );

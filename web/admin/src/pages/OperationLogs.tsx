@@ -175,8 +175,7 @@ export default function OperationLogs() {
             </button>
           )}
         </div>
-        <div className="-mx-4 sm:mx-0">
-          <DataTable
+        <DataTable
             columns={columns}
             rows={data}
             page={page}
@@ -185,7 +184,6 @@ export default function OperationLogs() {
             onPageChange={setPage}
             loading={loading}
           />
-        </div>
       </div>
     </motion.div>
   );
