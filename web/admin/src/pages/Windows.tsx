@@ -10,32 +10,10 @@ import {
   type WindowRow,
 } from "../api";
 import DataTable, { type Column } from "../components/DataTable";
-
-const campusOptions = [
-  { value: 1, label: "本部" },
-  { value: 2, label: "东区" },
-];
-const campusLabel = (id: number) =>
-  campusOptions.find((o) => o.value === id)?.label || "-";
-
-const cafeteriaOptions = [
-  { value: 1, label: "一食堂", campus: 1 },
-  { value: 2, label: "二食堂", campus: 1 },
-  { value: 3, label: "三食堂", campus: 1 },
-  { value: 4, label: "四食堂", campus: 1 },
-  { value: 6, label: "六食堂", campus: 2 },
-  { value: 7, label: "七食堂", campus: 2 },
-  { value: 81, label: "八食堂一楼", campus: 2 },
-  { value: 82, label: "八食堂二楼", campus: 2 },
-  { value: 91, label: "九食堂一楼", campus: 2 },
-  { value: 92, label: "九食堂二楼", campus: 2 },
-  { value: 10, label: "东苑", campus: 2 },
-  { value: 111, label: "西苑一楼", campus: 2 },
-  { value: 112, label: "西苑二楼", campus: 2 },
-  { value: 12, label: "风味食堂", campus: 2 },
-];
-const cafeLabel = (id: number) =>
-  cafeteriaOptions.find((o) => o.value === id)?.label || "-";
+import Modal, { CancelButton, ConfirmButton } from "../components/Modal";
+import SelectWithArrow from "../components/SelectWithArrow";
+import StatusBadge from "../components/StatusBadge";
+import { campusOptions, cafeteriaOptions, campusLabel, cafeLabel, cafeteriasByCampus } from "../constants/campus";
 
 export default function Windows() {
   const [data, setData] = useState<WindowRow[]>([]);
@@ -144,11 +122,9 @@ export default function Windows() {
       key: "status",
       label: "状态",
       render: (row) => (
-        <span
-          className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${row.status ? "text-[#20c997] bg-[#20c997]/10" : "text-[#dc3545] bg-[#dc3545]/10"}`}
-        >
+        <StatusBadge variant={row.status ? 'success' : 'danger'}>
           {row.status ? "营业中" : "已停业"}
-        </span>
+        </StatusBadge>
       ),
     },
     {
@@ -202,38 +178,18 @@ export default function Windows() {
             }}
             className="w-full sm:w-48 px-3 py-1.5 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#FF7FAC] focus:ring-2 focus:ring-[#FF7FAC]/20 transition-all"
           />
-          <div className="relative w-full sm:w-32">
-            <select
-              value={filterCampus ?? ""}
-              onChange={(e) => {
-                setFilterCampus(
-                  e.target.value === "" ? undefined : Number(e.target.value),
-                );
-                setPage(1);
-              }}
-              className="w-full appearance-none px-3 py-1.5 pr-8 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm text-[#212529] outline-none focus:border-[#FF7FAC] focus:ring-2 focus:ring-[#FF7FAC]/20 transition-all cursor-pointer"
-            >
-              <option value="">全部校区</option>
-              {campusOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <svg
-              className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#adb5bd]"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M19 9l-7 7-7-7"
-              />
-            </svg>
-          </div>
+          <SelectWithArrow
+            value={filterCampus ?? ""}
+            onChange={(e) => {
+              setFilterCampus(
+                e.target.value === "" ? undefined : Number(e.target.value),
+              );
+              setPage(1);
+            }}
+            placeholder="全部校区"
+            options={[...campusOptions]}
+            className="w-full sm:w-32"
+          />
         </div>
         <DataTable
           columns={columns}
@@ -246,125 +202,61 @@ export default function Windows() {
         />
       </div>
 
-      {showModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm"
-          onClick={() => setShowModal(false)}
-        >
-          <div
-            className="bg-white rounded-2xl p-6 w-full max-w-md mx-4 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-lg font-bold text-[#212529] mb-4">
-              {editItem ? "编辑窗口" : "新增窗口"}
-            </h3>
-            <div className="space-y-3">
-              <div className="relative">
-                <select
-                  value={form.campus_id}
-                  onChange={(e) => {
-                    const c = Number(e.target.value);
-                    setForm({
-                      ...form,
-                      campus_id: c,
-                      cafeteria_id:
-                        cafeteriaOptions.find((o) => o.campus === c)?.value ||
-                        1,
-                    });
-                  }}
-                  className="w-full appearance-none px-3 py-2 pr-8 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm text-[#212529] outline-none focus:border-[#FF7FAC] transition-all cursor-pointer"
-                >
-                  {campusOptions.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-                <svg
-                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#adb5bd]"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M19 9l-7 7-7-7"
-                  />
-                </svg>
-              </div>
-              <div className="relative">
-                <select
-                  value={form.cafeteria_id}
-                  onChange={(e) =>
-                    setForm({ ...form, cafeteria_id: Number(e.target.value) })
-                  }
-                  className="w-full appearance-none px-3 py-2 pr-8 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm text-[#212529] outline-none focus:border-[#FF7FAC] transition-all cursor-pointer"
-                >
-                  <option value={0}>选择食堂</option>
-                  {cafeteriaOptions
-                    .filter((o) => o.campus === form.campus_id)
-                    .map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                </select>
-                <svg
-                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#adb5bd]"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M19 9l-7 7-7-7"
-                  />
-                </svg>
-              </div>
-              <input
-                placeholder="窗口名称（如：红烧肉窗口）"
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                className="w-full px-3 py-2 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#FF7FAC] transition-all"
-              />
-              <input
-                placeholder="描述（可选）"
-                value={form.desc}
-                onChange={(e) => setForm({ ...form, desc: e.target.value })}
-                className="w-full px-3 py-2 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#FF7FAC] transition-all"
-              />
-              <label className="flex items-center gap-2 text-sm text-[#6c757d]">
-                <input
-                  type="checkbox"
-                  checked={form.status === 1}
-                  onChange={(e) =>
-                    setForm({ ...form, status: e.target.checked ? 1 : 0 })
-                  }
-                />
-                正常营业
-              </label>
-            </div>
-            <div className="flex justify-end gap-3 mt-6">
-              <button
-                onClick={() => setShowModal(false)}
-                className="px-4 py-2 text-sm text-[#6c757d] hover:bg-[#f1f3f5] rounded-lg transition-colors"
-              >
-                取消
-              </button>
-              <button
-                onClick={handleSave}
-                className="px-4 py-2 text-sm bg-[#FF7FAC] text-white rounded-lg hover:bg-[#F33B7C] transition-colors"
-              >
-                保存
-              </button>
-            </div>
-          </div>
+      <Modal
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        title={editItem ? "编辑窗口" : "新增窗口"}
+        footer={<>
+          <CancelButton onClick={() => setShowModal(false)} />
+          <ConfirmButton onClick={handleSave}>保存</ConfirmButton>
+        </>}
+      >
+        <div className="space-y-3">
+          <SelectWithArrow
+            value={form.campus_id}
+            onChange={(e) => {
+              const c = Number(e.target.value);
+              setForm({
+                ...form,
+                campus_id: c,
+                cafeteria_id:
+                  cafeteriaOptions.find((o) => o.campus === c)?.value || 1,
+              });
+            }}
+            options={[...campusOptions]}
+          />
+          <SelectWithArrow
+            value={form.cafeteria_id}
+            onChange={(e) =>
+              setForm({ ...form, cafeteria_id: Number(e.target.value) })
+            }
+            placeholder="选择食堂"
+            options={cafeteriasByCampus(form.campus_id)}
+          />
+          <input
+            placeholder="窗口名称（如：红烧肉窗口）"
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            className="w-full px-3 py-2 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#FF7FAC] transition-all"
+          />
+          <input
+            placeholder="描述（可选）"
+            value={form.desc}
+            onChange={(e) => setForm({ ...form, desc: e.target.value })}
+            className="w-full px-3 py-2 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#FF7FAC] transition-all"
+          />
+          <label className="flex items-center gap-2 text-sm text-[#6c757d]">
+            <input
+              type="checkbox"
+              checked={form.status === 1}
+              onChange={(e) =>
+                setForm({ ...form, status: e.target.checked ? 1 : 0 })
+              }
+            />
+            正常营业
+          </label>
         </div>
-      )}
+      </Modal>
     </motion.div>
   );
 }

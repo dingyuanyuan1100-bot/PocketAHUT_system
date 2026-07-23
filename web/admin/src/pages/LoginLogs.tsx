@@ -3,16 +3,9 @@ import { useEffect, useState } from "react";
 
 import { fetchLoginLogs, type LoginLogRow } from "../api";
 import DataTable, { type Column } from "../components/DataTable";
-
-const typeLabels: Record<number, string> = {
-  1: "密码",
-  2: "微信",
-  3: "注册",
-  4: "VPN",
-  5: "教务",
-  6: "晚寝",
-  7: "电费",
-};
+import SelectWithArrow from "../components/SelectWithArrow";
+import StatusBadge from "../components/StatusBadge";
+import { loginTypeLabels } from "../constants/logs";
 
 export default function LoginLogs() {
   const [data, setData] = useState<LoginLogRow[]>([])
@@ -52,7 +45,7 @@ export default function LoginLogs() {
       label: "类型",
       render: (row) => (
         <span className="text-xs text-[#212529]">
-          {typeLabels[row.type] || `-`}
+          {loginTypeLabels[row.type] || `-`}
         </span>
       ),
     },
@@ -65,15 +58,9 @@ export default function LoginLogs() {
       key: "success",
       label: "状态",
       render: (row) => (
-        <span
-          className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${
-            row.success
-              ? "text-[#20c997] bg-[#20c997]/10"
-              : "text-[#dc3545] bg-[#dc3545]/10"
-          }`}
-        >
+        <StatusBadge variant={row.success ? 'success' : 'danger'}>
           {row.success ? "成功" : "失败"}
-        </span>
+        </StatusBadge>
       ),
     },
     {
@@ -122,35 +109,20 @@ export default function LoginLogs() {
             }}
             className="w-full sm:w-48 px-3 py-1.5 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm text-[#212529] placeholder-[#adb5bd] outline-none focus:border-[#FF7FAC] focus:ring-2 focus:ring-[#FF7FAC]/20 transition-all"
           />
-          <div className="relative w-full sm:w-32">
-            <select
-              value={filterSuccess ?? ''}
-              onChange={(e) => { setFilterSuccess(e.target.value === '' ? undefined : Number(e.target.value)); setPage(1) }}
-              className="w-full appearance-none px-3 py-1.5 pr-8 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm text-[#212529] outline-none focus:border-[#FF7FAC] focus:ring-2 focus:ring-[#FF7FAC]/20 transition-all cursor-pointer"
-            >
-              <option value="">全部状态</option>
-              <option value="1">成功</option>
-              <option value="0">失败</option>
-            </select>
-            <svg className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#adb5bd]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
-          </div>
-          <div className="relative w-full sm:w-32">
-            <select
-              value={filterType ?? ''}
-              onChange={(e) => { setFilterType(e.target.value === '' ? undefined : Number(e.target.value)); setPage(1) }}
-              className="w-full appearance-none px-3 py-1.5 pr-8 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm text-[#212529] outline-none focus:border-[#FF7FAC] focus:ring-2 focus:ring-[#FF7FAC]/20 transition-all cursor-pointer"
-            >
-              <option value="">全部类型</option>
-              <option value="1">密码</option>
-              <option value="2">微信</option>
-              <option value="3">注册</option>
-              <option value="4">VPN</option>
-              <option value="5">教务</option>
-              <option value="6">晚寝</option>
-              <option value="7">电费</option>
-            </select>
-            <svg className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#adb5bd]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
-          </div>
+          <SelectWithArrow
+            value={filterSuccess ?? ''}
+            onChange={(e) => { setFilterSuccess(e.target.value === '' ? undefined : Number(e.target.value)); setPage(1) }}
+            placeholder="全部状态"
+            options={[{ value: '1', label: '成功' }, { value: '0', label: '失败' }]}
+            className="w-full sm:w-32"
+          />
+          <SelectWithArrow
+            value={filterType ?? ''}
+            onChange={(e) => { setFilterType(e.target.value === '' ? undefined : Number(e.target.value)); setPage(1) }}
+            placeholder="全部类型"
+            options={Object.entries(loginTypeLabels).map(([value, label]) => ({ value, label }))}
+            className="w-full sm:w-32"
+          />
           {(filterUser || filterSuccess !== undefined || filterType !== undefined) && (
             <button
               onClick={() => { setFilterUser(''); setFilterSuccess(undefined); setFilterType(undefined); setPage(1) }}

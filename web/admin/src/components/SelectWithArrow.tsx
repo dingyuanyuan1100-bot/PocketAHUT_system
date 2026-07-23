@@ -6,7 +6,7 @@ interface Option {
 }
 
 interface SelectWithArrowProps extends SelectHTMLAttributes<HTMLSelectElement> {
-  options: Option[]
+  options: readonly Option[] | Option[]
   placeholder?: string
 }
 

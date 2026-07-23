@@ -10,6 +10,7 @@ import {
   type SynonymRow,
 } from "../api";
 import DataTable, { type Column } from "../components/DataTable";
+import Modal, { CancelButton, ConfirmButton } from "../components/Modal";
 
 export default function Synonyms() {
   const [data, setData] = useState<SynonymRow[]>([]);
@@ -140,49 +141,30 @@ export default function Synonyms() {
         />
       </div>
 
-      {showModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm"
-          onClick={() => setShowModal(false)}
-        >
-          <div
-            className="bg-white rounded-2xl p-6 w-full max-w-md mx-4 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-lg font-bold text-[#212529] mb-4">
-              {editItem ? "编辑同义词" : "新增同义词"}
-            </h3>
-            <div className="space-y-3">
-              <input
-                placeholder="原始词（如：土豆）"
-                value={form.word}
-                onChange={(e) => setForm({ ...form, word: e.target.value })}
-                className="w-full px-3 py-2 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#FF7FAC] transition-all"
-              />
-              <input
-                placeholder="同义词（如：马铃薯、洋芋）"
-                value={form.synonym}
-                onChange={(e) => setForm({ ...form, synonym: e.target.value })}
-                className="w-full px-3 py-2 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#FF7FAC] transition-all"
-              />
-            </div>
-            <div className="flex justify-end gap-3 mt-6">
-              <button
-                onClick={() => setShowModal(false)}
-                className="px-4 py-2 text-sm text-[#6c757d] hover:bg-[#f1f3f5] rounded-lg transition-colors"
-              >
-                取消
-              </button>
-              <button
-                onClick={handleSave}
-                className="px-4 py-2 text-sm bg-[#FF7FAC] text-white rounded-lg hover:bg-[#F33B7C] transition-colors"
-              >
-                保存
-              </button>
-            </div>
-          </div>
+      <Modal
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        title={editItem ? "编辑同义词" : "新增同义词"}
+        footer={<>
+          <CancelButton onClick={() => setShowModal(false)} />
+          <ConfirmButton onClick={handleSave}>保存</ConfirmButton>
+        </>}
+      >
+        <div className="space-y-3">
+          <input
+            placeholder="原始词（如：土豆）"
+            value={form.word}
+            onChange={(e) => setForm({ ...form, word: e.target.value })}
+            className="w-full px-3 py-2 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#FF7FAC] transition-all"
+          />
+          <input
+            placeholder="同义词（如：马铃薯、洋芋）"
+            value={form.synonym}
+            onChange={(e) => setForm({ ...form, synonym: e.target.value })}
+            className="w-full px-3 py-2 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#FF7FAC] transition-all"
+          />
         </div>
-      )}
+      </Modal>
     </motion.div>
   );
 }
