@@ -59,13 +59,22 @@ func (r *Repo) GetBucket(ctx context.Context, dimension, name string, bucketTs i
 
 // ScanBucketKeys 扫描 Redis 中所有符合前缀的桶 key，返回 (dimension, name, bucketTs)
 func (r *Repo) ScanBucketKeys(ctx context.Context) ([]BucketKeyRef, error) {
+	return r.scanKeys(ctx, "perf:*")
+}
+
+// ScanBucketKeysByDimension 仅扫描指定 dimension 的桶 key
+func (r *Repo) ScanBucketKeysByDimension(ctx context.Context, dimension string) ([]BucketKeyRef, error) {
+	return r.scanKeys(ctx, "perf:"+dimension+":*")
+}
+
+func (r *Repo) scanKeys(ctx context.Context, pattern string) ([]BucketKeyRef, error) {
 	var cursor uint64
 	var keys []string
 	var result []BucketKeyRef
 
 	for {
 		var err error
-		keys, cursor, err = r.rdb.Scan(ctx, cursor, "perf:*", 200).Result()
+		keys, cursor, err = r.rdb.Scan(ctx, cursor, pattern, 200).Result()
 		if err != nil {
 			return nil, err
 		}

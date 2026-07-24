@@ -21,6 +21,7 @@ import (
 	newsIF "github.com/domye/campus/internal/news/interfaces"
 	notificationIF "github.com/domye/campus/internal/notification/interfaces"
 	perfmetrics "github.com/domye/campus/internal/perf_metrics"
+	"github.com/domye/campus/middleware"
 	schedulerApp "github.com/domye/campus/internal/scheduler/application"
 	schedulerIF "github.com/domye/campus/internal/scheduler/interfaces"
 	"github.com/domye/campus/internal/shared"
@@ -120,7 +121,8 @@ func initServices(in *Input, r *repos) *services {
 // initModules 初始化各模块 Handler 并收集 Registrant。
 func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 	// perf_metrics 模块注册（返回多个 Registrant）
-	perfRegs := perfmetrics.Provide(in.Shutdown, in.Config.PerfMetrics, r.perfDBRepo, r.perfRedisRepo)
+	// 传入 middleware.AdminAuth 避免 handler 直接依赖 middleware 造成循环导入
+	perfRegs := perfmetrics.Provide(in.Shutdown, in.Config.PerfMetrics, r.perfDBRepo, r.perfRedisRepo, middleware.AdminAuth())
 
 	return append([]router.Registrant{
 		campusmap.Provide(r.campusMapDB),

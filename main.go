@@ -91,9 +91,12 @@ func main() {
 	perfRedisRepo := perfredis.NewRepo(redisClient)
 	statsRepo := statsCache.NewStatsRepo(redisClient)
 
+	shutdown := make(chan struct{})
+	defer close(shutdown)
+
 	// 中间件：优先使用性能监控，fallback 到原有 stats
 	if cfg.PerfMetrics.Enabled {
-		server.Use(middleware.PerfMetricsMiddleware(perfRedisRepo, perfDBRepo, int64(cfg.PerfMetrics.BucketMinutes*60)))
+		server.Use(middleware.PerfMetricsMiddleware(perfRedisRepo, perfDBRepo, int64(cfg.PerfMetrics.BucketMinutes*60), shutdown))
 	} else {
 		server.Use(middleware.StatsMiddleware(statsRepo))
 	}
@@ -117,8 +120,6 @@ func main() {
 	}()
 
 	recorder := shared.NewRecorder()
-	shutdown := make(chan struct{})
-	defer close(shutdown)
 
 	// ---------- DI 装配 ----------
 
