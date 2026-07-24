@@ -7,7 +7,6 @@ import (
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
-	canteenDB "github.com/domye/campus/storage/database/canteen"
 	"github.com/gin-gonic/gin"
 )
 
@@ -57,21 +56,22 @@ func (h *Handler) ListDishes(c *gin.Context) {
 // @Description 创建新的菜品
 // @Tags 食堂管理
 // @Security AdminAuth
-// @Param request body canteenDB.Dish true "菜品信息"
+// @Param request body application.CreateDishRequest true "菜品信息"
 // @Success 200 {object} response.Response{data=canteenDB.Dish}
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/dish [post]
 func (h *Handler) CreateDish(c *gin.Context) {
-	var req canteenDB.Dish
+	var req application.CreateDishRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
-	if err := h.svc.CreateDish(c.Request.Context(), &req); err != nil {
+	dish, err := h.svc.CreateDish(c.Request.Context(), &req)
+	if err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
 		return
 	}
-	response.Success(c, req)
+	response.Success(c, dish)
 }
 
 // UpdateDish godoc

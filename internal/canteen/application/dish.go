@@ -45,19 +45,28 @@ func (s *Service) windowExists(ctx context.Context, id int) (bool, error) {
 	return true, nil
 }
 
-func (s *Service) CreateDish(ctx context.Context, d *canteenDB.Dish) error {
-	ok, err := s.windowExists(ctx, d.WindowID)
+func (s *Service) CreateDish(ctx context.Context, req *CreateDishRequest) (*canteenDB.Dish, error) {
+	ok, err := s.windowExists(ctx, req.WindowID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !ok {
-		return apperror.NewAppError(apperror.ErrCodeNotFound, "窗口不存在")
+		return nil, apperror.NewAppError(apperror.ErrCodeNotFound, "窗口不存在")
 	}
-	if err := s.dbRepo.CreateDish(ctx, d); err != nil {
-		return err
+	dish := &canteenDB.Dish{
+		WindowID:    req.WindowID,
+		CategoryID:  req.CategoryID,
+		Name:        req.Name,
+		Price:       req.Price,
+		OriginPrice: req.OriginPrice,
+		Status:      req.Status,
+		Tags:        common.StringPtr(req.Tags),
+	}
+	if err := s.dbRepo.CreateDish(ctx, dish); err != nil {
+		return nil, err
 	}
 	s.invalidateCache(ctx, "cache:canteen:dishes", "cache:canteen:compare")
-	return nil
+	return dish, nil
 }
 
 func (s *Service) BatchCreateDishes(ctx context.Context, req *BatchCreateDishRequest) (int, error) {
