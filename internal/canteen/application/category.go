@@ -23,12 +23,16 @@ func (s *Service) ListCategories(ctx context.Context) ([]canteenDB.DishCategory,
 	return list, nil
 }
 
-func (s *Service) CreateCategory(ctx context.Context, c *canteenDB.DishCategory) error {
-	if err := s.dbRepo.CreateCategory(ctx, c); err != nil {
-		return err
+func (s *Service) CreateCategory(ctx context.Context, req *CreateCategoryRequest) (*canteenDB.DishCategory, error) {
+	cat := &canteenDB.DishCategory{
+		Name:      req.Name,
+		SortOrder: req.SortOrder,
+	}
+	if err := s.dbRepo.CreateCategory(ctx, cat); err != nil {
+		return nil, err
 	}
 	s.invalidateCache(ctx, "cache:canteen:categories")
-	return nil
+	return cat, nil
 }
 
 func (s *Service) UpdateCategory(ctx context.Context, id int, data map[string]any) error {

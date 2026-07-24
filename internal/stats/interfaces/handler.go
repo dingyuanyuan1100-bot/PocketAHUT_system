@@ -1,10 +1,11 @@
 package interfaces
 
 import (
-	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/internal/stats/application"
-	"github.com/gin-gonic/gin"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
+	"github.com/gin-gonic/gin"
 )
 
 // Handler 监控统计 HTTP 处理器
@@ -28,7 +29,7 @@ func NewHandler(svc *application.Service) *Handler {
 func (h *Handler) GetSummary(c *gin.Context) {
 	resp, err := h.svc.GetSummary(c.Request.Context())
 	if err != nil {
-		response.Fail(c, 500, err.Error())
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, err.Error(), err))
 		return
 	}
 	response.Success(c, resp)
@@ -70,7 +71,7 @@ func (h *Handler) GetLoginLogs(c *gin.Context) {
 
 	resp, err := h.svc.GetLoginLogs(c.Request.Context(), &q)
 	if err != nil {
-		response.Fail(c, 500, err.Error())
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, err.Error(), err))
 		return
 	}
 	response.Success(c, resp)
@@ -114,7 +115,7 @@ func (h *Handler) GetOperationLogs(c *gin.Context) {
 
 	resp, err := h.svc.GetOperationLogs(c.Request.Context(), &q)
 	if err != nil {
-		response.Fail(c, 500, err.Error())
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, err.Error(), err))
 		return
 	}
 	response.Success(c, resp)

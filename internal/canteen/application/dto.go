@@ -60,3 +60,31 @@ type (
 	CompareResponse = domain.CompareResponse
 	CompareStats    = domain.CompareStats
 )
+
+// ---------- Admin 请求 DTO ----------
+
+// CreateDishRequest 创建菜品请求
+type CreateDishRequest struct {
+	WindowID    int     `json:"window_id" binding:"required"`
+	CategoryID  int     `json:"category_id"`
+	Name        string  `json:"name" binding:"required"`
+	Price       float64 `json:"price" binding:"required"`
+	OriginPrice float64 `json:"origin_price"`
+	Status      int     `json:"status"`
+	Tags        string  `json:"tags"`
+}
+
+// CreateCategoryRequest 创建分类请求
+type CreateCategoryRequest struct {
+	Name      string `json:"name" binding:"required"`
+	SortOrder int    `json:"sort_order"`
+}
+
+// CreateWindowRequest 创建窗口请求
+type CreateWindowRequest struct {
+	CanteenID int    `json:"canteen_id" binding:"required"`
+	CampusID  int    `json:"campus_id"`
+	Name      string `json:"name" binding:"required"`
+	Desc      string `json:"desc"`
+	Status    int    `json:"status"`
+}

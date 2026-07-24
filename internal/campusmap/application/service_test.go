@@ -1,4 +1,4 @@
-package campusmap
+package application
 
 import (
 	"testing"

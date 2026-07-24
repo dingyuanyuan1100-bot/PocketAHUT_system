@@ -16,17 +16,19 @@ import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/internal/di"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/router"
 	"github.com/domye/campus/storage/database"
-	statsCache "github.com/domye/campus/storage/redis/stats"
-	"github.com/go-redis/redis/v8"
+	perfdb "github.com/domye/campus/storage/database/perf_metrics"
 	storageRedis "github.com/domye/campus/storage/redis"
+	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
+	statsCache "github.com/domye/campus/storage/redis/stats"
 	"github.com/gin-gonic/gin"
+	"github.com/go-redis/redis/v8"
 	"gorm.io/gorm"
 )
 
@@ -35,6 +37,12 @@ var adminBuildFS embed.FS
 
 //go:embed web/admin/dist/index.html
 var adminIndexPage []byte
+
+//go:embed web/status/dist
+var statusBuildFS embed.FS
+
+//go:embed web/status/dist/index.html
+var statusIndexPage []byte
 
 //go:embed templates/mail/verification_code.html
 var verificationCodeTemplate []byte
@@ -83,8 +91,21 @@ func main() {
 	server.Use(middleware.RequestId())
 	server.Use(middleware.PoweredBy())
 	middleware.SetUpLogger(server)
+
+	// 存储仓库
+	perfDBRepo := perfdb.NewRepo(db)
+	perfRedisRepo := perfredis.NewRepo(redisClient)
 	statsRepo := statsCache.NewStatsRepo(redisClient)
-	server.Use(middleware.StatsMiddleware(statsRepo))
+
+	shutdown := make(chan struct{})
+	defer close(shutdown)
+
+	// 中间件：优先使用性能监控，fallback 到原有 stats
+	if cfg.PerfMetrics.Enabled != nil && *cfg.PerfMetrics.Enabled {
+		server.Use(middleware.PerfMetricsMiddleware(perfRedisRepo, perfDBRepo, shutdown))
+	} else {
+		server.Use(middleware.StatsMiddleware(statsRepo))
+	}
 
 	// 共享连接池
 	sharedTransport := &http.Transport{
@@ -105,8 +126,6 @@ func main() {
 	}()
 
 	recorder := shared.NewRecorder()
-	shutdown := make(chan struct{})
-	defer close(shutdown)
 
 	// ---------- DI 装配 ----------
 
@@ -120,9 +139,11 @@ func main() {
 			LowElectricity:   lowElectricityTemplate,
 			GradeUpdate:      gradeUpdateTemplate,
 		},
-		DB:        db,
-		Redis:     redisClient,
-		StatsRepo: statsRepo,
+		DB:            db,
+		Redis:         redisClient,
+		StatsRepo:     statsRepo,
+		PerfDBRepo:    perfDBRepo,
+		PerfRedisRepo: perfRedisRepo,
 	})
 	if app == nil {
 		return // Init 内部已打 FatalLog
@@ -130,7 +151,7 @@ func main() {
 
 	// ---------- 路由注册 ----------
 
-	router.SetRouter(server, app.Registrants, adminBuildFS, adminIndexPage)
+	router.SetRouter(server, app.Registrants, adminBuildFS, adminIndexPage, statusBuildFS, statusIndexPage)
 
 	// HTTP Server
 	port := strconv.Itoa(cfg.App.Port)

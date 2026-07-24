@@ -1,0 +1,148 @@
+package application
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/domye/campus/common"
+	"github.com/domye/campus/config"
+	perfdb "github.com/domye/campus/storage/database/perf_metrics"
+	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
+)
+
+// Service 性能监控业务服务
+type Service struct {
+	dbRepo       *perfdb.Repo
+	redisRepo    *perfredis.Repo
+	cfg          config.PerfMetricsConfig
+	pathCache    []perfdb.MonitoredPath
+	pathCacheMu  sync.RWMutex
+}
+
+// NewService 创建性能监控服务
+func NewService(dbRepo *perfdb.Repo, redisRepo *perfredis.Repo, cfg config.PerfMetricsConfig) *Service {
+	Init(int64(cfg.BucketMinutes) * 60)
+	svc := &Service{dbRepo: dbRepo, redisRepo: redisRepo, cfg: cfg}
+	svc.refreshMonitoredPaths()
+	return svc
+}
+
+// StartFlushLoop 启动定时刷入协程和受控路径缓存刷新
+func (s *Service) StartFlushLoop(shutdown <-chan struct{}) {
+	if s.cfg.Enabled == nil || !*s.cfg.Enabled {
+		return
+	}
+	common.Go(func() {
+		s.flushLoop(shutdown)
+	})
+}
+
+func (s *Service) flushLoop(shutdown <-chan struct{}) {
+	interval := s.cfg.FlushInterval
+	if interval <= 0 {
+		interval = 5
+	}
+	ticker := time.NewTicker(time.Duration(interval) * time.Minute)
+	defer ticker.Stop()
+
+	// 启动后立即执行一次
+	s.refreshMonitoredPaths()
+	s.flushCompletedBuckets()
+	s.cleanupExpiredMetrics()
+
+	for {
+		select {
+		case <-ticker.C:
+			s.refreshMonitoredPaths()
+			s.flushCompletedBuckets()
+			s.cleanupExpiredMetrics()
+		case <-shutdown:
+			common.SysLog("perf_metrics flush 协程已退出")
+			return
+		}
+	}
+}
+
+// flushCompletedBuckets 将已完成的 Redis 桶刷入 DB。
+// 使用 delete-then-upsert 顺序防止因重试导致数据翻倍（B1 修复）。
+func (s *Service) flushCompletedBuckets() {
+	currentBucket := BucketStart(time.Now().Unix())
+	ctx := context.Background()
+
+	keys, err := s.redisRepo.ScanBucketKeys(ctx)
+	if err != nil {
+		common.SysError("perf_metrics scan redis keys 失败: " + err.Error())
+		return
+	}
+
+	var pending []*perfdb.PerfMetric
+	for _, ref := range keys {
+		if ref.BucketTs >= currentBucket {
+			continue
+		}
+
+		rc, err := s.redisRepo.GetBucket(ctx, ref.Dimension, ref.Name, ref.BucketTs)
+		if err != nil {
+			common.SysError(fmt.Sprintf("perf_metrics HGetAll 失败 dim=%s name=%s ts=%d: %s", ref.Dimension, ref.Name, ref.BucketTs, err.Error()))
+			continue
+		}
+		if rc == nil || rc.RequestCount == 0 {
+			_ = s.redisRepo.DeleteKey(ctx, ref.Dimension, ref.Name, ref.BucketTs)
+			continue
+		}
+
+		// delete-then-upsert：先删 Redis 再写入 DB。
+		// 若删除失败，跳过此桶，下次 flush 重试，防止数据翻倍。
+		if err := s.redisRepo.DeleteKey(ctx, ref.Dimension, ref.Name, ref.BucketTs); err != nil {
+			common.SysError(fmt.Sprintf("perf_metrics flush delete key 失败 dim=%s name=%s ts=%d: %s，跳过", ref.Dimension, ref.Name, ref.BucketTs, err.Error()))
+			continue
+		}
+
+		pending = append(pending, &perfdb.PerfMetric{
+			Dimension:      ref.Dimension,
+			Name:           ref.Name,
+			BucketTs:       ref.BucketTs,
+			RequestCount:   rc.RequestCount,
+			SuccessCount:   rc.SuccessCount,
+			ErrorCount:     rc.ErrorCount,
+			TotalLatencyMs: rc.TotalLatencyMs,
+		})
+	}
+
+	if len(pending) > 0 {
+		if err := s.dbRepo.UpsertMetrics(pending); err != nil {
+			common.SysError(fmt.Sprintf("perf_metrics batch upsert 失败: %s", err.Error()))
+		}
+	}
+}
+
+func (s *Service) cleanupExpiredMetrics() {
+	if s.cfg.RetentionDays <= 0 {
+		return
+	}
+	cutoff := int64(s.cfg.RetentionDays) * 24 * 3600
+	cutoffTs := time.Now().Unix() - cutoff
+	if err := s.dbRepo.DeleteBefore(cutoffTs); err != nil {
+		common.SysError("perf_metrics 清理过期数据失败: " + err.Error())
+	}
+}
+
+// refreshMonitoredPaths 刷新受控路径缓存
+func (s *Service) refreshMonitoredPaths() {
+	paths, err := s.dbRepo.ListMonitoredPaths()
+	if err != nil || paths == nil {
+		return
+	}
+	s.pathCacheMu.Lock()
+	s.pathCache = paths
+	s.pathCacheMu.Unlock()
+}
+
+// getMonitoredPaths 安全读取缓存的受控路径列表
+func (s *Service) getMonitoredPaths() []perfdb.MonitoredPath {
+	s.pathCacheMu.RLock()
+	defer s.pathCacheMu.RUnlock()
+	return s.pathCache
+}

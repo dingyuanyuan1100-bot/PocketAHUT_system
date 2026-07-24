@@ -1,10 +1,10 @@
 package interfaces
 
 import (
+	"github.com/domye/campus/internal/canteen/application"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
-	canteenDB "github.com/domye/campus/storage/database/canteen"
 	"github.com/gin-gonic/gin"
 )
 
@@ -31,21 +31,22 @@ func (h *Handler) ListCategories(c *gin.Context) {
 // @Description 创建菜品分类
 // @Tags 食堂管理
 // @Security AdminAuth
-// @Param request body canteenDB.DishCategory true "分类信息"
+// @Param request body application.CreateCategoryRequest true "分类信息"
 // @Success 200 {object} response.Response{data=canteenDB.DishCategory}
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/dish-category [post]
 func (h *Handler) CreateCategory(c *gin.Context) {
-	var req canteenDB.DishCategory
+	var req application.CreateCategoryRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
-	if err := h.svc.CreateCategory(c.Request.Context(), &req); err != nil {
+	cat, err := h.svc.CreateCategory(c.Request.Context(), &req)
+	if err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
 		return
 	}
-	response.Success(c, req)
+	response.Success(c, cat)
 }
 
 // UpdateCategory godoc

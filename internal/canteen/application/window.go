@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/domye/campus/common"
 	"github.com/domye/campus/pkg/apperror"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 )
@@ -26,12 +27,19 @@ func (s *Service) ListWindows(ctx context.Context, q *WindowQuery) (*apperror.Pa
 	return result, nil
 }
 
-func (s *Service) CreateWindow(ctx context.Context, w *canteenDB.Window) error {
-	if err := s.dbRepo.CreateWindow(ctx, w); err != nil {
-		return err
+func (s *Service) CreateWindow(ctx context.Context, req *CreateWindowRequest) (*canteenDB.Window, error) {
+	win := &canteenDB.Window{
+		CanteenID: req.CanteenID,
+		CampusID:  req.CampusID,
+		Name:      req.Name,
+		Desc:      common.StringPtr(req.Desc),
+		Status:    req.Status,
+	}
+	if err := s.dbRepo.CreateWindow(ctx, win); err != nil {
+		return nil, err
 	}
 	s.invalidateCache(ctx, "cache:canteen:windows")
-	return nil
+	return win, nil
 }
 
 func (s *Service) UpdateWindow(ctx context.Context, id int, data map[string]any) error {

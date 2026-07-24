@@ -7,8 +7,8 @@ import (
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
-	userDomain "github.com/domye/campus/internal/user/domain"
 	userApp "github.com/domye/campus/internal/user/application"
+	userDomain "github.com/domye/campus/internal/user/domain"
 	"github.com/gin-gonic/gin"
 )
 
@@ -65,20 +65,20 @@ func (h *Handler) SendCode(c *gin.Context) {
 	}
 
 	if h.mailSvc == nil {
-		response.Fail(c, 500, "邮箱验证码服务未初始化")
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "邮箱验证码服务未初始化"))
 		return
 	}
 
 	if err := h.mailSvc.SendVerificationCode(c.Request.Context(), userID); err != nil {
 		switch {
 		case errors.Is(err, mail.ErrUserEmailNotBound):
-			response.Fail(c, 400, err.Error())
+			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeNotBound, err.Error()))
 		case errors.Is(err, mail.ErrVerificationCodeRateLimit):
-			response.Fail(c, 429, err.Error())
+			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeSendTooFrequent, err.Error()))
 		case errors.Is(err, mail.ErrVerificationStoreDisabled):
-			response.Fail(c, 503, err.Error())
+			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, err.Error()))
 		default:
-			response.Fail(c, 500, err.Error())
+			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, err.Error()))
 		}
 		return
 	}
@@ -99,26 +99,26 @@ func (h *Handler) SendCode(c *gin.Context) {
 // @Router /auth/email-verification-codes [post]
 func (h *Handler) SendCodeToEmail(c *gin.Context) {
 	if h.mailSvc == nil {
-		response.Fail(c, 500, "邮箱验证码服务未初始化")
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "邮箱验证码服务未初始化"))
 		return
 	}
 
 	var req userDomain.EmailVerifySendToEmailRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Fail(c, 400, "参数错误: "+err.Error())
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
 
 	if err := h.mailSvc.SendVerificationCodeToEmail(c.Request.Context(), req.Email); err != nil {
 		switch {
 		case errors.Is(err, mail.ErrVerificationEmailRequired):
-			response.Fail(c, 400, err.Error())
+			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, err.Error()))
 		case errors.Is(err, mail.ErrVerificationCodeRateLimit):
-			response.Fail(c, 429, err.Error())
+			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeSendTooFrequent, err.Error()))
 		case errors.Is(err, mail.ErrVerificationStoreDisabled):
-			response.Fail(c, 503, err.Error())
+			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, err.Error()))
 		default:
-			response.Fail(c, 500, err.Error())
+			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, err.Error()))
 		}
 		return
 	}

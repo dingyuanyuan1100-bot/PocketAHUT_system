@@ -364,6 +364,42 @@ export interface MapPlaceSummary extends Omit<MapPlace, 'category'> {
 export async function fetchMapCategories(): Promise<MapCategory[]> { const { data } = await api.get('/campus-map/categories'); return data.data }
 export async function saveMapCategory(body: Partial<MapCategory>): Promise<MapCategory> { const { data } = body.id ? await api.put(`/campus-map/categories/${body.id}`, body) : await api.post('/campus-map/categories', body); return data.data }
 export async function deleteMapCategory(id: number): Promise<void> { await api.delete(`/campus-map/categories/${id}`) }
+
+// ---------- 性能监控路径管理 ----------
+
+export interface MonitoredPathItem {
+  id: number
+  path: string
+  enabled: boolean
+  visible: boolean
+  note: string
+}
+
+export interface MonitoredPathInput {
+  path: string
+  enabled?: boolean
+  visible?: boolean
+  note?: string
+}
+
+export async function fetchMonitoredPaths(): Promise<MonitoredPathItem[]> {
+  const { data } = await api.get('/perf-metrics/paths')
+  return data.data ?? []
+}
+
+export async function createMonitoredPath(body: MonitoredPathInput): Promise<MonitoredPathItem> {
+  const { data } = await api.post('/perf-metrics/paths', body)
+  return data.data
+}
+
+export async function updateMonitoredPath(id: number, body: Partial<MonitoredPathInput> & { path: string }): Promise<MonitoredPathItem> {
+  const { data } = await api.put(`/perf-metrics/paths/${id}`, body)
+  return data.data
+}
+
+export async function deleteMonitoredPath(id: number): Promise<void> {
+  await api.delete(`/perf-metrics/paths/${id}`)
+}
 export async function fetchMapPlaces(page = 1, size = 50, params: Record<string, unknown> = {}): Promise<Paginated<MapPlaceSummary>> { const { data } = await api.get('/campus-map/places', { params: { page, size, ...params } }); return data.data }
 export async function fetchMapPlace(id: number): Promise<MapPlace> { const { data } = await api.get(`/campus-map/places/${id}`); return data.data }
 export async function saveMapPlace(body: Partial<MapPlace>): Promise<MapPlace> { const { data } = body.id ? await api.put(`/campus-map/places/${body.id}`, body) : await api.post('/campus-map/places', body); return data.data }

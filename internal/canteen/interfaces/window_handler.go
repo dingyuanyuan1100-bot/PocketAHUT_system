@@ -2,11 +2,10 @@ package interfaces
 
 import (
 	"github.com/domye/campus/internal/canteen/application"
-	"github.com/domye/campus/pkg/httputil"
-	canteenDB "github.com/domye/campus/storage/database/canteen"
-	"github.com/gin-gonic/gin"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
+	"github.com/gin-gonic/gin"
 )
 
 // ---------- 窗口 ----------
@@ -44,21 +43,22 @@ func (h *Handler) ListWindows(c *gin.Context) {
 // @Description 创建新的食堂窗口
 // @Tags 食堂管理
 // @Security AdminAuth
-// @Param request body canteenDB.Window true "窗口信息"
+// @Param request body application.CreateWindowRequest true "窗口信息"
 // @Success 200 {object} response.Response{data=canteenDB.Window}
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/window [post]
 func (h *Handler) CreateWindow(c *gin.Context) {
-	var req canteenDB.Window
+	var req application.CreateWindowRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
-	if err := h.svc.CreateWindow(c.Request.Context(), &req); err != nil {
+	win, err := h.svc.CreateWindow(c.Request.Context(), &req)
+	if err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
 		return
 	}
-	response.Success(c, req)
+	response.Success(c, win)
 }
 
 // UpdateWindow godoc
