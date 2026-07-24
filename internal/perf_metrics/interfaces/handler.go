@@ -69,6 +69,21 @@ func (h *Handler) GetDetail(c *gin.Context) {
 	response.Success(c, resp)
 }
 
+// GetHourlySummary godoc
+// @Summary 每小时聚合概览
+// @Description 每个监控路径近24h的每小时聚合数据，含 status 标签
+// @Tags 性能监控
+// @Success 200 {object} response.Response{data=application.HourlySummaryResponse}
+// @Router /api/perf-metrics/hourly [get]
+func (h *Handler) GetHourlySummary(c *gin.Context) {
+	result, err := h.svc.QueryHourlySummary(c.Request.Context())
+	if err != nil {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, err.Error()))
+		return
+	}
+	response.Success(c, result)
+}
+
 // ---------- Admin 路径管理 ----------
 
 // MonitoredPathInput 创建/更新受控路径请求

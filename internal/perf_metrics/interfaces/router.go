@@ -17,6 +17,7 @@ func Provide(svc *application.Service, adminAuth gin.HandlerFunc, shutdown chan 
 		func(r gin.IRouter) {
 			r.GET("/api/perf-metrics/summary", h.GetSummary)
 			r.GET("/api/perf-metrics/detail", h.GetDetail)
+			r.GET("/api/perf-metrics/hourly", h.GetHourlySummary)
 		},
 		// Admin API（受 AdminAuth 保护）
 		func(r gin.IRouter) {
