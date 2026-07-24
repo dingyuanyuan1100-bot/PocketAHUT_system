@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"sync"
 	"time"
 
@@ -59,7 +60,9 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, dbRepo *perfdb.Repo, shutd
 		case sem <- struct{}{}:
 			common.Go(func() {
 				defer func() { <-sem }()
-				ctx := c.Request.Context()
+				// 使用 context.Background() 而非 c.Request.Context()，
+				// 因为该 goroutine 在请求结束后才执行，请求的 context 已被取消。
+				ctx := context.Background()
 				redisRepo.RecordSample(ctx, "path", path, bt, success, isErr, latencyMs)
 				if module := perfapp.ResolveModule(path); module != "" {
 					redisRepo.RecordSample(ctx, "module", module, bt, success, isErr, latencyMs)
