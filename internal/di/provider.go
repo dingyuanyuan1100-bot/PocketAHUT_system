@@ -5,7 +5,7 @@ import (
 
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
-	"github.com/domye/campus/internal/campusmap"
+	campusmapIF "github.com/domye/campus/internal/campusmap/interfaces"
 	canteenIF "github.com/domye/campus/internal/canteen/interfaces"
 	classroomIF "github.com/domye/campus/internal/classroom/interfaces"
 	dormApp "github.com/domye/campus/internal/dorm/application"
@@ -127,7 +127,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 	perfRegs := perfIF.Provide(perfSvc, middleware.AdminAuth(), in.Shutdown)
 
 	return append([]router.Registrant{
-		campusmap.Provide(r.campusMapDB),
+		campusmapIF.Provide(r.campusMapDB),
 		canteenIF.Provide(r.canteenDB, r.canteenCache, r.commentDB, &r.userDB, in.Config.Canteen),
 		classroomIF.Provide(in.ClientFactory),
 		dormIF.Provide(svcs.dormSvc),

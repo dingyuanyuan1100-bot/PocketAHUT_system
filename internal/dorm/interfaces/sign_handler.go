@@ -57,6 +57,6 @@ func (h *Handler) DoDormSign(c *gin.Context) {
 	if result.Success {
 		response.Success(c, result.Msg)
 	} else {
-		response.Fail(c, result.Code, result.Msg)
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeUpstreamError, result.Msg, nil))
 	}
 }

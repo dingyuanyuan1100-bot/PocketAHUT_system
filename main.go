@@ -133,9 +133,11 @@ func main() {
 			LowElectricity:   lowElectricityTemplate,
 			GradeUpdate:      gradeUpdateTemplate,
 		},
-		DB:        db,
-		Redis:     redisClient,
-		StatsRepo: statsRepo,
+		DB:            db,
+		Redis:         redisClient,
+		StatsRepo:     statsRepo,
+		PerfDBRepo:    perfDBRepo,
+		PerfRedisRepo: perfRedisRepo,
 	})
 	if app == nil {
 		return // Init 内部已打 FatalLog
