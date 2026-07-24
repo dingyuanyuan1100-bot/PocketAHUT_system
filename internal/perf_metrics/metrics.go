@@ -5,18 +5,26 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
-	"github.com/domye/campus/config"
 	perfdb "github.com/domye/campus/storage/database/perf_metrics"
 	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
 )
+
+// Init 设置桶粒度秒数，必须在任何 BucketStart 调用前由 Provide 调用。
+func Init(bucketSec int64) {
+	if bucketSec <= 0 {
+		bucketSec = 300
+	}
+	atomic.StoreInt64(&bucketSeconds, bucketSec)
+}
 
 // ---------- 导出函数 ----------
 
 // Record 记录一次采样到 Redis 桶（中间件调用），dimension 为 "path" 或 "module"
 func Record(ctx context.Context, redisRepo *perfredis.Repo, dimension, name string, latencyMs int64, success, isErr bool) {
-	bt := bucketStart(time.Now().Unix())
+	bt := BucketStart(time.Now().Unix())
 	redisRepo.RecordSample(ctx, dimension, name, bt, success, isErr, latencyMs)
 }
 
@@ -40,7 +48,7 @@ func QuerySummary(ctx context.Context, dbRepo *perfdb.Repo, redisRepo *perfredis
 
 	dbAll, _ := dbRepo.QuerySummaryAll(startTs, endTs)
 
-	redisCurrent := bucketStart(time.Now().Unix())
+	redisCurrent := BucketStart(time.Now().Unix())
 	mergeMap := mergeDBResults(dbAll)
 	if redisCurrent >= startTs && redisCurrent <= endTs {
 		mergeRedisBucket(ctx, redisRepo, "path", redisCurrent, mergeMap)
@@ -81,7 +89,7 @@ func QueryDetail(ctx context.Context, dbRepo *perfdb.Repo, redisRepo *perfredis.
 	}
 
 	// Redis 当前桶补充（直接读已知 key，不全量扫描）
-	redisCurrent := bucketStart(time.Now().Unix())
+	redisCurrent := BucketStart(time.Now().Unix())
 	if redisCurrent >= startTs && redisCurrent <= endTs {
 		rc, err := redisRepo.GetBucket(ctx, dimension, name, redisCurrent)
 		if err == nil && rc != nil {
@@ -154,24 +162,16 @@ func ShouldSkipPath(path string) bool {
 
 // ---------- 导出辅助函数 ----------
 
-// bucketSeconds 缓存计算值，避免每次调用读全局 config（含锁开销）
+// bucketSeconds 由 Init() 设置，atomic 保证并发安全
 var bucketSeconds int64
-
-func init() {
-	bucketSeconds = int64(config.GetConfig().PerfMetrics.BucketMinutes * 60)
-	if bucketSeconds <= 0 {
-		bucketSeconds = 300
-	}
-}
 
 // BucketStart 计算桶对齐时间戳
 func BucketStart(ts int64) int64 {
-	return ts - (ts % bucketSeconds)
-}
-
-// bucketStart 内部版本
-func bucketStart(ts int64) int64 {
-	return ts - (ts % bucketSeconds)
+	bs := atomic.LoadInt64(&bucketSeconds)
+	if bs <= 0 {
+		bs = 300
+	}
+	return ts - (ts % bs)
 }
 
 // ---------- 内部辅助 ----------
@@ -255,7 +255,7 @@ func buildSummary(mergeMap map[bucketKey]counters, monitoredPaths []perfdb.Monit
 		Modules:       make([]ModSummary, 0),
 	}
 
-	currentBucket := bucketStart(time.Now().Unix())
+	currentBucket := BucketStart(time.Now().Unix())
 
 	for name, total := range pathTotals {
 		if total.requestCount == 0 {

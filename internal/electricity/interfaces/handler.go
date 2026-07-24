@@ -1,10 +1,10 @@
 package interfaces
 
 import (
+	"github.com/domye/campus/internal/electricity/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
-	"github.com/domye/campus/internal/electricity/application"
 	"github.com/gin-gonic/gin"
 )
 

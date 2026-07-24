@@ -4,6 +4,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/domye/campus/common"
 	perfmetrics "github.com/domye/campus/internal/perf_metrics"
 	perfdb "github.com/domye/campus/storage/database/perf_metrics"
 	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
@@ -11,14 +12,13 @@ import (
 )
 
 // PerfMetricsMiddleware 全量请求性能监控采集中间件
-// bucketSeconds 桶粒度秒数（应与配置中 bucket_minutes * 60 一致）
 // shutdown 用于通知后台 goroutine 退出
-func PerfMetricsMiddleware(redisRepo *perfredis.Repo, dbRepo *perfdb.Repo, bucketSeconds int64, shutdown <-chan struct{}) gin.HandlerFunc {
+func PerfMetricsMiddleware(redisRepo *perfredis.Repo, dbRepo *perfdb.Repo, shutdown <-chan struct{}) gin.HandlerFunc {
 	cache := &monitoredPathCache{}
 	cache.refresh(dbRepo)
 
 	// 每分钟刷新受控路径列表，通过 shutdown 信号退出
-	go func() {
+	common.Go(func() {
 		ticker := time.NewTicker(1 * time.Minute)
 		defer ticker.Stop()
 		for {
@@ -29,7 +29,7 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, dbRepo *perfdb.Repo, bucke
 				return
 			}
 		}
-	}()
+	})
 
 	// 限制并发 Redis perf 协程数
 	sem := make(chan struct{}, 200)
@@ -53,18 +53,18 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, dbRepo *perfdb.Repo, bucke
 		status := c.Writer.Status()
 		success := status < 400
 		isErr := status >= 400
-		bt := bucketStart(time.Now().Unix(), bucketSeconds)
+		bt := perfmetrics.BucketStart(time.Now().Unix())
 
 		select {
 		case sem <- struct{}{}:
-			go func() {
+			common.Go(func() {
 				defer func() { <-sem }()
 				ctx := c.Request.Context()
 				redisRepo.RecordSample(ctx, "path", path, bt, success, isErr, latencyMs)
 				if module := perfmetrics.ResolveModule(path); module != "" {
 					redisRepo.RecordSample(ctx, "module", module, bt, success, isErr, latencyMs)
 				}
-			}()
+			})
 		default:
 		}
 	}
@@ -94,11 +94,4 @@ func (c *monitoredPathCache) refresh(dbRepo *perfdb.Repo) {
 	c.mu.Lock()
 	c.paths = paths
 	c.mu.Unlock()
-}
-
-func bucketStart(ts int64, bucketSeconds int64) int64 {
-	if bucketSeconds <= 0 {
-		bucketSeconds = 300
-	}
-	return ts - (ts % bucketSeconds)
 }

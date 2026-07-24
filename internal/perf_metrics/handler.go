@@ -24,6 +24,8 @@ type Handler struct {
 // Provide 装配 perf_metrics 模块并注册路由，同时启动后台 flush/retention 协程。
 // adminAuth 由 DI 层传入（middleware.AdminAuth），避免 perfmetrics 直接依赖 middleware 包造成循环导入。
 func Provide(shutdown chan struct{}, cfg config.PerfMetricsConfig, dbRepo *perfdb.Repo, redisRepo *perfredis.Repo, adminAuth gin.HandlerFunc) []router.Registrant {
+	Init(int64(cfg.BucketMinutes) * 60)
+
 	h := &Handler{
 		dbRepo:    dbRepo,
 		redisRepo: redisRepo,
