@@ -1,4 +1,4 @@
-package perfmetrics
+package application
 
 import (
 	"context"
@@ -8,58 +8,49 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/domye/campus/config"
 	perfdb "github.com/domye/campus/storage/database/perf_metrics"
 	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
 )
 
-// Init 设置桶粒度秒数，必须在任何 BucketStart 调用前由 Provide 调用。
-func Init(bucketSec int64) {
-	if bucketSec <= 0 {
-		bucketSec = 300
-	}
-	atomic.StoreInt64(&bucketSeconds, bucketSec)
+// Service 性能监控业务服务
+type Service struct {
+	dbRepo    *perfdb.Repo
+	redisRepo *perfredis.Repo
+	cfg       config.PerfMetricsConfig
 }
 
-// ---------- 导出函数 ----------
-
-// Record 记录一次采样到 Redis 桶（中间件调用），dimension 为 "path" 或 "module"
-func Record(ctx context.Context, redisRepo *perfredis.Repo, dimension, name string, latencyMs int64, success, isErr bool) {
-	bt := BucketStart(time.Now().Unix())
-	redisRepo.RecordSample(ctx, dimension, name, bt, success, isErr, latencyMs)
+// NewService 创建性能监控服务
+func NewService(dbRepo *perfdb.Repo, redisRepo *perfredis.Repo, cfg config.PerfMetricsConfig) *Service {
+	Init(int64(cfg.BucketMinutes) * 60)
+	return &Service{dbRepo: dbRepo, redisRepo: redisRepo, cfg: cfg}
 }
 
-// ResolveModule 从请求路径中提取模块名：/api/{module}/... → module
-func ResolveModule(path string) string {
-	if !strings.HasPrefix(path, "/api/") {
-		return ""
-	}
-	trimmed := strings.TrimPrefix(path, "/api/")
-	parts := strings.SplitN(trimmed, "/", 2)
-	if len(parts) > 0 && parts[0] != "" {
-		return parts[0]
-	}
-	return ""
+// StartFlushLoop 启动定时刷入协程
+func (s *Service) StartFlushLoop(shutdown <-chan struct{}) {
+	StartFlushLoop(shutdown, s.cfg, s.dbRepo, s.redisRepo)
 }
 
 // QuerySummary 查询全局概览
-func QuerySummary(ctx context.Context, dbRepo *perfdb.Repo, redisRepo *perfredis.Repo, monitoredPaths []perfdb.MonitoredPath) (*SummaryResponse, error) {
+func (s *Service) QuerySummary(ctx context.Context) (*SummaryResponse, error) {
 	endTs := time.Now().Unix()
 	startTs := endTs - 24*3600
 
-	dbAll, _ := dbRepo.QuerySummaryAll(startTs, endTs)
+	dbAll, _ := s.dbRepo.QuerySummaryAll(startTs, endTs)
+	monitoredPaths, _ := s.dbRepo.ListMonitoredPaths()
 
 	redisCurrent := BucketStart(time.Now().Unix())
 	mergeMap := mergeDBResults(dbAll)
 	if redisCurrent >= startTs && redisCurrent <= endTs {
-		mergeRedisBucket(ctx, redisRepo, "path", redisCurrent, mergeMap)
-		mergeRedisBucket(ctx, redisRepo, "module", redisCurrent, mergeMap)
+		mergeRedisBucket(ctx, s.redisRepo, "path", redisCurrent, mergeMap)
+		mergeRedisBucket(ctx, s.redisRepo, "module", redisCurrent, mergeMap)
 	}
 
 	return buildSummary(mergeMap, monitoredPaths), nil
 }
 
 // QueryDetail 查询单路径/模块时序
-func QueryDetail(ctx context.Context, dbRepo *perfdb.Repo, redisRepo *perfredis.Repo, name, dimension string, hours int, monitoredPaths []perfdb.MonitoredPath) (*DetailResponse, error) {
+func (s *Service) QueryDetail(ctx context.Context, name, dimension string, hours int) (*DetailResponse, error) {
 	if hours <= 0 {
 		hours = 24
 	}
@@ -69,11 +60,12 @@ func QueryDetail(ctx context.Context, dbRepo *perfdb.Repo, redisRepo *perfredis.
 	endTs := time.Now().Unix()
 	startTs := endTs - int64(hours)*3600
 
+	monitoredPaths, _ := s.dbRepo.ListMonitoredPaths()
 	if !isVisible(name, monitoredPaths) {
 		return &DetailResponse{Name: name, Dimension: dimension, Series: []BucketPoint{}}, nil
 	}
 
-	rows, err := dbRepo.QueryMetrics(dimension, name, startTs, endTs)
+	rows, err := s.dbRepo.QueryMetrics(dimension, name, startTs, endTs)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +83,7 @@ func QueryDetail(ctx context.Context, dbRepo *perfdb.Repo, redisRepo *perfredis.
 	// Redis 当前桶补充（直接读已知 key，不全量扫描）
 	redisCurrent := BucketStart(time.Now().Unix())
 	if redisCurrent >= startTs && redisCurrent <= endTs {
-		rc, err := redisRepo.GetBucket(ctx, dimension, name, redisCurrent)
+		rc, err := s.redisRepo.GetBucket(ctx, dimension, name, redisCurrent)
 		if err == nil && rc != nil {
 			seriesMap[redisCurrent] = counters{
 				requestCount:   rc.RequestCount,
@@ -134,6 +126,101 @@ func QueryDetail(ctx context.Context, dbRepo *perfdb.Repo, redisRepo *perfredis.
 	}, nil
 }
 
+// ---------- 受控路径 CRUD （封装 DB 操作，handler 不接触 DB 类型） ----------
+
+// MonitoredPathItem 受控路径视图
+// 由 application 层定义，避免 handler 泄漏 perfdb.MonitoredPath
+// safe for concurrent calls — 不可变值对象
+type MonitoredPathItem struct {
+	ID      int    `json:"id"`
+	Path    string `json:"path"`
+	Enabled bool   `json:"enabled"`
+	Visible bool   `json:"visible"`
+	Note    string `json:"note,omitempty"`
+}
+
+func toItem(p *perfdb.MonitoredPath) MonitoredPathItem {
+	return MonitoredPathItem{
+		ID:      p.ID,
+		Path:    p.Path,
+		Enabled: p.Enabled,
+		Visible: p.Visible,
+		Note:    p.Note,
+	}
+}
+
+// ListMonitoredPaths 列显所有受控路径
+func (s *Service) ListMonitoredPaths() ([]MonitoredPathItem, error) {
+	paths, err := s.dbRepo.ListMonitoredPaths()
+	if err != nil {
+		return nil, err
+	}
+	items := make([]MonitoredPathItem, len(paths))
+	for i, p := range paths {
+		items[i] = toItem(&p)
+	}
+	return items, nil
+}
+
+// CreateMonitoredPath 创建受控路径，返回创建的视图
+func (s *Service) CreateMonitoredPath(path string, enabled, visible bool, note string) (*MonitoredPathItem, error) {
+	mp := &perfdb.MonitoredPath{
+		Path:    path,
+		Enabled: enabled,
+		Visible: visible,
+		Note:    note,
+	}
+	if err := s.dbRepo.CreateMonitoredPath(mp); err != nil {
+		return nil, err
+	}
+	item := toItem(mp)
+	return &item, nil
+}
+
+// UpdateMonitoredPath 更新受控路径，返回更新后的视图
+func (s *Service) UpdateMonitoredPath(id int, path string, enabled, visible *bool, note string) (*MonitoredPathItem, error) {
+	existing, err := s.dbRepo.GetMonitoredPath(id)
+	if err != nil {
+		return nil, err
+	}
+	if path != "" {
+		existing.Path = path
+	}
+	if enabled != nil {
+		existing.Enabled = *enabled
+	}
+	if visible != nil {
+		existing.Visible = *visible
+	}
+	existing.Note = note
+
+	if err := s.dbRepo.UpdateMonitoredPath(existing); err != nil {
+		return nil, err
+	}
+	item := toItem(existing)
+	return &item, nil
+}
+
+// DeleteMonitoredPath 删除受控路径
+func (s *Service) DeleteMonitoredPath(id int) error {
+	return s.dbRepo.DeleteMonitoredPath(id)
+}
+
+// ---------- 导出函数（纯逻辑，无状态依赖） ----------
+
+// ResolveModule 从请求路径中提取模块名：/api/{module}/... → module
+func ResolveModule(path string) string {
+	if !strings.HasPrefix(path, "/api/") {
+		return ""
+	}
+	trimmed := strings.TrimPrefix(path, "/api/")
+	parts := strings.SplitN(trimmed, "/", 2)
+	if len(parts) > 0 && parts[0] != "" {
+		return parts[0]
+	}
+	return ""
+}
+
 // IsPathMonitored 检查路径是否应该被采集
 func IsPathMonitored(path string, monitoredPaths []perfdb.MonitoredPath) bool {
 	if len(monitoredPaths) == 0 {
@@ -164,6 +251,14 @@ func ShouldSkipPath(path string) bool {
 
 // bucketSeconds 由 Init() 设置，atomic 保证并发安全
 var bucketSeconds int64
+
+// Init 设置桶粒度秒数，必须在任何 BucketStart 调用前由 NewService 调用。
+func Init(bucketSec int64) {
+	if bucketSec <= 0 {
+		bucketSec = 300
+	}
+	atomic.StoreInt64(&bucketSeconds, bucketSec)
+}
 
 // BucketStart 计算桶对齐时间戳
 func BucketStart(ts int64) int64 {

@@ -1,4 +1,4 @@
-package perfmetrics
+package application
 
 // ---------- 桶定义 ----------
 
@@ -58,21 +58,4 @@ type BucketPoint struct {
 	ErrorCount   int64   `json:"error_count"`
 	SuccessRate  float64 `json:"success_rate"`
 	AvgLatencyMs int64   `json:"avg_latency_ms"`
-}
-
-// MonitoredPathItem Admin 受控路径列表项
-type MonitoredPathItem struct {
-	ID      int    `json:"id"`
-	Path    string `json:"path"`
-	Enabled bool   `json:"enabled"`
-	Visible bool   `json:"visible"`
-	Note    string `json:"note,omitempty"`
-}
-
-// MonitoredPathInput 创建/更新受控路径请求
-type MonitoredPathInput struct {
-	Path    string `json:"path" binding:"required"`
-	Enabled *bool  `json:"enabled"`
-	Visible *bool  `json:"visible"`
-	Note    string `json:"note"`
 }

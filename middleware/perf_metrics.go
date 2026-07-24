@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
-	perfmetrics "github.com/domye/campus/internal/perf_metrics"
+	perfapp "github.com/domye/campus/internal/perf_metrics/application"
 	perfdb "github.com/domye/campus/storage/database/perf_metrics"
 	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
 	"github.com/gin-gonic/gin"
@@ -36,12 +36,12 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, dbRepo *perfdb.Repo, shutd
 
 	return func(c *gin.Context) {
 		path := c.Request.URL.Path
-		if perfmetrics.ShouldSkipPath(path) {
+		if perfapp.ShouldSkipPath(path) {
 			c.Next()
 			return
 		}
 
-		if !perfmetrics.IsPathMonitored(path, cache.get()) {
+		if !perfapp.IsPathMonitored(path, cache.get()) {
 			c.Next()
 			return
 		}
@@ -53,7 +53,7 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, dbRepo *perfdb.Repo, shutd
 		status := c.Writer.Status()
 		success := status < 400
 		isErr := status >= 400
-		bt := perfmetrics.BucketStart(time.Now().Unix())
+		bt := perfapp.BucketStart(time.Now().Unix())
 
 		select {
 		case sem <- struct{}{}:
@@ -61,7 +61,7 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, dbRepo *perfdb.Repo, shutd
 				defer func() { <-sem }()
 				ctx := c.Request.Context()
 				redisRepo.RecordSample(ctx, "path", path, bt, success, isErr, latencyMs)
-				if module := perfmetrics.ResolveModule(path); module != "" {
+				if module := perfapp.ResolveModule(path); module != "" {
 					redisRepo.RecordSample(ctx, "module", module, bt, success, isErr, latencyMs)
 				}
 			})
