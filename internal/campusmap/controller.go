@@ -119,7 +119,7 @@ func (h *Handler) Trending(c *gin.Context) {
 // --- 后台管理 API ---
 
 func (h *Handler) AdminListCategories(c *gin.Context) {
-	rows, err := h.svc.repo.ListCategories(c.Request.Context(), false)
+	rows, err := h.svc.ListCategories(c.Request.Context(), false)
 	if err != nil {
 		dbFailure(c, err)
 		return
@@ -148,7 +148,7 @@ func (h *Handler) AdminDeleteCategory(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.svc.repo.DeleteCategory(c.Request.Context(), id); err != nil {
+	if err := h.svc.DeleteCategory(c.Request.Context(), id); err != nil {
 		dbFailure(c, err)
 		return
 	}
@@ -207,7 +207,7 @@ func (h *Handler) AdminDeletePlace(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.svc.repo.DeletePlace(c.Request.Context(), id); err != nil {
+	if err := h.svc.DeletePlace(c.Request.Context(), id); err != nil {
 		dbFailure(c, err)
 		return
 	}

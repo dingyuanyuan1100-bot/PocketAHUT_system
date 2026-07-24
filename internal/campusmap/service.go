@@ -71,6 +71,21 @@ func (s *Service) Trending(ctx context.Context, campusID, limit int) ([]PlaceSum
 	return out, nil
 }
 
+// ListCategories 获取分类列表（已发布/全部）
+func (s *Service) ListCategories(ctx context.Context, publicOnly bool) ([]campusmapDB.Category, error) {
+	return s.repo.ListCategories(ctx, publicOnly)
+}
+
+// DeleteCategory 删除分类
+func (s *Service) DeleteCategory(ctx context.Context, id int) error {
+	return s.repo.DeleteCategory(ctx, id)
+}
+
+// DeletePlace 删除地点
+func (s *Service) DeletePlace(ctx context.Context, id int) error {
+	return s.repo.DeletePlace(ctx, id)
+}
+
 // validateStatus 将状态值规范化：非 published 一律视为 draft
 func validateStatus(status string) string {
 	if status == campusmapDB.StatusPublished {
