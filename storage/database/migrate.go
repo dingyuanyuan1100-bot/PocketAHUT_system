@@ -12,6 +12,7 @@ import (
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	logDB "github.com/domye/campus/storage/database/log"
 	notificationDB "github.com/domye/campus/storage/database/notification"
+	perfmetricsdb "github.com/domye/campus/storage/database/perf_metrics"
 	userDB "github.com/domye/campus/storage/database/user"
 	"gorm.io/gorm"
 )
@@ -66,6 +67,9 @@ var migrateModels = []any{
 	&notificationDB.Notification{},
 	&commentDB.Comment{},
 	&userDB.UserTaskConfig{},
+
+	&perfmetricsdb.PerfMetric{},
+	&perfmetricsdb.MonitoredPath{},
 }
 
 func migrateDB(db *gorm.DB) error {
