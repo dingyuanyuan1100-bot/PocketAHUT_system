@@ -13,6 +13,8 @@ $(BUILD_TOOL): build/main.go
 	deps \
 	admin-install \
 	admin-build \
+	status-install \
+	status-build \
 	backend-build \
 	backend-build-cross \
 	build \
@@ -21,10 +23,11 @@ $(BUILD_TOOL): build/main.go
 	test \
 	fmt \
 	clean \
-	clean-admin
+	clean-admin \
+	clean-frontends
 
 # 所有目标先确保编译构建工具
-help linux deps admin-install admin-build backend-build backend-build-cross build build-all run test fmt clean clean-admin: $(BUILD_TOOL)
+help linux deps admin-install admin-build status-install status-build backend-build backend-build-cross build build-all run test fmt clean clean-admin clean-frontends: $(BUILD_TOOL)
 
 help:
 	$(BUILD_TOOL) help
@@ -40,6 +43,12 @@ admin-install:
 
 admin-build:
 	$(BUILD_TOOL) admin-build
+
+status-install:
+	$(BUILD_TOOL) status-install
+
+status-build:
+	$(BUILD_TOOL) status-build
 
 backend-build:
 	$(BUILD_TOOL) backend-build
@@ -67,3 +76,6 @@ clean:
 
 clean-admin:
 	$(BUILD_TOOL) clean-admin
+
+clean-frontends:
+	$(BUILD_TOOL) clean-frontends
