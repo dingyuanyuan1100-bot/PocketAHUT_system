@@ -113,6 +113,10 @@ func applyDefaults(cfg *Config) {
 	}
 
 	// 性能监控默认值
+	if cfg.PerfMetrics.Enabled == nil {
+		enabled := true
+		cfg.PerfMetrics.Enabled = &enabled
+	}
 	if cfg.PerfMetrics.BucketMinutes == 0 {
 		cfg.PerfMetrics.BucketMinutes = 5
 	}

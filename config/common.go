@@ -122,10 +122,10 @@ type RateLimitBucketConfig struct {
 
 // PerfMetricsConfig 性能监控配置
 type PerfMetricsConfig struct {
-	Enabled       bool `toml:"enabled"`
-	BucketMinutes int  `toml:"bucket_minutes"`
-	FlushInterval int  `toml:"flush_interval_minutes"`
-	RetentionDays int  `toml:"retention_days"`
+	Enabled       *bool `toml:"enabled"`
+	BucketMinutes int   `toml:"bucket_minutes"`
+	FlushInterval int   `toml:"flush_interval_minutes"`
+	RetentionDays int   `toml:"retention_days"`
 }
 
 var (

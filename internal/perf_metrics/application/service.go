@@ -31,7 +31,7 @@ func NewService(dbRepo *perfdb.Repo, redisRepo *perfredis.Repo, cfg config.PerfM
 
 // StartFlushLoop 启动定时刷入协程和受控路径缓存刷新
 func (s *Service) StartFlushLoop(shutdown <-chan struct{}) {
-	if !s.cfg.Enabled {
+	if s.cfg.Enabled == nil || !*s.cfg.Enabled {
 		return
 	}
 	common.Go(func() {

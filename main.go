@@ -101,7 +101,7 @@ func main() {
 	defer close(shutdown)
 
 	// 中间件：优先使用性能监控，fallback 到原有 stats
-	if cfg.PerfMetrics.Enabled {
+	if cfg.PerfMetrics.Enabled != nil && *cfg.PerfMetrics.Enabled {
 		server.Use(middleware.PerfMetricsMiddleware(perfRedisRepo, perfDBRepo, shutdown))
 	} else {
 		server.Use(middleware.StatsMiddleware(statsRepo))
