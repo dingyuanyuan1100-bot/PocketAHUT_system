@@ -46,7 +46,6 @@ func applyDefaults(cfg *Config) {
 		cfg.App.Timezone = "Asia/Shanghai"
 	}
 
-
 	cfg.App.GinMode = strings.ToLower(cfg.App.GinMode)
 	cfg.App.ConfigVersion = strings.TrimSpace(cfg.App.ConfigVersion)
 	cfg.Auth.JWTSecret = strings.TrimSpace(cfg.Auth.JWTSecret)
@@ -66,7 +65,6 @@ func applyDefaults(cfg *Config) {
 	cfg.Mail.FromName = strings.TrimSpace(cfg.Mail.FromName)
 	cfg.App.LogDir = strings.TrimSpace(cfg.App.LogDir)
 	cfg.Auth.AdminSecret = strings.TrimSpace(cfg.Auth.AdminSecret)
-
 
 	if cfg.Scheduler.AirThreshold == 0 {
 		cfg.Scheduler.AirThreshold = 10.0
@@ -112,5 +110,16 @@ func applyDefaults(cfg *Config) {
 	}
 	if cfg.Canteen.CacheTTLCompare == 0 {
 		cfg.Canteen.CacheTTLCompare = 120
+	}
+
+	// 性能监控默认值
+	if cfg.PerfMetrics.BucketMinutes == 0 {
+		cfg.PerfMetrics.BucketMinutes = 5
+	}
+	if cfg.PerfMetrics.FlushInterval == 0 {
+		cfg.PerfMetrics.FlushInterval = 5
+	}
+	if cfg.PerfMetrics.RetentionDays == 0 {
+		cfg.PerfMetrics.RetentionDays = 7
 	}
 }

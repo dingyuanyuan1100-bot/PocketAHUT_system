@@ -20,6 +20,7 @@ import (
 	newsApp "github.com/domye/campus/internal/news/application"
 	newsIF "github.com/domye/campus/internal/news/interfaces"
 	notificationIF "github.com/domye/campus/internal/notification/interfaces"
+	perfmetrics "github.com/domye/campus/internal/perf_metrics"
 	schedulerApp "github.com/domye/campus/internal/scheduler/application"
 	schedulerIF "github.com/domye/campus/internal/scheduler/interfaces"
 	"github.com/domye/campus/internal/shared"
@@ -82,6 +83,8 @@ func initRepos(in *Input) *repos {
 		kvCache:        kvCache.NewKvRepo(rdb),
 		notifCache:     notifCache.NewNotificationCacheRepo(rdb),
 		statsCache:     in.StatsRepo,
+		perfDBRepo:     in.PerfDBRepo,
+		perfRedisRepo:  in.PerfRedisRepo,
 	}
 
 	return r
@@ -116,7 +119,10 @@ func initServices(in *Input, r *repos) *services {
 
 // initModules 初始化各模块 Handler 并收集 Registrant。
 func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
-	return []router.Registrant{
+	// perf_metrics 模块注册（返回多个 Registrant）
+	perfRegs := perfmetrics.Provide(in.Shutdown, in.Config.PerfMetrics, r.perfDBRepo, r.perfRedisRepo)
+
+	return append([]router.Registrant{
 		campusmap.Provide(r.campusMapDB),
 		canteenIF.Provide(r.canteenDB, r.canteenCache, r.commentDB, &r.userDB, in.Config.Canteen),
 		classroomIF.Provide(in.ClientFactory),
@@ -141,7 +147,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 			ExtSysUserRepo:     r.extSysUserDB,
 			JWTSecret:          in.Config.Auth.JWTSecret,
 		}),
-	}
+	}, perfRegs...)
 }
 
 // initScheduler 初始化调度器并返回其 Registrant。

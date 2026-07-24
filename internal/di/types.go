@@ -18,6 +18,7 @@ import (
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	logDB "github.com/domye/campus/storage/database/log"
 	notifDB "github.com/domye/campus/storage/database/notification"
+	perfmetricsdb "github.com/domye/campus/storage/database/perf_metrics"
 	userDB "github.com/domye/campus/storage/database/user"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
@@ -25,6 +26,7 @@ import (
 	kvCache "github.com/domye/campus/storage/redis/kv"
 	newsCache "github.com/domye/campus/storage/redis/news"
 	notifCache "github.com/domye/campus/storage/redis/notification"
+	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
 	statsCache "github.com/domye/campus/storage/redis/stats"
 	"github.com/go-redis/redis/v8"
 	"gorm.io/gorm"
@@ -57,6 +59,8 @@ type repos struct {
 	kvCache        *kvCache.KvRepo
 	notifCache     *notifCache.NotificationCacheRepo
 	statsCache     *statsCache.StatsRepo
+	perfDBRepo     *perfmetricsdb.Repo
+	perfRedisRepo  *perfredis.Repo
 }
 
 // services 聚合跨模块共享的 Service 层依赖。
@@ -79,6 +83,8 @@ type Input struct {
 	DB            *gorm.DB
 	Redis         *redis.Client
 	StatsRepo     *statsCache.StatsRepo
+	PerfDBRepo    *perfmetricsdb.Repo
+	PerfRedisRepo *perfredis.Repo
 }
 
 // Result DI 装配产物。
