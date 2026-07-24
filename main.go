@@ -38,6 +38,12 @@ var adminBuildFS embed.FS
 //go:embed web/admin/dist/index.html
 var adminIndexPage []byte
 
+//go:embed web/status/dist
+var statusBuildFS embed.FS
+
+//go:embed web/status/dist/index.html
+var statusIndexPage []byte
+
 //go:embed templates/mail/verification_code.html
 var verificationCodeTemplate []byte
 
@@ -145,7 +151,7 @@ func main() {
 
 	// ---------- 路由注册 ----------
 
-	router.SetRouter(server, app.Registrants, adminBuildFS, adminIndexPage)
+	router.SetRouter(server, app.Registrants, adminBuildFS, adminIndexPage, statusBuildFS, statusIndexPage)
 
 	// HTTP Server
 	port := strconv.Itoa(cfg.App.Port)

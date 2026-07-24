@@ -16,7 +16,7 @@ func (s *Service) QuerySummary(ctx context.Context) (*SummaryResponse, error) {
 	startTs := endTs - 24*3600
 
 	dbAll, _ := s.dbRepo.QuerySummaryAll(startTs, endTs)
-	monitoredPaths, _ := s.dbRepo.ListMonitoredPaths()
+	monitoredPaths := s.getMonitoredPaths()
 
 	redisCurrent := BucketStart(time.Now().Unix())
 	mergeMap := mergeDBResults(dbAll)
@@ -39,7 +39,7 @@ func (s *Service) QueryDetail(ctx context.Context, name, dimension string, hours
 	endTs := time.Now().Unix()
 	startTs := endTs - int64(hours)*3600
 
-	monitoredPaths, _ := s.dbRepo.ListMonitoredPaths()
+	monitoredPaths := s.getMonitoredPaths()
 	if !isVisible(name, monitoredPaths) {
 		return &DetailResponse{Name: name, Dimension: dimension, Series: []BucketPoint{}}, nil
 	}
@@ -159,6 +159,21 @@ func (s *Service) QueryHourlySummary(ctx context.Context) (*HourlySummaryRespons
 
 	// 填充24小时桶 + 计算状态
 	hourStart := start.Unix() - (start.Unix() % 3600)
+
+	// 获取监控路径备注作为展示名称
+	mpList := s.getMonitoredPaths()
+	// 保留原始完整列表用于通配符匹配
+	var mpPatterns []struct {
+		pattern string
+		note    string
+	}
+	for _, mp := range mpList {
+		mpPatterns = append(mpPatterns, struct {
+			pattern string
+			note    string
+		}{mp.Path, mp.Note})
+	}
+
 	var paths []HourlyPath
 	var respOk, respWarn, respErr int
 	for _, name := range pathOrder {
@@ -174,6 +189,13 @@ func (s *Service) QueryHourlySummary(ctx context.Context) (*HourlySummaryRespons
 		} else {
 			p.Status = "error"
 			respErr++
+		}
+		// 通过通配符匹配获取备注
+		for _, mpp := range mpPatterns {
+			if matchPath(p.Path, mpp.pattern) {
+				p.Note = mpp.note
+				break
+			}
 		}
 		hourMap := make(map[int64]HourlyBucket, len(p.HourlyBuckets))
 		for _, b := range p.HourlyBuckets {

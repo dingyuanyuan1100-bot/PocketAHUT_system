@@ -4,10 +4,24 @@ import (
 	"context"
 	"fmt"
 	"strconv"
-	"time"
 
 	goredis "github.com/go-redis/redis/v8"
 )
+
+// recordSampleScript 原子递增桶计数 + 设置过期
+var recordSampleScript = goredis.NewScript(`
+	local key = KEYS[1]
+	local okVal = tonumber(ARGV[1])
+	local errVal = tonumber(ARGV[2])
+	local latVal = tonumber(ARGV[3])
+
+	redis.call('HINCRBY', key, 'req', 1)
+	if okVal > 0 then redis.call('HINCRBY', key, 'ok', 1) end
+	if errVal > 0 then redis.call('HINCRBY', key, 'err', 1) end
+	if latVal and latVal > 0 then redis.call('HINCRBY', key, 'lat', latVal) end
+	redis.call('EXPIRE', key, 7200)
+	return 1
+`)
 
 // RedisCounter Redis 桶中的计数字段
 type RedisCounter struct {
@@ -26,22 +40,19 @@ func NewRepo(client *goredis.Client) *Repo {
 	return &Repo{rdb: client}
 }
 
-// RecordSample 记录一次请求采样到 Redis 桶（fire-and-forget）
+// RecordSample 记录一次请求采样到 Redis 桶（fire-and-forget）。
+// 使用 Lua 脚本原子完成 HINCRBY ×4 + EXPIRE，单 RTT。
 func (r *Repo) RecordSample(ctx context.Context, dimension, name string, bucketTs int64, success, isErr bool, latencyMs int64) {
 	key := redisKey(dimension, name, bucketTs)
-	pipe := r.rdb.Pipeline()
-	pipe.HIncrBy(ctx, key, "req", 1)
+	okVal := int64(0)
 	if success {
-		pipe.HIncrBy(ctx, key, "ok", 1)
+		okVal = 1
 	}
+	errVal := int64(0)
 	if isErr {
-		pipe.HIncrBy(ctx, key, "err", 1)
+		errVal = 1
 	}
-	if latencyMs > 0 {
-		pipe.HIncrBy(ctx, key, "lat", latencyMs)
-	}
-	pipe.Expire(ctx, key, 2*time.Hour)
-	_, _ = pipe.Exec(ctx)
+	_ = recordSampleScript.Run(ctx, r.rdb, []string{key}, okVal, errVal, latencyMs).Err()
 }
 
 // GetBucket 读取 Redis 中一个桶的全部计数

@@ -63,7 +63,7 @@ func ShouldSkipPath(path string) bool {
 		strings.HasPrefix(path, "/admin") ||
 		strings.HasPrefix(path, "/assets") ||
 		strings.HasPrefix(path, "/api/perf-metrics") ||
-		path == "/status"
+		path == "/status" // 监控页面自身，避免自递归
 }
 
 // matchPath 检查 path 是否匹配 pattern（支持通配符 *）

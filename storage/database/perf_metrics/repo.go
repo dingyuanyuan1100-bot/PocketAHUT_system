@@ -42,15 +42,6 @@ func (MonitoredPath) TableName() string {
 
 // ---------- PerfMetric Repo ----------
 
-type RepoInterface interface {
-	UpsertMetric(metric *PerfMetric) error
-	QueryMetrics(dimension, name string, startTs, endTs int64) ([]PerfMetric, error)
-	QuerySummaryAll(startTs, endTs int64) ([]PerfMetric, error)
-	QueryAllPaths(startTs, endTs int64) ([]PerfMetric, error)
-	QueryAllModules(startTs, endTs int64) ([]PerfMetric, error)
-	DeleteBefore(cutoffTs int64) error
-}
-
 type Repo struct {
 	db *gorm.DB
 }
@@ -87,30 +78,6 @@ func (r *Repo) QueryMetrics(dimension, name string, startTs, endTs int64) ([]Per
 	return metrics, err
 }
 
-// QueryAllPaths 查询所有路径的聚合 SUM
-func (r *Repo) QueryAllPaths(startTs, endTs int64) ([]PerfMetric, error) {
-	var results []PerfMetric
-	err := r.db.Model(&PerfMetric{}).
-		Select("name, SUM(request_count) AS request_count, SUM(success_count) AS success_count, SUM(error_count) AS error_count, SUM(total_latency_ms) AS total_latency_ms").
-		Where("dimension = 'path' AND bucket_ts >= ? AND bucket_ts <= ?", startTs, endTs).
-		Group("name").
-		Having("SUM(request_count) > 0").
-		Find(&results).Error
-	return results, err
-}
-
-// QueryAllModules 查询所有模块的聚合 SUM
-func (r *Repo) QueryAllModules(startTs, endTs int64) ([]PerfMetric, error) {
-	var results []PerfMetric
-	err := r.db.Model(&PerfMetric{}).
-		Select("name, SUM(request_count) AS request_count, SUM(success_count) AS success_count, SUM(error_count) AS error_count, SUM(total_latency_ms) AS total_latency_ms").
-		Where("dimension = 'module' AND bucket_ts >= ? AND bucket_ts <= ?", startTs, endTs).
-		Group("name").
-		Having("SUM(request_count) > 0").
-		Find(&results).Error
-	return results, err
-}
-
 // QuerySummaryAll 全量查询（含 bucket_ts 维度，用于计算 recent_success_rates）
 func (r *Repo) QuerySummaryAll(startTs, endTs int64) ([]PerfMetric, error) {
 	var results []PerfMetric
@@ -122,6 +89,37 @@ func (r *Repo) QuerySummaryAll(startTs, endTs int64) ([]PerfMetric, error) {
 		Order("bucket_ts ASC").
 		Find(&results).Error
 	return results, err
+}
+
+// UpsertMetrics 批量 upsert 桶数据（batch 100），幂等安全
+func (r *Repo) UpsertMetrics(metrics []*PerfMetric) error {
+	if len(metrics) == 0 {
+		return nil
+	}
+	batchSize := 100
+	for i := 0; i < len(metrics); i += batchSize {
+		end := i + batchSize
+		if end > len(metrics) {
+			end = len(metrics)
+		}
+		batch := metrics[i:end]
+		if err := r.db.Clauses(clause.OnConflict{
+			Columns: []clause.Column{
+				{Name: "dimension"},
+				{Name: "name"},
+				{Name: "bucket_ts"},
+			},
+			DoUpdates: clause.Assignments(map[string]interface{}{
+				"request_count":    gorm.Expr("perf_metrics.request_count + EXCLUDED.request_count"),
+				"success_count":    gorm.Expr("perf_metrics.success_count + EXCLUDED.success_count"),
+				"error_count":      gorm.Expr("perf_metrics.error_count + EXCLUDED.error_count"),
+				"total_latency_ms": gorm.Expr("perf_metrics.total_latency_ms + EXCLUDED.total_latency_ms"),
+			}),
+		}).Create(&batch).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *Repo) DeleteBefore(cutoffTs int64) error {

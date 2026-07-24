@@ -196,10 +196,21 @@ function App() {
                   >
                     {/* 标题行 */}
                     <div className="flex items-center justify-between mb-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-sm font-semibold text-gray-900">
-                          {p.path}
-                        </span>
+                      <div className="flex items-center gap-2 min-w-0">
+                        {p.note ? (
+                          <>
+                            <span className="font-semibold text-gray-900 truncate">
+                              {p.note}
+                            </span>
+                            <span className="font-mono text-xs text-gray-400 truncate">
+                              {p.path}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="font-mono text-sm font-semibold text-gray-900">
+                            {p.path}
+                          </span>
+                        )}
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${st.cls}`}>
                           {st.text}
                         </span>
