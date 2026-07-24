@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
-import { useEffect, useState } from "react";
-import { LuPlus, LuTrash2 } from "react-icons/lu";
+import { useEffect, useRef, useState } from "react";
+import { LuPencil, LuPlus, LuTrash2 } from "react-icons/lu";
 
 import {
   fetchMonitoredPaths,
@@ -16,6 +16,9 @@ export default function MonitoredPaths() {
   const [newPath, setNewPath] = useState('')
   const [newNote, setNewNote] = useState('')
   const [saving, setSaving] = useState(false)
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [editNote, setEditNote] = useState('')
+  const editRef = useRef<HTMLInputElement>(null)
 
   const load = () => {
     setLoading(true)
@@ -25,6 +28,13 @@ export default function MonitoredPaths() {
   }
 
   useEffect(() => { load() }, [])
+
+  // 自动聚焦编辑框
+  useEffect(() => {
+    if (editingId !== null) {
+      editRef.current?.focus()
+    }
+  }, [editingId])
 
   const handleAdd = async () => {
     if (!newPath.trim()) return
@@ -53,6 +63,26 @@ export default function MonitoredPaths() {
       await deleteMonitoredPath(id)
       load()
     } catch { /* ignore */ }
+  }
+
+  const startEditNote = (item: MonitoredPathItem) => {
+    setEditingId(item.id)
+    setEditNote(item.note ?? '')
+  }
+
+  const saveNote = async (id: number, path: string) => {
+    setEditingId(null)
+    const item = paths.find(p => p.id === id)
+    if (!item) return
+    if (editNote === (item.note ?? '')) return  // 无变化
+    try {
+      await updateMonitoredPath(id, { path, note: editNote })
+      load()
+    } catch { /* ignore */ }
+  }
+
+  const cancelEditNote = () => {
+    setEditingId(null)
   }
 
   return (
@@ -114,8 +144,28 @@ export default function MonitoredPaths() {
                 <span className="flex-1 text-sm font-mono text-[#212529] truncate">
                   {item.path}
                 </span>
-                {item.note && (
-                  <span className="text-xs text-[#adb5bd] hidden sm:inline">{item.note}</span>
+                {/* 备注：行内编辑 */}
+                {editingId === item.id ? (
+                  <input
+                    ref={editRef}
+                    value={editNote}
+                    onChange={(e) => setEditNote(e.target.value)}
+                    onBlur={() => saveNote(item.id, item.path)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') saveNote(item.id, item.path)
+                      if (e.key === 'Escape') cancelEditNote()
+                    }}
+                    className="w-36 px-2 py-0.5 bg-white border border-[#e9ecef] rounded text-xs text-[#212529] outline-none focus:border-[#FF7FAC]"
+                    onClick={(e) => e.stopPropagation()}
+                  />
+                ) : (
+                  <button
+                    onClick={() => startEditNote(item)}
+                    className="group flex items-center gap-1 text-xs text-[#adb5bd] hover:text-[#6c757d] transition-colors"
+                  >
+                    <span>{item.note || <span className="italic">无备注</span>}</span>
+                    <LuPencil size={12} className="opacity-0 group-hover:opacity-100 transition-opacity" />
+                  </button>
                 )}
                 <label className="flex items-center gap-1.5 text-xs text-[#6c757d] cursor-pointer">
                   <input
