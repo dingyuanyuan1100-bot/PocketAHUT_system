@@ -47,19 +47,33 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, dbRepo *perfdb.Repo, shutd
 			return
 		}
 
-		if !perfapp.IsPathMonitored(path, cache.get()) {
-			c.Next()
-			return
-		}
-
 		start := time.Now()
 		c.Next()
 
 		latencyMs := time.Since(start).Milliseconds()
 		status := c.Writer.Status()
+
+		// 错误记录：所有不被 Skip 的路径的 HTTP 4xx/5xx 都写入去重缓存
+		if status >= 400 {
+			errCache.Add(errorRecord{
+				Path:       path,
+				Method:     c.Request.Method,
+				StatusCode: status,
+				DurationMs: latencyMs,
+				RequestID:  c.GetString(constants.RequestIdKey),
+				UserID:     ExtractUserID(c),
+				ClientIP:   c.ClientIP(),
+			})
+		}
+
+		// 性能采样：仅受控路径写入 Redis
+		if !perfapp.IsPathMonitored(path, cache.get()) {
+			return
+		}
+
+		bt := perfapp.BucketStart(time.Now().Unix())
 		success := status < 400
 		isErr := status >= 400
-		bt := perfapp.BucketStart(time.Now().Unix())
 
 		select {
 		case sem <- struct{}{}:
@@ -74,19 +88,6 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, dbRepo *perfdb.Repo, shutd
 				}
 			})
 		default:
-		}
-
-		// 错误记录：HTTP 4xx/5xx 写入去重缓存（O(1) 非阻塞，不等待 Redis）
-		if status >= 400 {
-			errCache.Add(errorRecord{
-				Path:       path,
-				Method:     c.Request.Method,
-				StatusCode: status,
-				DurationMs: latencyMs,
-				RequestID:  c.GetString(constants.RequestIdKey),
-				UserID:     ExtractUserID(c),
-				ClientIP:   c.ClientIP(),
-			})
 		}
 	}
 }

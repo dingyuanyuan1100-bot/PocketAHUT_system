@@ -49,7 +49,9 @@ func NewErrorDedupCache() *ErrorDedupCache {
 }
 
 // Stop 优雅停止 flush 协程（最后一次 flush 后退出）。
+// 先同步 flush 一次确保未设 flushLoop 时也能写入，再通知协程退出。
 func (c *ErrorDedupCache) Stop() {
+	c.flush()
 	close(c.shutdown)
 }
 
