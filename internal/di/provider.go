@@ -26,7 +26,7 @@ import (
 	schedulerApp "github.com/domye/campus/internal/scheduler/application"
 	schedulerIF "github.com/domye/campus/internal/scheduler/interfaces"
 	"github.com/domye/campus/internal/shared"
-	statsIF "github.com/domye/campus/internal/stats/interfaces"
+	statusIF "github.com/domye/campus/internal/status/interfaces"
 	userIF "github.com/domye/campus/internal/user/interfaces"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/logger"
@@ -136,7 +136,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 		libIF.Provide(in.ClientFactory),
 		newsIF.Provide(svcs.vpnCasSvc, newsApp.NewService(r.newsCache, in.Config.Client.HTTPProxy)),
 		notificationIF.Provide(r.notifDB, r.notifCache),
-		statsIF.Provide(in.Shutdown, r.logDB),
+		statusIF.Provide(in.Shutdown, r.logDB),
 		userIF.Provide(&userIF.ProvideDeps{
 			Recorder:           in.Recorder,
 			MailSvc:            svcs.mailSvc,

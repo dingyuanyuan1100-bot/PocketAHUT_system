@@ -3,7 +3,7 @@ package interfaces
 import (
 	"github.com/domye/campus/common"
 	logDB "github.com/domye/campus/storage/database/log"
-	"github.com/domye/campus/internal/stats/application"
+	"github.com/domye/campus/internal/status/application"
 	"github.com/domye/campus/router"
 )
 

@@ -1,7 +1,7 @@
 package interfaces
 
 import (
-	"github.com/domye/campus/internal/stats/application"
+	"github.com/domye/campus/internal/status/application"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"

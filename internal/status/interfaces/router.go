@@ -12,7 +12,7 @@ func RegisterRoutes(h *Handler) router.Registrant {
 		admin := r.Group("/admin")
 		admin.Use(middleware.AdminAuth())
 
-		admin.GET("/stats/login-logs", h.GetLoginLogs)
-		admin.GET("/stats/operation-logs", h.GetOperationLogs)
+		admin.GET("/status/login-logs", h.GetLoginLogs)
+		admin.GET("/status/operation-logs", h.GetOperationLogs)
 	}
 }

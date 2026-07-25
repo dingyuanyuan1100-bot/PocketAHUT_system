@@ -119,12 +119,12 @@ export async function fetchPerfSummary(): Promise<PerfSummaryData> {
 }
 
 export async function fetchLoginLogs(params: LoginLogQuery): Promise<Paginated<LoginLogRow>> {
-  const { data } = await api.get('/stats/login-logs', { params })
+  const { data } = await api.get('/status/login-logs', { params })
   return data.data
 }
 
 export async function fetchOperationLogs(params: OperationLogQuery): Promise<Paginated<OperationLogRow>> {
-  const { data } = await api.get('/stats/operation-logs', { params })
+  const { data } = await api.get('/status/operation-logs', { params })
   return data.data
 }
 

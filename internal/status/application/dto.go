@@ -1,6 +1,6 @@
 package application
 
-import "github.com/domye/campus/internal/stats/domain"
+import "github.com/domye/campus/internal/status/domain"
 
 // ---------- Command / Query ----------
 
