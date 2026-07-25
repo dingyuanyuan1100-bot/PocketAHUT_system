@@ -1,27 +1,5 @@
 package domain
 
-// SummaryResponse 统计数据总览
-type SummaryResponse struct {
-	TodayRequests  int64        `json:"today_requests"`
-	TodayUsers     int64        `json:"today_users"`
-	TodayIPs       int64        `json:"today_ips"`
-	Hourly         []int64      `json:"hourly"`
-	WeeklyRequests []DailyCount `json:"weekly_requests"`
-	TopPaths       []PathCount  `json:"top_paths"`
-}
-
-// DailyCount 单日请求数统计
-type DailyCount struct {
-	Date  string `json:"date"`
-	Count int64  `json:"count"`
-}
-
-// PathCount 路径统计
-type PathCount struct {
-	Path  string `json:"path"`
-	Count int64  `json:"count"`
-}
-
 // LoginLogRow 登录日志行
 type LoginLogRow struct {
 	ID         int64  `json:"id"`

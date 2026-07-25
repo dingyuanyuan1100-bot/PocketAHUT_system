@@ -6,6 +6,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/domye/campus/common"
 	perfdb "github.com/domye/campus/storage/database/perf_metrics"
 	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
 )
@@ -15,7 +16,10 @@ func (s *Service) QuerySummary(ctx context.Context) (*SummaryResponse, error) {
 	endTs := time.Now().Unix()
 	startTs := endTs - 24*3600
 
-	dbAll, _ := s.dbRepo.QuerySummaryAll(startTs, endTs)
+	dbAll, err := s.dbRepo.QuerySummaryAll(startTs, endTs)
+	if err != nil {
+		common.SysError("perf_metrics QuerySummaryAll 失败: " + err.Error())
+	}
 	monitoredPaths := s.getMonitoredPaths()
 
 	redisCurrent := BucketStart(time.Now().Unix())
@@ -112,7 +116,10 @@ func (s *Service) QueryHourlySummary(ctx context.Context) (*HourlySummaryRespons
 	end := time.Now()
 	start := end.Add(-24 * time.Hour)
 
-	dbRows, _ := s.dbRepo.QuerySummaryAll(start.Unix(), end.Unix())
+	dbRows, err := s.dbRepo.QuerySummaryAll(start.Unix(), end.Unix())
+	if err != nil {
+		common.SysError("perf_metrics QueryHourlySummary QuerySummaryAll 失败: " + err.Error())
+	}
 
 	// 按 path + hour 聚合
 	m := make(map[pathHour]counters)

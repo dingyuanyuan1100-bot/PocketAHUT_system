@@ -1,7 +1,7 @@
 package interfaces
 
 import (
-	"github.com/domye/campus/internal/stats/application"
+	"github.com/domye/campus/internal/status/application"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
@@ -16,23 +16,6 @@ type Handler struct {
 // NewHandler 创建监控统计处理器
 func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
-}
-
-// GetSummary godoc
-// @Summary 获取监控概览
-// @Description 获取系统监控统计概览数据
-// @Tags 监控统计
-// @Security AdminAuth
-// @Success 200 {object} response.Response{data=object}
-// @Failure 500 {object} response.Response "服务器错误"
-// @Router /admin/stats/summary [get]
-func (h *Handler) GetSummary(c *gin.Context) {
-	resp, err := h.svc.GetSummary(c.Request.Context())
-	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, err.Error(), err))
-		return
-	}
-	response.Success(c, resp)
 }
 
 // GetLoginLogs godoc

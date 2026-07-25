@@ -1,8 +1,6 @@
 package router
 
 import (
-	"embed"
-	"io/fs"
 	"net/http"
 	"strings"
 
@@ -13,7 +11,7 @@ import (
 )
 
 // SetRouter 注册全局路由。
-func SetRouter(router *gin.Engine, registrants []Registrant, adminFS embed.FS, adminIndexPage []byte, statusBuildFS embed.FS, statusIndexPage []byte) {
+func SetRouter(router *gin.Engine, registrants []Registrant, adminFS *httputil.CompressedEmbedFS, statusFS *httputil.CompressedEmbedFS) {
 	// API 文档 (Coco)
 	docsRouter := coco.New("docs/swagger.json",
 		coco.Title("Campus API 文档"),
@@ -23,15 +21,12 @@ func SetRouter(router *gin.Engine, registrants []Registrant, adminFS embed.FS, a
 	router.GET("/docs/*any", gin.WrapH(docsRouter))
 
 	// /status 公开监控页面
-	statusSubFS, err := fs.Sub(statusBuildFS, "web/status/dist")
-	if err != nil {
-		panic("status embed FS: " + err.Error())
-	}
+	statusIndexPage := statusFS.GetIndexPage()
 	router.GET("/status", func(c *gin.Context) {
 		c.Header("Cache-Control", "no-cache")
 		c.Data(http.StatusOK, "text/html; charset=utf-8", statusIndexPage)
 	})
-	router.StaticFS("/status/", http.FS(statusSubFS))
+	router.StaticFS("/status/", statusFS)
 
 	// 业务路由 — 逐模块注册
 	for _, reg := range registrants {
@@ -39,12 +34,8 @@ func SetRouter(router *gin.Engine, registrants []Registrant, adminFS embed.FS, a
 	}
 
 	// 管理后台 SPA
-	SetAdminWebRouter(router, adminFS, adminIndexPage)
-}
-
-// SetAdminWebRouter 嵌入并托管管理后台前端 SPA
-func SetAdminWebRouter(router *gin.Engine, buildFS embed.FS, indexPage []byte) {
-	adminSub := httputil.EmbedFolder(buildFS, "web/admin/dist")
+	adminSub := adminFS
+	adminIndexPage := adminFS.GetIndexPage()
 
 	router.Use(static.Serve("/", adminSub))
 	router.NoRoute(func(c *gin.Context) {
@@ -61,6 +52,6 @@ func SetAdminWebRouter(router *gin.Engine, buildFS embed.FS, indexPage []byte) {
 			return
 		}
 		c.Header("Cache-Control", "no-cache")
-		c.Data(http.StatusOK, "text/html; charset=utf-8", indexPage)
+		c.Data(http.StatusOK, "text/html; charset=utf-8", adminIndexPage)
 	})
 }

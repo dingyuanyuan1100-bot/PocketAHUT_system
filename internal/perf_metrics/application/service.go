@@ -49,6 +49,7 @@ func (s *Service) flushLoop(shutdown <-chan struct{}) {
 
 	// 启动后立即执行一次
 	s.refreshMonitoredPaths()
+	s.syncPendingSet()
 	s.flushCompletedBuckets()
 	s.cleanupExpiredMetrics()
 
@@ -59,6 +60,10 @@ func (s *Service) flushLoop(shutdown <-chan struct{}) {
 			s.flushCompletedBuckets()
 			s.cleanupExpiredMetrics()
 		case <-shutdown:
+			// 退出前完成最终 flush + cleanup，防止数据丢失
+			common.SysLog("perf_metrics flush 协程收到退出信号，执行最终刷入...")
+			s.flushCompletedBuckets()
+			s.cleanupExpiredMetrics()
 			common.SysLog("perf_metrics flush 协程已退出")
 			return
 		}
@@ -71,9 +76,13 @@ func (s *Service) flushCompletedBuckets() {
 	currentBucket := BucketStart(time.Now().Unix())
 	ctx := context.Background()
 
-	keys, err := s.redisRepo.ScanBucketKeys(ctx)
+	// 优先从 pending set 读取待 flush 引用，避免全量 SCAN
+	keys, err := s.redisRepo.GetPendingMembers(ctx)
 	if err != nil {
-		common.SysError("perf_metrics scan redis keys 失败: " + err.Error())
+		common.SysError("perf_metrics read pending set 失败: " + err.Error())
+		return
+	}
+	if len(keys) == 0 {
 		return
 	}
 
@@ -90,6 +99,7 @@ func (s *Service) flushCompletedBuckets() {
 		}
 		if rc == nil || rc.RequestCount == 0 {
 			_ = s.redisRepo.DeleteKey(ctx, ref.Dimension, ref.Name, ref.BucketTs)
+			_ = s.redisRepo.RemovePending(ctx, ref.Dimension, ref.Name, ref.BucketTs)
 			continue
 		}
 
@@ -113,7 +123,18 @@ func (s *Service) flushCompletedBuckets() {
 
 	if len(pending) > 0 {
 		if err := s.dbRepo.UpsertMetrics(pending); err != nil {
-			common.SysError(fmt.Sprintf("perf_metrics batch upsert 失败: %s", err.Error()))
+			common.SysError(fmt.Sprintf("perf_metrics batch upsert 失败: %s, 开始恢复 Redis 数据...", err.Error()))
+			// 恢复 Redis 数据：upsert 失败但 Redis 中已删除，防止永久丢失
+			for _, m := range pending {
+				if rerr := s.redisRepo.RestoreKey(ctx, m.Dimension, m.Name, m.BucketTs, m.RequestCount, m.SuccessCount, m.ErrorCount, m.TotalLatencyMs); rerr != nil {
+					common.SysError(fmt.Sprintf("perf_metrics restore key 失败 dim=%s name=%s ts=%d: %s", m.Dimension, m.Name, m.BucketTs, rerr.Error()))
+				}
+			}
+		} else {
+			// upsert 成功后从 pending set 移除已处理的引用
+			for _, m := range pending {
+				_ = s.redisRepo.RemovePending(ctx, m.Dimension, m.Name, m.BucketTs)
+			}
 		}
 	}
 }
@@ -126,6 +147,14 @@ func (s *Service) cleanupExpiredMetrics() {
 	cutoffTs := time.Now().Unix() - cutoff
 	if err := s.dbRepo.DeleteBefore(cutoffTs); err != nil {
 		common.SysError("perf_metrics 清理过期数据失败: " + err.Error())
+	}
+}
+
+// syncPendingSet 启动时重建 pending set，确保重启无遗漏。
+func (s *Service) syncPendingSet() {
+	ctx := context.Background()
+	if err := s.redisRepo.SyncPendingSet(ctx); err != nil {
+		common.SysError("perf_metrics sync pending set 失败: " + err.Error())
 	}
 }
 
@@ -145,4 +174,9 @@ func (s *Service) getMonitoredPaths() []perfdb.MonitoredPath {
 	s.pathCacheMu.RLock()
 	defer s.pathCacheMu.RUnlock()
 	return s.pathCache
+}
+
+// GetMonitoredPaths 公开返回当前缓存的受控路径列表（并发安全快照）。
+func (s *Service) GetMonitoredPaths() []perfdb.MonitoredPath {
+	return s.getMonitoredPaths()
 }

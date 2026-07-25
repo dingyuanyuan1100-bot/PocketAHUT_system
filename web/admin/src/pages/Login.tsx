@@ -20,7 +20,7 @@ export default function LoginPage({ onLogin }: Props) {
     }
     setLoading(true);
     try {
-      const res = await fetch("/admin/stats/summary", {
+      const res = await fetch("/admin/stats/login-logs?page=1&size=1", {
         headers: { Authorization: `Bearer ${value.trim()}` },
       });
       const data = await res.json();

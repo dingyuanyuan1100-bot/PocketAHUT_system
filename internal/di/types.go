@@ -3,6 +3,7 @@ package di
 import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/config"
+	perfApp "github.com/domye/campus/internal/perf_metrics/application"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
@@ -27,7 +28,6 @@ import (
 	newsCache "github.com/domye/campus/storage/redis/news"
 	notifCache "github.com/domye/campus/storage/redis/notification"
 	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
-	statsCache "github.com/domye/campus/storage/redis/stats"
 	"github.com/go-redis/redis/v8"
 	"gorm.io/gorm"
 )
@@ -58,7 +58,6 @@ type repos struct {
 	jwxtCache      *jwxtCache.JwxtCacheRepo
 	kvCache        *kvCache.KvRepo
 	notifCache     *notifCache.NotificationCacheRepo
-	statsCache     *statsCache.StatsRepo
 	perfDBRepo     *perfmetricsdb.Repo
 	perfRedisRepo  *perfredis.Repo
 }
@@ -82,9 +81,9 @@ type Input struct {
 	Templates     Templates
 	DB            *gorm.DB
 	Redis         *redis.Client
-	StatsRepo     *statsCache.StatsRepo
 	PerfDBRepo    *perfmetricsdb.Repo
 	PerfRedisRepo *perfredis.Repo
+	PerfSvc       *perfApp.Service
 }
 
 // Result DI 装配产物。

@@ -26,7 +26,7 @@ import (
 	schedulerApp "github.com/domye/campus/internal/scheduler/application"
 	schedulerIF "github.com/domye/campus/internal/scheduler/interfaces"
 	"github.com/domye/campus/internal/shared"
-	statsIF "github.com/domye/campus/internal/stats/interfaces"
+	statusIF "github.com/domye/campus/internal/status/interfaces"
 	userIF "github.com/domye/campus/internal/user/interfaces"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/logger"
@@ -84,7 +84,6 @@ func initRepos(in *Input) *repos {
 		jwxtCache:      jwxtCache.NewJwxtCacheRepo(rdb),
 		kvCache:        kvCache.NewKvRepo(rdb),
 		notifCache:     notifCache.NewNotificationCacheRepo(rdb),
-		statsCache:     in.StatsRepo,
 		perfDBRepo:     in.PerfDBRepo,
 		perfRedisRepo:  in.PerfRedisRepo,
 	}
@@ -122,9 +121,13 @@ func initServices(in *Input, r *repos) *services {
 // initModules 初始化各模块 Handler 并收集 Registrant。
 func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 	// perf_metrics 模块注册（返回多个 Registrant）
+	// 使用 main 包传入的 PerfSvc（已在 main.go 中启动 flush loop），避免重复创建和双重 flush。
 	// 传入 middleware.AdminAuth 避免 handler 直接依赖 middleware 造成循环导入
-	perfSvc := perfApp.NewService(r.perfDBRepo, r.perfRedisRepo, in.Config.PerfMetrics)
-	perfRegs := perfIF.Provide(perfSvc, middleware.AdminAuth(), in.Shutdown)
+	perfSvc := in.PerfSvc
+	if perfSvc == nil {
+		perfSvc = perfApp.NewService(r.perfDBRepo, r.perfRedisRepo, in.Config.PerfMetrics)
+	}
+	perfRegs := perfIF.Provide(perfSvc, middleware.AdminAuth())
 
 	return append([]router.Registrant{
 		campusmapIF.Provide(r.campusMapDB),
@@ -137,7 +140,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 		libIF.Provide(in.ClientFactory),
 		newsIF.Provide(svcs.vpnCasSvc, newsApp.NewService(r.newsCache, in.Config.Client.HTTPProxy)),
 		notificationIF.Provide(r.notifDB, r.notifCache),
-		statsIF.Provide(in.Shutdown, r.logDB, r.statsCache),
+		statusIF.Provide(in.Shutdown, r.logDB),
 		userIF.Provide(&userIF.ProvideDeps{
 			Recorder:           in.Recorder,
 			MailSvc:            svcs.mailSvc,

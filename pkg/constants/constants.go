@@ -7,6 +7,9 @@ type contextKey string
 // RequestIdContextKey 上下文中的请求ID键
 var RequestIdContextKey contextKey = "request-id"
 
+// ContextKeyErrorDetail 监控错误采集的完整错误详情（含 Cause），由 response.FailWithError 写入
+var ContextKeyErrorDetail contextKey = "monitor_error_detail"
+
 const (
 	RequestIdKey         = "X-Oneapi-Request-Id"
 	UpstreamRequestIdKey = "X-Upstream-Request-Id"
@@ -16,6 +19,11 @@ const (
 	CONFIG_VERSION = "1.1.0"
 	APP_VERSION    = "2.0.2"
 	SYSTEM_NAME    = "Pocket AHUT"
+)
+
+// 操作日志类型（与 shared.OpType + logTypeSystem 共用命名空间）
+const (
+	LogTypeMonitorError = 10 // 监控识别的 HTTP 4xx/5xx 错误
 )
 
 // SyncFrequency 默认同步频率（秒），可根据需求调整

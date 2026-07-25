@@ -6,76 +6,18 @@ import (
 
 	"github.com/domye/campus/common"
 	logDB "github.com/domye/campus/storage/database/log"
-	"github.com/domye/campus/storage/redis/stats"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/constants"
 )
 
 // Service 监控统计业务层
 type Service struct {
-	logRepo   logDB.LogRepoInterface
-	statsRepo stats.StatsRepoInterface
+	logRepo logDB.LogRepoInterface
 }
 
 // NewService 创建监控统计服务
-func NewService(logRepo logDB.LogRepoInterface, statsRepo stats.StatsRepoInterface) *Service {
-	return &Service{logRepo: logRepo, statsRepo: statsRepo}
-}
-
-// GetSummary 获取监控概览
-func (s *Service) GetSummary(ctx context.Context) (*SummaryResponse, error) {
-	now := time.Now()
-	resp := &SummaryResponse{
-		Hourly: make([]int64, 24),
-	}
-
-	resp.TodayRequests = s.statsRepo.GetTodayCount(ctx, now)
-	copy(resp.Hourly, s.statsRepo.GetHourlyCounts(ctx, now))
-	for _, p := range s.statsRepo.GetTopPaths(ctx, 10) {
-		resp.TopPaths = append(resp.TopPaths, PathCount{
-			Path:  p.Path,
-			Count: p.Count,
-		})
-	}
-
-	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	userCount, _ := s.logRepo.CountDistinctUserIDs(ctx, todayStart)
-	ipCount, _ := s.logRepo.CountDistinctIPs(ctx, todayStart)
-	resp.TodayUsers = userCount
-	resp.TodayIPs = ipCount
-
-	resp.WeeklyRequests = s.getWeeklyCounts(ctx, now)
-
-	if resp.TopPaths == nil {
-		resp.TopPaths = []PathCount{}
-	}
-	if resp.WeeklyRequests == nil {
-		resp.WeeklyRequests = []DailyCount{}
-	}
-	return resp, nil
-}
-
-func (s *Service) getWeeklyCounts(ctx context.Context, now time.Time) []DailyCount {
-	result := make([]DailyCount, 0, 7)
-	for i := 6; i >= 0; i-- {
-		d := now.AddDate(0, 0, -i)
-		dateStr := d.Format("2006-01-02")
-		dateCompact := d.Format("20060102")
-		dayStart := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, d.Location())
-		dayEnd := dayStart.Add(24 * time.Hour)
-
-		var count int64
-		if i == 0 {
-			count = s.statsRepo.GetDailyCount(ctx, dateCompact)
-		}
-		if count == 0 {
-			c, err := s.logRepo.CountOperationLogsByRange(ctx, dayStart, dayEnd)
-			if err == nil {
-				count = c
-			}
-		}
-		result = append(result, DailyCount{Date: dateStr, Count: count})
-	}
-	return result
+func NewService(logRepo logDB.LogRepoInterface) *Service {
+	return &Service{logRepo: logRepo}
 }
 
 // GetLoginLogs 查询登录日志
@@ -173,4 +115,8 @@ func (s *Service) doCleanup() {
 	cutoff := time.Now().AddDate(0, 0, -30)
 	_ = s.logRepo.BatchDeleteTable(ctx, "login_logs", cutoff)
 	_ = s.logRepo.BatchDeleteTable(ctx, "operation_logs", cutoff)
+
+	// 监控错误保留 7 天
+	monitorCutoff := time.Now().AddDate(0, 0, -7)
+	_ = s.logRepo.BatchDeleteByType(ctx, "operation_logs", constants.LogTypeMonitorError, monitorCutoff)
 }
