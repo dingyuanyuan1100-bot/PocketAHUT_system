@@ -47,20 +47,20 @@ func (r *Repo) DeleteCategory(ctx context.Context, id int) error {
 func (r *Repo) placeQuery(ctx context.Context, f PlaceFilter) *gorm.DB {
 	q := r.db.WithContext(ctx).Model(&Place{})
 	if f.CampusID > 0 {
-		q = q.Where("campus_id = ?", f.CampusID)
+		q = q.Where("map_places.campus_id = ?", f.CampusID)
 	}
 	if f.CategoryID > 0 {
-		q = q.Where("category_id = ?", f.CategoryID)
+		q = q.Where("map_places.category_id = ?", f.CategoryID)
 	}
 	if f.Status != "" {
-		q = q.Where("status = ?", f.Status)
+		q = q.Where("map_places.status = ?", f.Status)
 	}
 	if keyword := strings.TrimSpace(f.Keyword); keyword != "" {
 		pattern := "%" + strings.ToLower(keyword) + "%"
-		q = q.Where("LOWER(name) LIKE ? OR LOWER(description) LIKE ?", pattern, pattern)
+		q = q.Where("LOWER(map_places.name) LIKE ? OR LOWER(map_places.description) LIKE ?", pattern, pattern)
 	}
 	if f.MinLat != 0 || f.MaxLat != 0 || f.MinLng != 0 || f.MaxLng != 0 {
-		q = q.Where("latitude BETWEEN ? AND ? AND longitude BETWEEN ? AND ?", f.MinLat, f.MaxLat, f.MinLng, f.MaxLng)
+		q = q.Where("map_places.latitude BETWEEN ? AND ? AND map_places.longitude BETWEEN ? AND ?", f.MinLat, f.MaxLat, f.MinLng, f.MaxLng)
 	}
 	return q
 }
@@ -83,16 +83,16 @@ func (r *Repo) ListPlaces(ctx context.Context, f PlaceFilter) (int64, []Place, e
 	}
 	var rows []Place
 	err := q.Joins("Category").
-		Order("sort_order asc, id asc").Offset((f.Page - 1) * f.Size).Limit(f.Size).Find(&rows).Error
+		Order("map_places.sort_order asc, map_places.id asc").Offset((f.Page - 1) * f.Size).Limit(f.Size).Find(&rows).Error
 	return total, rows, err
 }
 
 // GetPlace 根据 ID 获取单个地点，publishedOnly=true 时仅返回已发布的
 func (r *Repo) GetPlace(ctx context.Context, id int, publishedOnly bool) (*Place, error) {
 	var row Place
-	q := r.db.WithContext(ctx).Joins("Category").Where("id = ?", id)
+	q := r.db.WithContext(ctx).Joins("Category").Where("map_places.id = ?", id)
 	if publishedOnly {
-		q = q.Where("status = ?", StatusPublished)
+		q = q.Where("map_places.status = ?", StatusPublished)
 	}
 	if err := q.First(&row).Error; err != nil {
 		return nil, err
@@ -129,12 +129,12 @@ func (r *Repo) Trending(ctx context.Context, campusID, limit int) ([]Place, erro
 		limit = 8
 	}
 	var rows []Place
-	q := r.db.WithContext(ctx).Where("status = ?", StatusPublished)
+	q := r.db.WithContext(ctx).Where("map_places.status = ?", StatusPublished)
 	if campusID > 0 {
-		q = q.Where("campus_id = ?", campusID)
+		q = q.Where("map_places.campus_id = ?", campusID)
 	}
 	err := q.Joins("Category").
-		Order("view_count desc, sort_order asc, id asc").Limit(limit).Find(&rows).Error
+		Order("view_count desc, map_places.sort_order asc, map_places.id asc").Limit(limit).Find(&rows).Error
 	return rows, err
 }
 

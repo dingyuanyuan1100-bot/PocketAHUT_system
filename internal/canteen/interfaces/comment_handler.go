@@ -4,9 +4,9 @@ import (
 	"strconv"
 
 	"github.com/domye/campus/internal/canteen/application"
-	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 )
