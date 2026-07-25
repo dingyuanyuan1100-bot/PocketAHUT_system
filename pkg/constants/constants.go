@@ -7,6 +7,9 @@ type contextKey string
 // RequestIdContextKey 上下文中的请求ID键
 var RequestIdContextKey contextKey = "request-id"
 
+// ContextKeyErrorDetail 监控错误采集的完整错误详情（含 Cause），由 response.FailWithError 写入
+var ContextKeyErrorDetail contextKey = "monitor_error_detail"
+
 const (
 	RequestIdKey         = "X-Oneapi-Request-Id"
 	UpstreamRequestIdKey = "X-Upstream-Request-Id"

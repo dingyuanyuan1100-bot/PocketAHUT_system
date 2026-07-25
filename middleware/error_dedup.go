@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"bytes"
 	"encoding/json"
 	"hash/fnv"
 	"net/http"
@@ -17,16 +18,33 @@ import (
 
 // errorRecord 单条聚合错误记录
 type errorRecord struct {
-	Path       string
-	Method     string
-	StatusCode int
-	DurationMs int64
-	RequestID  string
-	UserID     string
-	ClientIP   string
-	Count      int
-	FirstSeen  time.Time
-	LastSeen   time.Time
+	Path         string
+	Method       string
+	StatusCode   int
+	ErrorMessage string // 完整错误描述（优先 appErr.Error() → response body → status text）
+	DurationMs   int64
+	RequestID    string
+	UserID       string
+	ClientIP     string
+	Count        int
+	FirstSeen    time.Time
+	LastSeen     time.Time
+}
+
+// bodyCaptureWriter 捕获响应体的 ResponseWriter 包装
+type bodyCaptureWriter struct {
+	gin.ResponseWriter
+	body bytes.Buffer
+}
+
+func (w *bodyCaptureWriter) Write(b []byte) (int, error) {
+	w.body.Write(b)
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *bodyCaptureWriter) WriteString(s string) (int, error) {
+	w.body.WriteString(s)
+	return w.ResponseWriter.WriteString(s)
 }
 
 // ErrorDedupCache 监控错误去重聚合缓存。
@@ -59,12 +77,10 @@ func (c *ErrorDedupCache) Stop() {
 // Add 非阻塞加入一条错误记录，相同 key 自动聚合。
 // 调用方应确保 rec 的关键字段（Method/Path/StatusCode）已填充。
 func (c *ErrorDedupCache) Add(rec errorRecord) {
-	common.SysLog("[MONITOR-ERROR-DEBUG] Add called: " + rec.Method + " " + rec.Path + " status=" + strconv.Itoa(rec.StatusCode))
-
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	key := errorKey(rec.Method, rec.Path, rec.StatusCode, "")
+	key := errorKey(rec.Method, rec.Path, rec.StatusCode, rec.ErrorMessage)
 	existing, ok := c.items[key]
 	if ok {
 		existing.Count++
@@ -87,7 +103,6 @@ func (c *ErrorDedupCache) Add(rec errorRecord) {
 // flushLoop 定时 flush：首次 30 秒快速出数，之后每 5 分钟
 func (c *ErrorDedupCache) flushLoop() {
 	const flushInterval = 5 * time.Minute
-	// NewTimer 创建时即刻开始计时，第一次触发在 30 秒后
 	timer := time.NewTimer(30 * time.Second)
 	defer timer.Stop()
 
@@ -110,7 +125,6 @@ func (c *ErrorDedupCache) flush() {
 		c.mu.Unlock()
 		return
 	}
-	common.SysLog("[MONITOR-ERROR-DEBUG] flush: " + strconv.Itoa(len(c.items)) + " items")
 	items := c.items
 	c.items = make(map[string]*errorRecord)
 	c.mu.Unlock()
@@ -118,7 +132,10 @@ func (c *ErrorDedupCache) flush() {
 	for _, rec := range items {
 		detail := c.buildDetail(rec)
 		action := rec.Method + " " + rec.Path
-		errMsg := ErrorMessageFromStatus(rec.StatusCode)
+		errMsg := rec.ErrorMessage
+		if errMsg == "" {
+			errMsg = http.StatusText(rec.StatusCode)
+		}
 		logger.Push(logDB.OperationLog{
 			UserID:       rec.UserID,
 			Username:     "",
@@ -142,6 +159,7 @@ func (c *ErrorDedupCache) buildDetail(rec *errorRecord) string {
 		"request_id":  rec.RequestID,
 		"method":      rec.Method,
 		"status_code": rec.StatusCode,
+		"error":       rec.ErrorMessage,
 	})
 	return string(b)
 }
@@ -156,12 +174,22 @@ func ExtractUserID(c *gin.Context) string {
 	return ""
 }
 
-// ErrorMessageFromStatus 根据 HTTP 状态码返回简略错误消息。
-func ErrorMessageFromStatus(statusCode int) string {
-	if text := http.StatusText(statusCode); text != "" {
-		return text
+// extractErrorMsg 提取完整错误描述：优先 context error detail → 响应体 → status text
+func extractErrorMsg(c *gin.Context, statusCode int, body string) string {
+	if detail, ok := c.Get(string(constants.ContextKeyErrorDetail)); ok {
+		if s, ok := detail.(string); s != "" && ok {
+			return s
+		}
 	}
-	return "Unknown Error"
+	if body != "" {
+		var resp struct {
+			Message string `json:"message"`
+		}
+		if err := json.Unmarshal([]byte(body), &resp); err == nil && resp.Message != "" {
+			return strconv.Itoa(statusCode) + " " + http.StatusText(statusCode) + ": " + resp.Message
+		}
+	}
+	return strconv.Itoa(statusCode) + " " + http.StatusText(statusCode)
 }
 
 // errorKey 计算错误聚合键：method + path + statusCode + errorMsg

@@ -47,6 +47,10 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, dbRepo *perfdb.Repo, shutd
 			return
 		}
 
+		// 包装 ResponseWriter 以捕获响应体
+		bw := &bodyCaptureWriter{ResponseWriter: c.Writer}
+		c.Writer = bw
+
 		start := time.Now()
 		c.Next()
 
@@ -55,14 +59,16 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, dbRepo *perfdb.Repo, shutd
 
 		// 错误记录：所有不被 Skip 的路径的 HTTP 4xx/5xx 都写入去重缓存
 		if status >= 400 {
+			errMsg := extractErrorMsg(c, status, bw.body.String())
 			errCache.Add(errorRecord{
-				Path:       path,
-				Method:     c.Request.Method,
-				StatusCode: status,
-				DurationMs: latencyMs,
-				RequestID:  c.GetString(constants.RequestIdKey),
-				UserID:     ExtractUserID(c),
-				ClientIP:   c.ClientIP(),
+				Path:         path,
+				Method:       c.Request.Method,
+				StatusCode:   status,
+				ErrorMessage: errMsg,
+				DurationMs:   latencyMs,
+				RequestID:    c.GetString(constants.RequestIdKey),
+				UserID:       ExtractUserID(c),
+				ClientIP:     c.ClientIP(),
 			})
 		}
 
