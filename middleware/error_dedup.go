@@ -84,16 +84,18 @@ func (c *ErrorDedupCache) Add(rec errorRecord) {
 	c.items[key] = &rec
 }
 
-// flushLoop 每 5 分钟 flush 一次
+// flushLoop 定时 flush：首次 30 秒快速出数，之后每 5 分钟
 func (c *ErrorDedupCache) flushLoop() {
 	const flushInterval = 5 * time.Minute
-	ticker := time.NewTicker(flushInterval)
-	defer ticker.Stop()
+	// NewTimer 创建时即刻开始计时，第一次触发在 30 秒后
+	timer := time.NewTimer(30 * time.Second)
+	defer timer.Stop()
 
 	for {
 		select {
-		case <-ticker.C:
+		case <-timer.C:
 			c.flush()
+			timer.Reset(flushInterval)
 		case <-c.shutdown:
 			c.flush()
 			return
