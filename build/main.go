@@ -1,7 +1,9 @@
 package main
 
 import (
+	"compress/gzip"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -133,14 +135,20 @@ func depsStatus() error {
 	return runCmd("", "pnpm", "--dir", statusDir, "install")
 }
 
-// adminBuild 构建管理后台前端静态资源。
+// adminBuild 构建管理后台前端静态资源并压缩。
 func adminBuild() error {
-	return runCmd("", "pnpm", "--dir", adminDir, "build")
+	if err := runCmd("", "pnpm", "--dir", adminDir, "build"); err != nil {
+		return err
+	}
+	return compressDist(adminDistDir)
 }
 
-// statusBuild 构建状态监控前端静态资源。
+// statusBuild 构建状态监控前端静态资源并压缩。
 func statusBuild() error {
-	return runCmd("", "pnpm", "--dir", statusDir, "build")
+	if err := runCmd("", "pnpm", "--dir", statusDir, "build"); err != nil {
+		return err
+	}
+	return compressDist(statusDistDir)
 }
 
 // buildFrontends 构建两个前端静态资源。
@@ -253,6 +261,69 @@ func cleanFrontends() error {
 		return err
 	}
 	return rm(statusDistDir)
+}
+
+// compressDist 将目录下所有非 .gz 文件 gzip 压缩并替换原文件。
+func compressDist(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("read dist dir %s: %w", dir, err)
+	}
+
+	for _, entry := range entries {
+		if entry.IsDir() {
+			// 递归处理子目录（如 assets/）
+			if err := compressDist(filepath.Join(dir, entry.Name())); err != nil {
+				return err
+			}
+			continue
+		}
+
+		name := entry.Name()
+		// 跳过已存在的 .gz 文件和 .html 文件
+		if strings.HasSuffix(name, ".gz") || strings.HasSuffix(name, ".html") {
+			continue
+		}
+
+		srcPath := filepath.Join(dir, name)
+		gzPath := srcPath + ".gz"
+
+		src, err := os.Open(srcPath)
+		if err != nil {
+			return fmt.Errorf("open %s: %w", srcPath, err)
+		}
+
+		gzFile, err := os.Create(gzPath)
+		if err != nil {
+			src.Close()
+			return fmt.Errorf("create %s: %w", gzPath, err)
+		}
+
+		gw := gzip.NewWriter(gzFile)
+		gw.Name = name
+
+		if _, err := io.Copy(gw, src); err != nil {
+			src.Close()
+			gzFile.Close()
+			return fmt.Errorf("compress %s: %w", srcPath, err)
+		}
+
+		src.Close()
+		gw.Close()
+		gzFile.Close()
+
+		// 压缩成功后删除原始文件
+		if err := os.Remove(srcPath); err != nil {
+			return fmt.Errorf("remove original %s: %w", srcPath, err)
+		}
+
+		fmt.Printf("  ✓ compressed %s\n", srcPath)
+	}
+
+	return nil
 }
 
 // runCmd 使用当前进程标准输入输出执行外部命令。

@@ -21,6 +21,7 @@ import (
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/router"
 	"github.com/domye/campus/storage/database"
 	perfdb "github.com/domye/campus/storage/database/perf_metrics"
@@ -34,14 +35,8 @@ import (
 //go:embed web/admin/dist
 var adminBuildFS embed.FS
 
-//go:embed web/admin/dist/index.html
-var adminIndexPage []byte
-
 //go:embed web/status/dist
 var statusBuildFS embed.FS
-
-//go:embed web/status/dist/index.html
-var statusIndexPage []byte
 
 //go:embed templates/mail/verification_code.html
 var verificationCodeTemplate []byte
@@ -144,7 +139,18 @@ func main() {
 
 	// ---------- 路由注册 ----------
 
-	router.SetRouter(server, app.Registrants, adminBuildFS, adminIndexPage, statusBuildFS, statusIndexPage)
+	adminFS, err := httputil.NewCompressedEmbedFS(adminBuildFS, "web/admin/dist")
+	if err != nil {
+		common.FatalLog("初始化 admin 前端文件系统失败: " + err.Error())
+		return
+	}
+	statusFS, err := httputil.NewCompressedEmbedFS(statusBuildFS, "web/status/dist")
+	if err != nil {
+		common.FatalLog("初始化 status 前端文件系统失败: " + err.Error())
+		return
+	}
+
+	router.SetRouter(server, app.Registrants, adminFS, statusFS)
 
 	// HTTP Server
 	port := strconv.Itoa(cfg.App.Port)
