@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"hash/fnv"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -58,6 +59,8 @@ func (c *ErrorDedupCache) Stop() {
 // Add 非阻塞加入一条错误记录，相同 key 自动聚合。
 // 调用方应确保 rec 的关键字段（Method/Path/StatusCode）已填充。
 func (c *ErrorDedupCache) Add(rec errorRecord) {
+	common.SysLog("[MONITOR-ERROR-DEBUG] Add called: " + rec.Method + " " + rec.Path + " status=" + strconv.Itoa(rec.StatusCode))
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -105,6 +108,7 @@ func (c *ErrorDedupCache) flush() {
 		c.mu.Unlock()
 		return
 	}
+	common.SysLog("[MONITOR-ERROR-DEBUG] flush: " + strconv.Itoa(len(c.items)) + " items")
 	items := c.items
 	c.items = make(map[string]*errorRecord)
 	c.mu.Unlock()
