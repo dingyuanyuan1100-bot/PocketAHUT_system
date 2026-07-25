@@ -113,7 +113,13 @@ func (s *Service) flushCompletedBuckets() {
 
 	if len(pending) > 0 {
 		if err := s.dbRepo.UpsertMetrics(pending); err != nil {
-			common.SysError(fmt.Sprintf("perf_metrics batch upsert 失败: %s", err.Error()))
+			common.SysError(fmt.Sprintf("perf_metrics batch upsert 失败: %s, 开始恢复 Redis 数据...", err.Error()))
+			// 恢复 Redis 数据：upsert 失败但 Redis 中已删除，防止永久丢失
+			for _, m := range pending {
+				if rerr := s.redisRepo.RestoreKey(ctx, m.Dimension, m.Name, m.BucketTs, m.RequestCount, m.SuccessCount, m.ErrorCount, m.TotalLatencyMs); rerr != nil {
+					common.SysError(fmt.Sprintf("perf_metrics restore key 失败 dim=%s name=%s ts=%d: %s", m.Dimension, m.Name, m.BucketTs, rerr.Error()))
+				}
+			}
 		}
 	}
 }

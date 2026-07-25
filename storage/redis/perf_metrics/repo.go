@@ -108,6 +108,22 @@ func (r *Repo) DeleteKey(ctx context.Context, dimension, name string, bucketTs i
 	return r.rdb.Del(ctx, key).Err()
 }
 
+// RestoreKey 重建一个已删除的 Redis 桶 key（flush 失败恢复用）。
+// 已完成桶不会有并发写入，直接 HMSet + Expire 安全。
+func (r *Repo) RestoreKey(ctx context.Context, dimension, name string, bucketTs int64, req, ok, errVal, lat int64) error {
+	key := redisKey(dimension, name, bucketTs)
+	pipe := r.rdb.Pipeline()
+	pipe.HSet(ctx, key, map[string]interface{}{
+		"req": req,
+		"ok":  ok,
+		"err": errVal,
+		"lat": lat,
+	})
+	pipe.Expire(ctx, key, 7200)
+	_, pipeErr := pipe.Exec(ctx)
+	return pipeErr
+}
+
 // ---------- 内部辅助 ----------
 
 func redisKey(dimension, name string, bucketTs int64) string {
