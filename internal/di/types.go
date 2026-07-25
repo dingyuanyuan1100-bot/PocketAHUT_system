@@ -27,7 +27,6 @@ import (
 	newsCache "github.com/domye/campus/storage/redis/news"
 	notifCache "github.com/domye/campus/storage/redis/notification"
 	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
-	statsCache "github.com/domye/campus/storage/redis/stats"
 	"github.com/go-redis/redis/v8"
 	"gorm.io/gorm"
 )
@@ -58,7 +57,6 @@ type repos struct {
 	jwxtCache      *jwxtCache.JwxtCacheRepo
 	kvCache        *kvCache.KvRepo
 	notifCache     *notifCache.NotificationCacheRepo
-	statsCache     *statsCache.StatsRepo
 	perfDBRepo     *perfmetricsdb.Repo
 	perfRedisRepo  *perfredis.Repo
 }
@@ -82,7 +80,6 @@ type Input struct {
 	Templates     Templates
 	DB            *gorm.DB
 	Redis         *redis.Client
-	StatsRepo     *statsCache.StatsRepo
 	PerfDBRepo    *perfmetricsdb.Repo
 	PerfRedisRepo *perfredis.Repo
 }

@@ -84,7 +84,6 @@ func initRepos(in *Input) *repos {
 		jwxtCache:      jwxtCache.NewJwxtCacheRepo(rdb),
 		kvCache:        kvCache.NewKvRepo(rdb),
 		notifCache:     notifCache.NewNotificationCacheRepo(rdb),
-		statsCache:     in.StatsRepo,
 		perfDBRepo:     in.PerfDBRepo,
 		perfRedisRepo:  in.PerfRedisRepo,
 	}
@@ -137,7 +136,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 		libIF.Provide(in.ClientFactory),
 		newsIF.Provide(svcs.vpnCasSvc, newsApp.NewService(r.newsCache, in.Config.Client.HTTPProxy)),
 		notificationIF.Provide(r.notifDB, r.notifCache),
-		statsIF.Provide(in.Shutdown, r.logDB, r.statsCache),
+		statsIF.Provide(in.Shutdown, r.logDB),
 		userIF.Provide(&userIF.ProvideDeps{
 			Recorder:           in.Recorder,
 			MailSvc:            svcs.mailSvc,

@@ -26,7 +26,6 @@ import (
 	perfdb "github.com/domye/campus/storage/database/perf_metrics"
 	storageRedis "github.com/domye/campus/storage/redis"
 	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
-	statsCache "github.com/domye/campus/storage/redis/stats"
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redis/v8"
 	"gorm.io/gorm"
@@ -95,17 +94,12 @@ func main() {
 	// 存储仓库
 	perfDBRepo := perfdb.NewRepo(db)
 	perfRedisRepo := perfredis.NewRepo(redisClient)
-	statsRepo := statsCache.NewStatsRepo(redisClient)
 
 	shutdown := make(chan struct{})
 	defer close(shutdown)
 
-	// 中间件：优先使用性能监控，fallback 到原有 stats
-	if cfg.PerfMetrics.Enabled != nil && *cfg.PerfMetrics.Enabled {
-		server.Use(middleware.PerfMetricsMiddleware(perfRedisRepo, perfDBRepo, shutdown))
-	} else {
-		server.Use(middleware.StatsMiddleware(statsRepo))
-	}
+	// 全量请求性能监控中间件
+	server.Use(middleware.PerfMetricsMiddleware(perfRedisRepo, perfDBRepo, shutdown))
 
 	// 共享连接池
 	sharedTransport := &http.Transport{
@@ -141,7 +135,6 @@ func main() {
 		},
 		DB:            db,
 		Redis:         redisClient,
-		StatsRepo:     statsRepo,
 		PerfDBRepo:    perfDBRepo,
 		PerfRedisRepo: perfRedisRepo,
 	})

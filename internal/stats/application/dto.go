@@ -12,9 +12,6 @@ type (
 // ---------- 领域响应别名 ----------
 
 type (
-	SummaryResponse = domain.SummaryResponse
-	DailyCount      = domain.DailyCount
-	PathCount       = domain.PathCount
 	LoginLogRow     = domain.LoginLogRow
 	OperationLogRow = domain.OperationLogRow
 )

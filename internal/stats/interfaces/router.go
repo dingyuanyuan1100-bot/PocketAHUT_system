@@ -12,7 +12,6 @@ func RegisterRoutes(h *Handler) router.Registrant {
 		admin := r.Group("/admin")
 		admin.Use(middleware.AdminAuth())
 
-		admin.GET("/stats/summary", h.GetSummary)
 		admin.GET("/stats/login-logs", h.GetLoginLogs)
 		admin.GET("/stats/operation-logs", h.GetOperationLogs)
 	}

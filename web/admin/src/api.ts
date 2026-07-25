@@ -45,18 +45,23 @@ export function clearToken() {
 
 // ---------- 类型 ----------
 
-export interface DailyCount {
-  date: string
-  count: number
+export interface PathSummary {
+  name: string
+  module: string
+  request_count: number
+  success_rate: number
+  avg_latency_ms: number
 }
 
-export interface SummaryData {
-  today_requests: number
-  today_users: number
-  today_ips: number
-  hourly: number[]
-  weekly_requests: DailyCount[]
-  top_paths: { path: string; count: number }[]
+export interface PerfSummaryData {
+  total_requests: number
+  total_success: number
+  total_errors: number
+  success_rate: number
+  error_rate: number
+  avg_latency_ms: number
+  paths: PathSummary[]
+  modules: { name: string; request_count: number; success_rate: number; avg_latency_ms: number }[]
 }
 
 export interface LoginLogRow {
@@ -108,8 +113,8 @@ export interface OperationLogQuery {
 
 // ---------- API ----------
 
-export async function fetchSummary(): Promise<SummaryData> {
-  const { data } = await api.get('/stats/summary')
+export async function fetchPerfSummary(): Promise<PerfSummaryData> {
+  const { data } = await axios.get('/api/perf-metrics/summary')
   return data.data
 }
 

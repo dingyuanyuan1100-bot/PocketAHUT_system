@@ -18,23 +18,6 @@ func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 
-// GetSummary godoc
-// @Summary 获取监控概览
-// @Description 获取系统监控统计概览数据
-// @Tags 监控统计
-// @Security AdminAuth
-// @Success 200 {object} response.Response{data=object}
-// @Failure 500 {object} response.Response "服务器错误"
-// @Router /admin/stats/summary [get]
-func (h *Handler) GetSummary(c *gin.Context) {
-	resp, err := h.svc.GetSummary(c.Request.Context())
-	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, err.Error(), err))
-		return
-	}
-	response.Success(c, resp)
-}
-
 // GetLoginLogs godoc
 // @Summary 查询登录日志
 // @Description 查询用户登录日志，支持多维度筛选

@@ -2,37 +2,34 @@ import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import {
   LuActivity,
-  LuCalendarDays,
-  LuChartBarBig,
-  LuGlobe,
-  LuUsers,
+  LuCircleAlert,
+  LuCircleCheck,
+  LuClock,
 } from "react-icons/lu";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 
 import {
-  fetchSummary,
-  type DailyCount,
-  type SummaryData,
+  fetchPerfSummary,
+  type PathSummary,
+  type PerfSummaryData,
 } from "../api";
 import DataTable, { type Column } from "../components/DataTable";
-import StatCard from "../components/StatCard";
+
+function statusBadge(successRate: number) {
+  if (successRate >= 95) {
+    return { label: "健康", class: "bg-emerald-100 text-emerald-700" };
+  }
+  if (successRate >= 80) {
+    return { label: "警告", class: "bg-amber-100 text-amber-700" };
+  }
+  return { label: "异常", class: "bg-red-100 text-red-700" };
+}
 
 export default function Dashboard() {
-  const [summary, setSummary] = useState<SummaryData | null>(null);
+  const [summary, setSummary] = useState<PerfSummaryData | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchSummary()
+    fetchPerfSummary()
       .then((s) => setSummary(s))
       .finally(() => setLoading(false));
   }, []);
@@ -47,20 +44,43 @@ export default function Dashboard() {
 
   if (!summary) {return null;}
 
-  const hourlyData = summary.hourly.map((v, i) => ({
-    hour: `${String(i).padStart(2, "0")}:00`,
-    count: v,
-  }));
-
-  // 周趋势数据：将日期简化为 MM/DD
-  const weeklyData = (summary.weekly_requests || []).map((d: DailyCount) => ({
-    date: d.date.slice(5),
-    count: d.count,
-  }));
-
-  const topPathColumns: Column<{ path: string; count: number }>[] = [
-    { key: "path", label: "接口路径", className: "font-mono text-xs" },
-    { key: "count", label: "调用次数", className: "text-right" },
+  const pathColumns: Column<PathSummary>[] = [
+    {
+      key: "name",
+      label: "接口路径",
+      className: "font-mono text-xs max-w-[300px] truncate",
+    },
+    {
+      key: "module",
+      label: "模块",
+      className: "text-xs text-[#6c757d]",
+      render: (r) => r.module || "-",
+    },
+    {
+      key: "request_count",
+      label: "请求数",
+      className: "text-right",
+      render: (r) => r.request_count.toLocaleString(),
+    },
+    {
+      key: "success_rate",
+      label: "成功率",
+      className: "text-right",
+      render: (r) => {
+        const badge = statusBadge(r.success_rate);
+        return (
+          <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-medium ${badge.class}`}>
+            {r.success_rate.toFixed(1)}%
+          </span>
+        );
+      },
+    },
+    {
+      key: "avg_latency_ms",
+      label: "平均延时",
+      className: "text-right font-mono text-xs",
+      render: (r) => `${r.avg_latency_ms}ms`,
+    },
   ];
 
   return (
@@ -71,149 +91,83 @@ export default function Dashboard() {
     >
       <div className="hidden sm:block">
         <h2 className="text-xl font-bold text-[#212529]">监控概览</h2>
-        <p className="text-sm text-[#6c757d] mt-0.5">系统运行状态与请求统计</p>
+        <p className="text-sm text-[#6c757d] mt-0.5">近 24 小时系统性能</p>
       </div>
 
-      {/* Stats grid: 2 cols on mobile, 4 on desktop */}
+      {/* Stats grid */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <StatCard
-          label="今日请求数"
-          value={summary.today_requests}
-          icon={<LuActivity size={18} />}
-          color="text-[#F33B7C]"
-        />
-        <StatCard
-          label="活跃用户"
-          value={summary.today_users}
-          icon={<LuUsers size={18} />}
-          color="text-[#0d6efd]"
-        />
-        <StatCard
-          label="活跃 IP"
-          value={summary.today_ips}
-          icon={<LuGlobe size={18} />}
-          color="text-[#20c997]"
-        />
-        <StatCard
-          label="今日峰值"
-          value={Math.max(...summary.hourly)}
-          icon={<LuChartBarBig size={18} />}
-          color="text-[#fd7e14]"
-        />
-      </div>
-
-      {/* Weekly trend chart */}
-      <div className="rounded-2xl bg-white border border-[#e9ecef] p-4 sm:p-6">
-        <div className="flex items-center gap-2 mb-4 sm:mb-6">
-          <LuCalendarDays size={16} className="text-[#6c757d]" />
-          <h3 className="text-sm font-semibold text-[#212529]">
-            近 7 日请求趋势
-          </h3>
+        <div className="rounded-2xl bg-white border border-[#e9ecef] p-4 sm:p-5">
+          <div className="flex items-center gap-2 text-[#6c757d] text-xs mb-2">
+            <LuActivity size={14} className="text-[#F33B7C]" />
+            总请求数
+          </div>
+          <div className="text-2xl sm:text-3xl font-bold text-[#212529]">
+            {summary.total_requests.toLocaleString()}
+          </div>
         </div>
-        <div className="h-48 sm:h-64">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart
-              data={weeklyData}
-              margin={{ top: 8, right: 8, bottom: 0, left: -20 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f3f5" />
-              <XAxis
-                dataKey="date"
-                tick={{ fill: "#6c757d", fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                tick={{ fill: "#6c757d", fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
-                width={35}
-              />
-              <Tooltip
-                contentStyle={{
-                  background: "#fff",
-                  border: "1px solid #e9ecef",
-                  borderRadius: "12px",
-                  color: "#212529",
-                  fontSize: "13px",
-                  boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
-                }}
-              />
-              <Line
-                type="monotone"
-                dataKey="count"
-                stroke="#0d6efd"
-                strokeWidth={2}
-                dot={{ fill: "#0d6efd", r: 3, strokeWidth: 0 }}
-                activeDot={{
-                  r: 5,
-                  fill: "#0d6efd",
-                  stroke: "#fff",
-                  strokeWidth: 2,
-                }}
-              />
-            </LineChart>
-          </ResponsiveContainer>
+        <div className="rounded-2xl bg-white border border-[#e9ecef] p-4 sm:p-5">
+          <div className="flex items-center gap-2 text-[#6c757d] text-xs mb-2">
+            <LuCircleCheck size={14} className="text-emerald-500" />
+            成功率
+          </div>
+          <div className="text-2xl sm:text-3xl font-bold text-emerald-600">
+            {summary.success_rate.toFixed(1)}%
+          </div>
+        </div>
+        <div className="rounded-2xl bg-white border border-[#e9ecef] p-4 sm:p-5">
+          <div className="flex items-center gap-2 text-[#6c757d] text-xs mb-2">
+            <LuCircleAlert size={14} className="text-red-500" />
+            错误率
+          </div>
+          <div className="text-2xl sm:text-3xl font-bold text-red-500">
+            {summary.error_rate.toFixed(1)}%
+          </div>
+        </div>
+        <div className="rounded-2xl bg-white border border-[#e9ecef] p-4 sm:p-5">
+          <div className="flex items-center gap-2 text-[#6c757d] text-xs mb-2">
+            <LuClock size={14} className="text-[#fd7e14]" />
+            平均延时
+          </div>
+          <div className="text-2xl sm:text-3xl font-bold text-[#212529]">
+            {summary.avg_latency_ms}
+            <span className="text-sm font-normal text-[#6c757d] ml-1">ms</span>
+          </div>
         </div>
       </div>
 
-      {/* Hourly chart */}
-      <div className="rounded-2xl bg-white border border-[#e9ecef] p-4 sm:p-6">
-        <h3 className="text-sm font-semibold text-[#212529] mb-4 sm:mb-6">
-          时段分布
-        </h3>
-        <div className="h-48 sm:h-64">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={hourlyData} barCategoryGap="20%">
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f3f5" />
-              <XAxis
-                dataKey="hour"
-                tick={{ fill: "#6c757d", fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
-                interval="preserveStartEnd"
-              />
-              <YAxis
-                tick={{ fill: "#6c757d", fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
-                width={35}
-              />
-              <Tooltip
-                contentStyle={{
-                  background: "#fff",
-                  border: "1px solid #e9ecef",
-                  borderRadius: "12px",
-                  color: "#212529",
-                  fontSize: "13px",
-                  boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
-                }}
-                cursor={{ fill: "rgba(255,127,172,0.08)" }}
-              />
-              <Bar
-                dataKey="count"
-                fill="#FF7FAC"
-                radius={[4, 4, 0, 0]}
-                maxBarSize={24}
-              />
-            </BarChart>
-          </ResponsiveContainer>
+      {/* Path health summary */}
+      <div className="grid grid-cols-3 gap-3 sm:gap-4">
+        <div className="rounded-2xl bg-white border border-[#e9ecef] p-4 text-center">
+          <div className="text-xs text-[#6c757d] mb-1">监控路径</div>
+          <div className="text-xl font-bold text-[#212529]">{summary.paths.length}</div>
+        </div>
+        <div className="rounded-2xl bg-white border border-[#e9ecef] p-4 text-center">
+          <div className="text-xs text-[#6c757d] mb-1">错误率 ≥ 20%</div>
+          <div className="text-xl font-bold text-red-500">
+            {summary.paths.filter((p) => p.success_rate < 80).length}
+          </div>
+        </div>
+        <div className="rounded-2xl bg-white border border-[#e9ecef] p-4 text-center">
+          <div className="text-xs text-[#6c757d] mb-1">良好 (≥95%)</div>
+          <div className="text-xl font-bold text-emerald-600">
+            {summary.paths.filter((p) => p.success_rate >= 95).length}
+          </div>
         </div>
       </div>
 
-      {/* Top paths */}
+      {/* Paths table */}
       <div className="rounded-2xl bg-white border border-[#e9ecef] p-4 sm:p-6">
         <h3 className="text-sm font-semibold text-[#212529] mb-4">
-          调用最多的接口
+          接口详情
         </h3>
         <DataTable
-            columns={topPathColumns}
-            rows={summary.top_paths}
-            page={1}
-            total={summary.top_paths.length}
-            pageSize={10}
-            onPageChange={() => {}}
-          />
+          columns={pathColumns}
+          rows={summary.paths}
+          page={1}
+          total={summary.paths.length}
+          pageSize={50}
+          onPageChange={() => {}}
+        />
       </div>
     </motion.div>
   );
