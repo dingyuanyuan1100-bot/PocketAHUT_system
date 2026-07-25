@@ -121,9 +121,13 @@ func initServices(in *Input, r *repos) *services {
 // initModules 初始化各模块 Handler 并收集 Registrant。
 func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 	// perf_metrics 模块注册（返回多个 Registrant）
+	// 使用 main 包传入的 PerfSvc（已在 main.go 中启动 flush loop），避免重复创建和双重 flush。
 	// 传入 middleware.AdminAuth 避免 handler 直接依赖 middleware 造成循环导入
-	perfSvc := perfApp.NewService(r.perfDBRepo, r.perfRedisRepo, in.Config.PerfMetrics)
-	perfRegs := perfIF.Provide(perfSvc, middleware.AdminAuth(), in.Shutdown)
+	perfSvc := in.PerfSvc
+	if perfSvc == nil {
+		perfSvc = perfApp.NewService(r.perfDBRepo, r.perfRedisRepo, in.Config.PerfMetrics)
+	}
+	perfRegs := perfIF.Provide(perfSvc, middleware.AdminAuth())
 
 	return append([]router.Registrant{
 		campusmapIF.Provide(r.campusMapDB),

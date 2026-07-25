@@ -3,6 +3,7 @@ package di
 import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/config"
+	perfApp "github.com/domye/campus/internal/perf_metrics/application"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
@@ -82,6 +83,7 @@ type Input struct {
 	Redis         *redis.Client
 	PerfDBRepo    *perfmetricsdb.Repo
 	PerfRedisRepo *perfredis.Repo
+	PerfSvc       *perfApp.Service
 }
 
 // Result DI 装配产物。

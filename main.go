@@ -17,6 +17,7 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/di"
+	perfapp "github.com/domye/campus/internal/perf_metrics/application"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/middleware"
@@ -93,8 +94,12 @@ func main() {
 	shutdown := make(chan struct{})
 	defer close(shutdown)
 
-	// 全量请求性能监控中间件
-	server.Use(middleware.PerfMetricsMiddleware(perfRedisRepo, perfDBRepo, shutdown))
+	// 创建 perf_metrics 服务，统一管理受控路径缓存和 flush loop
+	perfSvc := perfapp.NewService(perfDBRepo, perfRedisRepo, cfg.PerfMetrics)
+	perfSvc.StartFlushLoop(shutdown)
+
+	// 全量请求性能监控中间件（共享 service 层的受控路径缓存）
+	server.Use(middleware.PerfMetricsMiddleware(perfRedisRepo, perfSvc, shutdown))
 
 	// 共享连接池
 	sharedTransport := &http.Transport{
@@ -132,6 +137,7 @@ func main() {
 		Redis:         redisClient,
 		PerfDBRepo:    perfDBRepo,
 		PerfRedisRepo: perfRedisRepo,
+		PerfSvc:       perfSvc,
 	})
 	if app == nil {
 		return // Init 内部已打 FatalLog
