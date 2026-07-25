@@ -118,6 +118,7 @@ func (c *ErrorDedupCache) flush() {
 	for _, rec := range items {
 		detail := c.buildDetail(rec)
 		action := rec.Method + " " + rec.Path
+		errMsg := ErrorMessageFromStatus(rec.StatusCode)
 		logger.Push(logDB.OperationLog{
 			UserID:       rec.UserID,
 			Username:     "",
@@ -126,7 +127,7 @@ func (c *ErrorDedupCache) flush() {
 			Action:       action,
 			Detail:       detail,
 			Success:      0,
-			ErrorMessage: &action,
+			ErrorMessage: &errMsg,
 			Duration:     rec.DurationMs,
 		})
 	}
@@ -134,12 +135,13 @@ func (c *ErrorDedupCache) flush() {
 
 func (c *ErrorDedupCache) buildDetail(rec *errorRecord) string {
 	b, _ := json.Marshal(map[string]interface{}{
-		"count":      rec.Count,
-		"first_seen": rec.FirstSeen.Format(time.RFC3339),
-		"last_seen":  rec.LastSeen.Format(time.RFC3339),
-		"source_ip":  rec.ClientIP,
-		"request_id": rec.RequestID,
-		"method":     rec.Method,
+		"count":       rec.Count,
+		"first_seen":  rec.FirstSeen.Format(time.RFC3339),
+		"last_seen":   rec.LastSeen.Format(time.RFC3339),
+		"source_ip":   rec.ClientIP,
+		"request_id":  rec.RequestID,
+		"method":      rec.Method,
+		"status_code": rec.StatusCode,
 	})
 	return string(b)
 }
