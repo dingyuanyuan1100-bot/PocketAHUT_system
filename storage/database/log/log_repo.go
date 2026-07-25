@@ -162,3 +162,20 @@ func (r *LogRepo) BatchDeleteTable(ctx context.Context, table string, cutoff tim
 		}
 	}
 }
+
+// BatchDeleteByType 分批删除指定类型的过期数据，避免大表锁
+func (r *LogRepo) BatchDeleteByType(ctx context.Context, table string, logType int, cutoff time.Time) error {
+	const limit = 1000
+	for {
+		res := r.db.WithContext(ctx).Exec(fmt.Sprintf(
+			"DELETE FROM %s WHERE type = ? AND id IN (SELECT id FROM %s WHERE type = ? AND created_at < ? ORDER BY id LIMIT %d)",
+			table, table, limit,
+		), logType, logType, cutoff)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return nil
+		}
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"github.com/domye/campus/common"
 	logDB "github.com/domye/campus/storage/database/log"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/constants"
 )
 
 // Service 监控统计业务层
@@ -114,4 +115,8 @@ func (s *Service) doCleanup() {
 	cutoff := time.Now().AddDate(0, 0, -30)
 	_ = s.logRepo.BatchDeleteTable(ctx, "login_logs", cutoff)
 	_ = s.logRepo.BatchDeleteTable(ctx, "operation_logs", cutoff)
+
+	// 监控错误保留 7 天
+	monitorCutoff := time.Now().AddDate(0, 0, -7)
+	_ = s.logRepo.BatchDeleteByType(ctx, "operation_logs", constants.LogTypeMonitorError, monitorCutoff)
 }

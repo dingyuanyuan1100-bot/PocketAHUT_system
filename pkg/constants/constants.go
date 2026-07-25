@@ -18,6 +18,11 @@ const (
 	SYSTEM_NAME    = "Pocket AHUT"
 )
 
+// 操作日志类型（与 shared.OpType + logTypeSystem 共用命名空间）
+const (
+	LogTypeMonitorError = 10 // 监控识别的 HTTP 4xx/5xx 错误
+)
+
 // SyncFrequency 默认同步频率（秒），可根据需求调整
 var SyncFrequency int = 60
 

@@ -13,4 +13,5 @@ type LogRepoInterface interface {
 	ListLoginLogs(ctx context.Context, filter LoginLogFilter, page, size int) (total int64, logs []LoginLog, err error)
 	ListOperationLogs(ctx context.Context, filter OperationLogFilter, page, size int) (total int64, logs []OperationLog, err error)
 	BatchDeleteTable(ctx context.Context, table string, cutoff time.Time) error
+	BatchDeleteByType(ctx context.Context, table string, logType int, cutoff time.Time) error
 }

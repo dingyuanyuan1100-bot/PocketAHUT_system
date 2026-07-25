@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/constants"
 	perfapp "github.com/domye/campus/internal/perf_metrics/application"
 	perfdb "github.com/domye/campus/storage/database/perf_metrics"
 	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
@@ -18,7 +19,10 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, dbRepo *perfdb.Repo, shutd
 	cache := &monitoredPathCache{}
 	cache.refresh(dbRepo)
 
-	// 每分钟刷新受控路径列表，通过 shutdown 信号退出
+	// 错误去重缓存（5 分钟窗口聚合 HTTP 4xx/5xx 错误）
+	errCache := NewErrorDedupCache()
+
+	// 每分钟刷新受控路径列表 + 监听 shutdown 信号
 	common.Go(func() {
 		ticker := time.NewTicker(1 * time.Minute)
 		defer ticker.Stop()
@@ -27,6 +31,7 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, dbRepo *perfdb.Repo, shutd
 			case <-ticker.C:
 				cache.refresh(dbRepo)
 			case <-shutdown:
+				errCache.Stop()
 				return
 			}
 		}
@@ -69,6 +74,19 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, dbRepo *perfdb.Repo, shutd
 				}
 			})
 		default:
+		}
+
+		// 错误记录：HTTP 4xx/5xx 写入去重缓存（O(1) 非阻塞，不等待 Redis）
+		if status >= 400 {
+			errCache.Add(errorRecord{
+				Path:       path,
+				Method:     c.Request.Method,
+				StatusCode: status,
+				DurationMs: latencyMs,
+				RequestID:  c.GetString(constants.RequestIdKey),
+				UserID:     ExtractUserID(c),
+				ClientIP:   c.ClientIP(),
+			})
 		}
 	}
 }
