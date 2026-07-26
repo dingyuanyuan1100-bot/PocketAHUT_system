@@ -40,6 +40,7 @@ import (
 	notifDB "github.com/domye/campus/storage/database/notification"
 	userDB "github.com/domye/campus/storage/database/user"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
+	"github.com/domye/campus/storage/redis"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
 	kvCache "github.com/domye/campus/storage/redis/kv"
@@ -78,7 +79,7 @@ func initRepos(in *Input) *repos {
 		userSessionDB:    userDB.NewUserSessionRepo(db),
 		userTaskConfigDB: userDB.NewUserTaskConfigRepo(db),
 
-		canteenCache:   canteenCache.NewCanteenCacheRepo(rdb),
+		canteenCache:   canteenCache.NewCanteenCacheRepo(redis.NewClient(rdb)),
 		extSysUserCred: extSysUserCache.NewSysCredentialRepo(rdb),
 		newsCache:      newsCache.NewNewsCacheRepo(rdb),
 		jwxtCache:      jwxtCache.NewJwxtCacheRepo(rdb),

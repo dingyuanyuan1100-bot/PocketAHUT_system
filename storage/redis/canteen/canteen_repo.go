@@ -8,7 +8,6 @@ import (
 
 	"github.com/domye/campus/pkg/password"
 	"github.com/domye/campus/storage/redis"
-	goredis "github.com/go-redis/redis/v8"
 )
 
 // ---------- 缓存键前缀 ----------
@@ -46,8 +45,8 @@ type CanteenCacheRepo struct {
 }
 
 // NewCanteenCacheRepo 创建食堂缓存仓库
-func NewCanteenCacheRepo(client *goredis.Client) *CanteenCacheRepo {
-	return &CanteenCacheRepo{rc: redis.NewClient(client)}
+func NewCanteenCacheRepo(rc *redis.Client) *CanteenCacheRepo {
+	return &CanteenCacheRepo{rc: rc}
 }
 
 // ---------- 菜品缓存 ----------
