@@ -4,9 +4,14 @@ import (
 	"context"
 	"math/rand"
 	"strconv"
+	"time"
 
 	"gorm.io/gorm"
 )
+
+func init() {
+	rand.Seed(time.Now().UnixNano()) //nolint:staticcheck // 向前兼容 Go <1.20
+}
 
 // AdminCommentRow 管理后台评论列表查询行
 type AdminCommentRow struct {
