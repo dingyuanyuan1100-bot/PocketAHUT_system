@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
@@ -50,6 +51,8 @@ func NewService(dbRepo canteenDB.RepoInterface, cacheRepo canteenCache.CacheRepo
 
 func (s *Service) invalidateCache(ctx context.Context, prefixes ...string) {
 	for _, p := range prefixes {
-		_ = s.cacheRepo.InvalidateByPrefix(ctx, p)
+		if err := s.cacheRepo.InvalidateByPrefix(ctx, p); err != nil {
+			common.SysError(fmt.Sprintf("缓存失效失败 prefix=%s: %v", p, err))
+		}
 	}
 }
