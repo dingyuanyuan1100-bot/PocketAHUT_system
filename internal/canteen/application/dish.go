@@ -7,6 +7,7 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/pkg/apperror"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
+	canteenCache "github.com/domye/campus/storage/redis/canteen"
 	"gorm.io/gorm"
 )
 
@@ -65,7 +66,7 @@ func (s *Service) CreateDish(ctx context.Context, req *CreateDishRequest) (*cant
 	if err := s.dbRepo.CreateDish(ctx, dish); err != nil {
 		return nil, err
 	}
-	s.invalidateCache(ctx, "cache:canteen:dishes", "cache:canteen:compare")
+	s.invalidateCache(ctx, canteenCache.CacheKeyDishes, canteenCache.CacheKeyCompare)
 	return dish, nil
 }
 
@@ -92,7 +93,7 @@ func (s *Service) BatchCreateDishes(ctx context.Context, req *BatchCreateDishReq
 	if err := s.dbRepo.BatchCreateDishes(ctx, dishes); err != nil {
 		return 0, err
 	}
-	s.invalidateCache(ctx, "cache:canteen:dishes", "cache:canteen:compare")
+	s.invalidateCache(ctx, canteenCache.CacheKeyDishes, canteenCache.CacheKeyCompare)
 	return len(dishes), nil
 }
 
@@ -100,7 +101,7 @@ func (s *Service) UpdateDish(ctx context.Context, id int, data map[string]any) e
 	if err := s.dbRepo.UpdateDish(ctx, id, data); err != nil {
 		return err
 	}
-	s.invalidateCache(ctx, "cache:canteen:dishes", "cache:canteen:compare")
+	s.invalidateCache(ctx, canteenCache.CacheKeyDishes, canteenCache.CacheKeyCompare)
 	return nil
 }
 
@@ -108,7 +109,7 @@ func (s *Service) DeleteDish(ctx context.Context, id int) error {
 	if err := s.dbRepo.DeleteDish(ctx, id); err != nil {
 		return err
 	}
-	s.invalidateCache(ctx, "cache:canteen:dishes", "cache:canteen:compare")
+	s.invalidateCache(ctx, canteenCache.CacheKeyDishes, canteenCache.CacheKeyCompare)
 	return nil
 }
 

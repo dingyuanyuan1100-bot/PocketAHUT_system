@@ -13,11 +13,19 @@ import (
 
 // ---------- 缓存键前缀 ----------
 
+// 公开缓存键前缀常量，供应用层缓存失效使用。
 const (
-	dishesKeyPrefix  = "cache:canteen:dishes:%s"
-	windowsKeyPrefix = "cache:canteen:windows:%s"
-	compareKeyPrefix = "cache:canteen:compare:%s"
-	categoriesKey    = "cache:canteen:categories"
+	CacheKeyDishes     = "cache:canteen:dishes"
+	CacheKeyWindows    = "cache:canteen:windows"
+	CacheKeyCompare    = "cache:canteen:compare"
+	CacheKeyCategories = "cache:canteen:categories"
+)
+
+const (
+	dishesKeyPrefix  = CacheKeyDishes + ":%s"
+	windowsKeyPrefix = CacheKeyWindows + ":%s"
+	compareKeyPrefix = CacheKeyCompare + ":%s"
+	categoriesKey    = CacheKeyCategories
 )
 
 // keyHash 将任意参数序列化为 MD5 字符串，用于生成缓存键后缀

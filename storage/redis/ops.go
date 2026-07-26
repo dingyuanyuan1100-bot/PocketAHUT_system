@@ -34,16 +34,17 @@ func (c *Client) Del(ctx context.Context, keys ...string) error {
 	return c.client.Del(ctx, keys...).Err()
 }
 
-// DelByPrefix 使用 Lua 脚本按前缀批量删除键
+// DelByPrefix 使用 SCAN 按前缀批量删除键，避免阻塞 Redis。
+// safe for concurrent calls.
 func (c *Client) DelByPrefix(ctx context.Context, prefix string) error {
-	script := `
-local keys = redis.call("KEYS", ARGV[1])
-if #keys > 0 then
-	return redis.call("DEL", unpack(keys))
-end
-return 0
-`
-	return c.client.Eval(ctx, script, nil, prefix+"*").Err()
+	pattern := prefix + "*"
+	iter := c.client.Scan(ctx, 0, pattern, 100).Iterator()
+	for iter.Next(ctx) {
+		if err := c.client.Del(ctx, iter.Val()).Err(); err != nil {
+			return err
+		}
+	}
+	return iter.Err()
 }
 
 // IsNil 判断错误是否为 redis 键不存在
