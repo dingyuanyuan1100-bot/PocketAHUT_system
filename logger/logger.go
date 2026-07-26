@@ -32,7 +32,6 @@ const maxLogCount = 1000000
 
 var logCount atomic.Int64
 var setupLogLock sync.Mutex
-var setupLogWorking atomic.Bool
 var currentLogPath string
 var currentLogPathMu sync.RWMutex
 var currentLogFile *os.File
@@ -52,18 +51,13 @@ func SetupLogger(logDir string, debug bool) {
 	globalLogDir = logDir
 	globalDebug = debug
 
-	defer func() {
-		setupLogWorking.Store(false)
-	}()
 	if logDir != "" {
 		ok := setupLogLock.TryLock()
 		if !ok {
 			log.Println("安装日志已经在工作")
 			return
 		}
-		defer func() {
-			setupLogLock.Unlock()
-		}()
+		defer setupLogLock.Unlock()
 
 		logPath := filepath.Join(logDir, fmt.Sprintf("ahut-%s.log", time.Now().Format("20060102150405")))
 		fd, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
@@ -141,11 +135,13 @@ func logHelper(ctx context.Context, level string, msg string) {
 		})
 	}
 
-	// 日志行数达到阈值后轮转日志文件（近似计数，无需精确同步）
-	cnt := logCount.Add(1)
-	if cnt > maxLogCount && !setupLogWorking.Load() {
+	// 日志行数达到阈值后轮转日志文件
+	// TryLock 作为防重入哨兵：只有一个 goroutine 能执行轮转，其余直接跳过。
+	if cnt := logCount.Add(1); cnt > maxLogCount && setupLogLock.TryLock() {
 		logCount.Store(0)
-		setupLogWorking.Store(true)
-		common.Go(func() { SetupLogger(globalLogDir, globalDebug) })
+		common.Go(func() {
+			defer setupLogLock.Unlock()
+			SetupLogger(globalLogDir, globalDebug)
+		})
 	}
 }
