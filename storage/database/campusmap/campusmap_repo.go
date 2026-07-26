@@ -39,9 +39,18 @@ func (r *Repo) ListCategories(ctx context.Context, publishedOnly bool) ([]Catego
 	return rows, q.Find(&rows).Error
 }
 
-// SaveCategory 创建或更新分类（主键存在则更新）
+// SaveCategory 创建或更新分类
 func (r *Repo) SaveCategory(ctx context.Context, row *Category) error {
-	return r.db.WithContext(ctx).Save(row).Error
+	if row.ID == 0 {
+		return r.db.WithContext(ctx).Create(row).Error
+	}
+	return r.db.WithContext(ctx).Model(row).Updates(map[string]interface{}{
+		"name":       row.Name,
+		"icon":       row.Icon,
+		"color":      row.Color,
+		"sort_order": row.SortOrder,
+		"status":     row.Status,
+	}).Error
 }
 
 // DeleteCategory 软删除分类
@@ -62,8 +71,8 @@ func (r *Repo) placeScope(f PlaceFilter) func(db *gorm.DB) *gorm.DB {
 			tx = tx.Where("map_places.status = ?", f.Status)
 		}
 		if keyword := strings.TrimSpace(f.Keyword); keyword != "" {
-			pattern := "%" + strings.ToLower(keyword) + "%"
-			tx = tx.Where("LOWER(map_places.name) LIKE ? OR LOWER(map_places.description) LIKE ?", pattern, pattern)
+			pattern := "%" + keyword + "%"
+			tx = tx.Where("map_places.name ILIKE ? OR map_places.description ILIKE ?", pattern, pattern)
 		}
 		if f.MinLat != 0 || f.MaxLat != 0 || f.MinLng != 0 || f.MaxLng != 0 {
 			tx = tx.Where("map_places.latitude BETWEEN ? AND ? AND map_places.longitude BETWEEN ? AND ?", f.MinLat, f.MaxLat, f.MinLng, f.MaxLng)
@@ -125,9 +134,22 @@ func (r *Repo) GetPlace(ctx context.Context, id int, publishedOnly bool) (*Place
 	return &row, nil
 }
 
-// SavePlace 创建或更新地点（主键存在则更新）
+// SavePlace 创建或更新地点
 func (r *Repo) SavePlace(ctx context.Context, row *Place) error {
-	return r.db.WithContext(ctx).Save(row).Error
+	if row.ID == 0 {
+		return r.db.WithContext(ctx).Create(row).Error
+	}
+	return r.db.WithContext(ctx).Model(row).Updates(map[string]interface{}{
+		"campus_id":   row.CampusID,
+		"category_id": row.CategoryID,
+		"name":        row.Name,
+		"aliases":     row.Aliases,
+		"description": row.Description,
+		"latitude":    row.Latitude,
+		"longitude":   row.Longitude,
+		"image_url":   row.ImageURL,
+		"status":      row.Status,
+	}).Error
 }
 
 // DeletePlace 软删除地点
