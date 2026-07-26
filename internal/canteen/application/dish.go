@@ -7,6 +7,7 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/pkg/apperror"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
+	canteenCache "github.com/domye/campus/storage/redis/canteen"
 	"gorm.io/gorm"
 )
 
@@ -19,8 +20,11 @@ func (s *Service) ListDishes(ctx context.Context, q *DishQuery) (*apperror.Pagin
 		return &cached, nil
 	}
 
-	total, tmp, err := s.dbRepo.ListDishes(ctx, q.CampusID, q.CanteenID, q.WindowID, q.CategoryID,
-		q.Keyword, q.PriceMin, q.PriceMax, q.Status, q.Page, q.Size)
+	total, tmp, err := s.dbRepo.ListDishes(ctx, canteenDB.DishFilter{
+		CampusID: q.CampusID, CanteenID: q.CanteenID, WindowID: q.WindowID,
+		CategoryID: q.CategoryID, Keyword: q.Keyword, PriceMin: q.PriceMin,
+		PriceMax: q.PriceMax, Status: q.Status, Page: q.Page, Size: q.Size,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +69,7 @@ func (s *Service) CreateDish(ctx context.Context, req *CreateDishRequest) (*cant
 	if err := s.dbRepo.CreateDish(ctx, dish); err != nil {
 		return nil, err
 	}
-	s.invalidateCache(ctx, "cache:canteen:dishes", "cache:canteen:compare")
+	s.invalidateCache(ctx, canteenCache.CacheKeyDishes, canteenCache.CacheKeyCompare)
 	return dish, nil
 }
 
@@ -92,7 +96,7 @@ func (s *Service) BatchCreateDishes(ctx context.Context, req *BatchCreateDishReq
 	if err := s.dbRepo.BatchCreateDishes(ctx, dishes); err != nil {
 		return 0, err
 	}
-	s.invalidateCache(ctx, "cache:canteen:dishes", "cache:canteen:compare")
+	s.invalidateCache(ctx, canteenCache.CacheKeyDishes, canteenCache.CacheKeyCompare)
 	return len(dishes), nil
 }
 
@@ -100,7 +104,7 @@ func (s *Service) UpdateDish(ctx context.Context, id int, data map[string]any) e
 	if err := s.dbRepo.UpdateDish(ctx, id, data); err != nil {
 		return err
 	}
-	s.invalidateCache(ctx, "cache:canteen:dishes", "cache:canteen:compare")
+	s.invalidateCache(ctx, canteenCache.CacheKeyDishes, canteenCache.CacheKeyCompare)
 	return nil
 }
 
@@ -108,7 +112,7 @@ func (s *Service) DeleteDish(ctx context.Context, id int) error {
 	if err := s.dbRepo.DeleteDish(ctx, id); err != nil {
 		return err
 	}
-	s.invalidateCache(ctx, "cache:canteen:dishes", "cache:canteen:compare")
+	s.invalidateCache(ctx, canteenCache.CacheKeyDishes, canteenCache.CacheKeyCompare)
 	return nil
 }
 
@@ -133,23 +137,26 @@ func (s *Service) Compare(ctx context.Context, q *CompareQuery) (*CompareRespons
 		order = "dishes.price desc"
 	}
 
-	stats, err := s.dbRepo.GetCompareStats(ctx, q.CampusID, q.CanteenID, q.CategoryID, q.Keyword)
-	if err != nil {
-		return nil, err
-	}
-
 	tmp, err := s.dbRepo.CompareDishes(ctx, q.CampusID, q.CanteenID, q.CategoryID, q.Keyword, q.Page, q.Size, order)
 	if err != nil {
 		return nil, err
 	}
 
-	dishStats := CompareStats{Count: int(stats.Count), MinPrice: stats.MinPrice, MaxPrice: stats.MaxPrice}
-	rows := make([]DishVO, len(tmp))
-	for i, r := range tmp {
-		rows[i] = toDishVO(r, r.Price == stats.MinPrice)
+	var total int64
+	var minPrice, maxPrice float64
+	if len(tmp) > 0 {
+		total = tmp[0].TotalCount
+		minPrice = tmp[0].MinPrice
+		maxPrice = tmp[0].MaxPrice
 	}
 
-	result := &CompareResponse{Items: rows, Total: stats.Count, Stats: dishStats}
+	dishStats := CompareStats{Count: int(total), MinPrice: minPrice, MaxPrice: maxPrice}
+	rows := make([]DishVO, len(tmp))
+	for i, r := range tmp {
+		rows[i] = toDishVO(r.DishRow, r.Price == minPrice)
+	}
+
+	result := &CompareResponse{Items: rows, Total: total, Stats: dishStats}
 	_ = s.cacheRepo.SetCompare(ctx, paramsHash, result, time.Duration(s.ttlConfig.Compare)*time.Second)
 	return result, nil
 }

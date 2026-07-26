@@ -10,7 +10,7 @@ import (
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
 )
 
-func Provide(dbRepo *canteenDB.Repo, cacheRepo *canteenCache.CanteenCacheRepo, commentDBRepo commentDB.RepoInterface, userDBRepo userDB.UserRepoInterface, canteenCfg config.CanteenConfig) router.Registrant {
+func Provide(dbRepo canteenDB.RepoInterface, cacheRepo canteenCache.CacheRepoInterface, commentDBRepo commentDB.RepoInterface, userDBRepo userDB.UserRepoInterface, canteenCfg config.CanteenConfig) router.Registrant {
 	ttlCfg := application.TTLConfigFromApp(canteenCfg)
 	svc := application.NewService(dbRepo, cacheRepo, ttlCfg)
 	commentSvc := application.NewCommentService(commentDBRepo, userDBRepo, dbRepo)

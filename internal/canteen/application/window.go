@@ -7,6 +7,7 @@ import (
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/pkg/apperror"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
+	canteenCache "github.com/domye/campus/storage/redis/canteen"
 )
 
 // ---------- 窗口 ----------
@@ -38,7 +39,7 @@ func (s *Service) CreateWindow(ctx context.Context, req *CreateWindowRequest) (*
 	if err := s.dbRepo.CreateWindow(ctx, win); err != nil {
 		return nil, err
 	}
-	s.invalidateCache(ctx, "cache:canteen:windows")
+	s.invalidateCache(ctx, canteenCache.CacheKeyWindows)
 	return win, nil
 }
 
@@ -46,7 +47,7 @@ func (s *Service) UpdateWindow(ctx context.Context, id int, data map[string]any)
 	if err := s.dbRepo.UpdateWindow(ctx, id, data); err != nil {
 		return err
 	}
-	s.invalidateCache(ctx, "cache:canteen:windows")
+	s.invalidateCache(ctx, canteenCache.CacheKeyWindows)
 	return nil
 }
 
@@ -54,6 +55,6 @@ func (s *Service) DeleteWindow(ctx context.Context, id int) error {
 	if err := s.dbRepo.DeleteWindow(ctx, id); err != nil {
 		return err
 	}
-	s.invalidateCache(ctx, "cache:canteen:windows")
+	s.invalidateCache(ctx, canteenCache.CacheKeyWindows)
 	return nil
 }

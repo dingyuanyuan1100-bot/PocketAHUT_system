@@ -17,6 +17,13 @@ type PlaceFilter struct {
 	MinLng, MaxLng       float64 // 经度范围
 }
 
+// PlaceRow 带窗口函数计数的地点行
+// 由 ListPlaces 使用，通过 COUNT(*) OVER() 避免独立 Count 查询
+type PlaceRow struct {
+	Place
+	TotalCount int64 `json:"-"`
+}
+
 // Repo 校园地图数据库操作层
 type Repo struct{ db *gorm.DB }
 
@@ -32,9 +39,18 @@ func (r *Repo) ListCategories(ctx context.Context, publishedOnly bool) ([]Catego
 	return rows, q.Find(&rows).Error
 }
 
-// SaveCategory 创建或更新分类（主键存在则更新）
+// SaveCategory 创建或更新分类
 func (r *Repo) SaveCategory(ctx context.Context, row *Category) error {
-	return r.db.WithContext(ctx).Save(row).Error
+	if row.ID == 0 {
+		return r.db.WithContext(ctx).Create(row).Error
+	}
+	return r.db.WithContext(ctx).Model(row).Updates(map[string]interface{}{
+		"name":       row.Name,
+		"icon":       row.Icon,
+		"color":      row.Color,
+		"sort_order": row.SortOrder,
+		"status":     row.Status,
+	}).Error
 }
 
 // DeleteCategory 软删除分类
@@ -42,30 +58,30 @@ func (r *Repo) DeleteCategory(ctx context.Context, id int) error {
 	return r.db.WithContext(ctx).Delete(&Category{}, id).Error
 }
 
-// placeQuery 构建地点查询的 GORM 链，支持复合过滤
-// 注意：关键词搜索使用 LIKE，name/description 上有常规索引可部分利用
-func (r *Repo) placeQuery(ctx context.Context, f PlaceFilter) *gorm.DB {
-	q := r.db.WithContext(ctx).Model(&Place{})
-	if f.CampusID > 0 {
-		q = q.Where("map_places.campus_id = ?", f.CampusID)
+// placeScope 返回地点过滤的 GORM scope 函数
+func (r *Repo) placeScope(f PlaceFilter) func(db *gorm.DB) *gorm.DB {
+	return func(tx *gorm.DB) *gorm.DB {
+		if f.CampusID > 0 {
+			tx = tx.Where("map_places.campus_id = ?", f.CampusID)
+		}
+		if f.CategoryID > 0 {
+			tx = tx.Where("map_places.category_id = ?", f.CategoryID)
+		}
+		if f.Status != "" {
+			tx = tx.Where("map_places.status = ?", f.Status)
+		}
+		if keyword := strings.TrimSpace(f.Keyword); keyword != "" {
+			pattern := "%" + keyword + "%"
+			tx = tx.Where("map_places.name ILIKE ? OR map_places.description ILIKE ?", pattern, pattern)
+		}
+		if f.MinLat != 0 || f.MaxLat != 0 || f.MinLng != 0 || f.MaxLng != 0 {
+			tx = tx.Where("map_places.latitude BETWEEN ? AND ? AND map_places.longitude BETWEEN ? AND ?", f.MinLat, f.MaxLat, f.MinLng, f.MaxLng)
+		}
+		return tx
 	}
-	if f.CategoryID > 0 {
-		q = q.Where("map_places.category_id = ?", f.CategoryID)
-	}
-	if f.Status != "" {
-		q = q.Where("map_places.status = ?", f.Status)
-	}
-	if keyword := strings.TrimSpace(f.Keyword); keyword != "" {
-		pattern := "%" + strings.ToLower(keyword) + "%"
-		q = q.Where("LOWER(map_places.name) LIKE ? OR LOWER(map_places.description) LIKE ?", pattern, pattern)
-	}
-	if f.MinLat != 0 || f.MaxLat != 0 || f.MinLng != 0 || f.MaxLng != 0 {
-		q = q.Where("map_places.latitude BETWEEN ? AND ? AND map_places.longitude BETWEEN ? AND ?", f.MinLat, f.MaxLat, f.MinLng, f.MaxLng)
-	}
-	return q
 }
 
-// ListPlaces 分页查询地点列表，返回总数和当前页数据
+// ListPlaces 分页查询地点列表（使用窗口函数一次查询返回数据和总数）
 func (r *Repo) ListPlaces(ctx context.Context, f PlaceFilter) (int64, []Place, error) {
 	if f.Page < 1 {
 		f.Page = 1
@@ -76,15 +92,33 @@ func (r *Repo) ListPlaces(ctx context.Context, f PlaceFilter) (int64, []Place, e
 	if f.Size > 500 {
 		f.Size = 500
 	}
-	q := r.placeQuery(ctx, f)
-	var total int64
-	if err := q.Count(&total).Error; err != nil {
+	var rows []PlaceRow
+	err := r.db.WithContext(ctx).Table("map_places").
+		Select(`map_places.*,
+			Category.id as "Category__id",
+			Category.name as "Category__name",
+			Category.icon as "Category__icon",
+			Category.color as "Category__color",
+			Category.sort_order as "Category__sort_order",
+			Category.status as "Category__status",
+			COUNT(*) OVER() as total_count`).
+		Joins("LEFT JOIN map_categories Category ON Category.id = map_places.category_id").
+		Scopes(r.placeScope(f)).
+		Order("map_places.sort_order asc, map_places.id asc").
+		Offset((f.Page - 1) * f.Size).Limit(f.Size).
+		Scan(&rows).Error
+	if err != nil {
 		return 0, nil, err
 	}
-	var rows []Place
-	err := q.Joins("Category").
-		Order("map_places.sort_order asc, map_places.id asc").Offset((f.Page - 1) * f.Size).Limit(f.Size).Find(&rows).Error
-	return total, rows, err
+	if len(rows) == 0 {
+		return 0, nil, nil
+	}
+	total := rows[0].TotalCount
+	places := make([]Place, len(rows))
+	for i, row := range rows {
+		places[i] = row.Place
+	}
+	return total, places, nil
 }
 
 // GetPlace 根据 ID 获取单个地点，publishedOnly=true 时仅返回已发布的
@@ -100,9 +134,22 @@ func (r *Repo) GetPlace(ctx context.Context, id int, publishedOnly bool) (*Place
 	return &row, nil
 }
 
-// SavePlace 创建或更新地点（主键存在则更新）
+// SavePlace 创建或更新地点
 func (r *Repo) SavePlace(ctx context.Context, row *Place) error {
-	return r.db.WithContext(ctx).Save(row).Error
+	if row.ID == 0 {
+		return r.db.WithContext(ctx).Create(row).Error
+	}
+	return r.db.WithContext(ctx).Model(row).Updates(map[string]interface{}{
+		"campus_id":   row.CampusID,
+		"category_id": row.CategoryID,
+		"name":        row.Name,
+		"aliases":     row.Aliases,
+		"description": row.Description,
+		"latitude":    row.Latitude,
+		"longitude":   row.Longitude,
+		"image_url":   row.ImageURL,
+		"status":      row.Status,
+	}).Error
 }
 
 // DeletePlace 软删除地点

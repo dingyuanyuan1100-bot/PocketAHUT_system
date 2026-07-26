@@ -25,13 +25,13 @@ const (
 type LoginType int
 
 const (
-	LoginTypePassword LoginType = iota + 1 // 1-密码登录
-	LoginTypeWeChat                        // 2-微信登录
-	LoginTypeRegister                      // 3-注册
-	LoginTypeVpnCas                        // 4-VPN 网关登录
-	LoginTypeJwxt                          // 5-教务系统登录
-	LoginTypeDorm                          // 6-晚寝系统登录
-	LoginTypeElectricity                   // 7-电费系统登录
+	LoginTypePassword    LoginType = iota + 1 // 1-密码登录
+	LoginTypeWeChat                           // 2-微信登录
+	LoginTypeRegister                         // 3-注册
+	LoginTypeVpnCas                           // 4-VPN 网关登录
+	LoginTypeJwxt                             // 5-教务系统登录
+	LoginTypeDorm                             // 6-晚寝系统登录
+	LoginTypeElectricity                      // 7-电费系统登录
 )
 
 // Recorder 操作/登录日志记录器接口
@@ -66,7 +66,7 @@ type LoginParams struct {
 	IP         string
 	UserAgent  string
 	LoginType  LoginType
-	Success    int  // 1-成功 0-失败
+	Success    int // 1-成功 0-失败
 	FailReason string
 }
 
@@ -77,27 +77,28 @@ type OpParams struct {
 	IP           string
 	OpType       OpType
 	Action       string
-	Detail       string   // 请求内容 / 操作详情 JSON
-	Success      int      // 1-成功 0-失败
-	ErrorMessage string   // 错误信息（失败时记录）
+	Detail       string // 请求内容 / 操作详情 JSON
+	Success      int    // 1-成功 0-失败
+	ErrorMessage string // 错误信息（失败时记录）
+}
+
+// pushToLogger 推送日志条目到 Logger，优先使用注入实例，后备全局 Push。
+func (r *recorderImpl) pushToLogger(v any) {
+	if r.logger != nil {
+		r.logger.Push(v)
+		return
+	}
+	logger.Push(v)
+}
+
+// strPtr 返回字符串指针（避免依赖 common 包导致循环引用）
+func strPtr(s string) *string {
+	return new(s)
 }
 
 // RecordLogin 记录登录日志
 func (r *recorderImpl) RecordLogin(p *LoginParams) {
-	if r.logger != nil {
-		r.logger.Push(logDB.LoginLog{
-			UserID:     p.UserID,
-			Username:   p.Username,
-			IP:         p.IP,
-			UserAgent:  p.UserAgent,
-			Type:       int(p.LoginType),
-			Success:    p.Success,
-			FailReason: strPtr(p.FailReason),
-		})
-		return
-	}
-	// 后备：使用全局 Push（兼容未注入 DI 的场景）
-	logger.Push(logDB.LoginLog{
+	r.pushToLogger(logDB.LoginLog{
 		UserID:     p.UserID,
 		Username:   p.Username,
 		IP:         p.IP,
@@ -108,28 +109,9 @@ func (r *recorderImpl) RecordLogin(p *LoginParams) {
 	})
 }
 
-// strPtr 返回字符串指针（避免依赖 common 包导致循环引用）
-func strPtr(s string) *string {
-	return &s
-}
-
 // RecordOp 记录操作日志（含成功/失败状态和请求内容）
 func (r *recorderImpl) RecordOp(p *OpParams) {
-	if r.logger != nil {
-		r.logger.Push(logDB.OperationLog{
-			UserID:       p.UserID,
-			Username:     p.Username,
-			IP:           p.IP,
-			Type:         int(p.OpType),
-			Action:       p.Action,
-			Detail:       p.Detail,
-			Success:      p.Success,
-			ErrorMessage: strPtr(p.ErrorMessage),
-		})
-		return
-	}
-	// 后备：使用全局 Push
-	logger.Push(logDB.OperationLog{
+	r.pushToLogger(logDB.OperationLog{
 		UserID:       p.UserID,
 		Username:     p.Username,
 		IP:           p.IP,

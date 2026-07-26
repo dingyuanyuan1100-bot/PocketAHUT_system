@@ -17,13 +17,6 @@ type DishRow struct {
 	CanteenID    int    `json:"canteen_id" gorm:"column:canteen_id"`
 }
 
-// CompareStats 比价聚合统计
-type CompareStats struct {
-	Count    int64
-	MinPrice float64
-	MaxPrice float64
-}
-
 // ---------- Repo ----------
 
 type Repo struct {
@@ -127,11 +120,11 @@ func (r *Repo) buildDishFilter(tx *gorm.DB, campusID, canteenID, windowID, categ
 }
 
 // ListDishes 分页查询菜品（含窗口名、分类名、所属食堂）
-func (r *Repo) ListDishes(ctx context.Context, campusID, canteenID, windowID, categoryID int, keyword string, priceMin, priceMax float64, status int, page, size int) (total int64, rows []DishRow, err error) {
+func (r *Repo) ListDishes(ctx context.Context, f DishFilter) (total int64, rows []DishRow, err error) {
 	// count 仅需 JOIN windows（用于 campus_id/canteen_id 过滤），无需 dish_categories
 	countQuery := r.db.WithContext(ctx).Table("dishes").
 		Joins("LEFT JOIN windows ON windows.id = dishes.window_id")
-	countQuery = r.buildDishFilter(countQuery, campusID, canteenID, windowID, categoryID, keyword, priceMin, priceMax, status)
+	countQuery = r.buildDishFilter(countQuery, f.CampusID, f.CanteenID, f.WindowID, f.CategoryID, f.Keyword, f.PriceMin, f.PriceMax, f.Status)
 
 	if err := countQuery.Count(&total).Error; err != nil {
 		return 0, nil, err
@@ -143,9 +136,9 @@ func (r *Repo) ListDishes(ctx context.Context, campusID, canteenID, windowID, ca
 			dish_categories.name as category_name`).
 		Joins("LEFT JOIN windows ON windows.id = dishes.window_id").
 		Joins("LEFT JOIN dish_categories ON dish_categories.id = dishes.category_id")
-	dataQuery = r.buildDishFilter(dataQuery, campusID, canteenID, windowID, categoryID, keyword, priceMin, priceMax, status)
+	dataQuery = r.buildDishFilter(dataQuery, f.CampusID, f.CanteenID, f.WindowID, f.CategoryID, f.Keyword, f.PriceMin, f.PriceMax, f.Status)
 
-	err = dataQuery.Order("dishes.id asc").Offset((page - 1) * size).Limit(size).Scan(&rows).Error
+	err = dataQuery.Order("dishes.id asc").Offset((f.Page - 1) * f.Size).Limit(f.Size).Scan(&rows).Error
 	return
 }
 
@@ -188,35 +181,15 @@ func (r *Repo) buildCompareFilter(tx *gorm.DB, campusID, canteenID, categoryID i
 	return tx
 }
 
-// GetCompareStats 获取比价聚合统计
-func (r *Repo) GetCompareStats(ctx context.Context, campusID, canteenID, categoryID int, keyword string) (CompareStats, error) {
-	var sr struct {
-		Count    int64   `gorm:"column:count"`
-		MinPrice float64 `gorm:"column:min_price"`
-		MaxPrice float64 `gorm:"column:max_price"`
-	}
-	if err := r.db.WithContext(ctx).Table("dishes").
-		Select(`COUNT(*) as count,
-			COALESCE(MIN(dishes.price),0) as min_price,
-			COALESCE(MAX(dishes.price),0) as max_price`).
-		Joins("LEFT JOIN windows ON windows.id = dishes.window_id").
-		Scopes(func(tx *gorm.DB) *gorm.DB { return r.buildCompareFilter(tx, campusID, canteenID, categoryID, keyword) }).
-		Scan(&sr).Error; err != nil {
-		return CompareStats{}, fmt.Errorf("查询比价聚合失败: %w", err)
-	}
-	return CompareStats{
-		Count:    sr.Count,
-		MinPrice: sr.MinPrice,
-		MaxPrice: sr.MaxPrice,
-	}, nil
-}
-
-// CompareDishes 获取比价分页数据
-func (r *Repo) CompareDishes(ctx context.Context, campusID, canteenID, categoryID int, keyword string, page, size int, order string) ([]DishRow, error) {
-	var rows []DishRow
+// CompareDishes 获取比价分页数据（使用窗口函数一次查询返回数据和聚合统计）
+func (r *Repo) CompareDishes(ctx context.Context, campusID, canteenID, categoryID int, keyword string, page, size int, order string) ([]CompareDishRow, error) {
+	var rows []CompareDishRow
 	if err := r.db.WithContext(ctx).Table("dishes").
 		Select(`dishes.*, windows.name as window_name, windows.canteen_id,
-			dish_categories.name as category_name`).
+			dish_categories.name as category_name,
+			COUNT(*) OVER() as total_count,
+			COALESCE(MIN(dishes.price) OVER(), 0) as min_price,
+			COALESCE(MAX(dishes.price) OVER(), 0) as max_price`).
 		Joins("LEFT JOIN windows ON windows.id = dishes.window_id").
 		Joins("LEFT JOIN dish_categories ON dish_categories.id = dishes.category_id").
 		Scopes(func(tx *gorm.DB) *gorm.DB { return r.buildCompareFilter(tx, campusID, canteenID, categoryID, keyword) }).

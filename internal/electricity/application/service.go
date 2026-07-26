@@ -2,10 +2,11 @@ package application
 
 import (
 	"context"
+	"fmt"
 
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
-	dormDB "github.com/domye/campus/storage/database/dorm"
 	"github.com/domye/campus/pkg/apperror"
+	dormDB "github.com/domye/campus/storage/database/dorm"
 )
 
 // Gateway 电费系统查询接口
@@ -41,7 +42,18 @@ func (s *Service) queryRemainAmp(xiaoqu, ldId, roomNo, etype string) (float64, *
 	return result.Data.RemainAmp, nil
 }
 
+type airQueryResult struct {
+	value float64
+	err   *apperror.AppError
+}
+
+type roomQueryResult struct {
+	value float64
+	err   *apperror.AppError
+}
+
 // GetBalanceByUser 根据用户绑定的宿舍查询电费余额
+// 空调余额和照明余额并发查询，总延迟降至单次查询的 max()。
 func (s *Service) GetBalanceByUser(ctx context.Context, userID int) (*BalanceResult, *apperror.AppError) {
 	binding, err := s.dormRepo.GetDormBindingByUserID(ctx, userID)
 	if err != nil {
@@ -51,15 +63,36 @@ func (s *Service) GetBalanceByUser(ctx context.Context, userID int) (*BalanceRes
 		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "房间号必须为3位数字")
 	}
 
-	airRemain, appErr := s.queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "K")
-	if appErr != nil {
-		return nil, appErr
+	airCh := make(chan airQueryResult, 1)
+	roomCh := make(chan roomQueryResult, 1)
+
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				airCh <- airQueryResult{0, apperror.NewAppError(apperror.ErrCodeInternal, fmt.Sprintf("panic: %v", r))}
+			}
+		}()
+		v, err := s.queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "K")
+		airCh <- airQueryResult{v, err}
+	}()
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				roomCh <- roomQueryResult{0, apperror.NewAppError(apperror.ErrCodeInternal, fmt.Sprintf("panic: %v", r))}
+			}
+		}()
+		v, err := s.queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "")
+		roomCh <- roomQueryResult{v, err}
+	}()
+
+	air := <-airCh
+	if air.err != nil {
+		return nil, air.err
+	}
+	room := <-roomCh
+	if room.err != nil {
+		return nil, room.err
 	}
 
-	roomRemain, appErr := s.queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "")
-	if appErr != nil {
-		return nil, appErr
-	}
-
-	return &BalanceResult{AirRemainAmp: airRemain, RoomRemainAmp: roomRemain}, nil
+	return &BalanceResult{AirRemainAmp: air.value, RoomRemainAmp: room.value}, nil
 }

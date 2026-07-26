@@ -5,6 +5,7 @@ import (
 	"time"
 
 	canteenDB "github.com/domye/campus/storage/database/canteen"
+	canteenCache "github.com/domye/campus/storage/redis/canteen"
 )
 
 // ---------- 分类 ----------
@@ -31,7 +32,7 @@ func (s *Service) CreateCategory(ctx context.Context, req *CreateCategoryRequest
 	if err := s.dbRepo.CreateCategory(ctx, cat); err != nil {
 		return nil, err
 	}
-	s.invalidateCache(ctx, "cache:canteen:categories")
+	s.invalidateCache(ctx, canteenCache.CacheKeyCategories)
 	return cat, nil
 }
 
@@ -39,7 +40,7 @@ func (s *Service) UpdateCategory(ctx context.Context, id int, data map[string]an
 	if err := s.dbRepo.UpdateCategory(ctx, id, data); err != nil {
 		return err
 	}
-	s.invalidateCache(ctx, "cache:canteen:categories")
+	s.invalidateCache(ctx, canteenCache.CacheKeyCategories)
 	return nil
 }
 
@@ -47,6 +48,6 @@ func (s *Service) DeleteCategory(ctx context.Context, id int) error {
 	if err := s.dbRepo.DeleteCategory(ctx, id); err != nil {
 		return err
 	}
-	s.invalidateCache(ctx, "cache:canteen:categories")
+	s.invalidateCache(ctx, canteenCache.CacheKeyCategories)
 	return nil
 }

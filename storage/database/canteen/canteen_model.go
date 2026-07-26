@@ -33,3 +33,25 @@ type Dish struct {
 	Tags        *string   `json:"tags" gorm:"size:128"`
 	CreatedAt   time.Time `json:"created_at" gorm:"not null;autoCreateTime"`
 }
+
+// DishFilter 菜品列表筛选参数
+type DishFilter struct {
+	CampusID   int
+	CanteenID  int
+	WindowID   int
+	CategoryID int
+	Keyword    string
+	PriceMin   float64
+	PriceMax   float64
+	Status     int
+	Page       int
+	Size       int
+}
+
+// CompareDishRow 比价查询结果行（嵌入 DishRow 并增加窗口函数聚合值）
+type CompareDishRow struct {
+	DishRow
+	TotalCount int64   `gorm:"column:total_count"`
+	MinPrice   float64 `gorm:"column:min_price"`
+	MaxPrice   float64 `gorm:"column:max_price"`
+}
