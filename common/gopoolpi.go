@@ -3,15 +3,16 @@ package common
 import (
 	"context"
 	"fmt"
-	"math"
 
 	"github.com/bytedance/gopkg/util/gopool"
 )
 
+const maxPoolSize = 10000
+
 var backgroundPool gopool.Pool
 
 func init() {
-	backgroundPool = gopool.NewPool("gopoolpi.background", math.MaxInt32, gopool.NewConfig())
+	backgroundPool = gopool.NewPool("gopoolpi.background", maxPoolSize, gopool.NewConfig())
 	backgroundPool.SetPanicHandler(func(ctx context.Context, i interface{}) {
 		SysError(fmt.Sprintf("panic in gopoolpi: %v", i))
 	})
