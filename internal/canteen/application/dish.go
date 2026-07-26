@@ -20,8 +20,11 @@ func (s *Service) ListDishes(ctx context.Context, q *DishQuery) (*apperror.Pagin
 		return &cached, nil
 	}
 
-	total, tmp, err := s.dbRepo.ListDishes(ctx, q.CampusID, q.CanteenID, q.WindowID, q.CategoryID,
-		q.Keyword, q.PriceMin, q.PriceMax, q.Status, q.Page, q.Size)
+	total, tmp, err := s.dbRepo.ListDishes(ctx, canteenDB.DishFilter{
+		CampusID: q.CampusID, CanteenID: q.CanteenID, WindowID: q.WindowID,
+		CategoryID: q.CategoryID, Keyword: q.Keyword, PriceMin: q.PriceMin,
+		PriceMax: q.PriceMax, Status: q.Status, Page: q.Page, Size: q.Size,
+	})
 	if err != nil {
 		return nil, err
 	}

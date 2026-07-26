@@ -17,7 +17,7 @@ type RepoInterface interface {
 	UpdateCategory(ctx context.Context, id int, data map[string]any) error
 	DeleteCategory(ctx context.Context, id int) error
 
-	ListDishes(ctx context.Context, campusID, canteenID, windowID, categoryID int, keyword string, priceMin, priceMax float64, status int, page, size int) (total int64, rows []DishRow, err error)
+	ListDishes(ctx context.Context, f DishFilter) (total int64, rows []DishRow, err error)
 	CreateDish(ctx context.Context, d *Dish) error
 	BatchCreateDishes(ctx context.Context, dishes []Dish) error
 	UpdateDish(ctx context.Context, id int, data map[string]any) error

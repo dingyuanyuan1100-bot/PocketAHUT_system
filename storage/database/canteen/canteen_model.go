@@ -33,3 +33,17 @@ type Dish struct {
 	Tags        *string   `json:"tags" gorm:"size:128"`
 	CreatedAt   time.Time `json:"created_at" gorm:"not null;autoCreateTime"`
 }
+
+// DishFilter 菜品列表筛选参数
+type DishFilter struct {
+	CampusID   int
+	CanteenID  int
+	WindowID   int
+	CategoryID int
+	Keyword    string
+	PriceMin   float64
+	PriceMax   float64
+	Status     int
+	Page       int
+	Size       int
+}

@@ -127,11 +127,11 @@ func (r *Repo) buildDishFilter(tx *gorm.DB, campusID, canteenID, windowID, categ
 }
 
 // ListDishes 分页查询菜品（含窗口名、分类名、所属食堂）
-func (r *Repo) ListDishes(ctx context.Context, campusID, canteenID, windowID, categoryID int, keyword string, priceMin, priceMax float64, status int, page, size int) (total int64, rows []DishRow, err error) {
+func (r *Repo) ListDishes(ctx context.Context, f DishFilter) (total int64, rows []DishRow, err error) {
 	// count 仅需 JOIN windows（用于 campus_id/canteen_id 过滤），无需 dish_categories
 	countQuery := r.db.WithContext(ctx).Table("dishes").
 		Joins("LEFT JOIN windows ON windows.id = dishes.window_id")
-	countQuery = r.buildDishFilter(countQuery, campusID, canteenID, windowID, categoryID, keyword, priceMin, priceMax, status)
+	countQuery = r.buildDishFilter(countQuery, f.CampusID, f.CanteenID, f.WindowID, f.CategoryID, f.Keyword, f.PriceMin, f.PriceMax, f.Status)
 
 	if err := countQuery.Count(&total).Error; err != nil {
 		return 0, nil, err
@@ -143,9 +143,9 @@ func (r *Repo) ListDishes(ctx context.Context, campusID, canteenID, windowID, ca
 			dish_categories.name as category_name`).
 		Joins("LEFT JOIN windows ON windows.id = dishes.window_id").
 		Joins("LEFT JOIN dish_categories ON dish_categories.id = dishes.category_id")
-	dataQuery = r.buildDishFilter(dataQuery, campusID, canteenID, windowID, categoryID, keyword, priceMin, priceMax, status)
+	dataQuery = r.buildDishFilter(dataQuery, f.CampusID, f.CanteenID, f.WindowID, f.CategoryID, f.Keyword, f.PriceMin, f.PriceMax, f.Status)
 
-	err = dataQuery.Order("dishes.id asc").Offset((page - 1) * size).Limit(size).Scan(&rows).Error
+	err = dataQuery.Order("dishes.id asc").Offset((f.Page - 1) * f.Size).Limit(f.Size).Scan(&rows).Error
 	return
 }
 
