@@ -39,8 +39,19 @@ func (c *Client) Del(ctx context.Context, keys ...string) error {
 func (c *Client) DelByPrefix(ctx context.Context, prefix string) error {
 	pattern := prefix + "*"
 	iter := c.client.Scan(ctx, 0, pattern, 100).Iterator()
+	const batchSize = 50
+	keys := make([]string, 0, batchSize)
 	for iter.Next(ctx) {
-		if err := c.client.Del(ctx, iter.Val()).Err(); err != nil {
+		keys = append(keys, iter.Val())
+		if len(keys) >= batchSize {
+			if err := c.client.Del(ctx, keys...).Err(); err != nil {
+				return err
+			}
+			keys = keys[:0]
+		}
+	}
+	if len(keys) > 0 {
+		if err := c.client.Del(ctx, keys...).Err(); err != nil {
 			return err
 		}
 	}

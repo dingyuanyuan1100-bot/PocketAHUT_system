@@ -92,7 +92,6 @@ func main() {
 	perfRedisRepo := perfredis.NewRepo(redisClient)
 
 	shutdown := make(chan struct{})
-	defer close(shutdown)
 
 	// 创建 perf_metrics 服务，统一管理受控路径缓存和 flush loop
 	perfSvc := perfapp.NewService(perfDBRepo, perfRedisRepo, cfg.PerfMetrics)
@@ -190,10 +189,16 @@ func main() {
 		common.FatalLog("HTTP 服务器关闭异常: " + err.Error())
 	}
 
+	// 通知所有后台 goroutine 退出（perf flush loop、scheduler 等）
+	close(shutdown)
+	// 等待后台 flush 完成
+	time.Sleep(200 * time.Millisecond)
+
 	if err := clientFactory.Close(ctx); err != nil {
 		common.SysError("邮件客户端关闭异常: " + err.Error())
 	}
 
+	// Logger flush 剩余日志后关闭
 	logger.Stop()
 	storageRedis.CloseRedis(redisClient)
 

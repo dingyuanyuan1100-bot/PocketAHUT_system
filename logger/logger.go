@@ -136,12 +136,14 @@ func logHelper(ctx context.Context, level string, msg string) {
 	}
 
 	// 日志行数达到阈值后轮转日志文件
-	// TryLock 作为防重入哨兵：只有一个 goroutine 能执行轮转，其余直接跳过。
-	if cnt := logCount.Add(1); cnt > maxLogCount && setupLogLock.TryLock() {
-		logCount.Store(0)
+	// 将加锁和轮转都放在 goroutine 内部，避免调用方持有锁跨 goroutine 阻塞。
+	if cnt := logCount.Add(1); cnt > maxLogCount {
 		common.Go(func() {
-			defer setupLogLock.Unlock()
-			SetupLogger(globalLogDir, globalDebug)
+			if setupLogLock.TryLock() {
+				defer setupLogLock.Unlock()
+				logCount.Store(0)
+				SetupLogger(globalLogDir, globalDebug)
+			}
 		})
 	}
 }

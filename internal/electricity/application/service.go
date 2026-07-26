@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/pkg/apperror"
@@ -66,10 +67,20 @@ func (s *Service) GetBalanceByUser(ctx context.Context, userID int) (*BalanceRes
 	roomCh := make(chan roomQueryResult, 1)
 
 	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				airCh <- airQueryResult{0, apperror.NewAppError(apperror.ErrCodeInternal, fmt.Sprintf("panic: %v", r))}
+			}
+		}()
 		v, err := s.queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "K")
 		airCh <- airQueryResult{v, err}
 	}()
 	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				roomCh <- roomQueryResult{0, apperror.NewAppError(apperror.ErrCodeInternal, fmt.Sprintf("panic: %v", r))}
+			}
+		}()
 		v, err := s.queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "")
 		roomCh <- roomQueryResult{v, err}
 	}()
