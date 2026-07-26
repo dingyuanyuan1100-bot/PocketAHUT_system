@@ -5,12 +5,13 @@ import (
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/router"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
+	campusmapCache "github.com/domye/campus/storage/redis/campusmap"
 	"github.com/gin-gonic/gin"
 )
 
 // Provide 组装校园地图模块的依赖并注册路由
-func Provide(repo campusmapDB.RepoInterface) router.Registrant {
-	return RegisterRoutes(NewHandler(application.NewService(repo)))
+func Provide(dbRepo campusmapDB.RepoInterface, cacheRepo campusmapCache.CacheRepoInterface) router.Registrant {
+	return RegisterRoutes(NewHandler(application.NewService(dbRepo, cacheRepo)))
 }
 
 // RegisterRoutes 注册校园地图的公开和管理路由
