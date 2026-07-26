@@ -137,23 +137,26 @@ func (s *Service) Compare(ctx context.Context, q *CompareQuery) (*CompareRespons
 		order = "dishes.price desc"
 	}
 
-	stats, err := s.dbRepo.GetCompareStats(ctx, q.CampusID, q.CanteenID, q.CategoryID, q.Keyword)
-	if err != nil {
-		return nil, err
-	}
-
 	tmp, err := s.dbRepo.CompareDishes(ctx, q.CampusID, q.CanteenID, q.CategoryID, q.Keyword, q.Page, q.Size, order)
 	if err != nil {
 		return nil, err
 	}
 
-	dishStats := CompareStats{Count: int(stats.Count), MinPrice: stats.MinPrice, MaxPrice: stats.MaxPrice}
-	rows := make([]DishVO, len(tmp))
-	for i, r := range tmp {
-		rows[i] = toDishVO(r, r.Price == stats.MinPrice)
+	var total int64
+	var minPrice, maxPrice float64
+	if len(tmp) > 0 {
+		total = tmp[0].TotalCount
+		minPrice = tmp[0].MinPrice
+		maxPrice = tmp[0].MaxPrice
 	}
 
-	result := &CompareResponse{Items: rows, Total: stats.Count, Stats: dishStats}
+	dishStats := CompareStats{Count: int(total), MinPrice: minPrice, MaxPrice: maxPrice}
+	rows := make([]DishVO, len(tmp))
+	for i, r := range tmp {
+		rows[i] = toDishVO(r.DishRow, r.Price == minPrice)
+	}
+
+	result := &CompareResponse{Items: rows, Total: total, Stats: dishStats}
 	_ = s.cacheRepo.SetCompare(ctx, paramsHash, result, time.Duration(s.ttlConfig.Compare)*time.Second)
 	return result, nil
 }

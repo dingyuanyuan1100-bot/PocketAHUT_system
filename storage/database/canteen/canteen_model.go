@@ -47,3 +47,11 @@ type DishFilter struct {
 	Page       int
 	Size       int
 }
+
+// CompareDishRow 比价查询结果行（嵌入 DishRow 并增加窗口函数聚合值）
+type CompareDishRow struct {
+	DishRow
+	TotalCount int64   `gorm:"column:total_count"`
+	MinPrice   float64 `gorm:"column:min_price"`
+	MaxPrice   float64 `gorm:"column:max_price"`
+}

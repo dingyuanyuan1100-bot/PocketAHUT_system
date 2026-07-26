@@ -23,6 +23,5 @@ type RepoInterface interface {
 	UpdateDish(ctx context.Context, id int, data map[string]any) error
 	DeleteDish(ctx context.Context, id int) error
 
-	GetCompareStats(ctx context.Context, campusID, canteenID, categoryID int, keyword string) (CompareStats, error)
-	CompareDishes(ctx context.Context, campusID, canteenID, categoryID int, keyword string, page, size int, order string) ([]DishRow, error)
+	CompareDishes(ctx context.Context, campusID, canteenID, categoryID int, keyword string, page, size int, order string) ([]CompareDishRow, error)
 }

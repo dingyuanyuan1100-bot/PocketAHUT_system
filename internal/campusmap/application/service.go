@@ -10,10 +10,10 @@ import (
 
 // Service 校园地图业务逻辑层
 type Service struct {
-	repo *campusmapDB.Repo
+	repo campusmapDB.RepoInterface
 }
 
-func NewService(repo *campusmapDB.Repo) *Service {
+func NewService(repo campusmapDB.RepoInterface) *Service {
 	return &Service{repo: repo}
 }
 

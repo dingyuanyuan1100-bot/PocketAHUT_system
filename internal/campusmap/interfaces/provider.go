@@ -9,7 +9,7 @@ import (
 )
 
 // Provide 组装校园地图模块的依赖并注册路由
-func Provide(repo *campusmapDB.Repo) router.Registrant {
+func Provide(repo campusmapDB.RepoInterface) router.Registrant {
 	return RegisterRoutes(NewHandler(application.NewService(repo)))
 }
 
