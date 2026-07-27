@@ -141,7 +141,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 		jwxtIF.Provide(svcs.jwxtSvc),
 		laundryIF.Provide(in.ClientFactory, r.dormDB),
 		libIF.Provide(in.ClientFactory),
-		newsIF.Provide(svcs.vpnCasSvc, newsApp.NewService(r.newsCache, in.Config.Client.HTTPProxy)),
+		newsIF.Provide(svcs.vpnCasSvc, newsApp.NewService(r.newsCache, in.Config.Client.HTTPProxy, svcs.vpnCasSvc)),
 		notificationIF.Provide(r.notifDB, r.notifCache),
 		statusIF.Provide(in.Shutdown, r.logDB),
 		userIF.Provide(&userIF.ProvideDeps{

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -13,6 +14,9 @@ import (
 	"github.com/domye/campus/internal/news/infrastructure/parser"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 )
+
+// 包级编译复用
+var vpnImageRe = regexp.MustCompile(`<img\s[^>]*?src="(https?://[^"]*?/https/[^"'?]+(?:\?[^"']*)?)"[^>]*?>`)
 
 // ---------- 文章正文 ----------
 
@@ -25,7 +29,7 @@ func (s *Service) GetArticleContent(ctx context.Context, articleURL string, user
 
 	var cached newsdomain.ArticleContent
 	if err := s.cacheRepo.GetArticle(ctx, urlHash, viaVPN, &cached); err == nil && cached.Title != "" {
-		return newsdomain.ConvertArticleContent(&cached), nil
+		return &cached, nil
 	}
 
 	var content *ArticleContent
@@ -49,8 +53,7 @@ func (s *Service) GetArticleContent(ctx context.Context, articleURL string, user
 		}
 	}
 
-	oldContent := newsdomain.ToOldArticleContent(content)
-	_ = s.cacheRepo.SetArticle(ctx, urlHash, viaVPN, oldContent, articleCacheTTL+infrastructure.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter))
+	_ = s.cacheRepo.SetArticle(ctx, urlHash, viaVPN, content, articleCacheTTL+infrastructure.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter))
 	return content, nil
 }
 
@@ -60,21 +63,18 @@ func (s *Service) getArticleDirect(articleURL string) (*ArticleContent, error) {
 	if err != nil {
 		return nil, fmt.Errorf("获取文章失败: %w", err)
 	}
-	oldContent, err := parser.ParseArticleContent(resp.String(), articleURL)
-	if err != nil {
-		return nil, err
-	}
-	return newsdomain.ConvertArticleContent(oldContent), nil
+	return parser.ParseArticleContent(resp.Body(), articleURL)
 }
 
 // getArticleViaVPN 通过 VPN 代理获取 jwc 文章内容，图片转为 base64 内嵌
 func (s *Service) getArticleViaVPN(ctx context.Context, articleURL string, userID string) (*ArticleContent, error) {
-	internalPath := strings.TrimPrefix(articleURL, "https://jwc.ahut.edu.cn")
-	if internalPath == articleURL {
-		internalPath = strings.TrimPrefix(articleURL, "http://jwc.ahut.edu.cn")
+	u, err := url.Parse(articleURL)
+	if err != nil {
+		return nil, fmt.Errorf("解析文章URL失败: %w", err)
 	}
-	if !strings.HasPrefix(internalPath, "/") {
-		internalPath = "/" + internalPath
+	internalPath := u.Path
+	if u.RawQuery != "" {
+		internalPath += "?" + u.RawQuery
 	}
 
 	body, err := s.vpnClient.ProxyRequest(ctx, "jwc", userID, "GET", internalPath, nil, nil, nil)
@@ -82,12 +82,10 @@ func (s *Service) getArticleViaVPN(ctx context.Context, articleURL string, userI
 		return nil, fmt.Errorf("通过 VPN 获取文章失败: %w", err)
 	}
 
-	oldContent, err := parser.ParseArticleContent(string(body), articleURL)
+	content, err := parser.ParseArticleContent(body, articleURL)
 	if err != nil {
 		return nil, err
 	}
-
-	content := newsdomain.ConvertArticleContent(oldContent)
 
 	// 将正文中 VPN 内网图片转为 base64 内嵌，前端无需 VPN 即可显示
 	content.Content, err = s.convertVpnImagesToBase64(ctx, content.Content, userID)
@@ -100,8 +98,7 @@ func (s *Service) getArticleViaVPN(ctx context.Context, articleURL string, userI
 // convertVpnImagesToBase64 将 HTML 中 VPN 代理路径的图片下载并转为 base64 内嵌
 // 匹配特征：URL 中含 /{protocol}/{hash}/ 路径
 func (s *Service) convertVpnImagesToBase64(ctx context.Context, html string, userID string) (string, error) {
-	re := regexp.MustCompile(`<img\s[^>]*?src="(https?://[^"]*?/https/[^"'?]+(?:\?[^"']*)?)"[^>]*?>`)
-	matches := re.FindAllStringSubmatch(html, -1)
+	matches := vpnImageRe.FindAllStringSubmatch(html, -1)
 	if len(matches) == 0 {
 		return html, nil
 	}
