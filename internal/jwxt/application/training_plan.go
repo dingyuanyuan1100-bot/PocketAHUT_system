@@ -26,7 +26,7 @@ func (s *Service) GetJwxtTrainingPlan(ctx context.Context, userID string, filter
 		return nil, err
 	}
 
-	allItems, err = parser.ParserTrainingPlan(string(body))
+	allItems, err = parser.ParserTrainingPlanBytes(body)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "解析培养方案失败", err)
 	}

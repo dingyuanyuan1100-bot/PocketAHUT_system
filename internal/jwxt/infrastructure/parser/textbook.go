@@ -1,21 +1,21 @@
 package parser
 
 import (
-	"strings"
+	"bytes"
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/domye/campus/internal/jwxt/domain"
 )
 
-// ParseJwxtTextbooks 解析教材确认页 HTML
+// ParseJwxtTextbooksBytes 解析教材确认页 HTML bytes
 // 列顺序：课程编号 | 课程名称 | ISBN书号 | 教材名称 | 版次 | 出版社 | 备注 | 上课教师 | 上课院系 | 征订状态
-func ParseJwxtTextbooks(htmlStr string) ([]domain.JwxtTextbookItem, error) {
-	htmlStr = strings.TrimSpace(htmlStr)
-	if htmlStr == "" {
+func ParseJwxtTextbooksBytes(body []byte) ([]domain.JwxtTextbookItem, error) {
+	body = bytes.TrimSpace(body)
+	if len(body) == 0 {
 		return nil, nil
 	}
 
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}

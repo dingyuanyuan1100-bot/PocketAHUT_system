@@ -1,21 +1,21 @@
 package parser
 
 import (
-	"strings"
+	"bytes"
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/domye/campus/internal/jwxt/domain"
 )
 
-// ParseExamSchedule 解析考试安排 HTML
+// ParseExamScheduleBytes 解析考试安排 HTML bytes
 // examType 为 CExamSchedule（正考）或 DExamSchedule（补考）
-func ParseExamSchedule(htmlStr string, examType domain.ExamScheduleType) ([]domain.JwxtExamScheduleResponse, error) {
-	htmlStr = strings.TrimSpace(htmlStr)
-	if htmlStr == "" {
+func ParseExamScheduleBytes(body []byte, examType domain.ExamScheduleType) ([]domain.JwxtExamScheduleResponse, error) {
+	body = bytes.TrimSpace(body)
+	if len(body) == 0 {
 		return nil, nil
 	}
 
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"bytes"
 	"log"
 	"strings"
 
@@ -8,9 +9,9 @@ import (
 	"github.com/domye/campus/internal/jwxt/domain"
 )
 
-// ParseClassSchedule 解析强智教务课表HTML
-func ParseClassSchedule(htmlStr string) ([]domain.JwxtClassScheduleResponse, error) {
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
+// ParseClassSchedule 解析强智教务课表 HTML bytes
+func ParseClassSchedule(body []byte) ([]domain.JwxtClassScheduleResponse, error) {
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}

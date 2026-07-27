@@ -72,12 +72,12 @@ func (s *Service) fetchExamSchedules(ctx context.Context, userID string, semeste
 		return nil, rD.err
 	}
 
-	rCList, errC := parser.ParseExamSchedule(string(rC.body), domain.CExamSchedule)
+	rCList, errC := parser.ParseExamScheduleBytes(rC.body, domain.CExamSchedule)
 	if errC != nil {
 		cancel()
 		return nil, errC
 	}
-	rDList, errD := parser.ParseExamSchedule(string(rD.body), domain.DExamSchedule)
+	rDList, errD := parser.ParseExamScheduleBytes(rD.body, domain.DExamSchedule)
 	if errD != nil {
 		cancel()
 		return nil, errD

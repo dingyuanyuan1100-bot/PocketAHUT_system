@@ -1,16 +1,17 @@
 package parser
 
 import (
+	"bytes"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/domye/campus/internal/jwxt/domain"
 )
 
-// ParserTrainingPlan 解析培养方案 HTML 表格，返回课程条目列表
+// ParserTrainingPlanBytes 解析培养方案 HTML 表格 bytes，返回课程条目列表
 // 注意：带 rowspan 的课程体系列在后续行中不存在，需根据 TD 数量判断偏移
-func ParserTrainingPlan(htmlStr string) ([]domain.JwxtTrainingPlanItem, error) {
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
+func ParserTrainingPlanBytes(body []byte) ([]domain.JwxtTrainingPlanItem, error) {
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}

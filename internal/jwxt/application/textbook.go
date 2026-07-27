@@ -23,7 +23,7 @@ func (s *Service) GetJwxtTextbooks(ctx context.Context, userID string, params Jw
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询教材失败", err)
 	}
 
-	items, err := parser.ParseJwxtTextbooks(string(body))
+	items, err := parser.ParseJwxtTextbooksBytes(body)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "解析教材数据失败", err)
 	}

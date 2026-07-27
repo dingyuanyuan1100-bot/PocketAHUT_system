@@ -23,7 +23,7 @@ type ServiceInterface interface {
 	GetJwxtGradeDetail(ctx context.Context, userID string, params application.JwxtGradeDetailRequest) (*application.JwxtGradeDetailResponse, error)
 	GetJwxtExamSchedule(ctx context.Context, userID string, params application.JwxtExamScheduleRequest) ([]application.JwxtExamScheduleResponse, error)
 	GetJwxtTrainingPlan(ctx context.Context, userID string, filter application.JwxtTrainingPlanFilter) ([]application.JwxtTrainingPlanItem, error)
-	GetJwxtClassSchedule(ctx context.Context, userID string, params application.JwxtClassScheduleRequest) (string, error)
+	GetJwxtClassSchedule(ctx context.Context, userID string, params application.JwxtClassScheduleRequest) ([]byte, error)
 	GetJwxtRankingProof(ctx context.Context, userID string, dyz string) (*application.JwxtRankingProofResponse, error)
 }
 
@@ -239,12 +239,12 @@ func (h *Handler) GetJwxtClassSchedule(c *gin.Context) {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
-	html, err := h.svc.GetJwxtClassSchedule(c.Request.Context(), userID, req)
+	body, err := h.svc.GetJwxtClassSchedule(c.Request.Context(), userID, req)
 	if err != nil {
 		failJwxt(c, err)
 		return
 	}
-	allList, err := parser.ParseClassSchedule(html)
+	allList, err := parser.ParseClassSchedule(body)
 	if err != nil {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "解析课表数据失败"))
 		return

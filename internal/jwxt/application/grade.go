@@ -13,17 +13,17 @@ import (
 
 // ---------- 成绩查询 ----------
 
-// GetJwxtGrades 查询成绩
-func (s *Service) GetJwxtGrades(ctx context.Context, userID string, params JwxtGradeQueryRequest) (string, error) {
+// GetJwxtGrades 查询成绩，返回原始 HTML bytes
+func (s *Service) GetJwxtGrades(ctx context.Context, userID string, params JwxtGradeQueryRequest) ([]byte, error) {
 	body, err := s.JwxtRequest(ctx, userID, "GET", "/kscj/cjcx_list", map[string]string{
 		"kksj": params.Semester,
 		"kcxz": params.Type,
 		"kcmc": params.Course,
 	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return string(body), nil
+	return body, nil
 }
 
 // buildPlanScoreMap 从培养方案缓存（或拉取）构建课程名→分数映射
@@ -57,33 +57,23 @@ func (s *Service) buildPlanScoreMap(ctx context.Context, userID string) map[stri
 
 // GetJwxtGradesWithPlan 查询成绩，空分数用培养方案数据交叉填充
 func (s *Service) GetJwxtGradesWithPlan(ctx context.Context, userID string, params JwxtGradeQueryRequest) ([]JwxtGradeResponse, error) {
-	html, err := s.GetJwxtGrades(ctx, userID, params)
+	body, err := s.GetJwxtGrades(ctx, userID, params)
 	if err != nil {
 		return nil, err
 	}
 
-	grades, err := parser.ParserJwxtGrades(html)
+	grades, err := parser.ParserJwxtGradesBytes(body)
 	if err != nil {
 		return nil, err
 	}
 
-	// 检查是否有空分数需要填充
-	needsEnrich := false
-	for i := range grades {
-		if grades[i].Score == "" {
-			needsEnrich = true
-			break
-		}
-	}
-	if !needsEnrich {
-		return grades, nil
-	}
-
+	// 先检查是否全都有分数，避免不必要的培养方案拉取
 	planScores := s.buildPlanScoreMap(ctx, userID)
 	if len(planScores) == 0 {
 		return grades, nil
 	}
 
+	// 一遍完成 enrichment：同时填充空分数
 	for i := range grades {
 		if grades[i].Score == "" {
 			if score, ok := planScores[grades[i].CourseName]; ok {
@@ -105,7 +95,7 @@ func (s *Service) GetJwxtGradeDetail(ctx context.Context, userID string, params 
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询成绩明细失败", err)
 	}
 
-	detail, err := parser.ParserJwxtGradeDetail(string(body))
+	detail, err := parser.ParserJwxtGradeDetailBytes(body)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "解析成绩明细失败", err)
 	}
