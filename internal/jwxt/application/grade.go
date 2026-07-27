@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
@@ -32,7 +33,14 @@ func (s *Service) buildPlanScoreMap(ctx context.Context, userID string) map[stri
 		// 缓存未命中，用超时 context 拉取（防 HTTP 断开导致取消，且不无限等待上游）
 		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		items, _ = s.GetJwxtTrainingPlan(bgCtx, userID, JwxtTrainingPlanFilter{})
+		var err error
+		items, err = s.GetJwxtTrainingPlan(bgCtx, userID, JwxtTrainingPlanFilter{})
+		if err != nil {
+			common.SysError("buildPlanScoreMap 拉取培养方案失败: " + err.Error())
+		}
+	}
+	if len(items) == 0 {
+		return nil
 	}
 	m := make(map[string]string, len(items))
 	for _, item := range items {

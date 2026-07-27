@@ -1,6 +1,7 @@
 package application
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -39,8 +40,9 @@ func (s *Service) storeCookies(ctx context.Context, sysUserAccount string, cooki
 	return s.sysCredRepo.Set(ctx, sysUserAccount, extSysUserCache.JwxtSysCode, string(data))
 }
 
-func (s *Service) updateSession(ctx context.Context, sysUserAccount, sessionID string) error {
-	cookies := s.loadCookies(ctx, sysUserAccount)
+// updateSession 更新 cookies 中的 JSESSIONID 并持久化。
+// cookies 由调用方传入，避免重复 Redis 读取。
+func (s *Service) updateSession(ctx context.Context, sysUserAccount, sessionID string, cookies map[string]string) error {
 	if cookies == nil {
 		cookies = map[string]string{}
 	}
@@ -54,7 +56,7 @@ func (s *Service) ensureSession(ctx context.Context, sysUserAccount, password st
 	if forceRelogin {
 		key = "jwxt_relogin:" + sysUserAccount
 	}
-	v, err, _ := jwxtLoginSingle.Do(key, func() (any, error) {
+	v, err, _ := s.jwxtLoginSingle.Do(key, func() (any, error) {
 		cookies := s.loadCookies(ctx, sysUserAccount)
 		if !forceRelogin && cookies != nil && cookies["JSESSIONID"] != "" {
 			return cookies, nil
@@ -87,11 +89,10 @@ func (s *Service) ensureSession(ctx context.Context, sysUserAccount, password st
 			common.SysError("存储教务系统凭证失败: " + err.Error())
 		}
 
-		cookies = s.loadCookies(ctx, sysUserAccount)
-		if cookies == nil || cookies["JSESSIONID"] == "" {
+		if newCookies["JSESSIONID"] == "" {
 			return nil, apperror.NewAppError(apperror.ErrCodeInternal, "教务系统登录成功但是无法获取凭证")
 		}
-		return cookies, nil
+		return newCookies, nil
 	})
 	if err != nil {
 		return "", nil, err
@@ -250,7 +251,8 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, method, path 
 	}
 
 	if newSessionID != "" && newSessionID != currentSessionID {
-		if err := s.updateSession(ctx, sysUserAccount, newSessionID); err != nil {
+		// cookies 已在内存中，传入避免重复 Redis 读取
+		if err := s.updateSession(ctx, sysUserAccount, newSessionID, cookies); err != nil {
 			common.SysError("更新教务系统 session 失败: " + err.Error())
 		}
 	}
@@ -320,8 +322,7 @@ func (s *Service) jwxtVPNWithRetry(ctx context.Context, userID, method, path str
 
 // clientIsSessionExpired 检查 jwxt 响应是否表示 session 过期
 func clientIsSessionExpired(body []byte) bool {
-	s := string(body)
-	return strings.Contains(s, "<title>登录</title>") ||
-		strings.Contains(s, "LoginToXk") ||
-		strings.Contains(s, "请先登录系统")
+	return bytes.Contains(body, []byte("<title>登录</title>")) ||
+		bytes.Contains(body, []byte("LoginToXk")) ||
+		bytes.Contains(body, []byte("请先登录系统"))
 }

@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"context"
 	"errors"
 
 	"github.com/domye/campus/internal/jwxt/application"
@@ -14,13 +15,25 @@ import (
 	"github.com/domye/campus/pkg/response"
 )
 
+// ServiceInterface 教务系统业务接口，便于测试 mock
+type ServiceInterface interface {
+	BindJwxt(ctx context.Context, userID, sysUserAccount, password string) (*application.JwxtBindResponse, error)
+	GetJwxtTextbooks(ctx context.Context, userID string, params application.JwxtTextbookRequest) ([]application.JwxtTextbookItem, error)
+	GetJwxtGradesWithPlan(ctx context.Context, userID string, params application.JwxtGradeQueryRequest) ([]application.JwxtGradeResponse, error)
+	GetJwxtGradeDetail(ctx context.Context, userID string, params application.JwxtGradeDetailRequest) (*application.JwxtGradeDetailResponse, error)
+	GetJwxtExamSchedule(ctx context.Context, userID string, params application.JwxtExamScheduleRequest) ([]application.JwxtExamScheduleResponse, error)
+	GetJwxtTrainingPlan(ctx context.Context, userID string, filter application.JwxtTrainingPlanFilter) ([]application.JwxtTrainingPlanItem, error)
+	GetJwxtClassSchedule(ctx context.Context, userID string, params application.JwxtClassScheduleRequest) (string, error)
+	GetJwxtRankingProof(ctx context.Context, userID string, dyz string) (*application.JwxtRankingProofResponse, error)
+}
+
 // Handler 教务系统 HTTP 处理器
 type Handler struct {
-	svc *application.Service
+	svc ServiceInterface
 }
 
 // NewHandler 创建教务系统 HTTP 处理器
-func NewHandler(svc *application.Service) *Handler {
+func NewHandler(svc ServiceInterface) *Handler {
 	return &Handler{svc: svc}
 }
 
@@ -47,10 +60,6 @@ func failJwxt(c *gin.Context, err error) {
 // @Router /jwxt/textbooks [get]
 func (h *Handler) GetJwxtTextbooks(c *gin.Context) {
 	userID := middleware.GetUserID(c)
-	if userID == "" {
-		response.FailUnauthorized(c, "未登录")
-		return
-	}
 
 	var req application.JwxtTextbookRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
@@ -85,10 +94,6 @@ func (h *Handler) GetJwxtTextbooks(c *gin.Context) {
 // @Router /jwxt/grades [get]
 func (h *Handler) GetJwxtGrades(c *gin.Context) {
 	userID := middleware.GetUserID(c)
-	if userID == "" {
-		response.FailUnauthorized(c, "未登录")
-		return
-	}
 
 	var req application.JwxtGradeQueryRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
@@ -119,10 +124,6 @@ func (h *Handler) GetJwxtGrades(c *gin.Context) {
 // @Router /jwxt/grades/detail [get]
 func (h *Handler) GetJwxtGradeDetail(c *gin.Context) {
 	userID := middleware.GetUserID(c)
-	if userID == "" {
-		response.FailUnauthorized(c, "未登录")
-		return
-	}
 
 	var req application.JwxtGradeDetailRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
@@ -155,10 +156,6 @@ func (h *Handler) GetJwxtGradeDetail(c *gin.Context) {
 // @Router /jwxt/exam [get]
 func (h *Handler) GetJwxtExamSchedule(c *gin.Context) {
 	userID := middleware.GetUserID(c)
-	if userID == "" {
-		response.FailUnauthorized(c, "未登录")
-		return
-	}
 
 	var req application.JwxtExamScheduleRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
@@ -190,10 +187,6 @@ func (h *Handler) GetJwxtExamSchedule(c *gin.Context) {
 // @Router /jwxt/training-plan [get]
 func (h *Handler) GetJwxtTrainingPlan(c *gin.Context) {
 	userID := middleware.GetUserID(c)
-	if userID == "" {
-		response.FailUnauthorized(c, "未登录")
-		return
-	}
 
 	var filter application.JwxtTrainingPlanFilter
 	if err := c.ShouldBindQuery(&filter); err != nil {
@@ -240,10 +233,6 @@ func (h *Handler) GetJwxtTrainingPlan(c *gin.Context) {
 // @Router /jwxt/course [get]
 func (h *Handler) GetJwxtClassSchedule(c *gin.Context) {
 	userID := middleware.GetUserID(c)
-	if userID == "" {
-		response.FailUnauthorized(c, "未登录")
-		return
-	}
 
 	var req application.JwxtClassScheduleRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
@@ -275,10 +264,6 @@ func (h *Handler) GetJwxtClassSchedule(c *gin.Context) {
 // @Router /jwxt/ranking [get]
 func (h *Handler) GetJwxtRankingProof(c *gin.Context) {
 	userID := middleware.GetUserID(c)
-	if userID == "" {
-		response.FailUnauthorized(c, "未登录")
-		return
-	}
 
 	dyz := c.DefaultQuery("dyz", "0")
 

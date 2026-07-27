@@ -10,34 +10,6 @@ import (
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 )
 
-// ---------- 教材查询 ----------
-
-// GetJwxtTextbooks 查询教材（缓存 6 小时 + 随机偏移）
-func (s *Service) GetJwxtTextbooks(ctx context.Context, userID string, params JwxtTextbookRequest) ([]JwxtTextbookItem, error) {
-	var cached []JwxtTextbookItem
-	if err := s.jwxtCacheRepo.GetTextbook(ctx, userID, params.Xnxqid, &cached); err == nil && cached != nil {
-		return cached, nil
-	}
-
-	body, err := s.JwxtRequest(ctx, userID, "POST", "/nxsjc/xsjcqr", map[string]string{
-		"xnxqid": params.Xnxqid,
-	})
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询教材失败", err)
-	}
-
-	items, err := parser.ParseJwxtTextbooks(string(body))
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "解析教材数据失败", err)
-	}
-	if items == nil {
-		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "教材数据为空")
-	}
-
-	_ = s.jwxtCacheRepo.SetTextbook(ctx, userID, params.Xnxqid, items, 6*time.Hour+infrastructure.AddRandomTimeShift(-1*time.Hour, 1*time.Hour))
-	return items, nil
-}
-
 // GetJwxtTrainingPlan 查询培养方案，支持缓存和筛选
 // 返回全量筛选后的数据，分页由 caller 处理
 func (s *Service) GetJwxtTrainingPlan(ctx context.Context, userID string, filter JwxtTrainingPlanFilter) ([]JwxtTrainingPlanItem, error) {
