@@ -236,6 +236,8 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, method, path 
 	}
 
 	for i := 0; i < 5 && clientIsSessionExpired(body); i++ {
+		// 指数退避: 200ms → 400ms → 800ms → 1.6s → 3.2s，减轻上游压力
+		time.Sleep(time.Duration(200<<i) * time.Millisecond)
 		currentSessionID, cookies, err = s.ensureSession(ctx, sysUserAccount, password, true)
 		if err != nil {
 			return nil, err
@@ -294,6 +296,8 @@ func (s *Service) jwxtVPNWithRetry(ctx context.Context, userID, method, path str
 	}
 
 	for i := 0; i < 5; i++ {
+		// 指数退避: 200ms → 400ms → 800ms → 1.6s → 3.2s，减轻上游压力
+		time.Sleep(time.Duration(200<<i) * time.Millisecond)
 		vpnCookies, err := s.vpnCasService.EnsureSession(ctx, vpnUser, vpnPass)
 		if err != nil {
 			return nil, err

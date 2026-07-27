@@ -26,6 +26,18 @@ const VpnCasBaseURL = "https://vpncas.ahut.edu.cn"
 // ErrCaptchaRequired 验证码已启用，需要在浏览器中完成登录
 var ErrCaptchaRequired = errors.New("验证码已启用，请在浏览器中完成登录")
 
+// 包级编译正则，避免每次调用重复编译
+var (
+	executionRe  = regexp.MustCompile(`name="execution"\s+value="([^"]+)"`)
+	loginErrJSRe = regexp.MustCompile(`errors\s*=\s*\["([^"]+)"\]`)
+	loginErrHTMLPatterns = []*regexp.Regexp{
+		regexp.MustCompile(`class="errors"[^>]*>([^<]+)`),
+		regexp.MustCompile(`id="errormsg"[^>]*>([^<]+)`),
+		regexp.MustCompile(`<span[^>]*id="msg"[^>]*>([^<]+)`),
+		regexp.MustCompile(`<b>([^<]*(?:账号|密码|验证码|错误|失败)[^<]*)<`),
+	}
+)
+
 // VpnUpstreamIPDefault 默认 VPN 上游 IP（配置化入口）
 var VpnUpstreamIPDefault = "10.83.0.3"
 
@@ -284,8 +296,7 @@ func (c *VpnCasClient) getLoginPage(ctx context.Context, jar *cookiejar.Jar) (st
 		return "", fmt.Errorf("获取登录页失败: %w", err)
 	}
 
-	re := regexp.MustCompile(`name="execution"\s+value="([^"]+)"`)
-	matches := re.FindStringSubmatch(resp.String())
+	matches := executionRe.FindStringSubmatch(resp.String())
 	if len(matches) < 2 {
 		return "", errors.New("无法从登录页提取 execution token")
 	}
@@ -390,22 +401,15 @@ func extractLoginError(body []byte) string {
 	s := string(body)
 
 	// 1) JavaScript errors 数组（CAS 实际格式）：errors = ["..."]
-	reJS := regexp.MustCompile(`errors\s*=\s*\["([^"]+)"\]`)
-	if matches := reJS.FindStringSubmatch(s); len(matches) >= 2 {
+	if matches := loginErrJSRe.FindStringSubmatch(s); len(matches) >= 2 {
 		if msg := strings.TrimSpace(matches[1]); msg != "" {
 			return msg
 		}
 	}
 
 	// 2) HTML 元素格式（保留向后兼容）
-	patterns := []string{
-		`class="errors"[^>]*>([^<]+)`,
-		`id="errormsg"[^>]*>([^<]+)`,
-		`<span[^>]*id="msg"[^>]*>([^<]+)`,
-		`<b>([^<]*(?:账号|密码|验证码|错误|失败)[^<]*)<`,
-	}
-	for _, p := range patterns {
-		if matches := regexp.MustCompile(p).FindStringSubmatch(s); len(matches) >= 2 {
+	for _, re := range loginErrHTMLPatterns {
+		if matches := re.FindStringSubmatch(s); len(matches) >= 2 {
 			if msg := strings.TrimSpace(matches[1]); msg != "" {
 				return msg
 			}
