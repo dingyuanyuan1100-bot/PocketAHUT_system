@@ -56,9 +56,7 @@ func (c *JwxtClient) DoRequest(ctx context.Context, cookies map[string]string, m
 
 func (c *JwxtClient) Logout(ctx context.Context, cookies map[string]string) error {
 	req := c.httpClient.R().SetContext(ctx)
-	for name, value := range cookies {
-		req.SetCookie(&http.Cookie{Name: name, Value: value})
-	}
+	httputil.SetCookies(req, cookies)
 	_, err := req.Get("/logout")
 	return err
 }
@@ -138,9 +136,7 @@ func (c *JwxtClient) doDirect(ctx context.Context, cookies map[string]string, me
 // doDirectWithClient 使用指定的 resty 客户端执行直连请求，供自定义超时场景复用。
 func doDirectWithClient(httpClient *resty.Client, ctx context.Context, cookies map[string]string, method, path string, params map[string]string) ([]byte, string, error) {
 	req := httpClient.R().SetContext(ctx)
-	for name, value := range cookies {
-		req.SetCookie(&http.Cookie{Name: name, Value: value})
-	}
+	httputil.SetCookies(req, cookies)
 	if params != nil {
 		req.SetQueryParams(params)
 	}

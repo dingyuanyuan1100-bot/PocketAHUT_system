@@ -157,9 +157,7 @@ func (c *ElectricityClient) ensureLogin() (map[string]string, error) {
 // doRequest 执行单次请求
 func (c *ElectricityClient) doRequest(method, path string, body map[string]string, result any, cookies map[string]string) error {
 	req := c.http_client.R()
-	for name, value := range cookies {
-		req.SetCookie(&http.Cookie{Name: name, Value: value})
-	}
+	httputil.SetCookies(req, cookies)
 	if body != nil {
 		req.SetFormData(body)
 	}

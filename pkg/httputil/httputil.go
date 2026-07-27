@@ -111,6 +111,13 @@ func InjectForgedIpHeaders(c *resty.Client, req *resty.Request) error {
 	return nil
 }
 
+// SetCookies 将 cookie map 批量设置到 resty.Request 上
+func SetCookies(req *resty.Request, cookies map[string]string) {
+	for name, value := range cookies {
+		req.SetCookie(&http.Cookie{Name: name, Value: value})
+	}
+}
+
 // SetProxyFromEnv 根据代理设置代理。
 // 若 proxyURL 为空，则从环境变量 CLIENT_HTTP_PROXY 读取。
 func SetProxyFromEnv(c *resty.Client, proxyURL string) *resty.Client {

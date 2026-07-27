@@ -6,6 +6,7 @@ import (
 
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
 	"gorm.io/gorm"
@@ -125,12 +126,8 @@ func (s *Service) Compare(ctx context.Context, q *CompareQuery) (*CompareRespons
 		return &cached, nil
 	}
 
-	if q.Page < 1 {
-		q.Page = 1
-	}
-	if q.Size < 1 {
-		q.Size = 20
-	}
+	q.Page = httputil.NormalizePage(q.Page)
+	q.Size = httputil.NormalizeSize(q.Size)
 
 	order := "dishes.price asc"
 	if q.Sort == "desc" {

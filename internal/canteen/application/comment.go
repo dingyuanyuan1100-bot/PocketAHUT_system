@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/domye/campus/pkg/httputil"
+
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
 	userDB "github.com/domye/campus/storage/database/user"
@@ -51,17 +53,17 @@ type CommentAdminListRow struct {
 }
 
 var (
-	ErrCommentNotFound  = errors.New("资源不存在")
-	ErrContentEmpty     = errors.New("评论内容不能为空")
+	ErrCommentNotFound = errors.New("资源不存在")
+	ErrContentEmpty    = errors.New("评论内容不能为空")
 )
 
 // ---------- CommentService ----------
 
 // CommentService 评论服务
 type CommentService struct {
-	dbRepo       commentDB.RepoInterface
-	userRepo     userDB.UserRepoInterface
-	windowRepo   canteenDB.RepoInterface
+	dbRepo     commentDB.RepoInterface
+	userRepo   userDB.UserRepoInterface
+	windowRepo canteenDB.RepoInterface
 }
 
 // NewCommentService 创建评论服务
@@ -131,12 +133,8 @@ func (cs *CommentService) Create(ctx context.Context, windowID, userID int, cont
 
 // ListByWindow 获取窗口评论列表
 func (cs *CommentService) ListByWindow(ctx context.Context, windowID, page, size, currentUserID int) (total int64, list []CommentVO, err error) {
-	if page < 1 {
-		page = 1
-	}
-	if size < 1 {
-		size = 20
-	}
+	page = httputil.NormalizePage(page)
+	size = httputil.NormalizeSize(size)
 
 	total, comments, err := cs.dbRepo.ListByWindow(ctx, windowID, page, size)
 	if err != nil {
@@ -150,7 +148,7 @@ func (cs *CommentService) ListByWindow(ctx context.Context, windowID, page, size
 		list[i] = CommentVO{
 			ID: c.ID, UserID: c.UserID,
 			Username: lookupUsername(usernameMap, c.UserID),
-			Content: c.Content, Status: c.Status,
+			Content:  c.Content, Status: c.Status,
 			CreatedAt: c.CreatedAt, IsOwner: c.UserID == currentUserID,
 		}
 	}
@@ -195,12 +193,8 @@ func (cs *CommentService) AdminApprove(ctx context.Context, commentID int, statu
 
 // AdminList 管理员评论列表
 func (cs *CommentService) AdminList(ctx context.Context, page, size int, statusFilter string) (total int64, rows []CommentAdminListRow, err error) {
-	if page < 1 {
-		page = 1
-	}
-	if size < 1 || size > 100 {
-		size = 20
-	}
+	page = httputil.NormalizePage(page)
+	size = httputil.NormalizeSize(size)
 
 	total, err = cs.dbRepo.AdminCount(ctx, statusFilter)
 	if err != nil {

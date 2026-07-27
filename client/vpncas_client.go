@@ -122,9 +122,7 @@ func (c *VpnCasClient) LoginFlow(ctx context.Context, sysUserAccount, password s
 // CookieSyncRequest 执行一次 Cookie 同步 HTTP 请求，返回原始响应体
 func (c *VpnCasClient) CookieSyncRequest(ctx context.Context, cookies map[string]string, host, scheme, path string) ([]byte, error) {
 	req := c.httpClient.R().SetContext(ctx)
-	for name, value := range cookies {
-		req.SetCookie(&http.Cookie{Name: name, Value: value})
-	}
+	httputil.SetCookies(req, cookies)
 	req.SetHeader("Referer", VpnCasBaseURL+"/")
 
 	resp, err := req.SetQueryParams(map[string]string{
@@ -148,9 +146,7 @@ func (c *VpnCasClient) ProxyRequest(ctx context.Context, method, vpnURL string, 
 // proxyRequestWithClient 使用指定的 resty 客户端执行 VPN 代理请求，供自定义超时场景复用。
 func proxyRequestWithClient(httpClient *resty.Client, ctx context.Context, method, vpnURL string, cookies map[string]string, formBody, headers map[string]string) ([]byte, error) {
 	req := httpClient.R().SetContext(ctx)
-	for name, value := range cookies {
-		req.SetCookie(&http.Cookie{Name: name, Value: value})
-	}
+	httputil.SetCookies(req, cookies)
 
 	ref := VpnCasBaseURL + "/"
 	if strings.HasPrefix(vpnURL, VpnCasBaseURL+"/") {
@@ -207,9 +203,7 @@ func (c *VpnCasClient) TriggerSession(ctx context.Context, cookies map[string]st
 	triggerURL := fmt.Sprintf("%s/%s/%s/", VpnCasBaseURL, scheme, hash)
 
 	req := c.httpClient.R().SetContext(ctx)
-	for name, value := range cookies {
-		req.SetCookie(&http.Cookie{Name: name, Value: value})
-	}
+	httputil.SetCookies(req, cookies)
 	req.SetHeader("Referer", VpnCasBaseURL + "/")
 
 	if _, err := req.Get(triggerURL); err != nil {

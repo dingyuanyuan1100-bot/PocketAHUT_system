@@ -8,18 +8,26 @@ import (
 
 // GetPage 从查询参数中提取页码，默认 1
 func GetPage(c *gin.Context) int {
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	if page < 1 {
-		page = 1
-	}
-	return page
+	return NormalizePage(ParseIntQuery(c.DefaultQuery("page", "1")))
 }
 
 // GetSize 从查询参数中提取每页条数，默认 20，最大 100
 func GetSize(c *gin.Context) int {
-	size, _ := strconv.Atoi(c.DefaultQuery("size", "20"))
+	return NormalizeSize(ParseIntQuery(c.DefaultQuery("size", "20")))
+}
+
+// NormalizePage 将页码规范化为 ≥1 的值
+func NormalizePage(page int) int {
+	if page < 1 {
+		return 1
+	}
+	return page
+}
+
+// NormalizeSize 将每页条数规范化为 [1, 100]，超限返回 20
+func NormalizeSize(size int) int {
 	if size < 1 || size > 100 {
-		size = 20
+		return 20
 	}
 	return size
 }
