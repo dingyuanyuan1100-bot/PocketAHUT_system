@@ -1,6 +1,8 @@
 package interfaces
 
 import (
+	"context"
+
 	"github.com/domye/campus/internal/electricity/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
@@ -8,13 +10,18 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// ServiceInterface 电费业务接口，便于测试 mock
+type ServiceInterface interface {
+	GetBalanceByUser(ctx context.Context, userID int) (*application.BalanceResult, *apperror.AppError)
+}
+
 // Handler 电费 HTTP 处理器
 type Handler struct {
-	svc *application.Service
+	svc ServiceInterface
 }
 
 // NewHandler 创建电费处理器
-func NewHandler(s *application.Service) *Handler {
+func NewHandler(s ServiceInterface) *Handler {
 	return &Handler{svc: s}
 }
 
