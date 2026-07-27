@@ -9,15 +9,15 @@ import (
 
 // ParseExamSchedule 解析考试安排 HTML
 // examType 为 CExamSchedule（正考）或 DExamSchedule（补考）
-func ParseExamSchedule(htmlStr string, examType domain.ExamScheduleType) []domain.JwxtExamScheduleResponse {
+func ParseExamSchedule(htmlStr string, examType domain.ExamScheduleType) ([]domain.JwxtExamScheduleResponse, error) {
 	htmlStr = strings.TrimSpace(htmlStr)
 	if htmlStr == "" {
-		return nil
+		return nil, nil
 	}
 
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
 	if err != nil {
-		return nil
+		return nil, err
 	}
 
 	var list []domain.JwxtExamScheduleResponse
@@ -53,7 +53,7 @@ func ParseExamSchedule(htmlStr string, examType domain.ExamScheduleType) []domai
 		list = append(list, item)
 	})
 
-	return list
+	return list, nil
 }
 
 // ParseClassSchedule 解析强智教务课表HTML
@@ -98,17 +98,19 @@ func ParseClassSchedule(htmlStr string) ([]domain.JwxtClassScheduleResponse, err
 	return list, nil
 }
 
-// getCourseDivHtml 获取有效的课程div HTML内容
+// getCourseDivHtml 获取第一个有效的非 sykb 课程 div HTML 内容
 func getCourseDivHtml(td *goquery.Selection) string {
 	var result string
-	td.Find(".kbcontent").Each(func(i int, s *goquery.Selection) {
-		if result != "" || s.HasClass("sykb1") || s.HasClass("sykb2") {
-			return
+	td.Find(".kbcontent").EachWithBreak(func(i int, s *goquery.Selection) bool {
+		if s.HasClass("sykb1") || s.HasClass("sykb2") {
+			return true
 		}
 		text := strings.TrimSpace(s.Text())
 		if text != "" && text != "\u00a0" {
 			result, _ = s.Html()
+			return false
 		}
+		return true
 	})
 	return result
 }

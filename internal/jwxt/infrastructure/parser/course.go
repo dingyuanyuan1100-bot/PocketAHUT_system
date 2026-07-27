@@ -9,15 +9,15 @@ import (
 
 // ParseJwxtTextbooks 解析教材确认页 HTML
 // 列顺序：课程编号 | 课程名称 | ISBN书号 | 教材名称 | 版次 | 出版社 | 备注 | 上课教师 | 上课院系 | 征订状态
-func ParseJwxtTextbooks(htmlStr string) []domain.JwxtTextbookItem {
+func ParseJwxtTextbooks(htmlStr string) ([]domain.JwxtTextbookItem, error) {
 	htmlStr = strings.TrimSpace(htmlStr)
 	if htmlStr == "" {
-		return nil
+		return nil, nil
 	}
 
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
 	if err != nil {
-		return nil
+		return nil, err
 	}
 
 	var items []domain.JwxtTextbookItem
@@ -41,7 +41,7 @@ func ParseJwxtTextbooks(htmlStr string) []domain.JwxtTextbookItem {
 		})
 	})
 
-	return items
+	return items, nil
 }
 
 // ParserTrainingPlan 解析培养方案 HTML 表格，返回课程条目列表

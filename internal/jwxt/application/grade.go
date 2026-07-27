@@ -26,15 +26,14 @@ func (s *Service) GetJwxtGrades(ctx context.Context, userID string, params JwxtG
 }
 
 // buildPlanScoreMap 从培养方案缓存（或拉取）构建课程名→分数映射
-// 使用 Background context 避免 HTTP 请求取消影响后台富集
 func (s *Service) buildPlanScoreMap(ctx context.Context, userID string) map[string]string {
 	var items []JwxtTrainingPlanItem
-	if err := s.jwxtCacheRepo.GetTrainingPlan(ctx, userID, &items); err == nil && items != nil {
-		goto build
+	if err := s.jwxtCacheRepo.GetTrainingPlan(ctx, userID, &items); err != nil || items == nil {
+		// 缓存未命中，用超时 context 拉取（防 HTTP 断开导致取消，且不无限等待上游）
+		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		items, _ = s.GetJwxtTrainingPlan(bgCtx, userID, JwxtTrainingPlanFilter{})
 	}
-	// 缓存未命中，用 Background context 拉取（防 HTTP 断开导致取消）
-	items, _ = s.GetJwxtTrainingPlan(context.Background(), userID, JwxtTrainingPlanFilter{})
-build:
 	m := make(map[string]string, len(items))
 	for _, item := range items {
 		if !strings.HasPrefix(item.Completion, "已修(") || !strings.HasSuffix(item.Completion, ")") {

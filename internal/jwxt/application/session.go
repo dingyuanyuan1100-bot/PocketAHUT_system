@@ -50,7 +50,11 @@ func (s *Service) updateSession(ctx context.Context, sysUserAccount, sessionID s
 
 // ensureSession 确保用户有有效的 session，返回 sessionID 和完整 cookies
 func (s *Service) ensureSession(ctx context.Context, sysUserAccount, password string, forceRelogin bool) (string, map[string]string, error) {
-	v, err, _ := jwxtLoginSingle.Do("jwxt_login:"+sysUserAccount, func() (any, error) {
+	key := "jwxt_login:" + sysUserAccount
+	if forceRelogin {
+		key = "jwxt_relogin:" + sysUserAccount
+	}
+	v, err, _ := jwxtLoginSingle.Do(key, func() (any, error) {
 		cookies := s.loadCookies(ctx, sysUserAccount)
 		if !forceRelogin && cookies != nil && cookies["JSESSIONID"] != "" {
 			return cookies, nil
@@ -98,7 +102,10 @@ func (s *Service) ensureSession(ctx context.Context, sysUserAccount, password st
 
 // buildJwxtVPNURL 构建 jwxt 的 VPN 代理 URL（补充 /jsxsd 前缀 + 查询参数）
 func buildJwxtVPNURL(path string, params map[string]string) string {
-	info := vpncasDomain.VpnHashMapping["jwxt"]
+	info, ok := vpncasDomain.VpnHashMapping["jwxt"]
+	if !ok {
+		return ""
+	}
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
 	}
@@ -217,7 +224,7 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, method, path 
 		return nil, err
 	}
 
-	sessionID, cookies, err := s.ensureSession(ctx, sysUserAccount, password, false)
+	currentSessionID, cookies, err := s.ensureSession(ctx, sysUserAccount, password, false)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +235,7 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, method, path 
 	}
 
 	for i := 0; i < 5 && clientIsSessionExpired(body); i++ {
-		sessionID, cookies, err = s.ensureSession(ctx, sysUserAccount, password, true)
+		currentSessionID, cookies, err = s.ensureSession(ctx, sysUserAccount, password, true)
 		if err != nil {
 			return nil, err
 		}
@@ -242,7 +249,7 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, method, path 
 		return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "登录凭证异常，请重新绑定教务系统")
 	}
 
-	if newSessionID != "" && newSessionID != sessionID {
+	if newSessionID != "" && newSessionID != currentSessionID {
 		if err := s.updateSession(ctx, sysUserAccount, newSessionID); err != nil {
 			common.SysError("更新教务系统 session 失败: " + err.Error())
 		}

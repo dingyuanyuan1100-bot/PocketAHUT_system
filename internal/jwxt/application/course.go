@@ -26,9 +26,12 @@ func (s *Service) GetJwxtTextbooks(ctx context.Context, userID string, params Jw
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询教材失败", err)
 	}
 
-	items := parser.ParseJwxtTextbooks(string(body))
+	items, err := parser.ParseJwxtTextbooks(string(body))
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "解析教材数据失败", err)
+	}
 	if items == nil {
-		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "解析教材数据失败")
+		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "教材数据为空")
 	}
 
 	_ = s.jwxtCacheRepo.SetTextbook(ctx, userID, params.Xnxqid, items, 6*time.Hour+infrastructure.AddRandomTimeShift(-1*time.Hour, 1*time.Hour))
@@ -67,6 +70,7 @@ func filterItems(items []JwxtTrainingPlanItem, filter JwxtTrainingPlanFilter) []
 	if filter.CourseSystem == "" && filter.CourseAttr == "" && filter.CourseName == "" && filter.Semester == "" {
 		return items
 	}
+	courseNameFilter := strings.ToLower(filter.CourseName)
 	var filtered []JwxtTrainingPlanItem
 	for _, item := range items {
 		if filter.CourseSystem != "" && item.CourseSystem != filter.CourseSystem {
@@ -75,7 +79,7 @@ func filterItems(items []JwxtTrainingPlanItem, filter JwxtTrainingPlanFilter) []
 		if filter.CourseAttr != "" && item.CourseAttr != filter.CourseAttr {
 			continue
 		}
-		if filter.CourseName != "" && !strings.Contains(strings.ToLower(item.CourseName), strings.ToLower(filter.CourseName)) {
+		if filter.CourseName != "" && !strings.Contains(strings.ToLower(item.CourseName), courseNameFilter) {
 			continue
 		}
 		if filter.Semester != "" && item.Semester != filter.Semester {

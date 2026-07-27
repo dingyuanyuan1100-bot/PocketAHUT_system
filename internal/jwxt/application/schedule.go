@@ -38,8 +38,7 @@ func (s *Service) GetJwxtExamSchedule(ctx context.Context, userID string, params
 		return nil, err
 	}
 
-	sortExamSchedules(results)
-	results = filterPastExams(results)
+	results = sortAndFilterExams(results)
 
 	if err := s.jwxtCacheRepo.SetExam(ctx, userID, params.Semester, results, 3*time.Hour+infrastructure.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
 		common.SysError("写入考试安排缓存失败: " + err.Error())
@@ -50,7 +49,8 @@ func (s *Service) GetJwxtExamSchedule(ctx context.Context, userID string, params
 
 // fetchExamSchedules 并发拉取正考和补考安排并解析
 func (s *Service) fetchExamSchedules(ctx context.Context, userID string, semester string) ([]JwxtExamScheduleResponse, error) {
-	ctx, cancel := context.WithCancel(ctx)
+	// 加超时防止上游卡死
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
 	type examResp struct {
@@ -85,33 +85,52 @@ func (s *Service) fetchExamSchedules(ctx context.Context, userID string, semeste
 		return nil, rD.err
 	}
 
-	return append(parser.ParseExamSchedule(string(rC.body), domain.CExamSchedule),
-		parser.ParseExamSchedule(string(rD.body), domain.DExamSchedule)...), nil
+	rCList, errC := parser.ParseExamSchedule(string(rC.body), domain.CExamSchedule)
+	if errC != nil {
+		cancel()
+		return nil, errC
+	}
+	rDList, errD := parser.ParseExamSchedule(string(rD.body), domain.DExamSchedule)
+	if errD != nil {
+		cancel()
+		return nil, errD
+	}
+	return append(rCList, rDList...), nil
 }
 
-// sortExamSchedules 按考试时间升序排序
-func sortExamSchedules(schedules []JwxtExamScheduleResponse) {
-	sort.Slice(schedules, func(i, j int) bool {
-		tI, errI := parseExamTime(schedules[i].ExamTime)
-		tJ, errJ := parseExamTime(schedules[j].ExamTime)
-		if errI != nil || errJ != nil {
-			return errI == nil && errJ != nil
-		}
-		return tI.Before(tJ)
-	})
-}
-
-// filterPastExams 过滤今日之前的考试
-func filterPastExams(schedules []JwxtExamScheduleResponse) []JwxtExamScheduleResponse {
+// sortAndFilterExams 一次解析全部时间，排序后过滤已过期的考试
+func sortAndFilterExams(schedules []JwxtExamScheduleResponse) []JwxtExamScheduleResponse {
+	type parsedExam struct {
+		item  JwxtExamScheduleResponse
+		time  time.Time
+		valid bool
+	}
 	today := timeutil.TodayZero()
-	filtered := schedules[:0]
-	for _, e := range schedules {
-		t, err := parseExamTime(e.ExamTime)
-		if err != nil || !t.Before(today) {
-			filtered = append(filtered, e)
+	parsed := make([]parsedExam, 0, len(schedules))
+	for _, item := range schedules {
+		t, err := parseExamTime(item.ExamTime)
+		parsed = append(parsed, parsedExam{item: item, time: t, valid: err == nil})
+	}
+
+	// 按时间升序，无效时间排最后
+	sort.Slice(parsed, func(i, j int) bool {
+		if !parsed[i].valid {
+			return false
+		}
+		if !parsed[j].valid {
+			return true
+		}
+		return parsed[i].time.Before(parsed[j].time)
+	})
+
+	// 过滤今日之前的考试
+	result := make([]JwxtExamScheduleResponse, 0, len(parsed))
+	for _, p := range parsed {
+		if !p.valid || !p.time.Before(today) {
+			result = append(result, p.item)
 		}
 	}
-	return filtered
+	return result
 }
 
 func parseExamTime(s string) (time.Time, error) {
