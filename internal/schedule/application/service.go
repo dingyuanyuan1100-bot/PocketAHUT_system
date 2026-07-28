@@ -101,6 +101,11 @@ func (s *TaskConfigService) DeleteTask(ctx context.Context, userID int, taskType
 	return s.userTaskConfigRepo.DeleteTaskConfig(ctx, userID, taskType)
 }
 
+// GetTaskConfig 获取用户指定类型的任务配置。
+func (s *TaskConfigService) GetTaskConfig(ctx context.Context, userID int, taskType string) (*userDB.UserTaskConfig, error) {
+	return s.userTaskConfigRepo.GetTaskConfig(ctx, userID, taskType)
+}
+
 // Scheduler 定时任务调度器
 type Scheduler struct {
 	electricityService *electricityApp.Service

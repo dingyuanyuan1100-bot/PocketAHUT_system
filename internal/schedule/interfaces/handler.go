@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/domye/campus/internal/schedule/application"
@@ -8,6 +9,7 @@ import (
 	"github.com/domye/campus/pkg/response"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // Handler 定时任务 HTTP 处理器
@@ -87,6 +89,10 @@ func (h *Handler) UpsertElectricityTask(c *gin.Context) {
 		response.Fail(c, http.StatusInternalServerError, "保存失败")
 		return
 	}
+	// 刷新调度器任务队列
+	if !h.refreshTask(c, userID, userDB.TaskTypeElectricity) {
+		return
+	}
 
 	response.Success(c, nil)
 }
@@ -121,6 +127,9 @@ func (h *Handler) UpsertGradeTask(c *gin.Context) {
 		response.Fail(c, http.StatusInternalServerError, "保存失败")
 		return
 	}
+	if !h.refreshTask(c, userID, userDB.TaskTypeGrade) {
+		return
+	}
 
 	response.Success(c, nil)
 }
@@ -145,10 +154,36 @@ func (h *Handler) DeleteTask(c *gin.Context) {
 		return
 	}
 
-	if err := h.taskConfigSvc.DeleteTask(c.Request.Context(), userID, taskType); err != nil {
+	cfg, err := h.taskConfigSvc.GetTaskConfig(c.Request.Context(), userID, taskType)
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		response.Fail(c, http.StatusInternalServerError, "删除失败")
 		return
 	}
 
+	if err := h.taskConfigSvc.DeleteTask(c.Request.Context(), userID, taskType); err != nil {
+		response.Fail(c, http.StatusInternalServerError, "删除失败")
+		return
+	}
+	if h.scheduler != nil && cfg != nil {
+		h.scheduler.RemoveTask(cfg.ID)
+	}
+
 	response.Success(c, nil)
+}
+
+// refreshTask 在配置保存成功后同步刷新内存调度队列，在任何配置更新后必须被调用
+func (h *Handler) refreshTask(c *gin.Context, userID int, taskType string) bool {
+	if h.scheduler == nil {
+		return true
+	}
+	cfg, err := h.taskConfigSvc.GetTaskConfig(c.Request.Context(), userID, taskType)
+	if err != nil {
+		response.Fail(c, http.StatusInternalServerError, "刷新调度任务失败")
+		return false
+	}
+	if err := h.scheduler.RefreshTask(c.Request.Context(), cfg.ID); err != nil {
+		response.Fail(c, http.StatusInternalServerError, "刷新调度任务失败")
+		return false
+	}
+	return true
 }

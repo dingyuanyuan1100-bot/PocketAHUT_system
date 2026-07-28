@@ -22,8 +22,8 @@ func (s *Scheduler) dispatchDue(ctx context.Context, now time.Time) {
 
 // dispatch 使用信号量限制并发任务数，并在任务结束后统一更新 runtime 与重新入队。
 func (s *Scheduler) dispatch(ctx context.Context, task *schedulerTask) {
-	s.sem <- struct{}{}
 	common.Go(func() {
+		s.sem <- struct{}{}
 		defer func() { <-s.sem }()
 
 		common.SysLog(fmt.Sprintf("定时调度器: dispatch task_config_id=%d user=%d type=%s", task.schedule.TaskConfigID, task.schedule.UserID, task.schedule.TaskType))
@@ -63,6 +63,14 @@ func (s *Scheduler) finishTask(ctx context.Context, task *schedulerTask, success
 	}
 	if success {
 		update.LastSuccessAt = now.Unix()
+	}
+
+	s.mu.Lock()
+	current := s.versions[task.schedule.TaskConfigID] == task.version
+	s.mu.Unlock()
+	if !current {
+		common.SysLog(fmt.Sprintf("定时调度器: 丢弃已过期任务执行结果 task_config_id=%d", task.schedule.TaskConfigID))
+		return
 	}
 
 	if err := s.userTaskConfigRepo.UpdateTaskRuntimeAfterRun(ctx, update); err != nil {

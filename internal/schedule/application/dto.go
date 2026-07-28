@@ -13,7 +13,7 @@ type ListTasksResponse struct {
 }
 
 type UpsertElectricityRequest struct {
-	Enabled              bool     `json:"enabled" binding:"required"`
+	Enabled              bool     `json:"enabled"`
 	WindowStartMinute    int      `json:"window_start_minute" binding:"required,min=0,max=1439"`
 	WindowEndMinute      int      `json:"window_end_minute" binding:"required,min=1,max=1440"`
 	CheckIntervalMinutes int      `json:"check_interval_minutes" binding:"required,min=1"`
@@ -22,7 +22,7 @@ type UpsertElectricityRequest struct {
 }
 
 type UpsertGradeRequest struct {
-	Enabled              bool `json:"enabled" binding:"required"`
+	Enabled              bool `json:"enabled"`
 	WindowStartMinute    int  `json:"window_start_minute" binding:"required,min=0,max=1439"`
 	WindowEndMinute      int  `json:"window_end_minute" binding:"required,min=1,max=1440"`
 	CheckIntervalMinutes int  `json:"check_interval_minutes" binding:"required,min=1"`
