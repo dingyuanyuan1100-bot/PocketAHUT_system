@@ -53,6 +53,8 @@ type repos struct {
 	userDB           userDB.UserRepo
 	userSessionDB    userDB.UserSessionRepo
 	userTaskConfigDB userDB.UserTaskConfigRepo
+	userElecTaskDB   userDB.UserElectricityTaskConfigRepo
+	userGradeTaskDB  userDB.UserGradeTaskConfigRepo
 
 	canteenCache   *canteenCache.CanteenCacheRepo
 	extSysUserCred *extSysUserCache.SysCredentialRepo

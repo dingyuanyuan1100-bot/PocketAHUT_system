@@ -1,0 +1,380 @@
+package application
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	userDB "github.com/domye/campus/storage/database/user"
+	"github.com/stretchr/testify/require"
+)
+
+type fakeUserRepo struct {
+	users map[string]*userDB.User
+	err   error
+}
+
+func (r *fakeUserRepo) CreateUser(ctx context.Context, user *userDB.User) error { return nil }
+func (r *fakeUserRepo) GetUserByUsername(ctx context.Context, username string) (*userDB.User, error) {
+	return nil, nil
+}
+func (r *fakeUserRepo) GetUserByID(ctx context.Context, id string) (*userDB.User, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+	return r.users[id], nil
+}
+func (r *fakeUserRepo) GetUsersByIDs(ctx context.Context, ids []int) (map[int]*userDB.User, error) {
+	return nil, nil
+}
+func (r *fakeUserRepo) GetUserByEmail(ctx context.Context, email string) (*userDB.User, error) {
+	return nil, nil
+}
+func (r *fakeUserRepo) GetUserByWeChatID(ctx context.Context, wechatID string) (*userDB.User, error) {
+	return nil, nil
+}
+func (r *fakeUserRepo) UpdateLastLoginTime(ctx context.Context, userID int, lastLoginAt int64) error {
+	return nil
+}
+func (r *fakeUserRepo) UpdateUserWeChatID(ctx context.Context, userID int, wechatID *string) error {
+	return nil
+}
+func (r *fakeUserRepo) UpdateUserQQNumber(ctx context.Context, userID int, qqNumber *string) error {
+	return nil
+}
+func (r *fakeUserRepo) UpdateUserUsername(ctx context.Context, userID int, username string) error {
+	return nil
+}
+func (r *fakeUserRepo) UpdateUserPassword(ctx context.Context, userID int, hashedPassword string) error {
+	return nil
+}
+func (r *fakeUserRepo) UpdateUserEmail(ctx context.Context, userID int, email *string) error {
+	return nil
+}
+
+type fakeTaskConfigRepo struct {
+	configs          []userDB.UserTaskConfig
+	schedules        []userDB.UserTaskSchedule
+	scheduleByID     *userDB.UserTaskSchedule
+	seeds            []userDB.TaskRuntimeSeed
+	nextRunTaskID    int
+	nextRunAt        int64
+	runtimeUpdate    userDB.TaskRuntimeUpdate
+	deleteUserID     int
+	deleteType       string
+	err              error
+	listErr          error
+	getScheduleErr   error
+	ensureErr        error
+	updateNextRunErr error
+	updateRuntimeErr error
+}
+
+func (r *fakeTaskConfigRepo) GetTaskConfigsByUserID(ctx context.Context, userID int) ([]userDB.UserTaskConfig, error) {
+	return r.configs, r.err
+}
+func (r *fakeTaskConfigRepo) GetTaskConfig(ctx context.Context, userID int, taskType string) (*userDB.UserTaskConfig, error) {
+	return nil, nil
+}
+func (r *fakeTaskConfigRepo) DeleteTaskConfig(ctx context.Context, userID int, taskType string) error {
+	r.deleteUserID = userID
+	r.deleteType = taskType
+	return r.err
+}
+func (r *fakeTaskConfigRepo) ListEnabledTaskSchedules(ctx context.Context) ([]userDB.UserTaskSchedule, error) {
+	return r.schedules, r.listErr
+}
+func (r *fakeTaskConfigRepo) GetTaskScheduleByID(ctx context.Context, taskConfigID int) (*userDB.UserTaskSchedule, error) {
+	return r.scheduleByID, r.getScheduleErr
+}
+func (r *fakeTaskConfigRepo) EnsureTaskRuntime(ctx context.Context, taskConfigID int, nextRunAt int64) error {
+	return nil
+}
+func (r *fakeTaskConfigRepo) EnsureTaskRuntimes(ctx context.Context, seeds []userDB.TaskRuntimeSeed) error {
+	r.seeds = append([]userDB.TaskRuntimeSeed(nil), seeds...)
+	return r.ensureErr
+}
+func (r *fakeTaskConfigRepo) UpdateTaskRuntimeNextRunAt(ctx context.Context, taskConfigID int, nextRunAt int64) error {
+	r.nextRunTaskID = taskConfigID
+	r.nextRunAt = nextRunAt
+	return r.updateNextRunErr
+}
+func (r *fakeTaskConfigRepo) UpdateTaskRuntimeAfterRun(ctx context.Context, input userDB.TaskRuntimeUpdate) error {
+	r.runtimeUpdate = input
+	return r.updateRuntimeErr
+}
+
+type fakeElectricityTaskRepo struct {
+	last userDB.UserElectricityTaskUpdate
+	err  error
+}
+
+func (r *fakeElectricityTaskRepo) CreateElectricityTask(ctx context.Context, input userDB.UserElectricityTaskCreate) error {
+	return nil
+}
+func (r *fakeElectricityTaskRepo) GetElectricityTaskConfig(ctx context.Context, userID int) (*userDB.UserElectricityTaskResult, error) {
+	return nil, nil
+}
+func (r *fakeElectricityTaskRepo) UpsertElectricityTask(ctx context.Context, input userDB.UserElectricityTaskUpdate) error {
+	r.last = input
+	return r.err
+}
+func (r *fakeElectricityTaskRepo) DeleteElectricityTaskConfig(ctx context.Context, userID int) error {
+	return nil
+}
+
+type fakeGradeTaskRepo struct {
+	last userDB.UserGradeTaskUpdate
+	err  error
+}
+
+func (r *fakeGradeTaskRepo) CreateGradeTask(ctx context.Context, input userDB.UserGradeTaskCreate) error {
+	return nil
+}
+func (r *fakeGradeTaskRepo) GetGradeTaskConfig(ctx context.Context, userID int) (*userDB.UserGradeTaskResult, error) {
+	return nil, nil
+}
+func (r *fakeGradeTaskRepo) UpsertGradeTask(ctx context.Context, input userDB.UserGradeTaskUpdate) error {
+	r.last = input
+	return r.err
+}
+func (r *fakeGradeTaskRepo) DeleteGradeTaskConfig(ctx context.Context, userID int) error { return nil }
+
+func TestTaskConfigServiceHasBoundEmail(t *testing.T) {
+	email := "student@example.com"
+	ctx := context.Background()
+
+	tests := []struct {
+		name string
+		user *userDB.User
+		want bool
+	}{
+		{name: "bound", user: &userDB.User{Email: &email}, want: true},
+		{name: "nil email", user: &userDB.User{}, want: false},
+		{name: "empty email", user: &userDB.User{Email: ptrString("")}, want: false},
+	}
+
+	for i, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &fakeUserRepo{users: map[string]*userDB.User{strconv.Itoa(i + 1): tt.user}}
+			svc := NewTaskConfigService(repo, nil, nil, nil)
+
+			got, err := svc.HasBoundEmail(ctx, i+1)
+
+			require.NoError(t, err)
+			require.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestTaskConfigServiceHasBoundEmailPropagatesError(t *testing.T) {
+	wantErr := errors.New("db down")
+	svc := NewTaskConfigService(&fakeUserRepo{err: wantErr}, nil, nil, nil)
+
+	got, err := svc.HasBoundEmail(context.Background(), 1)
+
+	require.False(t, got)
+	require.ErrorIs(t, err, wantErr)
+}
+
+func TestTaskConfigServiceListTasksMapsRepositoryModels(t *testing.T) {
+	repo := &fakeTaskConfigRepo{configs: []userDB.UserTaskConfig{
+		{TaskType: userDB.TaskTypeElectricity, Enabled: true, WindowStartMinute: 480, WindowEndMinute: 720, CheckIntervalMinutes: 30},
+		{TaskType: userDB.TaskTypeGrade, Enabled: false, WindowStartMinute: 60, WindowEndMinute: 120, CheckIntervalMinutes: 1440},
+	}}
+	svc := NewTaskConfigService(nil, repo, nil, nil)
+
+	got, err := svc.ListTasks(context.Background(), 42)
+
+	require.NoError(t, err)
+	require.Equal(t, []TaskConfigResponse{
+		{TaskType: userDB.TaskTypeElectricity, Enabled: true, WindowStartMinute: 480, WindowEndMinute: 720, CheckIntervalMinutes: 30},
+		{TaskType: userDB.TaskTypeGrade, Enabled: false, WindowStartMinute: 60, WindowEndMinute: 120, CheckIntervalMinutes: 1440},
+	}, got.Tasks)
+}
+
+func TestTaskConfigServiceUpsertsAndDeletes(t *testing.T) {
+	air := 12.5
+	room := 20.0
+	elecRepo := &fakeElectricityTaskRepo{}
+	gradeRepo := &fakeGradeTaskRepo{}
+	taskRepo := &fakeTaskConfigRepo{}
+	svc := NewTaskConfigService(nil, taskRepo, elecRepo, gradeRepo)
+	ctx := context.Background()
+
+	err := svc.UpsertElectricityTask(ctx, 7, UpsertElectricityRequest{
+		Enabled: true, WindowStartMinute: 10, WindowEndMinute: 20, CheckIntervalMinutes: 5,
+		AirRemindThreshold: &air, RoomRemindThreshold: &room,
+	})
+	require.NoError(t, err)
+	require.Equal(t, userDB.UserElectricityTaskUpdate{
+		UserID: 7, Enabled: true, WindowStartMinute: 10, WindowEndMinute: 20, CheckIntervalMinutes: 5,
+		AirRemindThreshold: &air, RoomRemindThreshold: &room,
+	}, elecRepo.last)
+
+	err = svc.UpsertGradeTask(ctx, 8, UpsertGradeRequest{Enabled: true, WindowStartMinute: 30, WindowEndMinute: 40, CheckIntervalMinutes: 15})
+	require.NoError(t, err)
+	require.Equal(t, userDB.UserGradeTaskUpdate{UserID: 8, Enabled: true, WindowStartMinute: 30, WindowEndMinute: 40, CheckIntervalMinutes: 15}, gradeRepo.last)
+
+	err = svc.DeleteTask(ctx, 9, userDB.TaskTypeGrade)
+	require.NoError(t, err)
+	require.Equal(t, 9, taskRepo.deleteUserID)
+	require.Equal(t, userDB.TaskTypeGrade, taskRepo.deleteType)
+}
+
+func TestSchedulerExecuteTaskRejectsUnsupportedType(t *testing.T) {
+	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+
+	err := s.executeTask(context.Background(), userDB.UserTaskSchedule{TaskType: "unknown"})
+
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "不支持的任务类型")
+}
+
+func TestSchedulerLoadSchedulesSeedsMissingRuntimeAndBuildsQueue(t *testing.T) {
+	now := time.Now()
+	repo := &fakeTaskConfigRepo{schedules: []userDB.UserTaskSchedule{
+		{TaskConfigID: 1, UserID: 10, TaskType: userDB.TaskTypeElectricity, Enabled: true, WindowStartMinute: 8 * 60, WindowEndMinute: 20 * 60, CheckIntervalMinutes: 30},
+		{TaskConfigID: 2, UserID: 11, TaskType: userDB.TaskTypeGrade, Enabled: true, WindowStartMinute: 8 * 60, WindowEndMinute: 20 * 60, CheckIntervalMinutes: 30, NextRunAt: now.Add(time.Hour).Unix()},
+	}}
+	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+
+	err := s.loadSchedules(context.Background())
+
+	require.NoError(t, err)
+	require.Len(t, repo.seeds, 1)
+	require.Equal(t, 1, repo.seeds[0].TaskConfigID)
+	require.Greater(t, repo.seeds[0].NextRunAt, int64(0))
+	require.Len(t, s.queue, 2)
+	require.Len(t, s.tasks, 2)
+	require.Equal(t, int64(1), s.versions[1])
+	require.Equal(t, int64(1), s.versions[2])
+}
+
+func TestSchedulerLoadSchedulesReturnsListAndSeedErrors(t *testing.T) {
+	listErr := errors.New("list failed")
+	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, &fakeTaskConfigRepo{listErr: listErr}, nil, nil, nil)
+	require.ErrorIs(t, s.loadSchedules(context.Background()), listErr)
+
+	ensureErr := errors.New("seed failed")
+	repo := &fakeTaskConfigRepo{
+		schedules: []userDB.UserTaskSchedule{{TaskConfigID: 1, WindowStartMinute: 8 * 60, WindowEndMinute: 20 * 60, CheckIntervalMinutes: 30}},
+		ensureErr: ensureErr,
+	}
+	s = NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+	require.ErrorIs(t, s.loadSchedules(context.Background()), ensureErr)
+}
+
+func TestSchedulerRefreshTaskRemovesDisabledSchedule(t *testing.T) {
+	repo := &fakeTaskConfigRepo{scheduleByID: &userDB.UserTaskSchedule{TaskConfigID: 7, Enabled: false}}
+	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+	s.mu.Lock()
+	s.pushOrReplaceLocked(&schedulerTask{schedule: userDB.UserTaskSchedule{TaskConfigID: 7}, nextRun: time.Now().Add(time.Hour), index: -1})
+	s.mu.Unlock()
+
+	err := s.RefreshTask(context.Background(), 7)
+
+	require.NoError(t, err)
+	require.Empty(t, s.queue)
+	require.Nil(t, s.tasks[7])
+	require.Zero(t, repo.nextRunTaskID)
+}
+
+func TestSchedulerRefreshTaskRecalculatesNextRunAndReplacesQueue(t *testing.T) {
+	repo := &fakeTaskConfigRepo{scheduleByID: &userDB.UserTaskSchedule{
+		TaskConfigID: 8, UserID: 20, TaskType: userDB.TaskTypeGrade, Enabled: true,
+		WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 45,
+	}}
+	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+
+	before := time.Now().Add(45 * time.Minute).Unix()
+	err := s.RefreshTask(context.Background(), 8)
+	after := time.Now().Add(45 * time.Minute).Unix()
+
+	require.NoError(t, err)
+	require.Equal(t, 8, repo.nextRunTaskID)
+	require.GreaterOrEqual(t, repo.nextRunAt, before)
+	require.LessOrEqual(t, repo.nextRunAt, after)
+	require.Len(t, s.queue, 1)
+	require.Equal(t, repo.nextRunAt, s.tasks[8].schedule.NextRunAt)
+	require.Equal(t, int64(1), s.versions[8])
+}
+
+func TestSchedulerRefreshTaskPropagatesRepositoryErrors(t *testing.T) {
+	getErr := errors.New("get failed")
+	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, &fakeTaskConfigRepo{getScheduleErr: getErr}, nil, nil, nil)
+	require.ErrorIs(t, s.RefreshTask(context.Background(), 1), getErr)
+
+	updateErr := errors.New("update next failed")
+	repo := &fakeTaskConfigRepo{
+		scheduleByID:     &userDB.UserTaskSchedule{TaskConfigID: 1, Enabled: true, WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 10},
+		updateNextRunErr: updateErr,
+	}
+	s = NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+	require.ErrorIs(t, s.RefreshTask(context.Background(), 1), updateErr)
+}
+
+func TestSchedulerFinishTaskUpdatesRuntimeAndRequeuesSuccess(t *testing.T) {
+	repo := &fakeTaskConfigRepo{}
+	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+	task := &schedulerTask{schedule: userDB.UserTaskSchedule{
+		TaskConfigID: 3, UserID: 30, TaskType: userDB.TaskTypeGrade,
+		WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 15, FailCount: 2, LastError: "old",
+	}, index: -1}
+	s.mu.Lock()
+	s.pushOrReplaceLocked(task)
+	s.mu.Unlock()
+	heapTask := s.popDue(time.Now().Add(time.Hour))
+	require.NotNil(t, heapTask)
+
+	s.finishTask(context.Background(), heapTask, true, nil)
+
+	require.Equal(t, 3, repo.runtimeUpdate.TaskConfigID)
+	require.True(t, repo.runtimeUpdate.Success)
+	require.Empty(t, repo.runtimeUpdate.LastError)
+	require.Greater(t, repo.runtimeUpdate.LastRunAt, int64(0))
+	require.Equal(t, repo.runtimeUpdate.LastRunAt, repo.runtimeUpdate.LastSuccessAt)
+	require.Len(t, s.queue, 1)
+	require.Equal(t, 0, s.tasks[3].schedule.FailCount)
+	require.Empty(t, s.tasks[3].schedule.LastError)
+}
+
+func TestSchedulerFinishTaskRecordsFailureAndTruncatesError(t *testing.T) {
+	repo := &fakeTaskConfigRepo{}
+	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+	task := &schedulerTask{schedule: userDB.UserTaskSchedule{
+		TaskConfigID: 4, UserID: 40, TaskType: userDB.TaskTypeElectricity,
+		WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 15, FailCount: 1,
+	}, index: -1}
+	s.mu.Lock()
+	s.pushOrReplaceLocked(task)
+	s.mu.Unlock()
+	heapTask := s.popDue(time.Now().Add(time.Hour))
+	require.NotNil(t, heapTask)
+
+	s.finishTask(context.Background(), heapTask, false, errors.New(strings.Repeat("错误", 400)))
+
+	require.False(t, repo.runtimeUpdate.Success)
+	require.NotEmpty(t, repo.runtimeUpdate.LastError)
+	require.LessOrEqual(t, len(repo.runtimeUpdate.LastError), 512)
+	require.Len(t, s.queue, 1)
+	require.Equal(t, 2, s.tasks[4].schedule.FailCount)
+	require.Equal(t, repo.runtimeUpdate.LastError, s.tasks[4].schedule.LastError)
+}
+
+func TestSchedulerFinishTaskDropsStaleVersion(t *testing.T) {
+	repo := &fakeTaskConfigRepo{}
+	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+	task := &schedulerTask{schedule: userDB.UserTaskSchedule{TaskConfigID: 5, WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 15}, version: 1, index: -1}
+	s.versions[5] = 2
+
+	s.finishTask(context.Background(), task, true, nil)
+
+	require.Zero(t, repo.runtimeUpdate.TaskConfigID)
+	require.Empty(t, s.queue)
+}
+
+func ptrString(s string) *string { return &s }

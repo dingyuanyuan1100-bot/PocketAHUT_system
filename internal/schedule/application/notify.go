@@ -47,7 +47,7 @@ type gradeTmplData struct {
 
 // ---------- 模板渲染 ----------
 
-func (s *Scheduler) renderElectricityBody(user *userDB.User, dorm *dormDB.DormBinding, balance *electricityApp.BalanceResult) string {
+func (s *Scheduler) renderElectricityBody(user *userDB.User, dorm *dormDB.DormBinding, balance *electricityApp.BalanceResult, airThreshold, roomThreshold float64) string {
 	data := electricityTmplData{
 		Username:               user.Username,
 		DormAddr:               fmt.Sprintf("%s-%s-%s", dorm.Xiaoqu, dorm.LdId, dorm.RoomNo),
@@ -55,10 +55,10 @@ func (s *Scheduler) renderElectricityBody(user *userDB.User, dorm *dormDB.DormBi
 		AirRemainAmpFormatted:  fmt.Sprintf("%.2f", balance.AirRemainAmp),
 		RoomRemainAmp:          balance.RoomRemainAmp,
 		RoomRemainAmpFormatted: fmt.Sprintf("%.2f", balance.RoomRemainAmp),
-		ThresholdAir:           s.airThreshold,
-		ThresholdAirFormatted:  fmt.Sprintf("%.1f", s.airThreshold),
-		ThresholdRoom:          s.roomThreshold,
-		ThresholdRoomFormatted: fmt.Sprintf("%.1f", s.roomThreshold),
+		ThresholdAir:           airThreshold,
+		ThresholdAirFormatted:  fmt.Sprintf("%.1f", airThreshold),
+		ThresholdRoom:          roomThreshold,
+		ThresholdRoomFormatted: fmt.Sprintf("%.1f", roomThreshold),
 		Email:                  *user.Email,
 		Year:                   time.Now().Year(),
 	}

@@ -24,8 +24,8 @@ import (
 	perfApp "github.com/domye/campus/internal/perf_metrics/application"
 	perfIF "github.com/domye/campus/internal/perf_metrics/interfaces"
 	"github.com/domye/campus/middleware"
-	schedulerApp "github.com/domye/campus/internal/scheduler/application"
-	schedulerIF "github.com/domye/campus/internal/scheduler/interfaces"
+	schedulerApp "github.com/domye/campus/internal/schedule/application"
+	schedulerIF "github.com/domye/campus/internal/schedule/interfaces"
 	"github.com/domye/campus/internal/shared"
 	statusIF "github.com/domye/campus/internal/status/interfaces"
 	userIF "github.com/domye/campus/internal/user/interfaces"
@@ -80,6 +80,8 @@ func initRepos(in *Input) *repos {
 		userDB:           userDB.NewUserRepo(db),
 		userSessionDB:    userDB.NewUserSessionRepo(db),
 		userTaskConfigDB: userDB.NewUserTaskConfigRepo(db),
+		userElecTaskDB:   userDB.NewUserElectricityTaskConfigRepo(db),
+		userGradeTaskDB:  userDB.NewUserGradeTaskConfigRepo(db),
 
 		canteenCache:   canteenCache.NewCanteenCacheRepo(redis.NewClient(rdb)),
 		extSysUserCred: extSysUserCache.NewSysCredentialRepo(rdb),
@@ -162,7 +164,12 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 
 // initScheduler 初始化调度器并返回其 Registrant。
 func initScheduler(in *Input, r *repos, svcs *services) router.Registrant {
-	taskHandler := schedulerIF.NewHandler(nil, &r.userDB, &r.userTaskConfigDB)
+	taskConfigSvc := schedulerApp.NewTaskConfigService(
+		&r.userDB,
+		&r.userTaskConfigDB,
+		&r.userElecTaskDB,
+		&r.userGradeTaskDB)
+	taskHandler := schedulerIF.NewHandler(nil, taskConfigSvc)
 
 	if in.Config.Scheduler.Enabled {
 		schedulerCfg := schedulerApp.SchedulerConfig{
@@ -171,14 +178,24 @@ func initScheduler(in *Input, r *repos, svcs *services) router.Registrant {
 			AutoDisableGradeDays:       in.Config.Scheduler.AutoDisableGradeDays,
 			AutoDisableElectricityDays: in.Config.Scheduler.AutoDisableElectricityDays,
 		}
-		sch := schedulerApp.NewScheduler(schedulerCfg, svcs.electricitySvc, svcs.jwxtSvc, in.ClientFactory.MailClient(), r.kvCache, &r.userDB, &r.userTaskConfigDB, r.dormDB, r.extSysUserDB)
+		sch := schedulerApp.NewScheduler(
+			schedulerCfg,
+			svcs.electricitySvc,
+			svcs.jwxtSvc,
+			in.ClientFactory.MailClient(),
+			r.kvCache,
+			&r.userDB,
+			&r.userTaskConfigDB,
+			&r.userElecTaskDB,
+			r.dormDB,
+			r.extSysUserDB)
 		if err := sch.SetElectricityTemplate(in.Templates.LowElectricity); err != nil {
 			common.SysError(err.Error())
 		}
 		if err := sch.SetGradeTemplate(in.Templates.GradeUpdate); err != nil {
 			common.SysError(err.Error())
 		}
-		taskHandler = schedulerIF.NewHandler(sch, &r.userDB, &r.userTaskConfigDB)
+		taskHandler = schedulerIF.NewHandler(sch, taskConfigSvc)
 		// 创建与应用程序关闭信号关联的生命周期 context
 		schedCtx, schedCancel := context.WithCancel(context.Background())
 		common.Go(func() {

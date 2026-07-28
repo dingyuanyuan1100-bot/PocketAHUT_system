@@ -67,6 +67,9 @@ var migrateModels = []any{
 	&notificationDB.Notification{},
 	&commentDB.Comment{},
 	&userDB.UserTaskConfig{},
+	&userDB.UserElectricityTaskConfig{},
+	&userDB.UserGradeTaskConfig{},
+	&userDB.UserTaskRuntime{},
 
 	&perfmetricsdb.PerfMetric{},
 	&perfmetricsdb.MonitoredPath{},

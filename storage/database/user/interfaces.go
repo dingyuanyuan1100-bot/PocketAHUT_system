@@ -34,11 +34,28 @@ type UserSessionRepoInterface interface {
 // UserTaskConfigRepoInterface 用户任务配置仓库接口
 type UserTaskConfigRepoInterface interface {
 	GetTaskConfigsByUserID(ctx context.Context, userID int) ([]UserTaskConfig, error)
-	UpsertTaskConfig(ctx context.Context, cfg *UserTaskConfig) error
-	DeleteTaskConfig(ctx context.Context, userID int, taskType string) error
-	GetElectricityConfigsByPushTime(ctx context.Context, hhmm string) ([]UserTaskConfig, error)
-	GetEnabledGradeConfigs(ctx context.Context) ([]UserTaskConfig, error)
-	GetDueGradeConfigs(ctx context.Context, nowUnix int64) ([]UserTaskConfig, error)
-	UpdateTaskConfigCheckTime(ctx context.Context, id int) error
 	GetTaskConfig(ctx context.Context, userID int, taskType string) (*UserTaskConfig, error)
+	DeleteTaskConfig(ctx context.Context, userID int, taskType string) error
+	ListEnabledTaskSchedules(ctx context.Context) ([]UserTaskSchedule, error)
+	GetTaskScheduleByID(ctx context.Context, taskConfigID int) (*UserTaskSchedule, error)
+	EnsureTaskRuntime(ctx context.Context, taskConfigID int, nextRunAt int64) error
+	EnsureTaskRuntimes(ctx context.Context, seeds []TaskRuntimeSeed) error
+	UpdateTaskRuntimeNextRunAt(ctx context.Context, taskConfigID int, nextRunAt int64) error
+	UpdateTaskRuntimeAfterRun(ctx context.Context, input TaskRuntimeUpdate) error
+}
+
+// UserElectricityTaskConfigRepoInterface 用户电费任务配置仓库接口
+type UserElectricityTaskConfigRepoInterface interface {
+	CreateElectricityTask(ctx context.Context, input UserElectricityTaskCreate) error
+	GetElectricityTaskConfig(ctx context.Context, userID int) (*UserElectricityTaskResult, error)
+	UpsertElectricityTask(ctx context.Context, input UserElectricityTaskUpdate) error
+	DeleteElectricityTaskConfig(ctx context.Context, userID int) error
+}
+
+// UserGradeTaskConfigRepoInterface 用户成绩任务配置仓库接口
+type UserGradeTaskConfigRepoInterface interface {
+	CreateGradeTask(ctx context.Context, input UserGradeTaskCreate) error
+	GetGradeTaskConfig(ctx context.Context, userID int) (*UserGradeTaskResult, error)
+	UpsertGradeTask(ctx context.Context, input UserGradeTaskUpdate) error
+	DeleteGradeTaskConfig(ctx context.Context, userID int) error
 }
