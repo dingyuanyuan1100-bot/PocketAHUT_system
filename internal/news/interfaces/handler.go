@@ -1,6 +1,8 @@
 package interfaces
 
 import (
+	"context"
+
 	"github.com/domye/campus/internal/news/application"
 	"github.com/domye/campus/middleware"
 	"github.com/gin-gonic/gin"
@@ -8,13 +10,20 @@ import (
 	"github.com/domye/campus/pkg/response"
 )
 
+// ServiceInterface 新闻业务接口，便于测试 mock
+type ServiceInterface interface {
+	GetNews(ctx context.Context, newsType application.NewsType) ([]application.NewsItem, error)
+	GetAllNews(ctx context.Context) ([]application.NewsItem, error)
+	GetArticleContent(ctx context.Context, articleURL string, userID string) (*application.ArticleContent, error)
+}
+
 // Handler 新闻 HTTP 处理器
 type Handler struct {
-	svc *application.Service
+	svc ServiceInterface
 }
 
 // NewHandler 创建新闻处理器
-func NewHandler(s *application.Service) *Handler {
+func NewHandler(s ServiceInterface) *Handler {
 	return &Handler{svc: s}
 }
 

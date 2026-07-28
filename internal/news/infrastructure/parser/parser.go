@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"bytes"
 	"fmt"
 	"regexp"
 	"strings"
@@ -9,9 +10,16 @@ import (
 	"github.com/domye/campus/internal/news/domain"
 )
 
-// ParseAcademicNotifications 解析学业通知/公告通知 HTML
-func ParseAcademicNotifications(html string, baseURL string) ([]domain.NewsItem, error) {
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
+// 包级编译复用，避免每次调用重新编译
+var (
+	whitespaceRe = regexp.MustCompile(`\s+`)
+	dateRe       = regexp.MustCompile(`(\d{4})年(\d{1,2})月(\d{1,2})日`)
+	baseURLRe    = regexp.MustCompile(`^(https?://[^/]+)`)
+)
+
+// ParseAcademicNotifications 解析学业通知/公告通知 HTML bytes
+func ParseAcademicNotifications(body []byte, baseURL string) ([]domain.NewsItem, error) {
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -57,9 +65,9 @@ func ParseAcademicNotifications(html string, baseURL string) ([]domain.NewsItem,
 	return list, nil
 }
 
-// ParseSchoolNews 解析学校要闻 HTML
-func ParseSchoolNews(html string, baseURL string) ([]domain.NewsItem, error) {
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
+// ParseSchoolNews 解析学校要闻 HTML bytes
+func ParseSchoolNews(body []byte, baseURL string) ([]domain.NewsItem, error) {
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -104,9 +112,9 @@ func ParseSchoolNews(html string, baseURL string) ([]domain.NewsItem, error) {
 	return list, nil
 }
 
-// ParseArticleContent 解析文章正文 HTML，补全图片和链接为绝对路径，提取标题
-func ParseArticleContent(html string, articleURL string) (*domain.ArticleContent, error) {
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
+// ParseArticleContent 解析文章正文 HTML bytes，补全图片和链接为绝对路径，提取标题
+func ParseArticleContent(body []byte, articleURL string) (*domain.ArticleContent, error) {
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("解析文章失败: %w", err)
 	}
@@ -180,16 +188,12 @@ func normalizeText(s string) string {
 	if s == "" {
 		return ""
 	}
-	// 将连续的空白字符替换为单个空格
-	re := regexp.MustCompile(`\s+`)
-	return re.ReplaceAllString(s, " ")
+	return whitespaceRe.ReplaceAllString(s, " ")
 }
 
 // getBaseURL 从文章URL中提取基础URL（协议+域名）
 func getBaseURL(rawURL string) string {
-	// 简单提取协议和域名
-	re := regexp.MustCompile(`^(https?://[^/]+)`)
-	matches := re.FindStringSubmatch(rawURL)
+	matches := baseURLRe.FindStringSubmatch(rawURL)
 	if len(matches) > 1 {
 		return matches[1]
 	}
@@ -209,8 +213,7 @@ func resolveURL(src, baseURL string) string {
 
 // formatDate 将日期从"2026年01月05日"格式转换为"2026-01-05"格式
 func formatDate(dateStr string) string {
-	re := regexp.MustCompile(`(\d{4})年(\d{1,2})月(\d{1,2})日`)
-	matches := re.FindStringSubmatch(dateStr)
+	matches := dateRe.FindStringSubmatch(dateStr)
 	if len(matches) == 4 {
 		year := matches[1]
 		month := matches[2]

@@ -12,6 +12,7 @@ import (
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	logDB "github.com/domye/campus/storage/database/log"
 	notificationDB "github.com/domye/campus/storage/database/notification"
+	perfmetricsdb "github.com/domye/campus/storage/database/perf_metrics"
 	userDB "github.com/domye/campus/storage/database/user"
 	"gorm.io/gorm"
 )
@@ -69,6 +70,9 @@ var migrateModels = []any{
 	&userDB.UserElectricityTaskConfig{},
 	&userDB.UserGradeTaskConfig{},
 	&userDB.UserTaskRuntime{},
+
+	&perfmetricsdb.PerfMetric{},
+	&perfmetricsdb.MonitoredPath{},
 }
 
 func migrateDB(db *gorm.DB) error {
@@ -77,7 +81,33 @@ func migrateDB(db *gorm.DB) error {
 	}
 	// 同步所有自增主键的序列，防止序列落后于已有数据导致 duplicate key 错误
 	syncSequences(db)
+	// 创建 pg_trgm GIN 索引以加速 ILIKE/LIKE 模糊搜索
+	// 前提：PostgreSQL 已安装 pg_trgm 扩展
+	ensureTrgmIndexes(db)
 	return nil
+}
+
+// ensureTrgmIndexes 为经常使用 LIKE/ILIKE 搜索的文本列创建 pg_trgm GIN 索引。
+// 使用 IF NOT EXISTS，可安全重复执行。
+func ensureTrgmIndexes(db *gorm.DB) {
+	indexes := []struct {
+		table string
+		col   string
+		name  string
+	}{
+		{"windows", "name", "idx_windows_name_trgm"},
+		{"dishes", "name", "idx_dishes_name_trgm"},
+		{"map_places", "name", "idx_map_places_name_trgm"},
+		{"map_places", "description", "idx_map_places_desc_trgm"},
+	}
+	for _, idx := range indexes {
+		sql := "CREATE INDEX IF NOT EXISTS " + idx.name +
+			" ON " + idx.table + " USING GIN (" + idx.col + " gin_trgm_ops)"
+		if err := db.Exec(sql).Error; err != nil {
+			// 若 pg_trgm 扩展未安装，索引创建会失败。不阻塞启动，仅打警告日志。
+			common.SysError("创建全文搜索索引失败 (" + idx.name + "): " + err.Error())
+		}
+	}
 }
 
 func syncSequences(db *gorm.DB) {

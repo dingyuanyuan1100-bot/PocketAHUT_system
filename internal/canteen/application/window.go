@@ -2,15 +2,17 @@ package application
 
 import (
 	"context"
+	"time"
 
-	canteenDB "github.com/domye/campus/storage/database/canteen"
+	"github.com/domye/campus/common"
 	"github.com/domye/campus/pkg/apperror"
+	canteenDB "github.com/domye/campus/storage/database/canteen"
+	canteenCache "github.com/domye/campus/storage/redis/canteen"
 )
 
 // ---------- 窗口 ----------
 
-func (s *Service) ListWindows(q *WindowQuery) (*apperror.PaginatedRows, error) {
-	ctx := context.Background()
+func (s *Service) ListWindows(ctx context.Context, q *WindowQuery) (*apperror.PaginatedRows, error) {
 	paramsHash := s.cacheRepo.WindowsKey(q)
 	var cached apperror.PaginatedRows
 	if err := s.cacheRepo.GetWindows(ctx, paramsHash, &cached); err == nil {
@@ -22,30 +24,37 @@ func (s *Service) ListWindows(q *WindowQuery) (*apperror.PaginatedRows, error) {
 		return nil, err
 	}
 	result := &apperror.PaginatedRows{Total: total, Rows: list}
-	_ = s.cacheRepo.SetWindows(ctx, paramsHash, result, cacheTTLWindows)
+	_ = s.cacheRepo.SetWindows(ctx, paramsHash, result, time.Duration(s.ttlConfig.Windows)*time.Second)
 	return result, nil
 }
 
-func (s *Service) CreateWindow(ctx context.Context, w *canteenDB.Window) error {
-	if err := s.dbRepo.CreateWindow(context.Background(), w); err != nil {
-		return err
+func (s *Service) CreateWindow(ctx context.Context, req *CreateWindowRequest) (*canteenDB.Window, error) {
+	win := &canteenDB.Window{
+		CanteenID: req.CanteenID,
+		CampusID:  req.CampusID,
+		Name:      req.Name,
+		Desc:      common.StringPtr(req.Desc),
+		Status:    req.Status,
 	}
-	s.invalidateCache(ctx, "cache:canteen:windows")
-	return nil
+	if err := s.dbRepo.CreateWindow(ctx, win); err != nil {
+		return nil, err
+	}
+	s.invalidateCache(ctx, canteenCache.CacheKeyWindows)
+	return win, nil
 }
 
 func (s *Service) UpdateWindow(ctx context.Context, id int, data map[string]any) error {
-	if err := s.dbRepo.UpdateWindow(context.Background(), id, data); err != nil {
+	if err := s.dbRepo.UpdateWindow(ctx, id, data); err != nil {
 		return err
 	}
-	s.invalidateCache(ctx, "cache:canteen:windows")
+	s.invalidateCache(ctx, canteenCache.CacheKeyWindows)
 	return nil
 }
 
 func (s *Service) DeleteWindow(ctx context.Context, id int) error {
-	if err := s.dbRepo.DeleteWindow(context.Background(), id); err != nil {
+	if err := s.dbRepo.DeleteWindow(ctx, id); err != nil {
 		return err
 	}
-	s.invalidateCache(ctx, "cache:canteen:windows")
+	s.invalidateCache(ctx, canteenCache.CacheKeyWindows)
 	return nil
 }

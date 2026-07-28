@@ -21,10 +21,11 @@ type Config struct {
 	Electricity ElectricityConfig `toml:"electricity"`
 	Mail        MailConfig        `toml:"mail"`
 	EmailVerify EmailVerifyConfig `toml:"email_verify"`
+	Canteen     CanteenConfig     `toml:"canteen"`
 	RateLimit   RateLimitConfig   `toml:"rate_limit"`
 	Scheduler   SchedulerConfig   `toml:"scheduler"`
 	WeChat      WeChatConfig      `toml:"wechat"`
-
+	PerfMetrics PerfMetricsConfig `toml:"perf_metrics"`
 }
 
 type AppConfig struct {
@@ -73,8 +74,6 @@ type WeChatConfig struct {
 	AppSecret string `toml:"app_secret"`
 }
 
-
-
 type MailConfig struct {
 	Host     string `toml:"host"`
 	Port     int    `toml:"port"`
@@ -100,6 +99,14 @@ type SchedulerConfig struct {
 	AutoDisableElectricityDays int     `toml:"auto_disable_electricity_days"`
 }
 
+// CanteenConfig 食堂缓存 TTL 配置（单位：秒）
+type CanteenConfig struct {
+	CacheTTLWindows    int `toml:"cache_ttl_windows"`
+	CacheTTLCategories int `toml:"cache_ttl_categories"`
+	CacheTTLDishes     int `toml:"cache_ttl_dishes"`
+	CacheTTLCompare    int `toml:"cache_ttl_compare"`
+}
+
 // RateLimitConfig 限流配置
 type RateLimitConfig struct {
 	Auth   RateLimitBucketConfig `toml:"auth"`
@@ -111,6 +118,14 @@ type RateLimitConfig struct {
 type RateLimitBucketConfig struct {
 	Rate  float64 `toml:"rate"`  // 每秒允许的请求数
 	Burst int     `toml:"burst"` // 令牌桶容量（允许的突发请求数）
+}
+
+// PerfMetricsConfig 性能监控配置
+type PerfMetricsConfig struct {
+	Enabled       *bool `toml:"enabled"`
+	BucketMinutes int   `toml:"bucket_minutes"`
+	FlushInterval int   `toml:"flush_interval_minutes"`
+	RetentionDays int   `toml:"retention_days"`
 }
 
 var (

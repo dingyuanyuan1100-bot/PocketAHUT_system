@@ -8,14 +8,20 @@ import (
 	"github.com/domye/campus/pkg/response"
 )
 
+// ServiceInterface 图书馆业务接口，便于测试 mock
+type ServiceInterface interface {
+	SearchBooks(keyword string, page int) (*application.SearchResponse, error)
+	GetBookDetail(id string) (*application.BookDetail, error)
+}
+
 // Handler 图书馆 HTTP 处理器
 type Handler struct {
-	svc *application.Service
+	svc ServiceInterface
 }
 
 // NewHandler 创建图书馆处理器
-func NewHandler(svc *application.Service) *Handler {
-	return &Handler{svc: svc}
+func NewHandler(s ServiceInterface) *Handler {
+	return &Handler{svc: s}
 }
 
 // SearchBooks godoc

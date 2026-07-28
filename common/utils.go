@@ -19,18 +19,30 @@ func GetNetworkIps() []string {
 
 	for _, a := range ips {
 		if ipNet, ok := a.(*net.IPNet); ok && !ipNet.IP.IsLoopback() {
-			if ipNet.IP.To4() != nil {
-				ip := ipNet.IP.String()
-				// Include common private network ranges
-				if strings.HasPrefix(ip, "10.") ||
-					strings.HasPrefix(ip, "172.") ||
-					strings.HasPrefix(ip, "192.168.") {
-					networkIps = append(networkIps, ip)
-				}
+			ipv4 := ipNet.IP.To4()
+			if ipv4 == nil {
+				continue // 跳过IPv6地址
+			}
+			if isPrivateIPv4(ipv4) {
+				networkIps = append(networkIps, ipv4.String())
 			}
 		}
 	}
 	return networkIps
+}
+
+// 判断是否为私有IPv4地址
+func isPrivateIPv4(ipv4 []byte) bool {
+	switch {
+	case ipv4[0] == 10:
+		return true
+	case ipv4[0] == 172 && ipv4[1] >= 16 && ipv4[1] <= 31:
+		return true
+	case ipv4[0] == 192 && ipv4[1] == 168:
+		return true
+	default:
+		return false
+	}
 }
 
 //IsRunningInContainer 检测应用程序是否在容器内运行
@@ -85,5 +97,3 @@ func GetTimeString() string {
 	now := time.Now().UTC()
 	return fmt.Sprintf("%s%d", now.Format("20060102150405"), now.UnixNano()%1e9)
 }
-
-

@@ -3,12 +3,12 @@ package application
 import (
 	"context"
 	"errors"
-	"strconv"
 	"time"
 
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
 	userDB "github.com/domye/campus/storage/database/user"
+	"gorm.io/gorm"
 )
 
 // ---------- Comment DTO ----------
@@ -50,25 +50,72 @@ type CommentAdminListRow struct {
 	CampusName  string `json:"campus_name"`
 }
 
-var ErrCommentNotFound = errors.New("资源不存在")
+var (
+	ErrCommentNotFound  = errors.New("资源不存在")
+	ErrContentEmpty     = errors.New("评论内容不能为空")
+)
 
 // ---------- CommentService ----------
 
 // CommentService 评论服务
 type CommentService struct {
-	dbRepo   commentDB.RepoInterface
-	userRepo userDB.UserRepoInterface
+	dbRepo       commentDB.RepoInterface
+	userRepo     userDB.UserRepoInterface
+	windowRepo   canteenDB.RepoInterface
 }
 
 // NewCommentService 创建评论服务
-func NewCommentService(dbRepo commentDB.RepoInterface, userRepo userDB.UserRepoInterface) *CommentService {
-	return &CommentService{dbRepo: dbRepo, userRepo: userRepo}
+func NewCommentService(dbRepo commentDB.RepoInterface, userRepo userDB.UserRepoInterface, windowRepo canteenDB.RepoInterface) *CommentService {
+	return &CommentService{dbRepo: dbRepo, userRepo: userRepo, windowRepo: windowRepo}
+}
+
+// resolveUsername 批量查询用户 ID → 用户名映射。异常或空结果返回 nil。
+func (cs *CommentService) resolveUsername(ctx context.Context, userIDs []int) map[int]string {
+	userMap, err := cs.userRepo.GetUsersByIDs(ctx, userIDs)
+	if err != nil || len(userMap) == 0 {
+		return nil
+	}
+	result := make(map[int]string, len(userIDs))
+	for _, id := range userIDs {
+		if u, ok := userMap[id]; ok {
+			result[id] = u.Username
+		}
+	}
+	return result
+}
+
+const defaultUsername = "匿名用户"
+
+// collectIDs 从任意结构体切片中提取 int 字段。
+func collectIDs[T any](items []T, fn func(T) int) []int {
+	ids := make([]int, len(items))
+	for i, item := range items {
+		ids[i] = fn(item)
+	}
+	return ids
+}
+
+// lookupUsername 从用户名映射中查找用户名，缺失返回默认值。
+func lookupUsername(m map[int]string, userID int) string {
+	if m == nil {
+		return defaultUsername
+	}
+	if u, ok := m[userID]; ok {
+		return u
+	}
+	return defaultUsername
 }
 
 // Create 发表评论
 func (cs *CommentService) Create(ctx context.Context, windowID, userID int, content string) (*commentDB.Comment, error) {
 	if content == "" {
-		return nil, strconv.ErrSyntax
+		return nil, ErrContentEmpty
+	}
+	if _, err := cs.windowRepo.GetWindowByID(ctx, windowID); err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, errors.New("窗口不存在")
+		}
+		return nil, err
 	}
 	comment := &commentDB.Comment{
 		WindowID: windowID,
@@ -97,18 +144,12 @@ func (cs *CommentService) ListByWindow(ctx context.Context, windowID, page, size
 	}
 
 	list = make([]CommentVO, len(comments))
-	userIDs := make([]int, len(comments))
+	userIDs := collectIDs(comments, func(c commentDB.Comment) int { return c.UserID })
+	usernameMap := cs.resolveUsername(ctx, userIDs)
 	for i, c := range comments {
-		userIDs[i] = c.UserID
-	}
-	userMap, _ := cs.userRepo.GetUsersByIDs(ctx, userIDs)
-	for i, c := range comments {
-		username := "匿名用户"
-		if u, ok := userMap[c.UserID]; ok {
-			username = u.Username
-		}
 		list[i] = CommentVO{
-			ID: c.ID, UserID: c.UserID, Username: username,
+			ID: c.ID, UserID: c.UserID,
+			Username: lookupUsername(usernameMap, c.UserID),
 			Content: c.Content, Status: c.Status,
 			CreatedAt: c.CreatedAt, IsOwner: c.UserID == currentUserID,
 		}
@@ -171,20 +212,13 @@ func (cs *CommentService) AdminList(ctx context.Context, page, size int, statusF
 		return 0, nil, err
 	}
 
-	userIDs := make([]int, len(tmp))
-	for i, r := range tmp {
-		userIDs[i] = r.UserID
-	}
-	userMap, _ := cs.userRepo.GetUsersByIDs(ctx, userIDs)
+	userIDs := collectIDs(tmp, func(r commentDB.AdminCommentRow) int { return r.UserID })
+	usernameMap := cs.resolveUsername(ctx, userIDs)
 
 	rows = make([]CommentAdminListRow, len(tmp))
 	for i, r := range tmp {
-		username := "匿名用户"
-		if u, ok := userMap[r.UserID]; ok {
-			username = u.Username
-		}
 		rows[i] = CommentAdminListRow{
-			ID: r.ID, UserID: r.UserID, Username: username,
+			ID: r.ID, UserID: r.UserID, Username: lookupUsername(usernameMap, r.UserID),
 			Content: r.Content, Status: r.Status,
 			CreatedAt: r.CreatedAt.Format("2006-01-02 15:04:05"),
 			WindowID:  r.WindowID, WindowName: r.WindowName,
@@ -206,20 +240,13 @@ func (cs *CommentService) Random(ctx context.Context, limit int) ([]CommentRando
 		return nil, err
 	}
 
-	userIDs := make([]int, len(rows))
-	for i, r := range rows {
-		userIDs[i] = r.UserID
-	}
-	userMap, _ := cs.userRepo.GetUsersByIDs(ctx, userIDs)
+	userIDs := collectIDs(rows, func(r commentDB.RandomCommentRow) int { return r.UserID })
+	usernameMap := cs.resolveUsername(ctx, userIDs)
 
 	result := make([]CommentRandomVO, len(rows))
 	for i, r := range rows {
-		username := "匿名用户"
-		if u, ok := userMap[r.UserID]; ok {
-			username = u.Username
-		}
 		result[i] = CommentRandomVO{
-			ID: r.ID, Content: r.Content, Username: username,
+			ID: r.ID, Content: r.Content, Username: lookupUsername(usernameMap, r.UserID),
 			WindowID: r.WindowID, WindowName: r.WindowName,
 			CanteenName: canteenDB.CanteenNames[r.CanteenID],
 			CampusName:  canteenDB.CampusNames[r.CampusID],

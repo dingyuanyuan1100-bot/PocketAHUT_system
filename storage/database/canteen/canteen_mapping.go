@@ -1,5 +1,9 @@
 package canteen
 
+// 本文件定义校区、食堂的常量 ID 和名称映射。
+// 这些映射是静态配置（与数据库无关），新增或重命名食堂时需同步更新此文件。
+// 食堂的实际数据（窗口）存储在 windows 表中，通过 canteen_id 引用此处的常量。
+
 // CampusID 校区常量
 const (
 	CampusMain = 1 // 本部

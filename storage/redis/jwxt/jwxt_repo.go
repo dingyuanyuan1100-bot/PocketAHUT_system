@@ -10,8 +10,6 @@ import (
 )
 
 const (
-	dailyKeyPrefix        = "cache:jwxt:daily:%s:%s"
-	weeklyKeyPrefix       = "cache:jwxt:weekly:%s:%s"
 	examKeyPrefix         = "cache:jwxt:exam:%s:%s"
 	trainingPlanKeyPrefix = "cache:jwxt:training:%s"
 	textbookKeyPrefix     = "cache:jwxt:textbook:%s:%s"
@@ -26,22 +24,6 @@ type JwxtCacheRepo struct {
 // NewJwxtCacheRepo 创建教务缓存仓库
 func NewJwxtCacheRepo(client *goredis.Client) *JwxtCacheRepo {
 	return &JwxtCacheRepo{rc: redis.NewClient(client)}
-}
-
-func (r *JwxtCacheRepo) GetDaily(ctx context.Context, userID, date string, dest any) error {
-	return r.rc.GetJSON(ctx, fmt.Sprintf(dailyKeyPrefix, userID, date), dest)
-}
-
-func (r *JwxtCacheRepo) SetDaily(ctx context.Context, userID, date string, val any, ttl time.Duration) error {
-	return r.rc.SetJSON(ctx, fmt.Sprintf(dailyKeyPrefix, userID, date), val, ttl)
-}
-
-func (r *JwxtCacheRepo) GetWeekly(ctx context.Context, userID, date string, dest any) error {
-	return r.rc.GetJSON(ctx, fmt.Sprintf(weeklyKeyPrefix, userID, date), dest)
-}
-
-func (r *JwxtCacheRepo) SetWeekly(ctx context.Context, userID, date string, val any, ttl time.Duration) error {
-	return r.rc.SetJSON(ctx, fmt.Sprintf(weeklyKeyPrefix, userID, date), val, ttl)
 }
 
 func (r *JwxtCacheRepo) GetExam(ctx context.Context, userID, semester string, dest any) error {

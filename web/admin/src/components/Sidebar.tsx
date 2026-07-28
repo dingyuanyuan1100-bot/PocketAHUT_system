@@ -11,12 +11,12 @@ import {
   LuLayoutPanelTop,
   LuUtensils,
   LuTags,
-  LuBookKey,
   LuLogIn,
   LuLayoutDashboard,
   LuBell,
   LuMessageSquare,
   LuMap,
+  LuActivity,
 } from 'react-icons/lu'
 
 import type { PageKey } from '../App'
@@ -61,7 +61,13 @@ const groups: NavGroup[] = [
       { key: 'windows', label: '窗口', icon: <LuLayoutPanelTop size={20} /> },
       { key: 'dishes', label: '菜品', icon: <LuUtensils size={20} /> },
       { key: 'dish-categories', label: '菜品分类', icon: <LuTags size={20} /> },
-      { key: 'synonyms', label: '同义词', icon: <LuBookKey size={20} /> },
+    ],
+  },
+  {
+    label: '性能监控',
+    icon: <LuActivity size={20} />,
+    children: [
+      { key: 'monitored-paths', label: '路径管理', icon: <LuActivity size={20} /> },
     ],
   },
   {

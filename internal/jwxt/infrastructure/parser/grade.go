@@ -1,16 +1,16 @@
 package parser
 
 import (
+	"bytes"
 	"fmt"
-	"strings"
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/domye/campus/internal/jwxt/domain"
 )
 
-// ParserJwxtGrades 解析成绩列表 HTML
-func ParserJwxtGrades(htmlStr string) ([]domain.JwxtGradeResponse, error) {
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
+// ParserJwxtGradesBytes 解析成绩列表 HTML bytes（避免 []byte→string 全量拷贝）
+func ParserJwxtGradesBytes(body []byte) ([]domain.JwxtGradeResponse, error) {
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -51,9 +51,9 @@ func ParserJwxtGrades(htmlStr string) ([]domain.JwxtGradeResponse, error) {
 	return scoreList, nil
 }
 
-// ParserJwxtGradeDetail 解析成绩明细页 HTML（平时分/期末成绩明细）
-func ParserJwxtGradeDetail(htmlStr string) (*domain.JwxtGradeDetailResponse, error) {
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
+// ParserJwxtGradeDetailBytes 解析成绩明细页 HTML bytes（避免 []byte→string 全量拷贝）
+func ParserJwxtGradeDetailBytes(body []byte) (*domain.JwxtGradeDetailResponse, error) {
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}

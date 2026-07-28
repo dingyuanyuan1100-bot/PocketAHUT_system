@@ -3,17 +3,9 @@ import { useEffect, useState } from "react";
 
 import { fetchOperationLogs, type OperationLogRow } from "../api";
 import DataTable, { type Column } from "../components/DataTable";
-
-const typeLabels: Record<number, string> = {
-  1: "用户",
-  2: "晚寝",
-  3: "教务",
-  4: "VPN",
-  5: "电费",
-  6: "空教室",
-  7: "洗衣",
-  8: "新闻",
-};
+import SelectWithArrow from "../components/SelectWithArrow";
+import StatusBadge from "../components/StatusBadge";
+import { operationTypeLabels } from "../constants/logs";
 
 export default function OperationLogs() {
   const [data, setData] = useState<OperationLogRow[]>([])
@@ -57,7 +49,7 @@ export default function OperationLogs() {
       className: "hidden sm:table-cell",
       render: (row) => (
         <span className="text-xs text-[#6c757d]">
-          {typeLabels[row.type] || "-"}
+          {operationTypeLabels[row.type] || "-"}
         </span>
       ),
     },
@@ -65,15 +57,9 @@ export default function OperationLogs() {
       key: "success",
       label: "状态",
       render: (row) => (
-        <span
-          className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${
-            row.success
-              ? "text-[#20c997] bg-[#20c997]/10"
-              : "text-[#dc3545] bg-[#dc3545]/10"
-          }`}
-        >
+        <StatusBadge variant={row.success ? 'success' : 'danger'}>
           {row.success ? "成功" : "失败"}
-        </span>
+        </StatusBadge>
       ),
     },
     {
@@ -136,36 +122,20 @@ export default function OperationLogs() {
             }}
             className="w-full sm:w-48 px-3 py-1.5 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm text-[#212529] placeholder-[#adb5bd] outline-none focus:border-[#FF7FAC] focus:ring-2 focus:ring-[#FF7FAC]/20 transition-all"
           />
-          <div className="relative w-full sm:w-28">
-            <select
-              value={filterSuccess ?? ''}
-              onChange={(e) => { setFilterSuccess(e.target.value === '' ? undefined : Number(e.target.value)); setPage(1) }}
-              className="w-full appearance-none px-3 py-1.5 pr-8 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm text-[#212529] outline-none focus:border-[#FF7FAC] focus:ring-2 focus:ring-[#FF7FAC]/20 transition-all cursor-pointer"
-            >
-              <option value="">全部状态</option>
-              <option value="1">成功</option>
-              <option value="0">失败</option>
-            </select>
-            <svg className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#adb5bd]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
-          </div>
-          <div className="relative w-full sm:w-28">
-            <select
-              value={filterType ?? ''}
-              onChange={(e) => { setFilterType(e.target.value === '' ? undefined : Number(e.target.value)); setPage(1) }}
-              className="w-full appearance-none px-3 py-1.5 pr-8 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm text-[#212529] outline-none focus:border-[#FF7FAC] focus:ring-2 focus:ring-[#FF7FAC]/20 transition-all cursor-pointer"
-            >
-              <option value="">全部子系统</option>
-              <option value="1">用户</option>
-              <option value="2">晚寝</option>
-              <option value="3">教务</option>
-              <option value="4">VPN</option>
-              <option value="5">电费</option>
-              <option value="6">空教室</option>
-              <option value="7">洗衣</option>
-              <option value="8">新闻</option>
-            </select>
-            <svg className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#adb5bd]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
-          </div>
+          <SelectWithArrow
+            value={filterSuccess ?? ''}
+            onChange={(e) => { setFilterSuccess(e.target.value === '' ? undefined : Number(e.target.value)); setPage(1) }}
+            placeholder="全部状态"
+            options={[{ value: '1', label: '成功' }, { value: '0', label: '失败' }]}
+            className="w-full sm:w-28"
+          />
+          <SelectWithArrow
+            value={filterType ?? ''}
+            onChange={(e) => { setFilterType(e.target.value === '' ? undefined : Number(e.target.value)); setPage(1) }}
+            placeholder="全部子系统"
+            options={Object.entries(operationTypeLabels).map(([value, label]) => ({ value, label }))}
+            className="w-full sm:w-28"
+          />
           {(filterUser || filterAction || filterSuccess !== undefined || filterType !== undefined) && (
             <button
               onClick={() => { setFilterUser(''); setFilterAction(''); setFilterSuccess(undefined); setFilterType(undefined); setPage(1) }}
@@ -175,8 +145,7 @@ export default function OperationLogs() {
             </button>
           )}
         </div>
-        <div className="-mx-4 sm:mx-0">
-          <DataTable
+        <DataTable
             columns={columns}
             rows={data}
             page={page}
@@ -185,7 +154,6 @@ export default function OperationLogs() {
             onPageChange={setPage}
             loading={loading}
           />
-        </div>
       </div>
     </motion.div>
   );

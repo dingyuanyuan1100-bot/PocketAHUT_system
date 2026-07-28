@@ -1,6 +1,8 @@
 package interfaces
 
 import (
+	"context"
+
 	"github.com/domye/campus/internal/laundry/application"
 	"github.com/domye/campus/middleware"
 	"github.com/gin-gonic/gin"
@@ -8,13 +10,18 @@ import (
 	"github.com/domye/campus/pkg/response"
 )
 
+// ServiceInterface 洗衣机业务接口，便于测试 mock
+type ServiceInterface interface {
+	QueryByUser(ctx context.Context, userID int) (*application.DeviceResult, *apperror.AppError)
+}
+
 // Handler 洗衣机 HTTP 处理器
 type Handler struct {
-	svc *application.Service
+	svc ServiceInterface
 }
 
 // NewHandler 创建洗衣机处理器
-func NewHandler(s *application.Service) *Handler {
+func NewHandler(s ServiceInterface) *Handler {
 	return &Handler{svc: s}
 }
 

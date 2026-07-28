@@ -1,7 +1,9 @@
 package main
 
 import (
+	"compress/gzip"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,6 +22,10 @@ const (
 	adminDir = "web/admin"
 	// adminDistDir 管理后台前端构建产物目录。
 	adminDistDir = "web/admin/dist"
+	// statusDir 状态监控前端项目目录。
+	statusDir = "web/status"
+	// statusDistDir 状态监控前端构建产物目录。
+	statusDistDir = "web/status/dist"
 )
 
 // targetPlatform 表示一个 Go 交叉编译目标平台。
@@ -56,6 +62,10 @@ func main() {
 		err = depsAdmin()
 	case "admin-build":
 		err = adminBuild()
+	case "status-install":
+		err = depsStatus()
+	case "status-build":
+		err = statusBuild()
 	case "backend-build", "build":
 		err = build()
 	case "linux":
@@ -74,6 +84,8 @@ func main() {
 		err = rm(outputDir)
 	case "clean-admin":
 		err = rm(adminDistDir)
+	case "clean-frontends":
+		err = cleanFrontends()
 	default:
 		printHelp()
 		fatalf("unknown target: %s", os.Args[1])
@@ -87,24 +99,30 @@ func main() {
 // printHelp 输出当前支持的构建目标列表。
 func printHelp() {
 	fmt.Println("Available targets:")
-	fmt.Println("  deps               - install build dependencies")
+	fmt.Println("  deps               - install build dependencies (both frontends)")
 	fmt.Println("  admin-install      - install admin frontend dependencies")
 	fmt.Println("  admin-build        - build admin frontend")
+	fmt.Println("  status-install     - install status frontend dependencies")
+	fmt.Println("  status-build       - build status frontend")
 	fmt.Println("  backend-build      - build Go backend")
-	fmt.Println("  linux              - build linux/amd64 backend only")
+	fmt.Println("  linux              - build both frontends + linux/amd64 backend")
 	fmt.Printf("  backend-build-cross - build Go backend for release platforms (%s)\n", platformsLabel())
-	fmt.Println("  build              - build admin frontend + Go backend")
-	fmt.Println("  build-all          - build admin frontend + cross-compiled Go backends")
-	fmt.Println("  run                - build admin frontend + Go backend and run it")
+	fmt.Println("  build              - build both frontends + Go backend")
+	fmt.Println("  build-all          - build both frontends + cross-compiled Go backends")
+	fmt.Println("  run                - build both frontends + Go backend and run it")
 	fmt.Println("  test               - run Go tests")
 	fmt.Println("  fmt                - run go fmt")
 	fmt.Println("  clean              - remove all build outputs")
 	fmt.Println("  clean-admin        - remove admin dist")
+	fmt.Println("  clean-frontends    - remove both frontends dist")
 }
 
-// deps 安装当前构建流程所需依赖。
+// deps 安装当前构建流程所需依赖（admin + status 前端）。
 func deps() error {
-	return depsAdmin()
+	if err := depsAdmin(); err != nil {
+		return err
+	}
+	return depsStatus()
 }
 
 // depsAdmin 安装管理后台前端依赖。
@@ -112,14 +130,38 @@ func depsAdmin() error {
 	return runCmd("", "pnpm", "--dir", adminDir, "install")
 }
 
-// adminBuild 构建管理后台前端静态资源。
-func adminBuild() error {
-	return runCmd("", "pnpm", "--dir", adminDir, "build")
+// depsStatus 安装状态监控前端依赖。
+func depsStatus() error {
+	return runCmd("", "pnpm", "--dir", statusDir, "install")
 }
 
-// build 构建当前平台的后端可执行文件，并确保前端资源已生成。
-func build() error {
+// adminBuild 构建管理后台前端静态资源并压缩。
+func adminBuild() error {
+	if err := runCmd("", "pnpm", "--dir", adminDir, "build"); err != nil {
+		return err
+	}
+	return compressDist(adminDistDir)
+}
+
+// statusBuild 构建状态监控前端静态资源并压缩。
+func statusBuild() error {
+	if err := runCmd("", "pnpm", "--dir", statusDir, "build"); err != nil {
+		return err
+	}
+	return compressDist(statusDistDir)
+}
+
+// buildFrontends 构建两个前端静态资源。
+func buildFrontends() error {
 	if err := adminBuild(); err != nil {
+		return err
+	}
+	return statusBuild()
+}
+
+// build 构建两个前端 + 当前平台的后端可执行文件。
+func build() error {
+	if err := buildFrontends(); err != nil {
 		return err
 	}
 	if err := mkdir(outputDir); err != nil {
@@ -149,8 +191,11 @@ func buildCross() error {
 	return nil
 }
 
-// buildLinux 仅编译 linux/amd64 后端二进制。
+// buildLinux 构建两个前端 + linux/amd64 后端二进制。
 func buildLinux() error {
+	if err := buildFrontends(); err != nil {
+		return err
+	}
 	if err := mkdir(outputDir); err != nil {
 		return err
 	}
@@ -163,9 +208,9 @@ func buildLinux() error {
 	return runCmdEnv("", env, "go", "build", "-ldflags", "-s -w", "-o", output, ".")
 }
 
-// buildAll 构建管理后台并生成全部后端发布产物。
+// buildAll 构建两个前端并生成全部后端发布产物。
 func buildAll() error {
-	if err := adminBuild(); err != nil {
+	if err := buildFrontends(); err != nil {
 		return err
 	}
 	if err := buildCross(); err != nil {
@@ -174,7 +219,7 @@ func buildAll() error {
 	return nil
 }
 
-// runApp 构建当前平台产物后直接运行。
+// runApp 构建两个前端 + 当前平台产物后直接运行。
 func runApp() error {
 	if err := build(); err != nil {
 		return err
@@ -208,6 +253,77 @@ func mkdir(path string) error {
 // rm 删除目录或文件，忽略不存在的情况。
 func rm(path string) error {
 	return os.RemoveAll(path)
+}
+
+// cleanFrontends 清理两个前端的构建产物。
+func cleanFrontends() error {
+	if err := rm(adminDistDir); err != nil {
+		return err
+	}
+	return rm(statusDistDir)
+}
+
+// compressDist 将目录下所有非 .gz 文件 gzip 压缩并替换原文件。
+func compressDist(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("read dist dir %s: %w", dir, err)
+	}
+
+	for _, entry := range entries {
+		if entry.IsDir() {
+			// 递归处理子目录（如 assets/）
+			if err := compressDist(filepath.Join(dir, entry.Name())); err != nil {
+				return err
+			}
+			continue
+		}
+
+		name := entry.Name()
+		// 跳过已存在的 .gz 文件和 .html 文件
+		if strings.HasSuffix(name, ".gz") || strings.HasSuffix(name, ".html") {
+			continue
+		}
+
+		srcPath := filepath.Join(dir, name)
+		gzPath := srcPath + ".gz"
+
+		src, err := os.Open(srcPath)
+		if err != nil {
+			return fmt.Errorf("open %s: %w", srcPath, err)
+		}
+
+		gzFile, err := os.Create(gzPath)
+		if err != nil {
+			src.Close()
+			return fmt.Errorf("create %s: %w", gzPath, err)
+		}
+
+		gw := gzip.NewWriter(gzFile)
+		gw.Name = name
+
+		if _, err := io.Copy(gw, src); err != nil {
+			src.Close()
+			gzFile.Close()
+			return fmt.Errorf("compress %s: %w", srcPath, err)
+		}
+
+		src.Close()
+		gw.Close()
+		gzFile.Close()
+
+		// 压缩成功后删除原始文件
+		if err := os.Remove(srcPath); err != nil {
+			return fmt.Errorf("remove original %s: %w", srcPath, err)
+		}
+
+		fmt.Printf("  ✓ compressed %s\n", srcPath)
+	}
+
+	return nil
 }
 
 // runCmd 使用当前进程标准输入输出执行外部命令。

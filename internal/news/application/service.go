@@ -5,9 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"sync"
 	"time"
 
+	"github.com/domye/campus/common"
 	"github.com/domye/campus/pkg/httputil"
+
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/internal/news/infrastructure/parser"
 	newsCache "github.com/domye/campus/storage/redis/news"
@@ -34,24 +37,19 @@ const (
 // Service 新闻业务逻辑
 type Service struct {
 	client    *resty.Client
-	vpnClient *vpncasApp.Service
+	vpnClient *vpncasApp.Service // nil 表示不禁用 VPN
 	cacheRepo newsCache.NewsCacheRepoInterface
 }
 
 // NewService 创建新闻服务
-func NewService(cacheRepo newsCache.NewsCacheRepoInterface, proxyURL string) *Service {
+func NewService(cacheRepo newsCache.NewsCacheRepoInterface, proxyURL string, vpnSvc *vpncasApp.Service) *Service {
 	client := resty.New().
 		SetTimeout(15 * time.Second).
 		SetHeaders(map[string]string{
 			"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
 		})
 	httputil.SetProxyFromEnv(client, proxyURL)
-	return &Service{client: client, cacheRepo: cacheRepo}
-}
-
-// SetVpnClient 设置 VPN 服务，启用 VPN 代理访问
-func (s *Service) SetVpnClient(v *vpncasApp.Service) {
-	s.vpnClient = v
+	return &Service{client: client, cacheRepo: cacheRepo, vpnClient: vpnSvc}
 }
 
 // ---------- 新闻列表 ----------
@@ -60,7 +58,7 @@ func (s *Service) SetVpnClient(v *vpncasApp.Service) {
 func (s *Service) GetNews(ctx context.Context, newsType NewsType) ([]NewsItem, error) {
 	var cached []newsdomain.NewsItem
 	if err := s.cacheRepo.GetList(ctx, string(newsType), &cached); err == nil && cached != nil {
-		return newsdomain.ConvertNewsItems(cached), nil
+		return cached, nil
 	}
 
 	items, err := s.fetchNews(newsType)
@@ -68,33 +66,20 @@ func (s *Service) GetNews(ctx context.Context, newsType NewsType) ([]NewsItem, e
 		return nil, err
 	}
 
-	// 转回 oldTypes 存入缓存
-	oldItems := newsdomain.ToOldNewsItems(items)
-	_ = s.cacheRepo.SetList(ctx, string(newsType), oldItems, newsListCacheTTL+infrastructure.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
+	_ = s.cacheRepo.SetList(ctx, string(newsType), items, newsListCacheTTL+infrastructure.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
 	return items, nil
 }
 
 // fetchNews 从学校网站获取新闻列表（无缓存）
 func (s *Service) fetchNews(newsType NewsType) ([]NewsItem, error) {
 	var url string
-	var parseFn func(html string) ([]newsdomain.NewsItem, error)
-
 	switch newsType {
 	case NewsAcademic:
 		url = academicURL
-		parseFn = func(html string) ([]newsdomain.NewsItem, error) {
-			return parser.ParseAcademicNotifications(html, jwcBaseURL)
-		}
 	case NewsAnnouncement:
 		url = announceURL
-		parseFn = func(html string) ([]newsdomain.NewsItem, error) {
-			return parser.ParseAcademicNotifications(html, jwcBaseURL)
-		}
 	case NewsSchool:
 		url = schoolNewsURL
-		parseFn = func(html string) ([]newsdomain.NewsItem, error) {
-			return parser.ParseSchoolNews(html, newsBaseURL)
-		}
 	default:
 		return nil, fmt.Errorf("不支持的新闻类别: %s", newsType)
 	}
@@ -104,28 +89,61 @@ func (s *Service) fetchNews(newsType NewsType) ([]NewsItem, error) {
 		return nil, fmt.Errorf("获取新闻失败: %w", err)
 	}
 
-	oldItems, err := parseFn(resp.String())
-	if err != nil {
-		return nil, err
+	switch newsType {
+	case NewsAcademic, NewsAnnouncement:
+		return parser.ParseAcademicNotifications(resp.Body(), jwcBaseURL)
+	case NewsSchool:
+		return parser.ParseSchoolNews(resp.Body(), newsBaseURL)
+	default:
+		return nil, fmt.Errorf("不支持的新闻类别: %s", newsType)
 	}
-	return newsdomain.ConvertNewsItems(oldItems), nil
 }
 
 // GetAllNews 获取全部类别新闻，按时间降序排列
 func (s *Service) GetAllNews(ctx context.Context) ([]NewsItem, error) {
-	cats := []NewsType{NewsAcademic, NewsAnnouncement, NewsSchool}
+	cats := []struct {
+		typ  NewsType
+		name string
+	}{
+		{NewsAcademic, "学业通知"},
+		{NewsAnnouncement, "公告通知"},
+		{NewsSchool, "学校要闻"},
+	}
+
+	type result struct {
+		items []NewsItem
+		err   error
+	}
+	results := make([]result, len(cats))
+
+	var wg sync.WaitGroup
+	for i, cat := range cats {
+		wg.Add(1)
+		go func(i int, cat struct {
+			typ  NewsType
+			name string
+		}) {
+			defer wg.Done()
+			items, err := s.GetNews(ctx, cat.typ)
+			results[i] = result{items, err}
+		}(i, cat)
+	}
+	wg.Wait()
 
 	all := make([]NewsItem, 0)
 	var errs []error
-	for _, cat := range cats {
-		news, err := s.GetNews(ctx, cat)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("获取%s新闻失败: %w", cat, err))
+	for i, cat := range cats {
+		r := results[i]
+		if r.err != nil {
+			errs = append(errs, fmt.Errorf("获取%s新闻失败: %w", cat.name, r.err))
 			continue
 		}
-		all = append(all, news...)
+		all = append(all, r.items...)
 	}
 
+	if len(errs) > 0 {
+		common.SysError("GetAllNews 部分类别失败: " + errors.Join(errs...).Error())
+	}
 	if len(all) == 0 && len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}
@@ -133,10 +151,5 @@ func (s *Service) GetAllNews(ctx context.Context) ([]NewsItem, error) {
 	sort.Slice(all, func(i, j int) bool {
 		return all[i].Date > all[j].Date
 	})
-
 	return all, nil
 }
-
-
-
-

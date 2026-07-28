@@ -1,6 +1,9 @@
 package interfaces
 
 import (
+	"context"
+	"errors"
+
 	"github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
 	"github.com/domye/campus/middleware"
@@ -12,18 +15,36 @@ import (
 	"github.com/domye/campus/pkg/response"
 )
 
+// ServiceInterface 教务系统业务接口，便于测试 mock
+type ServiceInterface interface {
+	BindJwxt(ctx context.Context, userID, sysUserAccount, password string) (*application.JwxtBindResponse, error)
+	GetJwxtTextbooks(ctx context.Context, userID string, params application.JwxtTextbookRequest) ([]application.JwxtTextbookItem, error)
+	GetJwxtGradesWithPlan(ctx context.Context, userID string, params application.JwxtGradeQueryRequest) ([]application.JwxtGradeResponse, error)
+	GetJwxtGradeDetail(ctx context.Context, userID string, params application.JwxtGradeDetailRequest) (*application.JwxtGradeDetailResponse, error)
+	GetJwxtExamSchedule(ctx context.Context, userID string, params application.JwxtExamScheduleRequest) ([]application.JwxtExamScheduleResponse, error)
+	GetJwxtTrainingPlan(ctx context.Context, userID string, filter application.JwxtTrainingPlanFilter) ([]application.JwxtTrainingPlanItem, error)
+	GetJwxtClassSchedule(ctx context.Context, userID string, params application.JwxtClassScheduleRequest) ([]byte, error)
+	GetJwxtRankingProof(ctx context.Context, userID string, dyz string) (*application.JwxtRankingProofResponse, error)
+}
+
 // Handler 教务系统 HTTP 处理器
 type Handler struct {
-	svc *application.Service
+	svc ServiceInterface
 }
 
 // NewHandler 创建教务系统 HTTP 处理器
-func NewHandler(svc *application.Service) *Handler {
+func NewHandler(svc ServiceInterface) *Handler {
 	return &Handler{svc: svc}
 }
 
-// failJwxt 教务系统统一错误响应（区分业务错误与上游错误）
+// failJwxt 教务系统统一错误响应
+// 如果 err 已经是 AppError，直接透传以保留具体错误码；否则包装为 ErrCodeUpstreamError
 func failJwxt(c *gin.Context, err error) {
+	var appErr *apperror.AppError
+	if errors.As(err, &appErr) {
+		response.FailWithError(c, appErr)
+		return
+	}
 	response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUpstreamError, "查询失败: "+err.Error()))
 }
 
@@ -39,10 +60,6 @@ func failJwxt(c *gin.Context, err error) {
 // @Router /jwxt/textbooks [get]
 func (h *Handler) GetJwxtTextbooks(c *gin.Context) {
 	userID := middleware.GetUserID(c)
-	if userID == "" {
-		response.FailUnauthorized(c, "未登录")
-		return
-	}
 
 	var req application.JwxtTextbookRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
@@ -77,10 +94,6 @@ func (h *Handler) GetJwxtTextbooks(c *gin.Context) {
 // @Router /jwxt/grades [get]
 func (h *Handler) GetJwxtGrades(c *gin.Context) {
 	userID := middleware.GetUserID(c)
-	if userID == "" {
-		response.FailUnauthorized(c, "未登录")
-		return
-	}
 
 	var req application.JwxtGradeQueryRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
@@ -111,10 +124,6 @@ func (h *Handler) GetJwxtGrades(c *gin.Context) {
 // @Router /jwxt/grades/detail [get]
 func (h *Handler) GetJwxtGradeDetail(c *gin.Context) {
 	userID := middleware.GetUserID(c)
-	if userID == "" {
-		response.FailUnauthorized(c, "未登录")
-		return
-	}
 
 	var req application.JwxtGradeDetailRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
@@ -126,7 +135,7 @@ func (h *Handler) GetJwxtGradeDetail(c *gin.Context) {
 		return
 	}
 
-	detail, err := h.svc.GetJwxtGradeDetail(userID, req)
+	detail, err := h.svc.GetJwxtGradeDetail(c.Request.Context(), userID, req)
 	if err != nil {
 		failJwxt(c, err)
 		return
@@ -147,10 +156,6 @@ func (h *Handler) GetJwxtGradeDetail(c *gin.Context) {
 // @Router /jwxt/exam [get]
 func (h *Handler) GetJwxtExamSchedule(c *gin.Context) {
 	userID := middleware.GetUserID(c)
-	if userID == "" {
-		response.FailUnauthorized(c, "未登录")
-		return
-	}
 
 	var req application.JwxtExamScheduleRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
@@ -182,10 +187,6 @@ func (h *Handler) GetJwxtExamSchedule(c *gin.Context) {
 // @Router /jwxt/training-plan [get]
 func (h *Handler) GetJwxtTrainingPlan(c *gin.Context) {
 	userID := middleware.GetUserID(c)
-	if userID == "" {
-		response.FailUnauthorized(c, "未登录")
-		return
-	}
 
 	var filter application.JwxtTrainingPlanFilter
 	if err := c.ShouldBindQuery(&filter); err != nil {
@@ -232,22 +233,18 @@ func (h *Handler) GetJwxtTrainingPlan(c *gin.Context) {
 // @Router /jwxt/course [get]
 func (h *Handler) GetJwxtClassSchedule(c *gin.Context) {
 	userID := middleware.GetUserID(c)
-	if userID == "" {
-		response.FailUnauthorized(c, "未登录")
-		return
-	}
 
 	var req application.JwxtClassScheduleRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
 		return
 	}
-	html, err := h.svc.GetJwxtClassSchedule(userID, req)
+	body, err := h.svc.GetJwxtClassSchedule(c.Request.Context(), userID, req)
 	if err != nil {
 		failJwxt(c, err)
 		return
 	}
-	allList, err := parser.ParseClassSchedule(html)
+	allList, err := parser.ParseClassSchedule(body)
 	if err != nil {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "解析课表数据失败"))
 		return
@@ -267,10 +264,6 @@ func (h *Handler) GetJwxtClassSchedule(c *gin.Context) {
 // @Router /jwxt/ranking [get]
 func (h *Handler) GetJwxtRankingProof(c *gin.Context) {
 	userID := middleware.GetUserID(c)
-	if userID == "" {
-		response.FailUnauthorized(c, "未登录")
-		return
-	}
 
 	dyz := c.DefaultQuery("dyz", "0")
 

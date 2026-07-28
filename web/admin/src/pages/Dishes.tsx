@@ -16,28 +16,10 @@ import {
   type WindowRow,
 } from "../api";
 import DataTable, { type Column } from "../components/DataTable";
-
-const campusOptions = [
-  { value: 1, label: "本部" },
-  { value: 2, label: "东区" },
-];
-
-const cafeteriaOptions = [
-  { value: 1, label: "一食堂", campus: 1 },
-  { value: 2, label: "二食堂", campus: 1 },
-  { value: 3, label: "三食堂", campus: 1 },
-  { value: 4, label: "四食堂", campus: 1 },
-  { value: 6, label: "六食堂", campus: 2 },
-  { value: 7, label: "七食堂", campus: 2 },
-  { value: 81, label: "八食堂一楼", campus: 2 },
-  { value: 82, label: "八食堂二楼", campus: 2 },
-  { value: 91, label: "九食堂一楼", campus: 2 },
-  { value: 92, label: "九食堂二楼", campus: 2 },
-  { value: 10, label: "东苑", campus: 2 },
-  { value: 111, label: "西苑一楼", campus: 2 },
-  { value: 112, label: "西苑二楼", campus: 2 },
-  { value: 12, label: "风味食堂", campus: 2 },
-];
+import Modal, { CancelButton, ConfirmButton } from "../components/Modal";
+import SelectWithArrow from "../components/SelectWithArrow";
+import StatusBadge from "../components/StatusBadge";
+import { campusOptions, cafeteriaOptions, cafeteriasByCampus } from "../constants/campus";
 
 export default function Dishes() {
   const [data, setData] = useState<DishRow[]>([]);
@@ -419,11 +401,9 @@ export default function Dishes() {
       key: "status",
       label: "状态",
       render: (row) => (
-        <span
-          className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${row.status ? "text-[#20c997] bg-[#20c997]/10" : "text-[#dc3545] bg-[#dc3545]/10"}`}
-        >
+        <StatusBadge variant={row.status ? 'success' : 'danger'}>
           {row.status ? "在售" : "下架"}
-        </span>
+        </StatusBadge>
       ),
     },
     {
@@ -485,72 +465,32 @@ export default function Dishes() {
             }}
             className="w-full sm:w-48 px-3 py-1.5 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#FF7FAC] focus:ring-2 focus:ring-[#FF7FAC]/20 transition-all"
           />
-          <div className="relative w-full sm:w-32">
-            <select
-              value={filterCampus ?? ""}
-              onChange={(e) => {
-                setFilterCampus(
-                  e.target.value === "" ? undefined : Number(e.target.value),
-                );
-                setFilterCafeteria(undefined);
-                setPage(1);
-              }}
-              className="w-full appearance-none px-3 py-1.5 pr-8 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm text-[#212529] outline-none focus:border-[#FF7FAC] focus:ring-2 focus:ring-[#FF7FAC]/20 transition-all cursor-pointer"
-            >
-              <option value="">全部校区</option>
-              {campusOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <svg
-              className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#adb5bd]"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M19 9l-7 7-7-7"
-              />
-            </svg>
-          </div>
-          <div className="relative w-full sm:w-36">
-            <select
-              value={filterCafeteria ?? ""}
-              onChange={(e) => {
-                setFilterCafeteria(
-                  e.target.value === "" ? undefined : Number(e.target.value),
-                );
-                setPage(1);
-              }}
-              className="w-full appearance-none px-3 py-1.5 pr-8 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm text-[#212529] outline-none focus:border-[#FF7FAC] focus:ring-2 focus:ring-[#FF7FAC]/20 transition-all cursor-pointer"
-            >
-              <option value="">全部食堂</option>
-              {listFilteredCafeterias.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <svg
-              className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#adb5bd]"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M19 9l-7 7-7-7"
-              />
-            </svg>
-          </div>
-          <select
+          <SelectWithArrow
+            value={filterCampus ?? ""}
+            onChange={(e) => {
+              setFilterCampus(
+                e.target.value === "" ? undefined : Number(e.target.value),
+              );
+              setFilterCafeteria(undefined);
+              setPage(1);
+            }}
+            placeholder="全部校区"
+            options={[...campusOptions]}
+            className="w-full sm:w-32"
+          />
+          <SelectWithArrow
+            value={filterCafeteria ?? ""}
+            onChange={(e) => {
+              setFilterCafeteria(
+                e.target.value === "" ? undefined : Number(e.target.value),
+              );
+              setPage(1);
+            }}
+            placeholder="全部食堂"
+            options={listFilteredCafeterias}
+            className="w-full sm:w-36"
+          />
+          <SelectWithArrow
             value={filterCategory ?? ""}
             onChange={(e) => {
               setFilterCategory(
@@ -558,15 +498,10 @@ export default function Dishes() {
               );
               setPage(1);
             }}
-            className="w-full sm:w-32 px-3 py-1.5 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#FF7FAC] transition-all"
-          >
-            <option value="">全部分类</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+            placeholder="全部分类"
+            options={categories.map((c) => ({ value: c.id, label: c.name }))}
+            className="w-full sm:w-32"
+          />
         </div>
         <DataTable
           columns={columns}
@@ -594,112 +529,36 @@ export default function Dishes() {
             <div className="space-y-3">
               {/* 校区 + 食堂 联动筛选 */}
               <div className="grid grid-cols-2 gap-3">
-                <div className="relative">
-                  <select
-                    value={form.campus_id}
-                    onChange={(e) => {
-                      const c = Number(e.target.value);
-                      setForm({
-                        ...form,
-                        campus_id: c,
-                        cafeteria_id: 0,
-                        window_id: 0,
-                      });
+                <SelectWithArrow
+                  value={form.campus_id}
+                  onChange={(e) => {
+                    const c = Number(e.target.value);
+                    setForm({
+                      ...form,
+                      campus_id: c,
+                      cafeteria_id: 0,
+                      window_id: 0,
+                    });
+                    setCreateWindows([]);
+                  }}
+                  placeholder="全部校区"
+                  options={[...campusOptions]}
+                />
+                <SelectWithArrow
+                  value={form.cafeteria_id}
+                  onChange={(e) => {
+                    const cafeId = Number(e.target.value);
+                    setForm({ ...form, cafeteria_id: cafeId, window_id: 0 });
+                    if (cafeId > 0) {
+                      fetchWindowsByCafeteria(cafeId, "create");
+                    } else {
                       setCreateWindows([]);
-                    }}
-                    className="w-full appearance-none px-3 py-2 pr-8 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm text-[#212529] outline-none focus:border-[#FF7FAC] transition-all cursor-pointer"
-                  >
-                    <option value={0}>全部校区</option>
-                    {campusOptions.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                  <svg
-                    className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#adb5bd]"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M19 9l-7 7-7-7"
-                    />
-                  </svg>
-                </div>
-                <div className="relative">
-                  <select
-                    value={form.cafeteria_id}
-                    onChange={(e) => {
-                      const cafeId = Number(e.target.value);
-                      setForm({ ...form, cafeteria_id: cafeId, window_id: 0 });
-                      if (cafeId > 0) {
-                        fetchWindowsByCafeteria(cafeId, "create");
-                      } else {
-                        setCreateWindows([]);
-                      }
-                    }}
-                    className="w-full appearance-none px-3 py-2 pr-8 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm text-[#212529] outline-none focus:border-[#FF7FAC] transition-all cursor-pointer"
-                  >
-                    <option value={0}>请选择食堂</option>
-                    {filteredCafeterias.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                  <svg
-                    className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#adb5bd]"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M19 9l-7 7-7-7"
-                    />
-                  </svg>
-                </div>
+                    }
+                  }}
+                  placeholder="请选择食堂"
+                  options={filteredCafeterias}
+                />
               </div>
-              <select
-                value={form.window_id}
-                onChange={(e) =>
-                  setForm({ ...form, window_id: Number(e.target.value) })
-                }
-                className="w-full px-3 py-2 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#FF7FAC] transition-all"
-              >
-                <option value={0}>
-                  {createWindowsLoading
-                    ? "加载中..."
-                    : createWindows.length
-                      ? "选择窗口"
-                      : "请先在上方选择食堂"}
-                </option>
-                {createWindows.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={form.category_id}
-                onChange={(e) =>
-                  setForm({ ...form, category_id: Number(e.target.value) })
-                }
-                className="w-full px-3 py-2 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#FF7FAC] transition-all"
-              >
-                <option value={0}>选择分类</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
               <input
                 placeholder="菜品名称"
                 value={form.name}

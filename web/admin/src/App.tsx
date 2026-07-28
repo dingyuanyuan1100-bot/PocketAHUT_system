@@ -12,12 +12,12 @@ const OperationLogs = lazy(() => import('./pages/OperationLogs'))
 const Windows = lazy(() => import('./pages/Windows'))
 const Dishes = lazy(() => import('./pages/Dishes'))
 const DishCategories = lazy(() => import('./pages/DishCategories'))
-const Synonyms = lazy(() => import('./pages/Synonyms'))
 const Notifications = lazy(() => import('./pages/Notifications'))
 const Comments = lazy(() => import('./pages/Comments'))
 const MapManagement = lazy(() => import('./pages/MapManagement'))
+const MonitoredPaths = lazy(() => import('./pages/MonitoredPaths'))
 
-export type PageKey = 'dashboard' | 'login-logs' | 'operation-logs' | 'windows' | 'dishes' | 'dish-categories' | 'synonyms' | 'notifications' | 'comments' | 'map-data'
+export type PageKey = 'dashboard' | 'login-logs' | 'operation-logs' | 'windows' | 'dishes' | 'dish-categories' | 'notifications' | 'comments' | 'map-data' | 'monitored-paths'
 
 const pageTitles: Record<PageKey, string> = {
   dashboard: '监控概览',
@@ -26,10 +26,10 @@ const pageTitles: Record<PageKey, string> = {
   windows: '窗口管理',
   dishes: '菜品管理',
   'dish-categories': '菜品分类',
-  synonyms: '同义词管理',
   notifications: '通知管理',
   comments: '评论管理',
   'map-data': '校园地图数据',
+  'monitored-paths': '监控路径管理',
 }
 
 const pageComponents: Record<PageKey, React.LazyExoticComponent<React.ComponentType>> = {
@@ -39,10 +39,10 @@ const pageComponents: Record<PageKey, React.LazyExoticComponent<React.ComponentT
   windows: Windows,
   dishes: Dishes,
   'dish-categories': DishCategories,
-  synonyms: Synonyms,
   notifications: Notifications,
   comments: Comments,
   'map-data': MapManagement,
+  'monitored-paths': MonitoredPaths,
 }
 
 export default function App() {

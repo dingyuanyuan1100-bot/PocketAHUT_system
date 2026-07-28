@@ -7,6 +7,5 @@ import (
 )
 
 func Provide(vpnSvc *vpncasApp.Service, svc *application.Service) router.Registrant {
-	svc.SetVpnClient(vpnSvc)
 	return RegisterRoutes(NewHandler(svc))
 }

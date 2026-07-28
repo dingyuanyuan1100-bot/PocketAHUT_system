@@ -146,13 +146,31 @@ func (r *LogRepo) ListOperationLogs(ctx context.Context, operationLogFilter Oper
 // ---------- 清理 ----------
 
 // BatchDeleteTable 分批删除过期数据，避免大表锁
+// 基于主键 id 分批删除，保证子查询结果确定且稳定
 func (r *LogRepo) BatchDeleteTable(ctx context.Context, table string, cutoff time.Time) error {
 	const limit = 1000
 	for {
 		res := r.db.WithContext(ctx).Exec(fmt.Sprintf(
-			"DELETE FROM %s WHERE created_at < ? AND ctid IN (SELECT ctid FROM %s WHERE created_at < ? LIMIT %d)",
+			"DELETE FROM %s WHERE id IN (SELECT id FROM %s WHERE created_at < ? ORDER BY id LIMIT %d)",
 			table, table, limit,
-		), cutoff, cutoff)
+		), cutoff)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return nil
+		}
+	}
+}
+
+// BatchDeleteByType 分批删除指定类型的过期数据，避免大表锁
+func (r *LogRepo) BatchDeleteByType(ctx context.Context, table string, logType int, cutoff time.Time) error {
+	const limit = 1000
+	for {
+		res := r.db.WithContext(ctx).Exec(fmt.Sprintf(
+			"DELETE FROM %s WHERE type = ? AND id IN (SELECT id FROM %s WHERE type = ? AND created_at < ? ORDER BY id LIMIT %d)",
+			table, table, limit,
+		), logType, logType, cutoff)
 		if res.Error != nil {
 			return res.Error
 		}

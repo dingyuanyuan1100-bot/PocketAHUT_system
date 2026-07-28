@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"context"
 	"strconv"
 
 	"github.com/domye/campus/internal/notification/application"
@@ -11,13 +12,22 @@ import (
 	"github.com/domye/campus/pkg/response"
 )
 
+// ServiceInterface 通知公告业务接口，便于测试 mock
+type ServiceInterface interface {
+	GetLatest(ctx context.Context, since string) (*application.LatestVO, error)
+	List(ctx context.Context, q *application.Query) (*apperror.PaginatedRows, error)
+	Create(ctx context.Context, req *notifDomain.CreateNotificationReq) (*application.VO, error)
+	Update(ctx context.Context, id int, req *notifDomain.UpdateNotificationReq) (*application.VO, error)
+	Delete(ctx context.Context, id int) error
+}
+
 // Handler 通知公告 HTTP 处理器
 type Handler struct {
-	svc *application.Service
+	svc ServiceInterface
 }
 
 // NewHandler 创建通知公告处理器
-func NewHandler(svc *application.Service) *Handler {
+func NewHandler(svc ServiceInterface) *Handler {
 	return &Handler{svc: svc}
 }
 

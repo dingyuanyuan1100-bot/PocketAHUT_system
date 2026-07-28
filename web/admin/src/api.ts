@@ -45,18 +45,23 @@ export function clearToken() {
 
 // ---------- 类型 ----------
 
-export interface DailyCount {
-  date: string
-  count: number
+export interface PathSummary {
+  name: string
+  module: string
+  request_count: number
+  success_rate: number
+  avg_latency_ms: number
 }
 
-export interface SummaryData {
-  today_requests: number
-  today_users: number
-  today_ips: number
-  hourly: number[]
-  weekly_requests: DailyCount[]
-  top_paths: { path: string; count: number }[]
+export interface PerfSummaryData {
+  total_requests: number
+  total_success: number
+  total_errors: number
+  success_rate: number
+  error_rate: number
+  avg_latency_ms: number
+  paths: PathSummary[]
+  modules: { name: string; request_count: number; success_rate: number; avg_latency_ms: number }[]
 }
 
 export interface LoginLogRow {
@@ -108,18 +113,18 @@ export interface OperationLogQuery {
 
 // ---------- API ----------
 
-export async function fetchSummary(): Promise<SummaryData> {
-  const { data } = await api.get('/stats/summary')
+export async function fetchPerfSummary(): Promise<PerfSummaryData> {
+  const { data } = await axios.get('/api/perf-metrics/summary')
   return data.data
 }
 
 export async function fetchLoginLogs(params: LoginLogQuery): Promise<Paginated<LoginLogRow>> {
-  const { data } = await api.get('/stats/login-logs', { params })
+  const { data } = await api.get('/status/login-logs', { params })
   return data.data
 }
 
 export async function fetchOperationLogs(params: OperationLogQuery): Promise<Paginated<OperationLogRow>> {
-  const { data } = await api.get('/stats/operation-logs', { params })
+  const { data } = await api.get('/status/operation-logs', { params })
   return data.data
 }
 
@@ -154,13 +159,6 @@ export interface DishCategoryRow {
   id: number
   name: string
   sort_order: number
-  created_at: string
-}
-
-export interface SynonymRow {
-  id: number
-  word: string
-  synonym: string
   created_at: string
 }
 
@@ -200,11 +198,6 @@ export interface DishPayload {
   origin_price: number
   status: number
   tags: string
-}
-
-export interface SynonymPayload {
-  word: string
-  synonym: string
 }
 
 // 窗口
@@ -275,25 +268,6 @@ export interface BatchDishItem {
 export async function batchCreateDishes(window_id: number, dishes: BatchDishItem[]): Promise<{ imported: number }> {
   const { data } = await api.post('/dish/batch', { window_id, dishes })
   return data.data
-}
-
-// 同义词
-
-export async function fetchSynonyms(page = 1, size = 20, keyword?: string): Promise<Paginated<SynonymRow>> {
-  const { data } = await api.get('/synonym', { params: { page, size, keyword } })
-  return data.data
-}
-
-export async function createSynonym(body: SynonymPayload): Promise<void> {
-  await api.post('/synonym', body)
-}
-
-export async function updateSynonym(id: number, body: SynonymPayload): Promise<void> {
-  await api.put(`/synonym/${id}`, body)
-}
-
-export async function deleteSynonym(id: number): Promise<void> {
-  await api.delete(`/synonym/${id}`)
 }
 
 // ---------- 评论管理 ----------
@@ -395,6 +369,42 @@ export interface MapPlaceSummary extends Omit<MapPlace, 'category'> {
 export async function fetchMapCategories(): Promise<MapCategory[]> { const { data } = await api.get('/campus-map/categories'); return data.data }
 export async function saveMapCategory(body: Partial<MapCategory>): Promise<MapCategory> { const { data } = body.id ? await api.put(`/campus-map/categories/${body.id}`, body) : await api.post('/campus-map/categories', body); return data.data }
 export async function deleteMapCategory(id: number): Promise<void> { await api.delete(`/campus-map/categories/${id}`) }
+
+// ---------- 性能监控路径管理 ----------
+
+export interface MonitoredPathItem {
+  id: number
+  path: string
+  enabled: boolean
+  visible: boolean
+  note: string
+}
+
+export interface MonitoredPathInput {
+  path: string
+  enabled?: boolean
+  visible?: boolean
+  note?: string
+}
+
+export async function fetchMonitoredPaths(): Promise<MonitoredPathItem[]> {
+  const { data } = await api.get('/perf-metrics/paths')
+  return data.data ?? []
+}
+
+export async function createMonitoredPath(body: MonitoredPathInput): Promise<MonitoredPathItem> {
+  const { data } = await api.post('/perf-metrics/paths', body)
+  return data.data
+}
+
+export async function updateMonitoredPath(id: number, body: Partial<MonitoredPathInput> & { path: string }): Promise<MonitoredPathItem> {
+  const { data } = await api.put(`/perf-metrics/paths/${id}`, body)
+  return data.data
+}
+
+export async function deleteMonitoredPath(id: number): Promise<void> {
+  await api.delete(`/perf-metrics/paths/${id}`)
+}
 export async function fetchMapPlaces(page = 1, size = 50, params: Record<string, unknown> = {}): Promise<Paginated<MapPlaceSummary>> { const { data } = await api.get('/campus-map/places', { params: { page, size, ...params } }); return data.data }
 export async function fetchMapPlace(id: number): Promise<MapPlace> { const { data } = await api.get(`/campus-map/places/${id}`); return data.data }
 export async function saveMapPlace(body: Partial<MapPlace>): Promise<MapPlace> { const { data } = body.id ? await api.put(`/campus-map/places/${body.id}`, body) : await api.post('/campus-map/places', body); return data.data }

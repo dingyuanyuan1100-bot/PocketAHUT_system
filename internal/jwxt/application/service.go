@@ -13,9 +13,6 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
-// jwxtLoginSingle 防止并发重复登录教务系统（包级别，按 sysUserAccount 隔离）
-var jwxtLoginSingle singleflight.Group
-
 // JwxtGateway 教务系统 HTTP 接口，只负责单次请求，不包含会话管理
 type JwxtGateway interface {
 	JwxtLogin(ctx context.Context, sysUserAccount, password string) (map[string]string, error)
@@ -31,6 +28,7 @@ type Service struct {
 	extSysUserRepo  extSysUserDB.ExtUserRepoInterface
 	sysCredRepo     extSysUserCache.SysCredentialRepoInterface
 	jwxtCacheRepo   jwxtCache.JwxtCacheRepoInterface
+	jwxtLoginSingle singleflight.Group // 按 sysUserAccount 隔离并发登录
 }
 
 // NewService 新建教务系统服务

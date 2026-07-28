@@ -3,6 +3,7 @@ package di
 import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/config"
+	perfApp "github.com/domye/campus/internal/perf_metrics/application"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
@@ -12,12 +13,14 @@ import (
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/router"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
+	campusmapCache "github.com/domye/campus/storage/redis/campusmap"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	logDB "github.com/domye/campus/storage/database/log"
 	notifDB "github.com/domye/campus/storage/database/notification"
+	perfmetricsdb "github.com/domye/campus/storage/database/perf_metrics"
 	userDB "github.com/domye/campus/storage/database/user"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
@@ -25,7 +28,7 @@ import (
 	kvCache "github.com/domye/campus/storage/redis/kv"
 	newsCache "github.com/domye/campus/storage/redis/news"
 	notifCache "github.com/domye/campus/storage/redis/notification"
-	statsCache "github.com/domye/campus/storage/redis/stats"
+	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
 	"github.com/go-redis/redis/v8"
 	"gorm.io/gorm"
 )
@@ -40,6 +43,7 @@ type Templates struct {
 // repos 聚合所有存储仓库依赖。
 type repos struct {
 	campusMapDB      *campusmapDB.Repo
+	campusMapCache   *campusmapCache.Repo
 	canteenDB        *canteenDB.Repo
 	commentDB        *commentDB.Repo
 	dormDB           *dormDB.DormRepo
@@ -58,7 +62,8 @@ type repos struct {
 	jwxtCache      *jwxtCache.JwxtCacheRepo
 	kvCache        *kvCache.KvRepo
 	notifCache     *notifCache.NotificationCacheRepo
-	statsCache     *statsCache.StatsRepo
+	perfDBRepo     *perfmetricsdb.Repo
+	perfRedisRepo  *perfredis.Repo
 }
 
 // services 聚合跨模块共享的 Service 层依赖。
@@ -80,7 +85,9 @@ type Input struct {
 	Templates     Templates
 	DB            *gorm.DB
 	Redis         *redis.Client
-	StatsRepo     *statsCache.StatsRepo
+	PerfDBRepo    *perfmetricsdb.Repo
+	PerfRedisRepo *perfredis.Repo
+	PerfSvc       *perfApp.Service
 }
 
 // Result DI 装配产物。

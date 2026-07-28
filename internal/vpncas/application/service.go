@@ -182,7 +182,7 @@ func (s *Service) refreshCookies(ctx context.Context, account, password string, 
 
 func (s *Service) cookieSyncWithCookies(ctx context.Context, account, password string, cookies map[string]string, host, scheme, path string) map[string]string {
 	if _, ok := cookies["wrdvpn_upstream_ip"]; !ok {
-		cookies["wrdvpn_upstream_ip"] = "10.83.0.3"
+		cookies["wrdvpn_upstream_ip"] = client.VpnUpstreamIPDefault
 	}
 	s.vpnClient.TriggerSession(ctx, cookies, host, scheme)
 

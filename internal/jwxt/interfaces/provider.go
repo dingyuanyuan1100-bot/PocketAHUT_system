@@ -1,10 +1,9 @@
 package interfaces
 
 import (
-	"github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/router"
 )
 
-func Provide(svc *application.Service) router.Registrant {
+func Provide(svc ServiceInterface) router.Registrant {
 	return RegisterRoutes(NewHandler(svc))
 }

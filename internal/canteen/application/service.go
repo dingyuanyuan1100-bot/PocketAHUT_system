@@ -2,18 +2,12 @@ package application
 
 import (
 	"context"
-	"time"
+	"fmt"
 
 	"github.com/domye/campus/common"
+	"github.com/domye/campus/config"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
-)
-
-const (
-	cacheTTLWindows    = 5 * time.Minute
-	cacheTTLCategories = 5 * time.Minute
-	cacheTTLDishes     = 2 * time.Minute
-	cacheTTLCompare    = 2 * time.Minute
 )
 
 func toDishVO(r canteenDB.DishRow, isLowest bool) DishVO {
@@ -26,21 +20,39 @@ func toDishVO(r canteenDB.DishRow, isLowest bool) DishVO {
 	}
 }
 
+// CacheTTLConfig 食堂缓存 TTL（单位：秒）
+type CacheTTLConfig struct {
+	Windows    int64
+	Categories int64
+	Dishes     int64
+	Compare    int64
+}
+
+func TTLConfigFromApp(cfg config.CanteenConfig) CacheTTLConfig {
+	return CacheTTLConfig{
+		Windows:    int64(cfg.CacheTTLWindows),
+		Categories: int64(cfg.CacheTTLCategories),
+		Dishes:     int64(cfg.CacheTTLDishes),
+		Compare:    int64(cfg.CacheTTLCompare),
+	}
+}
+
 // Service 食堂服务
 type Service struct {
 	dbRepo    canteenDB.RepoInterface
 	cacheRepo canteenCache.CacheRepoInterface
+	ttlConfig CacheTTLConfig
 }
 
 // NewService 创建食堂服务
-func NewService(dbRepo canteenDB.RepoInterface, cacheRepo canteenCache.CacheRepoInterface) *Service {
-	return &Service{dbRepo: dbRepo, cacheRepo: cacheRepo}
+func NewService(dbRepo canteenDB.RepoInterface, cacheRepo canteenCache.CacheRepoInterface, ttlCfg CacheTTLConfig) *Service {
+	return &Service{dbRepo: dbRepo, cacheRepo: cacheRepo, ttlConfig: ttlCfg}
 }
 
 func (s *Service) invalidateCache(ctx context.Context, prefixes ...string) {
 	for _, p := range prefixes {
-		_ = s.cacheRepo.InvalidateByPrefix(ctx, p)
+		if err := s.cacheRepo.InvalidateByPrefix(ctx, p); err != nil {
+			common.SysError(fmt.Sprintf("缓存失效失败 prefix=%s: %v", p, err))
+		}
 	}
 }
-
-

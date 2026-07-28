@@ -1,6 +1,7 @@
 package application
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -39,8 +40,9 @@ func (s *Service) storeCookies(ctx context.Context, sysUserAccount string, cooki
 	return s.sysCredRepo.Set(ctx, sysUserAccount, extSysUserCache.JwxtSysCode, string(data))
 }
 
-func (s *Service) updateSession(ctx context.Context, sysUserAccount, sessionID string) error {
-	cookies := s.loadCookies(ctx, sysUserAccount)
+// updateSession 更新 cookies 中的 JSESSIONID 并持久化。
+// cookies 由调用方传入，避免重复 Redis 读取。
+func (s *Service) updateSession(ctx context.Context, sysUserAccount, sessionID string, cookies map[string]string) error {
 	if cookies == nil {
 		cookies = map[string]string{}
 	}
@@ -50,7 +52,11 @@ func (s *Service) updateSession(ctx context.Context, sysUserAccount, sessionID s
 
 // ensureSession 确保用户有有效的 session，返回 sessionID 和完整 cookies
 func (s *Service) ensureSession(ctx context.Context, sysUserAccount, password string, forceRelogin bool) (string, map[string]string, error) {
-	v, err, _ := jwxtLoginSingle.Do("jwxt_login:"+sysUserAccount, func() (any, error) {
+	key := "jwxt_login:" + sysUserAccount
+	if forceRelogin {
+		key = "jwxt_relogin:" + sysUserAccount
+	}
+	v, err, _ := s.jwxtLoginSingle.Do(key, func() (any, error) {
 		cookies := s.loadCookies(ctx, sysUserAccount)
 		if !forceRelogin && cookies != nil && cookies["JSESSIONID"] != "" {
 			return cookies, nil
@@ -83,11 +89,10 @@ func (s *Service) ensureSession(ctx context.Context, sysUserAccount, password st
 			common.SysError("存储教务系统凭证失败: " + err.Error())
 		}
 
-		cookies = s.loadCookies(ctx, sysUserAccount)
-		if cookies == nil || cookies["JSESSIONID"] == "" {
+		if newCookies["JSESSIONID"] == "" {
 			return nil, apperror.NewAppError(apperror.ErrCodeInternal, "教务系统登录成功但是无法获取凭证")
 		}
-		return cookies, nil
+		return newCookies, nil
 	})
 	if err != nil {
 		return "", nil, err
@@ -98,7 +103,10 @@ func (s *Service) ensureSession(ctx context.Context, sysUserAccount, password st
 
 // buildJwxtVPNURL 构建 jwxt 的 VPN 代理 URL（补充 /jsxsd 前缀 + 查询参数）
 func buildJwxtVPNURL(path string, params map[string]string) string {
-	info := vpncasDomain.VpnHashMapping["jwxt"]
+	info, ok := vpncasDomain.VpnHashMapping["jwxt"]
+	if !ok {
+		return ""
+	}
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
 	}
@@ -146,9 +154,8 @@ func (s *Service) jwxtLoginViaVPN(ctx context.Context, sysUserAccount, password 
 	}
 
 	preAuthCookies := s.vpnCasService.SyncCookies(ctx, vpnUser, vpnPass, vpnCookies, "jwxt.ahut.edu.cn", "http", "/")
-	if preAuthCookies == nil || preAuthCookies["JSESSIONID"] == "" {
-		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "VPN Cookie 同步失败")
-	}
+	// preAuthCookies 是 best-effort: VPN 重新登录后上游 jar 为空，无 JSESSIONID 属于正常
+	// JSESSIONID 会通过登录 POST 后的 postAuthCookies 获取
 
 	// 通过 VPN 提交教务系统登录表单
 	loginBody, err := vpnClient.ProxyRequest(ctx, "POST",
@@ -194,70 +201,46 @@ func (s *Service) jwxtLoginViaVPN(ctx context.Context, sysUserAccount, password 
 
 // jwxtRequestDirect 直连模式请求
 func (s *Service) jwxtRequestDirect(ctx context.Context, userID, method, path string, params map[string]string) ([]byte, error) {
-	sysUserAccount, password, err := s.resolveJwxtCreds(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-
-	sessionID, cookies, err := s.ensureSession(ctx, sysUserAccount, password, false)
-	if err != nil {
-		return nil, err
-	}
-
-	body, newSessionID, err := s.jwxtClient.DoRequest(ctx, cookies, method, path, params)
-	if err != nil {
-		return nil, err
-	}
-
-	maxRetries := 5
-	for i := 0; i < maxRetries && clientIsSessionExpired(body); i++ {
-		sessionID, cookies, err = s.ensureSession(ctx, sysUserAccount, password, true)
-		if err != nil {
-			return nil, err
-		}
-		body, newSessionID, err = s.jwxtClient.DoRequest(ctx, cookies, method, path, params)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	if clientIsSessionExpired(body) {
-		return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "登录凭证异常，请重新绑定教务系统")
-	}
-
-	if newSessionID != "" && newSessionID != sessionID {
-		if err := s.updateSession(ctx, sysUserAccount, newSessionID); err != nil {
-			common.SysError("更新教务系统 session 失败: " + err.Error())
-		}
-	}
-
-	return body, nil
+	return s.jwxtDirectWithRetry(ctx, userID, method, path, params,
+		func(cookies map[string]string) ([]byte, string, error) {
+			return s.jwxtClient.DoRequest(ctx, cookies, method, path, params)
+		})
 }
 
 // jwxtRequestDirectTimeout 直连模式请求（自定义超时），适用于上游响应较慢的场景。
 func (s *Service) jwxtRequestDirectTimeout(ctx context.Context, userID, method, path string, params map[string]string, timeout time.Duration) ([]byte, error) {
+	return s.jwxtDirectWithRetry(ctx, userID, method, path, params,
+		func(cookies map[string]string) ([]byte, string, error) {
+			return s.jwxtClient.DoRequestTimeout(ctx, cookies, method, path, params, timeout)
+		})
+}
+
+// doDirectFn 执行一次直连请求，返回 body、新 sessionID 和错误。
+type doDirectFn func(cookies map[string]string) ([]byte, string, error)
+
+// jwxtDirectWithRetry 直连请求通用重试逻辑：凭证解析 → session 确保 → 请求 → session 过期重试
+func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, method, path string, params map[string]string, doFn doDirectFn) ([]byte, error) {
 	sysUserAccount, password, err := s.resolveJwxtCreds(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
 
-	sessionID, cookies, err := s.ensureSession(ctx, sysUserAccount, password, false)
+	currentSessionID, cookies, err := s.ensureSession(ctx, sysUserAccount, password, false)
 	if err != nil {
 		return nil, err
 	}
 
-	body, newSessionID, err := s.jwxtClient.DoRequestTimeout(ctx, cookies, method, path, params, timeout)
+	body, newSessionID, err := doFn(cookies)
 	if err != nil {
 		return nil, err
 	}
 
-	maxRetries := 5
-	for i := 0; i < maxRetries && clientIsSessionExpired(body); i++ {
-		sessionID, cookies, err = s.ensureSession(ctx, sysUserAccount, password, true)
+	for i := 0; i < 5 && clientIsSessionExpired(body); i++ {
+		currentSessionID, cookies, err = s.ensureSession(ctx, sysUserAccount, password, true)
 		if err != nil {
 			return nil, err
 		}
-		body, newSessionID, err = s.jwxtClient.DoRequestTimeout(ctx, cookies, method, path, params, timeout)
+		body, newSessionID, err = doFn(cookies)
 		if err != nil {
 			return nil, err
 		}
@@ -267,8 +250,9 @@ func (s *Service) jwxtRequestDirectTimeout(ctx context.Context, userID, method, 
 		return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "登录凭证异常，请重新绑定教务系统")
 	}
 
-	if newSessionID != "" && newSessionID != sessionID {
-		if err := s.updateSession(ctx, sysUserAccount, newSessionID); err != nil {
+	if newSessionID != "" && newSessionID != currentSessionID {
+		// cookies 已在内存中，传入避免重复 Redis 读取
+		if err := s.updateSession(ctx, sysUserAccount, newSessionID, cookies); err != nil {
 			common.SysError("更新教务系统 session 失败: " + err.Error())
 		}
 	}
@@ -279,50 +263,27 @@ func (s *Service) jwxtRequestDirectTimeout(ctx context.Context, userID, method, 
 // jwxtRequestViaVPN 通过 VPN 代理请求教务系统
 // 使用 EnsureSession + 直接 ProxyRequest，跳过每次请求的 cookie 同步以降低延迟、避免高并发阻塞
 func (s *Service) jwxtRequestViaVPN(ctx context.Context, userID, method, path string, params map[string]string) ([]byte, error) {
-	sysUserAccount, password, err := s.resolveJwxtCreds(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx, sysUserAccount)
-	if err != nil {
-		return nil, err
-	}
-
-	vpnClient := s.vpnCasService.Client()
-
-	for i := 0; i < 5; i++ {
-		// singleflight 保护的 VPN 会话确保（不包含 cookie 同步）
-		vpnCookies, err := s.vpnCasService.EnsureSession(ctx, vpnUser, vpnPass)
-		if err != nil {
-			return nil, err
-		}
-
-		vpnURL := buildJwxtVPNURL(path, params)
-		body, err := vpnClient.ProxyRequest(ctx, method, vpnURL, vpnCookies, nil, nil)
-		if err != nil {
-			return nil, err
-		}
-
-		// VPN 登录页 → 会话过期，清除后重试
-		if client.IsVpnLoginPage(body) {
-			_ = s.sysCredRepo.Delete(ctx, vpnUser, extSysUserCache.VpnCasSysCode)
-			continue
-		}
-
-		if !clientIsSessionExpired(body) {
-			return body, nil
-		}
-
-		// jwxt session 过期，通过 VPN 重新登录教务系统
-		if _, err := s.jwxtLoginViaVPN(ctx, sysUserAccount, password); err != nil {
-			return nil, err
-		}
-	}
-	return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "登录凭证异常，请重新绑定教务系统")
+	return s.jwxtVPNWithRetry(ctx, userID, method, path, params,
+		func(vpnCookies map[string]string) ([]byte, error) {
+			vpnURL := buildJwxtVPNURL(path, params)
+			return s.vpnCasService.Client().ProxyRequest(ctx, method, vpnURL, vpnCookies, nil, nil)
+		})
 }
 
 // jwxtRequestViaVPNTimeout 通过 VPN 代理请求教务系统（自定义超时），适用于上游响应较慢的场景。
 func (s *Service) jwxtRequestViaVPNTimeout(ctx context.Context, userID, method, path string, params map[string]string, timeout time.Duration) ([]byte, error) {
+	return s.jwxtVPNWithRetry(ctx, userID, method, path, params,
+		func(vpnCookies map[string]string) ([]byte, error) {
+			vpnURL := buildJwxtVPNURL(path, params)
+			return s.vpnCasService.Client().ProxyRequestTimeout(ctx, method, vpnURL, vpnCookies, nil, nil, timeout)
+		})
+}
+
+// doVPNFn 执行一次 VPN 代理请求，返回 body 和错误。
+type doVPNFn func(vpnCookies map[string]string) ([]byte, error)
+
+// jwxtVPNWithRetry VPN 代理请求通用重试逻辑：凭证解析 → VPN 会话确保 → 请求 → VPN/jwxt 过期重试
+func (s *Service) jwxtVPNWithRetry(ctx context.Context, userID, method, path string, params map[string]string, doFn doVPNFn) ([]byte, error) {
 	sysUserAccount, password, err := s.resolveJwxtCreds(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -332,16 +293,13 @@ func (s *Service) jwxtRequestViaVPNTimeout(ctx context.Context, userID, method, 
 		return nil, err
 	}
 
-	vpnClient := s.vpnCasService.Client()
-
 	for i := 0; i < 5; i++ {
 		vpnCookies, err := s.vpnCasService.EnsureSession(ctx, vpnUser, vpnPass)
 		if err != nil {
 			return nil, err
 		}
 
-		vpnURL := buildJwxtVPNURL(path, params)
-		body, err := vpnClient.ProxyRequestTimeout(ctx, method, vpnURL, vpnCookies, nil, nil, timeout)
+		body, err := doFn(vpnCookies)
 		if err != nil {
 			return nil, err
 		}
@@ -364,8 +322,7 @@ func (s *Service) jwxtRequestViaVPNTimeout(ctx context.Context, userID, method, 
 
 // clientIsSessionExpired 检查 jwxt 响应是否表示 session 过期
 func clientIsSessionExpired(body []byte) bool {
-	s := string(body)
-	return strings.Contains(s, "<title>登录</title>") ||
-		strings.Contains(s, "LoginToXk") ||
-		strings.Contains(s, "请先登录系统")
+	return bytes.Contains(body, []byte("<title>登录</title>")) ||
+		bytes.Contains(body, []byte("LoginToXk")) ||
+		bytes.Contains(body, []byte("请先登录系统"))
 }

@@ -8,28 +8,35 @@ import (
 
 	"github.com/domye/campus/pkg/password"
 	"github.com/domye/campus/storage/redis"
-	goredis "github.com/go-redis/redis/v8"
 )
 
 // ---------- 缓存键前缀 ----------
 
+// 公开缓存键前缀常量，供应用层缓存失效使用。
 const (
-	dishesKeyPrefix  = "cache:canteen:dishes:%s"
-	windowsKeyPrefix = "cache:canteen:windows:%s"
-	compareKeyPrefix = "cache:canteen:compare:%s"
-	categoriesKey    = "cache:canteen:categories"
+	CacheKeyDishes     = "cache:canteen:dishes"
+	CacheKeyWindows    = "cache:canteen:windows"
+	CacheKeyCompare    = "cache:canteen:compare"
+	CacheKeyCategories = "cache:canteen:categories"
 )
 
-// keyHash 将任意参数序列化为 MD5 字符串，用于生成缓存键后缀
-func keyHash(prefix string, params any) string {
+const (
+	dishesKeyPrefix  = CacheKeyDishes + ":%s"
+	windowsKeyPrefix = CacheKeyWindows + ":%s"
+	compareKeyPrefix = CacheKeyCompare + ":%s"
+	categoriesKey    = CacheKeyCategories
+)
+
+// paramsHash 将任意参数序列化为 MD5 字符串，用于生成缓存键后缀
+func paramsHash(params any) string {
 	b, _ := json.Marshal(params)
-	return fmt.Sprintf("%s:%s", prefix, password.MD5Hash(string(b)))
+	return password.MD5Hash(string(b))
 }
 
-// WindowsKey 生成窗口列表缓存键
-func (r *CanteenCacheRepo) WindowsKey(params any) string { return keyHash("windows", params) }
-func (r *CanteenCacheRepo) DishesKey(params any) string  { return keyHash("dishes", params) }
-func (r *CanteenCacheRepo) CompareKey(params any) string { return keyHash("compare", params) }
+// WindowsKey 生成窗口列表缓存键后缀（纯 MD5，不含类型前缀）
+func (r *CanteenCacheRepo) WindowsKey(params any) string { return paramsHash(params) }
+func (r *CanteenCacheRepo) DishesKey(params any) string  { return paramsHash(params) }
+func (r *CanteenCacheRepo) CompareKey(params any) string { return paramsHash(params) }
 
 // ---------- Repo ----------
 
@@ -38,8 +45,8 @@ type CanteenCacheRepo struct {
 }
 
 // NewCanteenCacheRepo 创建食堂缓存仓库
-func NewCanteenCacheRepo(client *goredis.Client) *CanteenCacheRepo {
-	return &CanteenCacheRepo{rc: redis.NewClient(client)}
+func NewCanteenCacheRepo(rc *redis.Client) *CanteenCacheRepo {
+	return &CanteenCacheRepo{rc: rc}
 }
 
 // ---------- 菜品缓存 ----------

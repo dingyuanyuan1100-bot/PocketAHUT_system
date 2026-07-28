@@ -8,6 +8,8 @@ import {
   type NotificationRow,
 } from "../api";
 import DataTable, { type Column } from "../components/DataTable";
+import Modal, { CancelButton, ConfirmButton } from "../components/Modal";
+import StatusBadge from "../components/StatusBadge";
 
 export default function Notifications() {
   const [data, setData] = useState<NotificationRow[]>([]);
@@ -66,17 +68,15 @@ export default function Notifications() {
   const statusBadge = (status: string) => {
     if (status === "published") {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-[#d1fae5] text-[#065f46]">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#059669]"></span>
+        <StatusBadge variant="success" dot>
           已发布
-        </span>
+        </StatusBadge>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-[#fef3c7] text-[#92400e]">
-        <span className="w-1.5 h-1.5 rounded-full bg-[#d97706]"></span>
+      <StatusBadge variant="warning" dot>
         草稿
-      </span>
+      </StatusBadge>
     );
   };
 
@@ -163,74 +163,56 @@ export default function Notifications() {
         />
       </div>
 
-      {showModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm"
-          onClick={() => setShowModal(false)}
-        >
-          <div
-            className="bg-white rounded-2xl p-6 w-full max-w-lg mx-4 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-lg font-bold text-[#212529] mb-4">
-              {editItem ? "编辑通知" : "新增通知"}
-            </h3>
-            <div className="space-y-3">
+      <Modal
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        title={editItem ? "编辑通知" : "新增通知"}
+        maxWidth="lg"
+        footer={<>
+          <CancelButton onClick={() => setShowModal(false)} />
+          <ConfirmButton onClick={handleSave}>保存</ConfirmButton>
+        </>}
+      >
+        <div className="space-y-3">
+          <input
+            placeholder="通知标题"
+            value={form.title}
+            onChange={(e) => setForm({ ...form, title: e.target.value })}
+            className="w-full px-3 py-2 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#FF7FAC] transition-all"
+          />
+          <textarea
+            placeholder="通知内容"
+            value={form.content}
+            onChange={(e) => setForm({ ...form, content: e.target.value })}
+            rows={4}
+            className="w-full px-3 py-2 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#FF7FAC] transition-all resize-none"
+          />
+          <div className="flex items-center gap-4">
+            <label className="flex items-center gap-2 cursor-pointer">
               <input
-                placeholder="通知标题"
-                value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-                className="w-full px-3 py-2 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#FF7FAC] transition-all"
+                type="radio"
+                name="status"
+                value="draft"
+                checked={form.status === "draft"}
+                onChange={() => setForm({ ...form, status: "draft" })}
+                className="text-[#FF7FAC] accent-[#FF7FAC]"
               />
-              <textarea
-                placeholder="通知内容"
-                value={form.content}
-                onChange={(e) => setForm({ ...form, content: e.target.value })}
-                rows={4}
-                className="w-full px-3 py-2 bg-[#f8f9fa] border border-[#e9ecef] rounded-lg text-sm outline-none focus:border-[#FF7FAC] transition-all resize-none"
+              <span className="text-sm text-[#6c757d]">草稿</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="radio"
+                name="status"
+                value="published"
+                checked={form.status === "published"}
+                onChange={() => setForm({ ...form, status: "published" })}
+                className="text-[#FF7FAC] accent-[#FF7FAC]"
               />
-              <div className="flex items-center gap-4">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="status"
-                    value="draft"
-                    checked={form.status === "draft"}
-                    onChange={() => setForm({ ...form, status: "draft" })}
-                    className="text-[#FF7FAC] accent-[#FF7FAC]"
-                  />
-                  <span className="text-sm text-[#6c757d]">草稿</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="status"
-                    value="published"
-                    checked={form.status === "published"}
-                    onChange={() => setForm({ ...form, status: "published" })}
-                    className="text-[#FF7FAC] accent-[#FF7FAC]"
-                  />
-                  <span className="text-sm text-[#6c757d]">立即发布</span>
-                </label>
-              </div>
-            </div>
-            <div className="flex justify-end gap-3 mt-6">
-              <button
-                onClick={() => setShowModal(false)}
-                className="px-4 py-2 text-sm text-[#6c757d] hover:bg-[#f1f3f5] rounded-lg transition-colors"
-              >
-                取消
-              </button>
-              <button
-                onClick={handleSave}
-                className="px-4 py-2 text-sm bg-[#FF7FAC] text-white rounded-lg hover:bg-[#F33B7C] transition-colors"
-              >
-                保存
-              </button>
-            </div>
+              <span className="text-sm text-[#6c757d]">立即发布</span>
+            </label>
           </div>
         </div>
-      )}
+      </Modal>
     </motion.div>
   );
 }

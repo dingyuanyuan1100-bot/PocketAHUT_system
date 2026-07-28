@@ -16,25 +16,28 @@ import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/internal/di"
+	perfapp "github.com/domye/campus/internal/perf_metrics/application"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/logger"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/router"
 	"github.com/domye/campus/storage/database"
-	statsCache "github.com/domye/campus/storage/redis/stats"
-	"github.com/go-redis/redis/v8"
+	perfdb "github.com/domye/campus/storage/database/perf_metrics"
 	storageRedis "github.com/domye/campus/storage/redis"
+	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
 	"github.com/gin-gonic/gin"
+	"github.com/go-redis/redis/v8"
 	"gorm.io/gorm"
 )
 
 //go:embed web/admin/dist
 var adminBuildFS embed.FS
 
-//go:embed web/admin/dist/index.html
-var adminIndexPage []byte
+//go:embed web/status/dist
+var statusBuildFS embed.FS
 
 //go:embed templates/mail/verification_code.html
 var verificationCodeTemplate []byte
@@ -83,8 +86,19 @@ func main() {
 	server.Use(middleware.RequestId())
 	server.Use(middleware.PoweredBy())
 	middleware.SetUpLogger(server)
-	statsRepo := statsCache.NewStatsRepo(redisClient)
-	server.Use(middleware.StatsMiddleware(statsRepo))
+
+	// 存储仓库
+	perfDBRepo := perfdb.NewRepo(db)
+	perfRedisRepo := perfredis.NewRepo(redisClient)
+
+	shutdown := make(chan struct{})
+
+	// 创建 perf_metrics 服务，统一管理受控路径缓存和 flush loop
+	perfSvc := perfapp.NewService(perfDBRepo, perfRedisRepo, cfg.PerfMetrics)
+	perfSvc.StartFlushLoop(shutdown)
+
+	// 全量请求性能监控中间件（共享 service 层的受控路径缓存）
+	server.Use(middleware.PerfMetricsMiddleware(perfRedisRepo, perfSvc, shutdown))
 
 	// 共享连接池
 	sharedTransport := &http.Transport{
@@ -105,8 +119,6 @@ func main() {
 	}()
 
 	recorder := shared.NewRecorder()
-	shutdown := make(chan struct{})
-	defer close(shutdown)
 
 	// ---------- DI 装配 ----------
 
@@ -120,9 +132,11 @@ func main() {
 			LowElectricity:   lowElectricityTemplate,
 			GradeUpdate:      gradeUpdateTemplate,
 		},
-		DB:        db,
-		Redis:     redisClient,
-		StatsRepo: statsRepo,
+		DB:            db,
+		Redis:         redisClient,
+		PerfDBRepo:    perfDBRepo,
+		PerfRedisRepo: perfRedisRepo,
+		PerfSvc:       perfSvc,
 	})
 	if app == nil {
 		return // Init 内部已打 FatalLog
@@ -130,7 +144,18 @@ func main() {
 
 	// ---------- 路由注册 ----------
 
-	router.SetRouter(server, app.Registrants, adminBuildFS, adminIndexPage)
+	adminFS, err := httputil.NewCompressedEmbedFS(adminBuildFS, "web/admin/dist")
+	if err != nil {
+		common.FatalLog("初始化 admin 前端文件系统失败: " + err.Error())
+		return
+	}
+	statusFS, err := httputil.NewCompressedEmbedFS(statusBuildFS, "web/status/dist")
+	if err != nil {
+		common.FatalLog("初始化 status 前端文件系统失败: " + err.Error())
+		return
+	}
+
+	router.SetRouter(server, app.Registrants, adminFS, statusFS)
 
 	// HTTP Server
 	port := strconv.Itoa(cfg.App.Port)
@@ -164,10 +189,16 @@ func main() {
 		common.FatalLog("HTTP 服务器关闭异常: " + err.Error())
 	}
 
+	// 通知所有后台 goroutine 退出（perf flush loop、scheduler 等）
+	close(shutdown)
+	// 等待后台 flush 完成
+	time.Sleep(200 * time.Millisecond)
+
 	if err := clientFactory.Close(ctx); err != nil {
 		common.SysError("邮件客户端关闭异常: " + err.Error())
 	}
 
+	// Logger flush 剩余日志后关闭
 	logger.Stop()
 	storageRedis.CloseRedis(redisClient)
 
