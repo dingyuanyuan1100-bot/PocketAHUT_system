@@ -73,13 +73,13 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskSchedul
 			if err := s.kvRepo.Set(ctx, cacheKey, hash, 180*24*time.Hour); err != nil {
 				return fmt.Errorf("成绩快照写入失败: %w", err)
 			}
-			return fmt.Errorf("成绩缓存已初始化")
+			return nil
 		}
 		return fmt.Errorf("读取成绩缓存失败: %w", err)
 	}
 
 	if oldHash == hash {
-		return fmt.Errorf("成绩无变化")
+		return nil
 	}
 
 	if err := s.kvRepo.Set(ctx, cacheKey, hash, 180*24*time.Hour); err != nil {

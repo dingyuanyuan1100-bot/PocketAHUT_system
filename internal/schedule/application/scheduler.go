@@ -110,14 +110,12 @@ func (s *Scheduler) RefreshTask(ctx context.Context, taskConfigID int) error {
 		return nil
 	}
 	now := time.Now()
-	nextRun := time.Unix(schedule.NextRunAt, 0)
-	if schedule.NextRunAt <= 0 {
-		nextRun = s.calculateNextRunAt(*schedule, now)
-		if err := s.userTaskConfigRepo.EnsureTaskRuntime(ctx, taskConfigID, nextRun.Unix()); err != nil {
-			return err
-		}
-		schedule.NextRunAt = nextRun.Unix()
+	// RefreshTask 只在配置变更后调用，必须按最新窗口/间隔重算 next_run_at，避免沿用旧配置的执行时间。
+	nextRun := s.calculateNextRunAt(*schedule, now)
+	if err := s.userTaskConfigRepo.UpdateTaskRuntimeNextRunAt(ctx, taskConfigID, nextRun.Unix()); err != nil {
+		return err
 	}
+	schedule.NextRunAt = nextRun.Unix()
 	s.mu.Lock()
 	s.pushOrReplaceLocked(&schedulerTask{schedule: *schedule, nextRun: nextRun, index: -1})
 	s.mu.Unlock()

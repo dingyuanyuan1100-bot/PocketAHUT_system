@@ -73,15 +73,14 @@ func (h *Handler) UpsertElectricityTask(c *gin.Context) {
 		return
 	}
 
-	if !h.requireBoundEmail(c, userID) {
-		return
-	}
-
 	// 请求数据绑定到dto
 	var req application.UpsertElectricityRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, http.StatusBadRequest,
 			"请求参数错误")
+		return
+	}
+	if req.Enabled && !h.requireBoundEmail(c, userID) {
 		return
 	}
 
@@ -119,7 +118,7 @@ func (h *Handler) UpsertGradeTask(c *gin.Context) {
 		return
 	}
 
-	if !h.requireBoundEmail(c, userID) {
+	if req.Enabled && !h.requireBoundEmail(c, userID) {
 		return
 	}
 
