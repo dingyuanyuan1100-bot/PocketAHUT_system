@@ -47,10 +47,12 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, svc *perfapp.Service, shut
 		// 错误记录：所有不被 Skip 的路径的 HTTP 4xx/5xx 都写入去重缓存
 		if status >= 400 {
 			errMsg := extractErrorMsg(c, status, bw.body.String())
+			errCode := extractErrorCode(c, status)
 			errCache.Add(errorRecord{
 				Path:         path,
 				Method:       c.Request.Method,
 				StatusCode:   status,
+				ErrorCode:    errCode,
 				ErrorMessage: errMsg,
 				DurationMs:   latencyMs,
 				RequestID:    c.GetString(constants.RequestIdKey),

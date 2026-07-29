@@ -21,6 +21,7 @@ type errorRecord struct {
 	Path         string
 	Method       string
 	StatusCode   int
+	ErrorCode    string // 业务错误码（UNAUTHORIZED, INTERNAL_ERROR 等）
 	ErrorMessage string // 完整错误描述（优先 appErr.Error() → response body → status text）
 	DurationMs   int64
 	RequestID    string
@@ -136,11 +137,12 @@ func (c *ErrorDedupCache) flush() {
 		if errMsg == "" {
 			errMsg = http.StatusText(rec.StatusCode)
 		}
+		logType := mapErrorCodeToLogType(rec.ErrorCode)
 		logger.Push(logDB.OperationLog{
 			UserID:       rec.UserID,
 			Username:     "",
 			IP:           rec.ClientIP,
-			Type:         constants.LogTypeMonitorError,
+			Type:         logType,
 			Action:       action,
 			Detail:       detail,
 			Success:      0,
@@ -193,6 +195,59 @@ func extractErrorMsg(c *gin.Context, statusCode int, body string) string {
 }
 
 // errorKey 计算错误聚合键：method + path + statusCode + errorMsg
+// extractErrorCode 从 context 提取业务错误码，无则按 HTTP 状态码回退
+func extractErrorCode(c *gin.Context, statusCode int) string {
+	if code, ok := c.Get(string(constants.ContextKeyErrorCode)); ok {
+		if s, ok := code.(string); s != "" && ok {
+			return s
+		}
+	}
+	// 无业务错误码时按 HTTP 状态码回退
+	return errorCodeFromStatus(statusCode)
+}
+
+// errorCodeFromStatus 将 HTTP 状态码转为错误码字符串
+func errorCodeFromStatus(statusCode int) string {
+	switch statusCode {
+	case 400:
+		return "BAD_REQUEST"
+	case 401:
+		return "UNAUTHORIZED"
+	case 403:
+		return "FORBIDDEN"
+	case 404:
+		return "NOT_FOUND"
+	case 429:
+		return "RATE_LIMITED"
+	default:
+		return "INTERNAL_ERROR"
+	}
+}
+
+// mapErrorCodeToLogType 将业务错误码映射为操作日志 type 分类
+func mapErrorCodeToLogType(code string) int {
+	switch code {
+	case "UNAUTHORIZED", "TOKEN_EXPIRED", "TOKEN_INVALID", "LOGIN_FAILED", "FORBIDDEN":
+		return constants.LogTypeAuthError
+	case "INVALID_PARAM", "MISSING_PARAM", "BAD_REQUEST", "INVALID_USER_ID":
+		return constants.LogTypeParamError
+	case "NOT_FOUND":
+		return constants.LogTypeNotFoundError
+	case "RATE_LIMITED", "SEND_TOO_FREQUENT":
+		return constants.LogTypeRateLimitError
+	case "NOT_BOUND", "BIND_FAILED", "ALREADY_BOUND":
+		return constants.LogTypeBindError
+	case "VERIFY_CODE_INVALID", "VERIFY_CODE_EXPIRED":
+		return constants.LogTypeVerifyCodeError
+	case "UPSTREAM_ERROR", "UPSTREAM_TIMEOUT":
+		return constants.LogTypeUpstreamError
+	case "INTERNAL_ERROR", "DB_ERROR", "DUPLICATE_KEY":
+		return constants.LogTypeInternalError
+	default:
+		return constants.LogTypeMonitorError
+	}
+}
+
 func errorKey(method, path string, statusCode int, errorMsg string) string {
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(method))

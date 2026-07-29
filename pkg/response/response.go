@@ -57,6 +57,7 @@ func errorCodeFromHTTP(code int) string {
 // FailWithError 从 AppError 构建响应
 func FailWithError(c *gin.Context, appErr *apperror.AppError) {
 	c.Set(string(constants.ContextKeyErrorDetail), appErr.Error())
+	c.Set(string(constants.ContextKeyErrorCode), string(appErr.Code))
 	c.JSON(appErr.HttpStatus, Response{
 		Code:      appErr.HttpStatus,
 		ErrorCode: string(appErr.Code),
@@ -68,6 +69,7 @@ func FailWithError(c *gin.Context, appErr *apperror.AppError) {
 // FailWithErrorData 返回带结构化上下文的业务错误，例如校外定位时可选择的校门。
 func FailWithErrorData(c *gin.Context, appErr *apperror.AppError, data any) {
 	c.Set(string(constants.ContextKeyErrorDetail), appErr.Error())
+	c.Set(string(constants.ContextKeyErrorCode), string(appErr.Code))
 	c.JSON(appErr.HttpStatus, Response{
 		Code: appErr.HttpStatus, ErrorCode: string(appErr.Code), Message: appErr.Message, Data: data,
 	})
