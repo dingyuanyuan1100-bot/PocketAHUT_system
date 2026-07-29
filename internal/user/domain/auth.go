@@ -34,6 +34,12 @@ type WeChatLoginRequest struct {
 	Code string `json:"code" binding:"required"`
 }
 
+// EmailLoginRequest 邮箱验证码登录请求
+type EmailLoginRequest struct {
+	Email      string `json:"email" binding:"required,email"`
+	VerifyCode string `json:"verify_code" binding:"required"`
+}
+
 // WeChatLoginResponse 微信登录响应
 type WeChatLoginResponse struct {
 	Token        string  `json:"token"`

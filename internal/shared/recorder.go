@@ -32,6 +32,7 @@ const (
 	LoginTypeJwxt                             // 5-教务系统登录
 	LoginTypeDorm                             // 6-晚寝系统登录
 	LoginTypeElectricity                      // 7-电费系统登录
+	LoginTypeEmail                            // 8-邮箱验证码登录
 )
 
 // Recorder 操作/登录日志记录器接口

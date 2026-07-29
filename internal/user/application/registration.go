@@ -59,6 +59,62 @@ func (s *Service) Register(ctx context.Context, req *RegisterRequest, ip, userAg
 
 // ---------- 用户登录 ----------
 
+// EmailLogin authenticates a user by email verification code and issues auth tokens.
+func (s *Service) EmailLogin(ctx context.Context, req *EmailLoginRequest, ip, userAgent string) (*LoginResponse, error) {
+	normalizedEmail := strings.ToLower(strings.TrimSpace(req.Email))
+
+	if err := s.mailSvc.VerifyEmailCode(ctx, normalizedEmail, req.VerifyCode); err != nil {
+		s.recorder.RecordLogin(&shared.LoginParams{
+			Username:   normalizedEmail,
+			IP:         ip,
+			UserAgent:  userAgent,
+			LoginType:  shared.LoginTypeEmail,
+			Success:    0,
+			FailReason: "验证码错误或已过期",
+		})
+		return nil, err
+	}
+
+	user, err := s.userRepo.GetUserByEmail(ctx, normalizedEmail)
+	if err != nil || user == nil {
+		s.recorder.RecordLogin(&shared.LoginParams{
+			Username:   normalizedEmail,
+			IP:         ip,
+			UserAgent:  userAgent,
+			LoginType:  shared.LoginTypeEmail,
+			Success:    0,
+			FailReason: "邮箱未注册",
+		})
+		return nil, errors.New("该邮箱未注册")
+	}
+
+	now := time.Now().Unix()
+	if err := s.userRepo.UpdateLastLoginTime(ctx, user.ID, now); err != nil {
+		common.SysError("邮箱登录-更新用户登录时间失败: " + err.Error())
+	}
+	user.LastLoginAt = now
+
+	tokenPair, err := s.issueAuthTokens(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+
+	s.recorder.RecordLogin(&shared.LoginParams{
+		UserID:    strconv.Itoa(user.ID),
+		Username:  user.Username,
+		IP:        ip,
+		UserAgent: userAgent,
+		LoginType: shared.LoginTypeEmail,
+		Success:   1,
+	})
+
+	return &LoginResponse{
+		Token:        tokenPair.AccessToken,
+		RefreshToken: tokenPair.RefreshToken,
+		UserInfo:     toUserVO(user),
+	}, nil
+}
+
 // Login authenticates a user and issues auth tokens.
 func (s *Service) Login(ctx context.Context, req *LoginRequest, ip, userAgent string) (*LoginResponse, error) {
 	user, err := s.userRepo.GetUserByUsername(ctx, req.Username)

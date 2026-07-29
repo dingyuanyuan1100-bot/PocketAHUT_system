@@ -18,8 +18,9 @@ type (
 	UnbindRequest           = domain.UnbindRequest
 	VpnToggleRequest        = domain.VpnToggleRequest
 	CheckBindStatusRequest  = domain.CheckBindStatusRequest
-	WeChatLoginRequest      = domain.WeChatLoginRequest
-	WeChatLoginResponse     = domain.WeChatLoginResponse
+	EmailLoginRequest        = domain.EmailLoginRequest
+	WeChatLoginRequest       = domain.WeChatLoginRequest
+	WeChatLoginResponse      = domain.WeChatLoginResponse
 	UpdateProfileRequest    = domain.UpdateProfileRequest
 	ChangePasswordRequest   = domain.ChangePasswordRequest
 	BindEmailRequest        = domain.BindEmailRequest

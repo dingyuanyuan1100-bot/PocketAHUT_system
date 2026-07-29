@@ -9,6 +9,30 @@ import (
 
 // ---------- 用户注册/登录 ----------
 
+// EmailLogin godoc
+// @Summary 邮箱验证码登录
+// @Description 通过邮箱验证码登录，无需密码
+// @Tags 用户
+// @Param request body userApp.EmailLoginRequest true "登录信息"
+// @Success 200 {object} response.Response{data=userApp.LoginResponse}
+// @Failure 400 {object} response.Response "参数错误或登录失败"
+// @Router /user/email/login [post]
+func (h *Handler) EmailLogin(c *gin.Context) {
+	var req userApp.EmailLoginRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		return
+	}
+
+	resp, err := h.svc.EmailLogin(c.Request.Context(), &req, c.ClientIP(), c.Request.UserAgent())
+	if err != nil {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeLoginFailed, err.Error()))
+		return
+	}
+
+	response.Success(c, resp)
+}
+
 // Register godoc
 // @Summary 用户注册
 // @Description 注册新用户账号
