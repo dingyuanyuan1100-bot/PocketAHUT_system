@@ -425,7 +425,7 @@ func ensureTaskRuntime(db *gorm.DB, seed TaskRuntimeSeed) error {
 		Clauses(clause.OnConflict{
 			Columns: []clause.Column{{Name: "task_config_id"}},
 			DoUpdates: clause.Assignments(map[string]any{
-				"next_run_at": gorm.Expr("CASE WHEN next_run_at = 0 THEN ? ELSE next_run_at END", seed.NextRunAt),
+				"next_run_at": gorm.Expr("CASE WHEN user_task_runtimes.next_run_at = 0 THEN ? ELSE user_task_runtimes.next_run_at END", seed.NextRunAt),
 			}),
 		}).
 		Create(&UserTaskRuntime{
