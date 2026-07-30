@@ -26,7 +26,7 @@ type JwxtClient struct {
 func NewJwxtClient(transport *http.Transport, proxyURL string) *JwxtClient {
 	httpClient := resty.New().
 		SetBaseURL(constants.JwxtBaseURL).
-		SetTimeout(15 * time.Second).
+		SetTimeout(httputil.DefaultHTTPTimeout).
 		SetRetryCount(2).
 		SetRetryWaitTime(500 * time.Millisecond).
 		SetHeaders(map[string]string{
@@ -75,7 +75,7 @@ func (c *JwxtClient) loginDirect(ctx context.Context, sysUserAccount, pwd string
 
 	jar, _ := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
 	loginClient := resty.New().
-		SetBaseURL(constants.JwxtBaseURL).SetTimeout(15 * time.Second).SetCookieJar(jar).
+		SetBaseURL(constants.JwxtBaseURL).SetTimeout(httputil.DefaultHTTPTimeout).SetCookieJar(jar).
 		SetTransport(c.transport).
 		SetHeaders(map[string]string{"User-Agent": constants.UA, "Content-Type": "application/x-www-form-urlencoded"})
 	httputil.SetProxyFromEnv(loginClient, c.proxyURL)

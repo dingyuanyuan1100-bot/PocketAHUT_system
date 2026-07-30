@@ -2,7 +2,6 @@ package client
 
 import (
 	"net/http"
-	"time"
 
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/go-resty/resty/v2"
@@ -17,7 +16,7 @@ const libraryUserAgent = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 
 func NewLibraryClient(transport *http.Transport, proxyURL string) *resty.Client {
 	c := resty.New().
 		SetBaseURL(LibraryBaseURL).
-		SetTimeout(10 * time.Second).
+		SetTimeout(httputil.DefaultHTTPTimeout).
 		SetTransport(transport).
 		SetHeaders(map[string]string{"User-Agent": libraryUserAgent})
 	httputil.SetProxyFromEnv(c, proxyURL)

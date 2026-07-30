@@ -21,7 +21,7 @@ type LaundryClient struct {
 func NewLaundryClient(transport *http.Transport, proxyURL string) LaundryClient {
 	http_client := resty.New().
 		SetBaseURL(LaundryBaseURL).
-		SetTimeout(15 * time.Second).
+		SetTimeout(httputil.DefaultHTTPTimeout).
 		SetRetryCount(2).
 		SetRetryWaitTime(500 * time.Millisecond).
 		SetTransport(transport).

@@ -39,7 +39,7 @@ type ElectricityClient struct {
 func NewElectricityClient(transport *http.Transport, credStore ElectricityCredStore, proxyURL, username, password string) ElectricityClient {
 	http_client := resty.New().
 		SetBaseURL(constants.ElectricityBaseURL).
-		SetTimeout(20 * time.Second).
+		SetTimeout(httputil.DefaultHTTPTimeout).
 		SetRetryCount(2).
 		SetRetryWaitTime(500 * time.Millisecond).
 		SetTransport(transport).

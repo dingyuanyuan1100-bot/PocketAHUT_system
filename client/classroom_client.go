@@ -22,7 +22,7 @@ type ClassroomClient struct {
 func NewClassroomClient(transport *http.Transport, proxyURL string) ClassroomClient {
 	httpClient := resty.New().
 		SetBaseURL(ClassroomBaseURL).
-		SetTimeout(15 * time.Second).
+		SetTimeout(httputil.DefaultHTTPTimeout).
 		SetRetryCount(2).
 		SetRetryWaitTime(500 * time.Millisecond).
 		SetTransport(transport).
