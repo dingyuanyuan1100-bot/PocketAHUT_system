@@ -15,7 +15,7 @@ import (
 // @Description 获取菜品分类列表
 // @Tags 食堂管理
 // @Security AdminAuth
-// @Success 200 {object} response.Response{data=[]canteenDB.DishCategory}
+// @Success 200 {object} response.Response
 // @Router /admin/dish-category [get]
 func (h *Handler) ListCategories(c *gin.Context) {
 	list, err := h.svc.ListCategories(c.Request.Context())
@@ -32,7 +32,7 @@ func (h *Handler) ListCategories(c *gin.Context) {
 // @Tags 食堂管理
 // @Security AdminAuth
 // @Param request body application.CreateCategoryRequest true "分类信息"
-// @Success 200 {object} response.Response{data=canteenDB.DishCategory}
+// @Success 200 {object} response.Response
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/dish-category [post]
 func (h *Handler) CreateCategory(c *gin.Context) {

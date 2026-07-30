@@ -44,7 +44,7 @@ func (h *Handler) ListWindows(c *gin.Context) {
 // @Tags 食堂管理
 // @Security AdminAuth
 // @Param request body application.CreateWindowRequest true "窗口信息"
-// @Success 200 {object} response.Response{data=canteenDB.Window}
+// @Success 200 {object} response.Response
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/window [post]
 func (h *Handler) CreateWindow(c *gin.Context) {

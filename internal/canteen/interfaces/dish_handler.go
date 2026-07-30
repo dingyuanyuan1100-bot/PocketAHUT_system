@@ -57,7 +57,7 @@ func (h *Handler) ListDishes(c *gin.Context) {
 // @Tags 食堂管理
 // @Security AdminAuth
 // @Param request body application.CreateDishRequest true "菜品信息"
-// @Success 200 {object} response.Response{data=canteenDB.Dish}
+// @Success 200 {object} response.Response
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/dish [post]
 func (h *Handler) CreateDish(c *gin.Context) {
