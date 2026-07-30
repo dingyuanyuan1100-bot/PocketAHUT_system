@@ -2,6 +2,7 @@ package interfaces
 
 import (
 	"github.com/domye/campus/common"
+	chaoxingApp "github.com/domye/campus/internal/chaoxing/application"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/internal/mail"
@@ -20,6 +21,7 @@ type ProvideDeps struct {
 	DormSvc            *dormApp.Service
 	JwxtSvc            *jwxtApp.Service
 	VpnCasSvc          *vpncasApp.Service
+	ChaoxingSvc        *chaoxingApp.Service
 	Shutdown           chan struct{}
 	UserRepo           *userDB.UserRepo
 	UserSessionRepo    *userDB.UserSessionRepo
@@ -31,5 +33,5 @@ type ProvideDeps struct {
 func Provide(deps *ProvideDeps) router.Registrant {
 	svc := userApp.NewService(deps.Recorder, deps.MailSvc, deps.UserRepo, deps.UserSessionRepo, deps.UserTaskConfigRepo, deps.ExtSysUserRepo, deps.JWTSecret)
 	common.Go(func() { svc.StartAuthTokenCleanup(deps.Shutdown) })
-	return RegisterRoutes(NewHandler(svc, deps.MailSvc), NewSysBindHandler(svc, deps.DormSvc, deps.JwxtSvc, deps.VpnCasSvc))
+	return RegisterRoutes(NewHandler(svc, deps.MailSvc), NewSysBindHandler(svc, deps.DormSvc, deps.JwxtSvc, deps.VpnCasSvc, deps.ChaoxingSvc))
 }

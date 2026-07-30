@@ -2,6 +2,7 @@ package di
 
 import (
 	"context"
+	"time"
 
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
@@ -28,6 +29,8 @@ import (
 	schedulerIF "github.com/domye/campus/internal/schedule/interfaces"
 	"github.com/domye/campus/internal/shared"
 	statusIF "github.com/domye/campus/internal/status/interfaces"
+	chaoxingApp "github.com/domye/campus/internal/chaoxing/application"
+	chaoxingIF "github.com/domye/campus/internal/chaoxing/interfaces"
 	userIF "github.com/domye/campus/internal/user/interfaces"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/logger"
@@ -114,12 +117,19 @@ func initServices(in *Input, r *repos) *services {
 
 	jwxtSvc := jwxtApp.NewService(in.ClientFactory.NewJwxtClient(), vpnCasSvc, r.extSysUserDB, r.extSysUserCred, r.jwxtCache)
 
+	chaoxingSvc := chaoxingApp.NewService(
+		in.ClientFactory.NewChaoxingClient(time.Duration(in.Config.Chaoxing.Timeout)*time.Second),
+		r.extSysUserCred,
+		r.extSysUserDB,
+	)
+
 	return &services{
 		vpnCasSvc:      vpnCasSvc,
 		mailSvc:        mailSvc,
 		dormSvc:        dormSvc,
 		electricitySvc: electricitySvc,
 		jwxtSvc:        jwxtSvc,
+		chaoxingSvc:    chaoxingSvc,
 	}
 }
 
@@ -143,6 +153,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 		jwxtIF.Provide(svcs.jwxtSvc),
 		laundryIF.Provide(in.ClientFactory, r.dormDB),
 		libIF.Provide(in.ClientFactory),
+		chaoxingIF.Provide(svcs.chaoxingSvc),
 		newsIF.Provide(svcs.vpnCasSvc, newsApp.NewService(r.newsCache, in.Config.Client.HTTPProxy, svcs.vpnCasSvc)),
 		notificationIF.Provide(r.notifDB, r.notifCache),
 		statusIF.Provide(in.Shutdown, r.logDB),
@@ -152,6 +163,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 			DormSvc:            svcs.dormSvc,
 			JwxtSvc:            svcs.jwxtSvc,
 			VpnCasSvc:          svcs.vpnCasSvc,
+			ChaoxingSvc:        svcs.chaoxingSvc,
 			Shutdown:           in.Shutdown,
 			UserRepo:           &r.userDB,
 			UserSessionRepo:    &r.userSessionDB,

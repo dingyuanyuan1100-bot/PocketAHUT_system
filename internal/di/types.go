@@ -3,6 +3,7 @@ package di
 import (
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/config"
+	chaoxingApp "github.com/domye/campus/internal/chaoxing/application"
 	perfApp "github.com/domye/campus/internal/perf_metrics/application"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
@@ -73,6 +74,7 @@ type services struct {
 	dormSvc        *dormApp.Service
 	electricitySvc *electricityApp.Service
 	jwxtSvc        *jwxtApp.Service
+	chaoxingSvc    *chaoxingApp.Service
 }
 
 // Input DI 装配所需的外部资源（由 main 包提供）。

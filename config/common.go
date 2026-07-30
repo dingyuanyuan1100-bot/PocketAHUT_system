@@ -26,6 +26,7 @@ type Config struct {
 	Scheduler   SchedulerConfig   `toml:"scheduler"`
 	WeChat      WeChatConfig      `toml:"wechat"`
 	PerfMetrics PerfMetricsConfig `toml:"perf_metrics"`
+	Chaoxing    ChaoxingConfig    `toml:"chaoxing"`
 }
 
 type AppConfig struct {
@@ -126,6 +127,11 @@ type PerfMetricsConfig struct {
 	BucketMinutes int   `toml:"bucket_minutes"`
 	FlushInterval int   `toml:"flush_interval_minutes"`
 	RetentionDays int   `toml:"retention_days"`
+}
+
+// ChaoxingConfig 学习通配置
+type ChaoxingConfig struct {
+	Timeout int `toml:"timeout"` // HTTP 请求超时（秒），默认 60
 }
 
 var (

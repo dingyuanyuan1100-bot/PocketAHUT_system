@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/go-resty/resty/v2"
 )
@@ -36,6 +37,10 @@ func (f *ClientFactory) SharedTransport() *http.Transport {
 
 func (f *ClientFactory) NewDormClient() DormClient {
 	return NewDormClient(f.SharedTransport(), f.proxyURL)
+}
+
+func (f *ClientFactory) NewChaoxingClient(timeout time.Duration) *ChaoxingClient {
+	return NewChaoxingClient(f.SharedTransport(), f.proxyURL, timeout)
 }
 
 func (f *ClientFactory) NewLaundryClient() LaundryClient {
