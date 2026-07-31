@@ -77,6 +77,14 @@ func (r UserTaskConfigRepo) DeleteTaskConfig(ctx context.Context, userID int, ta
 	return deleteTypedTaskConfig(r.db, ctx, userID, taskType)
 }
 
+// DisableTaskConfig 禁用指定任务配置(连续失败自动禁用场景)。
+func (r UserTaskConfigRepo) DisableTaskConfig(ctx context.Context, taskConfigID int) error {
+	return r.db.WithContext(ctx).
+		Model(&UserTaskConfig{}).
+		Where("id = ?", taskConfigID).
+		Update("enabled", false).Error
+}
+
 // ListEnabledTaskSchedules 获取所有启用任务的调度配置和运行状态，供调度器初始化内存执行列表。
 func (r UserTaskConfigRepo) ListEnabledTaskSchedules(ctx context.Context) ([]UserTaskSchedule, error) {
 	var schedules []UserTaskSchedule

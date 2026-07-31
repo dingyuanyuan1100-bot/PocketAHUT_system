@@ -65,12 +65,15 @@ type fakeTaskConfigRepo struct {
 	runtimeUpdate    userDB.TaskRuntimeUpdate
 	deleteUserID     int
 	deleteType       string
+	disableTaskID    int
+	disableCalls     int
 	err              error
 	listErr          error
 	getScheduleErr   error
 	ensureErr        error
 	updateNextRunErr error
 	updateRuntimeErr error
+	disableErr       error
 }
 
 func (r *fakeTaskConfigRepo) GetTaskConfigsByUserID(ctx context.Context, userID int) ([]userDB.UserTaskConfig, error) {
@@ -83,6 +86,11 @@ func (r *fakeTaskConfigRepo) DeleteTaskConfig(ctx context.Context, userID int, t
 	r.deleteUserID = userID
 	r.deleteType = taskType
 	return r.err
+}
+func (r *fakeTaskConfigRepo) DisableTaskConfig(ctx context.Context, taskConfigID int) error {
+	r.disableTaskID = taskConfigID
+	r.disableCalls++
+	return r.disableErr
 }
 func (r *fakeTaskConfigRepo) ListEnabledTaskSchedules(ctx context.Context) ([]userDB.UserTaskSchedule, error) {
 	return r.schedules, r.listErr
@@ -363,6 +371,48 @@ func TestSchedulerFinishTaskRecordsFailureAndTruncatesError(t *testing.T) {
 	require.Len(t, s.queue, 1)
 	require.Equal(t, 2, s.tasks[4].schedule.FailCount)
 	require.Equal(t, repo.runtimeUpdate.LastError, s.tasks[4].schedule.LastError)
+}
+
+func TestSchedulerFinishTaskAutoDisablesAfterThreshold(t *testing.T) {
+	repo := &fakeTaskConfigRepo{}
+	s := NewScheduler(SchedulerConfig{AutoDisableElectricityDays: 3}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+	task := &schedulerTask{schedule: userDB.UserTaskSchedule{
+		TaskConfigID: 4, UserID: 40, TaskType: userDB.TaskTypeElectricity,
+		WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 15, FailCount: 2,
+	}, index: -1}
+	s.mu.Lock()
+	s.pushOrReplaceLocked(task)
+	s.mu.Unlock()
+	heapTask := s.popDue(time.Now().Add(time.Hour))
+	require.NotNil(t, heapTask)
+
+	s.finishTask(context.Background(), heapTask, false, errors.New("boom"))
+
+	// 达阈值(3):自动禁用落库 + 移出队列,不再入队
+	require.Equal(t, 1, repo.disableCalls)
+	require.Equal(t, 4, repo.disableTaskID)
+	require.Empty(t, s.queue)
+	require.Nil(t, s.tasks[4])
+}
+
+func TestSchedulerFinishTaskBelowThresholdKeepsRetrying(t *testing.T) {
+	repo := &fakeTaskConfigRepo{}
+	s := NewScheduler(SchedulerConfig{AutoDisableElectricityDays: 5}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+	task := &schedulerTask{schedule: userDB.UserTaskSchedule{
+		TaskConfigID: 4, UserID: 40, TaskType: userDB.TaskTypeElectricity,
+		WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 15, FailCount: 2,
+	}, index: -1}
+	s.mu.Lock()
+	s.pushOrReplaceLocked(task)
+	s.mu.Unlock()
+	heapTask := s.popDue(time.Now().Add(time.Hour))
+
+	s.finishTask(context.Background(), heapTask, false, errors.New("boom"))
+
+	// 未达阈值:不自动禁用,继续累计 FailCount 并入队
+	require.Zero(t, repo.disableCalls)
+	require.Len(t, s.queue, 1)
+	require.Equal(t, 3, s.tasks[4].schedule.FailCount)
 }
 
 func TestSchedulerFinishTaskDropsStaleVersion(t *testing.T) {
