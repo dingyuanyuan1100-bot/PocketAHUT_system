@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/httputil"
 
 	canteenDB "github.com/domye/campus/storage/database/canteen"
@@ -214,7 +215,7 @@ func (cs *CommentService) AdminList(ctx context.Context, page, size int, statusF
 		rows[i] = CommentAdminListRow{
 			ID: r.ID, UserID: r.UserID, Username: lookupUsername(usernameMap, r.UserID),
 			Content: r.Content, Status: r.Status,
-			CreatedAt: r.CreatedAt.Format("2006-01-02 15:04:05"),
+			CreatedAt: r.CreatedAt.Format(constants.TimeFormatDateTime),
 			WindowID:  r.WindowID, WindowName: r.WindowName,
 			CanteenName: canteenDB.CanteenNames[r.CanteenID],
 			CampusName:  canteenDB.CampusNames[r.CampusID],

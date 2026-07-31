@@ -14,6 +14,7 @@ type BuildingItem struct {
 }
 
 // buildingsIndex 楼栋索引：校区 → 楼栋ID → BuildingItem
+// 只读静态映射，支持并发调用
 var buildingsIndex = map[string]map[string]BuildingItem{
 	CampusNewS: {
 		"01": {LdId: "01", LdName: "1号宿舍楼", ShortCode: "1"},
@@ -76,6 +77,7 @@ var buildingsIndex = map[string]map[string]BuildingItem{
 }
 
 // buildingOrder 保持楼栋列表返回顺序
+// 只读静态映射，支持并发调用
 var buildingOrder = map[string][]string{
 	CampusNewS: {
 		"01", "02", "03", "04", "05", "06", "07", "08", "09",

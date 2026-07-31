@@ -9,6 +9,7 @@ import (
 	notificationDB "github.com/domye/campus/storage/database/notification"
 	notificationCache "github.com/domye/campus/storage/redis/notification"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/constants"
 )
 
 const cacheTTL = 5 * time.Minute
@@ -117,8 +118,7 @@ func (s *Service) GetLatest(ctx context.Context, since string) (*LatestVO, error
 	if err := s.cacheRepo.GetLatest(ctx, &cached); err == nil {
 		entity := &notifDomain.NotificationEntity{}
 		if cached.CreatedAt != "" {
-			t, _ := time.ParseInLocation("2006-01-02 15:04:05", cached.CreatedAt, time.Local)
-			entity.CreatedAt = t
+			entity.CreatedAt = constants.ParseLocalTime(cached.CreatedAt)
 		}
 		if entity.IsNewerThan(since) {
 			return &cached, nil
@@ -128,7 +128,7 @@ func (s *Service) GetLatest(ctx context.Context, since string) (*LatestVO, error
 	var n *notificationDB.Notification
 	var err error
 	if since != "" {
-		if t, errParse := time.ParseInLocation("2006-01-02 15:04:05", since, time.Local); errParse == nil {
+		if t := constants.ParseLocalTime(since); !t.IsZero() {
 			n, err = s.dbRepo.GetLatestPublishedSince(ctx, t)
 		} else {
 			n, err = s.dbRepo.GetLatestPublished(ctx)

@@ -13,8 +13,8 @@ import (
 
 	newsdomain "github.com/domye/campus/internal/news/domain"
 	"github.com/domye/campus/internal/news/infrastructure/parser"
-	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
+	"github.com/domye/campus/pkg/randutil"
 	newsCache "github.com/domye/campus/storage/redis/news"
 	"github.com/go-resty/resty/v2"
 )
@@ -66,7 +66,7 @@ func (s *Service) GetNews(ctx context.Context, newsType NewsType) ([]NewsItem, e
 		return nil, err
 	}
 
-	_ = s.cacheRepo.SetList(ctx, string(newsType), items, newsListCacheTTL+infrastructure.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
+	_ = s.cacheRepo.SetList(ctx, string(newsType), items, newsListCacheTTL+randutil.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
 	return items, nil
 }
 

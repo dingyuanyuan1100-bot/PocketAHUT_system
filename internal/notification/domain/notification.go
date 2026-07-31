@@ -2,6 +2,8 @@ package domain
 
 import (
 	"time"
+
+	"github.com/domye/campus/pkg/constants"
 )
 
 // CreateNotificationReq 新增通知请求
@@ -85,8 +87,8 @@ func (n *NotificationEntity) ToVO() NotificationVO {
 		Title:     n.Title,
 		Content:   n.Content,
 		Status:    n.Status,
-		CreatedAt: n.CreatedAt.Format("2006-01-02 15:04:05"),
-		UpdatedAt: n.UpdatedAt.Format("2006-01-02 15:04:05"),
+		CreatedAt: n.CreatedAt.Format(constants.TimeFormatDateTime),
+		UpdatedAt: n.UpdatedAt.Format(constants.TimeFormatDateTime),
 	}
 }
 
@@ -96,7 +98,7 @@ func (n *NotificationEntity) ToLatestVO() LatestNotificationVO {
 		ID:        n.ID,
 		Title:     n.Title,
 		Content:   n.Content,
-		CreatedAt: n.CreatedAt.Format("2006-01-02 15:04:05"),
+		CreatedAt: n.CreatedAt.Format(constants.TimeFormatDateTime),
 	}
 }
 
@@ -106,8 +108,8 @@ func (n *NotificationEntity) IsNewerThan(since string) bool {
 	if since == "" {
 		return true
 	}
-	sinceTime, err := time.ParseInLocation("2006-01-02 15:04:05", since, time.Local)
-	if err != nil {
+	sinceTime := constants.ParseLocalTime(since)
+	if sinceTime.IsZero() {
 		return true
 	}
 	return !n.CreatedAt.Before(sinceTime)

@@ -10,9 +10,9 @@ import (
 
 	newsdomain "github.com/domye/campus/internal/news/domain"
 	"github.com/domye/campus/internal/news/infrastructure/parser"
-	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/password"
+	"github.com/domye/campus/pkg/randutil"
 )
 
 // 包级编译复用
@@ -53,7 +53,7 @@ func (s *Service) GetArticleContent(ctx context.Context, articleURL string, user
 		}
 	}
 
-	_ = s.cacheRepo.SetArticle(ctx, urlHash, viaVPN, content, articleCacheTTL+infrastructure.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter))
+	_ = s.cacheRepo.SetArticle(ctx, urlHash, viaVPN, content, articleCacheTTL+randutil.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter))
 	return content, nil
 }
 
