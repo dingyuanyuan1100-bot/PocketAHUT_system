@@ -1,7 +1,7 @@
 package shared
 
 import (
-	"github.com/domye/campus/logger"
+	"github.com/domye/campus/pkg/logger"
 	logDB "github.com/domye/campus/storage/database/log"
 )
 

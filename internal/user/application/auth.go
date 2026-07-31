@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/pkg/jwt"
+	"github.com/domye/campus/pkg/logger"
 	userDB "github.com/domye/campus/storage/database/user"
 )
 
@@ -64,8 +64,6 @@ func (s modelAuthTokenStore) GetUserByID(ctx context.Context, id string) (*userD
 	return s.userRepo.GetUserByID(ctx, id)
 }
 
-
-
 // ---------- 身份令牌管理 ----------
 
 func (s *Service) issueAuthTokens(ctx context.Context, user *userDB.User) (*authTokenPair, error) {
@@ -98,7 +96,7 @@ func (s *Service) issueAuthTokens(ctx context.Context, user *userDB.User) (*auth
 // revokeUserSessionsAfterPasswordChange is best-effort; errors are logged but not returned.
 func (s *Service) revokeUserSessionsAfterPasswordChange(ctx context.Context, userID int) {
 	if err := s.authTokenStore.RevokeUserSessionsByUserID(ctx, userID, time.Now()); err != nil {
-		common.SysError("撤销用户 refresh token 失败: " + err.Error())
+		logger.SysError("撤销用户 refresh token 失败: " + err.Error())
 	}
 }
 
@@ -163,7 +161,7 @@ func (s *Service) StartAuthTokenCleanup(shutdown <-chan struct{}) {
 
 	run := func() {
 		if err := s.cleanupExpiredRefreshTokens(context.Background(), 7*24*time.Hour, 1000); err != nil {
-			common.SysError("refresh token 清理失败: " + err.Error())
+			logger.SysError("refresh token 清理失败: " + err.Error())
 		}
 	}
 
@@ -171,7 +169,7 @@ func (s *Service) StartAuthTokenCleanup(shutdown <-chan struct{}) {
 	for {
 		select {
 		case <-shutdown:
-			common.SysLog("refresh token 清理协程已退出")
+			logger.SysLog("refresh token 清理协程已退出")
 			return
 		case <-ticker.C:
 			run()
@@ -194,7 +192,7 @@ func (s *Service) cleanupExpiredRefreshTokens(ctx context.Context, retention tim
 			return err
 		}
 		if deleted > 0 {
-			common.SysLog(fmt.Sprintf("refresh token 清理完成: deleted=%d before=%s", deleted, before.Format(time.RFC3339)))
+			logger.SysLog(fmt.Sprintf("refresh token 清理完成: deleted=%d before=%s", deleted, before.Format(time.RFC3339)))
 		}
 		if deleted < int64(limit) {
 			return nil

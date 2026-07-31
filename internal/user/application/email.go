@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/logger"
 
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 )
@@ -41,7 +41,7 @@ func (s *Service) BindEmail(ctx context.Context, userID string, email, code stri
 // RequestPasswordReset sends a verification code to the user's email for password reset.
 func (s *Service) RequestPasswordReset(ctx context.Context, email string) error {
 	if s.mailSvc == nil {
-		common.SysError("mail service not initialized for password reset")
+		logger.SysError("mail service not initialized for password reset")
 		return nil
 	}
 	user, err := s.userRepo.GetUserByEmail(ctx, email)

@@ -5,14 +5,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/domye/campus/common"
-	logDB "github.com/domye/campus/storage/database/log"
+	"github.com/domye/campus/pkg/gopool"
 )
 
 // Logger 日志缓冲器，封装批量写入与优雅关闭逻辑。
 // 通过 DI 注入以替代包级全局变量。
 type Logger struct {
-	logRepo *logDB.LogRepo
+	logRepo PersistSink
 	ch      chan any
 	closeCh chan struct{}
 	wg      sync.WaitGroup
@@ -26,25 +25,25 @@ var defaultLogger = &Logger{
 
 func init() {
 	defaultLogger.wg.Add(1)
-	common.Go(defaultLogger.worker)
+	gopool.Go(defaultLogger.worker)
 }
 
 // NewLogger 创建并启动一个独立的 Logger 实例。
-// repo 参数为日志仓库实例，不可为 nil。
-func NewLogger(repo *logDB.LogRepo) *Logger {
+// sink 参数为日志持久化实现，可为 nil（nil 时仅缓冲丢弃，不持久化）。
+func NewLogger(sink PersistSink) *Logger {
 	l := &Logger{
-		logRepo: repo,
+		logRepo: sink,
 		ch:      make(chan any, 2048),
 		closeCh: make(chan struct{}),
 	}
 	l.wg.Add(1)
-	common.Go(l.worker)
+	gopool.Go(l.worker)
 	return l
 }
 
 // SetLogRepo 设置默认日志仓库实例（由 migrate.go 在初始化时注入）。
 // 向后兼容保留，新代码应通过 DI 注入 Logger。
-func SetLogRepo(r *logDB.LogRepo) {
+func SetLogRepo(r PersistSink) {
 	defaultLogger.logRepo = r
 }
 
@@ -79,8 +78,8 @@ func (l *Logger) worker() {
 		batchSize     = 100
 		flushInterval = 500 * time.Millisecond
 	)
-	opBuf := make([]logDB.OperationLog, 0, batchSize)
-	loginBuf := make([]logDB.LoginLog, 0, batchSize)
+	opBuf := make([]OperationLogEntry, 0, batchSize)
+	loginBuf := make([]LoginLogEntry, 0, batchSize)
 	ticker := time.NewTicker(flushInterval)
 	defer ticker.Stop()
 
@@ -110,12 +109,12 @@ func (l *Logger) worker() {
 			return
 		case entry := <-l.ch:
 			switch v := entry.(type) {
-			case logDB.OperationLog:
+			case OperationLogEntry:
 				opBuf = append(opBuf, v)
 				if len(opBuf) >= batchSize {
 					flush()
 				}
-			case logDB.LoginLog:
+			case LoginLogEntry:
 				loginBuf = append(loginBuf, v)
 				if len(loginBuf) >= batchSize {
 					flush()

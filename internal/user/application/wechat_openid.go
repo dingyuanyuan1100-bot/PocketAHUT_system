@@ -1,4 +1,4 @@
-package common
+package application
 
 import (
 	"encoding/json"
@@ -29,6 +29,7 @@ type WeChatSessionResponse struct {
 var weChatConfig WeChatMiniConfig
 
 // InitWeChatConfig 初始化微信配置
+// 由 cmd/server 启动时调用；GetWeChatOpenID 前必须已初始化。
 func InitWeChatConfig() {
 	cfg := config.GetConfig()
 	weChatConfig = WeChatMiniConfig{
@@ -38,6 +39,7 @@ func InitWeChatConfig() {
 }
 
 // GetWeChatOpenID 通过 code 获取微信 openid
+// 支持并发调用；依赖 InitWeChatConfig 先行初始化（配置只读）。
 func GetWeChatOpenID(code string) (*WeChatSessionResponse, error) {
 	if weChatConfig.AppID == "" || weChatConfig.AppSecret == "" {
 		return nil, errors.New("微信小程序配置未设置")

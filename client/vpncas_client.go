@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/domye/campus/common"
+	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/httputil"
-	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
+	"github.com/domye/campus/pkg/logger"
 	"github.com/go-resty/resty/v2"
 	"golang.org/x/net/publicsuffix"
 )
@@ -28,8 +28,8 @@ var ErrCaptchaRequired = errors.New("验证码已启用，请在浏览器中完�
 
 // 包级编译正则，避免每次调用重复编译
 var (
-	executionRe  = regexp.MustCompile(`name="execution"\s+value="([^"]+)"`)
-	loginErrJSRe = regexp.MustCompile(`errors\s*=\s*\["([^"]+)"\]`)
+	executionRe          = regexp.MustCompile(`name="execution"\s+value="([^"]+)"`)
+	loginErrJSRe         = regexp.MustCompile(`errors\s*=\s*\["([^"]+)"\]`)
 	loginErrHTMLPatterns = []*regexp.Regexp{
 		regexp.MustCompile(`class="errors"[^>]*>([^<]+)`),
 		regexp.MustCompile(`id="errormsg"[^>]*>([^<]+)`),
@@ -204,10 +204,10 @@ func (c *VpnCasClient) TriggerSession(ctx context.Context, cookies map[string]st
 
 	req := c.httpClient.R().SetContext(ctx)
 	httputil.SetCookies(req, cookies)
-	req.SetHeader("Referer", VpnCasBaseURL + "/")
+	req.SetHeader("Referer", VpnCasBaseURL+"/")
 
 	if _, err := req.Get(triggerURL); err != nil {
-		common.SysLog(fmt.Sprintf("[VPN] 触发会话初始化失败 %s/%s: %v", scheme, hash, err))
+		logger.SysLog(fmt.Sprintf("[VPN] 触发会话初始化失败 %s/%s: %v", scheme, hash, err))
 	}
 }
 

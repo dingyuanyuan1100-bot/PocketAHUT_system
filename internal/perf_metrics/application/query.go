@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/logger"
 	perfdb "github.com/domye/campus/storage/database/perf_metrics"
 	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
 )
@@ -18,7 +18,7 @@ func (s *Service) QuerySummary(ctx context.Context) (*SummaryResponse, error) {
 
 	dbAll, err := s.dbRepo.QuerySummaryAll(startTs, endTs)
 	if err != nil {
-		common.SysError("perf_metrics QuerySummaryAll 失败: " + err.Error())
+		logger.SysError("perf_metrics QuerySummaryAll 失败: " + err.Error())
 	}
 	monitoredPaths := s.getMonitoredPaths()
 
@@ -118,7 +118,7 @@ func (s *Service) QueryHourlySummary(ctx context.Context) (*HourlySummaryRespons
 
 	dbRows, err := s.dbRepo.QuerySummaryAll(start.Unix(), end.Unix())
 	if err != nil {
-		common.SysError("perf_metrics QueryHourlySummary QuerySummaryAll 失败: " + err.Error())
+		logger.SysError("perf_metrics QueryHourlySummary QuerySummaryAll 失败: " + err.Error())
 	}
 
 	// 按 path + hour 聚合

@@ -12,9 +12,10 @@ import (
 	"time"
 
 	"github.com/domye/campus/client"
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/mail"
+	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/strutil"
 	"github.com/domye/campus/storage/database/user"
 	kvCache "github.com/domye/campus/storage/redis/kv"
 )
@@ -67,7 +68,7 @@ type templateData struct {
 	Year      int
 }
 
-type modelUserEmailRepository struct{
+type modelUserEmailRepository struct {
 	repo user.UserRepo
 }
 
@@ -75,7 +76,7 @@ func (r modelUserEmailRepository) GetUserByID(ctx context.Context, userID string
 	return r.repo.GetUserByID(ctx, userID)
 }
 
-type redisVerificationCodeStore struct{
+type redisVerificationCodeStore struct {
 	repo *kvCache.KvRepo
 }
 
@@ -191,7 +192,7 @@ func (s *Service) sendVerificationCode(ctx context.Context, codeKey, rateLimitKe
 		return fmt.Errorf("提交验证码邮件发送任务失败: %w", err)
 	}
 
-	common.SysLog(fmt.Sprintf("verification email queued: email=%s", email))
+	logger.SysLog(fmt.Sprintf("verification email queued: email=%s", email))
 	return nil
 }
 
@@ -207,7 +208,7 @@ func (s *Service) VerifyCode(ctx context.Context, userID, code string) error {
 	}
 
 	if err := s.codeStore.Delete(ctx, verificationCodeCacheKey(userID)); err != nil {
-		common.SysError("删除已使用验证码失败: " + err.Error())
+		logger.SysError("删除已使用验证码失败: " + err.Error())
 	}
 
 	return nil
@@ -234,7 +235,7 @@ func (s *Service) VerifyEmailCode(ctx context.Context, email, code string) error
 	}
 
 	if err := s.codeStore.Delete(ctx, verificationCodeEmailCacheKey(normalizedEmail)); err != nil {
-		common.SysError("删除已使用邮箱验证码失败: " + err.Error())
+		logger.SysError("删除已使用邮箱验证码失败: " + err.Error())
 	}
 
 	return nil
@@ -258,7 +259,7 @@ func (s *Service) acquireSendPermission(ctx context.Context, userID string) erro
 
 func (s *Service) releaseSendPermission(ctx context.Context, rateLimitKey string) {
 	if err := s.kvRepo.Del(ctx, rateLimitKey); err != nil {
-		common.SysError("释放验证码发送频率限制失败: " + err.Error())
+		logger.SysError("释放验证码发送频率限制失败: " + err.Error())
 	}
 }
 
@@ -298,7 +299,7 @@ func generateNumericVerificationCode(length int) string {
 	var builder strings.Builder
 	builder.Grow(length)
 	for i := 0; i < length; i++ {
-		builder.WriteString(strconv.Itoa(int(common.GetRandomString(1)[0]) % 10))
+		builder.WriteString(strconv.Itoa(int(strutil.GetRandomString(1)[0]) % 10))
 	}
 
 	code := builder.String()

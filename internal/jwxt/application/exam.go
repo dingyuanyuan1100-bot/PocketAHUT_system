@@ -5,12 +5,13 @@ import (
 	"sort"
 	"time"
 
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
-	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/timeutil"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/gopool"
+	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/timeutil"
 )
 
 // GetJwxtExamSchedule 查询考试安排（缓存 3 小时左右）
@@ -28,7 +29,7 @@ func (s *Service) GetJwxtExamSchedule(ctx context.Context, userID string, params
 	results = sortAndFilterExams(results)
 
 	if err := s.jwxtCacheRepo.SetExam(ctx, userID, params.Semester, results, 3*time.Hour+infrastructure.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
-		common.SysError("写入考试安排缓存失败: " + err.Error())
+		logger.SysError("写入考试安排缓存失败: " + err.Error())
 	}
 
 	return results, nil
@@ -46,14 +47,14 @@ func (s *Service) fetchExamSchedules(ctx context.Context, userID string, semeste
 	}
 	chC := make(chan examResp, 1)
 	chD := make(chan examResp, 1)
-	common.Go(func() {
+	gopool.Go(func() {
 		body, err := s.JwxtRequest(ctx, userID, "GET", "/xsks/xsksap_list", map[string]string{"xnxqid": semester})
 		select {
 		case chC <- examResp{body, err}:
 		case <-ctx.Done():
 		}
 	})
-	common.Go(func() {
+	gopool.Go(func() {
 		body, err := s.JwxtRequest(ctx, userID, "GET", "/xsks/xsstk_list", map[string]string{"xnxqid": semester})
 		select {
 		case chD <- examResp{body, err}:

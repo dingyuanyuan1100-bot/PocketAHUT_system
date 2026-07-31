@@ -8,17 +8,18 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/shared"
-	userDB "github.com/domye/campus/storage/database/user"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/strutil"
+	userDB "github.com/domye/campus/storage/database/user"
 )
 
 // ---------- 微信登录/绑定 ----------
 
 // WeChatLogin performs login or auto-registration via WeChat code.
 func (s *Service) WeChatLogin(ctx context.Context, code, ip, userAgent string) (*WeChatLoginResponse, error) {
-	session, err := common.GetWeChatOpenID(code)
+	session, err := GetWeChatOpenID(code)
 	if err != nil {
 		return nil, fmt.Errorf("微信登录失败: %w", err)
 	}
@@ -50,13 +51,13 @@ func (s *Service) WeChatLogin(ctx context.Context, code, ip, userAgent string) (
 			if !infrastructure.IsDuplicateKeyError(createErr) || retry == 3 {
 				return nil, fmt.Errorf("创建用户失败: %w", createErr)
 			}
-			username = baseUsername + "_" + common.GetRandomString(4)
+			username = baseUsername + "_" + strutil.GetRandomString(4)
 		}
 	}
 
 	now := time.Now().Unix()
 	if err := s.userRepo.UpdateLastLoginTime(ctx, user.ID, now); err != nil {
-		common.SysError("微信登录-更新用户登录时间失败: " + err.Error())
+		logger.SysError("微信登录-更新用户登录时间失败: " + err.Error())
 	}
 	user.LastLoginAt = now
 
@@ -88,7 +89,7 @@ func (s *Service) WeChatLogin(ctx context.Context, code, ip, userAgent string) (
 
 // BindWeChat binds a WeChat account to an existing user.
 func (s *Service) BindWeChat(ctx context.Context, userID string, code string) error {
-	session, err := common.GetWeChatOpenID(code)
+	session, err := GetWeChatOpenID(code)
 	if err != nil {
 		return fmt.Errorf("获取微信信息失败: %w", err)
 	}

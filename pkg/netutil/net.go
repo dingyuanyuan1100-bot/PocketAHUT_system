@@ -1,4 +1,4 @@
-package common
+package netutil
 
 import (
 	"fmt"
@@ -45,7 +45,7 @@ func isPrivateIPv4(ipv4 []byte) bool {
 	}
 }
 
-//IsRunningInContainer 检测应用程序是否在容器内运行
+// IsRunningInContainer 检测应用程序是否在容器内运行
 func IsRunningInContainer() bool {
 	//方法 1：检查 .dockerenv 文件（Docker 容器）
 	if _, err := os.Stat("/.dockerenv"); err == nil {

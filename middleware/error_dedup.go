@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/domye/campus/common"
-	"github.com/domye/campus/logger"
 	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/gopool"
+	"github.com/domye/campus/pkg/logger"
 	logDB "github.com/domye/campus/storage/database/log"
 	"github.com/gin-gonic/gin"
 )
@@ -64,7 +64,7 @@ func NewErrorDedupCache() *ErrorDedupCache {
 		items:    make(map[string]*errorRecord),
 		shutdown: make(chan struct{}),
 	}
-	common.Go(c.flushLoop)
+	gopool.Go(c.flushLoop)
 	return c
 }
 

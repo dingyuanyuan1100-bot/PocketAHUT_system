@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/domye/campus/common"
-	"github.com/domye/campus/pkg/password"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/pkg/password"
+	"github.com/domye/campus/pkg/strutil"
 )
 
 // ---------- 用户查询 ----------
@@ -32,7 +32,7 @@ func (s *Service) UpdateProfile(ctx context.Context, userID string, req *UpdateP
 		return nil, errors.New("用户ID无效")
 	}
 
-	qqNumber := common.StringPtr(req.QQNumber)
+	qqNumber := strutil.StringPtr(req.QQNumber)
 	if err := s.userRepo.UpdateUserQQNumber(ctx, uid, qqNumber); err != nil {
 		return nil, fmt.Errorf("更新QQ号失败: %w", err)
 	}

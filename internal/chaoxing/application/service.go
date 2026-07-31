@@ -7,12 +7,11 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/chaoxing/domain"
 	"github.com/domye/campus/internal/chaoxing/infrastructure/parser"
 	"github.com/domye/campus/internal/shared/infrastructure"
-	"github.com/domye/campus/logger"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/logger"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	logDB "github.com/domye/campus/storage/database/log"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
@@ -86,7 +85,7 @@ func (s *Service) loginAndCache(ctx context.Context, username, password, userID 
 	logger.Push(loginLog)
 
 	if err := s.storeCookies(ctx, username, cookies); err != nil {
-		common.SysError("存储学习通凭证失败: " + err.Error())
+		logger.SysError("存储学习通凭证失败: " + err.Error())
 	}
 	return cookies, nil
 }
@@ -163,7 +162,7 @@ func (s *Service) BindChaoxing(ctx context.Context, userID, username, password s
 	}
 
 	if err := s.storeCookies(ctx, username, cookies); err != nil {
-		common.SysError("存储学习通凭证失败: " + err.Error())
+		logger.SysError("存储学习通凭证失败: " + err.Error())
 	}
 
 	logger.Push(logDB.LoginLog{
@@ -270,9 +269,9 @@ func (s *Service) GetCourseWorks(ctx context.Context, userID, courseID, clazzID,
 	}
 
 	return &domain.CourseWorkDetail{
-		CourseID: courseID,
+		CourseID:  courseID,
 		ClassName: clazzID,
-		CPI:      cpi,
-		Works:    works,
+		CPI:       cpi,
+		Works:     works,
 	}, nil
 }

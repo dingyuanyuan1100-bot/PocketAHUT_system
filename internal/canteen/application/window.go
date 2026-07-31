@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/strutil"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
 )
@@ -33,7 +33,7 @@ func (s *Service) CreateWindow(ctx context.Context, req *CreateWindowRequest) (*
 		CanteenID: req.CanteenID,
 		CampusID:  req.CampusID,
 		Name:      req.Name,
-		Desc:      common.StringPtr(req.Desc),
+		Desc:      strutil.StringPtr(req.Desc),
 		Status:    req.Status,
 	}
 	if err := s.dbRepo.CreateWindow(ctx, win); err != nil {

@@ -6,8 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/mail"
+	"github.com/domye/campus/pkg/gopool"
+	"github.com/domye/campus/pkg/logger"
 )
 
 // MailMessage 邮件消息体（保持向下兼容）。
@@ -53,7 +54,7 @@ func NewMailClient() (MailGateway, error) {
 		return nil, fmt.Errorf("初始化邮件发送池失败: %w", err)
 	}
 
-	common.SysLog(fmt.Sprintf("mail client initialized: accounts=%v", pool.AccountNames()))
+	logger.SysLog(fmt.Sprintf("mail client initialized: accounts=%v", pool.AccountNames()))
 	return &PoolMailGateway{pool: pool}, nil
 }
 
@@ -122,7 +123,7 @@ func (g *PoolMailGateway) Close(ctx context.Context) error {
 	g.closed = true
 
 	done := make(chan struct{})
-	common.Go(func() {
+	gopool.Go(func() {
 		_ = g.pool.Close()
 		close(done)
 	})
@@ -131,7 +132,7 @@ func (g *PoolMailGateway) Close(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-done:
-		common.SysLog("mail gateway stopped")
+		logger.SysLog("mail gateway stopped")
 		return nil
 	}
 }

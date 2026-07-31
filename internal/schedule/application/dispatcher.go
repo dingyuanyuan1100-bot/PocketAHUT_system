@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/gopool"
+	"github.com/domye/campus/pkg/logger"
 	userDB "github.com/domye/campus/storage/database/user"
 )
 
@@ -22,11 +23,11 @@ func (s *Scheduler) dispatchDue(ctx context.Context, now time.Time) {
 
 // dispatch 使用信号量限制并发任务数，并在任务结束后统一更新 runtime 与重新入队。
 func (s *Scheduler) dispatch(ctx context.Context, task *schedulerTask) {
-	common.Go(func() {
+	gopool.Go(func() {
 		s.sem <- struct{}{}
 		defer func() { <-s.sem }()
 
-		common.SysLog(fmt.Sprintf("定时调度器: dispatch task_config_id=%d user=%d type=%s", task.schedule.TaskConfigID, task.schedule.UserID, task.schedule.TaskType))
+		logger.SysLog(fmt.Sprintf("定时调度器: dispatch task_config_id=%d user=%d type=%s", task.schedule.TaskConfigID, task.schedule.UserID, task.schedule.TaskType))
 		runErr := s.executeTask(ctx, task.schedule)
 		s.finishTask(ctx, task, runErr == nil, runErr)
 	})
@@ -51,7 +52,7 @@ func (s *Scheduler) finishTask(ctx context.Context, task *schedulerTask, success
 	lastError := ""
 	if runErr != nil {
 		lastError = truncateString(runErr.Error(), 512)
-		common.SysLog(fmt.Sprintf("定时调度器: task_config_id=%d user=%d type=%s: %v", task.schedule.TaskConfigID, task.schedule.UserID, task.schedule.TaskType, runErr))
+		logger.SysLog(fmt.Sprintf("定时调度器: task_config_id=%d user=%d type=%s: %v", task.schedule.TaskConfigID, task.schedule.UserID, task.schedule.TaskType, runErr))
 	}
 
 	update := userDB.TaskRuntimeUpdate{
@@ -69,12 +70,12 @@ func (s *Scheduler) finishTask(ctx context.Context, task *schedulerTask, success
 	current := s.versions[task.schedule.TaskConfigID] == task.version
 	s.mu.Unlock()
 	if !current {
-		common.SysLog(fmt.Sprintf("定时调度器: 丢弃已过期任务执行结果 task_config_id=%d", task.schedule.TaskConfigID))
+		logger.SysLog(fmt.Sprintf("定时调度器: 丢弃已过期任务执行结果 task_config_id=%d", task.schedule.TaskConfigID))
 		return
 	}
 
 	if err := s.userTaskConfigRepo.UpdateTaskRuntimeAfterRun(ctx, update); err != nil {
-		common.SysError(fmt.Sprintf("定时调度器: 持久化任务运行状态失败 task_config_id=%d: %v", task.schedule.TaskConfigID, err))
+		logger.SysError(fmt.Sprintf("定时调度器: 持久化任务运行状态失败 task_config_id=%d: %v", task.schedule.TaskConfigID, err))
 		nextRun = now.Add(time.Minute)
 	}
 

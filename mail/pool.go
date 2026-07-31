@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/logger"
 	gomail "gopkg.in/mail.v2"
 )
 
@@ -22,10 +22,10 @@ type Pool struct {
 }
 
 type accountEntry struct {
-	name   string
-	weight int
-	dialer *gomail.Dialer
-	from   string
+	name     string
+	weight   int
+	dialer   *gomail.Dialer
+	from     string
 	fromName string
 }
 
@@ -55,7 +55,7 @@ func NewPool(cfg *Config) (*Pool, error) {
 		})
 	}
 
-	common.SysLog(fmt.Sprintf("mail pool initialized: accounts=%d total_weight=%d",
+	logger.SysLog(fmt.Sprintf("mail pool initialized: accounts=%d total_weight=%d",
 		len(pool.accounts), pool.totalWeight))
 	return pool, nil
 }
@@ -97,11 +97,11 @@ func (p *Pool) Send(ctx context.Context, msg *Message) error {
 		if err == nil {
 			return nil
 		}
-		common.SysError(fmt.Sprintf("mail pool: account %q 发送失败: %v", entry.name, err))
+		logger.SysError(fmt.Sprintf("mail pool: account %q 发送失败: %v", entry.name, err))
 		lastErr = err
 	}
 
-	common.SysError(fmt.Sprintf("mail pool: 所有账号均发送失败, last_err=%v", lastErr))
+	logger.SysError(fmt.Sprintf("mail pool: 所有账号均发送失败, last_err=%v", lastErr))
 	return fmt.Errorf("%w: %v", ErrAllAccountsFailed, lastErr)
 }
 
@@ -127,7 +127,7 @@ func (p *Pool) SendFrom(ctx context.Context, msg *Message, accountName string) e
 
 // Close 释放池中所有资源。
 func (p *Pool) Close() error {
-	common.SysLog("mail pool closed")
+	logger.SysLog("mail pool closed")
 	return nil
 }
 

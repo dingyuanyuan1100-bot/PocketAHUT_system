@@ -8,11 +8,11 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/domye/campus/common"
-	"github.com/domye/campus/pkg/password"
 	newsdomain "github.com/domye/campus/internal/news/domain"
 	"github.com/domye/campus/internal/news/infrastructure/parser"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/password"
 )
 
 // 包级编译复用
@@ -39,7 +39,7 @@ func (s *Service) GetArticleContent(ctx context.Context, articleURL string, user
 		content, err = s.getArticleViaVPN(ctx, articleURL, userID)
 		if err != nil {
 			// VPN 失败时按直连重试，但直连结果不覆盖 VPN 缓存
-			common.SysLog(fmt.Sprintf("[News] VPN 获取文章失败，回退到直连: %v", err))
+			logger.SysLog(fmt.Sprintf("[News] VPN 获取文章失败，回退到直连: %v", err))
 			content, err = s.getArticleDirect(articleURL)
 			if err != nil {
 				return nil, err
@@ -90,7 +90,7 @@ func (s *Service) getArticleViaVPN(ctx context.Context, articleURL string, userI
 	// 将正文中 VPN 内网图片转为 base64 内嵌，前端无需 VPN 即可显示
 	content.Content, err = s.convertVpnImagesToBase64(ctx, content.Content, userID)
 	if err != nil {
-		common.SysLog(fmt.Sprintf("[News] 部分图片转 base64 失败: %v", err))
+		logger.SysLog(fmt.Sprintf("[News] 部分图片转 base64 失败: %v", err))
 	}
 	return content, nil
 }
@@ -118,13 +118,13 @@ func (s *Service) convertVpnImagesToBase64(ctx context.Context, html string, use
 
 		imgData, err := s.vpnClient.DownloadFile(ctx, imgURL, userID)
 		if err != nil {
-			common.SysLog(fmt.Sprintf("[News] 图片下载失败 %s: %v", imgURL, err))
+			logger.SysLog(fmt.Sprintf("[News] 图片下载失败 %s: %v", imgURL, err))
 			continue
 		}
 
 		// 验证响应确实是图片（非 login page HTML）
 		if len(imgData) == 0 || imgData[0] == '<' {
-			common.SysLog(fmt.Sprintf("[News] 图片下载返回非图片内容，跳过: %s", imgURL))
+			logger.SysLog(fmt.Sprintf("[News] 图片下载返回非图片内容，跳过: %s", imgURL))
 			continue
 		}
 

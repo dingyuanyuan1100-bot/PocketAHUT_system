@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
+	"github.com/domye/campus/pkg/strutil"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
 	"gorm.io/gorm"
@@ -65,7 +65,7 @@ func (s *Service) CreateDish(ctx context.Context, req *CreateDishRequest) (*cant
 		Price:       req.Price,
 		OriginPrice: req.OriginPrice,
 		Status:      req.Status,
-		Tags:        common.StringPtr(req.Tags),
+		Tags:        strutil.StringPtr(req.Tags),
 	}
 	if err := s.dbRepo.CreateDish(ctx, dish); err != nil {
 		return nil, err
@@ -90,7 +90,7 @@ func (s *Service) BatchCreateDishes(ctx context.Context, req *BatchCreateDishReq
 			Name:        item.Name,
 			Price:       item.Price,
 			OriginPrice: item.OriginPrice,
-			Tags:        common.StringPtr(item.Tags),
+			Tags:        strutil.StringPtr(item.Tags),
 			Status:      1,
 		}
 	}
