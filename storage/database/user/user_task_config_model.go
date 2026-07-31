@@ -2,8 +2,6 @@ package user
 
 import (
 	"fmt"
-
-	"gorm.io/gorm"
 )
 
 // UserTaskConfig 用户通用定时任务配置
@@ -34,15 +32,10 @@ func (c *UserTaskConfig) Validate() error {
 	return nil
 }
 
-// BeforeSave 在 GORM 写入前进行数据库层模型校验。
-func (c *UserTaskConfig) BeforeSave(tx *gorm.DB) error {
-	return c.Validate()
-}
-
 // UserElectricityTaskConfig 用户电费提醒定时任务配置
 type UserElectricityTaskConfig struct {
-	ID                  int            `json:"id" gorm:"primaryKey;autoIncrement"`
-	TaskConfigID        int            `json:"task_config_id" gorm:"not null;uniqueIndex:idx_user_electricity_task_config_id;comment:用户任务配置ID"`
+	ID           int `json:"id" gorm:"primaryKey;autoIncrement"`
+	TaskConfigID int `json:"task_config_id" gorm:"not null;uniqueIndex:idx_user_electricity_task_config_id;comment:用户任务配置ID"`
 	// TaskType 固定为 electricity，并与 TaskConfigID 组成组合外键引用主表 (ID, TaskType)，
 	// 避免电费、成绩等不同子表同时合法引用同一条 UserTaskConfig 主表记录。
 	TaskType            string         `json:"task_type" gorm:"size:20;not null;default:electricity;check:chk_user_electricity_task_configs_task_type,task_type = 'electricity';comment:任务类型固定为 electricity"`
@@ -55,14 +48,14 @@ type UserElectricityTaskConfig struct {
 
 // UserGradeTaskConfig 用户成绩提醒定时任务配置
 type UserGradeTaskConfig struct {
-	ID           int            `json:"id" gorm:"primaryKey;autoIncrement"`
-	TaskConfigID int            `json:"task_config_id" gorm:"not null;uniqueIndex:idx_user_grade_task_config_id;comment:用户任务配置ID"`
+	ID           int `json:"id" gorm:"primaryKey;autoIncrement"`
+	TaskConfigID int `json:"task_config_id" gorm:"not null;uniqueIndex:idx_user_grade_task_config_id;comment:用户任务配置ID"`
 	// TaskType 固定为 grade，并与 TaskConfigID 组成组合外键引用主表 (ID, TaskType)，
 	// 避免电费、成绩等不同子表同时合法引用同一条 UserTaskConfig 主表记录。
-	TaskType     string         `json:"task_type" gorm:"size:20;not null;default:grade;check:chk_user_grade_task_configs_task_type,task_type = 'grade';comment:任务类型固定为 grade"`
-	TaskConfig   UserTaskConfig `json:"-" gorm:"foreignKey:TaskConfigID,TaskType;references:ID,TaskType;constraint:OnUpdate:CASCADE,OnDelete:CASCADE"`
-	CreatedAt    int64          `json:"created_at" gorm:"autoCreateTime"`
-	UpdatedAt    int64          `json:"updated_at" gorm:"autoUpdateTime"`
+	TaskType   string         `json:"task_type" gorm:"size:20;not null;default:grade;check:chk_user_grade_task_configs_task_type,task_type = 'grade';comment:任务类型固定为 grade"`
+	TaskConfig UserTaskConfig `json:"-" gorm:"foreignKey:TaskConfigID,TaskType;references:ID,TaskType;constraint:OnUpdate:CASCADE,OnDelete:CASCADE"`
+	CreatedAt  int64          `json:"created_at" gorm:"autoCreateTime"`
+	UpdatedAt  int64          `json:"updated_at" gorm:"autoUpdateTime"`
 }
 
 // UserTaskRuntime 用户任务运行状态，记录调度器状态

@@ -92,7 +92,7 @@ func (r UserTaskConfigRepo) GetTaskScheduleByID(ctx context.Context, taskConfigI
 	var schedule UserTaskSchedule
 	err := taskScheduleQuery(r.db, ctx).
 		Where("utc.id = ?", taskConfigID).
-		First(&schedule).Error
+		Take(&schedule).Error
 	if err != nil {
 		return nil, err
 	}
