@@ -11,10 +11,12 @@ import (
 )
 
 // Start 启动调度器，初始化内存任务队列后按队首任务时间驱动 timer。
+// 启动加载失败时指数退避重试，避免 DB 瞬时故障导致调度器空转丢任务。
 func (s *Scheduler) Start(ctx context.Context) {
 	logger.SysLog("定时任务调度器已启动")
-	if err := s.loadSchedules(ctx); err != nil {
+	if err := s.loadSchedulesWithRetry(ctx); err != nil {
 		logger.SysError("定时调度器初始化任务队列失败: " + err.Error())
+		return
 	}
 
 	timer := time.NewTimer(time.Hour)
@@ -38,6 +40,8 @@ func (s *Scheduler) Start(ctx context.Context) {
 
 		select {
 		case <-ctx.Done():
+			logger.SysLog("定时调度器已停止，等待在途任务完成")
+			s.drainInFlight()
 			logger.SysLog("定时调度器已停止")
 			return
 		case <-s.wakeCh:
@@ -46,6 +50,43 @@ func (s *Scheduler) Start(ctx context.Context) {
 		case <-timer.C:
 			s.dispatchDue(ctx, time.Now())
 		}
+	}
+}
+
+// loadSchedulesWithRetry 指数退避重试加载调度配置，直到成功或 ctx 取消。
+func (s *Scheduler) loadSchedulesWithRetry(ctx context.Context) error {
+	backoff := []time.Duration{5 * time.Second, 30 * time.Second, 2 * time.Minute, 5 * time.Minute}
+	attempt := 0
+	for {
+		err := s.loadSchedules(ctx)
+		if err == nil {
+			return nil
+		}
+		if attempt >= len(backoff) {
+			attempt = len(backoff) - 1
+		}
+		wait := backoff[attempt]
+		logger.SysError(fmt.Sprintf("定时调度器初始化任务队列失败(%v), %v 后重试", err, wait))
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(wait):
+		}
+		attempt++
+	}
+}
+
+// drainInFlight 等待在途任务完成，最多等待 30 秒，保证 finishTask 的 runtime 落库尽量完成。
+func (s *Scheduler) drainInFlight() {
+	done := make(chan struct{})
+	go func() {
+		s.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(30 * time.Second):
+		logger.SysError("定时调度器: 等待在途任务超时(30s)，部分运行状态可能未落库")
 	}
 }
 

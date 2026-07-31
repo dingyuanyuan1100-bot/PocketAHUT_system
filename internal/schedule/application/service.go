@@ -130,6 +130,7 @@ type Scheduler struct {
 	tasks    map[int]*schedulerTask
 	wakeCh   chan struct{}
 	versions map[int]int64
+	wg       sync.WaitGroup // 在途任务计数,优雅关闭时等待 finishTask 落库
 }
 
 // SetElectricityTemplate 设置电费提醒邮件模板

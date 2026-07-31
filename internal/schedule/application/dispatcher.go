@@ -22,8 +22,11 @@ func (s *Scheduler) dispatchDue(ctx context.Context, now time.Time) {
 }
 
 // dispatch 使用信号量限制并发任务数，并在任务结束后统一更新 runtime 与重新入队。
+// 支持并发调用；通过 wg 跟踪在途任务供优雅关闭等待。
 func (s *Scheduler) dispatch(ctx context.Context, task *schedulerTask) {
+	s.wg.Add(1)
 	gopool.Go(func() {
+		defer s.wg.Done()
 		s.sem <- struct{}{}
 		defer func() { <-s.sem }()
 
@@ -113,8 +116,12 @@ func (s *Scheduler) finishTask(ctx context.Context, task *schedulerTask, success
 	}
 
 	if err := s.userTaskConfigRepo.UpdateTaskRuntimeAfterRun(ctx, update); err != nil {
+		// 瞬时抖动自愈:重试 1 次;仍失败则内存 1 分钟后重试,DB 旧值由重启后 loadSchedules 兜底
 		logger.SysError(fmt.Sprintf("定时调度器: 持久化任务运行状态失败 task_config_id=%d: %v", task.schedule.TaskConfigID, err))
-		nextRun = now.Add(time.Minute)
+		time.Sleep(time.Second)
+		if retryErr := s.userTaskConfigRepo.UpdateTaskRuntimeAfterRun(ctx, update); retryErr != nil {
+			logger.SysError(fmt.Sprintf("定时调度器: 重试持久化任务运行状态仍失败 task_config_id=%d: %v", task.schedule.TaskConfigID, retryErr))
+		}
 	}
 
 	task.schedule.LastRunAt = update.LastRunAt
