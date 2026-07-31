@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	dormDomain "github.com/domye/campus/internal/dorm/domain"
+	sharedDomain "github.com/domye/campus/internal/shared/domain"
 )
 
 // ---------- 位置 ID 映射 ----------
@@ -14,9 +14,9 @@ import (
 // CampusMap 校区楼栋映射类型
 type CampusMap map[string]string
 
-// positionIDs 楼栋上游位置 ID 映射（仅 /p 条目，非 /p 简码统一由 dorm/domain 提供）
+// positionIDs 楼栋上游位置 ID 映射（仅 /p 条目，非 /p 简码统一由 shared/domain 提供）
 var positionIDs = map[string]CampusMap{
-	dormDomain.CampusNewS: {
+	sharedDomain.CampusNewS: {
 		"10/p": "9283", "11/p": "9283", "13/p": "9283", "14/p": "9283", "15/p": "9283", "16/p": "9283",
 		"17/p": "9284", "18/p": "9284", "19/p": "9284",
 		"20/p": "9284", "21/p": "9284", "22/p": "9284", "31/p": "9284",
@@ -25,7 +25,7 @@ var positionIDs = map[string]CampusMap{
 		"29/p": "9284", "30/p": "9284",
 		"08/p": "11397",
 	},
-	dormDomain.CampusOldS: {
+	sharedDomain.CampusOldS: {
 		"01/p": "8993", "02/p": "8992", "03/p": "8967", "04/p": "8990",
 		"05/p": "8984", "06/p": "8986", "07/p": "33657", "08/p": "8939",
 	},
@@ -33,7 +33,7 @@ var positionIDs = map[string]CampusMap{
 
 // GetMapVal 根据校区和键获取映射值
 //   key 以 /p 结尾 → 上游位置 ID（来自本包 positionIDs）
-//   否则 → 楼栋简编码（来自 dorm/domain.GetBuildingShortCode）
+//   否则 → 楼栋简编码（来自 shared/domain.GetBuildingShortCode）
 func GetMapVal(xiaoqu, key string) (string, error) {
 	if strings.HasSuffix(key, "/p") {
 		m, ok := positionIDs[xiaoqu]
@@ -46,7 +46,7 @@ func GetMapVal(xiaoqu, key string) (string, error) {
 		}
 		return v, nil
 	}
-	v, ok := dormDomain.GetBuildingShortCode(xiaoqu, key)
+	v, ok := sharedDomain.GetBuildingShortCode(xiaoqu, key)
 	if !ok {
 		return "", fmt.Errorf("楼栋 %s 暂不支持洗衣机查询", key)
 	}

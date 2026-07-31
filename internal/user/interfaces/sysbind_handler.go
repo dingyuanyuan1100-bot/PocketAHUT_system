@@ -1,14 +1,9 @@
 package interfaces
 
 import (
-	chaoxingApp "github.com/domye/campus/internal/chaoxing/application"
-	dormApp "github.com/domye/campus/internal/dorm/application"
-	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	userApp "github.com/domye/campus/internal/user/application"
-	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -16,20 +11,14 @@ import (
 // SysBindHandler 系统绑定 HTTP 处理器。
 type SysBindHandler struct {
 	svc         *userApp.Service
-	dormSvc     *dormApp.Service
-	jwxtSvc     *jwxtApp.Service
-	vpnCasSvc   *vpncasApp.Service
-	chaoxingSvc *chaoxingApp.Service
+	coordinator *userApp.BindCoordinator
 }
 
 // NewSysBindHandler 创建系统绑定 HTTP 处理器。
-func NewSysBindHandler(svc *userApp.Service, dormSvc *dormApp.Service, jwxtSvc *jwxtApp.Service, vpnCasSvc *vpncasApp.Service, chaoxingSvc *chaoxingApp.Service) *SysBindHandler {
+func NewSysBindHandler(svc *userApp.Service, coordinator *userApp.BindCoordinator) *SysBindHandler {
 	return &SysBindHandler{
 		svc:         svc,
-		dormSvc:     dormSvc,
-		jwxtSvc:     jwxtSvc,
-		vpnCasSvc:   vpnCasSvc,
-		chaoxingSvc: chaoxingSvc,
+		coordinator: coordinator,
 	}
 }
 
@@ -56,57 +45,12 @@ func (h *SysBindHandler) SysBind(c *gin.Context) {
 		return
 	}
 
-	switch req.SysCode {
-	case constants.DormSysCode:
-		if h.dormSvc == nil {
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "宿舍服务未初始化"))
-			return
-		}
-		appResult, appErr := h.dormSvc.BindDorm(c.Request.Context(), userID, req.Account, req.Password)
-		if appErr != nil {
-			response.FailWithError(c, appErr)
-			return
-		}
-		response.Success(c, appResult)
-
-	case constants.ChaoxingSysCode:
-		if h.chaoxingSvc == nil {
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "学习通服务未初始化"))
-			return
-		}
-		if err := h.chaoxingSvc.BindChaoxing(c.Request.Context(), userID, req.Account, req.Password); err != nil {
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBindFailed, "绑定失败: "+err.Error()))
-			return
-		}
-		response.Success(c, gin.H{"message": "绑定成功"})
-
-	case constants.JwxtSysCode:
-		if h.jwxtSvc == nil {
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "教务服务未初始化"))
-			return
-		}
-		result, err := h.jwxtSvc.BindJwxt(c.Request.Context(), userID, req.Account, req.Password)
-		if err != nil {
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBindFailed, "绑定失败: "+err.Error()))
-			return
-		}
-		response.Success(c, result)
-
-	case constants.VpnCasSysCode:
-		if h.vpnCasSvc == nil {
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "VPN服务未初始化"))
-			return
-		}
-		appResult, appErr := h.vpnCasSvc.Bind(c.Request.Context(), userID, req.Account, req.Password)
-		if appErr != nil {
-			response.FailWithError(c, appErr)
-			return
-		}
-		response.Success(c, appResult)
-
-	default:
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "不支持的系统类型"))
+	data, appErr := h.coordinator.Bind(c.Request.Context(), userID, &req)
+	if appErr != nil {
+		response.FailWithError(c, appErr)
+		return
 	}
+	response.Success(c, data)
 }
 
 // SysList godoc
