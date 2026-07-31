@@ -13,3 +13,9 @@ var GradeUpdateTemplate []byte
 
 //go:embed templates/mail
 var TemplatesFS embed.FS
+
+//go:embed web/admin/dist
+var AdminBuildFS embed.FS
+
+//go:embed web/status/dist
+var StatusBuildFS embed.FS

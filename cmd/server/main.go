@@ -129,12 +129,12 @@ func main() {
 
 	// ---------- 路由注册 ----------
 
-	adminFS, err := httputil.NewCompressedEmbedFS(os.DirFS("."), "web/admin/dist")
+	adminFS, err := httputil.NewCompressedEmbedFS(assets.AdminBuildFS, "web/admin/dist")
 	if err != nil {
 		common.FatalLog("初始化 admin 前端文件系统失败: " + err.Error())
 		return
 	}
-	statusFS, err := httputil.NewCompressedEmbedFS(os.DirFS("."), "web/status/dist")
+	statusFS, err := httputil.NewCompressedEmbedFS(assets.StatusBuildFS, "web/status/dist")
 	if err != nil {
 		common.FatalLog("初始化 status 前端文件系统失败: " + err.Error())
 		return
