@@ -407,7 +407,7 @@ func gradeTaskConfigQuery(db *gorm.DB, ctx context.Context) *gorm.DB {
 		Where("utc.task_type = ?", TaskTypeGrade)
 }
 
-// taskScheduleQuery 构造调度器所需的通用任务配置 + runtime 投影查询。
+// taskScheduleQuery 构造调度器所需的通用任务配置 + runtime + 电费阈值投影查询。
 func taskScheduleQuery(db *gorm.DB, ctx context.Context) *gorm.DB {
 	return db.WithContext(ctx).
 		Table("user_task_configs AS utc").
@@ -423,9 +423,12 @@ func taskScheduleQuery(db *gorm.DB, ctx context.Context) *gorm.DB {
 			COALESCE(utr.next_run_at, 0) AS next_run_at,
 			COALESCE(utr.last_success_at, 0) AS last_success_at,
 			COALESCE(utr.last_error, '') AS last_error,
-			COALESCE(utr.fail_count, 0) AS fail_count
+			COALESCE(utr.fail_count, 0) AS fail_count,
+			elec.air_remind_threshold AS air_remind_threshold,
+			elec.room_remind_threshold AS room_remind_threshold
 		`).
-		Joins("LEFT JOIN user_task_runtimes AS utr ON utr.task_config_id = utc.id")
+		Joins("LEFT JOIN user_task_runtimes AS utr ON utr.task_config_id = utc.id").
+		Joins("LEFT JOIN user_electricity_task_configs AS elec ON elec.task_config_id = utc.id")
 }
 
 func ensureTaskRuntime(db *gorm.DB, seed TaskRuntimeSeed) error {

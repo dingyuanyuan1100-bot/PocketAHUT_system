@@ -189,6 +189,7 @@ func initScheduler(in *Input, r *repos, svcs *services) router.Registrant {
 			RoomThreshold:              in.Config.Scheduler.RoomThreshold,
 			AutoDisableGradeDays:       in.Config.Scheduler.AutoDisableGradeDays,
 			AutoDisableElectricityDays: in.Config.Scheduler.AutoDisableElectricityDays,
+			GradeTimeoutSeconds:        in.Config.Scheduler.GradeTimeoutSeconds,
 		}
 		sch := schedulerApp.NewScheduler(
 			schedulerCfg,

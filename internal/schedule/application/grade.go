@@ -56,7 +56,7 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskSchedul
 	uid := fmt.Sprintf("%d", cfg.UserID)
 
 	// 教务请求超时控制：防止因教务系统无响应导致 goroutine 泄漏
-	reqCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	reqCtx, cancel := context.WithTimeout(ctx, s.gradeTimeout)
 	defer cancel()
 
 	grades, err := s.jwxtService.GetJwxtGradesWithPlan(reqCtx, uid, jwxtApp.JwxtGradeQueryRequest{

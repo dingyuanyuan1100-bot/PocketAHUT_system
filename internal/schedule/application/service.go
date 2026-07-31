@@ -6,6 +6,7 @@ import (
 	htmltemplate "html/template"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/domye/campus/internal/client"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
@@ -22,6 +23,7 @@ type SchedulerConfig struct {
 	RoomThreshold              float64
 	AutoDisableGradeDays       int
 	AutoDisableElectricityDays int
+	GradeTimeoutSeconds        int // 教务请求超时(秒),0 时默认 30s
 }
 
 // TaskConfigService 处理用户定时任务配置用例。
@@ -115,7 +117,9 @@ type Scheduler struct {
 	roomThreshold      float64
 	gradeDisableDays   int
 	elecDisableDays    int
+	gradeTimeout       time.Duration
 	sem                chan struct{}
+	semCap             int
 	electricityTmpl    *htmltemplate.Template
 	gradeTmpl          *htmltemplate.Template
 	kvRepo             *kvCache.KvRepo
@@ -155,6 +159,11 @@ func (s *Scheduler) SetGradeTemplate(tmplBytes []byte) error {
 
 // NewScheduler 创建调度器
 func NewScheduler(cfg SchedulerConfig, electricityService *electricityApp.Service, jwxtService *jwxtApp.Service, mailGW client.MailGateway, kvRepo *kvCache.KvRepo, userRepo userDB.UserRepoInterface, userTaskConfigRepo userDB.UserTaskConfigRepoInterface, userElecTaskRepo userDB.UserElectricityTaskConfigRepoInterface, dormRepo dormDB.DormRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface) *Scheduler {
+	gradeTimeout := time.Duration(cfg.GradeTimeoutSeconds) * time.Second
+	if gradeTimeout <= 0 {
+		gradeTimeout = 30 * time.Second
+	}
+	const semCap = 10
 	return &Scheduler{
 		electricityService: electricityService,
 		jwxtService:        jwxtService,
@@ -163,7 +172,9 @@ func NewScheduler(cfg SchedulerConfig, electricityService *electricityApp.Servic
 		roomThreshold:      cfg.RoomThreshold,
 		gradeDisableDays:   cfg.AutoDisableGradeDays,
 		elecDisableDays:    cfg.AutoDisableElectricityDays,
-		sem:                make(chan struct{}, 10),
+		gradeTimeout:       gradeTimeout,
+		sem:                make(chan struct{}, semCap),
+		semCap:             semCap,
 		kvRepo:             kvRepo,
 		userRepo:           userRepo,
 		userTaskConfigRepo: userTaskConfigRepo,

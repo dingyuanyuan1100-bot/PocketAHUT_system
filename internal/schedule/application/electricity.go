@@ -16,18 +16,14 @@ func (s *Scheduler) executeElectricity(ctx context.Context, cfg userDB.UserTaskS
 		return fmt.Errorf("查询电费余额失败: %w", appErr)
 	}
 
-	// 查询用户配置的电费阈值，如果有就进行替换
+	// 阈值已由调度投影(LEFT JOIN 配置表)携带,无需每次执行再查库
 	airThreshold := s.airThreshold
 	roomThreshold := s.roomThreshold
-	elecCfg, err := s.userElecTaskRepo.GetElectricityTaskConfig(ctx, cfg.UserID)
-	if err != nil {
-		return fmt.Errorf("获取电费任务配置失败: %w", err)
+	if cfg.AirRemindThreshold != nil {
+		airThreshold = *cfg.AirRemindThreshold
 	}
-	if elecCfg.AirRemindThreshold != nil {
-		airThreshold = *elecCfg.AirRemindThreshold
-	}
-	if elecCfg.RoomRemindThreshold != nil {
-		roomThreshold = *elecCfg.RoomRemindThreshold
+	if cfg.RoomRemindThreshold != nil {
+		roomThreshold = *cfg.RoomRemindThreshold
 	}
 
 	if balance.AirRemainAmp > airThreshold && balance.RoomRemainAmp > roomThreshold {

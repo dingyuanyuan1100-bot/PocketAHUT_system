@@ -415,6 +415,31 @@ func TestSchedulerFinishTaskBelowThresholdKeepsRetrying(t *testing.T) {
 	require.Equal(t, 3, s.tasks[4].schedule.FailCount)
 }
 
+func TestSchedulerFinishTaskUsesPlannedTimeForNextRun(t *testing.T) {
+	repo := &fakeTaskConfigRepo{}
+	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+	// 计划 19:00 执行,但实际 21:00 才执行完(窗口外延迟)
+	loc := time.FixedZone("CST", 8*3600)
+	planned := time.Date(2025, 8, 1, 19, 0, 0, 0, loc)
+	// 窗口 8:00-20:00,interval=1440
+	task := &schedulerTask{schedule: userDB.UserTaskSchedule{
+		TaskConfigID: 6, UserID: 60, TaskType: userDB.TaskTypeGrade,
+		WindowStartMinute: 480, WindowEndMinute: 1200, CheckIntervalMinutes: 1440,
+	}, nextRun: planned, index: -1}
+	s.mu.Lock()
+	s.pushOrReplaceLocked(task)
+	s.mu.Unlock()
+	heapTask := s.popDue(time.Now().Add(time.Hour))
+	require.NotNil(t, heapTask)
+
+	s.finishTask(context.Background(), heapTask, true, nil)
+
+	// 基于计划时间 19:00 + 1440min → 次日 19:00,而非按实际 21:00 顺延到后天 08:00
+	next := time.Unix(repo.runtimeUpdate.NextRunAt, 0)
+	require.Equal(t, time.Date(2025, 8, 2, 19, 0, 0, 0, loc).Unix(), next.Unix())
+	require.Equal(t, next.Unix(), s.tasks[6].nextRun.Unix())
+}
+
 func TestSchedulerFinishTaskDropsStaleVersion(t *testing.T) {
 	repo := &fakeTaskConfigRepo{}
 	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, repo, nil, nil, nil)

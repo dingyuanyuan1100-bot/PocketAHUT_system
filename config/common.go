@@ -98,6 +98,7 @@ type SchedulerConfig struct {
 	RoomThreshold              float64 `toml:"room_threshold"`
 	AutoDisableGradeDays       int     `toml:"auto_disable_grade_days"`
 	AutoDisableElectricityDays int     `toml:"auto_disable_electricity_days"`
+	GradeTimeoutSeconds        int     `toml:"grade_timeout_seconds"`
 }
 
 // CanteenConfig 食堂缓存 TTL 配置（单位：秒）

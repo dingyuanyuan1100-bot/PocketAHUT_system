@@ -11,8 +11,10 @@ import (
 )
 
 // dispatchDue 连续弹出所有已到期任务，避免多个任务同一时间到期时只处理一个。
+// dispatchDue 分批发弹所有已到期任务(每轮不超过 sem 容量)，避免同刻大量到期时无界堆积。
+// 剩余到期任务留在堆顶，主循环 timer.Reset(0) 下轮继续。
 func (s *Scheduler) dispatchDue(ctx context.Context, now time.Time) {
-	for {
+	for i := 0; i < s.semCap; i++ {
 		task := s.popDue(now)
 		if task == nil {
 			return
@@ -85,7 +87,8 @@ func (s *Scheduler) executeTask(ctx context.Context, schedule userDB.UserTaskSch
 // finishTask 负责落库任务执行结果，并根据最新调度窗口计算下一次执行时间。
 func (s *Scheduler) finishTask(ctx context.Context, task *schedulerTask, success bool, runErr error) {
 	now := time.Now()
-	nextRun := s.calculateNextRunAt(task.schedule, now)
+	// 以计划执行时间(而非实际完成时间)为基准计算下一次,避免执行延迟累积漂移/跳周期
+	nextRun := s.calculateNextRunAt(task.schedule, task.nextRun)
 	lastError := ""
 	if runErr != nil {
 		lastError = truncateString(runErr.Error(), 512)
