@@ -16,6 +16,7 @@ type ServiceInterface interface {
 	GetCourses(ctx context.Context, userID string) (*application.CoursesResponse, error)
 	GetWorks(ctx context.Context, userID string) (*application.WorksResponse, error)
 	GetUnfinishedWorks(ctx context.Context, userID string) (*application.WorksResponse, error)
+	GetCourseWorks(ctx context.Context, userID, courseID, clazzID, cpi string) (*application.CourseWorkDetail, error)
 }
 
 // Handler 学习通 HTTP 处理器
@@ -95,6 +96,34 @@ func (h *Handler) GetUnfinished(c *gin.Context) {
 	result, err := h.svc.GetUnfinishedWorks(c.Request.Context(), userID)
 	if err != nil {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUpstreamError, "获取未完成作业失败: "+err.Error()))
+		return
+	}
+	response.Success(c, result)
+}
+
+// GetCourseWorks godoc
+// @Summary 查询指定课程作业
+// @Description 获取指定课程的作业列表（含作业 ID，可跳转详情）
+// @Tags 学习通
+// @Security BearerAuth
+// @Param courseId query string true "课程 ID"
+// @Param classId query string true "班级 ID"
+// @Param cpi query string true "课程个人标识"
+// @Success 200 {object} response.Response{data=application.CourseWorkDetail}
+// @Failure 401 {object} response.Response "未登录"
+// @Failure 400 {object} response.Response "参数错误或未绑定"
+// @Router /api/chaoxing/course-works [get]
+func (h *Handler) GetCourseWorks(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		response.FailUnauthorized(c, "未登录")
+		return
+	}
+
+	result, err := h.svc.GetCourseWorks(c.Request.Context(), userID,
+		c.Query("courseId"), c.Query("classId"), c.Query("cpi"))
+	if err != nil {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUpstreamError, "获取课程作业失败: "+err.Error()))
 		return
 	}
 	response.Success(c, result)

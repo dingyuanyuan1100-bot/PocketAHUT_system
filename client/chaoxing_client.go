@@ -211,3 +211,25 @@ func (c *ChaoxingClient) FetchMyWork(ctx context.Context, cookies map[string]str
 
 	return resp.Body(), nil
 }
+
+// FetchCourseTasks 获取指定课程的作业列表原始 HTML（task-list 接口）。
+func (c *ChaoxingClient) FetchCourseTasks(ctx context.Context, cookies map[string]string, courseID, clazzID, cpi string) ([]byte, error) {
+	req := c.apiClient.R().SetContext(ctx)
+	httputil.SetCookies(req, cookies)
+	req.SetQueryParams(map[string]string{
+		"courseId": courseID,
+		"classId":  clazzID,
+		"cpi":      cpi,
+	})
+
+	resp, err := req.Get(chaoxingAPIURL + "/work/task-list")
+	if err != nil {
+		return nil, fmt.Errorf("获取课程作业失败: %w", err)
+	}
+
+	if resp.StatusCode() != 200 {
+		return nil, fmt.Errorf("获取课程作业失败, 状态码: %d", resp.StatusCode())
+	}
+
+	return resp.Body(), nil
+}

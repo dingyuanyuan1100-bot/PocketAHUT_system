@@ -23,6 +23,7 @@ type Gateway interface {
 	Login(ctx context.Context, username, password string) (map[string]string, error)
 	FetchAllCourses(ctx context.Context, cookies map[string]string) ([]byte, error)
 	FetchMyWork(ctx context.Context, cookies map[string]string) ([]byte, error)
+	FetchCourseTasks(ctx context.Context, cookies map[string]string, courseID, clazzID, cpi string) ([]byte, error)
 }
 
 // Service 学习通业务编排服务。
@@ -248,4 +249,30 @@ func (s *Service) GetUnfinishedWorks(ctx context.Context, userID string) (*domai
 	}
 	works := parser.ParseMyWork(body, false)
 	return &domain.WorksResponse{Success: true, Result: works}, nil
+}
+
+// GetCourseWorks 获取指定课程的作业列表（task-list 接口）。
+func (s *Service) GetCourseWorks(ctx context.Context, userID, courseID, clazzID, cpi string) (*domain.CourseWorkDetail, error) {
+	if courseID == "" || clazzID == "" || cpi == "" {
+		return nil, apperror.NewAppError(apperror.ErrCodeBadRequest, "参数错误: 需要 courseId, classId, cpi")
+	}
+
+	body, err := s.doRequestWithRetry(ctx, userID, func(cookies map[string]string) ([]byte, error) {
+		return s.client.FetchCourseTasks(ctx, cookies, courseID, clazzID, cpi)
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	works, err := parser.ParseTaskList(body)
+	if err != nil {
+		return nil, fmt.Errorf("解析课程作业失败: %w", err)
+	}
+
+	return &domain.CourseWorkDetail{
+		CourseID: courseID,
+		ClassName: clazzID,
+		CPI:      cpi,
+		Works:    works,
+	}, nil
 }

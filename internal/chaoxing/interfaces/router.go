@@ -15,6 +15,7 @@ func RegisterRoutes(h *Handler) router.Registrant {
 			grp.GET("/courses", h.GetCourses)
 			grp.GET("/works", h.GetWorks)
 			grp.GET("/unfinished", h.GetUnfinished)
+			grp.GET("/course-works", h.GetCourseWorks)
 		}
 	}
 }

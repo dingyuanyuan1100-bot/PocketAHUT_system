@@ -13,4 +13,5 @@ type (
 	CourseWork      = domain.CourseWork
 	WorksResponse   = domain.WorksResponse
 	LoginResult     = domain.LoginResult
+	CourseWorkDetail = domain.CourseWorkDetail
 )
