@@ -1,6 +1,8 @@
 package interfaces
 
 import (
+	"context"
+
 	"github.com/gin-gonic/gin"
 
 	"github.com/domye/campus/internal/chaoxing/application"
@@ -9,28 +11,35 @@ import (
 	"github.com/domye/campus/pkg/response"
 )
 
-// Handler 学习通 HTTP 处理器。
-type Handler struct {
-	svc *application.Service
+// ServiceInterface 学习通业务接口，便于测试 mock
+type ServiceInterface interface {
+	GetCourses(ctx context.Context, userID string) (*application.CoursesResponse, error)
+	GetWorks(ctx context.Context, userID string) (*application.WorksResponse, error)
+	GetUnfinishedWorks(ctx context.Context, userID string) (*application.WorksResponse, error)
 }
 
-// NewHandler 创建学习通处理器。
-func NewHandler(svc *application.Service) *Handler {
+// Handler 学习通 HTTP 处理器
+type Handler struct {
+	svc ServiceInterface
+}
+
+// NewHandler 创建学习通处理器
+func NewHandler(svc ServiceInterface) *Handler {
 	return &Handler{svc: svc}
 }
 
-func getUserID(c *gin.Context) (string, bool) {
-	uid := middleware.GetUserID(c)
-	if uid == "" {
-		return "", false
-	}
-	return uid, true
-}
-
-// GetCourses 获取学习通课程列表（需先绑定）。
+// GetCourses godoc
+// @Summary 查询课程列表
+// @Description 获取已绑定学习通账号的所有课程列表
+// @Tags 学习通
+// @Security BearerAuth
+// @Success 200 {object} response.Response{data=application.CoursesResponse}
+// @Failure 401 {object} response.Response "未登录"
+// @Failure 400 {object} response.Response "未绑定或获取失败"
+// @Router /api/chaoxing/courses [get]
 func (h *Handler) GetCourses(c *gin.Context) {
-	userID, ok := getUserID(c)
-	if !ok {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
 		response.FailUnauthorized(c, "未登录")
 		return
 	}
@@ -43,10 +52,18 @@ func (h *Handler) GetCourses(c *gin.Context) {
 	response.Success(c, result)
 }
 
-// GetWorks 获取全部作业（含已提交）。
+// GetWorks godoc
+// @Summary 查询全部作业
+// @Description 获取已绑定学习通账号的全部课程作业（含已提交和未提交）
+// @Tags 学习通
+// @Security BearerAuth
+// @Success 200 {object} response.Response{data=application.WorksResponse}
+// @Failure 401 {object} response.Response "未登录"
+// @Failure 400 {object} response.Response "未绑定或获取失败"
+// @Router /api/chaoxing/works [get]
 func (h *Handler) GetWorks(c *gin.Context) {
-	userID, ok := getUserID(c)
-	if !ok {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
 		response.FailUnauthorized(c, "未登录")
 		return
 	}
@@ -59,10 +76,18 @@ func (h *Handler) GetWorks(c *gin.Context) {
 	response.Success(c, result)
 }
 
-// GetUnfinished 获取未完成作业。
+// GetUnfinished godoc
+// @Summary 查询未完成作业
+// @Description 获取已绑定学习通账号的未完成作业列表（过滤已提交和已批阅）
+// @Tags 学习通
+// @Security BearerAuth
+// @Success 200 {object} response.Response{data=application.WorksResponse}
+// @Failure 401 {object} response.Response "未登录"
+// @Failure 400 {object} response.Response "未绑定或获取失败"
+// @Router /api/chaoxing/unfinished [get]
 func (h *Handler) GetUnfinished(c *gin.Context) {
-	userID, ok := getUserID(c)
-	if !ok {
+	userID := middleware.GetUserID(c)
+	if userID == "" {
 		response.FailUnauthorized(c, "未登录")
 		return
 	}
