@@ -157,7 +157,7 @@ func (r UserTaskConfigRepo) UpdateTaskRuntimeAfterRun(ctx context.Context, input
 	} else {
 		runtime.FailCount = 1
 		assignments["last_error"] = input.LastError
-		assignments["fail_count"] = gorm.Expr("fail_count + 1")
+		assignments["fail_count"] = gorm.Expr("user_task_runtimes.fail_count + 1")
 	}
 
 	return r.db.WithContext(ctx).
