@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/password"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	campusmapCache "github.com/domye/campus/storage/redis/campusmap"
@@ -41,7 +41,7 @@ func paramsHash(params any) string {
 func (s *Service) invalidateCache(ctx context.Context, prefixes ...string) {
 	for _, p := range prefixes {
 		if err := s.cacheRepo.InvalidateByPrefix(ctx, p); err != nil {
-			common.SysError("校园地图缓存失效失败 prefix=" + p + ": " + err.Error())
+			logger.SysError("校园地图缓存失效失败 prefix=" + p + ": " + err.Error())
 		}
 	}
 }

@@ -9,13 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/domye/campus/client"
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/internal/client"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
-	"github.com/domye/campus/logger"
 	"github.com/domye/campus/pkg/apperror"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/strutil"
 	logDB "github.com/domye/campus/storage/database/log"
+	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
 // ---------- 会话管理 ----------
@@ -63,7 +63,7 @@ func (s *Service) ensureSession(ctx context.Context, sysUserAccount, password st
 		}
 
 		if delErr := s.sysCredRepo.Delete(ctx, sysUserAccount, extSysUserCache.JwxtSysCode); delErr != nil {
-			common.SysError("清除过期凭证失败: " + delErr.Error())
+			logger.SysError("清除过期凭证失败: " + delErr.Error())
 		}
 
 		newCookies, err := s.jwxtClient.JwxtLogin(ctx, sysUserAccount, password)
@@ -73,7 +73,7 @@ func (s *Service) ensureSession(ctx context.Context, sysUserAccount, password st
 				Username:   sysUserAccount,
 				Type:       logDB.LoginTypeJwxt,
 				Success:    0,
-				FailReason: common.StringPtr(err.Error()),
+				FailReason: strutil.StringPtr(err.Error()),
 			})
 			return nil, err
 		}
@@ -86,7 +86,7 @@ func (s *Service) ensureSession(ctx context.Context, sysUserAccount, password st
 		})
 
 		if err := s.storeCookies(ctx, sysUserAccount, newCookies); err != nil {
-			common.SysError("存储教务系统凭证失败: " + err.Error())
+			logger.SysError("存储教务系统凭证失败: " + err.Error())
 		}
 
 		if newCookies["JSESSIONID"] == "" {
@@ -255,7 +255,7 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, method, path 
 	if newSessionID != "" && newSessionID != currentSessionID {
 		// cookies 已在内存中，传入避免重复 Redis 读取
 		if err := s.updateSession(ctx, sysUserAccount, newSessionID, cookies); err != nil {
-			common.SysError("更新教务系统 session 失败: " + err.Error())
+			logger.SysError("更新教务系统 session 失败: " + err.Error())
 		}
 	}
 

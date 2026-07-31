@@ -6,19 +6,20 @@ import (
 	"sync"
 	"time"
 
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/pkg/gopool"
+	"github.com/domye/campus/pkg/logger"
 	perfdb "github.com/domye/campus/storage/database/perf_metrics"
 	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
 )
 
 // Service 性能监控业务服务
 type Service struct {
-	dbRepo       *perfdb.Repo
-	redisRepo    *perfredis.Repo
-	cfg          config.PerfMetricsConfig
-	pathCache    []perfdb.MonitoredPath
-	pathCacheMu  sync.RWMutex
+	dbRepo      *perfdb.Repo
+	redisRepo   *perfredis.Repo
+	cfg         config.PerfMetricsConfig
+	pathCache   []perfdb.MonitoredPath
+	pathCacheMu sync.RWMutex
 }
 
 // NewService 创建性能监控服务
@@ -34,7 +35,7 @@ func (s *Service) StartFlushLoop(shutdown <-chan struct{}) {
 	if s.cfg.Enabled == nil || !*s.cfg.Enabled {
 		return
 	}
-	common.Go(func() {
+	gopool.Go(func() {
 		s.flushLoop(shutdown)
 	})
 }
@@ -61,10 +62,10 @@ func (s *Service) flushLoop(shutdown <-chan struct{}) {
 			s.cleanupExpiredMetrics()
 		case <-shutdown:
 			// 退出前完成最终 flush + cleanup，防止数据丢失
-			common.SysLog("perf_metrics flush 协程收到退出信号，执行最终刷入...")
+			logger.SysLog("perf_metrics flush 协程收到退出信号，执行最终刷入...")
 			s.flushCompletedBuckets()
 			s.cleanupExpiredMetrics()
-			common.SysLog("perf_metrics flush 协程已退出")
+			logger.SysLog("perf_metrics flush 协程已退出")
 			return
 		}
 	}
@@ -79,7 +80,7 @@ func (s *Service) flushCompletedBuckets() {
 	// 优先从 pending set 读取待 flush 引用，避免全量 SCAN
 	keys, err := s.redisRepo.GetPendingMembers(ctx)
 	if err != nil {
-		common.SysError("perf_metrics read pending set 失败: " + err.Error())
+		logger.SysError("perf_metrics read pending set 失败: " + err.Error())
 		return
 	}
 	if len(keys) == 0 {
@@ -94,7 +95,7 @@ func (s *Service) flushCompletedBuckets() {
 
 		rc, err := s.redisRepo.GetBucket(ctx, ref.Dimension, ref.Name, ref.BucketTs)
 		if err != nil {
-			common.SysError(fmt.Sprintf("perf_metrics HGetAll 失败 dim=%s name=%s ts=%d: %s", ref.Dimension, ref.Name, ref.BucketTs, err.Error()))
+			logger.SysError(fmt.Sprintf("perf_metrics HGetAll 失败 dim=%s name=%s ts=%d: %s", ref.Dimension, ref.Name, ref.BucketTs, err.Error()))
 			continue
 		}
 		if rc == nil || rc.RequestCount == 0 {
@@ -106,7 +107,7 @@ func (s *Service) flushCompletedBuckets() {
 		// delete-then-upsert：先删 Redis 再写入 DB。
 		// 若删除失败，跳过此桶，下次 flush 重试，防止数据翻倍。
 		if err := s.redisRepo.DeleteKey(ctx, ref.Dimension, ref.Name, ref.BucketTs); err != nil {
-			common.SysError(fmt.Sprintf("perf_metrics flush delete key 失败 dim=%s name=%s ts=%d: %s，跳过", ref.Dimension, ref.Name, ref.BucketTs, err.Error()))
+			logger.SysError(fmt.Sprintf("perf_metrics flush delete key 失败 dim=%s name=%s ts=%d: %s，跳过", ref.Dimension, ref.Name, ref.BucketTs, err.Error()))
 			continue
 		}
 
@@ -123,11 +124,11 @@ func (s *Service) flushCompletedBuckets() {
 
 	if len(pending) > 0 {
 		if err := s.dbRepo.UpsertMetrics(pending); err != nil {
-			common.SysError(fmt.Sprintf("perf_metrics batch upsert 失败: %s, 开始恢复 Redis 数据...", err.Error()))
+			logger.SysError(fmt.Sprintf("perf_metrics batch upsert 失败: %s, 开始恢复 Redis 数据...", err.Error()))
 			// 恢复 Redis 数据：upsert 失败但 Redis 中已删除，防止永久丢失
 			for _, m := range pending {
 				if rerr := s.redisRepo.RestoreKey(ctx, m.Dimension, m.Name, m.BucketTs, m.RequestCount, m.SuccessCount, m.ErrorCount, m.TotalLatencyMs); rerr != nil {
-					common.SysError(fmt.Sprintf("perf_metrics restore key 失败 dim=%s name=%s ts=%d: %s", m.Dimension, m.Name, m.BucketTs, rerr.Error()))
+					logger.SysError(fmt.Sprintf("perf_metrics restore key 失败 dim=%s name=%s ts=%d: %s", m.Dimension, m.Name, m.BucketTs, rerr.Error()))
 				}
 			}
 		} else {
@@ -146,7 +147,7 @@ func (s *Service) cleanupExpiredMetrics() {
 	cutoff := int64(s.cfg.RetentionDays) * 24 * 3600
 	cutoffTs := time.Now().Unix() - cutoff
 	if err := s.dbRepo.DeleteBefore(cutoffTs); err != nil {
-		common.SysError("perf_metrics 清理过期数据失败: " + err.Error())
+		logger.SysError("perf_metrics 清理过期数据失败: " + err.Error())
 	}
 }
 
@@ -154,7 +155,7 @@ func (s *Service) cleanupExpiredMetrics() {
 func (s *Service) syncPendingSet() {
 	ctx := context.Background()
 	if err := s.redisRepo.SyncPendingSet(ctx); err != nil {
-		common.SysError("perf_metrics sync pending set 失败: " + err.Error())
+		logger.SysError("perf_metrics sync pending set 失败: " + err.Error())
 	}
 }
 

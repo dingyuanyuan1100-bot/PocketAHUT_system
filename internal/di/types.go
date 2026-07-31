@@ -1,19 +1,19 @@
 package di
 
 import (
-	"github.com/domye/campus/client"
+	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/config"
-	perfApp "github.com/domye/campus/internal/perf_metrics/application"
+	chaoxingApp "github.com/domye/campus/internal/chaoxing/application"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/internal/mail"
+	perfApp "github.com/domye/campus/internal/perf_metrics/application"
 	"github.com/domye/campus/internal/shared"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
-	"github.com/domye/campus/logger"
+	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/router"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
-	campusmapCache "github.com/domye/campus/storage/redis/campusmap"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
 	dormDB "github.com/domye/campus/storage/database/dorm"
@@ -22,6 +22,7 @@ import (
 	notifDB "github.com/domye/campus/storage/database/notification"
 	perfmetricsdb "github.com/domye/campus/storage/database/perf_metrics"
 	userDB "github.com/domye/campus/storage/database/user"
+	campusmapCache "github.com/domye/campus/storage/redis/campusmap"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
@@ -73,6 +74,7 @@ type services struct {
 	dormSvc        *dormApp.Service
 	electricitySvc *electricityApp.Service
 	jwxtSvc        *jwxtApp.Service
+	chaoxingSvc    *chaoxingApp.Service
 }
 
 // Input DI 装配所需的外部资源（由 main 包提供）。

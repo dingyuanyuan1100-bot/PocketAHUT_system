@@ -4,10 +4,11 @@ import (
 	"context"
 	"time"
 
-	"github.com/domye/campus/common"
-	logDB "github.com/domye/campus/storage/database/log"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/strutil"
+	logDB "github.com/domye/campus/storage/database/log"
 )
 
 // Service 监控统计业务层
@@ -45,7 +46,7 @@ func (s *Service) GetLoginLogs(ctx context.Context, q *LoginLogQuery) (*apperror
 			UserAgent:  l.UserAgent,
 			Type:       l.Type,
 			Success:    l.Success,
-			FailReason: common.StringValue(l.FailReason),
+			FailReason: strutil.StringValue(l.FailReason),
 			CreatedAt:  l.CreatedAt.Format(time.RFC3339),
 		})
 	}
@@ -82,7 +83,7 @@ func (s *Service) GetOperationLogs(ctx context.Context, q *OperationLogQuery) (*
 			Action:       l.Action,
 			Detail:       l.Detail,
 			Success:      l.Success,
-			ErrorMessage: common.StringValue(l.ErrorMessage),
+			ErrorMessage: strutil.StringValue(l.ErrorMessage),
 			CreatedAt:    l.CreatedAt.Format(time.RFC3339),
 		})
 	}
@@ -104,7 +105,7 @@ func (s *Service) StartCleanup(shutdown <-chan struct{}) {
 		case <-ticker.C:
 			s.doCleanup()
 		case <-shutdown:
-			common.SysLog("日志清理协程已退出")
+			logger.SysLog("日志清理协程已退出")
 			return
 		}
 	}

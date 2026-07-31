@@ -20,7 +20,7 @@ func (r *LogRepo) CreateLoginLog(log *LoginLog) error {
 	return r.db.Create(log).Error
 }
 
-func (r *LogRepo) BatchCreateLoginLogs(logs []LoginLog) error {
+func (r *LogRepo) BatchCreateLoginLogModels(logs []LoginLog) error {
 	if len(logs) == 0 {
 		return nil
 	}
@@ -31,7 +31,7 @@ func (r *LogRepo) CreateOperationLog(log *OperationLog) error {
 	return r.db.Create(log).Error
 }
 
-func (r *LogRepo) BatchCreateOperationLogs(logs []OperationLog) error {
+func (r *LogRepo) BatchCreateOperationLogModels(logs []OperationLog) error {
 	if len(logs) == 0 {
 		return nil
 	}

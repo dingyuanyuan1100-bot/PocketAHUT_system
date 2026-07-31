@@ -8,15 +8,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/pkg/httputil"
+	"github.com/domye/campus/pkg/logger"
 
-	vpncasApp "github.com/domye/campus/internal/vpncas/application"
-	"github.com/domye/campus/internal/news/infrastructure/parser"
-	newsCache "github.com/domye/campus/storage/redis/news"
 	newsdomain "github.com/domye/campus/internal/news/domain"
-	"github.com/go-resty/resty/v2"
+	"github.com/domye/campus/internal/news/infrastructure/parser"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	vpncasApp "github.com/domye/campus/internal/vpncas/application"
+	newsCache "github.com/domye/campus/storage/redis/news"
+	"github.com/go-resty/resty/v2"
 )
 
 const (
@@ -142,7 +142,7 @@ func (s *Service) GetAllNews(ctx context.Context) ([]NewsItem, error) {
 	}
 
 	if len(errs) > 0 {
-		common.SysError("GetAllNews 部分类别失败: " + errors.Join(errs...).Error())
+		logger.SysError("GetAllNews 部分类别失败: " + errors.Join(errs...).Error())
 	}
 	if len(all) == 0 && len(errs) > 0 {
 		return nil, errors.Join(errs...)

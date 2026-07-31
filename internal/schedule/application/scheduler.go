@@ -6,15 +6,15 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/logger"
 	userDB "github.com/domye/campus/storage/database/user"
 )
 
 // Start 启动调度器，初始化内存任务队列后按队首任务时间驱动 timer。
 func (s *Scheduler) Start(ctx context.Context) {
-	common.SysLog("定时任务调度器已启动")
+	logger.SysLog("定时任务调度器已启动")
 	if err := s.loadSchedules(ctx); err != nil {
-		common.SysError("定时调度器初始化任务队列失败: " + err.Error())
+		logger.SysError("定时调度器初始化任务队列失败: " + err.Error())
 	}
 
 	timer := time.NewTimer(time.Hour)
@@ -38,7 +38,7 @@ func (s *Scheduler) Start(ctx context.Context) {
 
 		select {
 		case <-ctx.Done():
-			common.SysLog("定时调度器已停止")
+			logger.SysLog("定时调度器已停止")
 			return
 		case <-s.wakeCh:
 			// 内存队列发生变更，仅重算下一次触发时间，不直接执行任务。
@@ -95,7 +95,7 @@ func (s *Scheduler) loadSchedules(ctx context.Context) error {
 	}
 	s.mu.Unlock()
 	s.wake()
-	common.SysLog(fmt.Sprintf("定时调度器: 已加载 %d 个启用任务", len(tasks)))
+	logger.SysLog(fmt.Sprintf("定时调度器: 已加载 %d 个启用任务", len(tasks)))
 	return nil
 }
 

@@ -13,16 +13,17 @@ import (
 	"time"
 
 	"github.com/domye/campus/assets"
-	"github.com/domye/campus/client"
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/di"
 	perfapp "github.com/domye/campus/internal/perf_metrics/application"
 	"github.com/domye/campus/internal/shared"
-	"github.com/domye/campus/logger"
+	userapp "github.com/domye/campus/internal/user/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/gopool"
 	"github.com/domye/campus/pkg/httputil"
+	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/router"
 	"github.com/domye/campus/storage/database"
 	perfdb "github.com/domye/campus/storage/database/perf_metrics"
@@ -38,25 +39,25 @@ func main() {
 
 	db, redisClient, err := InitResources()
 	if err != nil {
-		common.FatalLog("加载初始资源错误: " + err.Error())
+		logger.FatalLog("加载初始资源错误: " + err.Error())
 		return
 	}
 	cfg := config.GetConfig()
 
-	common.SysLog(constants.SYSTEM_NAME + " " + constants.APP_VERSION + " started")
+	logger.SysLog(constants.SYSTEM_NAME + " " + constants.APP_VERSION + " started")
 
 	if cfg.App.GinMode != "debug" {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	if cfg.App.Debug {
-		common.SysLog("以调试模式运行")
+		logger.SysLog("以调试模式运行")
 	}
 
 	server := gin.New()
 
 	// 自定义 Panic 恢复中间件
 	server.Use(gin.CustomRecovery(func(c *gin.Context, err any) {
-		common.SysLog(fmt.Sprintf("panic detected: method=%s path=%s error=%v", c.Request.Method, c.Request.URL.Path, err))
+		logger.SysLog(fmt.Sprintf("panic detected: method=%s path=%s error=%v", c.Request.Method, c.Request.URL.Path, err))
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error": gin.H{
 				"message": fmt.Sprintf("服务内部错误: %v", err),
@@ -94,7 +95,7 @@ func main() {
 
 	clientFactory, err := client.NewClientFactory(sharedTransport, cfg.Client.HTTPProxy)
 	if err != nil {
-		common.FatalLog("初始化客户端工厂失败: " + err.Error())
+		logger.FatalLog("初始化客户端工厂失败: " + err.Error())
 		return
 	}
 	defer func() {
@@ -131,12 +132,12 @@ func main() {
 
 	adminFS, err := httputil.NewCompressedEmbedFS(assets.AdminBuildFS, "web/admin/dist")
 	if err != nil {
-		common.FatalLog("初始化 admin 前端文件系统失败: " + err.Error())
+		logger.FatalLog("初始化 admin 前端文件系统失败: " + err.Error())
 		return
 	}
 	statusFS, err := httputil.NewCompressedEmbedFS(assets.StatusBuildFS, "web/status/dist")
 	if err != nil {
-		common.FatalLog("初始化 status 前端文件系统失败: " + err.Error())
+		logger.FatalLog("初始化 status 前端文件系统失败: " + err.Error())
 		return
 	}
 
@@ -144,7 +145,7 @@ func main() {
 
 	// HTTP Server
 	port := strconv.Itoa(cfg.App.Port)
-	common.LogStartupSuccess(startTime, port)
+	logger.LogStartupSuccess(startTime, port)
 
 	httpServer := &http.Server{
 		Addr:         ":" + port,
@@ -157,21 +158,21 @@ func main() {
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 
-	common.Go(func() {
-		common.SysLog("HTTP 服务器已启动，监听端口 " + port)
+	gopool.Go(func() {
+		logger.SysLog("HTTP 服务器已启动，监听端口 " + port)
 		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			common.FatalLog("启动 HTTP 服务器失败: " + err.Error())
+			logger.FatalLog("启动 HTTP 服务器失败: " + err.Error())
 		}
 	})
 
 	<-quit
-	common.SysLog("正在关闭 HTTP 服务器...")
+	logger.SysLog("正在关闭 HTTP 服务器...")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	if err := httpServer.Shutdown(ctx); err != nil {
-		common.FatalLog("HTTP 服务器关闭异常: " + err.Error())
+		logger.FatalLog("HTTP 服务器关闭异常: " + err.Error())
 	}
 
 	// 通知所有后台 goroutine 退出（perf flush loop、scheduler 等）
@@ -180,14 +181,14 @@ func main() {
 	time.Sleep(200 * time.Millisecond)
 
 	if err := clientFactory.Close(ctx); err != nil {
-		common.SysError("邮件客户端关闭异常: " + err.Error())
+		logger.SysError("邮件客户端关闭异常: " + err.Error())
 	}
 
 	// Logger flush 剩余日志后关闭
 	logger.Stop()
 	storageRedis.CloseRedis(redisClient)
 
-	common.SysLog("HTTP 服务器已安全关闭")
+	logger.SysLog("HTTP 服务器已安全关闭")
 }
 
 func InitResources() (*gorm.DB, *redis.Client, error) {
@@ -200,12 +201,12 @@ func InitResources() (*gorm.DB, *redis.Client, error) {
 	if loc, err := time.LoadLocation(cfg.App.Timezone); err == nil {
 		time.Local = loc
 	} else {
-		common.FatalLog("加载时区配置失败: " + err.Error())
+		logger.FatalLog("加载时区配置失败: " + err.Error())
 		return nil, nil, err
 	}
 
 	if cfg.App.ConfigVersion != constants.CONFIG_VERSION {
-		common.FatalLog("配置文件版本与程序要求的配置版本不匹配")
+		logger.FatalLog("配置文件版本与程序要求的配置版本不匹配")
 		return nil, nil, errors.New("配置文件版本与程序要求的配置版本不匹配，程序将退出。")
 	}
 
@@ -217,7 +218,7 @@ func InitResources() (*gorm.DB, *redis.Client, error) {
 
 	db, err := database.InitDB(cfg.Database.DSN, cfg.Database.MaxIdleConns, cfg.Database.MaxOpenConns, cfg.Database.MaxLifetime, cfg.App.Debug)
 	if err != nil {
-		common.FatalLog("初始化数据库失败: " + err.Error())
+		logger.FatalLog("初始化数据库失败: " + err.Error())
 		return nil, nil, err
 	}
 
@@ -226,7 +227,7 @@ func InitResources() (*gorm.DB, *redis.Client, error) {
 		return nil, nil, err
 	}
 
-	common.InitWeChatConfig()
+	userapp.InitWeChatConfig()
 
 	return db, redisClient, nil
 }
@@ -235,8 +236,8 @@ func generateSwaggerDocs() {
 	cmd := exec.Command("swag", "init", "-g", "main.go", "-o", "./docs")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		common.SysLog("生成 Swagger 文档失败: " + err.Error())
+		logger.SysLog("生成 Swagger 文档失败: " + err.Error())
 		return
 	}
-	common.SysLog("Swagger 文档已自动生成\n" + string(output))
+	logger.SysLog("Swagger 文档已自动生成\n" + string(output))
 }

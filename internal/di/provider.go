@@ -2,12 +2,13 @@ package di
 
 import (
 	"context"
+	"time"
 
-	"github.com/domye/campus/client"
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/internal/client"
 	campusmapIF "github.com/domye/campus/internal/campusmap/interfaces"
-	campusmapCache "github.com/domye/campus/storage/redis/campusmap"
 	canteenIF "github.com/domye/campus/internal/canteen/interfaces"
+	chaoxingApp "github.com/domye/campus/internal/chaoxing/application"
+	chaoxingIF "github.com/domye/campus/internal/chaoxing/interfaces"
 	classroomIF "github.com/domye/campus/internal/classroom/interfaces"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	dormIF "github.com/domye/campus/internal/dorm/interfaces"
@@ -23,14 +24,15 @@ import (
 	notificationIF "github.com/domye/campus/internal/notification/interfaces"
 	perfApp "github.com/domye/campus/internal/perf_metrics/application"
 	perfIF "github.com/domye/campus/internal/perf_metrics/interfaces"
-	"github.com/domye/campus/middleware"
 	schedulerApp "github.com/domye/campus/internal/schedule/application"
 	schedulerIF "github.com/domye/campus/internal/schedule/interfaces"
 	"github.com/domye/campus/internal/shared"
 	statusIF "github.com/domye/campus/internal/status/interfaces"
 	userIF "github.com/domye/campus/internal/user/interfaces"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
-	"github.com/domye/campus/logger"
+	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/gopool"
+	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/router"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
@@ -40,8 +42,9 @@ import (
 	logDB "github.com/domye/campus/storage/database/log"
 	notifDB "github.com/domye/campus/storage/database/notification"
 	userDB "github.com/domye/campus/storage/database/user"
-	canteenCache "github.com/domye/campus/storage/redis/canteen"
 	"github.com/domye/campus/storage/redis"
+	campusmapCache "github.com/domye/campus/storage/redis/campusmap"
+	canteenCache "github.com/domye/campus/storage/redis/canteen"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
 	kvCache "github.com/domye/campus/storage/redis/kv"
@@ -104,7 +107,7 @@ func initServices(in *Input, r *repos) *services {
 
 	mailSvc, err := mail.NewService(in.Config, in.ClientFactory.MailClient(), in.Templates.VerificationCode, r.kvCache, r.userDB)
 	if err != nil {
-		common.FatalLog("初始化邮箱验证码服务失败: " + err.Error())
+		logger.FatalLog("初始化邮箱验证码服务失败: " + err.Error())
 		return nil
 	}
 
@@ -114,12 +117,19 @@ func initServices(in *Input, r *repos) *services {
 
 	jwxtSvc := jwxtApp.NewService(in.ClientFactory.NewJwxtClient(), vpnCasSvc, r.extSysUserDB, r.extSysUserCred, r.jwxtCache)
 
+	chaoxingSvc := chaoxingApp.NewService(
+		in.ClientFactory.NewChaoxingClient(time.Duration(in.Config.Chaoxing.Timeout)*time.Second),
+		r.extSysUserCred,
+		r.extSysUserDB,
+	)
+
 	return &services{
 		vpnCasSvc:      vpnCasSvc,
 		mailSvc:        mailSvc,
 		dormSvc:        dormSvc,
 		electricitySvc: electricitySvc,
 		jwxtSvc:        jwxtSvc,
+		chaoxingSvc:    chaoxingSvc,
 	}
 }
 
@@ -143,6 +153,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 		jwxtIF.Provide(svcs.jwxtSvc),
 		laundryIF.Provide(in.ClientFactory, r.dormDB),
 		libIF.Provide(in.ClientFactory),
+		chaoxingIF.Provide(svcs.chaoxingSvc),
 		newsIF.Provide(svcs.vpnCasSvc, newsApp.NewService(r.newsCache, in.Config.Client.HTTPProxy, svcs.vpnCasSvc)),
 		notificationIF.Provide(r.notifDB, r.notifCache),
 		statusIF.Provide(in.Shutdown, r.logDB),
@@ -152,6 +163,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 			DormSvc:            svcs.dormSvc,
 			JwxtSvc:            svcs.jwxtSvc,
 			VpnCasSvc:          svcs.vpnCasSvc,
+			ChaoxingSvc:        svcs.chaoxingSvc,
 			Shutdown:           in.Shutdown,
 			UserRepo:           &r.userDB,
 			UserSessionRepo:    &r.userSessionDB,
@@ -190,19 +202,19 @@ func initScheduler(in *Input, r *repos, svcs *services) router.Registrant {
 			r.dormDB,
 			r.extSysUserDB)
 		if err := sch.SetElectricityTemplate(in.Templates.LowElectricity); err != nil {
-			common.SysError(err.Error())
+			logger.SysError(err.Error())
 		}
 		if err := sch.SetGradeTemplate(in.Templates.GradeUpdate); err != nil {
-			common.SysError(err.Error())
+			logger.SysError(err.Error())
 		}
 		taskHandler = schedulerIF.NewHandler(sch, taskConfigSvc)
 		// 创建与应用程序关闭信号关联的生命周期 context
 		schedCtx, schedCancel := context.WithCancel(context.Background())
-		common.Go(func() {
+		gopool.Go(func() {
 			<-in.Shutdown
 			schedCancel()
 		})
-		common.Go(func() { sch.Start(schedCtx) })
+		gopool.Go(func() { sch.Start(schedCtx) })
 	}
 
 	return schedulerIF.RegisterRoutes(taskHandler)

@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/domye/campus/common"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/logger"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
@@ -24,7 +24,7 @@ func (s *Service) finalizeBind(ctx context.Context, userID, sysUserAccount, pass
 		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "保存绑定信息失败", err)
 	}
 	if err := s.storeCookies(ctx, sysUserAccount, cookies); err != nil {
-		common.SysError("存储凭证失败: " + err.Error())
+		logger.SysError("存储凭证失败: " + err.Error())
 	}
 
 	return &JwxtBindResponse{

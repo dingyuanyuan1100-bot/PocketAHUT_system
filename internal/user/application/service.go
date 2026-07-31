@@ -1,9 +1,9 @@
 package application
 
 import (
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/mail"
 	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/pkg/strutil"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	userDB "github.com/domye/campus/storage/database/user"
 )
@@ -42,10 +42,10 @@ func toUserVO(user *userDB.User) *UserVO {
 	return &UserVO{
 		ID:          user.ID,
 		Username:    user.Username,
-		StudentId:   common.StringValue(user.StudentId),
-		Email:       common.StringValue(user.Email),
-		WeChatId:    common.StringValue(user.WeChatId),
-		QQNumber:    common.StringValue(user.QQNumber),
+		StudentId:   strutil.StringValue(user.StudentId),
+		Email:       strutil.StringValue(user.Email),
+		WeChatId:    strutil.StringValue(user.WeChatId),
+		QQNumber:    strutil.StringValue(user.QQNumber),
 		HasPassword: user.Password != nil,
 		CreatedAt:   user.CreatedAt,
 		LastLoginAt: user.LastLoginAt,

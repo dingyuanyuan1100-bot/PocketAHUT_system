@@ -6,19 +6,20 @@ import (
 	"sort"
 	"time"
 
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/internal/perf_metrics/domain"
+	"github.com/domye/campus/pkg/logger"
 	perfdb "github.com/domye/campus/storage/database/perf_metrics"
 	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
 )
 
 // QuerySummary 查询全局概览
-func (s *Service) QuerySummary(ctx context.Context) (*SummaryResponse, error) {
+func (s *Service) QuerySummary(ctx context.Context) (*domain.SummaryResponse, error) {
 	endTs := time.Now().Unix()
 	startTs := endTs - 24*3600
 
 	dbAll, err := s.dbRepo.QuerySummaryAll(startTs, endTs)
 	if err != nil {
-		common.SysError("perf_metrics QuerySummaryAll 失败: " + err.Error())
+		logger.SysError("perf_metrics QuerySummaryAll 失败: " + err.Error())
 	}
 	monitoredPaths := s.getMonitoredPaths()
 
@@ -33,7 +34,7 @@ func (s *Service) QuerySummary(ctx context.Context) (*SummaryResponse, error) {
 }
 
 // QueryDetail 查询单路径/模块时序
-func (s *Service) QueryDetail(ctx context.Context, name, dimension string, hours int) (*DetailResponse, error) {
+func (s *Service) QueryDetail(ctx context.Context, name, dimension string, hours int) (*domain.DetailResponse, error) {
 	if hours <= 0 {
 		hours = 24
 	}
@@ -45,7 +46,7 @@ func (s *Service) QueryDetail(ctx context.Context, name, dimension string, hours
 
 	monitoredPaths := s.getMonitoredPaths()
 	if !isVisible(name, monitoredPaths) {
-		return &DetailResponse{Name: name, Dimension: dimension, Series: []BucketPoint{}}, nil
+		return &domain.DetailResponse{Name: name, Dimension: dimension, Series: []domain.BucketPoint{}}, nil
 	}
 
 	rows, err := s.dbRepo.QueryMetrics(dimension, name, startTs, endTs)
@@ -82,10 +83,10 @@ func (s *Service) QueryDetail(ctx context.Context, name, dimension string, hours
 	}
 	sort.Slice(timestamps, func(i, j int) bool { return timestamps[i] < timestamps[j] })
 
-	series := make([]BucketPoint, 0, len(timestamps))
+	series := make([]domain.BucketPoint, 0, len(timestamps))
 	for _, ts := range timestamps {
 		c := seriesMap[ts]
-		series = append(series, BucketPoint{
+		series = append(series, domain.BucketPoint{
 			Ts:           ts,
 			RequestCount: c.requestCount,
 			SuccessCount: c.successCount,
@@ -100,7 +101,7 @@ func (s *Service) QueryDetail(ctx context.Context, name, dimension string, hours
 		module = ResolveModule(name)
 	}
 
-	return &DetailResponse{
+	return &domain.DetailResponse{
 		Name:      name,
 		Dimension: dimension,
 		Module:    module,
@@ -112,13 +113,13 @@ func (s *Service) QueryDetail(ctx context.Context, name, dimension string, hours
 
 // QueryHourlySummary 返回每个监控路径近24h的每小时聚合，供前端渲染趋势条
 // safe for concurrent calls
-func (s *Service) QueryHourlySummary(ctx context.Context) (*HourlySummaryResponse, error) {
+func (s *Service) QueryHourlySummary(ctx context.Context) (*domain.HourlySummaryResponse, error) {
 	end := time.Now()
 	start := end.Add(-24 * time.Hour)
 
 	dbRows, err := s.dbRepo.QuerySummaryAll(start.Unix(), end.Unix())
 	if err != nil {
-		common.SysError("perf_metrics QueryHourlySummary QuerySummaryAll 失败: " + err.Error())
+		logger.SysError("perf_metrics QueryHourlySummary QuerySummaryAll 失败: " + err.Error())
 	}
 
 	// 按 path + hour 聚合
@@ -144,19 +145,19 @@ func (s *Service) QueryHourlySummary(ctx context.Context) (*HourlySummaryRespons
 	}
 
 	// 按 path 汇总
-	pathMap := make(map[string]*HourlyPath)
+	pathMap := make(map[string]*domain.HourlyPath)
 	var pathOrder []string
 	for k, c := range m {
 		if _, ok := pathMap[k.path]; !ok {
 			pathOrder = append(pathOrder, k.path)
-			pathMap[k.path] = &HourlyPath{Path: k.path}
+			pathMap[k.path] = &domain.HourlyPath{Path: k.path}
 		}
 		p := pathMap[k.path]
 		p.RequestCount += int(c.requestCount)
 		p.SuccessCount += int(c.successCount)
 		p.ErrorCount += int(c.errorCount)
 		p.AvgLatencyMs += float64(c.totalLatencyMs)
-		p.HourlyBuckets = append(p.HourlyBuckets, HourlyBucket{
+		p.HourlyBuckets = append(p.HourlyBuckets, domain.HourlyBucket{
 			Hour:         k.hour,
 			RequestCount: int(c.requestCount),
 			SuccessCount: int(c.successCount),
@@ -181,7 +182,7 @@ func (s *Service) QueryHourlySummary(ctx context.Context) (*HourlySummaryRespons
 		}{mp.Path, mp.Note})
 	}
 
-	var paths []HourlyPath
+	var paths []domain.HourlyPath
 	var respOk, respWarn, respErr int
 	for _, name := range pathOrder {
 		p := pathMap[name]
@@ -204,7 +205,7 @@ func (s *Service) QueryHourlySummary(ctx context.Context) (*HourlySummaryRespons
 				break
 			}
 		}
-		hourMap := make(map[int64]HourlyBucket, len(p.HourlyBuckets))
+		hourMap := make(map[int64]domain.HourlyBucket, len(p.HourlyBuckets))
 		for _, b := range p.HourlyBuckets {
 			hourMap[b.Hour] = b
 		}
@@ -214,20 +215,20 @@ func (s *Service) QueryHourlySummary(ctx context.Context) (*HourlySummaryRespons
 		hourEnd = hourEnd - (hourEnd % 3600) + 3600
 		numHours := int((hourEnd - hourStart) / 3600)
 
-		var fullBuckets []HourlyBucket
+		var fullBuckets []domain.HourlyBucket
 		for i := 0; i < numHours; i++ {
 			h := hourStart + int64(i)*3600
 			if b, ok := hourMap[h]; ok {
 				fullBuckets = append(fullBuckets, b)
 			} else {
-				fullBuckets = append(fullBuckets, HourlyBucket{Hour: h})
+				fullBuckets = append(fullBuckets, domain.HourlyBucket{Hour: h})
 			}
 		}
 		p.HourlyBuckets = fullBuckets
 		paths = append(paths, *p)
 	}
 
-	return &HourlySummaryResponse{
+	return &domain.HourlySummaryResponse{
 		TotalCount:   len(paths),
 		OkCount:      respOk,
 		WarningCount: respWarn,
@@ -307,7 +308,7 @@ func mergeRedisBucket(ctx context.Context, redisRepo *perfredis.Repo, dimension 
 	}
 }
 
-func buildSummary(mergeMap map[bucketKey]counters, monitoredPaths []perfdb.MonitoredPath) *SummaryResponse {
+func buildSummary(mergeMap map[bucketKey]counters, monitoredPaths []perfdb.MonitoredPath) *domain.SummaryResponse {
 	pathTotals := map[string]counters{}
 	moduleTotals := map[string]counters{}
 	pathBuckets := map[string]map[int64]counters{}
@@ -332,15 +333,15 @@ func buildSummary(mergeMap map[bucketKey]counters, monitoredPaths []perfdb.Monit
 		global.totalLatencyMs += c.totalLatencyMs
 	}
 
-	resp := &SummaryResponse{
+	resp := &domain.SummaryResponse{
 		TotalRequests: global.requestCount,
 		TotalSuccess:  global.successCount,
 		TotalErrors:   global.errorCount,
 		SuccessRate:   calcRate(global.successCount, global.requestCount),
 		AvgLatencyMs:  avg(global.totalLatencyMs, global.requestCount),
 		ErrorRate:     calcRate(global.errorCount, global.requestCount),
-		Paths:         make([]PathSummary, 0),
-		Modules:       make([]ModSummary, 0),
+		Paths:         make([]domain.PathSummary, 0),
+		Modules:       make([]domain.ModSummary, 0),
 	}
 
 	currentBucket := BucketStart(time.Now().Unix())
@@ -352,7 +353,7 @@ func buildSummary(mergeMap map[bucketKey]counters, monitoredPaths []perfdb.Monit
 		if !isVisible(name, monitoredPaths) {
 			continue
 		}
-		resp.Paths = append(resp.Paths, PathSummary{
+		resp.Paths = append(resp.Paths, domain.PathSummary{
 			Name:               name,
 			Module:             ResolveModule(name),
 			RequestCount:       total.requestCount,
@@ -367,7 +368,7 @@ func buildSummary(mergeMap map[bucketKey]counters, monitoredPaths []perfdb.Monit
 		if total.requestCount == 0 {
 			continue
 		}
-		resp.Modules = append(resp.Modules, ModSummary{
+		resp.Modules = append(resp.Modules, domain.ModSummary{
 			Name:               name,
 			RequestCount:       total.requestCount,
 			SuccessRate:        calcRate(total.successCount, total.requestCount),

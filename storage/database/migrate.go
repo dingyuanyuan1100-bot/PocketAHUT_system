@@ -3,8 +3,7 @@ package database
 import (
 	"time"
 
-	"github.com/domye/campus/common"
-	"github.com/domye/campus/logger"
+	"github.com/domye/campus/pkg/logger"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
@@ -21,7 +20,7 @@ import (
 func InitDB(dsn string, maxIdleConns, maxOpenConns, maxLifetime int, debug bool) (*gorm.DB, error) {
 	db, err := connectDB(dsn)
 	if err != nil {
-		common.FatalLog(err)
+		logger.FatalLog(err)
 		return nil, err
 	}
 
@@ -46,7 +45,7 @@ func InitDB(dsn string, maxIdleConns, maxOpenConns, maxLifetime int, debug bool)
 	// 向 logger 注入日志仓库实例（非 DI 场景）
 	logger.SetLogRepo(logDB.NewLogRepo(db))
 
-	common.SysLog("数据库迁移已开始")
+	logger.SysLog("数据库迁移已开始")
 	return db, migrateDB(db)
 }
 
@@ -105,7 +104,7 @@ func ensureTrgmIndexes(db *gorm.DB) {
 			" ON " + idx.table + " USING GIN (" + idx.col + " gin_trgm_ops)"
 		if err := db.Exec(sql).Error; err != nil {
 			// 若 pg_trgm 扩展未安装，索引创建会失败。不阻塞启动，仅打警告日志。
-			common.SysError("创建全文搜索索引失败 (" + idx.name + "): " + err.Error())
+			logger.SysError("创建全文搜索索引失败 (" + idx.name + "): " + err.Error())
 		}
 	}
 }

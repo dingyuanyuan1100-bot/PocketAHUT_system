@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/domye/campus/client"
+	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/library/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"

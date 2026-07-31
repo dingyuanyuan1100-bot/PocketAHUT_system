@@ -26,9 +26,10 @@ const (
 )
 
 const (
-	JwxtSysCode   = "jwxt"
-	DormSysCode   = "dorm"
-	VpnCasSysCode = "vpncas"
+	JwxtSysCode     = "jwxt"
+	DormSysCode     = "dorm"
+	VpnCasSysCode   = "vpncas"
+	ChaoxingSysCode = "chaoxing"
 )
 
 // ---------- Repo ----------

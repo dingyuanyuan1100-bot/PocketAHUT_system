@@ -8,10 +8,10 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/domye/campus/client"
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/internal/client"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/logger"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	"golang.org/x/sync/singleflight"
@@ -188,14 +188,14 @@ func (s *Service) cookieSyncWithCookies(ctx context.Context, account, password s
 
 	body, err := s.vpnClient.CookieSyncRequest(ctx, cookies, host, scheme, path)
 	if err != nil {
-		common.SysLog(fmt.Sprintf("[VPN] Cookie 同步请求失败: %v", err))
+		logger.SysLog(fmt.Sprintf("[VPN] Cookie 同步请求失败: %v", err))
 		return nil
 	}
 
 	if client.IsVpnLoginPage(body) {
-		common.SysLog("[VPN] CookieSync 检测到登录页，重新登录")
+		logger.SysLog("[VPN] CookieSync 检测到登录页，重新登录")
 		if err := s.refreshCookies(ctx, account, password, cookies); err != nil {
-			common.SysLog(fmt.Sprintf("[VPN] 重新登录失败: %v", err))
+			logger.SysLog(fmt.Sprintf("[VPN] 重新登录失败: %v", err))
 			return nil
 		}
 		body, err = s.vpnClient.CookieSyncRequest(ctx, cookies, host, scheme, path)
@@ -226,7 +226,7 @@ func (s *Service) proxyWithRelogin(ctx context.Context, account, password string
 		return body, nil
 	}
 
-	common.SysLog("[VPN] 代理请求检测到登录页，重新登录")
+	logger.SysLog("[VPN] 代理请求检测到登录页，重新登录")
 	if err := s.refreshCookies(ctx, account, password, cookies); err != nil {
 		return nil, fmt.Errorf("重新登录失败: %w", err)
 	}

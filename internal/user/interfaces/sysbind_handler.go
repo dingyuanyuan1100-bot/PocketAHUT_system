@@ -1,32 +1,35 @@
 package interfaces
 
 import (
-	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/constants"
-	"github.com/domye/campus/pkg/response"
+	chaoxingApp "github.com/domye/campus/internal/chaoxing/application"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	userApp "github.com/domye/campus/internal/user/application"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
+	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 )
 
 // SysBindHandler 系统绑定 HTTP 处理器。
 type SysBindHandler struct {
-	svc       *userApp.Service
-	dormSvc   *dormApp.Service
-	jwxtSvc   *jwxtApp.Service
-	vpnCasSvc *vpncasApp.Service
+	svc         *userApp.Service
+	dormSvc     *dormApp.Service
+	jwxtSvc     *jwxtApp.Service
+	vpnCasSvc   *vpncasApp.Service
+	chaoxingSvc *chaoxingApp.Service
 }
 
 // NewSysBindHandler 创建系统绑定 HTTP 处理器。
-func NewSysBindHandler(svc *userApp.Service, dormSvc *dormApp.Service, jwxtSvc *jwxtApp.Service, vpnCasSvc *vpncasApp.Service) *SysBindHandler {
+func NewSysBindHandler(svc *userApp.Service, dormSvc *dormApp.Service, jwxtSvc *jwxtApp.Service, vpnCasSvc *vpncasApp.Service, chaoxingSvc *chaoxingApp.Service) *SysBindHandler {
 	return &SysBindHandler{
-		svc:       svc,
-		dormSvc:   dormSvc,
-		jwxtSvc:   jwxtSvc,
-		vpnCasSvc: vpnCasSvc,
+		svc:         svc,
+		dormSvc:     dormSvc,
+		jwxtSvc:     jwxtSvc,
+		vpnCasSvc:   vpnCasSvc,
+		chaoxingSvc: chaoxingSvc,
 	}
 }
 
@@ -65,6 +68,17 @@ func (h *SysBindHandler) SysBind(c *gin.Context) {
 			return
 		}
 		response.Success(c, appResult)
+
+	case constants.ChaoxingSysCode:
+		if h.chaoxingSvc == nil {
+			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "学习通服务未初始化"))
+			return
+		}
+		if err := h.chaoxingSvc.BindChaoxing(c.Request.Context(), userID, req.Account, req.Password); err != nil {
+			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBindFailed, "绑定失败: "+err.Error()))
+			return
+		}
+		response.Success(c, gin.H{"message": "绑定成功"})
 
 	case constants.JwxtSysCode:
 		if h.jwxtSvc == nil {

@@ -10,11 +10,11 @@ import (
 
 	"github.com/domye/campus/pkg/password"
 
-	"github.com/domye/campus/common"
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/logger"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
@@ -145,7 +145,7 @@ func (s *Service) DoDormSign(userID string) (*DormSignResult, *apperror.AppError
 
 	// 2. 发送API日志（签到前，失败不影响签到）
 	if err := s.sendDormApiLog(ctx, sysUser.Username, plainPwd); err != nil {
-		common.SysError("发送签到API日志失败: " + err.Error())
+		logger.SysError("发送签到API日志失败: " + err.Error())
 	}
 
 	// 3. 获取微信签名配置

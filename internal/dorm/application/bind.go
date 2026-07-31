@@ -3,11 +3,11 @@ package application
 import (
 	"context"
 
-	"github.com/domye/campus/common"
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
 	"github.com/domye/campus/internal/shared"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/logger"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
@@ -43,7 +43,7 @@ func (s *Service) BindDorm(ctx context.Context, userID, sysUserAccount, password
 
 	// 登录成功后同步保存 token
 	if err := s.sysCredRepo.Set(ctx, sysUserAccount, extSysUserCache.DormSysCode, loginResp.RefreshToken); err != nil {
-		common.SysError("存储晚寝 token 失败: " + err.Error())
+		logger.SysError("存储晚寝 token 失败: " + err.Error())
 	}
 
 	return &dormDomain.DormBindResponse{

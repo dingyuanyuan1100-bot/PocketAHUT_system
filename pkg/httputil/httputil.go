@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	DefaultHTTPTimeout   = 10 * time.Second
+	DefaultHTTPTimeout   = 30 * time.Second
 	DefaultRetryCount    = 2
 	DefaultRetryWaitTime = 500 * time.Millisecond
 )

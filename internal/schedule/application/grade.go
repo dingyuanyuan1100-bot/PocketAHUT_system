@@ -10,7 +10,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/domye/campus/client"
+	"github.com/domye/campus/internal/client"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/timeutil"

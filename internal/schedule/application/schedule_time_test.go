@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	scheduleDomain "github.com/domye/campus/internal/schedule/domain"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"
 )
@@ -25,7 +26,7 @@ func TestClampToWindow(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.want, clampToWindow(tt.in, 8*60, 12*60))
+			require.Equal(t, tt.want, scheduleDomain.ClampToWindow(tt.in, 8*60, 12*60))
 		})
 	}
 }

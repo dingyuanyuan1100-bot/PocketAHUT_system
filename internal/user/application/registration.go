@@ -7,12 +7,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/domye/campus/common"
+	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/strutil"
 
 	"github.com/domye/campus/internal/shared"
+	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 	"github.com/domye/campus/pkg/password"
 	userDB "github.com/domye/campus/storage/database/user"
-	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 )
 
 // ---------- 用户注册 ----------
@@ -90,7 +91,7 @@ func (s *Service) EmailLogin(ctx context.Context, req *EmailLoginRequest, ip, us
 
 	now := time.Now().Unix()
 	if err := s.userRepo.UpdateLastLoginTime(ctx, user.ID, now); err != nil {
-		common.SysError("邮箱登录-更新用户登录时间失败: " + err.Error())
+		logger.SysError("邮箱登录-更新用户登录时间失败: " + err.Error())
 	}
 	user.LastLoginAt = now
 
@@ -130,7 +131,7 @@ func (s *Service) Login(ctx context.Context, req *LoginRequest, ip, userAgent st
 		return nil, errors.New("用户名或密码错误")
 	}
 
-	if user.Password == nil || common.StringValue(user.Password) == "" {
+	if user.Password == nil || strutil.StringValue(user.Password) == "" {
 		return nil, errors.New("不可登录空密码账号")
 	}
 
@@ -148,7 +149,7 @@ func (s *Service) Login(ctx context.Context, req *LoginRequest, ip, userAgent st
 
 	now := time.Now().Unix()
 	if err := s.userRepo.UpdateLastLoginTime(ctx, user.ID, now); err != nil {
-		common.SysError("登录-更新用户登录时间失败: " + err.Error())
+		logger.SysError("登录-更新用户登录时间失败: " + err.Error())
 	}
 	user.LastLoginAt = now
 

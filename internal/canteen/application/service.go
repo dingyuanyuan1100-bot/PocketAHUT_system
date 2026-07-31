@@ -4,8 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/strutil"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
 )
@@ -14,7 +15,7 @@ func toDishVO(r canteenDB.DishRow, isLowest bool) DishVO {
 	return DishVO{
 		ID: r.ID, WindowID: r.WindowID, CategoryID: r.CategoryID,
 		Name: r.Name, Price: r.Price, OriginPrice: r.OriginPrice,
-		Status: r.Status, Tags: common.StringValue(r.Tags),
+		Status: r.Status, Tags: strutil.StringValue(r.Tags),
 		CanteenName: canteenDB.CanteenNames[r.CanteenID], WindowName: r.WindowName,
 		CategoryName: r.CategoryName, IsLowest: isLowest,
 	}
@@ -52,7 +53,7 @@ func NewService(dbRepo canteenDB.RepoInterface, cacheRepo canteenCache.CacheRepo
 func (s *Service) invalidateCache(ctx context.Context, prefixes ...string) {
 	for _, p := range prefixes {
 		if err := s.cacheRepo.InvalidateByPrefix(ctx, p); err != nil {
-			common.SysError(fmt.Sprintf("缓存失效失败 prefix=%s: %v", p, err))
+			logger.SysError(fmt.Sprintf("缓存失效失败 prefix=%s: %v", p, err))
 		}
 	}
 }

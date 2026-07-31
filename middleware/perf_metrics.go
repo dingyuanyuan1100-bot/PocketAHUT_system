@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/domye/campus/common"
-	"github.com/domye/campus/pkg/constants"
 	perfapp "github.com/domye/campus/internal/perf_metrics/application"
+	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/gopool"
 	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
 	"github.com/gin-gonic/gin"
 )
@@ -19,7 +19,7 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, svc *perfapp.Service, shut
 	errCache := NewErrorDedupCache()
 
 	// 监听 shutdown 信号，关闭错误去重协程
-	common.Go(func() {
+	gopool.Go(func() {
 		<-shutdown
 		errCache.Stop()
 	})
@@ -72,7 +72,7 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, svc *perfapp.Service, shut
 
 		select {
 		case sem <- struct{}{}:
-			common.Go(func() {
+			gopool.Go(func() {
 				defer func() { <-sem }()
 				// 使用 context.Background() 而非 c.Request.Context()，
 				// 因为该 goroutine 在请求结束后才执行，请求的 context 已被取消。

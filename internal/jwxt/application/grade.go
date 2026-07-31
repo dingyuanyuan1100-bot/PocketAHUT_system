@@ -5,10 +5,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/domye/campus/common"
 	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
-	"github.com/domye/campus/pkg/apperror"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/logger"
 )
 
 // ---------- 成绩查询 ----------
@@ -36,7 +36,7 @@ func (s *Service) buildPlanScoreMap(ctx context.Context, userID string) map[stri
 		var err error
 		items, err = s.GetJwxtTrainingPlan(bgCtx, userID, JwxtTrainingPlanFilter{})
 		if err != nil {
-			common.SysError("buildPlanScoreMap 拉取培养方案失败: " + err.Error())
+			logger.SysError("buildPlanScoreMap 拉取培养方案失败: " + err.Error())
 		}
 	}
 	if len(items) == 0 {

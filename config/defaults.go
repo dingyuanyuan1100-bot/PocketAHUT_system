@@ -126,4 +126,8 @@ func applyDefaults(cfg *Config) {
 	if cfg.PerfMetrics.RetentionDays == 0 {
 		cfg.PerfMetrics.RetentionDays = 7
 	}
+
+	if cfg.Chaoxing.Timeout == 0 {
+		cfg.Chaoxing.Timeout = 60
+	}
 }

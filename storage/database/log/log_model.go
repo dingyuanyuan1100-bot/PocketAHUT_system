@@ -13,6 +13,7 @@ const (
 	LoginTypeJwxt        = 5 // 教务系统登录
 	LoginTypeDorm        = 6 // 晚寝系统登录
 	LoginTypeElectricity = 7 // 电费系统登录
+	LoginTypeChaoxing    = 8 // 学习通登录
 )
 
 type LoginLog struct {
