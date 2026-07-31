@@ -26,6 +26,12 @@ const (
 	statusDir = "web/status"
 	// statusDistDir 状态监控前端构建产物目录。
 	statusDistDir = "web/status/dist"
+	// assetsWebDir Go 嵌入资源中的前端构建产物根目录。
+	assetsWebDir = "assets/web"
+	// assetsAdminDistDir Go 嵌入资源中的管理后台构建产物目录。
+	assetsAdminDistDir = "assets/web/admin/dist"
+	// assetsStatusDistDir Go 嵌入资源中的状态监控构建产物目录。
+	assetsStatusDistDir = "assets/web/status/dist"
 )
 
 // targetPlatform 表示一个 Go 交叉编译目标平台。
@@ -156,7 +162,10 @@ func buildFrontends() error {
 	if err := adminBuild(); err != nil {
 		return err
 	}
-	return statusBuild()
+	if err := statusBuild(); err != nil {
+		return err
+	}
+	return syncFrontendAssets()
 }
 
 // build 构建两个前端 + 当前平台的后端可执行文件。
@@ -167,7 +176,7 @@ func build() error {
 	if err := mkdir(outputDir); err != nil {
 		return err
 	}
-	return runCmd("", "go", "build", "-o", appBinary(), ".")
+	return runCmd("", "go", "build", "-o", appBinary(), "./cmd/server")
 }
 
 // buildCross 为发布平台集合生成交叉编译产物。
@@ -183,7 +192,7 @@ func buildCross() error {
 			"GOOS":        platform.GOOS,
 			"GOARCH":      platform.GOARCH,
 		}
-		if err := runCmdEnv("", env, "go", "build", "-o", output, "."); err != nil {
+		if err := runCmdEnv("", env, "go", "build", "-o", output, "./cmd/server"); err != nil {
 			return err
 		}
 	}
@@ -205,7 +214,7 @@ func buildLinux() error {
 		"GOOS":        "linux",
 		"GOARCH":      "amd64",
 	}
-	return runCmdEnv("", env, "go", "build", "-ldflags", "-s -w", "-o", output, ".")
+	return runCmdEnv("", env, "go", "build", "-ldflags", "-s -w", "-o", output, "./cmd/server")
 }
 
 // buildAll 构建两个前端并生成全部后端发布产物。
@@ -260,7 +269,67 @@ func cleanFrontends() error {
 	if err := rm(adminDistDir); err != nil {
 		return err
 	}
-	return rm(statusDistDir)
+	if err := rm(statusDistDir); err != nil {
+		return err
+	}
+	return rm(assetsWebDir)
+}
+
+// syncFrontendAssets 将前端构建产物同步到 assets 包，供 go:embed 使用。
+func syncFrontendAssets() error {
+	if err := copyDir(adminDistDir, assetsAdminDistDir); err != nil {
+		return fmt.Errorf("sync admin assets: %w", err)
+	}
+	if err := copyDir(statusDistDir, assetsStatusDistDir); err != nil {
+		return fmt.Errorf("sync status assets: %w", err)
+	}
+	return nil
+}
+
+// copyDir 递归复制目录，目标目录会先被清空。
+func copyDir(src, dst string) error {
+	if err := rm(dst); err != nil {
+		return err
+	}
+	return filepath.WalkDir(src, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		if d.IsDir() {
+			return mkdir(target)
+		}
+		return copyFile(path, target)
+	})
+}
+
+// copyFile 复制单个文件并保留文件权限。
+func copyFile(src, dst string) error {
+	info, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	if err := mkdir(filepath.Dir(dst)); err != nil {
+		return err
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, info.Mode())
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	if _, err := io.Copy(out, in); err != nil {
+		return err
+	}
+	return out.Close()
 }
 
 // compressDist 将目录下所有非 .gz 文件 gzip 压缩并替换原文件。
