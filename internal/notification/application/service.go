@@ -137,7 +137,7 @@ func (s *Service) GetLatest(ctx context.Context, since string) (*LatestVO, error
 		n, err = s.dbRepo.GetLatestPublished(ctx)
 	}
 	if err != nil {
-		return nil, nil
+		return nil, err
 	}
 
 	entity := &notifDomain.NotificationEntity{

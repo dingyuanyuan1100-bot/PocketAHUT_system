@@ -145,9 +145,22 @@ func (r *LogRepo) ListOperationLogs(ctx context.Context, operationLogFilter Oper
 
 // ---------- 清理 ----------
 
+// checkLogTable 校验日志表名白名单，防止动态表名被外部输入注入
+func checkLogTable(table string) error {
+	switch table {
+	case "login_logs", "operation_logs":
+		return nil
+	default:
+		return fmt.Errorf("非法的日志表名: %s", table)
+	}
+}
+
 // BatchDeleteTable 分批删除过期数据，避免大表锁
 // 基于主键 id 分批删除，保证子查询结果确定且稳定
 func (r *LogRepo) BatchDeleteTable(ctx context.Context, table string, cutoff time.Time) error {
+	if err := checkLogTable(table); err != nil {
+		return err
+	}
 	const limit = 1000
 	for {
 		res := r.db.WithContext(ctx).Exec(fmt.Sprintf(
@@ -165,6 +178,9 @@ func (r *LogRepo) BatchDeleteTable(ctx context.Context, table string, cutoff tim
 
 // BatchDeleteByType 分批删除指定类型的过期数据，避免大表锁
 func (r *LogRepo) BatchDeleteByType(ctx context.Context, table string, logType int, cutoff time.Time) error {
+	if err := checkLogTable(table); err != nil {
+		return err
+	}
 	const limit = 1000
 	for {
 		res := r.db.WithContext(ctx).Exec(fmt.Sprintf(

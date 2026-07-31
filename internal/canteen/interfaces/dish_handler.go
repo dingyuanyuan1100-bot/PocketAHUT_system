@@ -40,8 +40,22 @@ func (h *Handler) ListDishes(c *gin.Context) {
 		Keyword:    c.Query("keyword"),
 		Status:     httputil.GetQueryInt(c, "status"),
 	}
-	q.PriceMin, _ = strconv.ParseFloat(c.Query("price_min"), 64)
-	q.PriceMax, _ = strconv.ParseFloat(c.Query("price_max"), 64)
+	if v := c.Query("price_min"); v != "" {
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil {
+			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: price_min 必须是数字"))
+			return
+		}
+		q.PriceMin = f
+	}
+	if v := c.Query("price_max"); v != "" {
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil {
+			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: price_max 必须是数字"))
+			return
+		}
+		q.PriceMax = f
+	}
 
 	resp, err := h.svc.ListDishes(c.Request.Context(), q)
 	if err != nil {
