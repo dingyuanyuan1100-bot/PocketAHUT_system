@@ -4,10 +4,14 @@ import (
 	"strconv"
 
 	"github.com/domye/campus/internal/perf_metrics/application"
+	"github.com/domye/campus/internal/perf_metrics/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 )
+
+// 保持 domain 包在 swagger 注释中被解析（swag 按 import 解析类型）
+var _ = domain.SummaryResponse{}
 
 type Handler struct {
 	svc *application.Service
@@ -22,7 +26,7 @@ func NewHandler(svc *application.Service) *Handler {
 // @Description 获取全局 KPI 和所有活跃路径/模块的汇总
 // @Tags 性能监控
 // @Param hours query int false "时间范围（小时），默认 24"
-// @Success 200 {object} response.Response{data=application.SummaryResponse}
+// @Success 200 {object} response.Response{data=domain.SummaryResponse}
 // @Router /api/perf-metrics/summary [get]
 func (h *Handler) GetSummary(c *gin.Context) {
 	resp, err := h.svc.QuerySummary(c.Request.Context())
@@ -40,7 +44,7 @@ func (h *Handler) GetSummary(c *gin.Context) {
 // @Param name query string true "路径名或模块名"
 // @Param dimension query string true "维度：path 或 module"
 // @Param hours query int false "时间范围（小时），默认 24"
-// @Success 200 {object} response.Response{data=application.DetailResponse}
+// @Success 200 {object} response.Response{data=domain.DetailResponse}
 // @Router /api/perf-metrics/detail [get]
 func (h *Handler) GetDetail(c *gin.Context) {
 	name := c.Query("name")
@@ -73,7 +77,7 @@ func (h *Handler) GetDetail(c *gin.Context) {
 // @Summary 每小时聚合概览
 // @Description 每个监控路径近24h的每小时聚合数据，含 status 标签
 // @Tags 性能监控
-// @Success 200 {object} response.Response{data=application.HourlySummaryResponse}
+// @Success 200 {object} response.Response{data=domain.HourlySummaryResponse}
 // @Router /api/perf-metrics/hourly [get]
 func (h *Handler) GetHourlySummary(c *gin.Context) {
 	result, err := h.svc.QueryHourlySummary(c.Request.Context())

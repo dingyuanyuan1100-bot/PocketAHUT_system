@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/domye/campus/client"
+	"github.com/domye/campus/internal/client"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	dormDB "github.com/domye/campus/storage/database/dorm"

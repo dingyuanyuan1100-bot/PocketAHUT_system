@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/assets"
-	"github.com/domye/campus/client"
+	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/di"
 	perfapp "github.com/domye/campus/internal/perf_metrics/application"

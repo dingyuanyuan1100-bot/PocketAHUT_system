@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/domye/campus/client"
+	"github.com/domye/campus/internal/client"
 	userDB "github.com/domye/campus/storage/database/user"
 )
 

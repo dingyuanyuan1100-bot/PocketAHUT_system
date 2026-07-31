@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/domye/campus/client"
+	"github.com/domye/campus/internal/client"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/domye/campus/client"
+	"github.com/domye/campus/internal/client"
 	campusmapIF "github.com/domye/campus/internal/campusmap/interfaces"
 	canteenIF "github.com/domye/campus/internal/canteen/interfaces"
 	chaoxingApp "github.com/domye/campus/internal/chaoxing/application"

@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/domye/campus/mail"
+	"github.com/domye/campus/pkg/mail"
 	"github.com/domye/campus/pkg/gopool"
 	"github.com/domye/campus/pkg/logger"
 )

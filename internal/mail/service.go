@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/domye/campus/client"
+	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/mail"
+	"github.com/domye/campus/pkg/mail"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/strutil"
 	"github.com/domye/campus/storage/database/user"

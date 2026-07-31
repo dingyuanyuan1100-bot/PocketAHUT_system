@@ -1,7 +1,7 @@
 package di
 
 import (
-	"github.com/domye/campus/client"
+	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/config"
 	chaoxingApp "github.com/domye/campus/internal/chaoxing/application"
 	dormApp "github.com/domye/campus/internal/dorm/application"
