@@ -108,6 +108,11 @@ func (s *TaskConfigService) GetTaskConfig(ctx context.Context, userID int, taskT
 	return s.userTaskConfigRepo.GetTaskConfig(ctx, userID, taskType)
 }
 
+// GetTaskConfigID 仅返回用户指定类型的任务配置 ID(刷新调度队列的轻量查询)。
+func (s *TaskConfigService) GetTaskConfigID(ctx context.Context, userID int, taskType string) (int, error) {
+	return s.userTaskConfigRepo.GetTaskConfigID(ctx, userID, taskType)
+}
+
 // Scheduler 定时任务调度器
 type Scheduler struct {
 	electricityService *electricityApp.Service
@@ -157,17 +162,30 @@ func (s *Scheduler) SetGradeTemplate(tmplBytes []byte) error {
 	return nil
 }
 
+// SchedulerDeps 调度器依赖注入参数，避免 NewScheduler 参数过多。
+type SchedulerDeps struct {
+	ElectricityService *electricityApp.Service
+	JwxtService        *jwxtApp.Service
+	MailGW             client.MailGateway
+	KvRepo             *kvCache.KvRepo
+	UserRepo           userDB.UserRepoInterface
+	UserTaskConfigRepo userDB.UserTaskConfigRepoInterface
+	UserElecTaskRepo   userDB.UserElectricityTaskConfigRepoInterface
+	DormRepo           dormDB.DormRepoInterface
+	ExtSysUserRepo     extSysUserDB.ExtUserRepoInterface
+}
+
 // NewScheduler 创建调度器
-func NewScheduler(cfg SchedulerConfig, electricityService *electricityApp.Service, jwxtService *jwxtApp.Service, mailGW client.MailGateway, kvRepo *kvCache.KvRepo, userRepo userDB.UserRepoInterface, userTaskConfigRepo userDB.UserTaskConfigRepoInterface, userElecTaskRepo userDB.UserElectricityTaskConfigRepoInterface, dormRepo dormDB.DormRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface) *Scheduler {
+func NewScheduler(cfg SchedulerConfig, deps SchedulerDeps) *Scheduler {
 	gradeTimeout := time.Duration(cfg.GradeTimeoutSeconds) * time.Second
 	if gradeTimeout <= 0 {
 		gradeTimeout = 30 * time.Second
 	}
 	const semCap = 10
 	return &Scheduler{
-		electricityService: electricityService,
-		jwxtService:        jwxtService,
-		mailGW:             mailGW,
+		electricityService: deps.ElectricityService,
+		jwxtService:        deps.JwxtService,
+		mailGW:             deps.MailGW,
 		airThreshold:       cfg.AirThreshold,
 		roomThreshold:      cfg.RoomThreshold,
 		gradeDisableDays:   cfg.AutoDisableGradeDays,
@@ -175,12 +193,12 @@ func NewScheduler(cfg SchedulerConfig, electricityService *electricityApp.Servic
 		gradeTimeout:       gradeTimeout,
 		sem:                make(chan struct{}, semCap),
 		semCap:             semCap,
-		kvRepo:             kvRepo,
-		userRepo:           userRepo,
-		userTaskConfigRepo: userTaskConfigRepo,
-		userElecTaskRepo:   userElecTaskRepo,
-		dormRepo:           dormRepo,
-		extSysUserRepo:     extSysUserRepo,
+		kvRepo:             deps.KvRepo,
+		userRepo:           deps.UserRepo,
+		userTaskConfigRepo: deps.UserTaskConfigRepo,
+		userElecTaskRepo:   deps.UserElecTaskRepo,
+		dormRepo:           deps.DormRepo,
+		extSysUserRepo:     deps.ExtSysUserRepo,
 		queue:              schedulerTaskHeap{},
 		tasks:              make(map[int]*schedulerTask),
 		wakeCh:             make(chan struct{}, 1),

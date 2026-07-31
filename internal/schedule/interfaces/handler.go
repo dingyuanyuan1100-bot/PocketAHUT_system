@@ -175,12 +175,13 @@ func (h *Handler) refreshTask(c *gin.Context, userID int, taskType string) bool 
 	if h.scheduler == nil {
 		return true
 	}
-	cfg, err := h.taskConfigSvc.GetTaskConfig(c.Request.Context(), userID, taskType)
+	// 轻量 ID 查询替代全模型 GetTaskConfig,RefreshTask 内部再按 ID 加载调度投影
+	cfgID, err := h.taskConfigSvc.GetTaskConfigID(c.Request.Context(), userID, taskType)
 	if err != nil {
 		response.Fail(c, http.StatusInternalServerError, "刷新调度任务失败")
 		return false
 	}
-	if err := h.scheduler.RefreshTask(c.Request.Context(), cfg.ID); err != nil {
+	if err := h.scheduler.RefreshTask(c.Request.Context(), cfgID); err != nil {
 		response.Fail(c, http.StatusInternalServerError, "刷新调度任务失败")
 		return false
 	}

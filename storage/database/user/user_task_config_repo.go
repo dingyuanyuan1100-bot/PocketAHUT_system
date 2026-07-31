@@ -72,6 +72,17 @@ func (r UserTaskConfigRepo) GetTaskConfig(ctx context.Context, userID int, taskT
 	return &cfg, nil
 }
 
+// GetTaskConfigID 仅返回任务配置 ID，供 handler 保存成功后刷新调度队列使用(轻量查询)。
+func (r UserTaskConfigRepo) GetTaskConfigID(ctx context.Context, userID int, taskType string) (int, error) {
+	var id int
+	err := r.db.WithContext(ctx).
+		Model(&UserTaskConfig{}).
+		Select("id").
+		Where("user_id = ? AND task_type = ?", userID, taskType).
+		Scan(&id).Error
+	return id, err
+}
+
 // DeleteTaskConfig 删除用户指定类型的任务配置。
 func (r UserTaskConfigRepo) DeleteTaskConfig(ctx context.Context, userID int, taskType string) error {
 	return deleteTypedTaskConfig(r.db, ctx, userID, taskType)

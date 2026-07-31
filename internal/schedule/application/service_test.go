@@ -82,6 +82,12 @@ func (r *fakeTaskConfigRepo) GetTaskConfigsByUserID(ctx context.Context, userID 
 func (r *fakeTaskConfigRepo) GetTaskConfig(ctx context.Context, userID int, taskType string) (*userDB.UserTaskConfig, error) {
 	return nil, nil
 }
+func (r *fakeTaskConfigRepo) GetTaskConfigID(ctx context.Context, userID int, taskType string) (int, error) {
+	if len(r.configs) > 0 {
+		return r.configs[0].ID, r.err
+	}
+	return 0, r.err
+}
 func (r *fakeTaskConfigRepo) DeleteTaskConfig(ctx context.Context, userID int, taskType string) error {
 	r.deleteUserID = userID
 	r.deleteType = taskType
@@ -234,7 +240,7 @@ func TestTaskConfigServiceUpsertsAndDeletes(t *testing.T) {
 }
 
 func TestSchedulerExecuteTaskRejectsUnsupportedType(t *testing.T) {
-	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	s := NewScheduler(SchedulerConfig{}, SchedulerDeps{UserTaskConfigRepo: nil})
 
 	err := s.executeTask(context.Background(), userDB.UserTaskSchedule{TaskType: "unknown"})
 
@@ -248,7 +254,7 @@ func TestSchedulerLoadSchedulesSeedsMissingRuntimeAndBuildsQueue(t *testing.T) {
 		{TaskConfigID: 1, UserID: 10, TaskType: userDB.TaskTypeElectricity, Enabled: true, WindowStartMinute: 8 * 60, WindowEndMinute: 20 * 60, CheckIntervalMinutes: 30},
 		{TaskConfigID: 2, UserID: 11, TaskType: userDB.TaskTypeGrade, Enabled: true, WindowStartMinute: 8 * 60, WindowEndMinute: 20 * 60, CheckIntervalMinutes: 30, NextRunAt: now.Add(time.Hour).Unix()},
 	}}
-	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+	s := NewScheduler(SchedulerConfig{}, SchedulerDeps{UserTaskConfigRepo: repo})
 
 	err := s.loadSchedules(context.Background())
 
@@ -264,7 +270,7 @@ func TestSchedulerLoadSchedulesSeedsMissingRuntimeAndBuildsQueue(t *testing.T) {
 
 func TestSchedulerLoadSchedulesReturnsListAndSeedErrors(t *testing.T) {
 	listErr := errors.New("list failed")
-	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, &fakeTaskConfigRepo{listErr: listErr}, nil, nil, nil)
+	s := NewScheduler(SchedulerConfig{}, SchedulerDeps{UserTaskConfigRepo: &fakeTaskConfigRepo{listErr: listErr}})
 	require.ErrorIs(t, s.loadSchedules(context.Background()), listErr)
 
 	ensureErr := errors.New("seed failed")
@@ -272,13 +278,13 @@ func TestSchedulerLoadSchedulesReturnsListAndSeedErrors(t *testing.T) {
 		schedules: []userDB.UserTaskSchedule{{TaskConfigID: 1, WindowStartMinute: 8 * 60, WindowEndMinute: 20 * 60, CheckIntervalMinutes: 30}},
 		ensureErr: ensureErr,
 	}
-	s = NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+	s = NewScheduler(SchedulerConfig{}, SchedulerDeps{UserTaskConfigRepo: repo})
 	require.ErrorIs(t, s.loadSchedules(context.Background()), ensureErr)
 }
 
 func TestSchedulerRefreshTaskRemovesDisabledSchedule(t *testing.T) {
 	repo := &fakeTaskConfigRepo{scheduleByID: &userDB.UserTaskSchedule{TaskConfigID: 7, Enabled: false}}
-	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+	s := NewScheduler(SchedulerConfig{}, SchedulerDeps{UserTaskConfigRepo: repo})
 	s.mu.Lock()
 	s.pushOrReplaceLocked(&schedulerTask{schedule: userDB.UserTaskSchedule{TaskConfigID: 7}, nextRun: time.Now().Add(time.Hour), index: -1})
 	s.mu.Unlock()
@@ -296,7 +302,7 @@ func TestSchedulerRefreshTaskRecalculatesNextRunAndReplacesQueue(t *testing.T) {
 		TaskConfigID: 8, UserID: 20, TaskType: userDB.TaskTypeGrade, Enabled: true,
 		WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 45,
 	}}
-	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+	s := NewScheduler(SchedulerConfig{}, SchedulerDeps{UserTaskConfigRepo: repo})
 
 	before := time.Now().Add(45 * time.Minute).Unix()
 	err := s.RefreshTask(context.Background(), 8)
@@ -313,7 +319,7 @@ func TestSchedulerRefreshTaskRecalculatesNextRunAndReplacesQueue(t *testing.T) {
 
 func TestSchedulerRefreshTaskPropagatesRepositoryErrors(t *testing.T) {
 	getErr := errors.New("get failed")
-	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, &fakeTaskConfigRepo{getScheduleErr: getErr}, nil, nil, nil)
+	s := NewScheduler(SchedulerConfig{}, SchedulerDeps{UserTaskConfigRepo: &fakeTaskConfigRepo{getScheduleErr: getErr}})
 	require.ErrorIs(t, s.RefreshTask(context.Background(), 1), getErr)
 
 	updateErr := errors.New("update next failed")
@@ -321,13 +327,13 @@ func TestSchedulerRefreshTaskPropagatesRepositoryErrors(t *testing.T) {
 		scheduleByID:     &userDB.UserTaskSchedule{TaskConfigID: 1, Enabled: true, WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 10},
 		updateNextRunErr: updateErr,
 	}
-	s = NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+	s = NewScheduler(SchedulerConfig{}, SchedulerDeps{UserTaskConfigRepo: repo})
 	require.ErrorIs(t, s.RefreshTask(context.Background(), 1), updateErr)
 }
 
 func TestSchedulerFinishTaskUpdatesRuntimeAndRequeuesSuccess(t *testing.T) {
 	repo := &fakeTaskConfigRepo{}
-	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+	s := NewScheduler(SchedulerConfig{}, SchedulerDeps{UserTaskConfigRepo: repo})
 	task := &schedulerTask{schedule: userDB.UserTaskSchedule{
 		TaskConfigID: 3, UserID: 30, TaskType: userDB.TaskTypeGrade,
 		WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 15, FailCount: 2, LastError: "old",
@@ -352,7 +358,7 @@ func TestSchedulerFinishTaskUpdatesRuntimeAndRequeuesSuccess(t *testing.T) {
 
 func TestSchedulerFinishTaskRecordsFailureAndTruncatesError(t *testing.T) {
 	repo := &fakeTaskConfigRepo{}
-	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+	s := NewScheduler(SchedulerConfig{}, SchedulerDeps{UserTaskConfigRepo: repo})
 	task := &schedulerTask{schedule: userDB.UserTaskSchedule{
 		TaskConfigID: 4, UserID: 40, TaskType: userDB.TaskTypeElectricity,
 		WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 15, FailCount: 1,
@@ -375,7 +381,7 @@ func TestSchedulerFinishTaskRecordsFailureAndTruncatesError(t *testing.T) {
 
 func TestSchedulerFinishTaskAutoDisablesAfterThreshold(t *testing.T) {
 	repo := &fakeTaskConfigRepo{}
-	s := NewScheduler(SchedulerConfig{AutoDisableElectricityDays: 3}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+	s := NewScheduler(SchedulerConfig{AutoDisableElectricityDays: 3}, SchedulerDeps{UserTaskConfigRepo: repo})
 	task := &schedulerTask{schedule: userDB.UserTaskSchedule{
 		TaskConfigID: 4, UserID: 40, TaskType: userDB.TaskTypeElectricity,
 		WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 15, FailCount: 2,
@@ -397,7 +403,7 @@ func TestSchedulerFinishTaskAutoDisablesAfterThreshold(t *testing.T) {
 
 func TestSchedulerFinishTaskBelowThresholdKeepsRetrying(t *testing.T) {
 	repo := &fakeTaskConfigRepo{}
-	s := NewScheduler(SchedulerConfig{AutoDisableElectricityDays: 5}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+	s := NewScheduler(SchedulerConfig{AutoDisableElectricityDays: 5}, SchedulerDeps{UserTaskConfigRepo: repo})
 	task := &schedulerTask{schedule: userDB.UserTaskSchedule{
 		TaskConfigID: 4, UserID: 40, TaskType: userDB.TaskTypeElectricity,
 		WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 15, FailCount: 2,
@@ -417,7 +423,7 @@ func TestSchedulerFinishTaskBelowThresholdKeepsRetrying(t *testing.T) {
 
 func TestSchedulerFinishTaskUsesPlannedTimeForNextRun(t *testing.T) {
 	repo := &fakeTaskConfigRepo{}
-	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+	s := NewScheduler(SchedulerConfig{}, SchedulerDeps{UserTaskConfigRepo: repo})
 	// 计划 19:00 执行,但实际 21:00 才执行完(窗口外延迟)
 	loc := time.FixedZone("CST", 8*3600)
 	planned := time.Date(2025, 8, 1, 19, 0, 0, 0, loc)
@@ -442,7 +448,7 @@ func TestSchedulerFinishTaskUsesPlannedTimeForNextRun(t *testing.T) {
 
 func TestSchedulerFinishTaskDropsStaleVersion(t *testing.T) {
 	repo := &fakeTaskConfigRepo{}
-	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, repo, nil, nil, nil)
+	s := NewScheduler(SchedulerConfig{}, SchedulerDeps{UserTaskConfigRepo: repo})
 	task := &schedulerTask{schedule: userDB.UserTaskSchedule{TaskConfigID: 5, WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 15}, version: 1, index: -1}
 	s.versions[5] = 2
 

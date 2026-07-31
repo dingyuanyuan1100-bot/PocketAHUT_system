@@ -35,6 +35,7 @@ type UserSessionRepoInterface interface {
 type UserTaskConfigRepoInterface interface {
 	GetTaskConfigsByUserID(ctx context.Context, userID int) ([]UserTaskConfig, error)
 	GetTaskConfig(ctx context.Context, userID int, taskType string) (*UserTaskConfig, error)
+	GetTaskConfigID(ctx context.Context, userID int, taskType string) (int, error)
 	DeleteTaskConfig(ctx context.Context, userID int, taskType string) error
 	DisableTaskConfig(ctx context.Context, taskConfigID int) error
 	ListEnabledTaskSchedules(ctx context.Context) ([]UserTaskSchedule, error)

@@ -191,17 +191,17 @@ func initScheduler(in *Input, r *repos, svcs *services) router.Registrant {
 			AutoDisableElectricityDays: in.Config.Scheduler.AutoDisableElectricityDays,
 			GradeTimeoutSeconds:        in.Config.Scheduler.GradeTimeoutSeconds,
 		}
-		sch := schedulerApp.NewScheduler(
-			schedulerCfg,
-			svcs.electricitySvc,
-			svcs.jwxtSvc,
-			in.ClientFactory.MailClient(),
-			r.kvCache,
-			&r.userDB,
-			&r.userTaskConfigDB,
-			&r.userElecTaskDB,
-			r.dormDB,
-			r.extSysUserDB)
+		sch := schedulerApp.NewScheduler(schedulerCfg, schedulerApp.SchedulerDeps{
+			ElectricityService: svcs.electricitySvc,
+			JwxtService:        svcs.jwxtSvc,
+			MailGW:             in.ClientFactory.MailClient(),
+			KvRepo:             r.kvCache,
+			UserRepo:           &r.userDB,
+			UserTaskConfigRepo: &r.userTaskConfigDB,
+			UserElecTaskRepo:   &r.userElecTaskDB,
+			DormRepo:           r.dormDB,
+			ExtSysUserRepo:     r.extSysUserDB,
+		})
 		if err := sch.SetElectricityTemplate(in.Templates.LowElectricity); err != nil {
 			logger.SysError(err.Error())
 		}

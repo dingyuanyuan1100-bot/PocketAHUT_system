@@ -28,7 +28,7 @@ func TestSchedulerTaskHeapOrdersByNextRunThenID(t *testing.T) {
 }
 
 func TestPushOrReplaceLockedReplacesExistingTaskAndBumpsVersion(t *testing.T) {
-	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	s := NewScheduler(SchedulerConfig{}, SchedulerDeps{UserTaskConfigRepo: nil})
 	oldTime := time.Now().Add(time.Hour)
 	newTime := time.Now().Add(time.Minute)
 
@@ -46,7 +46,7 @@ func TestPushOrReplaceLockedReplacesExistingTaskAndBumpsVersion(t *testing.T) {
 }
 
 func TestPopDueAndRemoveTask(t *testing.T) {
-	s := NewScheduler(SchedulerConfig{}, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	s := NewScheduler(SchedulerConfig{}, SchedulerDeps{UserTaskConfigRepo: nil})
 	now := time.Now()
 
 	s.mu.Lock()

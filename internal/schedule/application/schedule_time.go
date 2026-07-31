@@ -3,6 +3,7 @@ package application
 import (
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	scheduleDomain "github.com/domye/campus/internal/schedule/domain"
 	userDB "github.com/domye/campus/storage/database/user"
@@ -30,20 +31,15 @@ func stopTimer(timer *time.Timer) {
 	}
 }
 
-// truncateString 将错误信息截断到数据库字段允许的长度。
+// truncateString 将错误信息截断到数据库字段允许的长度，保持 UTF-8 边界完整。
 func truncateString(s string, max int) string {
 	if max <= 0 || len(s) <= max {
 		return s
 	}
-	end := 0
-	for i := range s {
-		if i > max {
-			break
-		}
-		end = i
+	cut := s[:max]
+	// 若截断点落在多字节字符中间，逐字节回退至最近的有效 rune 边界
+	for !utf8.ValidString(cut) && len(cut) > 0 {
+		cut = cut[:len(cut)-1]
 	}
-	if end == 0 {
-		return ""
-	}
-	return strings.TrimSpace(s[:end])
+	return strings.TrimSpace(cut)
 }
