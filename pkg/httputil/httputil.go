@@ -35,7 +35,7 @@ var rngPool = &sync.Pool{
 
 // ipPrefix 定义私有网段前缀匹配规则
 type ipPrefix struct {
-	n   int
+	n       int
 	a, b, c int
 }
 
@@ -71,11 +71,17 @@ func isSpecialOrPrivateIPv4(a, b, c int) bool {
 	for _, p := range privatePrefixes {
 		switch p.n {
 		case 1:
-			if a == p.a { return true }
+			if a == p.a {
+				return true
+			}
 		case 2:
-			if a == p.a && b == p.b { return true }
+			if a == p.a && b == p.b {
+				return true
+			}
 		case 3:
-			if a == p.a && b == p.b && c == p.c { return true }
+			if a == p.a && b == p.b && c == p.c {
+				return true
+			}
 		}
 	}
 	return false
@@ -168,9 +174,9 @@ type fileEntry struct {
 	mode fs.FileMode
 }
 
-// NewCompressedEmbedFS 从嵌入的 embed.FS 中读取所有 .gz 文件，
+// NewCompressedEmbedFS 从文件系统中读取所有 .gz 文件，
 // 解压后构建为内存文件系统。非 .gz 文件直接透传。
-func NewCompressedEmbedFS(compressed embed.FS, prefix string) (*CompressedEmbedFS, error) {
+func NewCompressedEmbedFS(compressed fs.FS, prefix string) (*CompressedEmbedFS, error) {
 	files := make(map[string][]fileEntry)
 
 	err := fs.WalkDir(compressed, prefix, func(path string, d fs.DirEntry, err error) error {
@@ -193,7 +199,7 @@ func NewCompressedEmbedFS(compressed embed.FS, prefix string) (*CompressedEmbedF
 			return fmt.Errorf("stat %s: %w", path, err)
 		}
 
-		raw, err := compressed.ReadFile(path)
+		raw, err := fs.ReadFile(compressed, path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
@@ -295,9 +301,9 @@ type compressedFileInfo struct {
 	size int64
 }
 
-func (fi *compressedFileInfo) Name() string      { return fi.name }
+func (fi *compressedFileInfo) Name() string       { return fi.name }
 func (fi *compressedFileInfo) Size() int64        { return fi.size }
-func (fi *compressedFileInfo) Mode() fs.FileMode  { return 0444 }
+func (fi *compressedFileInfo) Mode() fs.FileMode  { return 0o444 }
 func (fi *compressedFileInfo) ModTime() time.Time { return time.Time{} }
 func (fi *compressedFileInfo) IsDir() bool        { return false }
 func (fi *compressedFileInfo) Sys() any           { return nil }

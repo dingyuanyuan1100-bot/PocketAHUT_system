@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"embed"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/domye/campus/assets"
 	"github.com/domye/campus/client"
 	"github.com/domye/campus/common"
 	"github.com/domye/campus/config"
@@ -32,21 +32,6 @@ import (
 	"github.com/go-redis/redis/v8"
 	"gorm.io/gorm"
 )
-
-//go:embed web/admin/dist
-var adminBuildFS embed.FS
-
-//go:embed web/status/dist
-var statusBuildFS embed.FS
-
-//go:embed templates/mail/verification_code.html
-var verificationCodeTemplate []byte
-
-//go:embed templates/mail/low_electricity.html
-var lowElectricityTemplate []byte
-
-//go:embed templates/mail/grade_update.html
-var gradeUpdateTemplate []byte
 
 func main() {
 	startTime := time.Now()
@@ -128,9 +113,9 @@ func main() {
 		Recorder:      recorder,
 		Shutdown:      shutdown,
 		Templates: di.Templates{
-			VerificationCode: verificationCodeTemplate,
-			LowElectricity:   lowElectricityTemplate,
-			GradeUpdate:      gradeUpdateTemplate,
+			VerificationCode: assets.VerificationCodeTemplate,
+			LowElectricity:   assets.LowElectricityTemplate,
+			GradeUpdate:      assets.GradeUpdateTemplate,
 		},
 		DB:            db,
 		Redis:         redisClient,
@@ -144,12 +129,12 @@ func main() {
 
 	// ---------- 路由注册 ----------
 
-	adminFS, err := httputil.NewCompressedEmbedFS(adminBuildFS, "web/admin/dist")
+	adminFS, err := httputil.NewCompressedEmbedFS(assets.AdminBuildFS, "web/admin/dist")
 	if err != nil {
 		common.FatalLog("初始化 admin 前端文件系统失败: " + err.Error())
 		return
 	}
-	statusFS, err := httputil.NewCompressedEmbedFS(statusBuildFS, "web/status/dist")
+	statusFS, err := httputil.NewCompressedEmbedFS(assets.StatusBuildFS, "web/status/dist")
 	if err != nil {
 		common.FatalLog("初始化 status 前端文件系统失败: " + err.Error())
 		return
