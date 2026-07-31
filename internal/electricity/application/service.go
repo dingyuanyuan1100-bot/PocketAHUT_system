@@ -6,6 +6,7 @@ import (
 
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/gopool"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 )
 
@@ -66,7 +67,7 @@ func (s *Service) GetBalanceByUser(ctx context.Context, userID int) (*BalanceRes
 	airCh := make(chan airQueryResult, 1)
 	roomCh := make(chan roomQueryResult, 1)
 
-	go func() {
+	gopool.Go(func() {
 		defer func() {
 			if r := recover(); r != nil {
 				airCh <- airQueryResult{0, apperror.NewAppError(apperror.ErrCodeInternal, fmt.Sprintf("panic: %v", r))}
@@ -74,8 +75,8 @@ func (s *Service) GetBalanceByUser(ctx context.Context, userID int) (*BalanceRes
 		}()
 		v, err := s.queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "K")
 		airCh <- airQueryResult{v, err}
-	}()
-	go func() {
+	})
+	gopool.Go(func() {
 		defer func() {
 			if r := recover(); r != nil {
 				roomCh <- roomQueryResult{0, apperror.NewAppError(apperror.ErrCodeInternal, fmt.Sprintf("panic: %v", r))}
@@ -83,7 +84,7 @@ func (s *Service) GetBalanceByUser(ctx context.Context, userID int) (*BalanceRes
 		}()
 		v, err := s.queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "")
 		roomCh <- roomQueryResult{v, err}
-	}()
+	})
 
 	air := <-airCh
 	if air.err != nil {

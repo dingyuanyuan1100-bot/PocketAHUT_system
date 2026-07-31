@@ -13,6 +13,7 @@ import (
 	"github.com/domye/campus/internal/client"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/timeutil"
 	userDB "github.com/domye/campus/storage/database/user"
 )
@@ -38,7 +39,11 @@ func gradeHash(grades []jwxtApp.JwxtGradeResponse) string {
 	sort.Slice(items, func(i, j int) bool {
 		return items[i].CourseName < items[j].CourseName
 	})
-	data, _ := json.Marshal(items)
+	data, err := json.Marshal(items)
+	if err != nil {
+		logger.SysError(fmt.Sprintf("成绩快照序列化失败: %v", err))
+		return ""
+	}
 	h := sha256.Sum256(data)
 	return hex.EncodeToString(h[:])
 }

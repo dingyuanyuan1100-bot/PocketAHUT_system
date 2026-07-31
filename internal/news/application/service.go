@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/domye/campus/pkg/gopool"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/logger"
 
@@ -119,14 +120,11 @@ func (s *Service) GetAllNews(ctx context.Context) ([]NewsItem, error) {
 	var wg sync.WaitGroup
 	for i, cat := range cats {
 		wg.Add(1)
-		go func(i int, cat struct {
-			typ  NewsType
-			name string
-		}) {
+		gopool.Go(func() {
 			defer wg.Done()
 			items, err := s.GetNews(ctx, cat.typ)
 			results[i] = result{items, err}
-		}(i, cat)
+		})
 	}
 	wg.Wait()
 
