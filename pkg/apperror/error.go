@@ -47,7 +47,6 @@ const (
 	// ---- 数据库 ----
 	ErrCodeDBError      ErrorCode = "DB_ERROR"
 	ErrCodeDuplicateKey ErrorCode = "DUPLICATE_KEY"
-
 )
 
 // AppError 强类型应用程序错误
@@ -75,6 +74,25 @@ func NewAppError(code ErrorCode, message string) *AppError {
 // WrapAppError 创建 AppError，同时保留原始错误用于诊断
 func WrapAppError(code ErrorCode, message string, cause error) *AppError {
 	return &AppError{Code: code, Message: message, HttpStatus: CodeToHttpStatus(code), Cause: cause}
+}
+
+// HTTPStatusToErrorCode 将 HTTP 状态码回退映射为通用业务错误码。
+// 供 response 包与 middleware 在缺少显式业务错误码时共享使用，避免重复实现。
+func HTTPStatusToErrorCode(status int) ErrorCode {
+	switch status {
+	case http.StatusBadRequest:
+		return ErrCodeBadRequest
+	case http.StatusUnauthorized:
+		return ErrCodeUnauthorized
+	case http.StatusForbidden:
+		return ErrCodeForbidden
+	case http.StatusNotFound:
+		return ErrCodeNotFound
+	case http.StatusTooManyRequests:
+		return ErrCodeRateLimited
+	default:
+		return ErrCodeInternal
+	}
 }
 
 // CodeToHttpStatus 将业务错误码映射为 HTTP 状态码

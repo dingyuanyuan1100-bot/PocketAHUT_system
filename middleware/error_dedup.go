@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/gopool"
 	"github.com/domye/campus/pkg/logger"
@@ -203,25 +204,7 @@ func extractErrorCode(c *gin.Context, statusCode int) string {
 		}
 	}
 	// 无业务错误码时按 HTTP 状态码回退
-	return errorCodeFromStatus(statusCode)
-}
-
-// errorCodeFromStatus 将 HTTP 状态码转为错误码字符串
-func errorCodeFromStatus(statusCode int) string {
-	switch statusCode {
-	case 400:
-		return "BAD_REQUEST"
-	case 401:
-		return "UNAUTHORIZED"
-	case 403:
-		return "FORBIDDEN"
-	case 404:
-		return "NOT_FOUND"
-	case 429:
-		return "RATE_LIMITED"
-	default:
-		return "INTERNAL_ERROR"
-	}
+	return string(apperror.HTTPStatusToErrorCode(statusCode))
 }
 
 // mapErrorCodeToLogType 将业务错误码映射为操作日志 type 分类

@@ -3,11 +3,11 @@ package mail
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	htmltemplate "html/template"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -15,7 +15,6 @@ import (
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/pkg/mail"
 	"github.com/domye/campus/pkg/logger"
-	"github.com/domye/campus/pkg/strutil"
 	"github.com/domye/campus/storage/database/user"
 	kvCache "github.com/domye/campus/storage/redis/kv"
 )
@@ -163,7 +162,11 @@ func (s *Service) sendVerificationCode(ctx context.Context, codeKey, rateLimitKe
 		return err
 	}
 
-	code := generateNumericVerificationCode(s.codeLength)
+	code, err := generateNumericVerificationCode(s.codeLength)
+	if err != nil {
+		s.releaseSendPermission(ctx, rateLimitKey)
+		return err
+	}
 	if err := s.codeStore.Set(ctx, codeKey, code, s.codeTTL); err != nil {
 		s.releaseSendPermission(ctx, rateLimitKey)
 		return fmt.Errorf("保存验证码失败: %w", err)
@@ -198,20 +201,7 @@ func (s *Service) sendVerificationCode(ctx context.Context, codeKey, rateLimitKe
 
 // VerifyCode 验证用户验证码（按 userID）
 func (s *Service) VerifyCode(ctx context.Context, userID, code string) error {
-	storedCode, err := s.codeStore.Get(ctx, verificationCodeCacheKey(userID))
-	if err != nil {
-		return err
-	}
-
-	if strings.TrimSpace(code) == "" || storedCode != strings.TrimSpace(code) {
-		return ErrVerificationCodeInvalid
-	}
-
-	if err := s.codeStore.Delete(ctx, verificationCodeCacheKey(userID)); err != nil {
-		logger.SysError("删除已使用验证码失败: " + err.Error())
-	}
-
-	return nil
+	return s.verifyAndDeleteCode(ctx, verificationCodeCacheKey(userID), code)
 }
 
 // VerifyEmailCode 验证邮箱验证码（按 email，用于注册/忘记密码等场景）
@@ -220,24 +210,28 @@ func (s *Service) VerifyEmailCode(ctx context.Context, email, code string) error
 	if normalizedEmail == "" {
 		return ErrVerificationEmailRequired
 	}
+	return s.verifyAndDeleteCode(ctx, verificationCodeEmailCacheKey(normalizedEmail), code)
+}
 
-	if strings.TrimSpace(code) == "" {
+// verifyAndDeleteCode 校验验证码并立即删除（防重放）。
+// 校验通过但删除失败时仅记录日志，不阻断业务（验证码可能被重放一次）。
+func (s *Service) verifyAndDeleteCode(ctx context.Context, cacheKey, code string) error {
+	trimmed := strings.TrimSpace(code)
+	if trimmed == "" {
 		return ErrVerificationCodeInvalid
 	}
 
-	storedCode, err := s.codeStore.Get(ctx, verificationCodeEmailCacheKey(normalizedEmail))
+	storedCode, err := s.codeStore.Get(ctx, cacheKey)
 	if err != nil {
 		return err
 	}
-
-	if storedCode != strings.TrimSpace(code) {
+	if storedCode != trimmed {
 		return ErrVerificationCodeInvalid
 	}
 
-	if err := s.codeStore.Delete(ctx, verificationCodeEmailCacheKey(normalizedEmail)); err != nil {
-		logger.SysError("删除已使用邮箱验证码失败: " + err.Error())
+	if err := s.codeStore.Delete(ctx, cacheKey); err != nil {
+		logger.SysError("删除已使用验证码失败: " + err.Error())
 	}
-
 	return nil
 }
 
@@ -291,20 +285,20 @@ func normalizeVerificationEmail(email string) string {
 	return strings.ToLower(strings.TrimSpace(email))
 }
 
-func generateNumericVerificationCode(length int) string {
+// generateNumericVerificationCode 生成 length 位数字验证码（加密安全随机源）。
+// 直接基于 crypto/rand 字节取模；均匀字节分布下 0-5 出现概率略高于 6-9，
+// 对验证码场景可接受。
+func generateNumericVerificationCode(length int) (string, error) {
 	if length <= 0 {
 		length = 6
 	}
 
-	var builder strings.Builder
-	builder.Grow(length)
-	for i := 0; i < length; i++ {
-		builder.WriteString(strconv.Itoa(int(strutil.GetRandomString(1)[0]) % 10))
+	digits := make([]byte, length)
+	if _, err := rand.Read(digits); err != nil {
+		return "", fmt.Errorf("生成验证码失败: %w", err)
 	}
-
-	code := builder.String()
-	if len(code) < length {
-		return code + strings.Repeat("0", length-len(code))
+	for i := range digits {
+		digits[i] = byte('0' + int(digits[i])%10)
 	}
-	return code[:length]
+	return string(digits), nil
 }

@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"math/rand"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,55 +34,39 @@ var rngPool = &sync.Pool{
 	},
 }
 
-// ipPrefix 定义私有网段前缀匹配规则
-type ipPrefix struct {
-	n       int
-	a, b, c int
+// privateOrSpecialPrefixes 私有/特殊 IPv4 网段（RFC 1918、回环、链路本地、CGNAT、
+// 文档段与保留段等）。生成随机公网 IP 时用于拒绝命中这些网段的候选值。
+// 设计原因：统一用前缀集合表达全部规则，避免分散的手写分支与数据表重复维护。
+var privateOrSpecialPrefixes = []netip.Prefix{
+	mustPrefix("0.0.0.0/8"),
+	mustPrefix("10.0.0.0/8"),
+	mustPrefix("100.64.0.0/10"),
+	mustPrefix("127.0.0.0/8"),
+	mustPrefix("169.254.0.0/16"),
+	mustPrefix("172.16.0.0/12"),
+	mustPrefix("192.0.2.0/24"),
+	mustPrefix("192.88.99.0/24"),
+	mustPrefix("192.168.0.0/16"),
+	mustPrefix("198.18.0.0/15"),
+	mustPrefix("198.51.100.0/24"),
+	mustPrefix("203.0.113.0/24"),
+	mustPrefix("224.0.0.0/3"), // 224/4 组播 + 240/4 保留（等价于 a>=224）
 }
 
-var privatePrefixes = []ipPrefix{
-	{1, 0, 0, 0},
-	{1, 10, 0, 0},
-	{1, 127, 0, 0},
-	{2, 100, 64, 0},
-	{2, 169, 254, 0},
-	{2, 172, 16, 0},
-	{3, 192, 0, 2},
-	{2, 192, 88, 99},
-	{2, 192, 168, 0},
-	{2, 198, 18, 0},
-	{3, 198, 51, 100},
-	{3, 203, 0, 113},
+func mustPrefix(s string) netip.Prefix {
+	p, err := netip.ParsePrefix(s)
+	if err != nil {
+		panic("invalid special IP prefix: " + s)
+	}
+	return p
 }
 
-// isSpecialOrPrivateIPv4 判断是否为私有/特殊 IPv4 地址
+// isSpecialOrPrivateIPv4 判断是否为私有/特殊 IPv4 地址（按前三个字节匹配，第四字节不影响网段判定）
 func isSpecialOrPrivateIPv4(a, b, c int) bool {
-	if a >= 224 {
-		return true
-	}
-	if a == 172 && b >= 16 && b <= 31 {
-		return true
-	}
-	if a == 100 && b >= 64 && b <= 127 {
-		return true
-	}
-	if a == 198 && (b == 18 || b == 19) {
-		return true
-	}
-	for _, p := range privatePrefixes {
-		switch p.n {
-		case 1:
-			if a == p.a {
-				return true
-			}
-		case 2:
-			if a == p.a && b == p.b {
-				return true
-			}
-		case 3:
-			if a == p.a && b == p.b && c == p.c {
-				return true
-			}
+	addr := netip.AddrFrom4([4]byte{byte(a), byte(b), byte(c), 0})
+	for _, p := range privateOrSpecialPrefixes {
+		if p.Contains(addr) {
+			return true
 		}
 	}
 	return false
@@ -250,6 +235,7 @@ func (cfs *CompressedEmbedFS) Open(name string) (http.File, error) {
 		name:    filepath.Base(name),
 		content: e.data,
 		size:    int64(len(e.data)),
+		reader:  bytes.NewReader(e.data),
 	}, nil
 }
 
@@ -263,12 +249,12 @@ func (cfs *CompressedEmbedFS) GetIndexPage() []byte {
 }
 
 // compressedFile 实现 http.File 接口。
+// 每次 Open 都会创建独立的 bytes.Reader，因此同一实例不会被并发访问。
 type compressedFile struct {
 	name    string
 	content []byte
 	size    int64
 	reader  *bytes.Reader
-	once    sync.Once
 }
 
 func (cf *compressedFile) Stat() (fs.FileInfo, error) {
@@ -276,18 +262,12 @@ func (cf *compressedFile) Stat() (fs.FileInfo, error) {
 }
 
 func (cf *compressedFile) Read(p []byte) (n int, err error) {
-	cf.once.Do(func() {
-		cf.reader = bytes.NewReader(cf.content)
-	})
 	return cf.reader.Read(p)
 }
 
 func (cf *compressedFile) Close() error { return nil }
 
 func (cf *compressedFile) Seek(offset int64, whence int) (int64, error) {
-	cf.once.Do(func() {
-		cf.reader = bytes.NewReader(cf.content)
-	})
 	return cf.reader.Seek(offset, whence)
 }
 
