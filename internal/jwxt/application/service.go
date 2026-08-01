@@ -22,7 +22,7 @@ type JwxtGateway interface {
 // Service 教务系统业务层，负责会话管理和请求编排
 type Service struct {
 	jwxtClient      JwxtGateway
-	vpnCasService   *vpncasApp.Service // nil 表示直连模式
+	vpnCasService   vpncasApp.VpnSessionManager // nil 表示直连模式
 	extSysUserRepo  extSysUserDB.ExtUserRepoInterface
 	sysCredRepo     extSysUserCache.SysCredentialRepoInterface
 	jwxtCacheRepo   jwxtCache.JwxtCacheRepoInterface
@@ -33,7 +33,7 @@ type Service struct {
 // NewService 新建教务系统服务
 // vpnCasService 为 nil 时走直连，非 nil 时走 VPN 代理；
 // forceVpn 为 true 时忽略用户级 vpn_enabled 开关，强制走 VPN 代理。
-func NewService(jwxtClient JwxtGateway, vpnCasService *vpncasApp.Service, extSysUserRepo extSysUserDB.ExtUserRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface, jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface, forceVpn bool) *Service {
+func NewService(jwxtClient JwxtGateway, vpnCasService vpncasApp.VpnSessionManager, extSysUserRepo extSysUserDB.ExtUserRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface, jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface, forceVpn bool) *Service {
 	return &Service{
 		jwxtClient:     jwxtClient,
 		vpnCasService:  vpnCasService,

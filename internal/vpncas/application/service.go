@@ -2,8 +2,6 @@ package application
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -25,6 +23,7 @@ type Service struct {
 	sysCredRepo    *extSysUserCache.SysCredentialRepo
 }
 
+// NewService 创建 VPN 网关业务服务
 func NewService(c *client.VpnCasClient, extSysUserRepo *extSysUserDB.ExtUserRepo, sysCredRepo *extSysUserCache.SysCredentialRepo) *Service {
 	return &Service{
 		vpnClient:      c,
@@ -32,6 +31,9 @@ func NewService(c *client.VpnCasClient, extSysUserRepo *extSysUserDB.ExtUserRepo
 		sysCredRepo:    sysCredRepo,
 	}
 }
+
+// 编译期断言：Service 实现 VpnSessionManager 接口
+var _ VpnSessionManager = (*Service)(nil)
 
 // ---------- 公开方法 ----------
 
@@ -54,7 +56,7 @@ func (s *Service) SyncCookies(ctx context.Context, sysUserAccount, password stri
 	return s.cookieSyncWithCookies(ctx, sysUserAccount, password, cookies, host, scheme, path)
 }
 
-// Client 返回底层 HTTP 客户端（仅限 jwxt 等特定编排场景使用）
+// Client 返回底层 HTTP 客户端（news 等已使用场景保留；新代码应依赖 VpnSessionManager）
 func (s *Service) Client() *client.VpnCasClient {
 	return s.vpnClient
 }
@@ -100,82 +102,36 @@ func (s *Service) DownloadFile(ctx context.Context, fileURL, userID string) ([]b
 	return s.proxyWithRelogin(ctx, account, password, cookies, "GET", fileURL, nil, nil)
 }
 
-// ---------- 内部：凭证解析 ----------
-
-func (s *Service) resolveCreds(ctx context.Context, userID string) (account, password string, err error) {
-	sysUser, err := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, extSysUserCache.VpnCasSysCode)
-	if err != nil {
-		return "", "", fmt.Errorf("未绑定 VPN 账号")
-	}
-	return sysUser.Username, sysUser.Password, nil
-}
-
-// ---------- 内部：Redis 凭证管理 ----------
-
-func (s *Service) loadCookies(ctx context.Context, account string) (map[string]string, error) {
-	cred, err := s.sysCredRepo.Get(ctx, account, extSysUserCache.VpnCasSysCode)
+// LoginVPN 完成 VPN 侧登录（SSO 优先，表单回退），返回合并 cookies
+// 供 jwxt 绑定与重登使用；password 为空时仅走 SSO（forceVpn 仅 VPN 绑定场景）
+func (s *Service) LoginVPN(ctx context.Context, sysUserAccount, password string) (map[string]string, error) {
+	vpnUser, vpnPass, err := s.vpnCredsByUsername(ctx, sysUserAccount)
 	if err != nil {
 		return nil, err
 	}
-	if cred == nil || cred.Token == "" {
-		return nil, errors.New("无 VPN 凭证")
-	}
-	var cookies map[string]string
-	if err := json.Unmarshal([]byte(cred.Token), &cookies); err != nil {
-		return nil, fmt.Errorf("解析 VPN 凭证失败: %w", err)
-	}
-	return cookies, nil
+	return s.loginVPNWithCreds(ctx, sysUserAccount, password, vpnUser, vpnPass)
 }
 
-func (s *Service) saveCookies(ctx context.Context, account string, cookies map[string]string) error {
-	data, err := json.Marshal(cookies)
+// loginVPNWithCreds 使用已解析的 VPN 凭证完成 VPN 登录（SSO 优先，表单回退）
+func (s *Service) loginVPNWithCreds(ctx context.Context, sysUserAccount, password, vpnUser, vpnPass string) (map[string]string, error) {
+	vpnCookies, err := s.EnsureSession(ctx, vpnUser, vpnPass)
 	if err != nil {
-		return err
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "VPN 登录失败", err)
 	}
-	return s.sysCredRepo.Set(ctx, account, extSysUserCache.VpnCasSysCode, string(data))
-}
 
-// ---------- 内部：会话管理 ----------
+	// 优先走 SSO 自动登录（cas.ahut.edu.cn），免 jwxt 密码
+	if ssoCookies, ssoErr := s.loginViaSSO(ctx, vpnUser, vpnPass, vpnCookies); ssoErr == nil {
+		return ssoCookies, nil
+	} else {
+		logger.SysLog(fmt.Sprintf("[VPN] SSO 自动登录失败: %v", ssoErr))
+	}
 
-// ensureSession 确保有效会话（singleflight 防并发），返回当前 cookies
-func (s *Service) ensureSession(ctx context.Context, account, password string) (map[string]string, error) {
-	v, err, _ := s.loginGroup.Do("login:"+account, func() (any, error) {
-		cookies, err := s.loadCookies(ctx, account)
-		if err == nil && client.HasVpnTicket(cookies) {
-			return cookies, nil
-		}
-		if err := s.Login(ctx, account, password); err != nil {
-			return nil, fmt.Errorf("VPN 登录失败: %w", err)
-		}
-		return s.loadCookies(ctx, account)
-	})
-	if err != nil {
-		return nil, err
+	// 无 jwxt 密码（forceVpn 仅 VPN 绑定场景）时不再回退表单，避免无限重试
+	if password == "" {
+		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "SSO 自动登录失败")
 	}
-	return v.(map[string]string), nil
-}
 
-// reLogin 强制重新登录（singleflight 防并发）
-func (s *Service) reLogin(ctx context.Context, account, password string) error {
-	_, err, _ := s.loginGroup.Do("relogin:"+account, func() (any, error) {
-		return nil, s.Login(ctx, account, password)
-	})
-	return err
-}
-
-// refreshCookies 重新登录后更新本地 cookies map
-func (s *Service) refreshCookies(ctx context.Context, account, password string, cookies map[string]string) error {
-	if err := s.reLogin(ctx, account, password); err != nil {
-		return err
-	}
-	fresh, err := s.loadCookies(ctx, account)
-	if err != nil {
-		return err
-	}
-	for k, v := range fresh {
-		cookies[k] = v
-	}
-	return nil
+	return s.loginViaForm(ctx, sysUserAccount, password, vpnUser, vpnPass, vpnCookies)
 }
 
 // ---------- 内部：Cookie 同步 ----------
@@ -235,7 +191,7 @@ func (s *Service) proxyWithRelogin(ctx context.Context, account, password string
 		return nil, err
 	}
 	if client.IsVpnLoginPage(body) {
-		return nil, errors.New("VPN 会话持续过期，请重新绑定")
+		return nil, fmt.Errorf("VPN 会话持续过期，请重新绑定")
 	}
 	return body, nil
 }

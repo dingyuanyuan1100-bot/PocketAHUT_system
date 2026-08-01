@@ -2,48 +2,10 @@ package application
 
 import (
 	"testing"
-)
 
-func TestIsJwxtLoggedInBody(t *testing.T) {
-	tests := []struct {
-		name string
-		body string
-		want bool
-	}{
-		{
-			name: "已登录主框架页",
-			body: `<html><title>教学一体化服务平台</title><iframe src="/jsxsd/framework/xsMain_new.jsp"></iframe></html>`,
-			want: true,
-		},
-		{
-			name: "已登录含 xsMain.jsp",
-			body: `<html><title>教学一体化服务平台</title><iframe src="/jsxsd/framework/xsMain.jsp"></iframe></html>`,
-			want: true,
-		},
-		{
-			name: "登录页",
-			body: `<html><title>登录</title><form><input name="userAccount"></form></html>`,
-			want: false,
-		},
-		{
-			name: "空响应",
-			body: ``,
-			want: false,
-		},
-		{
-			name: "普通页面(无特征)",
-			body: `<html><body>hello</body></html>`,
-			want: false,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := isJwxtLoggedInBody([]byte(tt.body)); got != tt.want {
-				t.Errorf("isJwxtLoggedInBody() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
+	vpncasApp "github.com/domye/campus/internal/vpncas/application"
+	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
+)
 
 func TestClientIsSessionExpired(t *testing.T) {
 	tests := []struct {
@@ -86,19 +48,46 @@ func TestClientIsSessionExpired(t *testing.T) {
 	}
 }
 
-func TestMergeCookieMaps(t *testing.T) {
-	a := map[string]string{"JSESSIONID": "abc", "keep": "1"}
-	b := map[string]string{"SERVERID_jwxt": "pc121"}
-	c := map[string]string{"JSESSIONID": "def"}
+// 直连 session 过期判定应与 vpncas 包下沉版本行为一致
+func TestIsJwxtSessionExpiredConsistent(t *testing.T) {
+	cases := []string{
+		`<html><title>登录</title></html>`,
+		`<script>window.location='LoginToXk'</script>`,
+		`<html>请先登录系统</html>`,
+		`<html><title>成绩查询</title></html>`,
+		``,
+	}
+	for _, c := range cases {
+		if got, want := clientIsSessionExpired([]byte(c)), vpncasApp.IsJwxtSessionExpired([]byte(c)); got != want {
+			t.Errorf("case %q: clientIsSessionExpired=%v, vpncas IsJwxtSessionExpired=%v", c, got, want)
+		}
+	}
+}
 
-	got := mergeCookieMaps(a, b, c)
-	if got["JSESSIONID"] != "def" {
-		t.Errorf("后者应覆盖前者: got %q", got["JSESSIONID"])
+func TestEnsureLeadingSlash(t *testing.T) {
+	tests := []struct {
+		in   string
+		want string
+	}{
+		{in: "kscj/cjcx_list", want: "/kscj/cjcx_list"},
+		{in: "/kscj/cjcx_list", want: "/kscj/cjcx_list"},
+		{in: "", want: "/"},
 	}
-	if got["SERVERID_jwxt"] != "pc121" {
-		t.Errorf("应包含 b 的键: got %q", got["SERVERID_jwxt"])
+	for _, tt := range tests {
+		if got := ensureLeadingSlash(tt.in); got != tt.want {
+			t.Errorf("ensureLeadingSlash(%q) = %q, want %q", tt.in, got, tt.want)
+		}
 	}
-	if got["keep"] != "1" {
-		t.Errorf("应保留 a 的键: got %q", got["keep"])
+}
+
+func TestBuildJwxtVPNURLPreservesParams(t *testing.T) {
+	s := &Service{}
+	u, err := s.buildJwxtVPNURL("/kscj/cjcx_list", map[string]string{"kksj": "2026-2027-1", "kcxz": ""})
+	if err != nil {
+		t.Fatalf("buildJwxtVPNURL err: %v", err)
+	}
+	want := "https://vpncas.ahut.edu.cn/http/" + vpncasDomain.VpnHashMapping["jwxt"].Hash + "/jsxsd/kscj/cjcx_list?kcxz=&kksj=2026-2027-1"
+	if u != want {
+		t.Errorf("buildJwxtVPNURL() = %q, want %q", u, want)
 	}
 }

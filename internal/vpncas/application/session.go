@@ -1,0 +1,127 @@
+package application
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/domye/campus/internal/client"
+	"github.com/domye/campus/pkg/apperror"
+	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+)
+
+// VpnSessionManager 会话管理接口，供 jwxt 等消费方依赖（替代直接操作底层 Client）
+type VpnSessionManager interface {
+	// EnsureSession 确保有效 VPN 会话，返回 cookies（singleflight 防并发）
+	EnsureSession(ctx context.Context, vpnUser, vpnPass string) (map[string]string, error)
+	// SyncCookies 同步目标系统 cookie，自动处理 VPN 会话过期重登
+	SyncCookies(ctx context.Context, vpnUser, vpnPass string, cookies map[string]string, host, scheme, path string) map[string]string
+	// Proxy 通过 VPN 代理请求，遇登录页/session 过期自动重登重试（重试编排在 vpncas 内部）
+	Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error)
+	// LoginVPN 完成 VPN 侧登录（SSO 优先，表单回退），返回合并 cookies
+	// password 为空时仅走 SSO，失败不回退表单（forceVpn 仅 VPN 绑定场景）
+	LoginVPN(ctx context.Context, sysUserAccount, password string) (map[string]string, error)
+}
+
+// VpnProxyRequest VPN 代理请求参数（含重登参数与业务侧过期判定）
+type VpnProxyRequest struct {
+	VpnUser string
+	VpnPass string
+	Cookies map[string]string
+	Method  string
+	URL     string
+	FormBody map[string]string
+	Headers map[string]string
+	// 重登参数：session 过期时调用 LoginVPN(LoginAccount, LoginPassword)
+	LoginAccount string
+	LoginPassword string
+	// IsExpired 业务侧 session 过期判定；nil 表示仅检测 VPN 登录页
+	IsExpired func([]byte) bool
+}
+
+// ---------- 内部：Redis 凭证管理 ----------
+
+func (s *Service) loadCookies(ctx context.Context, account string) (map[string]string, error) {
+	cred, err := s.sysCredRepo.Get(ctx, account, extSysUserCache.VpnCasSysCode)
+	if err != nil {
+		return nil, err
+	}
+	if cred == nil || cred.Token == "" {
+		return nil, errors.New("无 VPN 凭证")
+	}
+	var cookies map[string]string
+	if err := json.Unmarshal([]byte(cred.Token), &cookies); err != nil {
+		return nil, fmt.Errorf("解析 VPN 凭证失败: %w", err)
+	}
+	return cookies, nil
+}
+
+func (s *Service) saveCookies(ctx context.Context, account string, cookies map[string]string) error {
+	data, err := json.Marshal(cookies)
+	if err != nil {
+		return err
+	}
+	return s.sysCredRepo.Set(ctx, account, extSysUserCache.VpnCasSysCode, string(data))
+}
+
+// ---------- 内部：会话管理 ----------
+
+// ensureSession 确保有效会话（singleflight 防并发），返回当前 cookies
+func (s *Service) ensureSession(ctx context.Context, account, password string) (map[string]string, error) {
+	v, err, _ := s.loginGroup.Do("login:"+account, func() (any, error) {
+		cookies, err := s.loadCookies(ctx, account)
+		if err == nil && client.HasVpnTicket(cookies) {
+			return cookies, nil
+		}
+		if err := s.Login(ctx, account, password); err != nil {
+			return nil, fmt.Errorf("VPN 登录失败: %w", err)
+		}
+		return s.loadCookies(ctx, account)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return v.(map[string]string), nil
+}
+
+// reLogin 强制重新登录（singleflight 防并发）
+func (s *Service) reLogin(ctx context.Context, account, password string) error {
+	_, err, _ := s.loginGroup.Do("relogin:"+account, func() (any, error) {
+		return nil, s.Login(ctx, account, password)
+	})
+	return err
+}
+
+// refreshCookies 重新登录后更新本地 cookies map
+func (s *Service) refreshCookies(ctx context.Context, account, password string, cookies map[string]string) error {
+	if err := s.reLogin(ctx, account, password); err != nil {
+		return err
+	}
+	fresh, err := s.loadCookies(ctx, account)
+	if err != nil {
+		return err
+	}
+	for k, v := range fresh {
+		cookies[k] = v
+	}
+	return nil
+}
+
+// resolveCreds 按 userID 查询 VPN 绑定凭证
+func (s *Service) resolveCreds(ctx context.Context, userID string) (account, password string, err error) {
+	sysUser, err := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, extSysUserCache.VpnCasSysCode)
+	if err != nil {
+		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定", err)
+	}
+	return sysUser.Username, sysUser.Password, nil
+}
+
+// vpnCredsByUsername 按用户名查询 VPN 绑定凭证（LoginVPN 使用）
+func (s *Service) vpnCredsByUsername(ctx context.Context, sysUserAccount string) (vpnUser, vpnPass string, err error) {
+	vpnUserRec, verr := s.extSysUserRepo.GetSysUserByUsername(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode)
+	if verr != nil {
+		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定", verr)
+	}
+	return vpnUserRec.Username, vpnUserRec.Password, nil
+}
