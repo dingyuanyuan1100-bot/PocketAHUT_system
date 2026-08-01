@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/domye/campus/internal/client"
+	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
@@ -108,20 +109,28 @@ func (s *Service) refreshCookies(ctx context.Context, account, password string, 
 	return nil
 }
 
-// resolveCreds 按 userID 查询 VPN 绑定凭证
+// resolveCreds 按 userID 查询 VPN 绑定凭证（解密密码）
 func (s *Service) resolveCreds(ctx context.Context, userID string) (account, password string, err error) {
 	sysUser, err := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, extSysUserCache.VpnCasSysCode)
 	if err != nil {
 		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定", err)
 	}
-	return sysUser.Username, sysUser.Password, nil
+	plainPwd, derr := infrastructure.DecryptSysPassword(sysUser.Password)
+	if derr != nil {
+		return "", "", apperror.WrapAppError(apperror.ErrCodeInternal, "解密智慧校园密码失败", derr)
+	}
+	return sysUser.Username, plainPwd, nil
 }
 
-// vpnCredsByUsername 按用户名查询 VPN 绑定凭证（LoginVPN 使用）
+// vpnCredsByUsername 按用户名查询 VPN 绑定凭证（解密密码，LoginVPN 使用）
 func (s *Service) vpnCredsByUsername(ctx context.Context, sysUserAccount string) (vpnUser, vpnPass string, err error) {
 	vpnUserRec, verr := s.extSysUserRepo.GetSysUserByUsername(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode)
 	if verr != nil {
 		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定", verr)
 	}
-	return vpnUserRec.Username, vpnUserRec.Password, nil
+	plainPwd, derr := infrastructure.DecryptSysPassword(vpnUserRec.Password)
+	if derr != nil {
+		return "", "", apperror.WrapAppError(apperror.ErrCodeInternal, "解密智慧校园密码失败", derr)
+	}
+	return vpnUserRec.Username, plainPwd, nil
 }

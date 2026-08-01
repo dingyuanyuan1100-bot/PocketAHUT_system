@@ -8,6 +8,7 @@ import (
 
 	"github.com/domye/campus/internal/client"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
+	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
@@ -66,7 +67,11 @@ func (s *Service) Bind(ctx context.Context, userID, sysUserAccount, password str
 	if err := s.Login(ctx, sysUserAccount, password); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeBindFailed, "VPN 登录失败", err)
 	}
-	if err := s.extSysUserRepo.UpsertSysUser(ctx, userID, extSysUserCache.VpnCasSysCode, sysUserAccount, password); err != nil {
+	encryptedPwd, err := infrastructure.EncryptSysPassword(password)
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "密码加密失败", err)
+	}
+	if err := s.extSysUserRepo.UpsertSysUser(ctx, userID, extSysUserCache.VpnCasSysCode, sysUserAccount, encryptedPwd); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "保存绑定信息失败", err)
 	}
 	return &vpncasDomain.VpnCasLoginResponse{Message: "VPN 绑定成功"}, nil

@@ -58,22 +58,30 @@ func (s *Service) resolveJwxtCreds(ctx context.Context, userID string) (sysUserA
 	return sysUser.Username, plainPwd, nil
 }
 
-// resolveVpnByUserID 直接按 userID 查询 VPN 绑定凭证（forceVpn 模式下仅需一次查询）
+// resolveVpnByUserID 直接按 userID 查询 VPN 绑定凭证（forceVpn 模式下仅需一次查询，密码已解密）
 func (s *Service) resolveVpnByUserID(ctx context.Context, userID string) (vpnUser, vpnPass string, err error) {
 	vpn, verr := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, extSysUserCache.VpnCasSysCode)
 	if verr != nil {
 		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定", verr)
 	}
-	return vpn.Username, vpn.Password, nil
+	plainPwd, derr := infrastructure.DecryptSysPassword(vpn.Password)
+	if derr != nil {
+		return "", "", apperror.WrapAppError(apperror.ErrCodeInternal, "解密智慧校园密码失败", derr)
+	}
+	return vpn.Username, plainPwd, nil
 }
 
-// resolveVPNCreds 查找教务系统用户名对应的 VPN 凭证
+// resolveVPNCreds 查找教务系统用户名对应的 VPN 凭证（密码已解密）
 func (s *Service) resolveVPNCreds(ctx context.Context, sysUserAccount string) (string, string, error) {
 	vpnUser, err := s.extSysUserRepo.GetSysUserByUsername(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode)
 	if err != nil {
 		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定", err)
 	}
-	return vpnUser.Username, vpnUser.Password, nil
+	plainPwd, derr := infrastructure.DecryptSysPassword(vpnUser.Password)
+	if derr != nil {
+		return "", "", apperror.WrapAppError(apperror.ErrCodeInternal, "解密智慧校园密码失败", derr)
+	}
+	return vpnUser.Username, plainPwd, nil
 }
 
 // isVpnEnabled 检查当前请求是否走 VPN 代理
