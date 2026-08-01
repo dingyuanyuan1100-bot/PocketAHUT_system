@@ -381,7 +381,7 @@ func TestSchedulerFinishTaskRecordsFailureAndTruncatesError(t *testing.T) {
 
 func TestSchedulerFinishTaskAutoDisablesAfterThreshold(t *testing.T) {
 	repo := &fakeTaskConfigRepo{}
-	s := NewScheduler(SchedulerConfig{AutoDisableElectricityDays: 3}, SchedulerDeps{UserTaskConfigRepo: repo})
+	s := NewScheduler(SchedulerConfig{AutoDisableElectricityCount: 3}, SchedulerDeps{UserTaskConfigRepo: repo})
 	task := &schedulerTask{schedule: userDB.UserTaskSchedule{
 		TaskConfigID: 4, UserID: 40, TaskType: userDB.TaskTypeElectricity,
 		WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 15, FailCount: 2,
@@ -403,7 +403,7 @@ func TestSchedulerFinishTaskAutoDisablesAfterThreshold(t *testing.T) {
 
 func TestSchedulerFinishTaskBelowThresholdKeepsRetrying(t *testing.T) {
 	repo := &fakeTaskConfigRepo{}
-	s := NewScheduler(SchedulerConfig{AutoDisableElectricityDays: 5}, SchedulerDeps{UserTaskConfigRepo: repo})
+	s := NewScheduler(SchedulerConfig{AutoDisableElectricityCount: 5}, SchedulerDeps{UserTaskConfigRepo: repo})
 	task := &schedulerTask{schedule: userDB.UserTaskSchedule{
 		TaskConfigID: 4, UserID: 40, TaskType: userDB.TaskTypeElectricity,
 		WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 15, FailCount: 2,

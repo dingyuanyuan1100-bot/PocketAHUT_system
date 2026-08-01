@@ -63,6 +63,11 @@ const (
 )
 
 const (
+	// JwxtGradeQueryTimeoutSeconds 教务成绩查询超时(秒)，调度器执行时使用
+	JwxtGradeQueryTimeoutSeconds = 30
+)
+
+const (
 	// VpnCasSysCode VPN 网关系统代码
 	VpnCasSysCode = "vpncas"
 )

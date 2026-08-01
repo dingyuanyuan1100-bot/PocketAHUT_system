@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/client"
+	"github.com/domye/campus/pkg/constants"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	dormDB "github.com/domye/campus/storage/database/dorm"
@@ -21,9 +22,8 @@ import (
 type SchedulerConfig struct {
 	AirThreshold               float64
 	RoomThreshold              float64
-	AutoDisableGradeDays       int
-	AutoDisableElectricityDays int
-	GradeTimeoutSeconds        int // 教务请求超时(秒),0 时默认 30s
+	AutoDisableGradeCount      int // 成绩任务连续失败次数阈值(0=不自动禁用)
+	AutoDisableElectricityCount int // 电费任务连续失败次数阈值(0=不自动禁用)
 }
 
 // TaskConfigService 处理用户定时任务配置用例。
@@ -120,8 +120,8 @@ type Scheduler struct {
 	mailGW             client.MailGateway
 	airThreshold       float64
 	roomThreshold      float64
-	gradeDisableDays   int
-	elecDisableDays    int
+	gradeDisableCount  int
+	elecDisableCount   int
 	gradeTimeout       time.Duration
 	sem                chan struct{}
 	semCap             int
@@ -177,10 +177,6 @@ type SchedulerDeps struct {
 
 // NewScheduler 创建调度器
 func NewScheduler(cfg SchedulerConfig, deps SchedulerDeps) *Scheduler {
-	gradeTimeout := time.Duration(cfg.GradeTimeoutSeconds) * time.Second
-	if gradeTimeout <= 0 {
-		gradeTimeout = 30 * time.Second
-	}
 	const semCap = 10
 	return &Scheduler{
 		electricityService: deps.ElectricityService,
@@ -188,9 +184,9 @@ func NewScheduler(cfg SchedulerConfig, deps SchedulerDeps) *Scheduler {
 		mailGW:             deps.MailGW,
 		airThreshold:       cfg.AirThreshold,
 		roomThreshold:      cfg.RoomThreshold,
-		gradeDisableDays:   cfg.AutoDisableGradeDays,
-		elecDisableDays:    cfg.AutoDisableElectricityDays,
-		gradeTimeout:       gradeTimeout,
+		gradeDisableCount:  cfg.AutoDisableGradeCount,
+		elecDisableCount:   cfg.AutoDisableElectricityCount,
+		gradeTimeout:       time.Duration(constants.JwxtGradeQueryTimeoutSeconds) * time.Second,
 		sem:                make(chan struct{}, semCap),
 		semCap:             semCap,
 		kvRepo:             deps.KvRepo,

@@ -40,14 +40,14 @@ func (s *Scheduler) dispatch(ctx context.Context, task *schedulerTask) {
 
 // maybeAutoDisable 连续失败达阈值时禁用任务并移出队列；返回 true 表示已处理(调用方无需继续入队)。
 func (s *Scheduler) maybeAutoDisable(ctx context.Context, task *schedulerTask) bool {
-	disableDays := s.disableDaysFor(task.schedule.TaskType)
+	disableCount := s.disableCountFor(task.schedule.TaskType)
 	// 配置为 0 表示不启用自动禁用
-	if disableDays <= 0 {
+	if disableCount <= 0 {
 		return false
 	}
 	// FailCount 在下方统一递增；此处用“本次失败后”的计数值判断
 	nextFailCount := task.schedule.FailCount + 1
-	if nextFailCount < disableDays {
+	if nextFailCount < disableCount {
 		return false
 	}
 
@@ -61,13 +61,13 @@ func (s *Scheduler) maybeAutoDisable(ctx context.Context, task *schedulerTask) b
 	return true
 }
 
-// disableDaysFor 返回指定任务类型的自动禁用阈值(天/次数)，配置为 0 时禁用该特性。
-func (s *Scheduler) disableDaysFor(taskType string) int {
+// disableCountFor 返回指定任务类型的自动禁用阈值(连续失败次数)，配置为 0 时禁用该特性。
+func (s *Scheduler) disableCountFor(taskType string) int {
 	switch taskType {
 	case userDB.TaskTypeElectricity:
-		return s.elecDisableDays
+		return s.elecDisableCount
 	case userDB.TaskTypeGrade:
-		return s.gradeDisableDays
+		return s.gradeDisableCount
 	default:
 		return 0
 	}
