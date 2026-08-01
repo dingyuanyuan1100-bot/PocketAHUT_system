@@ -56,6 +56,20 @@ func (s *Service) UpdateProfile(ctx context.Context, userID string, req *UpdateP
 
 // ---------- 密码管理 ----------
 
+// updatePasswordAndRevoke 哈希新密码、更新并撤销该用户旧会话。
+// errMsg 用于区分调用场景（改密/重置）的错误提示。
+func (s *Service) updatePasswordAndRevoke(ctx context.Context, userID int, newPassword, errMsg string) error {
+	hashedPassword, err := password.HashPassword(newPassword)
+	if err != nil {
+		return fmt.Errorf("密码加密失败: %w", err)
+	}
+	if err := s.userRepo.UpdateUserPassword(ctx, userID, hashedPassword); err != nil {
+		return fmt.Errorf("%s: %w", errMsg, err)
+	}
+	s.revokeUserSessionsAfterPasswordChange(ctx, userID)
+	return nil
+}
+
 // ChangePassword changes the user's password (old password required unless first time for WeChat users).
 func (s *Service) ChangePassword(ctx context.Context, userID string, req *ChangePasswordRequest) error {
 	uid, err := strconv.Atoi(userID)
@@ -77,16 +91,9 @@ func (s *Service) ChangePassword(ctx context.Context, userID string, req *Change
 		}
 	}
 
-	hashedPassword, err := password.HashPassword(req.NewPassword)
-	if err != nil {
-		return fmt.Errorf("密码加密失败: %w", err)
+	if err := s.updatePasswordAndRevoke(ctx, uid, req.NewPassword, "更新密码失败"); err != nil {
+		return err
 	}
-
-	if err := s.userRepo.UpdateUserPassword(ctx, uid, hashedPassword); err != nil {
-		return fmt.Errorf("更新密码失败: %w", err)
-	}
-
-	s.revokeUserSessionsAfterPasswordChange(ctx, uid)
 	return nil
 }
 
@@ -101,15 +108,8 @@ func (s *Service) ForgotPasswordReset(ctx context.Context, req *ForgotPasswordRe
 		return errors.New("该邮箱未注册")
 	}
 
-	hashedPassword, err := password.HashPassword(req.NewPassword)
-	if err != nil {
-		return fmt.Errorf("密码加密失败: %w", err)
+	if err := s.updatePasswordAndRevoke(ctx, user.ID, req.NewPassword, "重置密码失败"); err != nil {
+		return err
 	}
-
-	if err := s.userRepo.UpdateUserPassword(ctx, user.ID, hashedPassword); err != nil {
-		return fmt.Errorf("重置密码失败: %w", err)
-	}
-
-	s.revokeUserSessionsAfterPasswordChange(ctx, user.ID)
 	return nil
 }

@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/domye/campus/pkg/mail"
 	"github.com/domye/campus/pkg/gopool"
 	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/mail"
 )
 
 // MailMessage 邮件消息体（保持向下兼容）。
@@ -82,14 +82,21 @@ func toMailMessage(msg MailMessage) *mail.Message {
 	}
 }
 
+// ensureOpen 检查网关未关闭，已关闭时返回错误。
+func (g *PoolMailGateway) ensureOpen() error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.closed {
+		return fmt.Errorf("邮件网关已关闭")
+	}
+	return nil
+}
+
 // Enqueue 将邮件提交到池中发送。
 func (g *PoolMailGateway) Enqueue(ctx context.Context, message MailMessage) (string, error) {
-	g.mu.Lock()
-	if g.closed {
-		g.mu.Unlock()
-		return "", fmt.Errorf("邮件网关已关闭")
+	if err := g.ensureOpen(); err != nil {
+		return "", err
 	}
-	g.mu.Unlock()
 
 	mailMsg := toMailMessage(message)
 	if err := g.pool.Send(ctx, mailMsg); err != nil {
@@ -101,12 +108,9 @@ func (g *PoolMailGateway) Enqueue(ctx context.Context, message MailMessage) (str
 
 // Send 直接同步发送邮件。
 func (g *PoolMailGateway) Send(ctx context.Context, message MailMessage) error {
-	g.mu.Lock()
-	if g.closed {
-		g.mu.Unlock()
-		return fmt.Errorf("邮件网关已关闭")
+	if err := g.ensureOpen(); err != nil {
+		return err
 	}
-	g.mu.Unlock()
 
 	mailMsg := toMailMessage(message)
 	return g.pool.Send(ctx, mailMsg)
