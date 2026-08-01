@@ -22,12 +22,7 @@ func (r UserSessionRepo) CreateUserSession(ctx context.Context, session *UserSes
 
 // GetUserSessionByRefreshTokenHash 根据 refresh token hash 查询用户会话
 func (r UserSessionRepo) GetUserSessionByRefreshTokenHash(ctx context.Context, hash string) (*UserSession, error) {
-	var session UserSession
-	err := r.db.WithContext(ctx).Where("refresh_token_hash = ?", hash).First(&session).Error
-	if err != nil {
-		return nil, err
-	}
-	return &session, nil
+	return firstRecord[UserSession](r.db.WithContext(ctx).Where("refresh_token_hash = ?", hash))
 }
 
 // RotateUserSession 轮换用户会话 refresh token
