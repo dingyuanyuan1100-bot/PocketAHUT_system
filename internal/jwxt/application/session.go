@@ -207,14 +207,6 @@ func (s *Service) jwxtRequestDirect(ctx context.Context, userID, method, path st
 		})
 }
 
-// jwxtRequestDirectTimeout 直连模式请求（自定义超时），适用于上游响应较慢的场景。
-func (s *Service) jwxtRequestDirectTimeout(ctx context.Context, userID, method, path string, params map[string]string, timeout time.Duration) ([]byte, error) {
-	return s.jwxtDirectWithRetry(ctx, userID, method, path, params,
-		func(cookies map[string]string) ([]byte, string, error) {
-			return s.jwxtClient.DoRequestTimeout(ctx, cookies, method, path, params, timeout)
-		})
-}
-
 // doDirectFn 执行一次直连请求，返回 body、新 sessionID 和错误。
 type doDirectFn func(cookies map[string]string) ([]byte, string, error)
 
@@ -269,15 +261,6 @@ func (s *Service) jwxtRequestViaVPN(ctx context.Context, userID, method, path st
 		func(vpnCookies map[string]string) ([]byte, error) {
 			vpnURL := buildJwxtVPNURL(path, params)
 			return s.vpnCasService.Client().ProxyRequest(ctx, method, vpnURL, vpnCookies, nil, nil)
-		})
-}
-
-// jwxtRequestViaVPNTimeout 通过 VPN 代理请求教务系统（自定义超时），适用于上游响应较慢的场景。
-func (s *Service) jwxtRequestViaVPNTimeout(ctx context.Context, userID, method, path string, params map[string]string, timeout time.Duration) ([]byte, error) {
-	return s.jwxtVPNWithRetry(ctx, userID, method, path, params,
-		func(vpnCookies map[string]string) ([]byte, error) {
-			vpnURL := buildJwxtVPNURL(path, params)
-			return s.vpnCasService.Client().ProxyRequestTimeout(ctx, method, vpnURL, vpnCookies, nil, nil, timeout)
 		})
 }
 

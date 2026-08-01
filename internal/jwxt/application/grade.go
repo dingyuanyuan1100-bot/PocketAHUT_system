@@ -110,7 +110,7 @@ func (s *Service) GetJwxtRankingProof(ctx context.Context, userID string, dyz st
 		return &cached, nil
 	}
 
-	body, err := s.JwxtRequestTimeout(ctx, userID, "GET", "dzqd/cjpmzmdy.do", map[string]string{"dyz": dyz}, 60*time.Second)
+	body, err := s.JwxtRequest(ctx, userID, "GET", "dzqd/cjpmzmdy.do", map[string]string{"dyz": dyz})
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询排名证明失败", err)
 	}

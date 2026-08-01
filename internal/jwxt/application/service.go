@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"time"
 
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
@@ -17,7 +16,6 @@ import (
 type JwxtGateway interface {
 	JwxtLogin(ctx context.Context, sysUserAccount, password string) (map[string]string, error)
 	DoRequest(ctx context.Context, cookies map[string]string, method, path string, params map[string]string) ([]byte, string, error)
-	DoRequestTimeout(ctx context.Context, cookies map[string]string, method, path string, params map[string]string, timeout time.Duration) ([]byte, string, error)
 	Logout(ctx context.Context, cookies map[string]string) error
 }
 
@@ -85,12 +83,4 @@ func (s *Service) JwxtRequest(ctx context.Context, userID, method, path string, 
 		return s.jwxtRequestViaVPN(ctx, userID, method, path, params)
 	}
 	return s.jwxtRequestDirect(ctx, userID, method, path, params)
-}
-
-// JwxtRequestTimeout 使用自定义超时执行教务系统请求，适用于上游响应较慢的场景（如 PDF 下载）。
-func (s *Service) JwxtRequestTimeout(ctx context.Context, userID, method, path string, params map[string]string, timeout time.Duration) ([]byte, error) {
-	if s.isVpnEnabled(ctx, userID) {
-		return s.jwxtRequestViaVPNTimeout(ctx, userID, method, path, params, timeout)
-	}
-	return s.jwxtRequestDirectTimeout(ctx, userID, method, path, params, timeout)
 }

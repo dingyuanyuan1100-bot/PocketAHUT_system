@@ -133,7 +133,7 @@ func (c *JwxtClient) doDirect(ctx context.Context, cookies map[string]string, me
 	return doDirectWithClient(c.httpClient, ctx, cookies, method, path, params)
 }
 
-// doDirectWithClient 使用指定的 resty 客户端执行直连请求，供自定义超时场景复用。
+// doDirectWithClient 使用指定的 resty 客户端执行直连请求。
 func doDirectWithClient(httpClient *resty.Client, ctx context.Context, cookies map[string]string, method, path string, params map[string]string) ([]byte, string, error) {
 	req := httpClient.R().SetContext(ctx)
 	httputil.SetCookies(req, cookies)
@@ -161,22 +161,6 @@ func doDirectWithClient(httpClient *resty.Client, ctx context.Context, cookies m
 		}
 	}
 	return resp.Body(), "", nil
-}
-
-// DoRequestTimeout 使用自定义超时执行请求，适用于上游响应较慢的场景（如 PDF 下载）。
-func (c *JwxtClient) DoRequestTimeout(ctx context.Context, cookies map[string]string, method, path string, params map[string]string, timeout time.Duration) ([]byte, string, error) {
-	timeoutClient := resty.New().
-		SetBaseURL(constants.JwxtBaseURL).
-		SetTimeout(timeout).
-		SetRetryCount(2).
-		SetRetryWaitTime(500 * time.Millisecond).
-		SetHeaders(map[string]string{
-			"User-Agent":   constants.UA,
-			"Content-Type": "application/x-www-form-urlencoded",
-		}).
-		SetTransport(c.transport)
-	httputil.SetProxyFromEnv(timeoutClient, c.proxyURL)
-	return doDirectWithClient(timeoutClient, ctx, cookies, method, path, params)
 }
 
 // ---------- 工具函数 ----------

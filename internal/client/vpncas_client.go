@@ -183,17 +183,6 @@ func proxyRequestWithClient(httpClient *resty.Client, ctx context.Context, metho
 	return resp.Body(), nil
 }
 
-// ProxyRequestTimeout 使用自定义超时执行 VPN 代理请求，适用于上游响应较慢的场景。
-func (c *VpnCasClient) ProxyRequestTimeout(ctx context.Context, method, vpnURL string, cookies map[string]string, formBody, headers map[string]string, timeout time.Duration) ([]byte, error) {
-	timeoutClient := resty.New().
-		SetTimeout(timeout).
-		SetRetryCount(2).
-		SetRetryWaitTime(500 * time.Millisecond).
-		SetHeaders(map[string]string{"User-Agent": constants.UA})
-	httputil.SetProxyFromEnv(timeoutClient, c.proxyURL)
-	return proxyRequestWithClient(timeoutClient, ctx, method, vpnURL, cookies, formBody, headers)
-}
-
 // TriggerSession 触发目标系统的 VPN 会话初始化
 func (c *VpnCasClient) TriggerSession(ctx context.Context, cookies map[string]string, host, scheme string) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
