@@ -45,25 +45,17 @@ func NewService(jwxtClient JwxtGateway, vpnCasService *vpncasApp.Service, extSys
 }
 
 // resolveJwxtCreds 根据用户ID获取教务系统绑定账号并解密密码
-// forceVpn + SSO 模式：允许仅 VPN 绑定，账号回退为 VPN 账号，密码由 SSO 承担（无需 jwxt 密码）
+// 仅直连模式使用；forceVpn 模式走 resolveVpnByUserID + SSO，不依赖 jwxt 绑定
 func (s *Service) resolveJwxtCreds(ctx context.Context, userID string) (sysUserAccount, password string, err error) {
 	sysUser, err := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, extSysUserCache.JwxtSysCode)
-	if err == nil {
-		plainPwd, derr := infrastructure.DecryptSysPassword(sysUser.Password)
-		if derr != nil {
-			return "", "", apperror.WrapAppError(apperror.ErrCodeInternal, "密码解密失败", derr)
-		}
-		return sysUser.Username, plainPwd, nil
+	if err != nil {
+		return "", "", apperror.NewAppError(apperror.ErrCodeNotBound, "未绑定教务系统")
 	}
-
-	// 全局强制 VPN：允许仅 VPN 绑定（SSO 登录不依赖 jwxt 密码）
-	if s.forceVpn {
-		vpnUser, verr := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, extSysUserCache.VpnCasSysCode)
-		if verr == nil {
-			return vpnUser.Username, "", nil
-		}
+	plainPwd, derr := infrastructure.DecryptSysPassword(sysUser.Password)
+	if derr != nil {
+		return "", "", apperror.WrapAppError(apperror.ErrCodeInternal, "密码解密失败", derr)
 	}
-	return "", "", apperror.NewAppError(apperror.ErrCodeNotBound, "未绑定教务系统")
+	return sysUser.Username, plainPwd, nil
 }
 
 // resolveVpnByUserID 直接按 userID 查询 VPN 绑定凭证（forceVpn 模式下仅需一次查询）

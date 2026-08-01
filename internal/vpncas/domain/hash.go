@@ -127,6 +127,12 @@ var VpnHashMapping = map[string]VpnSystemInfo{
 		Protocol: "https",
 		Host:     "cas.paas.ahut.edu.cn",
 	},
+	// casSSO: jwxt SSO 登录使用的 CAS 域名（与统一认证 cas.paas 不同）
+	"casSSO": {
+		Hash:     DomainToVpnHash("cas.ahut.edu.cn"),
+		Protocol: "https",
+		Host:     "cas.ahut.edu.cn",
+	},
 	"jwxt": {
 		Hash:     DomainToVpnHash("jwxt.ahut.edu.cn"),
 		Protocol: "http",

@@ -146,15 +146,21 @@ func (s *Service) jwxtLoginViaVPN(ctx context.Context, sysUserAccount, password 
 	if err != nil {
 		return nil, err
 	}
+	return s.jwxtLoginViaVPNWithCreds(ctx, sysUserAccount, password, vpnUser, vpnPass)
+}
 
+// jwxtLoginViaVPNWithCreds 使用已解析的 VPN 凭证完成 VPN 登录，避免重复查询绑定
+func (s *Service) jwxtLoginViaVPNWithCreds(ctx context.Context, sysUserAccount, password, vpnUser, vpnPass string) (map[string]string, error) {
 	vpnCookies, err := s.vpnCasService.EnsureSession(ctx, vpnUser, vpnPass)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "VPN 登录失败", err)
 	}
 
-	// 优先走 SSO 自动登录（sso.jsp），免 jwxt 密码
+	// 优先走 SSO 自动登录（cas.ahut.edu.cn），免 jwxt 密码
 	if ssoCookies, ssoErr := s.jwxtLoginViaSSO(ctx, vpnUser, vpnPass, vpnCookies); ssoErr == nil {
 		return ssoCookies, nil
+	} else {
+		logger.SysLog(fmt.Sprintf("[JWXT] SSO 自动登录失败: %v", ssoErr))
 	}
 
 	// 无 jwxt 密码（forceVpn 仅 VPN 绑定场景）时不再回退表单，避免无限重试
@@ -177,9 +183,12 @@ func (s *Service) jwxtLoginViaSSO(ctx context.Context, vpnUser, vpnPass string, 
 	s.vpnCasService.SyncCookies(ctx, vpnUser, vpnPass, vpnCookies, "jwxt.ahut.edu.cn", "http", "/")
 
 	// 2. 访问 cas.ahut.edu.cn/cas/login 触发 CAS→jwxt SSO 自动登录
-	casHash := vpncasDomain.DomainToVpnHash("cas.ahut.edu.cn")
+	casInfo, ok := vpncasDomain.VpnHashMapping["casSSO"]
+	if !ok {
+		return nil, errors.New("缺少 casSSO 映射")
+	}
 	service := url.QueryEscape("http://jwxt.ahut.edu.cn/jsxsd/sso.jsp")
-	casURL := fmt.Sprintf("%s/https/%s/cas/login?service=%s", client.VpnCasBaseURL, casHash, service)
+	casURL := fmt.Sprintf("%s/%s/%s/cas/login?service=%s", client.VpnCasBaseURL, casInfo.Protocol, casInfo.Hash, service)
 	body, err := vpnClient.ProxyRequest(ctx, "GET", casURL, vpnCookies, nil, nil)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "SSO 触发请求失败", err)
@@ -350,8 +359,10 @@ func (s *Service) jwxtVPNWithRetry(ctx context.Context, userID, method, path str
 	}
 
 	for i := range 5 {
-		// 指数退避: 200ms → 400ms → 800ms → 1.6s → 3.2s，减轻上游压力
-		time.Sleep(time.Duration(200<<i) * time.Millisecond)
+		if i > 0 {
+			// 重试退避: 200ms → 400ms → 800ms → 1.6s，首次请求不等待
+			time.Sleep(time.Duration(200<<(i-1)) * time.Millisecond)
+		}
 		vpnCookies, err := s.vpnCasService.EnsureSession(ctx, vpnUser, vpnPass)
 		if err != nil {
 			return nil, err
@@ -371,8 +382,8 @@ func (s *Service) jwxtVPNWithRetry(ctx context.Context, userID, method, path str
 			return body, nil
 		}
 
-		// 重新登录（SSO 或表单）并合并新 cookies，确保下次 doFn 携带最新 JSESSIONID
-		freshCookies, err := s.jwxtLoginViaVPN(ctx, sysUserAccount, password)
+		// 重新登录（SSO 或表单），复用已解析的 VPN 凭证避免重复查询
+		freshCookies, err := s.jwxtLoginViaVPNWithCreds(ctx, sysUserAccount, password, vpnUser, vpnPass)
 		if err != nil {
 			return nil, err
 		}
