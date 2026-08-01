@@ -2,7 +2,6 @@ package interfaces
 
 import (
 	"context"
-	"strconv"
 
 	"github.com/domye/campus/internal/notification/application"
 	notifDomain "github.com/domye/campus/internal/notification/domain"
@@ -105,6 +104,16 @@ func (h *Handler) Create(c *gin.Context) {
 	response.Success(c, n)
 }
 
+// pathID 从路径参数中解析正整数 ID，失败时自动返回错误响应
+func pathID(c *gin.Context) (int, bool) {
+	id := httputil.GetPathPositiveInt(c, "id")
+	if id <= 0 {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的通知ID"))
+		return 0, false
+	}
+	return id, true
+}
+
 // Update godoc
 // @Summary 编辑通知
 // @Description 管理员编辑通知公告
@@ -116,9 +125,8 @@ func (h *Handler) Create(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/notification/{id} [put]
 func (h *Handler) Update(c *gin.Context) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的通知ID"))
+	id, ok := pathID(c)
+	if !ok {
 		return
 	}
 	var req notifDomain.UpdateNotificationReq
@@ -152,9 +160,8 @@ func (h *Handler) Update(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/notification/{id} [delete]
 func (h *Handler) Delete(c *gin.Context) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的通知ID"))
+	id, ok := pathID(c)
+	if !ok {
 		return
 	}
 	if err := h.svc.Delete(c.Request.Context(), id); err != nil {
