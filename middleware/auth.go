@@ -6,8 +6,8 @@ import (
 
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/pkg/jwt"
-	"github.com/gin-gonic/gin"
 	"github.com/domye/campus/pkg/response"
+	"github.com/gin-gonic/gin"
 )
 
 const (
@@ -17,30 +17,35 @@ const (
 	ContextKeyUsername = "username"
 )
 
-// Auth JWT 认证中间件
+// parseBearerToken 解析 Authorization: Bearer <token>。
+// 返回 token 与校验消息；errMsg 非空表示头缺失或格式非法（消息可直接作为响应提示）。
+// 供 Auth / AdminAuth 复用，避免两处重复解析逻辑。
+func parseBearerToken(c *gin.Context) (token, errMsg string) {
+	authHeader := c.GetHeader("Authorization")
+	if authHeader == "" {
+		return "", "未登录或登录已过期"
+	}
+	parts := strings.SplitN(authHeader, " ", 2)
+	if len(parts) != 2 || parts[0] != "Bearer" || parts[1] == "" {
+		return "", "请求头中 auth 格式错误"
+	}
+	return parts[1], ""
+}
+
 // Auth JWT 认证中间件。
 // 返回的 HandlerFunc 闭包捕获了 jwtSecret，避免每次请求都调用 config.GetConfig。
 func Auth() gin.HandlerFunc {
 	jwtSecret := config.GetConfig().Auth.JWTSecret
 	return func(c *gin.Context) {
-		// 从 Header 获取 token
-		authHeader := c.GetHeader("Authorization")
-		if authHeader == "" {
-			response.FailUnauthorized(c, "未登录或登录已过期")
-			c.Abort()
-			return
-		}
-
-		// 解析 Bearer token
-		parts := strings.SplitN(authHeader, " ", 2)
-		if !(len(parts) == 2 && parts[0] == "Bearer") {
-			response.FailUnauthorized(c, "请求头中 auth 格式错误")
+		token, errMsg := parseBearerToken(c)
+		if errMsg != "" {
+			response.FailUnauthorized(c, errMsg)
 			c.Abort()
 			return
 		}
 
 		// 解析 token
-		claims, err := jwt.ParseToken(parts[1], jwtSecret)
+		claims, err := jwt.ParseToken(token, jwtSecret)
 		if err != nil {
 			response.FailUnauthorized(c, "token 无效或已过期")
 			c.Abort()
