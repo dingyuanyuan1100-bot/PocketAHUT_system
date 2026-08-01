@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"fmt"
+	maps0 "maps"
 	"net/url"
 	"strings"
 
@@ -93,9 +94,7 @@ func mergeCookieMaps(maps ...map[string]string) map[string]string {
 	}
 	r := make(map[string]string, total)
 	for _, m := range maps {
-		for k, v := range m {
-			r[k] = v
-		}
+		maps0.Copy(r, m)
 	}
 	return r
 }

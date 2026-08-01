@@ -3,6 +3,7 @@ package application
 import (
 	"bytes"
 	"context"
+	"maps"
 	"time"
 
 	"github.com/domye/campus/internal/client"
@@ -41,9 +42,7 @@ func (s *Service) Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error
 		if err != nil {
 			return nil, err
 		}
-		for k, v := range freshCookies {
-			vpnCookies[k] = v
-		}
+		maps.Copy(vpnCookies, freshCookies)
 	}
 	return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "登录凭证异常，请重新绑定教务系统")
 }
