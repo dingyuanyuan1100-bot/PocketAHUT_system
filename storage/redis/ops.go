@@ -3,6 +3,7 @@ package redis
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/go-redis/redis/v8"
@@ -58,9 +59,9 @@ func (c *Client) DelByPrefix(ctx context.Context, prefix string) error {
 	return iter.Err()
 }
 
-// IsNil 判断错误是否为 redis 键不存在
+// IsNil 判断错误是否为 redis 键不存在（哨兵错误 redis.Nil）
 func (c *Client) IsNil(err error) bool {
-	return err != nil && err.Error() == "redis: nil"
+	return errors.Is(err, redis.Nil)
 }
 
 // GetJSON 获取值并反序列化为 JSON 对象

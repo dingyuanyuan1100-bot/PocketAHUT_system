@@ -3,7 +3,7 @@ package application
 import (
 	"context"
 	"fmt"
-	maps0 "maps"
+	"maps"
 	"net/url"
 	"strings"
 
@@ -87,14 +87,14 @@ func buildJwxtVPNURL(path string, params map[string]string) string {
 }
 
 // mergeCookieMaps 合并多个 cookie map（后者覆盖前者）
-func mergeCookieMaps(maps ...map[string]string) map[string]string {
+func mergeCookieMaps(srcMaps ...map[string]string) map[string]string {
 	total := 0
-	for _, m := range maps {
+	for _, m := range srcMaps {
 		total += len(m)
 	}
 	r := make(map[string]string, total)
-	for _, m := range maps {
-		maps0.Copy(r, m)
+	for _, m := range srcMaps {
+		maps.Copy(r, m)
 	}
 	return r
 }
