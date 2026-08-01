@@ -115,7 +115,7 @@ func initServices(in *Input, r *repos) *services {
 	elecClient := client.NewElectricityClient(in.ClientFactory.SharedTransport(), r.extSysUserCred, proxyURL, in.Config.Electricity.Username, in.Config.Electricity.Password)
 	electricitySvc := electricityApp.NewService(&elecClient, r.dormDB)
 
-	jwxtSvc := jwxtApp.NewService(in.ClientFactory.NewJwxtClient(), vpnCasSvc, r.extSysUserDB, r.extSysUserCred, r.jwxtCache)
+	jwxtSvc := jwxtApp.NewService(in.ClientFactory.NewJwxtClient(), vpnCasSvc, r.extSysUserDB, r.extSysUserCred, r.jwxtCache, in.Config.Client.JwxtVpnEnabled)
 
 	chaoxingSvc := chaoxingApp.NewService(
 		in.ClientFactory.NewChaoxingClient(time.Duration(in.Config.Chaoxing.Timeout)*time.Second),

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -146,12 +147,67 @@ func (s *Service) jwxtLoginViaVPN(ctx context.Context, sysUserAccount, password 
 		return nil, err
 	}
 
-	vpnClient := s.vpnCasService.Client()
-
 	vpnCookies, err := s.vpnCasService.EnsureSession(ctx, vpnUser, vpnPass)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "VPN 登录失败", err)
 	}
+
+	// 优先走 SSO 自动登录（sso.jsp），免 jwxt 密码
+	if ssoCookies, ssoErr := s.jwxtLoginViaSSO(ctx, vpnUser, vpnPass, vpnCookies); ssoErr == nil {
+		return ssoCookies, nil
+	}
+
+	// 无 jwxt 密码（forceVpn 仅 VPN 绑定场景）时不再回退表单，避免无限重试
+	if password == "" {
+		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "SSO 自动登录失败")
+	}
+
+	return s.jwxtLoginViaForm(ctx, sysUserAccount, password, vpnUser, vpnPass, vpnCookies)
+}
+
+// jwxtLoginViaSSO 通过 VPN CAS 会话自动登录 jwxt
+// 原理：VPN 网关对 cas.ahut.edu.cn 的 CAS 登录请求已具备认证会话，
+// 直接访问 cas.ahut.edu.cn/cas/login?service=jwxt...sso.jsp 即可触发
+// CAS → jwxt 的 SSO 自动登录（无需 sso.jsp、无需 jwxt 密码、无需 JSESSIONID 显式获取）。
+// 顺序必须为：TriggerSession（初始化上游）→ cas.ahut.edu.cn/cas/login（触发 SSO）
+func (s *Service) jwxtLoginViaSSO(ctx context.Context, vpnUser, vpnPass string, vpnCookies map[string]string) (map[string]string, error) {
+	vpnClient := s.vpnCasService.Client()
+
+	// 1. 初始化 jwxt 上游会话
+	s.vpnCasService.SyncCookies(ctx, vpnUser, vpnPass, vpnCookies, "jwxt.ahut.edu.cn", "http", "/")
+
+	// 2. 访问 cas.ahut.edu.cn/cas/login 触发 CAS→jwxt SSO 自动登录
+	casHash := vpncasDomain.DomainToVpnHash("cas.ahut.edu.cn")
+	service := url.QueryEscape("http://jwxt.ahut.edu.cn/jsxsd/sso.jsp")
+	casURL := fmt.Sprintf("%s/https/%s/cas/login?service=%s", client.VpnCasBaseURL, casHash, service)
+	body, err := vpnClient.ProxyRequest(ctx, "GET", casURL, vpnCookies, nil, nil)
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "SSO 触发请求失败", err)
+	}
+
+	// 3. 校验 SSO 是否成功：响应应为已登录的 jwxt 页面（含主框架特征）
+	if !isJwxtLoggedInBody(body) {
+		return nil, errors.New("SSO 自动登录未生效")
+	}
+
+	// 4. 通过 cookie 同步通道取回会话（尽力而为，部分场景下 VPN 网关自动注入会话）
+	postAuthCookies := s.vpnCasService.SyncCookies(ctx, vpnUser, vpnPass, vpnCookies, "jwxt.ahut.edu.cn", "http", "/")
+
+	return mergeCookieMaps(vpnCookies, postAuthCookies), nil
+}
+
+// isJwxtLoggedInBody 判断 SSO 响应是否为已登录的 jwxt 页面
+func isJwxtLoggedInBody(body []byte) bool {
+	s := string(body)
+	// 已登录主框架特征：包含用户主菜单/iframe xsMain，且不是登录页
+	return (strings.Contains(s, "xsMain.jsp") || strings.Contains(s, "xsMain_new.jsp") ||
+		strings.Contains(s, "教学一体化服务平台")) &&
+		!strings.Contains(s, "<title>登录</title>")
+}
+
+// jwxtLoginViaForm 通过 VPN 提交教务系统登录表单（LoginToXk），SSO 不可用时的回退路径
+func (s *Service) jwxtLoginViaForm(ctx context.Context, sysUserAccount, password, vpnUser, vpnPass string, vpnCookies map[string]string) (map[string]string, error) {
+	vpnClient := s.vpnCasService.Client()
 
 	preAuthCookies := s.vpnCasService.SyncCookies(ctx, vpnUser, vpnPass, vpnCookies, "jwxt.ahut.edu.cn", "http", "/")
 	// preAuthCookies 是 best-effort: VPN 重新登录后上游 jar 为空，无 JSESSIONID 属于正常
@@ -269,16 +325,31 @@ type doVPNFn func(vpnCookies map[string]string) ([]byte, error)
 
 // jwxtVPNWithRetry VPN 代理请求通用重试逻辑：凭证解析 → VPN 会话确保 → 请求 → VPN/jwxt 过期重试
 func (s *Service) jwxtVPNWithRetry(ctx context.Context, userID, method, path string, params map[string]string, doFn doVPNFn) ([]byte, error) {
-	sysUserAccount, password, err := s.resolveJwxtCreds(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx, sysUserAccount)
-	if err != nil {
-		return nil, err
+	var (
+		sysUserAccount, password string
+		vpnUser, vpnPass          string
+		err                       error
+	)
+
+	if s.forceVpn {
+		// forceVpn：仅 VPN 绑定，SSO 自动登录，无需 jwxt 绑定查询
+		vpnUser, vpnPass, err = s.resolveVpnByUserID(ctx, userID)
+		if err != nil {
+			return nil, err
+		}
+		sysUserAccount = vpnUser
+	} else {
+		sysUserAccount, password, err = s.resolveJwxtCreds(ctx, userID)
+		if err != nil {
+			return nil, err
+		}
+		vpnUser, vpnPass, err = s.resolveVPNCreds(ctx, sysUserAccount)
+		if err != nil {
+			return nil, err
+		}
 	}
 
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		// 指数退避: 200ms → 400ms → 800ms → 1.6s → 3.2s，减轻上游压力
 		time.Sleep(time.Duration(200<<i) * time.Millisecond)
 		vpnCookies, err := s.vpnCasService.EnsureSession(ctx, vpnUser, vpnPass)
@@ -300,8 +371,13 @@ func (s *Service) jwxtVPNWithRetry(ctx context.Context, userID, method, path str
 			return body, nil
 		}
 
-		if _, err := s.jwxtLoginViaVPN(ctx, sysUserAccount, password); err != nil {
+		// 重新登录（SSO 或表单）并合并新 cookies，确保下次 doFn 携带最新 JSESSIONID
+		freshCookies, err := s.jwxtLoginViaVPN(ctx, sysUserAccount, password)
+		if err != nil {
 			return nil, err
+		}
+		for k, v := range freshCookies {
+			vpnCookies[k] = v
 		}
 	}
 	return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "登录凭证异常，请重新绑定教务系统")

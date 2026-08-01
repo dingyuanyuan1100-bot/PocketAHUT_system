@@ -41,6 +41,15 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "请求已取消", err)
 	}
 
+	// 全局强制 VPN：只走 VPN 登录，未绑定 VPN 时明确报错，不直连兜底
+	if s.forceVpn {
+		cookies, err := s.jwxtLoginViaVPN(ctx, sysUserAccount, password)
+		if err != nil {
+			return nil, err
+		}
+		return s.finalizeBind(ctx, userID, sysUserAccount, password, cookies)
+	}
+
 	// 如果已有 VPN 绑定，优先通过 VPN 登录；VPN 未绑定或失败时兜底直连
 	vpnAccount, _, vpnCredErr := s.resolveVPNCreds(ctx, sysUserAccount)
 	if vpnCredErr == nil {
