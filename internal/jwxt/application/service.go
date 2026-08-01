@@ -3,8 +3,8 @@ package application
 import (
 	"context"
 
-	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
@@ -70,7 +70,7 @@ func (s *Service) resolveJwxtCreds(ctx context.Context, userID string) (sysUserA
 func (s *Service) resolveVpnByUserID(ctx context.Context, userID string) (vpnUser, vpnPass string, err error) {
 	vpn, verr := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, extSysUserCache.VpnCasSysCode)
 	if verr != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "VPN 未绑定", verr)
+		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定", verr)
 	}
 	return vpn.Username, vpn.Password, nil
 }
@@ -79,7 +79,7 @@ func (s *Service) resolveVpnByUserID(ctx context.Context, userID string) (vpnUse
 func (s *Service) resolveVPNCreds(ctx context.Context, sysUserAccount string) (string, string, error) {
 	vpnUser, err := s.extSysUserRepo.GetSysUserByUsername(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode)
 	if err != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "VPN 未绑定", err)
+		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定", err)
 	}
 	return vpnUser.Username, vpnUser.Password, nil
 }

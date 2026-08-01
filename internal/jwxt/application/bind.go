@@ -50,7 +50,7 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 		return s.finalizeBind(ctx, userID, sysUserAccount, password, cookies)
 	}
 
-	// 如果已有 VPN 绑定，优先通过 VPN 登录；VPN 未绑定或失败时兜底直连
+	// 如果已有 VPN 绑定，优先通过 VPN 登录；智慧校园未绑定或失败时兜底直连
 	vpnAccount, _, vpnCredErr := s.resolveVPNCreds(ctx, sysUserAccount)
 	if vpnCredErr == nil {
 		cookies, loginErr := s.jwxtLoginViaVPN(ctx, sysUserAccount, password)
@@ -60,7 +60,7 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 		// VPN 登录失败（如密码过期/凭据无效），清除残留 VPN 凭据，避免下次优先重试
 		_ = s.sysCredRepo.Delete(ctx, vpnAccount, extSysUserCache.VpnCasSysCode)
 	}
-	// VPN 未绑定或 VPN 登录失败，尝试直连
+	// 智慧校园未绑定或 VPN 登录失败，尝试直连
 	cookies, loginErr := s.jwxtClient.JwxtLogin(ctx, sysUserAccount, password)
 	if loginErr != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeLoginFailed, "登录失败", loginErr)
