@@ -43,7 +43,7 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 
 	// 全局强制 VPN：只走 VPN 登录，未绑定 VPN 时明确报错，不直连兜底
 	if s.forceVpn {
-		cookies, err := s.jwxtLoginViaVPN(ctx, sysUserAccount, password)
+		cookies, err := s.vpnLogin(ctx, sysUserAccount, password)
 		if err != nil {
 			return nil, err
 		}
@@ -53,7 +53,7 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 	// 如果已有 VPN 绑定，优先通过 VPN 登录；智慧校园未绑定或失败时兜底直连
 	vpnAccount, _, vpnCredErr := s.resolveVPNCreds(ctx, sysUserAccount)
 	if vpnCredErr == nil {
-		cookies, loginErr := s.jwxtLoginViaVPN(ctx, sysUserAccount, password)
+		cookies, loginErr := s.vpnLogin(ctx, sysUserAccount, password)
 		if loginErr == nil {
 			return s.finalizeBind(ctx, userID, sysUserAccount, password, cookies)
 		}
@@ -66,4 +66,13 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 		return nil, apperror.WrapAppError(apperror.ErrCodeLoginFailed, "登录失败", loginErr)
 	}
 	return s.finalizeBind(ctx, userID, sysUserAccount, password, cookies)
+}
+
+// vpnLogin 通过 VPN 会话管理接口完成登录（SSO 优先，表单回退）
+func (s *Service) vpnLogin(ctx context.Context, sysUserAccount, password string) (map[string]string, error) {
+	vpnMgr, err := s.requireVpnManager()
+	if err != nil {
+		return nil, err
+	}
+	return vpnMgr.LoginVPN(ctx, sysUserAccount, password)
 }

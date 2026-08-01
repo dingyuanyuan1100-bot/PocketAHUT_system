@@ -5,6 +5,7 @@ import (
 	"crypto/cipher"
 	"encoding/hex"
 	"fmt"
+	"sync"
 )
 
 // VPN Hash 算法
@@ -17,9 +18,21 @@ const (
 	vpnIv     = "wrdvpnisthebest!"                 // 16 字节初始向量
 )
 
+// hashCache 已计算过的域名 → hash 缓存，避免每次请求重复 AES 加密
+var hashCache sync.Map
+
 // DomainToVpnHash 内部域名 → VPN Hash
-// 使用 AES-128-CFB 加密，兼容 webvpn-converter 项目
+// 使用 AES-128-CFB 加密，兼容 webvpn-converter 项目；结果按域名缓存
 func DomainToVpnHash(domain string) string {
+	if cached, ok := hashCache.Load(domain); ok {
+		return cached.(string)
+	}
+	hash := computeDomainHash(domain)
+	hashCache.Store(domain, hash)
+	return hash
+}
+
+func computeDomainHash(domain string) string {
 	key := []byte(vpnKey)
 	iv := []byte(vpnIv)
 
@@ -126,6 +139,12 @@ var VpnHashMapping = map[string]VpnSystemInfo{
 		Hash:     DomainToVpnHash("cas.paas.ahut.edu.cn"),
 		Protocol: "https",
 		Host:     "cas.paas.ahut.edu.cn",
+	},
+	// casSSO: jwxt SSO 登录使用的 CAS 域名（与统一认证 cas.paas 不同）
+	"casSSO": {
+		Hash:     DomainToVpnHash("cas.ahut.edu.cn"),
+		Protocol: "https",
+		Host:     "cas.ahut.edu.cn",
 	},
 	"jwxt": {
 		Hash:     DomainToVpnHash("jwxt.ahut.edu.cn"),
