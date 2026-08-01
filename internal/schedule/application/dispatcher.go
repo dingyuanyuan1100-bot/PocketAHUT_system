@@ -38,16 +38,14 @@ func (s *Scheduler) dispatch(ctx context.Context, task *schedulerTask) {
 	})
 }
 
+// autoDisableFailCount 连续失败达到该次数后自动禁用任务。
+const autoDisableFailCount = 3
+
 // maybeAutoDisable 连续失败达阈值时禁用任务并移出队列；返回 true 表示已处理(调用方无需继续入队)。
 func (s *Scheduler) maybeAutoDisable(ctx context.Context, task *schedulerTask) bool {
-	disableCount := s.disableCountFor(task.schedule.TaskType)
-	// 配置为 0 表示不启用自动禁用
-	if disableCount <= 0 {
-		return false
-	}
 	// FailCount 在下方统一递增；此处用“本次失败后”的计数值判断
 	nextFailCount := task.schedule.FailCount + 1
-	if nextFailCount < disableCount {
+	if nextFailCount < autoDisableFailCount {
 		return false
 	}
 
@@ -59,18 +57,6 @@ func (s *Scheduler) maybeAutoDisable(ctx context.Context, task *schedulerTask) b
 	logger.SysLog(fmt.Sprintf("定时调度器: 连续失败 %d 次达阈值，已自动禁用 task_config_id=%d user=%d type=%s",
 		nextFailCount, task.schedule.TaskConfigID, task.schedule.UserID, task.schedule.TaskType))
 	return true
-}
-
-// disableCountFor 返回指定任务类型的自动禁用阈值(连续失败次数)，配置为 0 时禁用该特性。
-func (s *Scheduler) disableCountFor(taskType string) int {
-	switch taskType {
-	case userDB.TaskTypeElectricity:
-		return s.elecDisableCount
-	case userDB.TaskTypeGrade:
-		return s.gradeDisableCount
-	default:
-		return 0
-	}
 }
 // executeTask 根据任务类型匹配具体执行器并执行任务。
 func (s *Scheduler) executeTask(ctx context.Context, schedule userDB.UserTaskSchedule) error {

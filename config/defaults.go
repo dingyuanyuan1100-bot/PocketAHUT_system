@@ -72,12 +72,6 @@ func applyDefaults(cfg *Config) {
 	if cfg.Scheduler.RoomThreshold == 0 {
 		cfg.Scheduler.RoomThreshold = 5.0
 	}
-	if cfg.Scheduler.AutoDisableGradeCount == 0 {
-		cfg.Scheduler.AutoDisableGradeCount = 7
-	}
-	if cfg.Scheduler.AutoDisableElectricityCount == 0 {
-		cfg.Scheduler.AutoDisableElectricityCount = 15
-	}
 
 	if cfg.RateLimit.Auth.Rate == 0 {
 		cfg.RateLimit.Auth.Rate = 5

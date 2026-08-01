@@ -381,7 +381,7 @@ func TestSchedulerFinishTaskRecordsFailureAndTruncatesError(t *testing.T) {
 
 func TestSchedulerFinishTaskAutoDisablesAfterThreshold(t *testing.T) {
 	repo := &fakeTaskConfigRepo{}
-	s := NewScheduler(SchedulerConfig{AutoDisableElectricityCount: 3}, SchedulerDeps{UserTaskConfigRepo: repo})
+	s := NewScheduler(SchedulerConfig{}, SchedulerDeps{UserTaskConfigRepo: repo})
 	task := &schedulerTask{schedule: userDB.UserTaskSchedule{
 		TaskConfigID: 4, UserID: 40, TaskType: userDB.TaskTypeElectricity,
 		WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 15, FailCount: 2,
@@ -394,7 +394,7 @@ func TestSchedulerFinishTaskAutoDisablesAfterThreshold(t *testing.T) {
 
 	s.finishTask(context.Background(), heapTask, false, errors.New("boom"))
 
-	// 达阈值(3):自动禁用落库 + 移出队列,不再入队
+	// 达阈值(固定 3):自动禁用落库 + 移出队列,不再入队
 	require.Equal(t, 1, repo.disableCalls)
 	require.Equal(t, 4, repo.disableTaskID)
 	require.Empty(t, s.queue)
@@ -403,10 +403,10 @@ func TestSchedulerFinishTaskAutoDisablesAfterThreshold(t *testing.T) {
 
 func TestSchedulerFinishTaskBelowThresholdKeepsRetrying(t *testing.T) {
 	repo := &fakeTaskConfigRepo{}
-	s := NewScheduler(SchedulerConfig{AutoDisableElectricityCount: 5}, SchedulerDeps{UserTaskConfigRepo: repo})
+	s := NewScheduler(SchedulerConfig{}, SchedulerDeps{UserTaskConfigRepo: repo})
 	task := &schedulerTask{schedule: userDB.UserTaskSchedule{
 		TaskConfigID: 4, UserID: 40, TaskType: userDB.TaskTypeElectricity,
-		WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 15, FailCount: 2,
+		WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 15, FailCount: 1,
 	}, index: -1}
 	s.mu.Lock()
 	s.pushOrReplaceLocked(task)
@@ -415,10 +415,10 @@ func TestSchedulerFinishTaskBelowThresholdKeepsRetrying(t *testing.T) {
 
 	s.finishTask(context.Background(), heapTask, false, errors.New("boom"))
 
-	// 未达阈值:不自动禁用,继续累计 FailCount 并入队
+	// 未达阈值(3):不自动禁用,继续累计 FailCount 并入队
 	require.Zero(t, repo.disableCalls)
 	require.Len(t, s.queue, 1)
-	require.Equal(t, 3, s.tasks[4].schedule.FailCount)
+	require.Equal(t, 2, s.tasks[4].schedule.FailCount)
 }
 
 func TestSchedulerFinishTaskUsesPlannedTimeForNextRun(t *testing.T) {

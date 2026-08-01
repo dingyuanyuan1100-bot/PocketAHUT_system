@@ -185,10 +185,8 @@ func initScheduler(in *Input, r *repos, svcs *services) router.Registrant {
 
 	if in.Config.Scheduler.Enabled {
 		schedulerCfg := schedulerApp.SchedulerConfig{
-			AirThreshold:                in.Config.Scheduler.AirThreshold,
-			RoomThreshold:               in.Config.Scheduler.RoomThreshold,
-			AutoDisableGradeCount:       in.Config.Scheduler.AutoDisableGradeCount,
-			AutoDisableElectricityCount: in.Config.Scheduler.AutoDisableElectricityCount,
+			AirThreshold:  in.Config.Scheduler.AirThreshold,
+			RoomThreshold: in.Config.Scheduler.RoomThreshold,
 		}
 		sch := schedulerApp.NewScheduler(schedulerCfg, schedulerApp.SchedulerDeps{
 			ElectricityService: svcs.electricitySvc,

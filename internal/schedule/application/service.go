@@ -6,10 +6,8 @@ import (
 	htmltemplate "html/template"
 	"strconv"
 	"sync"
-	"time"
 
 	"github.com/domye/campus/internal/client"
-	"github.com/domye/campus/pkg/constants"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	dormDB "github.com/domye/campus/storage/database/dorm"
@@ -20,10 +18,8 @@ import (
 
 // SchedulerConfig 调度器配置参数
 type SchedulerConfig struct {
-	AirThreshold               float64
-	RoomThreshold              float64
-	AutoDisableGradeCount      int // 成绩任务连续失败次数阈值(0=不自动禁用)
-	AutoDisableElectricityCount int // 电费任务连续失败次数阈值(0=不自动禁用)
+	AirThreshold  float64
+	RoomThreshold float64
 }
 
 // TaskConfigService 处理用户定时任务配置用例。
@@ -120,9 +116,6 @@ type Scheduler struct {
 	mailGW             client.MailGateway
 	airThreshold       float64
 	roomThreshold      float64
-	gradeDisableCount  int
-	elecDisableCount   int
-	gradeTimeout       time.Duration
 	sem                chan struct{}
 	semCap             int
 	electricityTmpl    *htmltemplate.Template
@@ -184,9 +177,6 @@ func NewScheduler(cfg SchedulerConfig, deps SchedulerDeps) *Scheduler {
 		mailGW:             deps.MailGW,
 		airThreshold:       cfg.AirThreshold,
 		roomThreshold:      cfg.RoomThreshold,
-		gradeDisableCount:  cfg.AutoDisableGradeCount,
-		elecDisableCount:   cfg.AutoDisableElectricityCount,
-		gradeTimeout:       time.Duration(constants.JwxtGradeQueryTimeoutSeconds) * time.Second,
 		sem:                make(chan struct{}, semCap),
 		semCap:             semCap,
 		kvRepo:             deps.KvRepo,

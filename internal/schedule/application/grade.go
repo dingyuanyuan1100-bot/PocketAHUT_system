@@ -13,6 +13,7 @@ import (
 	"github.com/domye/campus/internal/client"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/timeutil"
 	userDB "github.com/domye/campus/storage/database/user"
@@ -55,8 +56,8 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskSchedul
 
 	uid := fmt.Sprintf("%d", cfg.UserID)
 
-	// 教务请求超时控制：防止因教务系统无响应导致 goroutine 泄漏
-	reqCtx, cancel := context.WithTimeout(ctx, s.gradeTimeout)
+	// 教务请求超时控制：防止因教务系统无响应导致 goroutine 泄漏，与 client 层统一超时
+	reqCtx, cancel := context.WithTimeout(ctx, httputil.DefaultHTTPTimeout)
 	defer cancel()
 
 	grades, err := s.jwxtService.GetJwxtGradesWithPlan(reqCtx, uid, jwxtApp.JwxtGradeQueryRequest{

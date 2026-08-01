@@ -93,11 +93,9 @@ type EmailVerifyConfig struct {
 }
 
 type SchedulerConfig struct {
-	Enabled                      bool    `toml:"enabled"`
-	AirThreshold                 float64 `toml:"air_threshold"`
-	RoomThreshold                float64 `toml:"room_threshold"`
-	AutoDisableGradeCount        int     `toml:"auto_disable_grade_count"`
-	AutoDisableElectricityCount  int     `toml:"auto_disable_electricity_count"`
+	Enabled       bool    `toml:"enabled"`
+	AirThreshold  float64 `toml:"air_threshold"`
+	RoomThreshold float64 `toml:"room_threshold"`
 }
 
 // CanteenConfig 食堂缓存 TTL 配置（单位：秒）

@@ -55,11 +55,9 @@ func fullTestConfig() Config {
 			SendGap:    120,
 		},
 		Scheduler: SchedulerConfig{
-			Enabled:                    true,
-			AirThreshold:               11.5,
-			RoomThreshold:              6.5,
-			AutoDisableGradeCount:       8,
-			AutoDisableElectricityCount: 16,
+			Enabled:       true,
+			AirThreshold:  11.5,
+			RoomThreshold: 6.5,
 		},
 		WeChat: WeChatConfig{
 			AppID:     "wx-app-id",
@@ -112,8 +110,6 @@ func TestSetForTestingExposesEmailVerifyAndSchedulerGetters(t *testing.T) {
 	require.True(t, cfg.Scheduler.Enabled)
 	require.Equal(t, 11.5, cfg.Scheduler.AirThreshold)
 	require.Equal(t, 6.5, cfg.Scheduler.RoomThreshold)
-	require.Equal(t, 8, cfg.Scheduler.AutoDisableGradeCount)
-	require.Equal(t, 16, cfg.Scheduler.AutoDisableElectricityCount)
 }
 
 func TestSetForTestingExposesRateLimitGetters(t *testing.T) {
@@ -205,8 +201,6 @@ func TestSetForTestingAppliesDefaultsAndTrimsValues(t *testing.T) {
 	require.False(t, cfg.Scheduler.Enabled)
 	require.Equal(t, 10.0, cfg.Scheduler.AirThreshold)
 	require.Equal(t, 5.0, cfg.Scheduler.RoomThreshold)
-	require.Equal(t, 7, cfg.Scheduler.AutoDisableGradeCount)
-	require.Equal(t, 15, cfg.Scheduler.AutoDisableElectricityCount)
 	// rate limit 默认值
 	rl := cfg.RateLimit
 	require.Equal(t, 5.0, rl.Auth.Rate)
