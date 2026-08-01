@@ -141,8 +141,7 @@ func (h *Handler) AdminListCategories(c *gin.Context) {
 // @Router /admin/campus-map/categories/{id} [put]
 func (h *Handler) AdminSaveCategory(c *gin.Context) {
 	var req application.SaveCategoryRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	if id := httputil.GetPathInt(c, "id"); id > 0 {
@@ -222,8 +221,7 @@ func (h *Handler) AdminGetPlace(c *gin.Context) {
 // @Router /admin/campus-map/places/{id} [put]
 func (h *Handler) AdminSavePlace(c *gin.Context) {
 	var req application.SavePlaceRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	if id := httputil.GetPathInt(c, "id"); id > 0 {

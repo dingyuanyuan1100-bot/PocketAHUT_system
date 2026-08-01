@@ -62,8 +62,7 @@ func (h *CommentHandler) CreateComment(c *gin.Context) {
 		return
 	}
 	var req createCommentRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	comment, err := h.svc.Create(c.Request.Context(), windowID, userID, req.Content)
@@ -168,8 +167,7 @@ func (h *CommentHandler) AdminApproveComment(c *gin.Context) {
 		return
 	}
 	var req approveCommentRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	if err := h.svc.AdminApprove(c.Request.Context(), commentID, req.Status); err != nil {

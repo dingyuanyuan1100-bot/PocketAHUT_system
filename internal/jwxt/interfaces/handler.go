@@ -10,9 +10,9 @@ import (
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/timeutil"
 
-	"github.com/gin-gonic/gin"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
+	"github.com/gin-gonic/gin"
 )
 
 // ServiceInterface 教务系统业务接口，便于测试 mock
@@ -62,8 +62,7 @@ func (h *Handler) GetJwxtTextbooks(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
 	var req application.JwxtTextbookRequest
-	if err := c.ShouldBindQuery(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindQuery(c, &req) {
 		return
 	}
 	if req.Xnxqid == "" {
@@ -96,8 +95,7 @@ func (h *Handler) GetJwxtGrades(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
 	var req application.JwxtGradeQueryRequest
-	if err := c.ShouldBindQuery(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindQuery(c, &req) {
 		return
 	}
 
@@ -126,8 +124,7 @@ func (h *Handler) GetJwxtGradeDetail(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
 	var req application.JwxtGradeDetailRequest
-	if err := c.ShouldBindQuery(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindQuery(c, &req) {
 		return
 	}
 	if req.Jx0404id == "" || req.Cj0708id == "" || req.Zcj == "" {
@@ -158,8 +155,7 @@ func (h *Handler) GetJwxtExamSchedule(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
 	var req application.JwxtExamScheduleRequest
-	if err := c.ShouldBindQuery(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindQuery(c, &req) {
 		return
 	}
 	grade, err := h.svc.GetJwxtExamSchedule(c.Request.Context(), userID, req)
@@ -189,8 +185,7 @@ func (h *Handler) GetJwxtTrainingPlan(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
 	var filter application.JwxtTrainingPlanFilter
-	if err := c.ShouldBindQuery(&filter); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindQuery(c, &filter) {
 		return
 	}
 
@@ -235,8 +230,7 @@ func (h *Handler) GetJwxtClassSchedule(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
 	var req application.JwxtClassScheduleRequest
-	if err := c.ShouldBindQuery(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindQuery(c, &req) {
 		return
 	}
 	body, err := h.svc.GetJwxtClassSchedule(c.Request.Context(), userID, req)

@@ -6,6 +6,7 @@ import (
 	"github.com/domye/campus/internal/perf_metrics/application"
 	"github.com/domye/campus/internal/perf_metrics/domain"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -111,8 +112,7 @@ func (h *Handler) ListPaths(c *gin.Context) {
 // CreatePath 添加受控路径
 func (h *Handler) CreatePath(c *gin.Context) {
 	var input MonitoredPathInput
-	if err := c.ShouldBindJSON(&input); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &input) {
 		return
 	}
 
@@ -143,8 +143,7 @@ func (h *Handler) UpdatePath(c *gin.Context) {
 	}
 
 	var input MonitoredPathInput
-	if err := c.ShouldBindJSON(&input); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &input) {
 		return
 	}
 

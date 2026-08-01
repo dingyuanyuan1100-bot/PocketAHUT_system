@@ -5,10 +5,10 @@ import (
 
 	"github.com/domye/campus/internal/notification/application"
 	notifDomain "github.com/domye/campus/internal/notification/domain"
-	"github.com/domye/campus/pkg/httputil"
-	"github.com/gin-gonic/gin"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
+	"github.com/gin-gonic/gin"
 )
 
 // ServiceInterface 通知公告业务接口，便于测试 mock
@@ -84,8 +84,7 @@ func (h *Handler) List(c *gin.Context) {
 // @Router /admin/notification [post]
 func (h *Handler) Create(c *gin.Context) {
 	var req notifDomain.CreateNotificationReq
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	if req.Title == "" {
@@ -130,8 +129,7 @@ func (h *Handler) Update(c *gin.Context) {
 		return
 	}
 	var req notifDomain.UpdateNotificationReq
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	if req.Title == "" {

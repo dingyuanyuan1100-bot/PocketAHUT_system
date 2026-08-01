@@ -37,8 +37,7 @@ func (h *Handler) ListCategories(c *gin.Context) {
 // @Router /admin/dish-category [post]
 func (h *Handler) CreateCategory(c *gin.Context) {
 	var req application.CreateCategoryRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	cat, err := h.svc.CreateCategory(c.Request.Context(), &req)
@@ -66,8 +65,7 @@ func (h *Handler) UpdateCategory(c *gin.Context) {
 		return
 	}
 	var data map[string]any
-	if err := c.ShouldBindJSON(&data); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &data) {
 		return
 	}
 	delete(data, "id")

@@ -4,6 +4,7 @@ import (
 	userApp "github.com/domye/campus/internal/user/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -40,8 +41,7 @@ func (h *SysBindHandler) SysBind(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
 	var req userApp.BindRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 
@@ -97,8 +97,7 @@ func (h *SysBindHandler) SysStatus(c *gin.Context) {
 	}
 
 	var req userApp.CheckBindStatusRequest
-	if err := c.ShouldBindQuery(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindQuery(c, &req) {
 		return
 	}
 	err := h.svc.CheckBindStatus(c.Request.Context(), userID, req.SysCode)
@@ -127,8 +126,7 @@ func (h *SysBindHandler) SysUnbind(c *gin.Context) {
 	}
 
 	var req userApp.UnbindRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 
@@ -158,8 +156,7 @@ func (h *SysBindHandler) SysVpnToggle(c *gin.Context) {
 	}
 
 	var req userApp.VpnToggleRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 

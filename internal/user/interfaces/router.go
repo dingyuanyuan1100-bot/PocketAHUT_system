@@ -23,7 +23,7 @@ func RegisterRoutes(h *Handler, sysBindH *SysBindHandler) router.Registrant {
 				publicGroup.POST("/token/refresh", h.RefreshToken)
 				publicGroup.POST("/logout", h.Logout)
 				publicGroup.POST("/wechat/login", h.WeChatLogin)
-			publicGroup.POST("/email/login", h.EmailLogin)
+				publicGroup.POST("/email/login", h.EmailLogin)
 			}
 
 			// 需要认证的接口 — 一般限流
