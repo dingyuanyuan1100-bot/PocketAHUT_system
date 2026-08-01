@@ -13,7 +13,7 @@ import (
 
 // Proxy 通过 VPN 代理请求，遇登录页/session 过期自动重登重试（首次不等待，重试指数退避）
 func (s *Service) Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error) {
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		if i > 0 {
 			// 重试退避: 200ms → 400ms → 800ms → 1.6s，首次请求不等待
 			time.Sleep(time.Duration(200<<(i-1)) * time.Millisecond)
@@ -28,21 +28,23 @@ func (s *Service) Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error
 			return nil, err
 		}
 
+		// VPN 会话失效：清凭证后下轮 EnsureSession 自动重登
 		if client.IsVpnLoginPage(body) {
 			_ = s.sysCredRepo.Delete(ctx, req.VpnUser, extSysUserCache.VpnCasSysCode)
 			continue
 		}
 
-		if req.IsExpired == nil || !req.IsExpired(body) {
-			return body, nil
+		// jwxt 侧 session 过期：直接 SSO/表单重登并合并新会话
+		if req.IsExpired != nil && req.IsExpired(body) {
+			freshCookies, err := s.loginVPNWithCreds(ctx, req.LoginAccount, req.LoginPassword, req.VpnUser, req.VpnPass)
+			if err != nil {
+				return nil, err
+			}
+			maps.Copy(vpnCookies, freshCookies)
+			continue
 		}
 
-		// 重新登录（SSO 或表单），复用已解析的 VPN 凭证避免重复查询
-		freshCookies, err := s.loginVPNWithCreds(ctx, req.LoginAccount, req.LoginPassword, req.VpnUser, req.VpnPass)
-		if err != nil {
-			return nil, err
-		}
-		maps.Copy(vpnCookies, freshCookies)
+		return body, nil
 	}
 	return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "登录凭证异常，请重新绑定教务系统")
 }

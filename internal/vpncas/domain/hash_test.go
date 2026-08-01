@@ -55,3 +55,18 @@ func TestBuildVpnURLAddsPathSlash(t *testing.T) {
 		vpncasdomain.BuildVpnURL(domain, "/portal/login", "https"),
 	)
 }
+
+// TestDomainToVpnHashCached 验证 hash 缓存返回稳定结果（同域名多次调用一致）
+func TestDomainToVpnHashCached(t *testing.T) {
+	domain := "jwxt.ahut.edu.cn"
+	h1 := vpncasdomain.DomainToVpnHash(domain)
+	h2 := vpncasdomain.DomainToVpnHash(domain)
+	h3 := vpncasdomain.DomainToVpnHash(domain)
+	require.Equal(t, h1, h2)
+	require.Equal(t, h2, h3)
+
+	// 缓存结果必须仍可正确解码回域名（兼容原算法）
+	got, err := vpncasdomain.VpnHashToDomain(h1)
+	require.NoError(t, err)
+	require.Equal(t, domain, got)
+}
