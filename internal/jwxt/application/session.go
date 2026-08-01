@@ -129,7 +129,7 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, method, path 
 		return nil, err
 	}
 
-	for i := 0; i < 5 && clientIsSessionExpired(body); i++ {
+	for i := 0; i < 5 && vpncasApp.IsJwxtSessionExpired(body); i++ {
 		// 指数退避: 200ms → 400ms → 800ms → 1.6s → 3.2s，减轻上游压力
 		time.Sleep(time.Duration(200<<i) * time.Millisecond)
 		currentSessionID, cookies, err = s.ensureSession(ctx, sysUserAccount, password, true)
@@ -142,7 +142,7 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, method, path 
 		}
 	}
 
-	if clientIsSessionExpired(body) {
+	if vpncasApp.IsJwxtSessionExpired(body) {
 		return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "登录凭证异常，请重新绑定教务系统")
 	}
 
@@ -233,23 +233,4 @@ func ensureLeadingSlash(path string) string {
 		return "/" + path
 	}
 	return path
-}
-
-// clientIsSessionExpired 检查 jwxt 响应是否表示 session 过期（直连模式）
-func clientIsSessionExpired(body []byte) bool {
-	return contains(body, "<title>登录</title>") ||
-		contains(body, "LoginToXk") ||
-		contains(body, "请先登录系统")
-}
-
-func contains(body []byte, sub string) bool {
-	if len(sub) == 0 {
-		return true
-	}
-	for i := 0; i+len(sub) <= len(body); i++ {
-		if string(body[i:i+len(sub)]) == sub {
-			return true
-		}
-	}
-	return false
 }
