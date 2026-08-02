@@ -23,6 +23,9 @@ type VpnSessionManager interface {
 	// LoginVPN 完成 VPN 侧登录（SSO 优先，表单回退），返回合并 cookies
 	// password 为空时仅走 SSO，失败不回退表单（forceVpn 仅 VPN 绑定场景）
 	LoginVPN(ctx context.Context, sysUserAccount, password string) (map[string]string, error)
+	// LoginJwxtApp 通过 CAS SSO 自动登录 jwxtapp（本科生教务系统 H5），返回 HS512 JWT token
+	// token 约 4 小时有效，业务接口通过 token header 认证
+	LoginJwxtApp(ctx context.Context, vpnUser, vpnPass string) (string, error)
 }
 
 // VpnProxyRequest VPN 代理请求参数（含重登参数与业务侧过期判定）

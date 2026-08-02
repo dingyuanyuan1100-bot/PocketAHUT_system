@@ -14,4 +14,13 @@ const (
 	SsoLoginPath = "/cas/login"
 	// LoginToXkPath jwxt 表单登录路径
 	LoginToXkPath = "/jsxsd/xk/LoginToXk"
+
+	// JwxtAppHost jwxtapp 智慧教务内部域名（本科生教务系统 H5 应用）
+	JwxtAppHost = "jwxtapp.ahut.edu.cn"
+	// JwxtAppScheme jwxtapp 内部协议
+	JwxtAppScheme = "https"
+	// JwxtAppSsoPath jwxtapp SSO 入口（CAS 登录成功后的回跳地址）
+	JwxtAppSsoPath = "https://jwxtapp.ahut.edu.cn/njwhd/loginSso"
+	// JwxtAppBasePath jwxtapp 业务 API 基础路径（不含域名）
+	JwxtAppBasePath = "/njwhd"
 )

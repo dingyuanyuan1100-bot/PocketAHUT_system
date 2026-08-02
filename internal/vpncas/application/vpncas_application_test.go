@@ -88,6 +88,47 @@ func TestIsJwxtSessionExpired(t *testing.T) {
 	}
 }
 
+// TestJwxtAppTokenRe 验证 loginSso 返回 HTML 中 token 提取逻辑
+func TestJwxtAppTokenRe(t *testing.T) {
+	const realSample = `<script>
+var __vpn_hostname_data = "vpncas.ahut.edu.cn";
+</script>
+<script src="/wengine-vpn/js/main.js?ver=20230223-14" charset="utf-8"></script> <script language='javascript'>vpn_eval((function(){
+window.location.href='//jwxtapp.ahut.edu.cn/sjd/#/casLogin?token=eyJhbGciOiJIUzUxMiJ9.eyJhdWQiOiIyNDkwNzQ1MDYiLCJleHAiOjE3ODU2NTU1ODQyMTksImlhdCI6MTc4NTY0MTE4NDIxOX0.aWIvc53tiPYC87SnrLDvYBGRP-flBkta4KwlTBqeMhTEvAwyMqsS1U3wHk8OyF3w3woBCUdEXvzbo8eHr0nM5Q&userType=2&toMenu=null&ywid=null&toParamId=null'
+
+}
+).toString().slice(12, -2),"");</script>`
+
+	m := jwxtAppTokenRe.FindStringSubmatch(realSample)
+	if len(m) < 2 {
+		t.Fatal("未提取到 token")
+	}
+	want := "eyJhbGciOiJIUzUxMiJ9.eyJhdWQiOiIyNDkwNzQ1MDYiLCJleHAiOjE3ODU2NTU1ODQyMTksImlhdCI6MTc4NTY0MTE4NDIxOX0.aWIvc53tiPYC87SnrLDvYBGRP-flBkta4KwlTBqeMhTEvAwyMqsS1U3wHk8OyF3w3woBCUdEXvzbo8eHr0nM5Q"
+	if m[1] != want {
+		t.Errorf("token 提取错误\ngot  %s\nwant %s", m[1], want)
+	}
+}
+
+func TestJwxtAppTokenReRejectsLoginPage(t *testing.T) {
+	tests := []string{
+		`<html><title>Login - 安徽工业大学</title></html>`, // CAS 登录页(未登录)
+		``,
+		`<html>普通页面</html>`,
+	}
+	for _, body := range tests {
+		if m := jwxtAppTokenRe.FindStringSubmatch(body); len(m) >= 2 {
+			t.Errorf("不应提取到 token: %s", body[:min(len(body), 40)])
+		}
+	}
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
 func TestMergeCookieMaps(t *testing.T) {
 	a := map[string]string{"JSESSIONID": "abc", "keep": "1"}
 	b := map[string]string{"SERVERID_jwxt": "pc121"}

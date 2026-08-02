@@ -117,6 +117,33 @@ func (s *Service) LoginVPN(ctx context.Context, sysUserAccount, password string)
 	return s.loginVPNWithCreds(ctx, sysUserAccount, password, vpnUser, vpnPass)
 }
 
+// LoginJwxtApp 通过 CAS SSO 自动登录 jwxtapp，返回 HS512 JWT token
+// 复用现有 VPN 会话（EnsureSession），不修改已有 jwxt 逻辑。
+// 若旧 VPN ticket 已失效导致 loginSso 未返回 token，强制重登后重试一次。
+func (s *Service) LoginJwxtApp(ctx context.Context, vpnUser, vpnPass string) (string, error) {
+	vpnCookies, err := s.EnsureSession(ctx, vpnUser, vpnPass)
+	if err != nil {
+		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "VPN 登录失败", err)
+	}
+	token, err := s.loginViaJwxtAppSSO(ctx, vpnCookies)
+	if err == nil {
+		return token, nil
+	}
+	// 旧会话失效：强制重登后重试一次
+	if rerr := s.reLogin(ctx, vpnUser, vpnPass); rerr != nil {
+		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp 登录失败", rerr)
+	}
+	freshCookies, cerr := s.loadCookies(ctx, vpnUser)
+	if cerr != nil {
+		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp 登录失败", cerr)
+	}
+	token, retryErr := s.loginViaJwxtAppSSO(ctx, freshCookies)
+	if retryErr != nil {
+		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp SSO 登录失败", retryErr)
+	}
+	return token, nil
+}
+
 // loginVPNWithCreds 使用已解析的 VPN 凭证完成 VPN 登录（SSO 优先，表单回退）
 func (s *Service) loginVPNWithCreds(ctx context.Context, sysUserAccount, password, vpnUser, vpnPass string) (map[string]string, error) {
 	vpnCookies, err := s.EnsureSession(ctx, vpnUser, vpnPass)
