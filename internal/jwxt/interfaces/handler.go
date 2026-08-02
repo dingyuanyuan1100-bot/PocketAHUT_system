@@ -26,7 +26,6 @@ type ServiceInterface interface {
 	GetJwxtClassSchedule(ctx context.Context, userID string, params application.JwxtClassScheduleRequest) ([]byte, error)
 	GetJwxtRankingProof(ctx context.Context, userID string, dyz string) (*application.JwxtRankingProofResponse, error)
 	// jwxtapp 智慧教务 JSON 通道
-	QueryJwxtAppCurrentTerm(ctx context.Context, userID string) (*application.JwxtAppTerm, error)
 	QueryJwxtAppGrade(ctx context.Context, userID, semester string) (*application.JwxtAppGradeResult, error)
 	QueryJwxtAppSchedule(ctx context.Context, userID, semester string) ([]application.JwxtAppCourse, error)
 }
@@ -274,24 +273,6 @@ func (h *Handler) GetJwxtRankingProof(c *gin.Context) {
 	response.Success(c, result)
 }
 
-// GetJwxtAppCurrentTerm godoc
-// @Summary 获取当前学期(jwxtapp)
-// @Description 通过智慧教务 jwxtapp JSON 通道获取当前学期
-// @Tags 教务系统
-// @Security BearerAuth
-// @Success 200 {object} response.Response{data=application.JwxtAppTerm}
-// @Failure 400 {object} response.Response "参数错误或查询失败"
-// @Failure 401 {object} response.Response "未登录"
-// @Router /jwxt/app/current-term [get]
-func (h *Handler) GetJwxtAppCurrentTerm(c *gin.Context) {
-	userID := middleware.GetUserID(c)
-	result, err := h.svc.QueryJwxtAppCurrentTerm(c.Request.Context(), userID)
-	if err != nil {
-		failJwxt(c, err)
-		return
-	}
-	response.Success(c, result)
-}
 
 // GetJwxtAppGrades godoc
 // @Summary 查询学期成绩(jwxtapp JSON)
