@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"net/url"
 
 	"github.com/domye/campus/internal/client"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
@@ -26,19 +28,22 @@ type VpnSessionManager interface {
 	// LoginJwxtApp 通过 CAS SSO 自动登录 jwxtapp（本科生教务系统 H5），返回 HS512 JWT token
 	// token 约 4 小时有效，业务接口通过 token header 认证
 	LoginJwxtApp(ctx context.Context, vpnUser, vpnPass string) (string, error)
+	// JwxtAppRequest 通过 VPN 代理访问 jwxtapp 业务 API（token header + form-urlencoded）
+	// 401 时自动重登一次；path 为 /njwhd 后的路径（如 /student/termGPA）
+	JwxtAppRequest(ctx context.Context, vpnUser, vpnPass, path string, params url.Values, token string) ([]byte, error)
 }
 
 // VpnProxyRequest VPN 代理请求参数（含重登参数与业务侧过期判定）
 type VpnProxyRequest struct {
-	VpnUser string
-	VpnPass string
-	Cookies map[string]string
-	Method  string
-	URL     string
+	VpnUser  string
+	VpnPass  string
+	Cookies  map[string]string
+	Method   string
+	URL      string
 	FormBody map[string]string
-	Headers map[string]string
+	Headers  map[string]string
 	// 重登参数：session 过期时调用 LoginVPN(LoginAccount, LoginPassword)
-	LoginAccount string
+	LoginAccount  string
 	LoginPassword string
 	// IsExpired 业务侧 session 过期判定；nil 表示仅检测 VPN 登录页
 	IsExpired func([]byte) bool
@@ -106,9 +111,7 @@ func (s *Service) refreshCookies(ctx context.Context, account, password string, 
 	if err != nil {
 		return err
 	}
-	for k, v := range fresh {
-		cookies[k] = v
-	}
+	maps.Copy(cookies, fresh)
 	return nil
 }
 
