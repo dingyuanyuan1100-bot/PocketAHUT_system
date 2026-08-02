@@ -9,7 +9,7 @@ import (
 // RegisterRoutes 注册学习通路由。
 func RegisterRoutes(h *Handler) router.Registrant {
 	return func(r gin.IRouter) {
-		grp := r.Group("/api/chaoxing")
+		grp := r.Group("/chaoxing")
 		grp.Use(middleware.APIRateLimit(), middleware.Auth())
 		{
 			grp.GET("/courses", h.GetCourses)
