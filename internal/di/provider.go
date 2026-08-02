@@ -19,6 +19,8 @@ import (
 	laundryIF "github.com/domye/campus/internal/laundry/interfaces"
 	libIF "github.com/domye/campus/internal/library/interfaces"
 	"github.com/domye/campus/internal/mail"
+	networkApp "github.com/domye/campus/internal/network/application"
+	networkIF "github.com/domye/campus/internal/network/interfaces"
 	newsApp "github.com/domye/campus/internal/news/application"
 	newsIF "github.com/domye/campus/internal/news/interfaces"
 	notificationIF "github.com/domye/campus/internal/notification/interfaces"
@@ -123,6 +125,8 @@ func initServices(in *Input, r *repos) *services {
 		r.extSysUserDB,
 	)
 
+	networkSvc := networkApp.NewService(vpnCasSvc, r.extSysUserDB, r.extSysUserCred)
+
 	return &services{
 		vpnCasSvc:      vpnCasSvc,
 		mailSvc:        mailSvc,
@@ -130,6 +134,7 @@ func initServices(in *Input, r *repos) *services {
 		electricitySvc: electricitySvc,
 		jwxtSvc:        jwxtSvc,
 		chaoxingSvc:    chaoxingSvc,
+		networkSvc:     networkSvc,
 	}
 }
 
@@ -155,6 +160,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 		libIF.Provide(in.ClientFactory),
 		chaoxingIF.Provide(svcs.chaoxingSvc),
 		newsIF.Provide(svcs.vpnCasSvc, newsApp.NewService(r.newsCache, in.Config.Client.HTTPProxy, svcs.vpnCasSvc)),
+		networkIF.Provide(svcs.networkSvc),
 		notificationIF.Provide(r.notifDB, r.notifCache),
 		statusIF.Provide(in.Shutdown, r.logDB),
 		userIF.Provide(&userIF.ProvideDeps{

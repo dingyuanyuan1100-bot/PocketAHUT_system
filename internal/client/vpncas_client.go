@@ -1,6 +1,7 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -200,6 +201,26 @@ func (c *VpnCasClient) TriggerSession(ctx context.Context, cookies map[string]st
 	}
 }
 
+// GetLocation 执行一次不跟随重定向的 GET，返回响应头 Location（用于 CAS ticket 提取）
+// 支持并发调用。
+func (c *VpnCasClient) GetLocation(ctx context.Context, cookies map[string]string, url string) (string, error) {
+	client := &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }}
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	if err != nil {
+		return "", err
+	}
+	for k, v := range cookies {
+		req.AddCookie(&http.Cookie{Name: k, Value: v})
+	}
+	req.Header.Set("User-Agent", constants.UA)
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	return resp.Header.Get("Location"), nil
+}
+
 // ---------- 工具函数 ----------
 
 // BuildVPNURL 根据系统标识和内部路径构建 VPN 代理 URL
@@ -231,10 +252,10 @@ func HasVpnTicket(cookies map[string]string) bool {
 
 // IsVpnLoginPage 检查响应是否为 VPN 登录页
 func IsVpnLoginPage(body []byte) bool {
-	s := string(body)
-	return strings.Contains(s, `name="execution"`) &&
-		strings.Contains(s, `name="username"`) &&
-		strings.Contains(s, `name="password"`)
+	// 使用 bytes.Contains 避免多次 string() 拷贝（代理请求热路径）
+	return bytes.Contains(body, []byte(`name="execution"`)) &&
+		bytes.Contains(body, []byte(`name="username"`)) &&
+		bytes.Contains(body, []byte(`name="password"`))
 }
 
 // ParseCookieSyncResponse 解析 Cookie 同步响应 "JSESSIONID=xxx; SERVERID_jwxt=xxx"

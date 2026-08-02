@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/domye/campus/internal/client"
@@ -53,4 +54,36 @@ func isJwxtLoggedInBody(body []byte) bool {
 	return (strings.Contains(s, "xsMain.jsp") || strings.Contains(s, "xsMain_new.jsp") ||
 		strings.Contains(s, "教学一体化服务平台")) &&
 		!strings.Contains(s, "<title>登录</title>")
+}
+
+// jwxtAppTokenRe 提取 loginSso 返回 HTML 中内嵌的 HS512 JWT token
+// 格式: window.location.href='//jwxtapp.ahut.edu.cn/sjd/#/casLogin?token=JWT&userType=2'
+var jwxtAppTokenRe = regexp.MustCompile(`casLogin\?token=([^&'"\s]+)`)
+
+// loginViaJwxtAppSSO 通过 VPN CAS 会话自动登录 jwxtapp 并提取 JWT token
+// 原理：与 jwxt SSO 相同，VPN 网关对 cas.paas.ahut.edu.cn 的 CAS 登录请求已具备认证会话，
+// 访问 cas.paas.ahut.edu.cn/cas/login?service=jwxtapp loginSso 即可触发 CAS → jwxtapp 自动登录，
+// loginSso 返回 HTML 内含跳转到 sjd/#/casLogin?token=JWT 的 JS，提取该 token 即为业务认证凭证。
+// 返回 HS512 JWT（约 4 小时有效），业务接口通过 token header 认证。
+func (s *Service) loginViaJwxtAppSSO(ctx context.Context, vpnCookies map[string]string) (string, error) {
+	// 1. cas.paas.ahut.edu.cn（与 casSSO 共享同一 CAS 会话）
+	casInfo, ok := vpncasDomain.VpnHashMapping["cas"]
+	if !ok {
+		return "", errors.New("缺少 cas 映射")
+	}
+	service := url.QueryEscape(vpncasDomain.JwxtAppSsoPath)
+	casURL := fmt.Sprintf("%s/%s/%s%s?service=%s", client.VpnCasBaseURL, casInfo.Protocol, casInfo.Hash, vpncasDomain.SsoLoginPath, service)
+
+	// 2. 触发 CAS → jwxtapp 自动登录（resty 自动跟随 302 到 loginSso）
+	body, err := s.vpnClient.ProxyRequest(ctx, "GET", casURL, vpnCookies, nil, nil)
+	if err != nil {
+		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp SSO 触发请求失败", err)
+	}
+
+	// 3. 提取 token
+	m := jwxtAppTokenRe.FindSubmatch(body)
+	if len(m) < 2 {
+		return "", apperror.NewAppError(apperror.ErrCodeUpstreamError, "jwxtapp SSO 未返回 token")
+	}
+	return string(m[1]), nil
 }

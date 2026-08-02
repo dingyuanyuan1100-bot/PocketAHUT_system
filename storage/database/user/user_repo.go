@@ -15,28 +15,26 @@ func NewUserRepo(db *gorm.DB) UserRepo {
 }
 
 // CreateUser 创建用户
-
 func (r UserRepo) CreateUser(ctx context.Context, user *User) error {
 	return r.db.WithContext(ctx).Create(user).Error
 }
 
-// GetUserByUsername 根据用户名查询用户
-func (r UserRepo) GetUserByUsername(ctx context.Context, username string) (*User, error) {
-	var user User
-	err := r.db.WithContext(ctx).Where("username = ?", username).First(&user).Error
-	if err != nil {
+// firstRecord 查询单个记录，封装 First + 错误处理样板。
+func firstRecord[T any](db *gorm.DB) (*T, error) {
+	var record T
+	if err := db.First(&record).Error; err != nil {
 		return nil, err
 	}
-	return &user, nil
+	return &record, nil
+}
+
+// GetUserByUsername 根据用户名查询用户
+func (r UserRepo) GetUserByUsername(ctx context.Context, username string) (*User, error) {
+	return firstRecord[User](r.db.WithContext(ctx).Where("username = ?", username))
 }
 
 func (r UserRepo) GetUserByID(ctx context.Context, id string) (*User, error) {
-	var user User
-	err := r.db.WithContext(ctx).First(&user, id).Error
-	if err != nil {
-		return nil, err
-	}
-	return &user, nil
+	return firstRecord[User](r.db.WithContext(ctx).Where("id = ?", id))
 }
 
 // GetUsersByIDs 批量查询用户，返回 map[int]*User
@@ -60,22 +58,12 @@ func (r UserRepo) GetUsersByIDs(ctx context.Context, ids []int) (map[int]*User, 
 
 // GetUserByEmail 根据电子邮箱查询用户
 func (r UserRepo) GetUserByEmail(ctx context.Context, email string) (*User, error) {
-	var user User
-	err := r.db.WithContext(ctx).Where("email = ?", email).First(&user).Error
-	if err != nil {
-		return nil, err
-	}
-	return &user, nil
+	return firstRecord[User](r.db.WithContext(ctx).Where("email = ?", email))
 }
 
 // GetUserByWeChatID 根据微信 openid 查询用户
 func (r UserRepo) GetUserByWeChatID(ctx context.Context, wechatID string) (*User, error) {
-	var user User
-	err := r.db.WithContext(ctx).Where("wechat_id = ?", wechatID).First(&user).Error
-	if err != nil {
-		return nil, err
-	}
-	return &user, nil
+	return firstRecord[User](r.db.WithContext(ctx).Where("wechat_id = ?", wechatID))
 }
 
 // UpdateLastLoginTime 更新最后登录时间

@@ -4,11 +4,12 @@ import (
 	"errors"
 
 	"github.com/domye/campus/internal/mail"
-	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/response"
 	userApp "github.com/domye/campus/internal/user/application"
 	userDomain "github.com/domye/campus/internal/user/domain"
+	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
+	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 )
 
@@ -32,8 +33,7 @@ func (h *Handler) BindEmail(c *gin.Context) {
 	}
 
 	var req userApp.BindEmailRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 
@@ -104,8 +104,7 @@ func (h *Handler) SendCodeToEmail(c *gin.Context) {
 	}
 
 	var req userDomain.EmailVerifySendToEmailRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 
@@ -140,8 +139,7 @@ func (h *Handler) SendCodeToEmail(c *gin.Context) {
 // @Router /auth/password/reset/send-code [post]
 func (h *Handler) ForgotPasswordSendCode(c *gin.Context) {
 	var req userDomain.ForgotPasswordSendCodeRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 
@@ -170,8 +168,7 @@ func (h *Handler) ForgotPasswordSendCode(c *gin.Context) {
 // @Router /auth/password/reset [post]
 func (h *Handler) ForgotPasswordReset(c *gin.Context) {
 	var req userApp.ForgotPasswordResetRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 

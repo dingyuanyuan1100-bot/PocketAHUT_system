@@ -2,12 +2,10 @@ package application
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/randutil"
 )
 
@@ -26,36 +24,8 @@ func (s *Service) GetJwxtGrades(ctx context.Context, userID string, params JwxtG
 	return body, nil
 }
 
-// buildPlanScoreMap 从培养方案缓存（或拉取）构建课程名→分数映射
-func (s *Service) buildPlanScoreMap(ctx context.Context, userID string) map[string]string {
-	var items []JwxtTrainingPlanItem
-	if err := s.jwxtCacheRepo.GetTrainingPlan(ctx, userID, &items); err != nil || items == nil {
-		// 缓存未命中，用超时 context 拉取（防 HTTP 断开导致取消，且不无限等待上游）
-		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		var err error
-		items, err = s.GetJwxtTrainingPlan(bgCtx, userID, JwxtTrainingPlanFilter{})
-		if err != nil {
-			logger.SysError("buildPlanScoreMap 拉取培养方案失败: " + err.Error())
-		}
-	}
-	if len(items) == 0 {
-		return nil
-	}
-	m := make(map[string]string, len(items))
-	for _, item := range items {
-		if !strings.HasPrefix(item.Completion, "已修(") || !strings.HasSuffix(item.Completion, ")") {
-			continue
-		}
-		score := strings.TrimSuffix(strings.TrimPrefix(item.Completion, "已修("), ")")
-		if score != "" {
-			m[item.CourseName] = score
-		}
-	}
-	return m
-}
-
-// GetJwxtGradesWithPlan 查询成绩，空分数用培养方案数据交叉填充
+// GetJwxtGradesWithPlan 查询成绩，空分数用 jwxtapp 成绩数据交叉填充
+// 主数据源为 jwxt HTML 解析（与原行为一致）；空分数通过 jwxtapp JSON 通道补充。
 func (s *Service) GetJwxtGradesWithPlan(ctx context.Context, userID string, params JwxtGradeQueryRequest) ([]JwxtGradeResponse, error) {
 	body, err := s.GetJwxtGrades(ctx, userID, params)
 	if err != nil {
@@ -67,21 +37,34 @@ func (s *Service) GetJwxtGradesWithPlan(ctx context.Context, userID string, para
 		return nil, err
 	}
 
-	// 先检查是否全都有分数，避免不必要的培养方案拉取
-	planScores := s.buildPlanScoreMap(ctx, userID)
-	if len(planScores) == 0 {
+	// 用 jwxtapp 成绩构建课程名→分数映射，填充 jwxt HTML 中缺失的分数
+	appScores := s.buildAppScoreMap(ctx, userID, params.Semester)
+	if len(appScores) == 0 {
 		return grades, nil
 	}
-
-	// 一遍完成 enrichment：同时填充空分数
 	for i := range grades {
 		if grades[i].Score == "" {
-			if score, ok := planScores[grades[i].CourseName]; ok {
+			if score, ok := appScores[grades[i].CourseName]; ok {
 				grades[i].Score = score
 			}
 		}
 	}
 	return grades, nil
+}
+
+// buildAppScoreMap 从 jwxtapp 成绩（termGPA JSON）构建课程名→分数映射
+func (s *Service) buildAppScoreMap(ctx context.Context, userID, semester string) map[string]string {
+	result, err := s.QueryJwxtAppGrade(ctx, userID, semester)
+	if err != nil || result == nil {
+		return nil
+	}
+	m := make(map[string]string, len(result.Achievement))
+	for _, item := range result.Achievement {
+		if item.Fraction != "" {
+			m[item.CourseName] = item.Fraction
+		}
+	}
+	return m
 }
 
 // GetJwxtGradeDetail 查询成绩明细

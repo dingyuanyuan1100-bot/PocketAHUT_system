@@ -2,9 +2,10 @@ package interfaces
 
 import (
 	"github.com/domye/campus/internal/classroom/application"
-	"github.com/gin-gonic/gin"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
+	"github.com/gin-gonic/gin"
 )
 
 // ServiceInterface 空教室业务接口，便于测试 mock
@@ -38,8 +39,7 @@ func NewHandler(s ServiceInterface) *Handler {
 // @Router /classroom/free [get]
 func (h *Handler) GetFreeClassrooms(c *gin.Context) {
 	var req application.FreeRequest
-	if err := c.ShouldBindQuery(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindQuery(c, &req) {
 		return
 	}
 

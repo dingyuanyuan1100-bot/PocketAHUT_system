@@ -38,6 +38,16 @@ func GetPathInt(c *gin.Context, name string) int {
 	return v
 }
 
+// GetPathPositiveInt 从路径参数中提取正整数，解析失败或非正数返回 0。
+// 供 Handler 解析资源 ID 时复用，避免重复的 Atoi + 合法性判断。
+func GetPathPositiveInt(c *gin.Context, name string) int {
+	v, _ := strconv.Atoi(c.Param(name))
+	if v <= 0 {
+		return 0
+	}
+	return v
+}
+
 // GetQueryInt 从查询参数中提取整数值，解析失败返回 0
 func GetQueryInt(c *gin.Context, name string) int {
 	v, _ := strconv.Atoi(c.Query(name))

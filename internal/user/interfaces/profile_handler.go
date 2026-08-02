@@ -1,10 +1,11 @@
 package interfaces
 
 import (
+	userApp "github.com/domye/campus/internal/user/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
-	userApp "github.com/domye/campus/internal/user/application"
 	"github.com/gin-gonic/gin"
 )
 
@@ -20,8 +21,7 @@ import (
 // @Router /user/wechat/login [post]
 func (h *Handler) WeChatLogin(c *gin.Context) {
 	var req userApp.WeChatLoginRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 
@@ -52,8 +52,7 @@ func (h *Handler) WeChatBind(c *gin.Context) {
 	}
 
 	var req userApp.WeChatLoginRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 
@@ -110,8 +109,7 @@ func (h *Handler) UpdateProfile(c *gin.Context) {
 	}
 
 	var req userApp.UpdateProfileRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 
@@ -142,8 +140,7 @@ func (h *Handler) ChangePassword(c *gin.Context) {
 	}
 
 	var req userApp.ChangePasswordRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 

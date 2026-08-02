@@ -38,12 +38,12 @@ const (
 // Service 新闻业务逻辑
 type Service struct {
 	client    *resty.Client
-	vpnClient *vpncasApp.Service // nil 表示不禁用 VPN
+	vpnClient vpncasApp.VpnProxyService // nil 表示不禁用 VPN
 	cacheRepo newsCache.NewsCacheRepoInterface
 }
 
 // NewService 创建新闻服务
-func NewService(cacheRepo newsCache.NewsCacheRepoInterface, proxyURL string, vpnSvc *vpncasApp.Service) *Service {
+func NewService(cacheRepo newsCache.NewsCacheRepoInterface, proxyURL string, vpnSvc vpncasApp.VpnProxyService) *Service {
 	client := resty.New().
 		SetTimeout(15 * time.Second).
 		SetHeaders(map[string]string{

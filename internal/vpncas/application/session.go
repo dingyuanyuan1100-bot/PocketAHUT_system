@@ -5,11 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"net/url"
+	"time"
 
 	"github.com/domye/campus/internal/client"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 )
 
 // VpnSessionManager 会话管理接口，供 jwxt 等消费方依赖（替代直接操作底层 Client）
@@ -23,23 +27,38 @@ type VpnSessionManager interface {
 	// LoginVPN 完成 VPN 侧登录（SSO 优先，表单回退），返回合并 cookies
 	// password 为空时仅走 SSO，失败不回退表单（forceVpn 仅 VPN 绑定场景）
 	LoginVPN(ctx context.Context, sysUserAccount, password string) (map[string]string, error)
+	// LoginJwxtApp 通过 CAS SSO 自动登录 jwxtapp（本科生教务系统 H5），返回 HS512 JWT token
+	// token 约 4 小时有效，业务接口通过 token header 认证
+	LoginJwxtApp(ctx context.Context, vpnUser, vpnPass string) (string, error)
+	// JwxtAppRequest 通过 VPN 代理访问 jwxtapp 业务 API（token header + form-urlencoded）
+	// 401 时自动重登一次；path 为 /njwhd 后的路径（如 /student/termGPA）
+	JwxtAppRequest(ctx context.Context, vpnUser, vpnPass, path string, params url.Values, token string) ([]byte, error)
+	// LoginDrCom 自动认证登录 Dr.COM 校园网自助系统（CAS ticket → idToken → vTokenLogin），返回合并会话 cookies
+	LoginDrCom(ctx context.Context, vpnUser, vpnPass string) (map[string]string, error)
+	// DrComRequest 通过 VPN 代理访问 Dr.COM 业务 API，会话过期自动重登一次
+	DrComRequest(ctx context.Context, vpnUser, vpnPass, method, path string, queryParams url.Values) ([]byte, error)
 }
 
 // VpnProxyRequest VPN 代理请求参数（含重登参数与业务侧过期判定）
 type VpnProxyRequest struct {
-	VpnUser string
-	VpnPass string
-	Cookies map[string]string
-	Method  string
-	URL     string
+	VpnUser  string
+	VpnPass  string
+	Cookies  map[string]string
+	Method   string
+	URL      string
 	FormBody map[string]string
-	Headers map[string]string
+	Headers  map[string]string
 	// 重登参数：session 过期时调用 LoginVPN(LoginAccount, LoginPassword)
-	LoginAccount string
+	LoginAccount  string
 	LoginPassword string
 	// IsExpired 业务侧 session 过期判定；nil 表示仅检测 VPN 登录页
 	IsExpired func([]byte) bool
 }
+
+// ---------- 内部：Redis 凭证管理 ----------
+
+// sessionTTL VPN 会话有效期（与 wengine VPN ticket 一致，约 4 小时）
+const sessionTTL = 4 * time.Hour
 
 // ---------- 内部：Redis 凭证管理 ----------
 
@@ -50,6 +69,10 @@ func (s *Service) loadCookies(ctx context.Context, account string) (map[string]s
 	}
 	if cred == nil || cred.Token == "" {
 		return nil, errors.New("无 VPN 凭证")
+	}
+	// TTL 检查：UpdatedAt 距今超过 sessionTTL 视为过期（零迁移，旧数据无 UpdatedAt 视为过期触发重登）
+	if cred.UpdatedAt > 0 && time.Now().Unix()-cred.UpdatedAt >= int64(sessionTTL.Seconds()) {
+		return nil, errors.New("VPN 凭证已过期")
 	}
 	var cookies map[string]string
 	if err := json.Unmarshal([]byte(cred.Token), &cookies); err != nil {
@@ -103,21 +126,28 @@ func (s *Service) refreshCookies(ctx context.Context, account, password string, 
 	if err != nil {
 		return err
 	}
-	for k, v := range fresh {
-		cookies[k] = v
-	}
+	maps.Copy(cookies, fresh)
 	return nil
 }
 
 // resolveCreds 按 userID 查询 VPN 绑定凭证（解密密码）
+// decryptVpnPassword 解密 VPN 绑定密码（AES-GCM,兼容存量明文）
+func decryptVpnPassword(sysUser *extSysUserDB.SysUser) (string, error) {
+	plainPwd, derr := infrastructure.DecryptSysPassword(sysUser.Password)
+	if derr != nil {
+		return "", apperror.WrapAppError(apperror.ErrCodeInternal, "解密智慧校园密码失败", derr)
+	}
+	return plainPwd, nil
+}
+
 func (s *Service) resolveCreds(ctx context.Context, userID string) (account, password string, err error) {
 	sysUser, err := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, extSysUserCache.VpnCasSysCode)
 	if err != nil {
 		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定", err)
 	}
-	plainPwd, derr := infrastructure.DecryptSysPassword(sysUser.Password)
+	plainPwd, derr := decryptVpnPassword(sysUser)
 	if derr != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeInternal, "解密智慧校园密码失败", derr)
+		return "", "", derr
 	}
 	return sysUser.Username, plainPwd, nil
 }
@@ -128,9 +158,9 @@ func (s *Service) vpnCredsByUsername(ctx context.Context, sysUserAccount string)
 	if verr != nil {
 		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定", verr)
 	}
-	plainPwd, derr := infrastructure.DecryptSysPassword(vpnUserRec.Password)
+	plainPwd, derr := decryptVpnPassword(vpnUserRec)
 	if derr != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeInternal, "解密智慧校园密码失败", derr)
+		return "", "", derr
 	}
 	return vpnUserRec.Username, plainPwd, nil
 }

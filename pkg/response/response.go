@@ -32,26 +32,9 @@ func Success(c *gin.Context, data any) {
 func Fail(c *gin.Context, code int, message string) {
 	c.JSON(http.StatusOK, Response{
 		Code:      code,
-		ErrorCode: errorCodeFromHTTP(code),
+		ErrorCode: string(apperror.HTTPStatusToErrorCode(code)),
 		Message:   message,
 	})
-}
-
-func errorCodeFromHTTP(code int) string {
-	switch code {
-	case 400:
-		return "BAD_REQUEST"
-	case 401:
-		return "UNAUTHORIZED"
-	case 403:
-		return "FORBIDDEN"
-	case 404:
-		return "NOT_FOUND"
-	case 429:
-		return "RATE_LIMITED"
-	default:
-		return "INTERNAL_ERROR"
-	}
 }
 
 // FailWithError 从 AppError 构建响应

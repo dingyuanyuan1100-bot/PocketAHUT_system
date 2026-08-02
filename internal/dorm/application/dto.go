@@ -1,13 +1,12 @@
 package application
 
-// DormBaseURL 晚寝系统基础地址
-const DormBaseURL = "https://xskq.ahut.edu.cn"
+import "github.com/domye/campus/pkg/constants"
 
 const (
 	// DormWechatConfigURL 获取微信签名配置地址
-	DormWechatConfigURL = DormBaseURL + "/api/flySource-base/wechat/getWechatMpConfig"
+	DormWechatConfigURL = constants.DormBaseURL + "/api/flySource-base/wechat/getWechatMpConfig"
 	// DormSignURL 签到地址
-	DormSignURL = DormBaseURL + "/api/flySource-yxgl/dormSignRecord/stuSign"
+	DormSignURL = constants.DormBaseURL + "/api/flySource-yxgl/dormSignRecord/stuSign"
 )
 
 // ==================== 宿舍绑定（电费查询） ====================

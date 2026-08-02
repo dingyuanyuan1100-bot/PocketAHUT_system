@@ -2,14 +2,13 @@ package interfaces
 
 import (
 	"context"
-	"strconv"
 
 	"github.com/domye/campus/internal/notification/application"
 	notifDomain "github.com/domye/campus/internal/notification/domain"
-	"github.com/domye/campus/pkg/httputil"
-	"github.com/gin-gonic/gin"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
+	"github.com/gin-gonic/gin"
 )
 
 // ServiceInterface 通知公告业务接口，便于测试 mock
@@ -80,13 +79,12 @@ func (h *Handler) List(c *gin.Context) {
 // @Tags 通知公告
 // @Security AdminAuth
 // @Param request body notifDomain.CreateNotificationReq true "通知信息"
-// @Success 200 {object} response.Response{data=domain.NotificationVO}
+// @Success 200 {object} response.Response{data=application.VO}
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/notification [post]
 func (h *Handler) Create(c *gin.Context) {
 	var req notifDomain.CreateNotificationReq
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	if req.Title == "" {
@@ -105,6 +103,16 @@ func (h *Handler) Create(c *gin.Context) {
 	response.Success(c, n)
 }
 
+// pathID 从路径参数中解析正整数 ID，失败时自动返回错误响应
+func pathID(c *gin.Context) (int, bool) {
+	id := httputil.GetPathPositiveInt(c, "id")
+	if id <= 0 {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的通知ID"))
+		return 0, false
+	}
+	return id, true
+}
+
 // Update godoc
 // @Summary 编辑通知
 // @Description 管理员编辑通知公告
@@ -112,18 +120,16 @@ func (h *Handler) Create(c *gin.Context) {
 // @Security AdminAuth
 // @Param id path int true "通知ID"
 // @Param request body notifDomain.UpdateNotificationReq true "通知信息"
-// @Success 200 {object} response.Response{data=domain.NotificationVO}
+// @Success 200 {object} response.Response{data=application.VO}
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/notification/{id} [put]
 func (h *Handler) Update(c *gin.Context) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的通知ID"))
+	id, ok := pathID(c)
+	if !ok {
 		return
 	}
 	var req notifDomain.UpdateNotificationReq
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	if req.Title == "" {
@@ -152,9 +158,8 @@ func (h *Handler) Update(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/notification/{id} [delete]
 func (h *Handler) Delete(c *gin.Context) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的通知ID"))
+	id, ok := pathID(c)
+	if !ok {
 		return
 	}
 	if err := h.svc.Delete(c.Request.Context(), id); err != nil {

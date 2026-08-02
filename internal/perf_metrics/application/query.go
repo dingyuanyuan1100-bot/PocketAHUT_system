@@ -26,8 +26,7 @@ func (s *Service) QuerySummary(ctx context.Context) (*domain.SummaryResponse, er
 	redisCurrent := BucketStart(time.Now().Unix())
 	mergeMap := mergeDBResults(dbAll)
 	if redisCurrent >= startTs && redisCurrent <= endTs {
-		mergeRedisBucket(ctx, s.redisRepo, "path", redisCurrent, mergeMap)
-		mergeRedisBucket(ctx, s.redisRepo, "module", redisCurrent, mergeMap)
+		mergeRedisBuckets(ctx, s.redisRepo, redisCurrent, mergeMap)
 	}
 
 	return buildSummary(mergeMap, monitoredPaths), nil
@@ -144,8 +143,9 @@ func (s *Service) QueryHourlySummary(ctx context.Context) (*domain.HourlySummary
 		mergeHourlyRedis(ctx, s.redisRepo, "path", currentBucket, m)
 	}
 
-	// 按 path 汇总
+	// 按 path 汇总（totalLatency 单独累加，避免复用 AvgLatencyMs 字段承载中间态）
 	pathMap := make(map[string]*domain.HourlyPath)
+	totalLatency := make(map[string]int64)
 	var pathOrder []string
 	for k, c := range m {
 		if _, ok := pathMap[k.path]; !ok {
@@ -156,7 +156,7 @@ func (s *Service) QueryHourlySummary(ctx context.Context) (*domain.HourlySummary
 		p.RequestCount += int(c.requestCount)
 		p.SuccessCount += int(c.successCount)
 		p.ErrorCount += int(c.errorCount)
-		p.AvgLatencyMs += float64(c.totalLatencyMs)
+		totalLatency[k.path] += c.totalLatencyMs
 		p.HourlyBuckets = append(p.HourlyBuckets, domain.HourlyBucket{
 			Hour:         k.hour,
 			RequestCount: int(c.requestCount),
@@ -170,24 +170,13 @@ func (s *Service) QueryHourlySummary(ctx context.Context) (*domain.HourlySummary
 
 	// 获取监控路径备注作为展示名称
 	mpList := s.getMonitoredPaths()
-	// 保留原始完整列表用于通配符匹配
-	var mpPatterns []struct {
-		pattern string
-		note    string
-	}
-	for _, mp := range mpList {
-		mpPatterns = append(mpPatterns, struct {
-			pattern string
-			note    string
-		}{mp.Path, mp.Note})
-	}
 
 	var paths []domain.HourlyPath
 	var respOk, respWarn, respErr int
 	for _, name := range pathOrder {
 		p := pathMap[name]
 		p.SuccessRate = calcRate(int64(p.SuccessCount), int64(p.RequestCount))
-		p.AvgLatencyMs = float64(avg(int64(p.AvgLatencyMs), int64(p.RequestCount)))
+		p.AvgLatencyMs = float64(avg(totalLatency[name], int64(p.RequestCount)))
 		if p.SuccessRate >= 95 {
 			p.Status = "ok"
 			respOk++
@@ -199,9 +188,9 @@ func (s *Service) QueryHourlySummary(ctx context.Context) (*domain.HourlySummary
 			respErr++
 		}
 		// 通过通配符匹配获取备注
-		for _, mpp := range mpPatterns {
-			if matchPath(p.Path, mpp.pattern) {
-				p.Note = mpp.note
+		for _, mpp := range mpList {
+			if matchPath(p.Path, mpp.Path) {
+				p.Note = mpp.Note
 				break
 			}
 		}
@@ -286,8 +275,9 @@ func mergeDBResults(rows []perfdb.PerfMetric) map[bucketKey]counters {
 	return m
 }
 
-func mergeRedisBucket(ctx context.Context, redisRepo *perfredis.Repo, dimension string, bucketTs int64, mergeMap map[bucketKey]counters) {
-	keys, err := redisRepo.ScanBucketKeysByDimension(ctx, dimension)
+func mergeRedisBuckets(ctx context.Context, redisRepo *perfredis.Repo, bucketTs int64, mergeMap map[bucketKey]counters) {
+	// 一次 SCAN 覆盖 path/module 两个维度，避免逐维度重复扫描 Redis keyspace
+	keys, err := redisRepo.ScanBucketKeys(ctx)
 	if err != nil {
 		return
 	}

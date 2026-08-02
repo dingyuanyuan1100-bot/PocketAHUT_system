@@ -6,10 +6,10 @@ import (
 	"time"
 
 	notifDomain "github.com/domye/campus/internal/notification/domain"
-	notificationDB "github.com/domye/campus/storage/database/notification"
-	notificationCache "github.com/domye/campus/storage/redis/notification"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/constants"
+	notificationDB "github.com/domye/campus/storage/database/notification"
+	notificationCache "github.com/domye/campus/storage/redis/notification"
 )
 
 const cacheTTL = 5 * time.Minute
@@ -27,6 +27,21 @@ func NewService(dbRepo notificationDB.RepoInterface, cacheRepo notificationCache
 
 func (s *Service) invalidateCache(ctx context.Context) {
 	_ = s.cacheRepo.DelLatest(ctx)
+}
+
+// toEntity 将 DB 模型转换为领域实体。
+func toEntity(n *notificationDB.Notification) *notifDomain.NotificationEntity {
+	if n == nil {
+		return nil
+	}
+	return &notifDomain.NotificationEntity{
+		ID:        n.ID,
+		Title:     n.Title,
+		Content:   n.Content,
+		Status:    n.Status,
+		CreatedAt: n.CreatedAt,
+		UpdatedAt: n.UpdatedAt,
+	}
 }
 
 // Create 新增通知
@@ -54,14 +69,7 @@ func (s *Service) Update(ctx context.Context, id int, req *notifDomain.UpdateNot
 	if err != nil {
 		return nil, fmt.Errorf("通知不存在")
 	}
-	entity := &notifDomain.NotificationEntity{
-		ID:        n.ID,
-		Title:     n.Title,
-		Content:   n.Content,
-		Status:    n.Status,
-		CreatedAt: n.CreatedAt,
-		UpdatedAt: n.UpdatedAt,
-	}
+	entity := toEntity(n)
 	entity.Update(req.Title, req.Content, req.Status)
 	n.Title = entity.Title
 	n.Content = entity.Content
@@ -98,16 +106,7 @@ func (s *Service) List(ctx context.Context, q *Query) (*apperror.PaginatedRows, 
 
 	rows := make([]VO, len(list))
 	for i, n := range list {
-		entity := &notifDomain.NotificationEntity{
-			ID:        n.ID,
-			Title:     n.Title,
-			Content:   n.Content,
-			Status:    n.Status,
-			CreatedAt: n.CreatedAt,
-			UpdatedAt: n.UpdatedAt,
-		}
-		vo := entity.ToVO()
-		rows[i] = vo
+		rows[i] = toEntity(&n).ToVO()
 	}
 	return &apperror.PaginatedRows{Total: total, Rows: rows}, nil
 }
@@ -150,5 +149,3 @@ func (s *Service) GetLatest(ctx context.Context, since string) (*LatestVO, error
 	_ = s.cacheRepo.SetLatest(ctx, &result, cacheTTL)
 	return &result, nil
 }
-
-

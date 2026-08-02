@@ -23,26 +23,13 @@ func GetNetworkIps() []string {
 			if ipv4 == nil {
 				continue // 跳过IPv6地址
 			}
-			if isPrivateIPv4(ipv4) {
+			// net.IP.IsPrivate 等价于 RFC 1918 私网判断（10/8、172.16/12、192.168/16）
+			if ipv4.IsPrivate() {
 				networkIps = append(networkIps, ipv4.String())
 			}
 		}
 	}
 	return networkIps
-}
-
-// 判断是否为私有IPv4地址
-func isPrivateIPv4(ipv4 []byte) bool {
-	switch {
-	case ipv4[0] == 10:
-		return true
-	case ipv4[0] == 172 && ipv4[1] >= 16 && ipv4[1] <= 31:
-		return true
-	case ipv4[0] == 192 && ipv4[1] == 168:
-		return true
-	default:
-		return false
-	}
 }
 
 // IsRunningInContainer 检测应用程序是否在容器内运行

@@ -8,6 +8,7 @@ import (
 	electricityApp "github.com/domye/campus/internal/electricity/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/internal/mail"
+	networkApp "github.com/domye/campus/internal/network/application"
 	perfApp "github.com/domye/campus/internal/perf_metrics/application"
 	"github.com/domye/campus/internal/shared"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
@@ -75,6 +76,7 @@ type services struct {
 	electricitySvc *electricityApp.Service
 	jwxtSvc        *jwxtApp.Service
 	chaoxingSvc    *chaoxingApp.Service
+	networkSvc     *networkApp.Service
 }
 
 // Input DI 装配所需的外部资源（由 main 包提供）。

@@ -76,8 +76,7 @@ func (h *Handler) ListDishes(c *gin.Context) {
 // @Router /admin/dish [post]
 func (h *Handler) CreateDish(c *gin.Context) {
 	var req application.CreateDishRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	dish, err := h.svc.CreateDish(c.Request.Context(), &req)
@@ -105,8 +104,7 @@ func (h *Handler) UpdateDish(c *gin.Context) {
 		return
 	}
 	var data map[string]any
-	if err := c.ShouldBindJSON(&data); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &data) {
 		return
 	}
 	delete(data, "id")
@@ -150,8 +148,7 @@ func (h *Handler) DeleteDish(c *gin.Context) {
 // @Router /admin/dish/batch [post]
 func (h *Handler) BatchCreateDishes(c *gin.Context) {
 	var req application.BatchCreateDishRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	if len(req.Dishes) == 0 {

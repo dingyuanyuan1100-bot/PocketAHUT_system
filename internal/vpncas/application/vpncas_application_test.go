@@ -1,6 +1,7 @@
 package application
 
 import (
+	"encoding/base64"
 	"testing"
 
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
@@ -88,6 +89,67 @@ func TestIsJwxtSessionExpired(t *testing.T) {
 	}
 }
 
+// TestJwxtAppTokenRe 验证 loginSso 返回 HTML 中 token 提取逻辑
+func TestJwxtAppTokenRe(t *testing.T) {
+	const realSample = `<script>
+var __vpn_hostname_data = "vpncas.ahut.edu.cn";
+</script>
+<script src="/wengine-vpn/js/main.js?ver=20230223-14" charset="utf-8"></script> <script language='javascript'>vpn_eval((function(){
+window.location.href='//jwxtapp.ahut.edu.cn/sjd/#/casLogin?token=eyJhbGciOiJIUzUxMiJ9.eyJhdWQiOiIyNDkwNzQ1MDYiLCJleHAiOjE3ODU2NTU1ODQyMTksImlhdCI6MTc4NTY0MTE4NDIxOX0.aWIvc53tiPYC87SnrLDvYBGRP-flBkta4KwlTBqeMhTEvAwyMqsS1U3wHk8OyF3w3woBCUdEXvzbo8eHr0nM5Q&userType=2&toMenu=null&ywid=null&toParamId=null'
+
+}
+).toString().slice(12, -2),"");</script>`
+
+	m := jwxtAppTokenRe.FindStringSubmatch(realSample)
+	if len(m) < 2 {
+		t.Fatal("未提取到 token")
+	}
+	want := "eyJhbGciOiJIUzUxMiJ9.eyJhdWQiOiIyNDkwNzQ1MDYiLCJleHAiOjE3ODU2NTU1ODQyMTksImlhdCI6MTc4NTY0MTE4NDIxOX0.aWIvc53tiPYC87SnrLDvYBGRP-flBkta4KwlTBqeMhTEvAwyMqsS1U3wHk8OyF3w3woBCUdEXvzbo8eHr0nM5Q"
+	if m[1] != want {
+		t.Errorf("token 提取错误\ngot  %s\nwant %s", m[1], want)
+	}
+}
+
+func TestJwxtAppTokenReRejectsLoginPage(t *testing.T) {
+	tests := []string{
+		`<html><title>Login - 安徽工业大学</title></html>`, // CAS 登录页(未登录)
+		``,
+		`<html>普通页面</html>`,
+	}
+	for _, body := range tests {
+		if m := jwxtAppTokenRe.FindStringSubmatch(body); len(m) >= 2 {
+			t.Errorf("不应提取到 token: %s", body[:min(len(body), 40)])
+		}
+	}
+}
+
+func TestIsJwxtAppUnauthorized(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want bool
+	}{
+		{name: "token 失效", body: `{"code":"401","Msg":"非法访问：/FindSch_Int","data":""}`, want: true},
+		{name: "正常响应", body: `{"code":"1","Msg":"success","data":[]}`, want: false},
+		{name: "非 JSON", body: `not json`, want: false},
+		{name: "空响应", body: ``, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := isJwxtAppUnauthorized([]byte(tt.body)); got != tt.want {
+				t.Errorf("isJwxtAppUnauthorized() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
 func TestMergeCookieMaps(t *testing.T) {
 	a := map[string]string{"JSESSIONID": "abc", "keep": "1"}
 	b := map[string]string{"SERVERID_jwxt": "pc121"}
@@ -117,5 +179,41 @@ func TestBuildJwxtVPNURL(t *testing.T) {
 	u2 := buildJwxtVPNURL("/kscj/cjcx_list", map[string]string{"kksj": "2026-2027-1"})
 	if len(u2) <= len(wantPrefix) || u2[:len("https://vpncas.ahut.edu.cn/http/"+vpncasDomain.VpnHashMapping["jwxt"].Hash+"/jsxsd/kscj/cjcx_list")] != "https://vpncas.ahut.edu.cn/http/"+vpncasDomain.VpnHashMapping["jwxt"].Hash+"/jsxsd/kscj/cjcx_list" {
 		t.Errorf("buildJwxtVPNURL 自动补 /jsxsd 失败: %q", u2)
+	}
+}
+
+func TestExtractIdToken(t *testing.T) {
+	payload := `{"idToken":"eyJhbGciOiJSUzUxMiJ9.abc.def"}`
+	header := "eyJhbGciOiJIUzUxMiJ9"
+	encodedPayload := base64.RawURLEncoding.EncodeToString([]byte(payload))
+	ticket := header + "." + encodedPayload + ".sig"
+
+	idToken, err := extractIdToken(ticket)
+	if err != nil {
+		t.Fatalf("extractIdToken err: %v", err)
+	}
+	if idToken != "eyJhbGciOiJSUzUxMiJ9.abc.def" {
+		t.Errorf("idToken = %q", idToken)
+	}
+}
+
+func TestExtractIdTokenMissing(t *testing.T) {
+	payload := `{"other":"value"}`
+	ticket := "h." + base64.RawURLEncoding.EncodeToString([]byte(payload)) + ".s"
+	if _, err := extractIdToken(ticket); err == nil {
+		t.Error("expected error for missing idToken")
+	}
+}
+
+func TestExtractTicket(t *testing.T) {
+	loc := "https://vpncas.ahut.edu.cn/https/xxx/page/index/index?redirect=true&ticket=eyJhbGciOiJIUzI1NiJ9.abc.def"
+	if got := extractTicket(loc); got != "eyJhbGciOiJIUzI1NiJ9.abc.def" {
+		t.Errorf("extractTicket = %q", got)
+	}
+	if got := extractTicket("https://example.com/no-ticket"); got != "" {
+		t.Errorf("extractTicket empty = %q", got)
+	}
+	if got := extractTicket("not a url"); got != "" {
+		t.Errorf("extractTicket invalid = %q", got)
 	}
 }

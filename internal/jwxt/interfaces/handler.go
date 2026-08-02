@@ -10,9 +10,9 @@ import (
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/timeutil"
 
-	"github.com/gin-gonic/gin"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
+	"github.com/gin-gonic/gin"
 )
 
 // ServiceInterface 教务系统业务接口，便于测试 mock
@@ -25,6 +25,9 @@ type ServiceInterface interface {
 	GetJwxtTrainingPlan(ctx context.Context, userID string, filter application.JwxtTrainingPlanFilter) ([]application.JwxtTrainingPlanItem, error)
 	GetJwxtClassSchedule(ctx context.Context, userID string, params application.JwxtClassScheduleRequest) ([]byte, error)
 	GetJwxtRankingProof(ctx context.Context, userID string, dyz string) (*application.JwxtRankingProofResponse, error)
+	// jwxtapp 智慧教务 JSON 通道
+	QueryJwxtAppGrade(ctx context.Context, userID, semester string) (*application.JwxtAppGradeResult, error)
+	QueryJwxtAppSchedule(ctx context.Context, userID, semester string) ([]application.JwxtAppCourse, error)
 }
 
 // Handler 教务系统 HTTP 处理器
@@ -62,8 +65,7 @@ func (h *Handler) GetJwxtTextbooks(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
 	var req application.JwxtTextbookRequest
-	if err := c.ShouldBindQuery(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindQuery(c, &req) {
 		return
 	}
 	if req.Xnxqid == "" {
@@ -96,8 +98,7 @@ func (h *Handler) GetJwxtGrades(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
 	var req application.JwxtGradeQueryRequest
-	if err := c.ShouldBindQuery(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindQuery(c, &req) {
 		return
 	}
 
@@ -126,8 +127,7 @@ func (h *Handler) GetJwxtGradeDetail(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
 	var req application.JwxtGradeDetailRequest
-	if err := c.ShouldBindQuery(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindQuery(c, &req) {
 		return
 	}
 	if req.Jx0404id == "" || req.Cj0708id == "" || req.Zcj == "" {
@@ -158,8 +158,7 @@ func (h *Handler) GetJwxtExamSchedule(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
 	var req application.JwxtExamScheduleRequest
-	if err := c.ShouldBindQuery(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindQuery(c, &req) {
 		return
 	}
 	grade, err := h.svc.GetJwxtExamSchedule(c.Request.Context(), userID, req)
@@ -189,8 +188,7 @@ func (h *Handler) GetJwxtTrainingPlan(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
 	var filter application.JwxtTrainingPlanFilter
-	if err := c.ShouldBindQuery(&filter); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindQuery(c, &filter) {
 		return
 	}
 
@@ -235,8 +233,7 @@ func (h *Handler) GetJwxtClassSchedule(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
 	var req application.JwxtClassScheduleRequest
-	if err := c.ShouldBindQuery(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindQuery(c, &req) {
 		return
 	}
 	body, err := h.svc.GetJwxtClassSchedule(c.Request.Context(), userID, req)
@@ -273,5 +270,48 @@ func (h *Handler) GetJwxtRankingProof(c *gin.Context) {
 		return
 	}
 
+	response.Success(c, result)
+}
+
+
+// GetJwxtAppGrades godoc
+// @Summary 查询学期成绩(jwxtapp JSON)
+// @Description 通过智慧教务 jwxtapp JSON 通道查询成绩，semester 为空时使用当前学期
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param semester query string false "开课学期，如 2025-2026-2；为空时使用当前学期"
+// @Success 200 {object} response.Response{data=application.JwxtAppGradeResult}
+// @Failure 400 {object} response.Response "参数错误或查询失败"
+// @Failure 401 {object} response.Response "未登录"
+// @Router /jwxt/app/grades [get]
+func (h *Handler) GetJwxtAppGrades(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	semester := c.Query("semester")
+	result, err := h.svc.QueryJwxtAppGrade(c.Request.Context(), userID, semester)
+	if err != nil {
+		failJwxt(c, err)
+		return
+	}
+	response.Success(c, result)
+}
+
+// GetJwxtAppSchedule godoc
+// @Summary 查询课表(jwxtapp JSON)
+// @Description 通过智慧教务 jwxtapp JSON 通道查询课程列表，semester 为空时使用当前学期
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param semester query string false "开课学期，如 2026-2027-1；为空时使用当前学期"
+// @Success 200 {object} response.Response{data=[]application.JwxtAppCourse}
+// @Failure 400 {object} response.Response "参数错误或查询失败"
+// @Failure 401 {object} response.Response "未登录"
+// @Router /jwxt/app/course [get]
+func (h *Handler) GetJwxtAppSchedule(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	semester := c.Query("semester")
+	result, err := h.svc.QueryJwxtAppSchedule(c.Request.Context(), userID, semester)
+	if err != nil {
+		failJwxt(c, err)
+		return
+	}
 	response.Success(c, result)
 }

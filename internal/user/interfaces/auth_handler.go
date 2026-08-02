@@ -1,9 +1,10 @@
 package interfaces
 
 import (
-	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/response"
 	userApp "github.com/domye/campus/internal/user/application"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
+	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 )
 
@@ -19,8 +20,7 @@ import (
 // @Router /user/email/login [post]
 func (h *Handler) EmailLogin(c *gin.Context) {
 	var req userApp.EmailLoginRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 
@@ -43,8 +43,7 @@ func (h *Handler) EmailLogin(c *gin.Context) {
 // @Router /user/register [post]
 func (h *Handler) Register(c *gin.Context) {
 	var req userApp.RegisterRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 
@@ -67,8 +66,7 @@ func (h *Handler) Register(c *gin.Context) {
 // @Router /user/login [post]
 func (h *Handler) Login(c *gin.Context) {
 	var req userApp.LoginRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 
@@ -92,8 +90,7 @@ func (h *Handler) Login(c *gin.Context) {
 // @Router /user/token/refresh [post]
 func (h *Handler) RefreshToken(c *gin.Context) {
 	var req userApp.RefreshTokenRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 
@@ -117,8 +114,7 @@ func (h *Handler) RefreshToken(c *gin.Context) {
 func (h *Handler) Logout(c *gin.Context) {
 	var req userApp.LogoutRequest
 	if c.Request.Body != nil && c.Request.ContentLength != 0 {
-		if err := c.ShouldBindJSON(&req); err != nil {
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+		if !httputil.BindJSON(c, &req) {
 			return
 		}
 	}

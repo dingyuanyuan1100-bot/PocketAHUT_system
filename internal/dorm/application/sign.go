@@ -80,6 +80,19 @@ func (s *Service) getDormWechatConfig(ctx context.Context, sysUserAccount, passw
 	return s.dormRequest(ctx, sysUserAccount, password, "GET", wechatAPIURL, nil, nil, &result)
 }
 
+// resolveDormCreds 解析已绑定晚寝系统的账号与明文密码。
+func (s *Service) resolveDormCreds(ctx context.Context, userID string) (string, string, *apperror.AppError) {
+	sysUser, err := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, extSysUserCache.DormSysCode)
+	if err != nil {
+		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "未绑定晚寝系统", err)
+	}
+	plainPwd, err := infrastructure.DecryptSysPassword(sysUser.Password)
+	if err != nil {
+		return "", "", apperror.WrapAppError(apperror.ErrCodeInternal, "密码解密失败", err)
+	}
+	return sysUser.Username, plainPwd, nil
+}
+
 // getDormTaskInfoRaw 获取宿舍任务原始信息
 func (s *Service) getDormTaskInfoRaw(ctx context.Context, sysUserAccount, password string) (*dormRegisterVO, *apperror.AppError) {
 	signDate := time.Now().Format("2006-01-02")
@@ -95,61 +108,53 @@ func (s *Service) getDormTaskInfoRaw(ctx context.Context, sysUserAccount, passwo
 	return &rawResp.Data.DormitoryRegisterVO, nil
 }
 
+// toDormTaskInfo 将晚寝系统原始注册信息转换为对外 VO（字段一一对应）
+func toDormTaskInfo(raw *dormRegisterVO) *DormTaskInfo {
+	return &DormTaskInfo{
+		BedId: raw.BedId, UserId: raw.UserId, DormId: raw.DormId,
+		DormNo: raw.DormNo, DormName: raw.DormName,
+		RoomId: raw.RoomId, RoomNo: raw.RoomNo,
+		LocationLat: raw.LocationLat, LocationLng: raw.LocationLng,
+	}
+}
+
 // GetDormTaskInfo 获取宿舍任务信息
 func (s *Service) GetDormTaskInfo(userID string) (*DormTaskInfo, *apperror.AppError) {
-	sysUser, err := s.extSysUserRepo.GetSysUserByUserID(context.Background(), userID, extSysUserCache.DormSysCode)
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeNotBound, "未绑定晚寝系统", err)
-	}
-	plainPwd, err := infrastructure.DecryptSysPassword(sysUser.Password)
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "密码解密失败", err)
-	}
-
-	rawVO, appErr := s.getDormTaskInfoRaw(context.Background(), sysUser.Username, plainPwd)
+	username, plainPwd, appErr := s.resolveDormCreds(context.Background(), userID)
 	if appErr != nil {
 		return nil, appErr
 	}
-	return &DormTaskInfo{
-		BedId:       rawVO.BedId,
-		UserId:      rawVO.UserId,
-		DormId:      rawVO.DormId,
-		DormNo:      rawVO.DormNo,
-		DormName:    rawVO.DormName,
-		RoomId:      rawVO.RoomId,
-		RoomNo:      rawVO.RoomNo,
-		LocationLat: rawVO.LocationLat,
-		LocationLng: rawVO.LocationLng,
-	}, nil
+
+	rawVO, appErr := s.getDormTaskInfoRaw(context.Background(), username, plainPwd)
+	if appErr != nil {
+		return nil, appErr
+	}
+	return toDormTaskInfo(rawVO), nil
 }
 
 // DoDormSign 执行签到
 func (s *Service) DoDormSign(userID string) (*DormSignResult, *apperror.AppError) {
-	sysUser, err := s.extSysUserRepo.GetSysUserByUserID(context.Background(), userID, extSysUserCache.DormSysCode)
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeNotBound, "未绑定晚寝系统", err)
-	}
-	plainPwd, err := infrastructure.DecryptSysPassword(sysUser.Password)
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "密码解密失败", err)
+	ctx := context.Background()
+	username, plainPwd, appErr := s.resolveDormCreds(ctx, userID)
+	if appErr != nil {
+		return nil, appErr
 	}
 
-	ctx := context.Background()
 	signDate := time.Now().Format("2006-01-02")
 
-	// 1. 获取任务信息
-	taskInfo, appErr := s.GetDormTaskInfo(userID)
+	// 1. 获取任务信息（直接复用已解析凭证，避免重复查询与解密）
+	taskInfo, appErr := s.getDormTaskInfoRaw(ctx, username, plainPwd)
 	if appErr != nil {
 		return nil, appErr
 	}
 
 	// 2. 发送API日志（签到前，失败不影响签到）
-	if err := s.sendDormApiLog(ctx, sysUser.Username, plainPwd); err != nil {
+	if err := s.sendDormApiLog(ctx, username, plainPwd); err != nil {
 		logger.SysError("发送签到API日志失败: " + err.Error())
 	}
 
 	// 3. 获取微信签名配置
-	if err := s.getDormWechatConfig(ctx, sysUser.Username, plainPwd); err != nil {
+	if err := s.getDormWechatConfig(ctx, username, plainPwd); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取微信签名配置失败", err)
 	}
 
@@ -176,7 +181,7 @@ func (s *Service) DoDormSign(userID string) (*DormSignResult, *apperror.AppError
 
 	// 5. 执行签到
 	var result dormSignResponse
-	err = s.dormRequest(ctx, sysUser.Username, plainPwd, "POST", DormSignURL, nil, &signData, &result)
+	err := s.dormRequest(ctx, username, plainPwd, "POST", DormSignURL, nil, &signData, &result)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "签到失败", err)
 	}

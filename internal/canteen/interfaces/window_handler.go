@@ -49,8 +49,7 @@ func (h *Handler) ListWindows(c *gin.Context) {
 // @Router /admin/window [post]
 func (h *Handler) CreateWindow(c *gin.Context) {
 	var req application.CreateWindowRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	win, err := h.svc.CreateWindow(c.Request.Context(), &req)
@@ -78,8 +77,7 @@ func (h *Handler) UpdateWindow(c *gin.Context) {
 		return
 	}
 	var data map[string]any
-	if err := c.ShouldBindJSON(&data); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &data) {
 		return
 	}
 	delete(data, "id")

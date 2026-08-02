@@ -20,6 +20,9 @@ type authTokenPair struct {
 	RefreshToken string
 }
 
+// ErrInvalidRefreshToken 刷新令牌无效或已过期的哨兵错误。
+var ErrInvalidRefreshToken = errors.New("refresh token 无效或已过期")
+
 // authTokenStore abstracts refresh-token persistence for testability.
 type authTokenStore interface {
 	CreateUserSession(ctx context.Context, session *userDB.UserSession) error
@@ -110,12 +113,12 @@ func (s *Service) RefreshToken(ctx context.Context, req *RefreshTokenRequest) (*
 	oldHash := jwt.HashRefreshToken(oldRefreshToken)
 	session, err := s.authTokenStore.GetUserSessionByRefreshTokenHash(ctx, oldHash)
 	if err != nil {
-		return nil, errors.New("refresh token 无效或已过期")
+		return nil, ErrInvalidRefreshToken
 	}
 
 	now := time.Now()
 	if session.RevokedAt != nil || !session.ExpiresAt.After(now) {
-		return nil, errors.New("refresh token 无效或已过期")
+		return nil, ErrInvalidRefreshToken
 	}
 
 	user, err := s.authTokenStore.GetUserByID(ctx, strconv.Itoa(session.UserID))
@@ -134,7 +137,7 @@ func (s *Service) RefreshToken(ctx context.Context, req *RefreshTokenRequest) (*
 	newHash := jwt.HashRefreshToken(newRefreshToken)
 
 	if err := s.authTokenStore.RotateUserSession(ctx, session.ID, oldHash, newHash, now.Add(jwt.RefreshTokenTTL), now); err != nil {
-		return nil, errors.New("refresh token 无效或已过期")
+		return nil, ErrInvalidRefreshToken
 	}
 
 	return &RefreshTokenResponse{

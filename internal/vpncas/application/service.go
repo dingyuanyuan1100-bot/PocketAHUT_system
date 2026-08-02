@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strings"
@@ -36,6 +37,17 @@ func NewService(c *client.VpnCasClient, extSysUserRepo *extSysUserDB.ExtUserRepo
 // 编译期断言：Service 实现 VpnSessionManager 接口
 var _ VpnSessionManager = (*Service)(nil)
 
+// VpnProxyService 通用 VPN 代理能力接口（供 news 等消费方依赖，避免直接依赖具体 Service）
+type VpnProxyService interface {
+	// ProxyRequest 通过 VPN 代理请求内部系统，遇会话过期自动重连
+	ProxyRequest(ctx context.Context, system, userID, method, path string, queryParams, formBody, headers map[string]string) ([]byte, error)
+	// DownloadFile 通过 VPN 下载文件（用于图片转 base64 等）
+	DownloadFile(ctx context.Context, fileURL, userID string) ([]byte, error)
+}
+
+// 编译期断言：Service 实现 VpnProxyService 接口
+var _ VpnProxyService = (*Service)(nil)
+
 // ---------- 公开方法 ----------
 
 // Login 执行 VPN CAS 登录并将 cookies 持久化到 Redis
@@ -55,11 +67,6 @@ func (s *Service) EnsureSession(ctx context.Context, sysUserAccount, password st
 // SyncCookies 针对目标系统执行 Cookie 同步，自动处理 VPN 会话过期并重试
 func (s *Service) SyncCookies(ctx context.Context, sysUserAccount, password string, cookies map[string]string, host, scheme, path string) map[string]string {
 	return s.cookieSyncWithCookies(ctx, sysUserAccount, password, cookies, host, scheme, path)
-}
-
-// Client 返回底层 HTTP 客户端（news 等已使用场景保留；新代码应依赖 VpnSessionManager）
-func (s *Service) Client() *client.VpnCasClient {
-	return s.vpnClient
 }
 
 // Bind 绑定 VPN CAS 账号（登录验证 + 保存凭证）
@@ -115,6 +122,87 @@ func (s *Service) LoginVPN(ctx context.Context, sysUserAccount, password string)
 		return nil, err
 	}
 	return s.loginVPNWithCreds(ctx, sysUserAccount, password, vpnUser, vpnPass)
+}
+
+// LoginJwxtApp 通过 CAS SSO 自动登录 jwxtapp，返回 HS512 JWT token
+// 复用现有 VPN 会话（EnsureSession），不修改已有 jwxt 逻辑。
+// 若旧 VPN ticket 已失效导致 loginSso 未返回 token，强制重登后重试一次。
+func (s *Service) LoginJwxtApp(ctx context.Context, vpnUser, vpnPass string) (string, error) {
+	vpnCookies, err := s.EnsureSession(ctx, vpnUser, vpnPass)
+	if err != nil {
+		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "VPN 登录失败", err)
+	}
+	token, err := s.loginViaJwxtAppSSO(ctx, vpnCookies)
+	if err == nil {
+		return token, nil
+	}
+	// 旧会话失效：强制重登后重试一次
+	if rerr := s.reLogin(ctx, vpnUser, vpnPass); rerr != nil {
+		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp 登录失败", rerr)
+	}
+	freshCookies, cerr := s.loadCookies(ctx, vpnUser)
+	if cerr != nil {
+		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp 登录失败", cerr)
+	}
+	token, retryErr := s.loginViaJwxtAppSSO(ctx, freshCookies)
+	if retryErr != nil {
+		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp SSO 登录失败", retryErr)
+	}
+	return token, nil
+}
+
+// JwxtAppRequest 通过 VPN 代理访问 jwxtapp 业务 API
+// 参数走 URL query，token 走 header；响应 code=401 时重登一次并重试。
+func (s *Service) JwxtAppRequest(ctx context.Context, vpnUser, vpnPass, path string, params url.Values, token string) ([]byte, error) {
+	vpnCookies, err := s.EnsureSession(ctx, vpnUser, vpnPass)
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "VPN 登录失败", err)
+	}
+
+	body, err := s.jwxtAppPost(ctx, vpnCookies, path, params, token)
+	if err != nil {
+		return nil, err
+	}
+	// token 过期：重登一次
+	if isJwxtAppUnauthorized(body) {
+		freshToken, terr := s.LoginJwxtApp(ctx, vpnUser, vpnPass)
+		if terr != nil {
+			return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp token 刷新失败", terr)
+		}
+		body, err = s.jwxtAppPost(ctx, vpnCookies, path, params, freshToken)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return body, nil
+}
+
+// jwxtAppPost 单次 jwxtapp POST 请求（不含重登）
+func (s *Service) jwxtAppPost(ctx context.Context, vpnCookies map[string]string, path string, params url.Values, token string) ([]byte, error) {
+	base := fmt.Sprintf("%s/%s/%s%s%s", client.VpnCasBaseURL, vpncasDomain.JwxtAppScheme, vpncasDomain.DomainToVpnHash(vpncasDomain.JwxtAppHost), vpncasDomain.JwxtAppBasePath, path)
+	if len(params) > 0 {
+		base += "?" + params.Encode()
+	}
+	body, err := s.vpnClient.ProxyRequest(ctx, "POST", base, vpnCookies, nil, map[string]string{
+		"token":         token,
+		"Content-Type":  "application/x-www-form-urlencoded;charset=UTF-8",
+		"Cache-Control": "no-cache",
+	})
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp 请求失败", err)
+	}
+	return body, nil
+}
+
+// isJwxtAppUnauthorized 判断 jwxtapp 响应是否 token 失效
+func isJwxtAppUnauthorized(body []byte) bool {
+	var resp struct {
+		Code string `json:"code"`
+	}
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return false
+	}
+	return resp.Code == "401"
 }
 
 // loginVPNWithCreds 使用已解析的 VPN 凭证完成 VPN 登录（SSO 优先，表单回退）

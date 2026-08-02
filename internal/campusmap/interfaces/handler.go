@@ -1,8 +1,6 @@
 package interfaces
 
 import (
-	"strconv"
-
 	"github.com/domye/campus/internal/campusmap/application"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
@@ -21,8 +19,8 @@ func NewHandler(svc *application.Service) *Handler {
 
 // pathID 从路径参数中解析正整数 ID，失败时自动返回错误响应
 func pathID(c *gin.Context) (int, bool) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil || id <= 0 {
+	id := httputil.GetPathPositiveInt(c, "id")
+	if id <= 0 {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的ID"))
 		return 0, false
 	}
@@ -143,8 +141,7 @@ func (h *Handler) AdminListCategories(c *gin.Context) {
 // @Router /admin/campus-map/categories/{id} [put]
 func (h *Handler) AdminSaveCategory(c *gin.Context) {
 	var req application.SaveCategoryRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	if id := httputil.GetPathInt(c, "id"); id > 0 {
@@ -224,8 +221,7 @@ func (h *Handler) AdminGetPlace(c *gin.Context) {
 // @Router /admin/campus-map/places/{id} [put]
 func (h *Handler) AdminSavePlace(c *gin.Context) {
 	var req application.SavePlaceRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	if id := httputil.GetPathInt(c, "id"); id > 0 {

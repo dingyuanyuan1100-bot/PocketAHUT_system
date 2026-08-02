@@ -1,10 +1,11 @@
 package interfaces
 
 import (
+	dormApp "github.com/domye/campus/internal/dorm/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
-	dormApp "github.com/domye/campus/internal/dorm/application"
 	"github.com/gin-gonic/gin"
 )
 
@@ -27,8 +28,7 @@ func (h *Handler) BindDormRoom(c *gin.Context) {
 	}
 
 	var req dormApp.DormBindingRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 

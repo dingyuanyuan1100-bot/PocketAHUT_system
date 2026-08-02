@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"github.com/domye/campus/internal/dorm/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
@@ -29,7 +30,8 @@ func (h *Handler) GetDormTaskInfo(c *gin.Context) {
 		response.FailWithError(c, appErr)
 		return
 	}
-
+	// 显式引用 application.DormTaskInfo 以便 swag 解析注释中的类型引用
+	var _ *application.DormTaskInfo = result
 	response.Success(c, result)
 }
 

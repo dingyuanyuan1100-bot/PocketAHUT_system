@@ -41,26 +41,10 @@ func TestClientIsSessionExpired(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := clientIsSessionExpired([]byte(tt.body)); got != tt.want {
-				t.Errorf("clientIsSessionExpired() = %v, want %v", got, tt.want)
+			if got := vpncasApp.IsJwxtSessionExpired([]byte(tt.body)); got != tt.want {
+				t.Errorf("IsJwxtSessionExpired() = %v, want %v", got, tt.want)
 			}
 		})
-	}
-}
-
-// 直连 session 过期判定应与 vpncas 包下沉版本行为一致
-func TestIsJwxtSessionExpiredConsistent(t *testing.T) {
-	cases := []string{
-		`<html><title>登录</title></html>`,
-		`<script>window.location='LoginToXk'</script>`,
-		`<html>请先登录系统</html>`,
-		`<html><title>成绩查询</title></html>`,
-		``,
-	}
-	for _, c := range cases {
-		if got, want := clientIsSessionExpired([]byte(c)), vpncasApp.IsJwxtSessionExpired([]byte(c)); got != want {
-			t.Errorf("case %q: clientIsSessionExpired=%v, vpncas IsJwxtSessionExpired=%v", c, got, want)
-		}
 	}
 }
 

@@ -133,47 +133,23 @@ type VpnSystemInfo struct {
 	Host     string // 内部域名
 }
 
+// sysInfo 构造内部系统信息，保证 Hash 与 Host 始终来自同一域名。
+func sysInfo(domain, protocol string) VpnSystemInfo {
+	return VpnSystemInfo{
+		Hash:     DomainToVpnHash(domain),
+		Protocol: protocol,
+		Host:     domain,
+	}
+}
+
 // VpnHashMapping 已知 VPN Hash 映射表
 var VpnHashMapping = map[string]VpnSystemInfo{
-	"cas": {
-		Hash:     DomainToVpnHash("cas.paas.ahut.edu.cn"),
-		Protocol: "https",
-		Host:     "cas.paas.ahut.edu.cn",
-	},
-	// casSSO: jwxt SSO 登录使用的 CAS 域名（与统一认证 cas.paas 不同）
-	"casSSO": {
-		Hash:     DomainToVpnHash("cas.ahut.edu.cn"),
-		Protocol: "https",
-		Host:     "cas.ahut.edu.cn",
-	},
-	"jwxt": {
-		Hash:     DomainToVpnHash("jwxt.ahut.edu.cn"),
-		Protocol: "http",
-		Host:     "jwxt.ahut.edu.cn",
-	},
-	"jwc": {
-		Hash:     DomainToVpnHash("jwc.ahut.edu.cn"),
-		Protocol: "https",
-		Host:     "jwc.ahut.edu.cn",
-	},
-	"smart": {
-		Hash:     DomainToVpnHash("smart.ahut.edu.cn"),
-		Protocol: "https",
-		Host:     "smart.ahut.edu.cn",
-	},
-	"jxpg": {
-		Hash:     DomainToVpnHash("jxpg.ahut.edu.cn"),
-		Protocol: "https",
-		Host:     "jxpg.ahut.edu.cn",
-	},
-	"xnfz": {
-		Hash:     DomainToVpnHash("xnfz.ahut.edu.cn"),
-		Protocol: "https",
-		Host:     "xnfz.ahut.edu.cn",
-	},
-	"www": {
-		Hash:     DomainToVpnHash("www.ahut.edu.cn"),
-		Protocol: "https",
-		Host:     "www.ahut.edu.cn",
-	},
+	"cas":    sysInfo("cas.paas.ahut.edu.cn", "https"),
+	"casSSO": sysInfo("cas.ahut.edu.cn", "https"), // jwxt SSO 登录使用的 CAS 域名（与统一认证 cas.paas 不同）
+	"jwxt":   sysInfo("jwxt.ahut.edu.cn", "http"),
+	"jwc":    sysInfo("jwc.ahut.edu.cn", "https"),
+	"smart":  sysInfo("smart.ahut.edu.cn", "https"),
+	"jxpg":   sysInfo("jxpg.ahut.edu.cn", "https"),
+	"xnfz":   sysInfo("xnfz.ahut.edu.cn", "https"),
+	"www":    sysInfo("www.ahut.edu.cn", "https"),
 }

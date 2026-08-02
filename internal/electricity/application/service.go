@@ -43,14 +43,20 @@ func (s *Service) queryRemainAmp(xiaoqu, ldId, roomNo, etype string) (float64, *
 	return result.Data.RemainAmp, nil
 }
 
-type airQueryResult struct {
+type balanceQueryResult struct {
 	value float64
 	err   *apperror.AppError
 }
 
-type roomQueryResult struct {
-	value float64
-	err   *apperror.AppError
+// runBalanceQuery 执行一次电费查询并把 panic 转为业务错误，供并发协程安全调用。
+func runBalanceQuery(query func() (float64, *apperror.AppError)) (result balanceQueryResult) {
+	defer func() {
+		if r := recover(); r != nil {
+			result = balanceQueryResult{0, apperror.NewAppError(apperror.ErrCodeInternal, fmt.Sprintf("panic: %v", r))}
+		}
+	}()
+	value, err := query()
+	return balanceQueryResult{value, err}
 }
 
 // GetBalanceByUser 根据用户绑定的宿舍查询电费余额
@@ -64,26 +70,18 @@ func (s *Service) GetBalanceByUser(ctx context.Context, userID int) (*BalanceRes
 		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "房间号必须为3位数字")
 	}
 
-	airCh := make(chan airQueryResult, 1)
-	roomCh := make(chan roomQueryResult, 1)
+	airCh := make(chan balanceQueryResult, 1)
+	roomCh := make(chan balanceQueryResult, 1)
 
 	gopool.Go(func() {
-		defer func() {
-			if r := recover(); r != nil {
-				airCh <- airQueryResult{0, apperror.NewAppError(apperror.ErrCodeInternal, fmt.Sprintf("panic: %v", r))}
-			}
-		}()
-		v, err := s.queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "K")
-		airCh <- airQueryResult{v, err}
+		airCh <- runBalanceQuery(func() (float64, *apperror.AppError) {
+			return s.queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "K")
+		})
 	})
 	gopool.Go(func() {
-		defer func() {
-			if r := recover(); r != nil {
-				roomCh <- roomQueryResult{0, apperror.NewAppError(apperror.ErrCodeInternal, fmt.Sprintf("panic: %v", r))}
-			}
-		}()
-		v, err := s.queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "")
-		roomCh <- roomQueryResult{v, err}
+		roomCh <- runBalanceQuery(func() (float64, *apperror.AppError) {
+			return s.queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "")
+		})
 	})
 
 	air := <-airCh

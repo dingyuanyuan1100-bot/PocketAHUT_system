@@ -5,8 +5,9 @@ import (
 
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/gin-gonic/gin"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
+	"github.com/gin-gonic/gin"
 )
 
 // Handler 邮箱验证码 HTTP 处理器
@@ -57,8 +58,7 @@ func (h *Handler) SendCodeToEmail(c *gin.Context) {
 	}
 
 	var req SendToEmailRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 

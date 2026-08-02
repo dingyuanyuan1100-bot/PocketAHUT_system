@@ -30,6 +30,16 @@ type approveCommentRequest struct {
 	Status int `json:"status" binding:"required"`
 }
 
+// pathID 解析路径参数中的正整数 ID，失败时自动返回错误响应。
+func pathID(c *gin.Context, name, errMsg string) (int, bool) {
+	id := httputil.GetPathPositiveInt(c, name)
+	if id <= 0 {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, errMsg))
+		return 0, false
+	}
+	return id, true
+}
+
 // CreateComment godoc
 // @Summary 发表评论
 // @Description 对食堂窗口发表评论
@@ -42,9 +52,8 @@ type approveCommentRequest struct {
 // @Failure 401 {object} response.Response "未登录"
 // @Router /canteen/window/{id}/comments [post]
 func (h *CommentHandler) CreateComment(c *gin.Context) {
-	windowID, err := strconv.Atoi(c.Param("id"))
-	if err != nil || windowID <= 0 {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的窗口ID"))
+	windowID, ok := pathID(c, "id", "无效的窗口ID")
+	if !ok {
 		return
 	}
 	userID, err := middleware.GetUserIDInt(c)
@@ -53,8 +62,7 @@ func (h *CommentHandler) CreateComment(c *gin.Context) {
 		return
 	}
 	var req createCommentRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	comment, err := h.svc.Create(c.Request.Context(), windowID, userID, req.Content)
@@ -76,9 +84,8 @@ func (h *CommentHandler) CreateComment(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /canteen/window/{id}/comments [get]
 func (h *CommentHandler) ListComments(c *gin.Context) {
-	windowID, err := strconv.Atoi(c.Param("id"))
-	if err != nil || windowID <= 0 {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的窗口ID"))
+	windowID, ok := pathID(c, "id", "无效的窗口ID")
+	if !ok {
 		return
 	}
 	page := httputil.GetPage(c)
@@ -105,9 +112,8 @@ func (h *CommentHandler) ListComments(c *gin.Context) {
 // @Failure 401 {object} response.Response "未登录"
 // @Router /canteen/window/{id}/comments/{commentId} [delete]
 func (h *CommentHandler) DeleteComment(c *gin.Context) {
-	commentID, err := strconv.Atoi(c.Param("commentId"))
-	if err != nil || commentID <= 0 {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的评论ID"))
+	commentID, ok := pathID(c, "commentId", "无效的评论ID")
+	if !ok {
 		return
 	}
 	userID, err := middleware.GetUserIDInt(c)
@@ -133,9 +139,8 @@ func (h *CommentHandler) DeleteComment(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/window/{id}/comments/{commentId} [delete]
 func (h *CommentHandler) AdminDeleteComment(c *gin.Context) {
-	commentID, err := strconv.Atoi(c.Param("commentId"))
-	if err != nil || commentID <= 0 {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的评论ID"))
+	commentID, ok := pathID(c, "commentId", "无效的评论ID")
+	if !ok {
 		return
 	}
 	if err := h.svc.AdminDelete(c.Request.Context(), commentID); err != nil {
@@ -157,14 +162,12 @@ func (h *CommentHandler) AdminDeleteComment(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/window/{id}/comments/{commentId}/approve [post]
 func (h *CommentHandler) AdminApproveComment(c *gin.Context) {
-	commentID, err := strconv.Atoi(c.Param("commentId"))
-	if err != nil || commentID <= 0 {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的评论ID"))
+	commentID, ok := pathID(c, "commentId", "无效的评论ID")
+	if !ok {
 		return
 	}
 	var req approveCommentRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误: "+err.Error()))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	if err := h.svc.AdminApprove(c.Request.Context(), commentID, req.Status); err != nil {
