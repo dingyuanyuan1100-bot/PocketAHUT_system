@@ -122,6 +122,26 @@ func TestJwxtAppTokenReRejectsLoginPage(t *testing.T) {
 	}
 }
 
+func TestIsJwxtAppUnauthorized(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want bool
+	}{
+		{name: "token 失效", body: `{"code":"401","Msg":"非法访问：/FindSch_Int","data":""}`, want: true},
+		{name: "正常响应", body: `{"code":"1","Msg":"success","data":[]}`, want: false},
+		{name: "非 JSON", body: `not json`, want: false},
+		{name: "空响应", body: ``, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := isJwxtAppUnauthorized([]byte(tt.body)); got != tt.want {
+				t.Errorf("isJwxtAppUnauthorized() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func min(a, b int) int {
 	if a < b {
 		return a

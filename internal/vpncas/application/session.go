@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"time"
 
 	"github.com/domye/campus/internal/client"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 )
 
 // VpnSessionManager 会话管理接口，供 jwxt 等消费方依赖（替代直接操作底层 Client）
@@ -51,6 +53,11 @@ type VpnProxyRequest struct {
 
 // ---------- 内部：Redis 凭证管理 ----------
 
+// sessionTTL VPN 会话有效期（与 wengine VPN ticket 一致，约 4 小时）
+const sessionTTL = 4 * time.Hour
+
+// ---------- 内部：Redis 凭证管理 ----------
+
 func (s *Service) loadCookies(ctx context.Context, account string) (map[string]string, error) {
 	cred, err := s.sysCredRepo.Get(ctx, account, extSysUserCache.VpnCasSysCode)
 	if err != nil {
@@ -58,6 +65,10 @@ func (s *Service) loadCookies(ctx context.Context, account string) (map[string]s
 	}
 	if cred == nil || cred.Token == "" {
 		return nil, errors.New("无 VPN 凭证")
+	}
+	// TTL 检查：UpdatedAt 距今超过 sessionTTL 视为过期（零迁移，旧数据无 UpdatedAt 视为过期触发重登）
+	if cred.UpdatedAt > 0 && time.Now().Unix()-cred.UpdatedAt >= int64(sessionTTL.Seconds()) {
+		return nil, errors.New("VPN 凭证已过期")
 	}
 	var cookies map[string]string
 	if err := json.Unmarshal([]byte(cred.Token), &cookies); err != nil {
@@ -116,14 +127,23 @@ func (s *Service) refreshCookies(ctx context.Context, account, password string, 
 }
 
 // resolveCreds 按 userID 查询 VPN 绑定凭证（解密密码）
+// decryptVpnPassword 解密 VPN 绑定密码（AES-GCM,兼容存量明文）
+func decryptVpnPassword(sysUser *extSysUserDB.SysUser) (string, error) {
+	plainPwd, derr := infrastructure.DecryptSysPassword(sysUser.Password)
+	if derr != nil {
+		return "", apperror.WrapAppError(apperror.ErrCodeInternal, "解密智慧校园密码失败", derr)
+	}
+	return plainPwd, nil
+}
+
 func (s *Service) resolveCreds(ctx context.Context, userID string) (account, password string, err error) {
 	sysUser, err := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, extSysUserCache.VpnCasSysCode)
 	if err != nil {
 		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定", err)
 	}
-	plainPwd, derr := infrastructure.DecryptSysPassword(sysUser.Password)
+	plainPwd, derr := decryptVpnPassword(sysUser)
 	if derr != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeInternal, "解密智慧校园密码失败", derr)
+		return "", "", derr
 	}
 	return sysUser.Username, plainPwd, nil
 }
@@ -134,9 +154,9 @@ func (s *Service) vpnCredsByUsername(ctx context.Context, sysUserAccount string)
 	if verr != nil {
 		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定", verr)
 	}
-	plainPwd, derr := infrastructure.DecryptSysPassword(vpnUserRec.Password)
+	plainPwd, derr := decryptVpnPassword(vpnUserRec)
 	if derr != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeInternal, "解密智慧校园密码失败", derr)
+		return "", "", derr
 	}
 	return vpnUserRec.Username, plainPwd, nil
 }

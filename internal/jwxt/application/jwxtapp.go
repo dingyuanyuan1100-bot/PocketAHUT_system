@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"sync"
+	"time"
 
 	"github.com/domye/campus/pkg/apperror"
 )
@@ -176,13 +177,22 @@ func (s *Service) QueryJwxtAppSchedule(ctx context.Context, userID, semester str
 
 // ---------- 内部：token 管理与认证 ----------
 
-// jwxtAppTokenCache token 内存缓存：vpnUser -> token（约 4 小时有效）
+// jwxtAppTokenCache token 内存缓存：vpnUser -> 带过期时间的 token（约 4 小时有效）
 var jwxtAppTokenCache = struct {
 	mu sync.Mutex
-	m  map[string]string
-}{m: make(map[string]string)}
+	m  map[string]cachedJwxtAppToken
+}{m: make(map[string]cachedJwxtAppToken)}
 
-// jwxtAppAuth 返回 jwxtapp token + VPN 凭证；token 优先内存缓存，未命中时通过 vpncas 获取
+// cachedJwxtAppToken token 及其过期时间
+type cachedJwxtAppToken struct {
+	token     string
+	expiredAt time.Time
+}
+
+// jwxtAppTokenTTL jwxtapp token 有效期（与 HS512 JWT 一致）
+const jwxtAppTokenTTL = 4 * time.Hour
+
+// jwxtAppAuth 返回 jwxtapp token + VPN 凭证；token 优先内存缓存（未过期），未命中时通过 vpncas 获取
 func (s *Service) jwxtAppAuth(ctx context.Context, userID string) (token, vpnUser, vpnPass string, err error) {
 	if s.vpnCasService == nil {
 		return "", "", "", apperror.NewAppError(apperror.ErrCodeUpstreamError, "jwxtapp 通道未启用（未配置 VPN）")
@@ -193,9 +203,9 @@ func (s *Service) jwxtAppAuth(ctx context.Context, userID string) (token, vpnUse
 	}
 
 	jwxtAppTokenCache.mu.Lock()
-	if cached, ok := jwxtAppTokenCache.m[vpnUser]; ok && cached != "" {
+	if cached, ok := jwxtAppTokenCache.m[vpnUser]; ok && cached.token != "" && time.Now().Before(cached.expiredAt) {
 		jwxtAppTokenCache.mu.Unlock()
-		return cached, vpnUser, vpnPass, nil
+		return cached.token, vpnUser, vpnPass, nil
 	}
 	jwxtAppTokenCache.mu.Unlock()
 
@@ -204,7 +214,7 @@ func (s *Service) jwxtAppAuth(ctx context.Context, userID string) (token, vpnUse
 		return "", "", "", err
 	}
 	jwxtAppTokenCache.mu.Lock()
-	jwxtAppTokenCache.m[vpnUser] = token
+	jwxtAppTokenCache.m[vpnUser] = cachedJwxtAppToken{token: token, expiredAt: time.Now().Add(jwxtAppTokenTTL)}
 	jwxtAppTokenCache.mu.Unlock()
 	return token, vpnUser, vpnPass, nil
 }

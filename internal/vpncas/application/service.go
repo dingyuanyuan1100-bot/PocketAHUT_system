@@ -37,6 +37,17 @@ func NewService(c *client.VpnCasClient, extSysUserRepo *extSysUserDB.ExtUserRepo
 // 编译期断言：Service 实现 VpnSessionManager 接口
 var _ VpnSessionManager = (*Service)(nil)
 
+// VpnProxyService 通用 VPN 代理能力接口（供 news 等消费方依赖，避免直接依赖具体 Service）
+type VpnProxyService interface {
+	// ProxyRequest 通过 VPN 代理请求内部系统，遇会话过期自动重连
+	ProxyRequest(ctx context.Context, system, userID, method, path string, queryParams, formBody, headers map[string]string) ([]byte, error)
+	// DownloadFile 通过 VPN 下载文件（用于图片转 base64 等）
+	DownloadFile(ctx context.Context, fileURL, userID string) ([]byte, error)
+}
+
+// 编译期断言：Service 实现 VpnProxyService 接口
+var _ VpnProxyService = (*Service)(nil)
+
 // ---------- 公开方法 ----------
 
 // Login 执行 VPN CAS 登录并将 cookies 持久化到 Redis
@@ -56,11 +67,6 @@ func (s *Service) EnsureSession(ctx context.Context, sysUserAccount, password st
 // SyncCookies 针对目标系统执行 Cookie 同步，自动处理 VPN 会话过期并重试
 func (s *Service) SyncCookies(ctx context.Context, sysUserAccount, password string, cookies map[string]string, host, scheme, path string) map[string]string {
 	return s.cookieSyncWithCookies(ctx, sysUserAccount, password, cookies, host, scheme, path)
-}
-
-// Client 返回底层 HTTP 客户端（news 等已使用场景保留；新代码应依赖 VpnSessionManager）
-func (s *Service) Client() *client.VpnCasClient {
-	return s.vpnClient
 }
 
 // Bind 绑定 VPN CAS 账号（登录验证 + 保存凭证）
