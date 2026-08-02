@@ -79,7 +79,7 @@ func (h *Handler) List(c *gin.Context) {
 // @Tags 通知公告
 // @Security AdminAuth
 // @Param request body notifDomain.CreateNotificationReq true "通知信息"
-// @Success 200 {object} response.Response{data=domain.NotificationVO}
+// @Success 200 {object} response.Response{data=application.VO}
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/notification [post]
 func (h *Handler) Create(c *gin.Context) {
@@ -120,7 +120,7 @@ func pathID(c *gin.Context) (int, bool) {
 // @Security AdminAuth
 // @Param id path int true "通知ID"
 // @Param request body notifDomain.UpdateNotificationReq true "通知信息"
-// @Success 200 {object} response.Response{data=domain.NotificationVO}
+// @Success 200 {object} response.Response{data=application.VO}
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/notification/{id} [put]
 func (h *Handler) Update(c *gin.Context) {

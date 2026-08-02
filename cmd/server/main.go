@@ -233,7 +233,10 @@ func InitResources() (*gorm.DB, *redis.Client, error) {
 }
 
 func generateSwaggerDocs() {
-	cmd := exec.Command("swag", "init", "-g", "main.go", "-o", "./docs")
+	// swag 在模块根目录运行，-g 指向入口文件，-o 指向 docs 输出目录。
+	// 注意：不能在 cmd/server 下运行（swag 搜索路径 ./ 会看不到 internal/ 的 handler）。
+	// --parseDependencyLevel 1: 解析依赖包中的模型，否则别名 import（如 dormApp.X）无法解析类型。
+	cmd := exec.Command("swag", "init", "-g", "cmd/server/main.go", "-o", "docs", "--parseDependencyLevel", "1")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		logger.SysLog("生成 Swagger 文档失败: " + err.Error())
