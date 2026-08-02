@@ -11,8 +11,14 @@ import (
 )
 
 // Gateway 电费系统查询接口
+// 支持并发调用：各方法内部自带登录与重登。
 type Gateway interface {
 	ElectricityRequest(method, path string, body map[string]string, result any) error
+	GetRoomChargeInfo(xiaoqu, ldId, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error)
+	CreateIMSOrder(amt float64, xiaoqu, roomID string) (string, error)
+	GetWeChatPayURL(orderNo string) (string, error)
+	GetChargeOrderStatus(orderNo string) (string, error)
+	GetChargeOrderDetail(orderNo string) (*elecDomain.PayHistoryDetailData, error)
 }
 
 // Service 电费服务
@@ -94,4 +100,106 @@ func (s *Service) GetBalanceByUser(ctx context.Context, userID int) (*BalanceRes
 	}
 
 	return &BalanceResult{AirRemainAmp: air.value, RoomRemainAmp: room.value}, nil
+}
+
+// maxChargeAmount 单笔充值金额上限（元），防御性约束，平台页面允许自定义金额。
+const maxChargeAmount = 500.0
+
+// mapChargeType 将业务充值类型映射为平台 etype 参数。
+func mapChargeType(chargeType string) (string, bool) {
+	switch chargeType {
+	case elecDomain.ChargeTypeRoom, "":
+		return "", true
+	case elecDomain.ChargeTypeAir:
+		return "K", true
+	default:
+		return "", false
+	}
+}
+
+// queryRoomInfo 查询房间充值信息（含 room_id），房间无效时返回业务错误。
+func (s *Service) queryRoomInfo(xiaoqu, ldId, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, *apperror.AppError) {
+	info, err := s.client.GetRoomChargeInfo(xiaoqu, ldId, roomNo, etype)
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询房间信息失败", err)
+	}
+	if info == nil || info.RoomID == "" {
+		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "未查询到房间信息")
+	}
+	return info, nil
+}
+
+// CreateChargeOrder 创建电费充值订单并获取微信支付链接。
+// 流程：宿舍绑定 → 查房间 room_id（校验房间有效）→ 建单 → 微信 Native 支付链接。
+// 支持并发调用：客户端内部统一登录与重登。
+func (s *Service) CreateChargeOrder(ctx context.Context, userID int, amt float64, chargeType string) (*elecDomain.CreateChargeOrderResult, *apperror.AppError) {
+	if amt <= 0 || amt > maxChargeAmount {
+		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "充值金额需大于0且不超过500元")
+	}
+	if amt*100 != float64(int64(amt*100+0.5)) {
+		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "充值金额最多两位小数")
+	}
+	etype, ok := mapChargeType(chargeType)
+	if !ok {
+		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "充值类型仅支持 room 或 air")
+	}
+
+	binding, err := s.dormRepo.GetDormBindingByUserID(ctx, userID)
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeNotBound, "请先绑定宿舍信息", err)
+	}
+	if len(binding.RoomNo) != 3 {
+		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "房间号必须为3位数字")
+	}
+
+	roomInfo, appErr := s.queryRoomInfo(binding.Xiaoqu, binding.LdId, binding.RoomNo, etype)
+	if appErr != nil {
+		return nil, appErr
+	}
+
+	orderNo, err := s.client.CreateIMSOrder(amt, binding.Xiaoqu, roomInfo.RoomID)
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "创建订单失败", err)
+	}
+
+	payURL, err := s.client.GetWeChatPayURL(orderNo)
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取微信支付链接失败", err)
+	}
+
+	return &elecDomain.CreateChargeOrderResult{OrderNo: orderNo, WeChatPayURL: payURL, Amount: amt}, nil
+}
+
+// GetChargeOrderStatus 查询充值订单支付状态。
+// 支持并发调用：客户端内部统一登录与重登。
+func (s *Service) GetChargeOrderStatus(ctx context.Context, orderNo string) (*elecDomain.ChargeOrderStatus, *apperror.AppError) {
+	if orderNo == "" {
+		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "订单号不能为空")
+	}
+	state, err := s.client.GetChargeOrderStatus(orderNo)
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询订单状态失败", err)
+	}
+	return &elecDomain.ChargeOrderStatus{OrderNo: orderNo, TradeState: state, Paid: state == "S"}, nil
+}
+
+// GetChargeOrderDetail 查询充值订单支付明细。
+// 支持并发调用：客户端内部统一登录与重登。
+func (s *Service) GetChargeOrderDetail(ctx context.Context, orderNo string) (*elecDomain.ChargeOrderDetail, *apperror.AppError) {
+	if orderNo == "" {
+		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "订单号不能为空")
+	}
+	detail, err := s.client.GetChargeOrderDetail(orderNo)
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询支付明细失败", err)
+	}
+	return &elecDomain.ChargeOrderDetail{
+		TranNo:     detail.TranNo,
+		PayWayName: detail.PayWayName,
+		SpecName:   detail.SpecName,
+		TranAmt:    detail.TranAmt,
+		TranDate:   detail.TranDate,
+		TranTitle:  detail.TranTitle,
+		Paid:       detail.TranNo != "",
+	}, nil
 }

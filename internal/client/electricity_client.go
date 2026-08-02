@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -217,4 +219,163 @@ func (c *ElectricityClient) ElectricityRequest(method, path string, body map[str
 	}
 
 	return nil
+}
+
+// GetRoomChargeInfo 查询房间充值信息（含 room_id），房间无效返回上游错误。
+// 支持并发调用：内部通过 ElectricityRequest 自动登录与重登。
+func (c *ElectricityClient) GetRoomChargeInfo(xiaoqu, ldId, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
+	result := &elecDomain.ElectricityRoomInfoResponse{}
+	err := c.ElectricityRequest("POST", "/Charge/GetIMS_AHUTService", map[string]string{
+		"xiaoqu": xiaoqu, "ld_Id": ldId, "Room_No": roomNo, "etype": etype,
+	}, result)
+	if err != nil {
+		return nil, err
+	}
+	if result.Code != 0 {
+		return nil, fmt.Errorf("查询房间信息失败: %s", result.Msg)
+	}
+	if result.Data == nil {
+		return nil, errors.New("查询房间信息失败: 未返回数据")
+	}
+	return result.Data, nil
+}
+
+// CreateIMSOrder 创建电费充值订单，返回平台订单号。
+// 支持并发调用：内部通过 ElectricityRequest 自动登录与重登。
+func (c *ElectricityClient) CreateIMSOrder(amt float64, xiaoqu, roomID string) (string, error) {
+	result := &elecDomain.CreateIMSOrderResponse{}
+	err := c.ElectricityRequest("POST", "/Charge/CreateIMSOrder", map[string]string{
+		"amt": strconv.FormatFloat(amt, 'f', 2, 64), "xiaoqu": xiaoqu, "room_id": roomID,
+	}, result)
+	if err != nil {
+		return "", err
+	}
+	if result.Code != 0 {
+		return "", fmt.Errorf("创建订单失败: %s", result.Msg)
+	}
+	if result.Data == nil || result.Data.OrderNo == "" {
+		return "", errors.New("创建订单失败: 未返回订单号")
+	}
+	return result.Data.OrderNo, nil
+}
+
+// GetWeChatPayURL 获取订单的微信 Native 支付链接（weixin://wxpay/bizpayurl?pr=...）。
+// 链接存在时效，应下单后立即返回给用户；过期后需重新创建订单。
+func (c *ElectricityClient) GetWeChatPayURL(orderNo string) (string, error) {
+	cookies, err := c.ensureLogin()
+	if err != nil {
+		return "", err
+	}
+
+	payURL, err := c.fetchWeChatPayURL(orderNo, cookies)
+	if err != nil {
+		return "", err
+	}
+	if payURL != "" {
+		return payURL, nil
+	}
+
+	// 未拿到支付链接（多为会话失效 302 到登录页），重登后重试一次。
+	loginResult, err := c.ElectricityLogin(c.username, c.password)
+	if err != nil {
+		return "", fmt.Errorf("重新登录失败: %w", err)
+	}
+	if !loginResult.Success {
+		return "", fmt.Errorf("重新登录失败: %s", loginResult.Msg)
+	}
+	if err := c.credStore.SetElectricityCredential(context.Background(), loginResult.Cookies); err != nil {
+		return "", fmt.Errorf("保存凭证失败: %w", err)
+	}
+	payURL, err = c.fetchWeChatPayURL(orderNo, loginResult.Cookies)
+	if err != nil {
+		return "", err
+	}
+	if payURL == "" {
+		return "", errors.New("获取微信支付链接失败: 订单不存在或已超时")
+	}
+	return payURL, nil
+}
+
+// fetchWeChatPayURL 单次发起支付请求并捕获 302 中的微信支付链接；非 QR 跳转返回空串。
+// 通过共享 Transport 的自建 http.Client + ErrUseLastResponse 停在不跟随，避免影响 resty 主客户端。
+func (c *ElectricityClient) fetchWeChatPayURL(orderNo string, cookies map[string]string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	httpClient := &http.Client{
+		Transport: c.http_client.GetClient().Transport,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		strings.TrimRight(c.http_client.BaseURL, "/")+"/Pay/OrderPayment/?orderNo="+orderNo+"&payWay=WeiXinPay&subPayWayCode=", nil)
+	if err != nil {
+		return "", fmt.Errorf("构造支付请求失败: %w", err)
+	}
+	for name, value := range cookies {
+		req.AddCookie(&http.Cookie{Name: name, Value: value})
+	}
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("发起支付请求失败: %w", err)
+	}
+	defer resp.Body.Close()
+
+	loc := resp.Header.Get("Location")
+	if loc == "" {
+		return "", nil
+	}
+	redirectURL, err := url.Parse(loc)
+	if err != nil {
+		return "", fmt.Errorf("解析支付跳转地址失败: %w", err)
+	}
+	if !strings.Contains(redirectURL.Path, "WeiXinPayQR") {
+		return "", nil
+	}
+	payURL := redirectURL.Query().Get("url")
+	if payURL == "" {
+		return "", nil
+	}
+	return payURL, nil
+}
+
+// GetChargeOrderStatus 查询订单支付状态，返回平台 TradeState（W=等待支付 S=支付成功）。
+// 支持并发调用：内部通过 ElectricityRequest 自动登录与重登。
+func (c *ElectricityClient) GetChargeOrderStatus(orderNo string) (string, error) {
+	result := &elecDomain.GetOrderStatusResponse{}
+	err := c.ElectricityRequest("POST", "/Pay/GetOrderStatusService", map[string]string{
+		"orderNo": orderNo,
+	}, result)
+	if err != nil {
+		return "", err
+	}
+	if result.Code != 0 {
+		return "", fmt.Errorf("查询订单状态失败: %s", result.Msg)
+	}
+	if result.Data == nil {
+		return "", errors.New("查询订单状态失败: 未返回数据")
+	}
+	return result.Data.TradeState, nil
+}
+
+// GetChargeOrderDetail 查询订单支付明细。
+// 支持并发调用：内部通过 ElectricityRequest 自动登录与重登。
+func (c *ElectricityClient) GetChargeOrderDetail(orderNo string) (*elecDomain.PayHistoryDetailData, error) {
+	result := &elecDomain.PayHistoryDetailResponse{}
+	err := c.ElectricityRequest("POST", "/Pay/PayHistoryDetailService", map[string]string{
+		"tranNo": "", "orderNo": orderNo,
+	}, result)
+	if err != nil {
+		return nil, err
+	}
+	if result.Code != 0 {
+		return nil, fmt.Errorf("查询支付明细失败: %s", result.Msg)
+	}
+	if result.Data == nil {
+		return nil, errors.New("查询支付明细失败: 未返回数据")
+	}
+	return result.Data, nil
 }

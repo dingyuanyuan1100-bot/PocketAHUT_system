@@ -13,6 +13,9 @@ func RegisterRoutes(h *Handler) router.Registrant {
 		auth.Use(middleware.APIRateLimit(), middleware.Auth())
 		{
 			auth.GET("/balance", h.GetBalance)
+			auth.POST("/charge/orders", h.CreateChargeOrder)
+			auth.GET("/charge/orders/:orderNo", h.GetChargeOrderStatus)
+			auth.GET("/charge/orders/:orderNo/detail", h.GetChargeOrderDetail)
 		}
 	}
 }
