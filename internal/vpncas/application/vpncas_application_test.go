@@ -1,6 +1,7 @@
 package application
 
 import (
+	"encoding/base64"
 	"testing"
 
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
@@ -178,5 +179,41 @@ func TestBuildJwxtVPNURL(t *testing.T) {
 	u2 := buildJwxtVPNURL("/kscj/cjcx_list", map[string]string{"kksj": "2026-2027-1"})
 	if len(u2) <= len(wantPrefix) || u2[:len("https://vpncas.ahut.edu.cn/http/"+vpncasDomain.VpnHashMapping["jwxt"].Hash+"/jsxsd/kscj/cjcx_list")] != "https://vpncas.ahut.edu.cn/http/"+vpncasDomain.VpnHashMapping["jwxt"].Hash+"/jsxsd/kscj/cjcx_list" {
 		t.Errorf("buildJwxtVPNURL 自动补 /jsxsd 失败: %q", u2)
+	}
+}
+
+func TestExtractIdToken(t *testing.T) {
+	payload := `{"idToken":"eyJhbGciOiJSUzUxMiJ9.abc.def"}`
+	header := "eyJhbGciOiJIUzUxMiJ9"
+	encodedPayload := base64.RawURLEncoding.EncodeToString([]byte(payload))
+	ticket := header + "." + encodedPayload + ".sig"
+
+	idToken, err := extractIdToken(ticket)
+	if err != nil {
+		t.Fatalf("extractIdToken err: %v", err)
+	}
+	if idToken != "eyJhbGciOiJSUzUxMiJ9.abc.def" {
+		t.Errorf("idToken = %q", idToken)
+	}
+}
+
+func TestExtractIdTokenMissing(t *testing.T) {
+	payload := `{"other":"value"}`
+	ticket := "h." + base64.RawURLEncoding.EncodeToString([]byte(payload)) + ".s"
+	if _, err := extractIdToken(ticket); err == nil {
+		t.Error("expected error for missing idToken")
+	}
+}
+
+func TestExtractTicket(t *testing.T) {
+	loc := "https://vpncas.ahut.edu.cn/https/xxx/page/index/index?redirect=true&ticket=eyJhbGciOiJIUzI1NiJ9.abc.def"
+	if got := extractTicket(loc); got != "eyJhbGciOiJIUzI1NiJ9.abc.def" {
+		t.Errorf("extractTicket = %q", got)
+	}
+	if got := extractTicket("https://example.com/no-ticket"); got != "" {
+		t.Errorf("extractTicket empty = %q", got)
+	}
+	if got := extractTicket("not a url"); got != "" {
+		t.Errorf("extractTicket invalid = %q", got)
 	}
 }

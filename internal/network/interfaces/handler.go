@@ -1,0 +1,114 @@
+package interfaces
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/domye/campus/internal/network/application"
+	networkDomain "github.com/domye/campus/internal/network/domain"
+	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/response"
+	"github.com/gin-gonic/gin"
+)
+
+// Handler 校园网自助服务 HTTP 处理器
+type Handler struct {
+	svc *application.Service
+}
+
+// 显式引用 networkDomain 类型，以便 swag 解析注释中的类型引用（别名 import 需真实使用）
+var (
+	_ []networkDomain.AccountStatus
+	_ []networkDomain.LoginHistoryItem
+	_ []networkDomain.OnlineDevice
+	_ []networkDomain.BoundDevice
+)
+
+// NewHandler 创建处理器
+func NewHandler(svc *application.Service) *Handler {
+	return &Handler{svc: svc}
+}
+
+// GetAccountStatus godoc
+// @Summary 查询校园网账户状态
+// @Description 查询校园网账户的已用时长、流量、余额、套餐等信息（Dr.COM 自助系统）
+// @Tags 校园网自助服务
+// @Security BearerAuth
+// @Success 200 {object} response.Response{data=networkDomain.AccountStatus}
+// @Router /network/account [get]
+func (h *Handler) GetAccountStatus(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	status, err := h.svc.GetAccountStatus(c.Request.Context(), userID)
+	if err != nil {
+		failNetwork(c, err)
+		return
+	}
+	response.Success(c, status)
+}
+
+// GetLoginHistory godoc
+// @Summary 查询上网记录
+// @Description 查询校园网近期上网记录（上线/注销时间、IP、MAC、时长、流量）
+// @Tags 校园网自助服务
+// @Security BearerAuth
+// @Success 200 {object} response.Response{data=[]networkDomain.LoginHistoryItem}
+// @Router /network/login-history [get]
+func (h *Handler) GetLoginHistory(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	items, err := h.svc.GetLoginHistory(c.Request.Context(), userID)
+	if err != nil {
+		failNetwork(c, err)
+		return
+	}
+	response.Success(c, items)
+}
+
+// GetOnlineDevices godoc
+// @Summary 查询在线设备
+// @Description 查询校园网当前在线设备列表
+// @Tags 校园网自助服务
+// @Security BearerAuth
+// @Success 200 {object} response.Response{data=[]networkDomain.OnlineDevice}
+// @Router /network/online [get]
+func (h *Handler) GetOnlineDevices(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	devices, err := h.svc.GetOnlineDevices(c.Request.Context(), userID)
+	if err != nil {
+		failNetwork(c, err)
+		return
+	}
+	response.Success(c, devices)
+}
+
+// GetBoundDevices godoc
+// @Summary 查询绑定设备
+// @Description 查询校园网账号绑定的设备列表（MAC、终端、最近登录信息）
+// @Tags 校园网自助服务
+// @Security BearerAuth
+// @Success 200 {object} response.Response{data=[]networkDomain.BoundDevice}
+// @Router /network/devices [get]
+func (h *Handler) GetBoundDevices(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	devices, err := h.svc.GetBoundDevices(c.Request.Context(), userID)
+	if err != nil {
+		failNetwork(c, err)
+		return
+	}
+	response.Success(c, devices)
+}
+
+// Ping 健康检查
+func (h *Handler) Ping(c *gin.Context) {
+	c.String(http.StatusOK, "pong")
+}
+
+// failNetwork 校园网自助服务统一错误响应
+func failNetwork(c *gin.Context, err error) {
+	var appErr *apperror.AppError
+	if errors.As(err, &appErr) {
+		response.FailWithError(c, appErr)
+		return
+	}
+	response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUpstreamError, "查询失败: "+err.Error()))
+}

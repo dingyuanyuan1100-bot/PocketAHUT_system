@@ -33,6 +33,10 @@ type VpnSessionManager interface {
 	// JwxtAppRequest 通过 VPN 代理访问 jwxtapp 业务 API（token header + form-urlencoded）
 	// 401 时自动重登一次；path 为 /njwhd 后的路径（如 /student/termGPA）
 	JwxtAppRequest(ctx context.Context, vpnUser, vpnPass, path string, params url.Values, token string) ([]byte, error)
+	// LoginDrCom 自动认证登录 Dr.COM 校园网自助系统（CAS ticket → idToken → vTokenLogin），返回合并会话 cookies
+	LoginDrCom(ctx context.Context, vpnUser, vpnPass string) (map[string]string, error)
+	// DrComRequest 通过 VPN 代理访问 Dr.COM 业务 API，会话过期自动重登一次
+	DrComRequest(ctx context.Context, vpnUser, vpnPass, method, path string, queryParams url.Values) ([]byte, error)
 }
 
 // VpnProxyRequest VPN 代理请求参数（含重登参数与业务侧过期判定）

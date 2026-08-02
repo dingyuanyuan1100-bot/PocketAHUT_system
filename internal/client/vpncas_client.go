@@ -201,6 +201,26 @@ func (c *VpnCasClient) TriggerSession(ctx context.Context, cookies map[string]st
 	}
 }
 
+// GetLocation 执行一次不跟随重定向的 GET，返回响应头 Location（用于 CAS ticket 提取）
+// 支持并发调用。
+func (c *VpnCasClient) GetLocation(ctx context.Context, cookies map[string]string, url string) (string, error) {
+	client := &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }}
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	if err != nil {
+		return "", err
+	}
+	for k, v := range cookies {
+		req.AddCookie(&http.Cookie{Name: k, Value: v})
+	}
+	req.Header.Set("User-Agent", constants.UA)
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	return resp.Header.Get("Location"), nil
+}
+
 // ---------- 工具函数 ----------
 
 // BuildVPNURL 根据系统标识和内部路径构建 VPN 代理 URL
