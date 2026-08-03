@@ -24,6 +24,13 @@ const (
 	verificationTemplatePath   = "templates/mail/verification_code.html"
 )
 
+// 邮件验证码 Redis key 前缀（集中定义，避免散落）。
+const (
+	verifyEmailKeyPrefix      = "verify:email:"
+	verifyEmailRawKeyPrefix   = verifyEmailKeyPrefix + "raw:"
+	verifyEmailLimitKeyPrefix = verifyEmailKeyPrefix + "limit:"
+)
+
 var (
 	ErrUserEmailNotBound         = errors.New("用户未绑定邮箱")
 	ErrVerificationEmailRequired = errors.New("邮箱不能为空")
@@ -268,19 +275,19 @@ func (s *Service) renderVerificationTemplate(data templateData) (string, error) 
 }
 
 func verificationCodeCacheKey(userID string) string {
-	return "verify:email:" + userID
+	return verifyEmailKeyPrefix + userID
 }
 
 func verificationCodeEmailCacheKey(email string) string {
-	return "verify:email:raw:" + email
+	return verifyEmailRawKeyPrefix + email
 }
 
 func verificationCodeRateLimitKey(userID string) string {
-	return "verify:email:limit:" + userID
+	return verifyEmailLimitKeyPrefix + userID
 }
 
 func verificationCodeEmailRateLimitKey(email string) string {
-	return "verify:email:raw:limit:" + email
+	return verifyEmailRawKeyPrefix + "limit:" + email
 }
 
 func normalizeVerificationEmail(email string) string {
