@@ -190,7 +190,9 @@ func (s *Service) sendVerificationCode(ctx context.Context, codeKey, rateLimitKe
 		ContentType: mail.ContentTypeHTML,
 	})
 	if err != nil {
-		_ = s.codeStore.Delete(ctx, codeKey)
+		if delErr := s.codeStore.Delete(ctx, codeKey); delErr != nil {
+			logger.SysError("发送失败清除验证码失败: " + delErr.Error())
+		}
 		s.releaseSendPermission(ctx, rateLimitKey)
 		return fmt.Errorf("提交验证码邮件发送任务失败: %w", err)
 	}

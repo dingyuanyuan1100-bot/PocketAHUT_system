@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/domye/campus/pkg/logger"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
 )
@@ -20,7 +21,9 @@ func (s *Service) ListCategories(ctx context.Context) ([]canteenDB.DishCategory,
 	if err != nil {
 		return nil, err
 	}
-	_ = s.cacheRepo.SetCategories(ctx, list, time.Duration(s.ttlConfig.Categories)*time.Second)
+	if err := s.cacheRepo.SetCategories(ctx, list, time.Duration(s.ttlConfig.Categories)*time.Second); err != nil {
+		logger.SysError("写入菜品分类缓存失败: " + err.Error())
+	}
 	return list, nil
 }
 

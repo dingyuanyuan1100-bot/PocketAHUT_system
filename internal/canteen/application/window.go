@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/strutil"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
@@ -24,7 +25,9 @@ func (s *Service) ListWindows(ctx context.Context, q *WindowQuery) (*apperror.Pa
 		return nil, err
 	}
 	result := &apperror.PaginatedRows{Total: total, Rows: list}
-	_ = s.cacheRepo.SetWindows(ctx, paramsHash, result, time.Duration(s.ttlConfig.Windows)*time.Second)
+	if err := s.cacheRepo.SetWindows(ctx, paramsHash, result, time.Duration(s.ttlConfig.Windows)*time.Second); err != nil {
+		logger.SysError("写入窗口列表缓存失败: " + err.Error())
+	}
 	return result, nil
 }
 

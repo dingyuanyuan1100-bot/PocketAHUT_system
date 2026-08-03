@@ -58,7 +58,9 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 			return s.finalizeBind(ctx, userID, sysUserAccount, password, cookies)
 		}
 		// VPN 登录失败（如密码过期/凭据无效），清除残留 VPN 凭据，避免下次优先重试
-		_ = s.sysCredRepo.Delete(ctx, vpnAccount, extSysUserCache.VpnCasSysCode)
+		if err := s.sysCredRepo.Delete(ctx, vpnAccount, extSysUserCache.VpnCasSysCode); err != nil {
+			logger.SysError("清除残留 VPN 凭据失败: " + err.Error())
+		}
 	}
 	// 智慧校园未绑定或 VPN 登录失败，尝试直连
 	cookies, loginErr := s.jwxtClient.JwxtLogin(ctx, sysUserAccount, password)

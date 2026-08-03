@@ -188,7 +188,9 @@ func (s *Service) doRequestWithRetry(ctx context.Context, userID string, fetchFn
 	}
 
 	if clientIsSessionExpired(body) {
-		_ = s.sysCredRepo.Delete(ctx, username, extSysUserCache.ChaoxingSysCode)
+		if err := s.sysCredRepo.Delete(ctx, username, extSysUserCache.ChaoxingSysCode); err != nil {
+			logger.SysError("清除过期学习通凭证失败: " + err.Error())
+		}
 
 		_, password, resolveErr := s.resolveChaoxingCreds(ctx, userID)
 		if resolveErr != nil {

@@ -67,7 +67,9 @@ func (s *Service) GetNews(ctx context.Context, newsType NewsType) ([]NewsItem, e
 		return nil, err
 	}
 
-	_ = s.cacheRepo.SetList(ctx, string(newsType), items, newsListCacheTTL+randutil.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
+	if err := s.cacheRepo.SetList(ctx, string(newsType), items, newsListCacheTTL+randutil.AddRandomTimeShift(-2*time.Minute, 2*time.Minute)); err != nil {
+		logger.SysError("写入新闻列表缓存失败: " + err.Error())
+	}
 	return items, nil
 }
 

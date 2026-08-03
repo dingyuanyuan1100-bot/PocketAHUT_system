@@ -2,12 +2,12 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"sort"
 	"time"
 
 	"github.com/domye/campus/internal/perf_metrics/domain"
-	"github.com/domye/campus/pkg/logger"
 	perfdb "github.com/domye/campus/storage/database/perf_metrics"
 	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
 )
@@ -19,7 +19,8 @@ func (s *Service) QuerySummary(ctx context.Context) (*domain.SummaryResponse, er
 
 	dbAll, err := s.dbRepo.QuerySummaryAll(startTs, endTs)
 	if err != nil {
-		logger.SysError("perf_metrics QuerySummaryAll 失败: " + err.Error())
+		// DB 是监控数据的主源，故障时显式报错而非静默返回空数据。
+		return nil, fmt.Errorf("查询性能监控汇总失败: %w", err)
 	}
 	monitoredPaths := s.getMonitoredPaths()
 
@@ -118,7 +119,8 @@ func (s *Service) QueryHourlySummary(ctx context.Context) (*domain.HourlySummary
 
 	dbRows, err := s.dbRepo.QuerySummaryAll(start.Unix(), end.Unix())
 	if err != nil {
-		logger.SysError("perf_metrics QueryHourlySummary QuerySummaryAll 失败: " + err.Error())
+		// 与 QuerySummary 一致：DB 主源故障显式报错，避免静默返回空趋势数据。
+		return nil, fmt.Errorf("查询性能监控趋势失败: %w", err)
 	}
 
 	// 按 path + hour 聚合

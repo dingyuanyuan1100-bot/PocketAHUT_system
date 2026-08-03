@@ -63,8 +63,10 @@ func (s *Service) Bootstrap(ctx context.Context) (*BootstrapVO, error) {
 		vos[i] = toCategoryVO(c)
 	}
 	vo = BootstrapVO{Categories: vos}
-	// 回填缓存
-	_ = s.cacheRepo.SetBootstrap(ctx, vo, cacheTTLBootstrap)
+	// 回填缓存；失败仅记录日志，不影响主流程返回。
+	if err := s.cacheRepo.SetBootstrap(ctx, vo, cacheTTLBootstrap); err != nil {
+		logger.SysError("写入导航页缓存失败: " + err.Error())
+	}
 	return &vo, nil
 }
 
@@ -114,8 +116,10 @@ func (s *Service) ListPlaces(ctx context.Context, f PlaceFilter, public bool) (*
 		out[i] = toPlaceSummary(row)
 	}
 	vo := &PlaceListVO{Total: total, Rows: out}
-	// 回填缓存
-	_ = s.cacheRepo.SetPlaces(ctx, cacheKey, vo, cacheTTLPlaces)
+	// 回填缓存；失败仅记录日志，不影响主流程返回。
+	if err := s.cacheRepo.SetPlaces(ctx, cacheKey, vo, cacheTTLPlaces); err != nil {
+		logger.SysError("写入地点列表缓存失败: " + err.Error())
+	}
 	return vo, nil
 }
 
@@ -133,7 +137,9 @@ func (s *Service) GetPlaceByID(ctx context.Context, id int, public bool) (*campu
 		return nil, err
 	}
 	if public {
-		_ = s.cacheRepo.SetPlace(ctx, id, row, cacheTTLPlace)
+		if err := s.cacheRepo.SetPlace(ctx, id, row, cacheTTLPlace); err != nil {
+			logger.SysError("写入地点详情缓存失败: " + err.Error())
+		}
 	}
 	return row, nil
 }
@@ -159,8 +165,10 @@ func (s *Service) Trending(ctx context.Context, campusID, limit int) ([]PlaceSum
 	for i, row := range rows {
 		out[i] = toPlaceSummary(row)
 	}
-	// 回填缓存
-	_ = s.cacheRepo.SetTrending(ctx, campusID, out, cacheTTLTrending)
+	// 回填缓存；失败仅记录日志，不影响主流程返回。
+	if err := s.cacheRepo.SetTrending(ctx, campusID, out, cacheTTLTrending); err != nil {
+		logger.SysError("写入热门地点缓存失败: " + err.Error())
+	}
 	return out, nil
 }
 
