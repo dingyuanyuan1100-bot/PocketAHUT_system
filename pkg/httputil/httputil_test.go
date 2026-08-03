@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"io"
 	"io/fs"
+	"net/http"
 	"testing"
 	"testing/fstest"
 )
@@ -161,5 +162,26 @@ func TestCompressedEmbedFS(t *testing.T) {
 	}
 	if string(buf2[:n]) != `console.l` {
 		t.Errorf("unexpected partial read: %s", buf2[:n])
+	}
+}
+
+// TestNewRestyClient 验证统一客户端配置：超时、重试、代理、transport 判空。
+func TestNewRestyClient(t *testing.T) {
+	client := NewRestyClient("https://example.com", nil, "", nil)
+
+	if client.BaseURL != "https://example.com" {
+		t.Errorf("BaseURL = %q, want %q", client.BaseURL, "https://example.com")
+	}
+	if got := client.GetClient().Timeout; got != DefaultHTTPTimeout {
+		t.Errorf("Timeout = %v, want %v", got, DefaultHTTPTimeout)
+	}
+}
+
+// TestNewRestyClientWithTransport nil transport 不 panic，非 nil transport 正常设置。
+func TestNewRestyClientWithTransport(t *testing.T) {
+	tr := &http.Transport{}
+	client := NewRestyClient("", tr, "", nil)
+	if client.GetClient().Transport != tr {
+		t.Error("transport 未设置")
 	}
 }

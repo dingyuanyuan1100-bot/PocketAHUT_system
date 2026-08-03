@@ -24,17 +24,10 @@ type JwxtClient struct {
 }
 
 func NewJwxtClient(transport *http.Transport, proxyURL string) *JwxtClient {
-	httpClient := resty.New().
-		SetBaseURL(constants.JwxtBaseURL).
-		SetTimeout(httputil.DefaultHTTPTimeout).
-		SetRetryCount(2).
-		SetRetryWaitTime(500 * time.Millisecond).
-		SetHeaders(map[string]string{
-			"User-Agent":   constants.UA,
-			"Content-Type": "application/x-www-form-urlencoded",
-		}).
-		SetTransport(transport)
-	httputil.SetProxyFromEnv(httpClient, proxyURL)
+	httpClient := httputil.NewRestyClient(constants.JwxtBaseURL, transport, proxyURL, map[string]string{
+		"User-Agent":   constants.UA,
+		"Content-Type": "application/x-www-form-urlencoded",
+	})
 
 	return &JwxtClient{
 		httpClient: httpClient,

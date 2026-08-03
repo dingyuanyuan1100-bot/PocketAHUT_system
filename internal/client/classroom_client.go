@@ -3,7 +3,6 @@ package client
 import (
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/httputil"
@@ -20,17 +19,9 @@ type ClassroomClient struct {
 
 // NewClassroomClient 初始化空教室查询客户端
 func NewClassroomClient(transport *http.Transport, proxyURL string) ClassroomClient {
-	httpClient := resty.New().
-		SetBaseURL(ClassroomBaseURL).
-		SetTimeout(httputil.DefaultHTTPTimeout).
-		SetRetryCount(2).
-		SetRetryWaitTime(500 * time.Millisecond).
-		SetTransport(transport).
-		SetHeaders(map[string]string{
-			"User-Agent": constants.UA,
-		})
-
-	httputil.SetProxyFromEnv(httpClient, proxyURL)
+	httpClient := httputil.NewRestyClient(ClassroomBaseURL, transport, proxyURL, map[string]string{
+		"User-Agent": constants.UA,
+	})
 
 	return ClassroomClient{httpClient: httpClient}
 }

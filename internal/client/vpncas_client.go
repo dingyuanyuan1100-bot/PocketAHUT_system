@@ -45,13 +45,8 @@ type VpnCasClient struct {
 
 // NewVpnCasClient 创建 VPN 网关客户端
 func NewVpnCasClient(transport *http.Transport, proxyURL string) *VpnCasClient {
-	client := resty.New().
-		SetTimeout(30 * time.Second).
-		SetRetryCount(2).
-		SetRetryWaitTime(500 * time.Millisecond).
-		SetHeaders(map[string]string{"User-Agent": constants.UA})
-
-	httputil.SetProxyFromEnv(client, proxyURL)
+	// 主 client 不绑定 transport（连接池默认），transport 仅供登录/302 场景的独立 client 使用。
+	client := httputil.NewRestyClient("", nil, proxyURL, map[string]string{"User-Agent": constants.UA})
 
 	return &VpnCasClient{
 		httpClient: client,

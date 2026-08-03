@@ -4,10 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/domye/campus/config"
-	"github.com/go-resty/resty/v2"
+	"github.com/domye/campus/pkg/httputil"
 )
 
 // WeChatMiniConfig 微信小程序配置
@@ -28,9 +27,8 @@ type WeChatSessionResponse struct {
 var weChatConfig WeChatMiniConfig
 
 // wechatHTTPClient 微信接口 resty 客户端（包级单例）。
-var wechatHTTPClient = resty.New().
-	SetBaseURL("https://api.weixin.qq.com").
-	SetTimeout(10 * time.Second)
+// 统一走 httputil.NewRestyClient 的默认超时/重试策略。
+var wechatHTTPClient = httputil.NewRestyClient("https://api.weixin.qq.com", nil, "", nil)
 
 // InitWeChatConfig 初始化微信配置
 // 由 cmd/server 启动时调用；GetWeChatOpenID 前必须已初始化。

@@ -38,21 +38,12 @@ type ElectricityClient struct {
 
 // NewElectricityClient 初始化电费系统客户端
 func NewElectricityClient(transport *http.Transport, credStore ElectricityCredStore, proxyURL, username, password string) ElectricityClient {
-	http_client := resty.New().
-		SetBaseURL(constants.ElectricityBaseURL).
-		SetTimeout(httputil.DefaultHTTPTimeout).
-		SetRetryCount(2).
-		SetRetryWaitTime(500 * time.Millisecond).
-		SetTransport(transport).
-		SetHeaders(map[string]string{
-			"User-Agent":       constants.UA,
-			"Accept":           "application/json, text/javascript, */*; q=0.01",
-			"Content-Type":     "application/x-www-form-urlencoded; charset=UTF-8",
-			"X-Requested-With": "XMLHttpRequest",
-		}).
-		OnBeforeRequest(httputil.InjectForgedIpHeaders)
-
-	httputil.SetProxyFromEnv(http_client, proxyURL)
+	http_client := httputil.NewRestyClient(constants.ElectricityBaseURL, transport, proxyURL, map[string]string{
+		"User-Agent":       constants.UA,
+		"Accept":           "application/json, text/javascript, */*; q=0.01",
+		"Content-Type":     "application/x-www-form-urlencoded; charset=UTF-8",
+		"X-Requested-With": "XMLHttpRequest",
+	}).OnBeforeRequest(httputil.InjectForgedIpHeaders)
 
 	// 电费凭证存储为 cookies map（非 JSON token），通过序列化适配到统一 token 形态。
 	// force 登录通过覆盖保存实现，无需独立删除接口。
