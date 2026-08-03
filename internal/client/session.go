@@ -1,0 +1,101 @@
+package client
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/domye/campus/pkg/logger"
+	"golang.org/x/sync/singleflight"
+)
+
+// CachedCredential 外部系统凭证（Cookie 集合）。
+type CachedCredential struct {
+	Cookies map[string]string `json:"cookies,omitempty"`
+}
+
+// CredentialManager 外部系统凭证管理器：JSON Cookie 存储 + 并发合并登录。
+// 支持并发调用。
+// namespace 用于隔离不同系统的 singleflight 去重与存储 key（如 "chaoxing"/"jwxt"）；
+// get/set 收到的是业务 key（用户名），命名空间拼接由管理器内部完成。
+// token 约定为 JSON 序列化的 cookies map（兼容既有 ext_sys_user 存储格式）。
+type CredentialManager struct {
+	namespace string
+	get       func(ctx context.Context, key string) (token string, found bool, err error)
+	set       func(ctx context.Context, key, token string) error
+	group     singleflight.Group
+}
+
+// NewCredentialManager 构造凭证管理器。
+// 设计原因：chaoxing/jwxt/electricity 均需"读凭证→无则登录→写凭证"流程且防并发重复登录，
+// 统一由本类型承载存储适配与合并登录，各模块只提供底层仓储映射。
+func NewCredentialManager(namespace string,
+	get func(ctx context.Context, key string) (token string, found bool, err error),
+	set func(ctx context.Context, key, token string) error,
+) *CredentialManager {
+	return &CredentialManager{namespace: namespace, get: get, set: set}
+}
+
+// Ensure 确保凭证有效：优先读缓存，缺失/失效时合并登录并回写。
+// 支持并发调用：同 key 并发只触发一次登录（singleflight）。
+// force=true 时跳过缓存强制登录（供会话过期重试），登录后覆盖写回缓存。
+func (m *CredentialManager) Ensure(ctx context.Context, key string, force bool, loginFn func(ctx context.Context) (*CachedCredential, error)) (*CachedCredential, error) {
+	// group key 带命名空间：隔离不同系统（学号可能相同）；force 用独立 key 避免复用正常路径的旧缓存。
+	groupKey := m.namespace + ":" + key
+	if force {
+		return m.doOnce(groupKey+":force", func() (*CachedCredential, error) {
+			return m.loginAndSave(ctx, key, loginFn)
+		})
+	}
+	return m.doOnce(groupKey, func() (*CachedCredential, error) {
+		if cred, err := m.load(ctx, key); err == nil && cred != nil {
+			return cred, nil
+		}
+		return m.loginAndSave(ctx, key, loginFn)
+	})
+}
+
+// Save 直接回写凭证（绑定、会话更新等场景，不经过登录）。
+func (m *CredentialManager) Save(ctx context.Context, key string, cred *CachedCredential) error {
+	data, err := json.Marshal(cred.Cookies)
+	if err != nil {
+		return err
+	}
+	return m.set(ctx, key, string(data))
+}
+
+// doOnce 按 key 合并并发执行（singleflight 封装，消除类型断言噪音）。
+func (m *CredentialManager) doOnce(key string, fn func() (*CachedCredential, error)) (*CachedCredential, error) {
+	v, err, _ := m.group.Do(key, func() (any, error) { return fn() })
+	if err != nil {
+		return nil, err
+	}
+	return v.(*CachedCredential), nil
+}
+
+func (m *CredentialManager) load(ctx context.Context, key string) (*CachedCredential, error) {
+	token, found, err := m.get(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, nil
+	}
+	var cookies map[string]string
+	if err := json.Unmarshal([]byte(token), &cookies); err != nil {
+		return nil, err
+	}
+	return &CachedCredential{Cookies: cookies}, nil
+}
+
+// loginAndSave 执行登录并回写缓存；保存失败仅记录日志。
+// 设计原因：新凭证在内存中本次请求仍可用，保存失败不应阻断主流程（降级语义）。
+func (m *CredentialManager) loginAndSave(ctx context.Context, key string, loginFn func(ctx context.Context) (*CachedCredential, error)) (*CachedCredential, error) {
+	fresh, err := loginFn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := m.Save(ctx, key, fresh); err != nil {
+		logger.SysError("保存凭证失败: " + err.Error())
+	}
+	return fresh, nil
+}

@@ -2,11 +2,11 @@ package application
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/url"
 	"time"
 
+	"github.com/domye/campus/internal/client"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/apperror"
@@ -14,30 +14,9 @@ import (
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/strutil"
 	logDB "github.com/domye/campus/storage/database/log"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
 // ---------- 会话管理（直连模式） ----------
-
-func (s *Service) loadCookies(ctx context.Context, sysUserAccount string) map[string]string {
-	cred, err := s.sysCredRepo.Get(ctx, sysUserAccount, extSysUserCache.JwxtSysCode)
-	if err != nil || cred == nil || cred.Token == "" {
-		return nil
-	}
-	var cookies map[string]string
-	if err := json.Unmarshal([]byte(cred.Token), &cookies); err == nil {
-		return cookies
-	}
-	return map[string]string{"JSESSIONID": cred.Token}
-}
-
-func (s *Service) storeCookies(ctx context.Context, sysUserAccount string, cookies map[string]string) error {
-	data, err := json.Marshal(cookies)
-	if err != nil {
-		return err
-	}
-	return s.sysCredRepo.Set(ctx, sysUserAccount, extSysUserCache.JwxtSysCode, string(data))
-}
 
 // updateSession 更新 cookies 中的 JSESSIONID 并持久化。
 // cookies 由调用方传入，避免重复 Redis 读取。
@@ -46,57 +25,54 @@ func (s *Service) updateSession(ctx context.Context, sysUserAccount, sessionID s
 		cookies = map[string]string{}
 	}
 	cookies["JSESSIONID"] = sessionID
-	return s.storeCookies(ctx, sysUserAccount, cookies)
+	return s.credMgr.Save(ctx, sysUserAccount, &client.CachedCredential{Cookies: cookies})
 }
 
-// ensureSession 确保用户有有效的 session，返回 sessionID 和完整 cookies
-func (s *Service) ensureSession(ctx context.Context, sysUserAccount, password string, forceRelogin bool) (string, map[string]string, error) {
-	key := "jwxt_login:" + sysUserAccount
-	if forceRelogin {
-		key = "jwxt_relogin:" + sysUserAccount
-	}
-	v, err, _ := s.jwxtLoginSingle.Do(key, func() (any, error) {
-		cookies := s.loadCookies(ctx, sysUserAccount)
-		if !forceRelogin && cookies != nil && cookies["JSESSIONID"] != "" {
-			return cookies, nil
-		}
-
-		if delErr := s.sysCredRepo.Delete(ctx, sysUserAccount, extSysUserCache.JwxtSysCode); delErr != nil {
-			logger.SysError("清除过期凭证失败: " + delErr.Error())
-		}
-
-		newCookies, err := s.jwxtClient.JwxtLogin(ctx, sysUserAccount, password)
-		if err != nil {
-			logger.Push(logDB.LoginLog{
-				UserID:     sysUserAccount,
-				Username:   sysUserAccount,
-				Type:       logDB.LoginTypeJwxt,
-				Success:    0,
-				FailReason: strutil.StringPtr(err.Error()),
-			})
-			return nil, err
-		}
-
+// loginWithLog 教务系统登录并记录登录日志，返回凭证。
+func (s *Service) loginWithLog(ctx context.Context, sysUserAccount, password string) (*client.CachedCredential, error) {
+	newCookies, err := s.jwxtClient.JwxtLogin(ctx, sysUserAccount, password)
+	if err != nil {
 		logger.Push(logDB.LoginLog{
-			UserID:   sysUserAccount,
-			Username: sysUserAccount,
-			Type:     logDB.LoginTypeJwxt,
-			Success:  1,
+			UserID:     sysUserAccount,
+			Username:   sysUserAccount,
+			Type:       logDB.LoginTypeJwxt,
+			Success:    0,
+			FailReason: strutil.StringPtr(err.Error()),
 		})
+		return nil, err
+	}
 
-		if err := s.storeCookies(ctx, sysUserAccount, newCookies); err != nil {
-			logger.SysError("存储教务系统凭证失败: " + err.Error())
-		}
-
-		if newCookies["JSESSIONID"] == "" {
-			return nil, apperror.NewAppError(apperror.ErrCodeInternal, "教务系统登录成功但是无法获取凭证")
-		}
-		return newCookies, nil
+	logger.Push(logDB.LoginLog{
+		UserID:   sysUserAccount,
+		Username: sysUserAccount,
+		Type:     logDB.LoginTypeJwxt,
+		Success:  1,
 	})
+
+	if newCookies["JSESSIONID"] == "" {
+		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "教务系统登录成功但是无法获取凭证")
+	}
+	return &client.CachedCredential{Cookies: newCookies}, nil
+}
+
+// ensureSession 确保用户有有效的 session，返回 sessionID 和完整 cookies。
+// 支持并发调用：内部通过 CredentialManager 合并同用户登录。
+func (s *Service) ensureSession(ctx context.Context, sysUserAccount, password string, forceRelogin bool) (string, map[string]string, error) {
+	loginFn := func(ctx context.Context) (*client.CachedCredential, error) {
+		return s.loginWithLog(ctx, sysUserAccount, password)
+	}
+	cred, err := s.credMgr.Ensure(ctx, sysUserAccount, forceRelogin, loginFn)
 	if err != nil {
 		return "", nil, err
 	}
-	cookies := v.(map[string]string)
+	if !forceRelogin && cred.Cookies["JSESSIONID"] == "" {
+		// 缓存无有效 JSESSIONID（历史脏数据）：强制重登一次，避免请求必失败。
+		cred, err = s.credMgr.Ensure(ctx, sysUserAccount, true, loginFn)
+		if err != nil {
+			return "", nil, err
+		}
+	}
+	cookies := cred.Cookies
 	return cookies["JSESSIONID"], cookies, nil
 }
 
