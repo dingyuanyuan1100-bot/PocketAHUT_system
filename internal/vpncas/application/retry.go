@@ -8,6 +8,7 @@ import (
 
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/backoff"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
@@ -16,7 +17,7 @@ func (s *Service) Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error
 	for i := range 5 {
 		if i > 0 {
 			// 重试退避: 200ms → 400ms → 800ms → 1.6s，首次请求不等待
-			time.Sleep(time.Duration(200<<(i-1)) * time.Millisecond)
+			time.Sleep(backoff.ExponentialBackoff(200*time.Millisecond, i-1))
 		}
 		vpnCookies, err := s.EnsureSession(ctx, req.VpnUser, req.VpnPass)
 		if err != nil {

@@ -10,6 +10,7 @@ import (
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/backoff"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/strutil"
 	logDB "github.com/domye/campus/storage/database/log"
@@ -131,7 +132,7 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, method, path 
 
 	for i := 0; i < 5 && vpncasApp.IsJwxtSessionExpired(body); i++ {
 		// 指数退避: 200ms → 400ms → 800ms → 1.6s → 3.2s，减轻上游压力
-		time.Sleep(time.Duration(200<<i) * time.Millisecond)
+		time.Sleep(backoff.ExponentialBackoff(200*time.Millisecond, i))
 		currentSessionID, cookies, err = s.ensureSession(ctx, sysUserAccount, password, true)
 		if err != nil {
 			return nil, err
