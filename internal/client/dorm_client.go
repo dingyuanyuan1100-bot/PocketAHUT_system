@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
+	dormDomain "github.com/domye/campus/internal/dorm/domain"
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/password"
-	dormDomain "github.com/domye/campus/internal/dorm/domain"
 	"github.com/go-resty/resty/v2"
 )
 
@@ -131,5 +131,5 @@ func GenerateDormSign(apiPath, token string) string {
 	apiURL := apiPath + "?sign="
 	innerHash := password.MD5Hash(fmt.Sprintf("%d%s", timestamp, token))
 	finalHash := password.MD5Hash(apiURL + innerHash)
-	return finalHash + "1." + base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%d", timestamp)))
+	return finalHash + "1." + base64.StdEncoding.EncodeToString(fmt.Appendf(nil, "%d", timestamp))
 }

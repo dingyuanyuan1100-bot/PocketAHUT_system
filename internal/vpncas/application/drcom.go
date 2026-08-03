@@ -115,7 +115,7 @@ func (s *Service) DrComRequest(ctx context.Context, vpnUser, vpnPass, method, pa
 			return nil, err
 		}
 	}
-	body, err := s.drcomRequestOnce(ctx, vpnUser, vpnPass, cookies, method, path, queryParams)
+	body, err := s.drcomRequestOnce(ctx, cookies, method, path, queryParams)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +130,7 @@ func (s *Service) DrComRequest(ctx context.Context, vpnUser, vpnPass, method, pa
 	if cerr != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "Dr.COM 会话刷新失败", cerr)
 	}
-	body, err = s.drcomRequestOnce(ctx, vpnUser, vpnPass, freshCookies, method, path, queryParams)
+	body, err = s.drcomRequestOnce(ctx, freshCookies, method, path, queryParams)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +141,7 @@ func (s *Service) DrComRequest(ctx context.Context, vpnUser, vpnPass, method, pa
 }
 
 // drcomRequestOnce 单次 Dr.COM 请求（不含重登）
-func (s *Service) drcomRequestOnce(ctx context.Context, vpnUser, vpnPass string, cookies map[string]string, method, path string, queryParams url.Values) ([]byte, error) {
+func (s *Service) drcomRequestOnce(ctx context.Context, cookies map[string]string, method, path string, queryParams url.Values) ([]byte, error) {
 	hash := vpncasDomain.DomainToVpnHash(vpncasDomain.DrComHost)
 	vpnURL := fmt.Sprintf("%s/%s/%s%s", client.VpnCasBaseURL, vpncasDomain.DrComScheme, hash, path)
 	if len(queryParams) > 0 {

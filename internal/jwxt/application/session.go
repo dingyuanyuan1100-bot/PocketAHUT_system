@@ -104,17 +104,17 @@ func (s *Service) ensureSession(ctx context.Context, sysUserAccount, password st
 
 // jwxtRequestDirect 直连模式请求
 func (s *Service) jwxtRequestDirect(ctx context.Context, userID, method, path string, params map[string]string) ([]byte, error) {
-	return s.jwxtDirectWithRetry(ctx, userID, method, path, params,
-		func(cookies map[string]string) ([]byte, string, error) {
-			return s.jwxtClient.DoRequest(ctx, cookies, method, path, params)
-		})
+	var doFn doDirectFn = func(cookies map[string]string) ([]byte, string, error) {
+		return s.jwxtClient.DoRequest(ctx, cookies, method, path, params)
+	}
+	return s.jwxtDirectWithRetry(ctx, userID, doFn)
 }
 
 // doDirectFn 执行一次直连请求，返回 body、新 sessionID 和错误。
 type doDirectFn func(cookies map[string]string) ([]byte, string, error)
 
 // jwxtDirectWithRetry 直连请求通用重试逻辑：凭证解析 → session 确保 → 请求 → session 过期重试
-func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, method, path string, params map[string]string, doFn doDirectFn) ([]byte, error) {
+func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID string, doFn doDirectFn) ([]byte, error) {
 	sysUserAccount, password, err := s.resolveJwxtCreds(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -167,7 +167,7 @@ func (s *Service) jwxtRequestViaVPN(ctx context.Context, userID, method, path st
 
 	var (
 		sysUserAccount, password string
-		vpnUser, vpnPass          string
+		vpnUser, vpnPass         string
 	)
 
 	if s.forceVpn {
