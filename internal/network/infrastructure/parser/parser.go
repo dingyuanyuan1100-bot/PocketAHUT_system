@@ -1,10 +1,12 @@
 package parser
 
 import (
+	"bytes"
 	"encoding/json"
 	"regexp"
 	"strings"
 
+	"github.com/PuerkitoBio/goquery"
 	"github.com/domye/campus/internal/network/domain"
 )
 
@@ -118,27 +120,60 @@ func ParseOnlineList(body []byte) ([]domain.OnlineDevice, error) {
 
 // ---------- myMac SSR 解析 ----------
 
-// macRowRegex 匹配 myMac 页设备卡片: MAC 地址值 + 终端 + 最近登录时间 + IP
-// 注意：HTML 中 span 之间有换行/缩进，用 [\s\S] 跨行匹配；
-// 页面卡片容器结构未确认前保留正则（见 goquery 迁移评估）。
-var macRowRegex = regexp.MustCompile(`MAC 地址</span><span class="value">([^<]+)</span>[\s\S]*?终端信息</span><span class="value">([^<]+)</span>[\s\S]*?最近登录时间</span><span class="value">([^<]+)</span>[\s\S]*?最近登录 IP</span><span class="value">([^<]+)</span>`)
-
-// ParseBoundDevices 从 myMac HTML 解析绑定设备列表
+// ParseBoundDevices 从 myMac HTML 解析绑定设备列表。
 func ParseBoundDevices(body []byte) []domain.BoundDevice {
-	s := string(body)
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
+	if err != nil {
+		return nil
+	}
+
 	var devices []domain.BoundDevice
-	for _, match := range macRowRegex.FindAllStringSubmatch(s, -1) {
-		if len(match) < 5 {
-			continue
+	doc.Find("span").Each(func(_ int, s *goquery.Selection) {
+		if strings.TrimSpace(s.Text()) != "MAC 地址" {
+			return
+		}
+		container := cardContainer(s)
+		if container == nil {
+			return
 		}
 		devices = append(devices, domain.BoundDevice{
-			MAC:         strings.TrimSpace(match[1]),
-			Terminal:    strings.TrimSpace(match[2]),
-			LastLoginAt: strings.TrimSpace(match[3]),
-			LastLoginIP: strings.TrimSpace(match[4]),
+			MAC:         valueAfterLabel(container, "MAC 地址"),
+			Terminal:    valueAfterLabel(container, "终端信息"),
+			LastLoginAt: valueAfterLabel(container, "最近登录时间"),
+			LastLoginIP: valueAfterLabel(container, "最近登录 IP"),
 		})
-	}
+	})
 	return devices
+}
+
+// cardContainer 从 MAC 地址 label 向上定位包含 minValues 个 .value 的最近祖先（即设备卡片）。
+// 返回 nil 表示未找到，说明该文本不构成设备卡片。
+func cardContainer(labelSpan *goquery.Selection) *goquery.Selection {
+	for p := labelSpan.Parent(); p.Length() > 0 && !p.Is("html"); p = p.Parent() {
+		if p.Find("span.value").Length() >= deviceFieldCount {
+			return p
+		}
+	}
+	return nil
+}
+
+// deviceFieldCount 每个设备卡片的 value 字段数：MAC、终端、最近登录时间、最近登录 IP。
+const deviceFieldCount = 4
+
+// valueAfterLabel 在容器内查找文本为 labelText 的 span，返回其相邻兄弟 span.value 的文本。
+func valueAfterLabel(container *goquery.Selection, labelText string) string {
+	var value string
+	container.Find("span").EachWithBreak(func(_ int, s *goquery.Selection) bool {
+		if strings.TrimSpace(s.Text()) != labelText {
+			return true
+		}
+		if next := s.NextFiltered("span.value"); next.Length() > 0 {
+			value = strings.TrimSpace(next.Text())
+			return false
+		}
+		return true
+	})
+	return value
 }
 
 // ---------- 工具 ----------
