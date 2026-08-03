@@ -1,6 +1,7 @@
 package application
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -230,22 +231,7 @@ func isDrComLoginPage(body []byte) bool {
 
 func containsAny(body []byte, needles ...[]byte) bool {
 	for _, n := range needles {
-		if len(n) > 0 && containsBytes(body, n) {
-			return true
-		}
-	}
-	return false
-}
-
-func containsBytes(haystack, needle []byte) bool {
-	if len(needle) == 0 {
-		return true
-	}
-	if len(needle) > len(haystack) {
-		return false
-	}
-	for i := 0; i+len(needle) <= len(haystack); i++ {
-		if string(haystack[i:i+len(needle)]) == string(needle) {
+		if len(n) > 0 && bytes.Contains(body, n) {
 			return true
 		}
 	}
