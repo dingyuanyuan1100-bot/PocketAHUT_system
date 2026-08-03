@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"fmt"
+	"time"
 
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/pkg/apperror"
@@ -25,11 +26,13 @@ type Gateway interface {
 type Service struct {
 	client   Gateway
 	dormRepo dormDB.DormRepoInterface
+	// queryTimeout 并发查询等待上界；NewService 默认 balanceQueryTimeout，测试可注入缩短。
+	queryTimeout time.Duration
 }
 
 // NewService 创建电费服务
 func NewService(client Gateway, dormRepo dormDB.DormRepoInterface) *Service {
-	return &Service{client: client, dormRepo: dormRepo}
+	return &Service{client: client, dormRepo: dormRepo, queryTimeout: balanceQueryTimeout}
 }
 
 func (s *Service) queryRemainAmp(xiaoqu, ldId, roomNo, etype string) (float64, *apperror.AppError) {
@@ -52,6 +55,22 @@ func (s *Service) queryRemainAmp(xiaoqu, ldId, roomNo, etype string) (float64, *
 type balanceQueryResult struct {
 	value float64
 	err   *apperror.AppError
+}
+
+// balanceQueryTimeout 电费查询等待上界。
+// 设计原因：上游电费系统偶发慢响应，业务层必须有界等待避免请求无限挂起；
+// client 内部 30s 超时会终结慢请求，此处更早返回超时错误并释放用户连接。
+const balanceQueryTimeout = 15 * time.Second
+
+// waitBalanceQuery 有界等待单个并发查询结果，超时返回 ok=false。
+// 注意：超时后协程仍在 gopool 运行，但 channel 缓冲为 1，发送不会阻塞，无泄漏。
+func waitBalanceQuery(ch chan balanceQueryResult, timeout time.Duration) (balanceQueryResult, bool) {
+	select {
+	case r := <-ch:
+		return r, true
+	case <-time.After(timeout):
+		return balanceQueryResult{}, false
+	}
 }
 
 // runBalanceQuery 执行一次电费查询并把 panic 转为业务错误，供并发协程安全调用。
@@ -90,11 +109,17 @@ func (s *Service) GetBalanceByUser(ctx context.Context, userID int) (*BalanceRes
 		})
 	})
 
-	air := <-airCh
+	air, ok := waitBalanceQuery(airCh, s.queryTimeout)
+	if !ok {
+		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "查询电费余额超时，请稍后重试")
+	}
 	if air.err != nil {
 		return nil, air.err
 	}
-	room := <-roomCh
+	room, ok := waitBalanceQuery(roomCh, s.queryTimeout)
+	if !ok {
+		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "查询电费余额超时，请稍后重试")
+	}
 	if room.err != nil {
 		return nil, room.err
 	}
