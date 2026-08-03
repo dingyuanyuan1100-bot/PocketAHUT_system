@@ -14,10 +14,6 @@ type CachedCredential struct {
 }
 
 // CredentialManager 外部系统凭证管理器：JSON Cookie 存储 + 并发合并登录。
-// 支持并发调用。
-// namespace 用于隔离不同系统的 singleflight 去重与存储 key（如 "chaoxing"/"jwxt"）；
-// get/set 收到的是业务 key（用户名），命名空间拼接由管理器内部完成。
-// token 约定为 JSON 序列化的 cookies map（兼容既有 ext_sys_user 存储格式）。
 type CredentialManager struct {
 	namespace string
 	get       func(ctx context.Context, key string) (token string, found bool, err error)
@@ -25,9 +21,21 @@ type CredentialManager struct {
 	group     singleflight.Group
 }
 
+// TokenCredentialRepo 按 (key, sysCode) 维度存取 token 字符串的凭证仓储。
+type TokenCredentialRepo interface {
+	Get(ctx context.Context, key, sysCode string) (token string, found bool, err error)
+	Set(ctx context.Context, key, sysCode, token string) error
+}
+
+// NewSysCredentialManager 基于按 sysCode 存取的 token 仓储构造凭证管理器。
+func NewSysCredentialManager(sysCode string, repo TokenCredentialRepo) *CredentialManager {
+	return NewCredentialManager(sysCode,
+		func(ctx context.Context, key string) (string, bool, error) { return repo.Get(ctx, key, sysCode) },
+		func(ctx context.Context, key, token string) error { return repo.Set(ctx, key, sysCode, token) },
+	)
+}
+
 // NewCredentialManager 构造凭证管理器。
-// 设计原因：chaoxing/jwxt/electricity 均需"读凭证→无则登录→写凭证"流程且防并发重复登录，
-// 统一由本类型承载存储适配与合并登录，各模块只提供底层仓储映射。
 func NewCredentialManager(namespace string,
 	get func(ctx context.Context, key string) (token string, found bool, err error),
 	set func(ctx context.Context, key, token string) error,

@@ -30,41 +30,41 @@ func (s *stubDormRepo) DeleteDormBinding(ctx context.Context, userID int) error 
 // 设计原因：验证业务层超时兜底不依赖上游响应。
 type slowGateway struct{}
 
-func (g *slowGateway) ElectricityRequest(method, path string, body map[string]string, result any) error {
+func (g *slowGateway) ElectricityRequest(ctx context.Context, method, path string, body map[string]string, result any) error {
 	<-time.After(10 * time.Second)
 	return nil
 }
-func (g *slowGateway) GetRoomChargeInfo(xiaoqu, ldId, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
+func (g *slowGateway) GetRoomChargeInfo(ctx context.Context, xiaoqu, ldId, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
 	return nil, nil
 }
-func (g *slowGateway) CreateIMSOrder(amt float64, xiaoqu, roomID string) (string, error) {
+func (g *slowGateway) CreateIMSOrder(ctx context.Context, amt float64, xiaoqu, roomID string) (string, error) {
 	return "", nil
 }
-func (g *slowGateway) GetWeChatPayURL(orderNo string) (string, error)     { return "", nil }
-func (g *slowGateway) GetChargeOrderStatus(orderNo string) (string, error) { return "", nil }
-func (g *slowGateway) GetChargeOrderDetail(orderNo string) (*elecDomain.PayHistoryDetailData, error) {
+func (g *slowGateway) GetWeChatPayURL(ctx context.Context, orderNo string) (string, error)     { return "", nil }
+func (g *slowGateway) GetChargeOrderStatus(ctx context.Context, orderNo string) (string, error) { return "", nil }
+func (g *slowGateway) GetChargeOrderDetail(ctx context.Context, orderNo string) (*elecDomain.PayHistoryDetailData, error) {
 	return nil, nil
 }
 
 // fastGateway 正常返回余额数据。
 type fastGateway struct{}
 
-func (g *fastGateway) ElectricityRequest(method, path string, body map[string]string, result any) error {
+func (g *fastGateway) ElectricityRequest(ctx context.Context, method, path string, body map[string]string, result any) error {
 	if r, ok := result.(*elecDomain.ElectricityBalanceResponse); ok {
 		r.Code = 0
 		r.Data = &elecDomain.ElectricityBalanceData{RemainAmp: 12.5}
 	}
 	return nil
 }
-func (g *fastGateway) GetRoomChargeInfo(xiaoqu, ldId, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
+func (g *fastGateway) GetRoomChargeInfo(ctx context.Context, xiaoqu, ldId, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
 	return nil, nil
 }
-func (g *fastGateway) CreateIMSOrder(amt float64, xiaoqu, roomID string) (string, error) {
+func (g *fastGateway) CreateIMSOrder(ctx context.Context, amt float64, xiaoqu, roomID string) (string, error) {
 	return "", nil
 }
-func (g *fastGateway) GetWeChatPayURL(orderNo string) (string, error)     { return "", nil }
-func (g *fastGateway) GetChargeOrderStatus(orderNo string) (string, error) { return "", nil }
-func (g *fastGateway) GetChargeOrderDetail(orderNo string) (*elecDomain.PayHistoryDetailData, error) {
+func (g *fastGateway) GetWeChatPayURL(ctx context.Context, orderNo string) (string, error)     { return "", nil }
+func (g *fastGateway) GetChargeOrderStatus(ctx context.Context, orderNo string) (string, error) { return "", nil }
+func (g *fastGateway) GetChargeOrderDetail(ctx context.Context, orderNo string) (*elecDomain.PayHistoryDetailData, error) {
 	return nil, nil
 }
 

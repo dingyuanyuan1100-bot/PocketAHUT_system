@@ -57,7 +57,7 @@ func NewElectricityClient(transport *http.Transport, credStore ElectricityCredSt
 	// 电费凭证存储为 cookies map（非 JSON token），通过序列化适配到统一 token 形态。
 	// force 登录通过覆盖保存实现，无需独立删除接口。
 	credMgr := NewCredentialManager(
-		"electricity",
+		constants.ElectricitySysCode,
 		func(ctx context.Context, key string) (string, bool, error) {
 			cookies, err := credStore.GetElectricityCredential(ctx)
 			if err != nil {

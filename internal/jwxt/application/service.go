@@ -34,23 +34,8 @@ type Service struct {
 // vpnCasService 为 nil 时走直连，非 nil 时走 VPN 代理；
 // forceVpn 为 true 时忽略用户级 vpn_enabled 开关，强制走 VPN 代理。
 func NewService(jwxtClient JwxtGateway, vpnCasService vpncasApp.VpnSessionManager, extSysUserRepo extSysUserDB.ExtUserRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface, jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface, forceVpn bool) *Service {
-	// 凭证存储适配：token 为 JSON 序列化的 cookies map（与既有存储格式一致）。
-	credMgr := client.NewCredentialManager(
-		"jwxt",
-		func(ctx context.Context, key string) (string, bool, error) {
-			cred, err := sysCredRepo.Get(ctx, key, extSysUserCache.JwxtSysCode)
-			if err != nil {
-				return "", false, err
-			}
-			if cred == nil || cred.Token == "" {
-				return "", false, nil
-			}
-			return cred.Token, true, nil
-		},
-		func(ctx context.Context, key, token string) error {
-			return sysCredRepo.Set(ctx, key, extSysUserCache.JwxtSysCode, token)
-		},
-	)
+	// 凭证管理：token 为 JSON 序列化的 cookies map（与既有存储格式一致）。
+	credMgr := client.NewSysCredentialManager(extSysUserCache.JwxtSysCode, extSysUserCache.TokenRepo{Inner: sysCredRepo})
 	return &Service{
 		jwxtClient:     jwxtClient,
 		vpnCasService:  vpnCasService,

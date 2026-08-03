@@ -33,23 +33,8 @@ type Service struct {
 
 // NewService 创建学习通服务。
 func NewService(gw Gateway, sysCredRepo extSysUserCache.SysCredentialRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface) *Service {
-	// 凭证存储适配：token 为 JSON 序列化的 cookies map（与既有存储格式一致）。
-	credMgr := client.NewCredentialManager(
-		"chaoxing",
-		func(ctx context.Context, key string) (string, bool, error) {
-			cred, err := sysCredRepo.Get(ctx, key, extSysUserCache.ChaoxingSysCode)
-			if err != nil {
-				return "", false, err
-			}
-			if cred == nil || cred.Token == "" {
-				return "", false, nil
-			}
-			return cred.Token, true, nil
-		},
-		func(ctx context.Context, key, token string) error {
-			return sysCredRepo.Set(ctx, key, extSysUserCache.ChaoxingSysCode, token)
-		},
-	)
+	// 凭证管理：token 为 JSON 序列化的 cookies map（与既有存储格式一致）。
+	credMgr := client.NewSysCredentialManager(extSysUserCache.ChaoxingSysCode, extSysUserCache.TokenRepo{Inner: sysCredRepo})
 	return &Service{
 		client:         gw,
 		credMgr:        credMgr,
