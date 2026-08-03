@@ -1,4 +1,4 @@
-package application
+package parser
 
 import (
 	"encoding/json"
@@ -9,7 +9,6 @@ import (
 )
 
 // userJSON 键值对正则（预编译，避免每次调用重复编译）
-// 字符串值: "key":"value"；数字值: "key":value
 var (
 	userJSONStrRe = regexp.MustCompile(`"([^"]+)":"([^"]*)"`)
 	userJSONNumRe = regexp.MustCompile(`"([^"]+)":([^,"}\]\s]+)`)
@@ -30,9 +29,8 @@ func userJSONField(s, key string) string {
 	return ""
 }
 
-// parseAccountStatus 从 dashboard HTML 解析账户状态
-// 数据源：window.user SSR 对象（useFlow/useTime/userName/userRealName）+ label 行（状态/计费方式/计费周期）
-func parseAccountStatus(body []byte) *domain.AccountStatus {
+// ParseAccountStatus 从 dashboard HTML 解析账户状态
+func ParseAccountStatus(body []byte) *domain.AccountStatus {
 	s := string(body)
 	status := &domain.AccountStatus{}
 	if v := userJSONField(s, "useFlow"); v != "" {
@@ -46,9 +44,8 @@ func parseAccountStatus(body []byte) *domain.AccountStatus {
 
 // ---------- getLoginHistory JSON 解析 ----------
 
-// parseLoginHistory 解析上网记录数组
-// 每项按位置: [上线ms, 注销ms, IP, MAC, 时长min, 流量MB, 计费方式, 金额, null, "#类型", 类型, 序号]
-func parseLoginHistory(body []byte) ([]domain.LoginHistoryItem, error) {
+// ParseLoginHistory 解析上网记录数组
+func ParseLoginHistory(body []byte) ([]domain.LoginHistoryItem, error) {
 	var raw [][]json.RawMessage
 	if err := json.Unmarshal(body, &raw); err != nil {
 		return nil, err
@@ -84,8 +81,8 @@ func parseLoginHistory(body []byte) ([]domain.LoginHistoryItem, error) {
 
 // ---------- getOnlineList JSON 解析 ----------
 
-// parseOnlineList 解析在线设备列表
-func parseOnlineList(body []byte) ([]domain.OnlineDevice, error) {
+// ParseOnlineList 解析在线设备列表
+func ParseOnlineList(body []byte) ([]domain.OnlineDevice, error) {
 	var raw [][]json.RawMessage
 	if err := json.Unmarshal(body, &raw); err != nil {
 		return nil, err
@@ -122,11 +119,12 @@ func parseOnlineList(body []byte) ([]domain.OnlineDevice, error) {
 // ---------- myMac SSR 解析 ----------
 
 // macRowRegex 匹配 myMac 页设备卡片: MAC 地址值 + 终端 + 最近登录时间 + IP
-// 注意：HTML 中 span 之间有换行/缩进，用 [\s\S] 跨行匹配
+// 注意：HTML 中 span 之间有换行/缩进，用 [\s\S] 跨行匹配；
+// 页面卡片容器结构未确认前保留正则（见 goquery 迁移评估）。
 var macRowRegex = regexp.MustCompile(`MAC 地址</span><span class="value">([^<]+)</span>[\s\S]*?终端信息</span><span class="value">([^<]+)</span>[\s\S]*?最近登录时间</span><span class="value">([^<]+)</span>[\s\S]*?最近登录 IP</span><span class="value">([^<]+)</span>`)
 
-// parseBoundDevices 从 myMac HTML 解析绑定设备列表
-func parseBoundDevices(body []byte) []domain.BoundDevice {
+// ParseBoundDevices 从 myMac HTML 解析绑定设备列表
+func ParseBoundDevices(body []byte) []domain.BoundDevice {
 	s := string(body)
 	var devices []domain.BoundDevice
 	for _, match := range macRowRegex.FindAllStringSubmatch(s, -1) {

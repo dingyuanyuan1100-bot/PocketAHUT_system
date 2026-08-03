@@ -4,60 +4,49 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/PuerkitoBio/goquery"
 	"github.com/domye/campus/internal/chaoxing/domain"
 )
 
 var (
-	myWorkLiPattern = regexp.MustCompile(`(?s)<li[^>]*onclick="goTask\(this\);"[^>]*data="[^"]*"[^>]*>(.*?)</li>`)
-	ariaLabelRe     = regexp.MustCompile(`aria-label="([^"]+)"`)
-	pTitleRe        = regexp.MustCompile(`<p[^>]*>(.*?)</p>`)
-	courseRe        = regexp.MustCompile(`《([^》]+)》`)
+	// courseRe 从作业项文本中提取《课程名》，纯文本格式非 HTML 结构，保留正则。
+	courseRe = regexp.MustCompile(`《([^》]+)》`)
 )
 
 // ParseMyWork 从 my_work 页面 HTML 中提取作业信息。
 // unfiltered=false 时仅返回状态为"未交"的作业。
 func ParseMyWork(html []byte, unfiltered bool) []domain.CourseWork {
-	s := string(html)
-	items := myWorkLiPattern.FindAllStringSubmatch(s, -1)
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(string(html)))
+	if err != nil {
+		return nil
+	}
 
 	courseMap := make(map[string]*domain.CourseWork)
-	for _, match := range items {
-		if len(match) < 2 {
-			continue
-		}
-		itemHTML := match[1]
-
-		// 从 aria-label 提取结构化数据
-		workName, workStatus, courseName := parseAriaLabel(itemHTML)
+	doc.Find(`li[onclick="goTask(this);"]`).Each(func(_ int, sel *goquery.Selection) {
+		// 从 aria-label 提取结构化数据（原正则在 li 内部任意元素上搜索，故用 Find 而非 Attr）
+		ariaLabel := sel.Find("[aria-label]").First().AttrOr("aria-label", "")
+		workName, workStatus, courseName := parseAriaLabel(ariaLabel)
 
 		// aria-label 解析失败时，从 HTML 结构提取
 		if workName == "" {
-			if pm := pTitleRe.FindStringSubmatch(itemHTML); pm != nil {
-				workName = strings.TrimSpace(pm[1])
-			}
+			workName = strings.TrimSpace(sel.Find("p").First().Text())
 		}
 		if workStatus == "" {
-			// 取第一个 <span aria-hidden="true"> 的文本作为状态
-			if idx := strings.Index(itemHTML, `<span aria-hidden="true">`); idx >= 0 {
-				start := idx + len(`<span aria-hidden="true">`)
-				if end := strings.Index(itemHTML[start:], "</span>"); end >= 0 {
-					workStatus = strings.TrimSpace(itemHTML[start : start+end])
-				}
-			}
+			workStatus = strings.TrimSpace(sel.Find(`span[aria-hidden="true"]`).First().Text())
 		}
 		if courseName == "" {
-			if cm := courseRe.FindStringSubmatch(itemHTML); cm != nil {
+			if cm := courseRe.FindStringSubmatch(sel.Text()); cm != nil {
 				courseName = cm[1]
 			}
 		}
 
 		if courseName == "" || workName == "" {
-			continue
+			return
 		}
 
 		// unfiltered=false → 仅保留未提交
 		if !unfiltered && workStatus != "未提交" && workStatus != "未交" {
-			continue
+			return
 		}
 
 		if _, ok := courseMap[courseName]; !ok {
@@ -68,7 +57,7 @@ func ParseMyWork(html []byte, unfiltered bool) []domain.CourseWork {
 			TimeLeft:   "", // stu-work 页面无截止时间
 			WorkStatus: workStatus,
 		})
-	}
+	})
 
 	result := make([]domain.CourseWork, 0, len(courseMap))
 	for _, cw := range courseMap {
@@ -79,36 +68,32 @@ func ParseMyWork(html []byte, unfiltered bool) []domain.CourseWork {
 
 // parseAriaLabel 从 aria-label 属性中解析作业信息。
 // 格式: "作业名称{title}作业状态{status}所属课程{course}"
-func parseAriaLabel(itemHTML string) (workName, workStatus, courseName string) {
-	m := ariaLabelRe.FindStringSubmatch(itemHTML)
-	if m == nil {
+func parseAriaLabel(label string) (workName, workStatus, courseName string) {
+	if label == "" {
 		return "", "", ""
 	}
-	label := m[1]
 
 	// 提取作业名称
-	if idx := strings.Index(label, "作业名称"); idx >= 0 {
-		rest := label[idx+len("作业名称"):]
-		if end := strings.Index(rest, "作业状态"); end >= 0 {
-			workName = rest[:end]
+	if _, after, ok := strings.Cut(label, "作业名称"); ok {
+		if before, _, ok := strings.Cut(after, "作业状态"); ok {
+			workName = before
 		} else {
-			workName = rest
+			workName = after
 		}
 	}
 
 	// 提取作业状态
-	if idx := strings.Index(label, "作业状态"); idx >= 0 {
-		rest := label[idx+len("作业状态"):]
-		if end := strings.Index(rest, "所属课程"); end >= 0 {
-			workStatus = rest[:end]
+	if _, after, ok := strings.Cut(label, "作业状态"); ok {
+		if before, _, ok := strings.Cut(after, "所属课程"); ok {
+			workStatus = before
 		} else {
-			workStatus = rest
+			workStatus = after
 		}
 	}
 
 	// 提取所属课程
-	if idx := strings.Index(label, "所属课程"); idx >= 0 {
-		courseName = label[idx+len("所属课程"):]
+	if _, after, ok := strings.Cut(label, "所属课程"); ok {
+		courseName = after
 	}
 
 	return strings.TrimSpace(workName), strings.TrimSpace(workStatus), strings.TrimSpace(courseName)

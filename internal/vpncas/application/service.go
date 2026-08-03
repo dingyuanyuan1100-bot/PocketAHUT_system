@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
 	"strings"
 
 	"github.com/domye/campus/internal/client"
-	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
+	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
@@ -241,23 +243,21 @@ func (s *Service) cookieSyncWithCookies(ctx context.Context, account, password s
 		return nil
 	}
 
-	if client.IsVpnLoginPage(body) {
+	if vpncasParser.IsVpnLoginPage(body) {
 		logger.SysLog("[VPN] CookieSync 检测到登录页，重新登录")
 		if err := s.refreshCookies(ctx, account, password, cookies); err != nil {
 			logger.SysLog(fmt.Sprintf("[VPN] 重新登录失败: %v", err))
 			return nil
 		}
 		body, err = s.vpnClient.CookieSyncRequest(ctx, cookies, host, scheme, path)
-		if err != nil || client.IsVpnLoginPage(body) {
+		if err != nil || vpncasParser.IsVpnLoginPage(body) {
 			return nil
 		}
 	}
 
-	result := client.ParseCookieSyncResponse(body)
+	result := vpncasParser.ParseCookieSyncResponse(body)
 	if len(result) > 0 {
-		for k, v := range result {
-			cookies[k] = v
-		}
+		maps.Copy(cookies, result)
 		_ = s.saveCookies(ctx, account, cookies)
 	}
 	return result
@@ -271,7 +271,7 @@ func (s *Service) proxyWithRelogin(ctx context.Context, account, password string
 	if err != nil {
 		return nil, err
 	}
-	if !client.IsVpnLoginPage(body) {
+	if !vpncasParser.IsVpnLoginPage(body) {
 		return body, nil
 	}
 
@@ -283,7 +283,7 @@ func (s *Service) proxyWithRelogin(ctx context.Context, account, password string
 	if err != nil {
 		return nil, err
 	}
-	if client.IsVpnLoginPage(body) {
+	if vpncasParser.IsVpnLoginPage(body) {
 		return nil, fmt.Errorf("VPN 会话持续过期，请重新绑定")
 	}
 	return body, nil
@@ -292,9 +292,7 @@ func (s *Service) proxyWithRelogin(ctx context.Context, account, password string
 // requestWithSync cookie 同步 + 代理请求（含过期自动重连）
 func (s *Service) requestWithSync(ctx context.Context, account, password string, cookies map[string]string, info vpncasDomain.VpnSystemInfo, method, path string, queryParams, formBody, headers map[string]string) ([]byte, error) {
 	if syncCookies := s.cookieSyncWithCookies(ctx, account, password, cookies, info.Host, info.Protocol, "/"); syncCookies != nil {
-		for k, v := range syncCookies {
-			cookies[k] = v
-		}
+		maps.Copy(cookies, syncCookies)
 	}
 	vpnURL := buildVpnURL(info.Protocol, info.Hash, path, queryParams)
 	return s.proxyWithRelogin(ctx, account, password, cookies, method, vpnURL, formBody, headers)

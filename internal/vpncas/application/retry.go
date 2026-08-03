@@ -6,7 +6,7 @@ import (
 	"maps"
 	"time"
 
-	"github.com/domye/campus/internal/client"
+	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/backoff"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
@@ -30,7 +30,7 @@ func (s *Service) Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error
 		}
 
 		// VPN 会话失效：清凭证后下轮 EnsureSession 自动重登
-		if client.IsVpnLoginPage(body) {
+		if vpncasParser.IsVpnLoginPage(body) {
 			_ = s.sysCredRepo.Delete(ctx, req.VpnUser, extSysUserCache.VpnCasSysCode)
 			continue
 		}

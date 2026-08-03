@@ -9,6 +9,7 @@ import (
 
 	"github.com/domye/campus/internal/client"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
+	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
@@ -34,7 +35,7 @@ func (s *Service) loginViaForm(ctx context.Context, sysUserAccount, password, vp
 	}
 
 	// VPN 会话过期时清除缓存后重试
-	if client.IsVpnLoginPage(loginBody) {
+	if vpncasParser.IsVpnLoginPage(loginBody) {
 		_ = s.sysCredRepo.Delete(ctx, vpnUser, extSysUserCache.VpnCasSysCode)
 		if vpnCookies, err = s.EnsureSession(ctx, vpnUser, vpnPass); err != nil {
 			return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "VPN 重新登录失败", err)

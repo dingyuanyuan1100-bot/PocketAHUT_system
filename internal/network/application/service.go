@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/domye/campus/internal/network/domain"
+	"github.com/domye/campus/internal/network/infrastructure/parser"
 	"github.com/domye/campus/internal/shared/infrastructure"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
@@ -48,7 +49,7 @@ func (s *Service) GetAccountStatus(ctx context.Context, userID string) (*domain.
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询账户状态失败", err)
 	}
-	status := parseAccountStatus(body)
+	status := parser.ParseAccountStatus(body)
 	if status.UsedMinutes == "" && status.UsedTraffic == "" {
 		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "账户状态解析失败，请稍后重试")
 	}
@@ -68,7 +69,7 @@ func (s *Service) GetLoginHistory(ctx context.Context, userID string) ([]domain.
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询上网记录失败", err)
 	}
-	items, err := parseLoginHistory(body)
+	items, err := parser.ParseLoginHistory(body)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "解析上网记录失败", err)
 	}
@@ -88,7 +89,7 @@ func (s *Service) GetOnlineDevices(ctx context.Context, userID string) ([]domain
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询在线设备失败", err)
 	}
-	devices, err := parseOnlineList(body)
+	devices, err := parser.ParseOnlineList(body)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "解析在线设备失败", err)
 	}
@@ -105,7 +106,7 @@ func (s *Service) GetBoundDevices(ctx context.Context, userID string) ([]domain.
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询绑定设备失败", err)
 	}
-	devices := parseBoundDevices(body)
+	devices := parser.ParseBoundDevices(body)
 	if len(devices) == 0 && !isMyMacPage(body) {
 		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "绑定设备解析失败，请稍后重试")
 	}

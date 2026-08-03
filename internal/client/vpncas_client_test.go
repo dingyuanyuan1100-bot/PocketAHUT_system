@@ -2,7 +2,6 @@ package client
 
 import (
 	"encoding/base64"
-	"net/http"
 	"strings"
 	"testing"
 
@@ -28,54 +27,6 @@ func TestVpnCasBuildVPNURLRejectsUnknownSystem(t *testing.T) {
 
 	require.Error(t, err)
 	require.Empty(t, got)
-}
-
-func TestHasVpnTicketChecksCookieNames(t *testing.T) {
-	require.True(t, HasVpnTicket(map[string]string{
-		"wengine_vpn_ticket_webvpn": "ticket",
-	}))
-	require.False(t, HasVpnTicket(map[string]string{
-		"JSESSIONID": "session",
-	}))
-	require.False(t, HasVpnTicket(nil))
-}
-
-func TestIsVpnLoginPageRequiresExecutionUsernameAndPasswordFields(t *testing.T) {
-	loginPage := []byte(`<input name="execution"><input name="username"><input name="password">`)
-
-	require.True(t, IsVpnLoginPage(loginPage))
-	require.False(t, IsVpnLoginPage([]byte(`<input name="execution"><input name="username">`)))
-	require.False(t, IsVpnLoginPage(nil))
-}
-
-func TestParseCookieSyncResponseTrimsPartsAndIgnoresInvalidSegments(t *testing.T) {
-	got := ParseCookieSyncResponse([]byte(` JSESSIONID = abc ; invalid ; SERVERID_jwxt=node1 ; empty= `))
-
-	require.Equal(t, map[string]string{
-		"JSESSIONID":    "abc",
-		"SERVERID_jwxt": "node1",
-		"empty":         "",
-	}, got)
-	require.Empty(t, ParseCookieSyncResponse(nil))
-}
-
-func TestCookieMapUsesCookieNamesAsKeys(t *testing.T) {
-	got := cookieMap([]*http.Cookie{
-		{Name: "JSESSIONID", Value: "session"},
-		{Name: "wengine_vpn_ticket", Value: "ticket"},
-	})
-
-	require.Equal(t, map[string]string{
-		"JSESSIONID":         "session",
-		"wengine_vpn_ticket": "ticket",
-	}, got)
-	require.Empty(t, cookieMap(nil))
-}
-
-func TestExtractLoginErrorSupportsCommonErrorContainers(t *testing.T) {
-	require.Equal(t, "invalid password", extractLoginError([]byte(`<div class="errors">invalid password</div>`)))
-	require.Equal(t, "login failed", extractLoginError([]byte(`<span id="msg">login failed</span>`)))
-	require.Empty(t, extractLoginError([]byte(`<html></html>`)))
 }
 
 func TestBuildEncodedBase64EncodesAccountAndPassword(t *testing.T) {

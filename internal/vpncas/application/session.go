@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/domye/campus/internal/client"
+	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
@@ -95,7 +95,7 @@ func (s *Service) saveCookies(ctx context.Context, account string, cookies map[s
 func (s *Service) ensureSession(ctx context.Context, account, password string) (map[string]string, error) {
 	v, err, _ := s.loginGroup.Do("login:"+account, func() (any, error) {
 		cookies, err := s.loadCookies(ctx, account)
-		if err == nil && client.HasVpnTicket(cookies) {
+		if err == nil && vpncasParser.HasVpnTicket(cookies) {
 			return cookies, nil
 		}
 		if err := s.Login(ctx, account, password); err != nil {

@@ -1,7 +1,6 @@
 package client
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -9,11 +8,11 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
-	"regexp"
 	"strings"
 	"time"
 
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
+	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/logger"
@@ -26,18 +25,6 @@ const VpnCasBaseURL = "https://vpncas.ahut.edu.cn"
 
 // ErrCaptchaRequired 验证码已启用，需要在浏览器中完成登录
 var ErrCaptchaRequired = errors.New("验证码已启用，请在浏览器中完成登录")
-
-// 包级编译正则，避免每次调用重复编译
-var (
-	executionRe          = regexp.MustCompile(`name="execution"\s+value="([^"]+)"`)
-	loginErrJSRe         = regexp.MustCompile(`errors\s*=\s*\["([^"]+)"\]`)
-	loginErrHTMLPatterns = []*regexp.Regexp{
-		regexp.MustCompile(`class="errors"[^>]*>([^<]+)`),
-		regexp.MustCompile(`id="errormsg"[^>]*>([^<]+)`),
-		regexp.MustCompile(`<span[^>]*id="msg"[^>]*>([^<]+)`),
-		regexp.MustCompile(`<b>([^<]*(?:账号|密码|验证码|错误|失败)[^<]*)<`),
-	}
-)
 
 // VpnUpstreamIPDefault 默认 VPN 上游 IP（配置化入口）
 var VpnUpstreamIPDefault = "10.83.0.3"
@@ -114,7 +101,7 @@ func (c *VpnCasClient) LoginFlow(ctx context.Context, sysUserAccount, password s
 	for _, cookie := range jar.Cookies(u) {
 		cookies[cookie.Name] = cookie.Value
 	}
-	if !HasVpnTicket(cookies) {
+	if !vpncasParser.HasVpnTicket(cookies) {
 		return nil, errors.New("登录成功但未获取到 VPN ticket cookie")
 	}
 	return cookies, nil
@@ -240,43 +227,6 @@ func (c *VpnCasClient) GetVpnBaseURL() string {
 	return VpnCasBaseURL
 }
 
-// HasVpnTicket 检查 cookies 中是否包含有效的 VPN ticket
-func HasVpnTicket(cookies map[string]string) bool {
-	for name := range cookies {
-		if strings.Contains(name, "wengine_vpn_ticket") {
-			return true
-		}
-	}
-	return false
-}
-
-// IsVpnLoginPage 检查响应是否为 VPN 登录页
-func IsVpnLoginPage(body []byte) bool {
-	// 使用 bytes.Contains 避免多次 string() 拷贝（代理请求热路径）
-	return bytes.Contains(body, []byte(`name="execution"`)) &&
-		bytes.Contains(body, []byte(`name="username"`)) &&
-		bytes.Contains(body, []byte(`name="password"`))
-}
-
-// ParseCookieSyncResponse 解析 Cookie 同步响应 "JSESSIONID=xxx; SERVERID_jwxt=xxx"
-func ParseCookieSyncResponse(raw []byte) map[string]string {
-	result := make(map[string]string)
-	if len(raw) == 0 {
-		return result
-	}
-	for _, part := range strings.Split(string(raw), ";") {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
-		}
-		kv := strings.SplitN(part, "=", 2)
-		if len(kv) == 2 {
-			result[strings.TrimSpace(kv[0])] = strings.TrimSpace(kv[1])
-		}
-	}
-	return result
-}
-
 // ---------- CAS 登录流程（内部） ----------
 
 func (c *VpnCasClient) getLoginPage(ctx context.Context, jar *cookiejar.Jar) (string, error) {
@@ -300,11 +250,11 @@ func (c *VpnCasClient) getLoginPage(ctx context.Context, jar *cookiejar.Jar) (st
 		return "", fmt.Errorf("获取登录页失败: %w", err)
 	}
 
-	matches := executionRe.FindStringSubmatch(resp.String())
-	if len(matches) < 2 {
-		return "", errors.New("无法从登录页提取 execution token")
+	execution, err := vpncasParser.ParseExecutionToken([]byte(resp.String()))
+	if err != nil {
+		return "", err
 	}
-	return matches[1], nil
+	return execution, nil
 }
 
 func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, username, password, execution string) error {
@@ -353,11 +303,11 @@ func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, user
 		body, _ := io.ReadAll(resp.Body)
 
 		// 检查是否因为验证码导致失败
-		if isCaptchaVisible(body) {
+		if vpncasParser.IsCaptchaVisible(body) {
 			return ErrCaptchaRequired
 		}
 
-		if msg := extractLoginError(body); msg != "" {
+		if msg := vpncasParser.ParseLoginError(body); msg != "" {
 			return fmt.Errorf("CAS 登录失败: %s", msg)
 		}
 		return errors.New("CAS 登录失败，请检查账号密码")
@@ -387,55 +337,8 @@ func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, user
 	followResp.Body.Close()
 
 	u, _ := url.Parse(VpnCasBaseURL)
-	if !HasVpnTicket(cookieMap(jar.Cookies(u))) {
+	if !vpncasParser.HasVpnTicket(vpncasParser.CookieMap(jar.Cookies(u))) {
 		return errors.New("登录成功但未获取到 VPN ticket cookie")
 	}
 	return nil
-}
-
-func cookieMap(cookies []*http.Cookie) map[string]string {
-	m := make(map[string]string, len(cookies))
-	for _, c := range cookies {
-		m[c.Name] = c.Value
-	}
-	return m
-}
-
-func extractLoginError(body []byte) string {
-	s := string(body)
-
-	// 1) JavaScript errors 数组（CAS 实际格式）：errors = ["..."]
-	if matches := loginErrJSRe.FindStringSubmatch(s); len(matches) >= 2 {
-		if msg := strings.TrimSpace(matches[1]); msg != "" {
-			return msg
-		}
-	}
-
-	// 2) HTML 元素格式（保留向后兼容）
-	for _, re := range loginErrHTMLPatterns {
-		if matches := re.FindStringSubmatch(s); len(matches) >= 2 {
-			if msg := strings.TrimSpace(matches[1]); msg != "" {
-				return msg
-			}
-		}
-	}
-	return ""
-}
-
-// isCaptchaVisible 检查登录页面中验证码区域是否可见（非 display:none）
-func isCaptchaVisible(body []byte) bool {
-	s := string(body)
-	if !strings.Contains(s, `name="captcha"`) {
-		return false
-	}
-	idx := strings.Index(s, `id="captchaDiv"`)
-	if idx < 0 {
-		return false
-	}
-	end := idx + 300
-	if end > len(s) {
-		end = len(s)
-	}
-	chunk := s[idx:end]
-	return strings.Contains(chunk, `src`) && !strings.Contains(chunk, `display: none`)
 }
