@@ -4,11 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"time"
 
 	"github.com/domye/campus/config"
+	"github.com/go-resty/resty/v2"
 )
 
 // WeChatMiniConfig 微信小程序配置
@@ -28,6 +27,11 @@ type WeChatSessionResponse struct {
 
 var weChatConfig WeChatMiniConfig
 
+// wechatHTTPClient 微信接口 resty 客户端（包级单例）。
+var wechatHTTPClient = resty.New().
+	SetBaseURL("https://api.weixin.qq.com").
+	SetTimeout(10 * time.Second)
+
 // InitWeChatConfig 初始化微信配置
 // 由 cmd/server 启动时调用；GetWeChatOpenID 前必须已初始化。
 func InitWeChatConfig() {
@@ -45,28 +49,20 @@ func GetWeChatOpenID(code string) (*WeChatSessionResponse, error) {
 		return nil, errors.New("微信小程序配置未设置")
 	}
 
-	url := fmt.Sprintf(
-		"https://api.weixin.qq.com/sns/jscode2session?appid=%s&secret=%s&js_code=%s&grant_type=authorization_code",
-		weChatConfig.AppID,
-		weChatConfig.AppSecret,
-		code,
-	)
-
-	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Get(url)
+	var result WeChatSessionResponse
+	resp, err := wechatHTTPClient.R().
+		SetQueryParams(map[string]string{
+			"appid":      weChatConfig.AppID,
+			"secret":     weChatConfig.AppSecret,
+			"js_code":    code,
+			"grant_type": "authorization_code",
+		}).
+		Get("/sns/jscode2session")
 	if err != nil {
 		return nil, fmt.Errorf("请求微信接口失败: %w", err)
 	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("读取响应失败: %w", err)
-	}
-
-	var result WeChatSessionResponse
-	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, fmt.Errorf("解析响应失败: %w", err)
+	if err := json.Unmarshal(resp.Body(), &result); err != nil {
+		return nil, fmt.Errorf("解析微信响应失败: %w", err)
 	}
 
 	if result.ErrCode != 0 {
