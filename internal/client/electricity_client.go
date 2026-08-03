@@ -143,6 +143,16 @@ func (c *ElectricityClient) ensureLogin() (map[string]string, error) {
 		return cookies, nil
 	}
 
+	loginResult, err := c.reloginAndStore()
+	if err != nil {
+		return nil, err
+	}
+	return loginResult, nil
+}
+
+// reloginAndStore 登录电费系统并保存凭证，返回新 cookie。
+// 供 ensureLogin / ElectricityRequest / GetWeChatPayURL 复用，避免重复登录逻辑。
+func (c *ElectricityClient) reloginAndStore() (map[string]string, error) {
 	loginResult, err := c.ElectricityLogin(c.username, c.password)
 	if err != nil {
 		return nil, fmt.Errorf("登录失败: %w", err)
@@ -203,19 +213,13 @@ func (c *ElectricityClient) ElectricityRequest(method, path string, body map[str
 	// 检查是否未授权
 	if checkUnauthorized(result) {
 		// 重新登录
-		loginResult, err := c.ElectricityLogin(c.username, c.password)
+		cookies, err := c.reloginAndStore()
 		if err != nil {
-			return fmt.Errorf("重新登录失败: %w", err)
-		}
-		if !loginResult.Success {
-			return fmt.Errorf("重新登录失败: %s", loginResult.Msg)
-		}
-		if err := c.credStore.SetElectricityCredential(context.Background(), loginResult.Cookies); err != nil {
-			return fmt.Errorf("保存凭证失败: %w", err)
+			return err
 		}
 
 		// 重试请求
-		return c.doRequest(method, path, body, result, loginResult.Cookies)
+		return c.doRequest(method, path, body, result, cookies)
 	}
 
 	return nil
@@ -276,17 +280,11 @@ func (c *ElectricityClient) GetWeChatPayURL(orderNo string) (string, error) {
 	}
 
 	// 未拿到支付链接（多为会话失效 302 到登录页），重登后重试一次。
-	loginResult, err := c.ElectricityLogin(c.username, c.password)
+	freshCookies, err := c.reloginAndStore()
 	if err != nil {
-		return "", fmt.Errorf("重新登录失败: %w", err)
+		return "", err
 	}
-	if !loginResult.Success {
-		return "", fmt.Errorf("重新登录失败: %s", loginResult.Msg)
-	}
-	if err := c.credStore.SetElectricityCredential(context.Background(), loginResult.Cookies); err != nil {
-		return "", fmt.Errorf("保存凭证失败: %w", err)
-	}
-	payURL, err = c.fetchWeChatPayURL(orderNo, loginResult.Cookies)
+	payURL, err = c.fetchWeChatPayURL(orderNo, freshCookies)
 	if err != nil {
 		return "", err
 	}

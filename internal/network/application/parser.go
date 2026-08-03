@@ -8,23 +8,31 @@ import (
 	"github.com/domye/campus/internal/network/domain"
 )
 
+// userJSON 键值对正则（预编译，避免每次调用重复编译）
+// 字符串值: "key":"value"；数字值: "key":value
+var (
+	userJSONStrRe = regexp.MustCompile(`"([^"]+)":"([^"]*)"`)
+	userJSONNumRe = regexp.MustCompile(`"([^"]+)":([^,"}\]\s]+)`)
+)
+
 // userJSONField 从 window.user JSON 对象中提取字段值（兼容字符串与数字）
 func userJSONField(s, key string) string {
-	// 匹配 "key":"value" 或 "key":value
-	pattern := `"` + key + `":"([^"]*)"`
-	if m := regexp.MustCompile(pattern).FindStringSubmatch(s); len(m) > 1 {
-		return m[1]
+	for _, m := range userJSONStrRe.FindAllStringSubmatch(s, -1) {
+		if len(m) > 2 && m[1] == key {
+			return m[2]
+		}
 	}
-	pattern = `"` + key + `":([^,"}\]\s]+)`
-	if m := regexp.MustCompile(pattern).FindStringSubmatch(s); len(m) > 1 {
-		return m[1]
+	for _, m := range userJSONNumRe.FindAllStringSubmatch(s, -1) {
+		if len(m) > 2 && m[1] == key {
+			return m[2]
+		}
 	}
 	return ""
 }
 
 // parseAccountStatus 从 dashboard HTML 解析账户状态
 // 数据源：window.user SSR 对象（useFlow/useTime/userName/userRealName）+ label 行（状态/计费方式/计费周期）
-func parseAccountStatus(body []byte, _ string) *domain.AccountStatus {
+func parseAccountStatus(body []byte) *domain.AccountStatus {
 	s := string(body)
 	status := &domain.AccountStatus{}
 	if v := userJSONField(s, "useFlow"); v != "" {

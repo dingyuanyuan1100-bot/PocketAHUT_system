@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"net/url"
+	"strings"
 
 	"github.com/domye/campus/internal/network/domain"
 	"github.com/domye/campus/internal/shared/infrastructure"
@@ -47,7 +48,7 @@ func (s *Service) GetAccountStatus(ctx context.Context, userID string) (*domain.
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询账户状态失败", err)
 	}
-	status := parseAccountStatus(body, vpnUser)
+	status := parseAccountStatus(body)
 	if status.UsedMinutes == "" && status.UsedTraffic == "" {
 		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "账户状态解析失败，请稍后重试")
 	}
@@ -113,18 +114,5 @@ func (s *Service) GetBoundDevices(ctx context.Context, userID string) ([]domain.
 
 // isMyMacPage 判断响应是否为 myMac 页面
 func isMyMacPage(body []byte) bool {
-	return containsStr(string(body), "我的设备") || containsStr(string(body), "macList")
-}
-
-func containsStr(s, sub string) bool {
-	return len(sub) > 0 && len(s) >= len(sub) && indexOfStr(s, sub) >= 0
-}
-
-func indexOfStr(s, sub string) int {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return i
-		}
-	}
-	return -1
+	return strings.Contains(string(body), "我的设备") || strings.Contains(string(body), "macList")
 }
