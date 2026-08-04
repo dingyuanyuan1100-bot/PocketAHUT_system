@@ -39,16 +39,6 @@ func fullTestConfig() Config {
 			Username: "electric-user",
 			Password: "electric-pass",
 		},
-		Mail: MailConfig{
-			Host:     "smtp.example.com",
-			Port:     2525,
-			Username: "mailer",
-			Password: "mail-pass",
-			From:     "noreply@example.com",
-			FromName: "Campus",
-			UseTLS:   true,
-			Timeout:  20,
-		},
 		EmailVerify: EmailVerifyConfig{
 			CodeLength: 8,
 			CodeTTL:    900,
@@ -154,13 +144,6 @@ func TestSetForTestingAppliesDefaultsAndTrimsValues(t *testing.T) {
 			Username: "  electric-user  ",
 			Password: "  electric-pass  ",
 		},
-		Mail: MailConfig{
-			Host:     "  smtp.example.com  ",
-			Username: "  mailer  ",
-			Password: "  mail-pass  ",
-			From:     "  noreply@example.com  ",
-			FromName: "  Campus  ",
-		},
 		WeChat: WeChatConfig{
 			AppID:     "  wx-app-id  ",
 			AppSecret: "  wx-secret  ",
@@ -188,13 +171,6 @@ func TestSetForTestingAppliesDefaultsAndTrimsValues(t *testing.T) {
 	require.False(t, cfg.Client.JwxtVpnEnabled)
 	require.Equal(t, "electric-user", cfg.Electricity.Username)
 	require.Equal(t, "electric-pass", cfg.Electricity.Password)
-	require.Equal(t, "smtp.example.com", cfg.Mail.Host)
-	require.Equal(t, 465, cfg.Mail.Port)
-	require.Equal(t, "mailer", cfg.Mail.Username)
-	require.Equal(t, "mail-pass", cfg.Mail.Password)
-	require.Equal(t, "noreply@example.com", cfg.Mail.From)
-	require.Equal(t, "Campus", cfg.Mail.FromName)
-	require.Equal(t, 10, cfg.Mail.Timeout)
 	require.Equal(t, 6, cfg.EmailVerify.CodeLength)
 	require.Equal(t, 600*time.Second, time.Duration(cfg.EmailVerify.CodeTTL)*time.Second)
 	require.Equal(t, 60*time.Second, time.Duration(cfg.EmailVerify.SendGap)*time.Second)

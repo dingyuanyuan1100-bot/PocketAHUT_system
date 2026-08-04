@@ -5,11 +5,12 @@ import (
 	"path/filepath"
 )
 
-// GetConfig 返回当前已加载的配置实例。
+// GetConfig 返回当前已加载配置的副本。
 // 必须在 Init() 调用之后使用。
 func GetConfig() *Config {
 	ensureInitialized()
-	return &currentConfig
+	c := currentConfig
+	return &c
 }
 
 // Init 初始化应用级环境配置。

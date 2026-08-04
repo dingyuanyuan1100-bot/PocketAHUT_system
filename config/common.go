@@ -19,7 +19,6 @@ type Config struct {
 	Redis       RedisConfig       `toml:"redis"`
 	Client      ClientConfig      `toml:"client"`
 	Electricity ElectricityConfig `toml:"electricity"`
-	Mail        MailConfig        `toml:"mail"`
 	EmailVerify EmailVerifyConfig `toml:"email_verify"`
 	Canteen     CanteenConfig     `toml:"canteen"`
 	RateLimit   RateLimitConfig   `toml:"rate_limit"`
@@ -73,17 +72,6 @@ type ElectricityConfig struct {
 type WeChatConfig struct {
 	AppID     string `toml:"app_id"`
 	AppSecret string `toml:"app_secret"`
-}
-
-type MailConfig struct {
-	Host     string `toml:"host"`
-	Port     int    `toml:"port"`
-	Username string `toml:"username"`
-	Password string `toml:"password"`
-	From     string `toml:"from"`
-	FromName string `toml:"from_name"`
-	UseTLS   bool   `toml:"use_tls"`
-	Timeout  int    `toml:"timeout"`
 }
 
 type EmailVerifyConfig struct {

@@ -177,14 +177,16 @@ func main() {
 
 	// 通知所有后台 goroutine 退出（perf flush loop、scheduler 等）
 	close(shutdown)
-	// 等待后台 flush 完成
-	time.Sleep(200 * time.Millisecond)
-
-	if err := clientFactory.Close(ctx); err != nil {
-		logger.SysError("邮件客户端关闭异常: " + err.Error())
+	// 确定性等待 perf flush loop 完成最终 flush（替代固定 sleep，避免数据丢失）
+	select {
+	case <-perfSvc.Done():
+		logger.SysLog("perf_metrics flush 已完成")
+	case <-time.After(15 * time.Second):
+		// 防御性兜底：DB/Redis 挂起时避免优雅关闭永久阻塞
+		logger.SysError("等待 perf_metrics flush 超时(15s)，继续关闭")
 	}
 
-	// Logger flush 剩余日志后关闭
+	// Logger flush 剩余日志后关闭（clientFactory 由 defer 兜底关闭，Close 幂等）
 	logger.Stop()
 	storageRedis.CloseRedis(redisClient)
 
