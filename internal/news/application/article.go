@@ -48,7 +48,9 @@ func (s *Service) GetArticleContent(ctx context.Context, articleURL string, user
 		}
 	}
 
-	_ = s.cacheRepo.SetArticle(ctx, urlHash, viaVPN, content, articleCacheTTL+randutil.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter))
+	if err := s.cacheRepo.SetArticle(ctx, urlHash, viaVPN, content, articleCacheTTL+randutil.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter)); err != nil {
+		logger.SysError("写入文章内容缓存失败: " + err.Error())
+	}
 	return content, nil
 }
 

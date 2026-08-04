@@ -62,12 +62,22 @@ func (s *Service) fetchExamSchedules(ctx context.Context, userID string, semeste
 		}
 	})
 
-	rC := <-chC
+	// 有界等待两个并发查询：ctx 超时/取消时立即返回，避免无限阻塞。
+	var rC, rD examResp
+	select {
+	case rC = <-chC:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 	if rC.err != nil {
 		cancel()
 		return nil, rC.err
 	}
-	rD := <-chD
+	select {
+	case rD = <-chD:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 	if rD.err != nil {
 		cancel()
 		return nil, rD.err

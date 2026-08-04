@@ -8,6 +8,7 @@ import (
 	notifDomain "github.com/domye/campus/internal/notification/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/logger"
 	notificationDB "github.com/domye/campus/storage/database/notification"
 	notificationCache "github.com/domye/campus/storage/redis/notification"
 )
@@ -146,6 +147,8 @@ func (s *Service) GetLatest(ctx context.Context, since string) (*LatestVO, error
 		CreatedAt: n.CreatedAt,
 	}
 	result := entity.ToLatestVO()
-	_ = s.cacheRepo.SetLatest(ctx, &result, cacheTTL)
+	if err := s.cacheRepo.SetLatest(ctx, &result, cacheTTL); err != nil {
+		logger.SysError("写入最新公告缓存失败: " + err.Error())
+	}
 	return &result, nil
 }

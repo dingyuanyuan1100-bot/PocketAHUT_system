@@ -109,6 +109,22 @@ func SetCookies(req *resty.Request, cookies map[string]string) {
 	}
 }
 
+// NewRestyClient 创建统一配置的 resty 客户端：超时、重试、transport、代理。
+func NewRestyClient(baseURL string, transport *http.Transport, proxyURL string, headers map[string]string) *resty.Client {
+	client := resty.New().
+		SetBaseURL(baseURL).
+		SetTimeout(DefaultHTTPTimeout).
+		SetRetryCount(DefaultRetryCount).
+		SetRetryWaitTime(DefaultRetryWaitTime)
+	if transport != nil {
+		client.SetTransport(transport)
+	}
+	if len(headers) > 0 {
+		client.SetHeaders(headers)
+	}
+	return SetProxyFromEnv(client, proxyURL)
+}
+
 // SetProxyFromEnv 根据代理设置代理。
 // 若 proxyURL 为空，则从环境变量 CLIENT_HTTP_PROXY 读取。
 func SetProxyFromEnv(c *resty.Client, proxyURL string) *resty.Client {

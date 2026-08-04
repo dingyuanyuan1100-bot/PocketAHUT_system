@@ -14,11 +14,6 @@ const libraryUserAgent = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 
 
 // NewLibraryClient 创建预配置的 resty.Client，由 library service 内部使用 URL 拼接。
 func NewLibraryClient(transport *http.Transport, proxyURL string) *resty.Client {
-	c := resty.New().
-		SetBaseURL(LibraryBaseURL).
-		SetTimeout(httputil.DefaultHTTPTimeout).
-		SetTransport(transport).
-		SetHeaders(map[string]string{"User-Agent": libraryUserAgent})
-	httputil.SetProxyFromEnv(c, proxyURL)
+	c := httputil.NewRestyClient(LibraryBaseURL, transport, proxyURL, map[string]string{"User-Agent": libraryUserAgent})
 	return c
 }

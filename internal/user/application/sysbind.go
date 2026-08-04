@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	userDB "github.com/domye/campus/storage/database/user"
+	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
 // ---------- 系统绑定 ----------
@@ -46,5 +47,5 @@ func (s *Service) CheckBindStatus(ctx context.Context, userID, sysCode string) e
 // ToggleVpnEnabled 切换教务系统 VPN 开关
 func (s *Service) ToggleVpnEnabled(ctx context.Context, userID string, enabled bool) error {
 	v := enabled
-	return s.extSysUserRepo.UpdateVpnEnabled(ctx, userID, "jwxt", &v)
+	return s.extSysUserRepo.UpdateVpnEnabled(ctx, userID, extSysUserCache.JwxtSysCode, &v)
 }

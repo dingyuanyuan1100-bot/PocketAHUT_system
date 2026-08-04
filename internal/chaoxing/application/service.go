@@ -3,12 +3,11 @@ package application
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"sync"
 
 	"github.com/domye/campus/internal/chaoxing/domain"
 	"github.com/domye/campus/internal/chaoxing/infrastructure/parser"
+	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/shared/infrastructure"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
@@ -28,45 +27,24 @@ type Gateway interface {
 // Service 学习通业务编排服务。
 type Service struct {
 	client         Gateway
-	sysCredRepo    extSysUserCache.SysCredentialRepoInterface
+	credMgr        *client.CredentialManager
 	extSysUserRepo extSysUserDB.ExtUserRepoInterface
-	loginMu        sync.Mutex
 }
 
 // NewService 创建学习通服务。
-func NewService(client Gateway, sysCredRepo extSysUserCache.SysCredentialRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface) *Service {
+func NewService(gw Gateway, sysCredRepo extSysUserCache.SysCredentialRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface) *Service {
+	// 凭证管理：token 为 JSON 序列化的 cookies map（与既有存储格式一致）。
+	credMgr := client.NewSysCredentialManager(extSysUserCache.ChaoxingSysCode, extSysUserCache.TokenRepo{Inner: sysCredRepo})
 	return &Service{
-		client:         client,
-		sysCredRepo:    sysCredRepo,
+		client:         gw,
+		credMgr:        credMgr,
 		extSysUserRepo: extSysUserRepo,
 	}
 }
 
-// ---------- cookie 缓存 ----------
-
-func (s *Service) loadCookies(ctx context.Context, username string) map[string]string {
-	cred, err := s.sysCredRepo.Get(ctx, username, extSysUserCache.ChaoxingSysCode)
-	if err != nil || cred == nil || cred.Token == "" {
-		return nil
-	}
-	var cookies map[string]string
-	if err := json.Unmarshal([]byte(cred.Token), &cookies); err == nil {
-		return cookies
-	}
-	return nil
-}
-
-func (s *Service) storeCookies(ctx context.Context, username string, cookies map[string]string) error {
-	data, err := json.Marshal(cookies)
-	if err != nil {
-		return err
-	}
-	return s.sysCredRepo.Set(ctx, username, extSysUserCache.ChaoxingSysCode, string(data))
-}
-
 // ---------- 登录（含日志） ----------
 
-func (s *Service) loginAndCache(ctx context.Context, username, password, userID string) (map[string]string, error) {
+func (s *Service) loginAndCache(ctx context.Context, username, password, userID string) (*client.CachedCredential, error) {
 	cookies, err := s.client.Login(ctx, username, password)
 
 	loginLog := logDB.LoginLog{
@@ -83,11 +61,7 @@ func (s *Service) loginAndCache(ctx context.Context, username, password, userID 
 	}
 	loginLog.Success = 1
 	logger.Push(loginLog)
-
-	if err := s.storeCookies(ctx, username, cookies); err != nil {
-		logger.SysError("存储学习通凭证失败: " + err.Error())
-	}
-	return cookies, nil
+	return &client.CachedCredential{Cookies: cookies}, nil
 }
 
 // ---------- 凭证管理 ----------
@@ -104,30 +78,19 @@ func (s *Service) resolveChaoxingCreds(ctx context.Context, userID string) (user
 	return sysUser.Username, decrypted, nil
 }
 
-func (s *Service) ensureCookies(ctx context.Context, userID string) (string, map[string]string, error) {
+func (s *Service) ensureCookies(ctx context.Context, userID string, force bool) (string, map[string]string, error) {
 	username, password, err := s.resolveChaoxingCreds(ctx, userID)
 	if err != nil {
 		return "", nil, err
 	}
 
-	cookies := s.loadCookies(ctx, username)
-	if cookies != nil {
-		return username, cookies, nil
-	}
-
-	s.loginMu.Lock()
-	defer s.loginMu.Unlock()
-
-	cookies = s.loadCookies(ctx, username)
-	if cookies != nil {
-		return username, cookies, nil
-	}
-
-	cookies, err = s.loginAndCache(ctx, username, password, userID)
+	cred, err := s.credMgr.Ensure(ctx, username, force, func(ctx context.Context) (*client.CachedCredential, error) {
+		return s.loginAndCache(ctx, username, password, userID)
+	})
 	if err != nil {
 		return "", nil, err
 	}
-	return username, cookies, nil
+	return username, cred.Cookies, nil
 }
 
 // ---------- 会话过期检测 ----------
@@ -161,7 +124,7 @@ func (s *Service) BindChaoxing(ctx context.Context, userID, username, password s
 		return fmt.Errorf("保存绑定信息失败: %w", err)
 	}
 
-	if err := s.storeCookies(ctx, username, cookies); err != nil {
+	if err := s.credMgr.Save(ctx, username, &client.CachedCredential{Cookies: cookies}); err != nil {
 		logger.SysError("存储学习通凭证失败: " + err.Error())
 	}
 
@@ -177,7 +140,7 @@ func (s *Service) BindChaoxing(ctx context.Context, userID, username, password s
 // ---------- 业务接口 ----------
 
 func (s *Service) doRequestWithRetry(ctx context.Context, userID string, fetchFn func(cookies map[string]string) ([]byte, error)) ([]byte, error) {
-	username, cookies, err := s.ensureCookies(ctx, userID)
+	_, cookies, err := s.ensureCookies(ctx, userID, false)
 	if err != nil {
 		return nil, err
 	}
@@ -188,21 +151,12 @@ func (s *Service) doRequestWithRetry(ctx context.Context, userID string, fetchFn
 	}
 
 	if clientIsSessionExpired(body) {
-		_ = s.sysCredRepo.Delete(ctx, username, extSysUserCache.ChaoxingSysCode)
-
-		_, password, resolveErr := s.resolveChaoxingCreds(ctx, userID)
-		if resolveErr != nil {
-			return nil, resolveErr
+		// 凭证失效：清除缓存后强制重登并重试一次。
+		_, cookies, err = s.ensureCookies(ctx, userID, true)
+		if err != nil {
+			return nil, err
 		}
-
-		s.loginMu.Lock()
-		newCookies, loginErr := s.loginAndCache(ctx, username, password, userID)
-		s.loginMu.Unlock()
-		if loginErr != nil {
-			return nil, loginErr
-		}
-
-		body, err = fetchFn(newCookies)
+		body, err = fetchFn(cookies)
 		if err != nil {
 			return nil, err
 		}

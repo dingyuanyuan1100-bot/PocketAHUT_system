@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"fmt"
+	"time"
 
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/pkg/apperror"
@@ -13,28 +14,30 @@ import (
 // Gateway 电费系统查询接口
 // 支持并发调用：各方法内部自带登录与重登。
 type Gateway interface {
-	ElectricityRequest(method, path string, body map[string]string, result any) error
-	GetRoomChargeInfo(xiaoqu, ldId, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error)
-	CreateIMSOrder(amt float64, xiaoqu, roomID string) (string, error)
-	GetWeChatPayURL(orderNo string) (string, error)
-	GetChargeOrderStatus(orderNo string) (string, error)
-	GetChargeOrderDetail(orderNo string) (*elecDomain.PayHistoryDetailData, error)
+	ElectricityRequest(ctx context.Context, method, path string, body map[string]string, result any) error
+	GetRoomChargeInfo(ctx context.Context, xiaoqu, ldId, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error)
+	CreateIMSOrder(ctx context.Context, amt float64, xiaoqu, roomID string) (string, error)
+	GetWeChatPayURL(ctx context.Context, orderNo string) (string, error)
+	GetChargeOrderStatus(ctx context.Context, orderNo string) (string, error)
+	GetChargeOrderDetail(ctx context.Context, orderNo string) (*elecDomain.PayHistoryDetailData, error)
 }
 
 // Service 电费服务
 type Service struct {
 	client   Gateway
 	dormRepo dormDB.DormRepoInterface
+	// queryTimeout 并发查询等待上界；NewService 默认 balanceQueryTimeout，测试可注入缩短。
+	queryTimeout time.Duration
 }
 
 // NewService 创建电费服务
 func NewService(client Gateway, dormRepo dormDB.DormRepoInterface) *Service {
-	return &Service{client: client, dormRepo: dormRepo}
+	return &Service{client: client, dormRepo: dormRepo, queryTimeout: balanceQueryTimeout}
 }
 
-func (s *Service) queryRemainAmp(xiaoqu, ldId, roomNo, etype string) (float64, *apperror.AppError) {
+func (s *Service) queryRemainAmp(ctx context.Context, xiaoqu, ldId, roomNo, etype string) (float64, *apperror.AppError) {
 	result := &elecDomain.ElectricityBalanceResponse{}
-	err := s.client.ElectricityRequest("POST", "/Charge/GetIMS_AHUTService", map[string]string{
+	err := s.client.ElectricityRequest(ctx, "POST", "/Charge/GetIMS_AHUTService", map[string]string{
 		"xiaoqu": xiaoqu, "ld_Id": ldId, "Room_No": roomNo, "etype": etype,
 	}, result)
 	if err != nil {
@@ -52,6 +55,22 @@ func (s *Service) queryRemainAmp(xiaoqu, ldId, roomNo, etype string) (float64, *
 type balanceQueryResult struct {
 	value float64
 	err   *apperror.AppError
+}
+
+// balanceQueryTimeout 电费查询等待上界。
+// 设计原因：上游电费系统偶发慢响应，业务层必须有界等待避免请求无限挂起；
+// client 内部 30s 超时会终结慢请求，此处更早返回超时错误并释放用户连接。
+const balanceQueryTimeout = 15 * time.Second
+
+// waitBalanceQuery 有界等待单个并发查询结果，超时返回 ok=false。
+// 注意：超时后协程仍在 gopool 运行，但 channel 缓冲为 1，发送不会阻塞，无泄漏。
+func waitBalanceQuery(ch chan balanceQueryResult, timeout time.Duration) (balanceQueryResult, bool) {
+	select {
+	case r := <-ch:
+		return r, true
+	case <-time.After(timeout):
+		return balanceQueryResult{}, false
+	}
 }
 
 // runBalanceQuery 执行一次电费查询并把 panic 转为业务错误，供并发协程安全调用。
@@ -81,20 +100,26 @@ func (s *Service) GetBalanceByUser(ctx context.Context, userID int) (*BalanceRes
 
 	gopool.Go(func() {
 		airCh <- runBalanceQuery(func() (float64, *apperror.AppError) {
-			return s.queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "K")
+			return s.queryRemainAmp(ctx, binding.Xiaoqu, binding.LdId, binding.RoomNo, "K")
 		})
 	})
 	gopool.Go(func() {
 		roomCh <- runBalanceQuery(func() (float64, *apperror.AppError) {
-			return s.queryRemainAmp(binding.Xiaoqu, binding.LdId, binding.RoomNo, "")
+			return s.queryRemainAmp(ctx, binding.Xiaoqu, binding.LdId, binding.RoomNo, "")
 		})
 	})
 
-	air := <-airCh
+	air, ok := waitBalanceQuery(airCh, s.queryTimeout)
+	if !ok {
+		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "查询电费余额超时，请稍后重试")
+	}
 	if air.err != nil {
 		return nil, air.err
 	}
-	room := <-roomCh
+	room, ok := waitBalanceQuery(roomCh, s.queryTimeout)
+	if !ok {
+		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "查询电费余额超时，请稍后重试")
+	}
 	if room.err != nil {
 		return nil, room.err
 	}
@@ -118,8 +143,8 @@ func mapChargeType(chargeType string) (string, bool) {
 }
 
 // queryRoomInfo 查询房间充值信息（含 room_id），房间无效时返回业务错误。
-func (s *Service) queryRoomInfo(xiaoqu, ldId, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, *apperror.AppError) {
-	info, err := s.client.GetRoomChargeInfo(xiaoqu, ldId, roomNo, etype)
+func (s *Service) queryRoomInfo(ctx context.Context, xiaoqu, ldId, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, *apperror.AppError) {
+	info, err := s.client.GetRoomChargeInfo(ctx, xiaoqu, ldId, roomNo, etype)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询房间信息失败", err)
 	}
@@ -152,17 +177,17 @@ func (s *Service) CreateChargeOrder(ctx context.Context, userID int, amt float64
 		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "房间号必须为3位数字")
 	}
 
-	roomInfo, appErr := s.queryRoomInfo(binding.Xiaoqu, binding.LdId, binding.RoomNo, etype)
+	roomInfo, appErr := s.queryRoomInfo(ctx, binding.Xiaoqu, binding.LdId, binding.RoomNo, etype)
 	if appErr != nil {
 		return nil, appErr
 	}
 
-	orderNo, err := s.client.CreateIMSOrder(amt, binding.Xiaoqu, roomInfo.RoomID)
+	orderNo, err := s.client.CreateIMSOrder(ctx, amt, binding.Xiaoqu, roomInfo.RoomID)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "创建订单失败", err)
 	}
 
-	payURL, err := s.client.GetWeChatPayURL(orderNo)
+	payURL, err := s.client.GetWeChatPayURL(ctx, orderNo)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取微信支付链接失败", err)
 	}
@@ -176,7 +201,7 @@ func (s *Service) GetChargeOrderStatus(ctx context.Context, orderNo string) (*el
 	if orderNo == "" {
 		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "订单号不能为空")
 	}
-	state, err := s.client.GetChargeOrderStatus(orderNo)
+	state, err := s.client.GetChargeOrderStatus(ctx, orderNo)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询订单状态失败", err)
 	}
@@ -189,7 +214,7 @@ func (s *Service) GetChargeOrderDetail(ctx context.Context, orderNo string) (*el
 	if orderNo == "" {
 		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "订单号不能为空")
 	}
-	detail, err := s.client.GetChargeOrderDetail(orderNo)
+	detail, err := s.client.GetChargeOrderDetail(ctx, orderNo)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询支付明细失败", err)
 	}

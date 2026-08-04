@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -184,7 +185,7 @@ func TestElectricityDoRequestSendsCookiesAndFormBody(t *testing.T) {
 	c := &ElectricityClient{http_client: newTestRestyClient(server.URL)}
 	var result elecDomain.ElectricityBalanceResponse
 
-	err := c.doRequest("POST", "/query", map[string]string{"Room_No": "301"}, &result, map[string]string{"SESSION": "cookie-value"})
+	err := c.doRequest(context.Background(), "POST", "/query", map[string]string{"Room_No": "301"}, &result, map[string]string{"SESSION": "cookie-value"})
 
 	require.NoError(t, err)
 	require.Equal(t, 0, result.Code)

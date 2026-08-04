@@ -5,6 +5,7 @@ import (
 	"time"
 
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
@@ -23,7 +24,7 @@ func (s *Service) finalizeBind(ctx context.Context, userID, sysUserAccount, pass
 	if err := s.extSysUserRepo.UpsertSysUser(ctx, userID, extSysUserCache.JwxtSysCode, sysUserAccount, encryptedPwd); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "保存绑定信息失败", err)
 	}
-	if err := s.storeCookies(ctx, sysUserAccount, cookies); err != nil {
+	if err := s.credMgr.Save(ctx, sysUserAccount, &client.CachedCredential{Cookies: cookies}); err != nil {
 		logger.SysError("存储凭证失败: " + err.Error())
 	}
 
@@ -58,7 +59,9 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 			return s.finalizeBind(ctx, userID, sysUserAccount, password, cookies)
 		}
 		// VPN 登录失败（如密码过期/凭据无效），清除残留 VPN 凭据，避免下次优先重试
-		_ = s.sysCredRepo.Delete(ctx, vpnAccount, extSysUserCache.VpnCasSysCode)
+		if err := s.sysCredRepo.Delete(ctx, vpnAccount, extSysUserCache.VpnCasSysCode); err != nil {
+			logger.SysError("清除残留 VPN 凭据失败: " + err.Error())
+		}
 	}
 	// 智慧校园未绑定或 VPN 登录失败，尝试直连
 	cookies, loginErr := s.jwxtClient.JwxtLogin(ctx, sysUserAccount, password)

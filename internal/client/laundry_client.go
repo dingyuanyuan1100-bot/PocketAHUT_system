@@ -3,7 +3,6 @@ package client
 import (
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/domye/campus/pkg/httputil"
 	laundryDomain "github.com/domye/campus/internal/laundry/domain"
@@ -19,17 +18,11 @@ type LaundryClient struct {
 
 // NewLaundryClient 初始化洗衣机客户端
 func NewLaundryClient(transport *http.Transport, proxyURL string) LaundryClient {
-	http_client := resty.New().
-		SetBaseURL(LaundryBaseURL).
-		SetTimeout(httputil.DefaultHTTPTimeout).
-		SetRetryCount(2).
-		SetRetryWaitTime(500 * time.Millisecond).
-		SetTransport(transport).
-		SetHeaders(map[string]string{
-			"Content-Type": "application/json",
-			"Accept":       "application/json",
-			"User-Agent":   "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36",
-		})
+	http_client := httputil.NewRestyClient(LaundryBaseURL, transport, proxyURL, map[string]string{
+		"Content-Type": "application/json",
+		"Accept":       "application/json",
+		"User-Agent":   "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36",
+	})
 
 	httputil.SetProxyFromEnv(http_client, proxyURL)
 

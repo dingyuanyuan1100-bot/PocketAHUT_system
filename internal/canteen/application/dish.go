@@ -6,6 +6,7 @@ import (
 
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
+	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/strutil"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
@@ -35,7 +36,9 @@ func (s *Service) ListDishes(ctx context.Context, q *DishQuery) (*apperror.Pagin
 		rows = append(rows, toDishVO(r, false))
 	}
 	result := &apperror.PaginatedRows{Total: total, Rows: rows}
-	_ = s.cacheRepo.SetDishes(ctx, paramsHash, result, time.Duration(s.ttlConfig.Dishes)*time.Second)
+	if err := s.cacheRepo.SetDishes(ctx, paramsHash, result, time.Duration(s.ttlConfig.Dishes)*time.Second); err != nil {
+		logger.SysError("写入菜品列表缓存失败: " + err.Error())
+	}
 	return result, nil
 }
 
@@ -154,6 +157,8 @@ func (s *Service) Compare(ctx context.Context, q *CompareQuery) (*CompareRespons
 	}
 
 	result := &CompareResponse{Items: rows, Total: total, Stats: dishStats}
-	_ = s.cacheRepo.SetCompare(ctx, paramsHash, result, time.Duration(s.ttlConfig.Compare)*time.Second)
+	if err := s.cacheRepo.SetCompare(ctx, paramsHash, result, time.Duration(s.ttlConfig.Compare)*time.Second); err != nil {
+		logger.SysError("写入菜品对比缓存失败: " + err.Error())
+	}
 	return result, nil
 }

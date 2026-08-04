@@ -23,16 +23,9 @@ type DormClient struct {
 
 // NewDormClient 初始化 dorn 客户端
 func NewDormClient(transport *http.Transport, proxyURL string) DormClient {
-	httpClient := resty.New().
-		SetBaseURL(constants.DormBaseURL).
-		SetTimeout(httputil.DefaultHTTPTimeout).
-		SetRetryCount(httputil.DefaultRetryCount).
-		SetRetryWaitTime(httputil.DefaultRetryWaitTime).
-		SetHeader("User-Agent", constants.UA).
-		SetTransport(transport).
-		OnBeforeRequest(httputil.InjectForgedIpHeaders)
-
-	httputil.SetProxyFromEnv(httpClient, proxyURL)
+	httpClient := httputil.NewRestyClient(constants.DormBaseURL, transport, proxyURL, map[string]string{
+		"User-Agent": constants.UA,
+	}).OnBeforeRequest(httputil.InjectForgedIpHeaders)
 
 	return DormClient{httpClient: httpClient}
 }

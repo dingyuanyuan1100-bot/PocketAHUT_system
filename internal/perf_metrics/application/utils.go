@@ -97,3 +97,19 @@ func isVisible(name string, monitoredPaths []perfdb.MonitoredPath) bool {
 	}
 	return false
 }
+
+// calcRate 计算百分比成功率/错误率；total<=0 时返回 0，避免除零。
+func calcRate(part, total int64) float64 {
+	if total <= 0 {
+		return 0
+	}
+	return float64(part) / float64(total) * 100
+}
+
+// avg 整数平均；count<=0 时返回 0，避免除零。
+func avg(sum, count int64) int64 {
+	if count <= 0 {
+		return 0
+	}
+	return sum / count
+}

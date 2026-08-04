@@ -3,13 +3,13 @@ package application
 import (
 	"context"
 
+	"github.com/domye/campus/internal/client"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
-	"golang.org/x/sync/singleflight"
 )
 
 // JwxtGateway 教务系统 HTTP 接口，只负责单次请求，不包含会话管理
@@ -21,25 +21,28 @@ type JwxtGateway interface {
 
 // Service 教务系统业务层，负责会话管理和请求编排
 type Service struct {
-	jwxtClient      JwxtGateway
-	vpnCasService   vpncasApp.VpnSessionManager // nil 表示直连模式
-	extSysUserRepo  extSysUserDB.ExtUserRepoInterface
-	sysCredRepo     extSysUserCache.SysCredentialRepoInterface
-	jwxtCacheRepo   jwxtCache.JwxtCacheRepoInterface
-	forceVpn        bool               // 全局强制 VPN 代理（配置 jwxt_vpn_enabled）
-	jwxtLoginSingle singleflight.Group // 按 sysUserAccount 隔离并发登录
+	jwxtClient     JwxtGateway
+	vpnCasService  vpncasApp.VpnSessionManager // nil 表示直连模式
+	extSysUserRepo extSysUserDB.ExtUserRepoInterface
+	sysCredRepo    extSysUserCache.SysCredentialRepoInterface
+	jwxtCacheRepo  jwxtCache.JwxtCacheRepoInterface
+	credMgr        *client.CredentialManager // 教务直连凭证管理（含 singleflight 合并登录）
+	forceVpn       bool                      // 全局强制 VPN 代理（配置 jwxt_vpn_enabled）
 }
 
 // NewService 新建教务系统服务
 // vpnCasService 为 nil 时走直连，非 nil 时走 VPN 代理；
 // forceVpn 为 true 时忽略用户级 vpn_enabled 开关，强制走 VPN 代理。
 func NewService(jwxtClient JwxtGateway, vpnCasService vpncasApp.VpnSessionManager, extSysUserRepo extSysUserDB.ExtUserRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface, jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface, forceVpn bool) *Service {
+	// 凭证管理：token 为 JSON 序列化的 cookies map（与既有存储格式一致）。
+	credMgr := client.NewSysCredentialManager(extSysUserCache.JwxtSysCode, extSysUserCache.TokenRepo{Inner: sysCredRepo})
 	return &Service{
 		jwxtClient:     jwxtClient,
 		vpnCasService:  vpnCasService,
 		extSysUserRepo: extSysUserRepo,
 		sysCredRepo:    sysCredRepo,
 		jwxtCacheRepo:  jwxtCacheRepo,
+		credMgr:        credMgr,
 		forceVpn:       forceVpn,
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/gopool"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/logger"
@@ -44,12 +45,9 @@ type Service struct {
 
 // NewService 创建新闻服务
 func NewService(cacheRepo newsCache.NewsCacheRepoInterface, proxyURL string, vpnSvc vpncasApp.VpnProxyService) *Service {
-	client := resty.New().
-		SetTimeout(15 * time.Second).
-		SetHeaders(map[string]string{
-			"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-		})
-	httputil.SetProxyFromEnv(client, proxyURL)
+	client := httputil.NewRestyClient("", nil, proxyURL, map[string]string{
+		"User-Agent": constants.UA,
+	})
 	return &Service{client: client, cacheRepo: cacheRepo, vpnClient: vpnSvc}
 }
 
@@ -67,7 +65,9 @@ func (s *Service) GetNews(ctx context.Context, newsType NewsType) ([]NewsItem, e
 		return nil, err
 	}
 
-	_ = s.cacheRepo.SetList(ctx, string(newsType), items, newsListCacheTTL+randutil.AddRandomTimeShift(-2*time.Minute, 2*time.Minute))
+	if err := s.cacheRepo.SetList(ctx, string(newsType), items, newsListCacheTTL+randutil.AddRandomTimeShift(-2*time.Minute, 2*time.Minute)); err != nil {
+		logger.SysError("写入新闻列表缓存失败: " + err.Error())
+	}
 	return items, nil
 }
 
