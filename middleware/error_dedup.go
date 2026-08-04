@@ -33,19 +33,46 @@ type errorRecord struct {
 	LastSeen     time.Time
 }
 
-// bodyCaptureWriter 捕获响应体的 ResponseWriter 包装
+// maxBodyCaptureBytes 响应体捕获上限。
+const maxBodyCaptureBytes = 4096
+
+// bodyCaptureWriter 捕获响应体的 ResponseWriter 包装。
+// 捕获量超过 maxBytes 后仅透传不再拷贝，降低内存占用。
 type bodyCaptureWriter struct {
 	gin.ResponseWriter
-	body bytes.Buffer
+	body     bytes.Buffer
+	maxBytes int
+}
+
+// captureLimit 返回有效捕获上限；零值时使用默认上限（防御直接零值构造）。
+func (w *bodyCaptureWriter) captureLimit() int {
+	if w.maxBytes <= 0 {
+		return maxBodyCaptureBytes
+	}
+	return w.maxBytes
 }
 
 func (w *bodyCaptureWriter) Write(b []byte) (int, error) {
-	w.body.Write(b)
+	remaining := w.captureLimit() - w.body.Len()
+	if remaining > 0 {
+		if len(b) > remaining {
+			_, _ = w.body.Write(b[:remaining])
+		} else {
+			_, _ = w.body.Write(b)
+		}
+	}
 	return w.ResponseWriter.Write(b)
 }
 
 func (w *bodyCaptureWriter) WriteString(s string) (int, error) {
-	w.body.WriteString(s)
+	remaining := w.captureLimit() - w.body.Len()
+	if remaining > 0 {
+		if len(s) > remaining {
+			_, _ = w.body.WriteString(s[:remaining])
+		} else {
+			_, _ = w.body.WriteString(s)
+		}
+	}
 	return w.ResponseWriter.WriteString(s)
 }
 

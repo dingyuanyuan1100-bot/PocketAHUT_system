@@ -5,9 +5,10 @@ import (
 	"time"
 
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/pkg/gopool"
+	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/time/rate"
-	"github.com/domye/campus/pkg/response"
 )
 
 // maxVisitors 每个限流器最多跟踪的 IP 数量，防止恶意 IP 池耗尽内存
@@ -28,7 +29,8 @@ func NewIPRateLimiter(r rate.Limit, burst int) *IPRateLimiter {
 		r:        r,
 		burst:    burst,
 	}
-	go rl.cleanup(time.Hour)
+	// 统一走 gopool 协程池，避免 raw goroutine 绕过统一 panic 处理。
+	gopool.Go(func() { rl.cleanup(time.Hour) })
 	return rl
 }
 

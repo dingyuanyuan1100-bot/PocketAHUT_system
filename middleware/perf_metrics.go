@@ -34,8 +34,8 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, svc *perfapp.Service, shut
 			return
 		}
 
-		// 包装 ResponseWriter 以捕获响应体
-		bw := &bodyCaptureWriter{ResponseWriter: c.Writer}
+		// 包装 ResponseWriter 以捕获响应体（仅保留前 4KB，避免大响应体全量拷贝）
+		bw := &bodyCaptureWriter{ResponseWriter: c.Writer, maxBytes: maxBodyCaptureBytes}
 		c.Writer = bw
 
 		start := time.Now()

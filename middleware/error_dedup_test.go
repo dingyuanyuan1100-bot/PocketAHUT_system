@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
@@ -165,4 +166,49 @@ func TestErrorKey_DifferentInputsDiffer(t *testing.T) {
 		require.False(t, seen[k], "key 不应重复: %s", k)
 		seen[k] = true
 	}
+}
+
+// ---------- bodyCaptureWriter ----------
+
+func newTestBodyWriter(maxBytes int) *bodyCaptureWriter {
+	gin.SetMode(gin.TestMode)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	return &bodyCaptureWriter{ResponseWriter: c.Writer, maxBytes: maxBytes}
+}
+
+// TestBodyCaptureWriter_Truncates 验证捕获超限时仅保留前 maxBytes 字节且透传不受影响。
+func TestBodyCaptureWriter_Truncates(t *testing.T) {
+	w := newTestBodyWriter(16)
+
+	// 三次写入总计 24 字节，捕获应截断为 16 字节
+	_, err := w.Write([]byte("0123456789abcdef")) // 16 字节，恰好填满
+	require.NoError(t, err)
+	_, err = w.Write([]byte("GHIJKLMN")) // 超限部分
+	require.NoError(t, err)
+	_, err = w.WriteString("OPQR")
+	require.NoError(t, err)
+
+	require.Equal(t, "0123456789abcdef", w.body.String(), "捕获内容应截断至上限")
+}
+
+// TestBodyCaptureWriter_WithinLimit 验证未超限时全量捕获。
+func TestBodyCaptureWriter_WithinLimit(t *testing.T) {
+	w := newTestBodyWriter(maxBodyCaptureBytes)
+
+	payload := []byte(`{"code":500,"message":"service error"}`)
+	_, err := w.Write(payload)
+	require.NoError(t, err)
+
+	require.Equal(t, string(payload), w.body.String())
+}
+
+// TestBodyCaptureWriter_Default 验证默认上限为 maxBodyCaptureBytes。
+func TestBodyCaptureWriter_Default(t *testing.T) {
+	w := newTestBodyWriter(0)
+	require.Equal(t, maxBodyCaptureBytes, w.captureLimit(), "零值应使用默认上限")
+
+	payload := make([]byte, maxBodyCaptureBytes+100)
+	_, err := w.Write(payload)
+	require.NoError(t, err)
+	require.Equal(t, maxBodyCaptureBytes, w.body.Len(), "零值上限应截断至默认值")
 }

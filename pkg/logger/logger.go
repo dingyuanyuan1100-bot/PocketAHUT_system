@@ -52,7 +52,6 @@ var globalDebug bool
 
 func init() {
 	// 注入协程池 panic 处理器。
-	// 设计原因：gopool 不反向依赖 logger（避免循环依赖），故由本包初始化时注入，
 	// panic 输出保持原 common/gopoolpi 行为（写入 gin 错误流）。
 	gopool.SetPanicHandler(func(_ context.Context, i interface{}) {
 		SysError(fmt.Sprintf("panic in gopoolpi: %v", i))

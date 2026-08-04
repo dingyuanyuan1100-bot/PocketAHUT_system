@@ -3,7 +3,6 @@ package logger
 import "time"
 
 // OperationLogEntry 操作日志条目（纯数据传输，无 gorm 依赖）。
-// 设计原因：pkg/logger 不得感知表结构；storage 层 adapter 负责转换为 gorm model。
 type OperationLogEntry struct {
 	UserID       string
 	Username     string

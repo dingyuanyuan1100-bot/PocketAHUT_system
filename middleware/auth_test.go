@@ -25,7 +25,6 @@ func ensureTestConfig(t *testing.T) *config.Config {
 			Dorm: config.DormConfig{TaskID: "test-task"},
 			Database: config.DatabaseConfig{DSN: "test-dsn", SysPasswordEncryptKey: "test-key"},
 			Electricity: config.ElectricityConfig{Username: "test-user", Password: "test-pass"},
-			Mail: config.MailConfig{Host: "localhost", Port: 465, Username: "tester", Password: "secret", From: "tester@example.com"},
 			EmailVerify: config.EmailVerifyConfig{CodeLength: 6, CodeTTL: 600, SendGap: 60},
 		})
 	})

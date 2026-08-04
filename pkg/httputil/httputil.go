@@ -35,8 +35,6 @@ var rngPool = &sync.Pool{
 }
 
 // privateOrSpecialPrefixes 私有/特殊 IPv4 网段（RFC 1918、回环、链路本地、CGNAT、
-// 文档段与保留段等）。生成随机公网 IP 时用于拒绝命中这些网段的候选值。
-// 设计原因：统一用前缀集合表达全部规则，避免分散的手写分支与数据表重复维护。
 var privateOrSpecialPrefixes = []netip.Prefix{
 	mustPrefix("0.0.0.0/8"),
 	mustPrefix("10.0.0.0/8"),

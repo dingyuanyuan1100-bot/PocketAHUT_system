@@ -13,8 +13,6 @@ const maxPoolSize = 10000
 var backgroundPool gopool.Pool
 
 // panicHandler 协程 panic 处理器，由 pkg/logger 初始化时注入。
-// 设计原因：gopool 不能反向依赖 logger（否则与 logger→gopool 构成循环依赖），
-// 故通过注入点解耦；未注入时降级为标准库 log 输出。
 var panicHandler atomic.Value // func(context.Context, interface{})
 
 func init() {
