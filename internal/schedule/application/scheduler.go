@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/domye/campus/pkg/gopool"
 	"github.com/domye/campus/pkg/logger"
 	userDB "github.com/domye/campus/storage/database/user"
 )
@@ -79,10 +80,10 @@ func (s *Scheduler) loadSchedulesWithRetry(ctx context.Context) error {
 // drainInFlight 等待在途任务完成，最多等待 30 秒，保证 finishTask 的 runtime 落库尽量完成。
 func (s *Scheduler) drainInFlight() {
 	done := make(chan struct{})
-	go func() {
+	gopool.Go(func() {
 		s.wg.Wait()
 		close(done)
-	}()
+	})
 	select {
 	case <-done:
 	case <-time.After(30 * time.Second):

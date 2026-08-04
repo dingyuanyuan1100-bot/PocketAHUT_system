@@ -17,7 +17,6 @@ import (
 //	    </div>
 //	</li>
 //
-// 设计原因：用 goquery 按 onclick 定位作业 li，替代正则提取 li 内部 HTML 片段再二次正则。
 func ParseTaskList(html []byte) ([]domain.ChaoxingWork, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(string(html)))
 	if err != nil {

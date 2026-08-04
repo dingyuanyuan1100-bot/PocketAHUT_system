@@ -72,10 +72,11 @@ func Init(in *Input) *Result {
 func initRepos(in *Input) *repos {
 	db := in.DB
 	rdb := in.Redis
+	rc := redis.NewClient(rdb)
 
 	r := &repos{
 		campusMapDB:      campusmapDB.NewRepo(db),
-		campusMapCache:   campusmapCache.NewRepo(redis.NewClient(rdb)),
+		campusMapCache:   campusmapCache.NewRepo(rc),
 		canteenDB:        canteenDB.NewRepo(db),
 		commentDB:        commentDB.NewRepo(db),
 		dormDB:           dormDB.NewDormRepo(db),
@@ -88,12 +89,12 @@ func initRepos(in *Input) *repos {
 		userElecTaskDB:   userDB.NewUserElectricityTaskConfigRepo(db),
 		userGradeTaskDB:  userDB.NewUserGradeTaskConfigRepo(db),
 
-		canteenCache:   canteenCache.NewCanteenCacheRepo(redis.NewClient(rdb)),
-		extSysUserCred: extSysUserCache.NewSysCredentialRepo(rdb),
-		newsCache:      newsCache.NewNewsCacheRepo(rdb),
-		jwxtCache:      jwxtCache.NewJwxtCacheRepo(rdb),
-		kvCache:        kvCache.NewKvRepo(rdb),
-		notifCache:     notifCache.NewNotificationCacheRepo(rdb),
+		canteenCache:   canteenCache.NewCanteenCacheRepo(rc),
+		extSysUserCred: extSysUserCache.NewSysCredentialRepo(rc),
+		newsCache:      newsCache.NewNewsCacheRepo(rc),
+		jwxtCache:      jwxtCache.NewJwxtCacheRepo(rc),
+		kvCache:        kvCache.NewKvRepo(rc),
+		notifCache:     notifCache.NewNotificationCacheRepo(rc),
 		perfDBRepo:     in.PerfDBRepo,
 		perfRedisRepo:  in.PerfRedisRepo,
 	}
@@ -159,7 +160,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 		laundryIF.Provide(in.ClientFactory, r.dormDB),
 		libIF.Provide(in.ClientFactory),
 		chaoxingIF.Provide(svcs.chaoxingSvc),
-		newsIF.Provide(svcs.vpnCasSvc, newsApp.NewService(r.newsCache, in.Config.Client.HTTPProxy, svcs.vpnCasSvc)),
+		newsIF.Provide(svcs.vpnCasSvc, newsApp.NewService(r.newsCache, in.ClientFactory.NewNewsClient(), svcs.vpnCasSvc)),
 		networkIF.Provide(svcs.networkSvc),
 		notificationIF.Provide(r.notifDB, r.notifCache),
 		statusIF.Provide(in.Shutdown, r.logDB),

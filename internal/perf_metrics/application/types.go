@@ -10,7 +10,6 @@ type counters struct {
 }
 
 // pathHour 内部聚合键：路径 + 小时
-// 设计原因：仅 application 内部使用的聚合中间结构，不属于对外领域模型。
 type pathHour struct {
 	path string
 	hour int64

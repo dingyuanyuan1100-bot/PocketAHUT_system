@@ -12,7 +12,6 @@ import (
 )
 
 // withTestWechatClient 临时将包级微信客户端替换为指向测试 server 的实例。
-// 设计原因：GetWeChatOpenID 使用包级单例便于生产零配置；测试通过替换注入 httptest server。
 func withTestWechatClient(t *testing.T, serverURL string, fn func()) {
 	t.Helper()
 	orig := wechatHTTPClient

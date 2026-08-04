@@ -21,14 +21,14 @@ import (
 
 // Service VPN 网关业务层，负责会话管理、凭证持久化、请求重试等编排
 type Service struct {
-	vpnClient      *client.VpnCasClient
+	vpnClient      client.VpnCasGateway
 	loginGroup     singleflight.Group
 	extSysUserRepo *extSysUserDB.ExtUserRepo
 	sysCredRepo    *extSysUserCache.SysCredentialRepo
 }
 
 // NewService 创建 VPN 网关业务服务
-func NewService(c *client.VpnCasClient, extSysUserRepo *extSysUserDB.ExtUserRepo, sysCredRepo *extSysUserCache.SysCredentialRepo) *Service {
+func NewService(c client.VpnCasGateway, extSysUserRepo *extSysUserDB.ExtUserRepo, sysCredRepo *extSysUserCache.SysCredentialRepo) *Service {
 	return &Service{
 		vpnClient:      c,
 		extSysUserRepo: extSysUserRepo,

@@ -51,7 +51,7 @@ func (f *ClientFactory) NewClassroomClient() ClassroomClient {
 	return NewClassroomClient(f.SharedTransport(), f.proxyURL)
 }
 
-func (f *ClientFactory) NewVpnCasClient() *VpnCasClient {
+func (f *ClientFactory) NewVpnCasClient() VpnCasGateway {
 	return NewVpnCasClient(f.SharedTransport(), f.proxyURL)
 }
 
@@ -61,6 +61,10 @@ func (f *ClientFactory) NewJwxtClient() *JwxtClient {
 
 func (f *ClientFactory) NewLibraryClient() *resty.Client {
 	return NewLibraryClient(f.SharedTransport(), f.proxyURL)
+}
+
+func (f *ClientFactory) NewNewsClient() *resty.Client {
+	return NewNewsClient(f.SharedTransport(), f.proxyURL)
 }
 
 func (f *ClientFactory) MailClient() MailGateway {

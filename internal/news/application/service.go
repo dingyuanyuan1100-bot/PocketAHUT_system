@@ -8,9 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/gopool"
-	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/logger"
 
 	newsdomain "github.com/domye/campus/internal/news/domain"
@@ -19,6 +17,7 @@ import (
 	"github.com/domye/campus/pkg/randutil"
 	newsCache "github.com/domye/campus/storage/redis/news"
 	"github.com/go-resty/resty/v2"
+	"golang.org/x/sync/singleflight"
 )
 
 const (
@@ -41,38 +40,80 @@ type Service struct {
 	client    *resty.Client
 	vpnClient vpncasApp.VpnProxyService // nil 表示不禁用 VPN
 	cacheRepo newsCache.NewsCacheRepoInterface
+	// fetchGroup 合并同类别并发缓存 miss，防止缓存击穿打爆上游。
+	fetchGroup singleflight.Group
+	// fetchNewsFn 可注入的抓取实现（默认走 resty），测试替换以统计调用次数。
+	fetchNewsFn func(ctx context.Context, newsType NewsType) ([]NewsItem, error)
 }
 
-// NewService 创建新闻服务
-func NewService(cacheRepo newsCache.NewsCacheRepoInterface, proxyURL string, vpnSvc vpncasApp.VpnProxyService) *Service {
-	client := httputil.NewRestyClient("", nil, proxyURL, map[string]string{
-		"User-Agent": constants.UA,
-	})
-	return &Service{client: client, cacheRepo: cacheRepo, vpnClient: vpnSvc}
+// NewService 创建新闻服务。
+// newsClient 由 ClientFactory 注入（共享 transport 连接池），禁止自行创建 resty 实例。
+func NewService(cacheRepo newsCache.NewsCacheRepoInterface, newsClient *resty.Client, vpnSvc vpncasApp.VpnProxyService) *Service {
+	s := &Service{client: newsClient, cacheRepo: cacheRepo, vpnClient: vpnSvc}
+	s.fetchNewsFn = s.fetchNews
+	return s
 }
 
 // ---------- 新闻列表 ----------
 
-// GetNews 获取指定类别的新闻列表（含缓存）
+// GetNews 获取指定类别的新闻列表（含缓存 + singleflight 防击穿）
+// 支持并发调用：同类别并发缓存 miss 只触发一次上游抓取。
 func (s *Service) GetNews(ctx context.Context, newsType NewsType) ([]NewsItem, error) {
-	var cached []newsdomain.NewsItem
-	if err := s.cacheRepo.GetList(ctx, string(newsType), &cached); err == nil && cached != nil {
+	if !validNewsType(newsType) {
+		return nil, fmt.Errorf("不支持的新闻类别: %s", newsType)
+	}
+
+	if cached, err := s.getCached(ctx, newsType); err == nil && cached != nil {
 		return cached, nil
 	}
 
-	items, err := s.fetchNews(newsType)
+	v, err, _ := s.fetchGroup.Do(string(newsType), func() (any, error) {
+		// singleflight 只合并并发窗口；等待者可能已由其他请求写入缓存，二次检查避免重复抓取。
+		if cached, err := s.getCached(ctx, newsType); err == nil && cached != nil {
+			return cached, nil
+		}
+
+		items, err := s.fetchNewsFn(ctx, newsType)
+		if err != nil {
+			return nil, err
+		}
+
+		if err := s.cacheRepo.SetList(ctx, string(newsType), items, newsListCacheTTL+randutil.AddRandomTimeShift(-2*time.Minute, 2*time.Minute)); err != nil {
+			logger.SysError("写入新闻列表缓存失败: " + err.Error())
+		}
+		return items, nil
+	})
 	if err != nil {
 		return nil, err
 	}
-
-	if err := s.cacheRepo.SetList(ctx, string(newsType), items, newsListCacheTTL+randutil.AddRandomTimeShift(-2*time.Minute, 2*time.Minute)); err != nil {
-		logger.SysError("写入新闻列表缓存失败: " + err.Error())
-	}
-	return items, nil
+	return v.([]NewsItem), nil
 }
 
-// fetchNews 从学校网站获取新闻列表（无缓存）
-func (s *Service) fetchNews(newsType NewsType) ([]NewsItem, error) {
+// validNewsType 校验新闻类别是否受支持。
+func validNewsType(t NewsType) bool {
+	switch t {
+	case NewsAcademic, NewsAnnouncement, NewsSchool:
+		return true
+	default:
+		return false
+	}
+}
+
+// getCached 读取类别新闻缓存，未命中返回 (nil, nil)。
+func (s *Service) getCached(ctx context.Context, newsType NewsType) ([]NewsItem, error) {
+	var cached []newsdomain.NewsItem
+	if err := s.cacheRepo.GetList(ctx, string(newsType), &cached); err != nil {
+		return nil, err
+	}
+	if cached == nil {
+		return nil, nil
+	}
+	return cached, nil
+}
+
+// fetchNews 从学校网站获取新闻列表（无缓存）。
+// 请求携带 ctx，支持调用方取消传播。
+func (s *Service) fetchNews(ctx context.Context, newsType NewsType) ([]NewsItem, error) {
 	var url string
 	switch newsType {
 	case NewsAcademic:
@@ -85,7 +126,7 @@ func (s *Service) fetchNews(newsType NewsType) ([]NewsItem, error) {
 		return nil, fmt.Errorf("不支持的新闻类别: %s", newsType)
 	}
 
-	resp, err := s.client.R().Get(url)
+	resp, err := s.client.R().SetContext(ctx).Get(url)
 	if err != nil {
 		return nil, fmt.Errorf("获取新闻失败: %w", err)
 	}

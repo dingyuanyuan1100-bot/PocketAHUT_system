@@ -20,19 +20,30 @@ type Service struct {
 	cfg         config.PerfMetricsConfig
 	pathCache   []perfdb.MonitoredPath
 	pathCacheMu sync.RWMutex
+
+	done     chan struct{} // flush loop 退出信号（含最终 flush 完成）
+	doneOnce sync.Once
 }
 
 // NewService 创建性能监控服务
 func NewService(dbRepo *perfdb.Repo, redisRepo *perfredis.Repo, cfg config.PerfMetricsConfig) *Service {
 	Init(int64(cfg.BucketMinutes) * 60)
-	svc := &Service{dbRepo: dbRepo, redisRepo: redisRepo, cfg: cfg}
+	svc := &Service{dbRepo: dbRepo, redisRepo: redisRepo, cfg: cfg, done: make(chan struct{})}
 	svc.refreshMonitoredPaths()
 	return svc
+}
+
+// Done 返回 flush loop 退出信号（关闭表示 flush loop 已退出且完成最终 flush）。
+// 未启用或未启动时 channel 立即关闭。支持并发调用。
+func (s *Service) Done() <-chan struct{} {
+	return s.done
 }
 
 // StartFlushLoop 启动定时刷入协程和受控路径缓存刷新
 func (s *Service) StartFlushLoop(shutdown <-chan struct{}) {
 	if s.cfg.Enabled == nil || !*s.cfg.Enabled {
+		// 未启用时立即标记完成，避免调用方阻塞等待。
+		s.doneOnce.Do(func() { close(s.done) })
 		return
 	}
 	gopool.Go(func() {
@@ -66,6 +77,7 @@ func (s *Service) flushLoop(shutdown <-chan struct{}) {
 			s.flushCompletedBuckets()
 			s.cleanupExpiredMetrics()
 			logger.SysLog("perf_metrics flush 协程已退出")
+			s.doneOnce.Do(func() { close(s.done) })
 			return
 		}
 	}

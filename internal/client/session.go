@@ -96,7 +96,6 @@ func (m *CredentialManager) load(ctx context.Context, key string) (*CachedCreden
 }
 
 // loginAndSave 执行登录并回写缓存；保存失败仅记录日志。
-// 设计原因：新凭证在内存中本次请求仍可用，保存失败不应阻断主流程（降级语义）。
 func (m *CredentialManager) loginAndSave(ctx context.Context, key string, loginFn func(ctx context.Context) (*CachedCredential, error)) (*CachedCredential, error) {
 	fresh, err := loginFn(ctx)
 	if err != nil {

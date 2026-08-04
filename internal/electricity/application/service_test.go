@@ -27,7 +27,6 @@ func (s *stubDormRepo) UpdateDormBinding(ctx context.Context, binding *dormDB.Do
 func (s *stubDormRepo) DeleteDormBinding(ctx context.Context, userID int) error                  { return nil }
 
 // slowGateway 模拟上游挂起：ElectricityRequest 阻塞到 ctx 取消。
-// 设计原因：验证业务层超时兜底不依赖上游响应。
 type slowGateway struct{}
 
 func (g *slowGateway) ElectricityRequest(ctx context.Context, method, path string, body map[string]string, result any) error {

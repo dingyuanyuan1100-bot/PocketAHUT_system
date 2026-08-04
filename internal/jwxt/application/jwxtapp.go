@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
-	"sync"
 	"time"
 
 	"github.com/domye/campus/pkg/apperror"
@@ -131,11 +130,8 @@ func (s *Service) QueryJwxtAppSchedule(ctx context.Context, userID, semester str
 
 // ---------- 内部：token 管理与认证 ----------
 
-// jwxtAppTokenCache token 内存缓存：vpnUser -> 带过期时间的 token（约 4 小时有效）
-var jwxtAppTokenCache = struct {
-	mu sync.Mutex
-	m  map[string]cachedJwxtAppToken
-}{m: make(map[string]cachedJwxtAppToken)}
+// jwxtAppTokenCacheMax jwxtapp token 缓存条目上限。
+const jwxtAppTokenCacheMax = 1000
 
 // cachedJwxtAppToken token 及其过期时间
 type cachedJwxtAppToken struct {
@@ -156,19 +152,70 @@ func (s *Service) jwxtAppAuth(ctx context.Context, userID string) (token, vpnUse
 		return "", "", "", err
 	}
 
-	jwxtAppTokenCache.mu.Lock()
-	if cached, ok := jwxtAppTokenCache.m[vpnUser]; ok && cached.token != "" && time.Now().Before(cached.expiredAt) {
-		jwxtAppTokenCache.mu.Unlock()
-		return cached.token, vpnUser, vpnPass, nil
-	}
-	jwxtAppTokenCache.mu.Unlock()
-
-	token, err = s.vpnCasService.LoginJwxtApp(ctx, vpnUser, vpnPass)
+	token, err = s.jwxtAppToken(ctx, vpnUser, vpnPass)
 	if err != nil {
 		return "", "", "", err
 	}
-	jwxtAppTokenCache.mu.Lock()
-	jwxtAppTokenCache.m[vpnUser] = cachedJwxtAppToken{token: token, expiredAt: time.Now().Add(jwxtAppTokenTTL)}
-	jwxtAppTokenCache.mu.Unlock()
 	return token, vpnUser, vpnPass, nil
+}
+
+// jwxtAppToken 返回 jwxtapp token：优先内存缓存，miss 时 singleflight 合并登录。
+// 支持并发调用：同 vpnUser 并发 miss 只触发一次 LoginJwxtApp。
+func (s *Service) jwxtAppToken(ctx context.Context, vpnUser, vpnPass string) (string, error) {
+	if t, ok := s.tokenCacheGet(vpnUser); ok {
+		return t, nil
+	}
+
+	v, err, _ := s.tokenGroup.Do(vpnUser, func() (any, error) {
+		// singleflight 只合并并发窗口；等待者可能已由其他请求写入缓存，二次检查避免重复登录。
+		if t, ok := s.tokenCacheGet(vpnUser); ok {
+			return t, nil
+		}
+		token, err := s.vpnCasService.LoginJwxtApp(ctx, vpnUser, vpnPass)
+		if err != nil {
+			return "", err
+		}
+		s.tokenCacheSet(vpnUser, token)
+		return token, nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return v.(string), nil
+}
+
+// tokenCacheGet 读取未过期的缓存 token；缺失或过期返回 ok=false。
+func (s *Service) tokenCacheGet(vpnUser string) (string, bool) {
+	s.tokenCacheMu.Lock()
+	defer s.tokenCacheMu.Unlock()
+	if cached, ok := s.tokenCache[vpnUser]; ok && cached.token != "" && time.Now().Before(cached.expiredAt) {
+		return cached.token, true
+	}
+	return "", false
+}
+
+// tokenCacheSet 写入缓存并执行惰性清理（超过上限时先清过期条目，仍超则删最早）。
+func (s *Service) tokenCacheSet(vpnUser, token string) {
+	s.tokenCacheMu.Lock()
+	defer s.tokenCacheMu.Unlock()
+	s.tokenCache[vpnUser] = cachedJwxtAppToken{token: token, expiredAt: time.Now().Add(jwxtAppTokenTTL)}
+
+	if len(s.tokenCache) <= jwxtAppTokenCacheMax {
+		return
+	}
+	now := time.Now()
+	for k, v := range s.tokenCache {
+		if !now.Before(v.expiredAt) {
+			delete(s.tokenCache, k)
+		}
+	}
+	if len(s.tokenCache) > jwxtAppTokenCacheMax {
+		// 仍超限则循环删除最早条目直到收缩到上限内。
+		for k := range s.tokenCache {
+			delete(s.tokenCache, k)
+			if len(s.tokenCache) <= jwxtAppTokenCacheMax {
+				break
+			}
+		}
+	}
 }

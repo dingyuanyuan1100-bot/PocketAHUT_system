@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"sync"
 
 	"github.com/domye/campus/internal/client"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
@@ -10,6 +11,7 @@ import (
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
+	"golang.org/x/sync/singleflight"
 )
 
 // JwxtGateway 教务系统 HTTP 接口，只负责单次请求，不包含会话管理
@@ -28,6 +30,11 @@ type Service struct {
 	jwxtCacheRepo  jwxtCache.JwxtCacheRepoInterface
 	credMgr        *client.CredentialManager // 教务直连凭证管理（含 singleflight 合并登录）
 	forceVpn       bool                      // 全局强制 VPN 代理（配置 jwxt_vpn_enabled）
+
+	// jwxtapp token 内存缓存（vpnUser -> token，约 4 小时有效）
+	tokenCache   map[string]cachedJwxtAppToken
+	tokenCacheMu sync.Mutex
+	tokenGroup   singleflight.Group // 合并同 vpnUser 并发登录
 }
 
 // NewService 新建教务系统服务
@@ -44,6 +51,7 @@ func NewService(jwxtClient JwxtGateway, vpnCasService vpncasApp.VpnSessionManage
 		jwxtCacheRepo:  jwxtCacheRepo,
 		credMgr:        credMgr,
 		forceVpn:       forceVpn,
+		tokenCache:     make(map[string]cachedJwxtAppToken),
 	}
 }
 

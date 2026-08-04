@@ -58,8 +58,6 @@ type balanceQueryResult struct {
 }
 
 // balanceQueryTimeout 电费查询等待上界。
-// 设计原因：上游电费系统偶发慢响应，业务层必须有界等待避免请求无限挂起；
-// client 内部 30s 超时会终结慢请求，此处更早返回超时错误并释放用户连接。
 const balanceQueryTimeout = 15 * time.Second
 
 // waitBalanceQuery 有界等待单个并发查询结果，超时返回 ok=false。
