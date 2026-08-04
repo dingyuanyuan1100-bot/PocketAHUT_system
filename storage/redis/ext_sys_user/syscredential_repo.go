@@ -3,11 +3,11 @@ package ext_sys_user
 import (
 	"context"
 	"fmt"
+	"hash/fnv"
 	"sync"
 	"time"
 
 	"github.com/domye/campus/storage/redis"
-	goredis "github.com/go-redis/redis/v8"
 )
 
 // SysCredential 子系统凭证
@@ -39,8 +39,8 @@ type SysCredentialRepo struct {
 }
 
 // NewSysCredentialRepo 创建子系统凭证仓库
-func NewSysCredentialRepo(client *goredis.Client) *SysCredentialRepo {
-	return &SysCredentialRepo{rc: redis.NewClient(client)}
+func NewSysCredentialRepo(client *redis.Client) *SysCredentialRepo {
+	return &SysCredentialRepo{rc: client}
 }
 
 func sysCredentialKey(userID string) string {
@@ -71,11 +71,17 @@ func (r *SysCredentialRepo) All(ctx context.Context, userID string) (SysCredenti
 	return creds, nil
 }
 
-var perUserMu sync.Map
+// credentialLockShards 凭证锁分片数。
+const credentialLockShards = 64
 
+var credentialLocks [credentialLockShards]sync.Mutex
+
+// getUserCredMu 返回 userID 对应的分片锁。
+// 支持并发调用；同一 userID 恒返回同一把锁（保护本进程内 read-modify-write）。
 func getUserCredMu(userID string) *sync.Mutex {
-	mu, _ := perUserMu.LoadOrStore(userID, &sync.Mutex{})
-	return mu.(*sync.Mutex)
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(userID))
+	return &credentialLocks[h.Sum32()%credentialLockShards]
 }
 
 func (r *SysCredentialRepo) Set(ctx context.Context, userID, sysCode, token string) error {

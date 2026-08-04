@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/domye/campus/storage/redis"
-	goredis "github.com/go-redis/redis/v8"
 )
 
 const (
@@ -22,8 +21,8 @@ type JwxtCacheRepo struct {
 }
 
 // NewJwxtCacheRepo 创建教务缓存仓库
-func NewJwxtCacheRepo(client *goredis.Client) *JwxtCacheRepo {
-	return &JwxtCacheRepo{rc: redis.NewClient(client)}
+func NewJwxtCacheRepo(client *redis.Client) *JwxtCacheRepo {
+	return &JwxtCacheRepo{rc: client}
 }
 
 func (r *JwxtCacheRepo) GetExam(ctx context.Context, userID, semester string, dest any) error {

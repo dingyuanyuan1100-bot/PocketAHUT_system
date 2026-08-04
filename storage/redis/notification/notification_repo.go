@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/domye/campus/storage/redis"
-	goredis "github.com/go-redis/redis/v8"
 )
 
 const latestKey = "cache:notification:latest"
@@ -16,8 +15,8 @@ type NotificationCacheRepo struct {
 }
 
 // NewNotificationCacheRepo 创建通知公告缓存仓库
-func NewNotificationCacheRepo(client *goredis.Client) *NotificationCacheRepo {
-	return &NotificationCacheRepo{rc: redis.NewClient(client)}
+func NewNotificationCacheRepo(client *redis.Client) *NotificationCacheRepo {
+	return &NotificationCacheRepo{rc: client}
 }
 
 func (r *NotificationCacheRepo) SetLatest(ctx context.Context, notification any, ttl time.Duration) error {

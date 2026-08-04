@@ -72,7 +72,6 @@ func (r *LogRepo) CountOperationLogsByRange(ctx context.Context, start, end time
 // ---------- 日志查询 ----------
 
 // LoginLogFilter 登录日志查询过滤条件
-// 设计原因：字段与 OperationLogFilter 同构但含义不同，保持独立类型避免误用。
 type LoginLogFilter struct {
 	UserID    string
 	Success   *int

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/domye/campus/storage/redis"
-	goredis "github.com/go-redis/redis/v8"
 )
 
 const (
@@ -20,8 +19,8 @@ type NewsCacheRepo struct {
 }
 
 // NewNewsCacheRepo 创建新闻缓存仓库
-func NewNewsCacheRepo(client *goredis.Client) *NewsCacheRepo {
-	return &NewsCacheRepo{rc: redis.NewClient(client)}
+func NewNewsCacheRepo(client *redis.Client) *NewsCacheRepo {
+	return &NewsCacheRepo{rc: client}
 }
 
 func (r *NewsCacheRepo) GetList(ctx context.Context, newsType string, dest any) error {

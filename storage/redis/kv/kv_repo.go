@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/domye/campus/storage/redis"
-	goredis "github.com/go-redis/redis/v8"
 )
 
 // KvRepo 通用键值操作
@@ -14,8 +13,8 @@ type KvRepo struct {
 }
 
 // NewKvRepo 创建通用键值仓库
-func NewKvRepo(client *goredis.Client) *KvRepo {
-	return &KvRepo{rc: redis.NewClient(client)}
+func NewKvRepo(client *redis.Client) *KvRepo {
+	return &KvRepo{rc: client}
 }
 
 func (r *KvRepo) Get(ctx context.Context, key string) (string, error) {
