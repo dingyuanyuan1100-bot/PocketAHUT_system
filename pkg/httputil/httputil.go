@@ -4,7 +4,6 @@ package httputil
 import (
 	"bytes"
 	"compress/gzip"
-	"embed"
 	"fmt"
 	"io"
 	"io/fs"
@@ -17,7 +16,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gin-contrib/static"
 	"github.com/go-resty/resty/v2"
 )
 
@@ -133,34 +131,6 @@ func SetProxyFromEnv(c *resty.Client, proxyURL string) *resty.Client {
 		c.SetProxy(proxyURL)
 	}
 	return c
-}
-
-// embedFileSystem 嵌入文件系统适配器
-type embedFileSystem struct {
-	http.FileSystem
-}
-
-func (e *embedFileSystem) Exists(prefix string, path string) bool {
-	_, err := e.Open(path)
-	return err == nil
-}
-
-func (e *embedFileSystem) Open(name string) (http.File, error) {
-	if name == "/" {
-		return nil, os.ErrNotExist
-	}
-	return e.FileSystem.Open(name)
-}
-
-// EmbedFolder 创建嵌入目录的静态文件系统
-func EmbedFolder(fsEmbed embed.FS, targetPath string) static.ServeFileSystem {
-	efs, err := fs.Sub(fsEmbed, targetPath)
-	if err != nil {
-		panic(err)
-	}
-	return &embedFileSystem{
-		FileSystem: http.FS(efs),
-	}
 }
 
 // CompressedEmbedFS 从嵌入的 .gz 文件构建内存文件系统，启动时解压所有文件。
