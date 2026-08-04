@@ -2,7 +2,6 @@ package shared
 
 import (
 	"github.com/domye/campus/pkg/logger"
-	logDB "github.com/domye/campus/storage/database/log"
 )
 
 // ---------- 操作日志类型（按子系统分类） ----------
@@ -99,7 +98,7 @@ func strPtr(s string) *string {
 
 // RecordLogin 记录登录日志
 func (r *recorderImpl) RecordLogin(p *LoginParams) {
-	r.pushToLogger(logDB.LoginLog{
+	r.pushToLogger(logger.LoginLogEntry{
 		UserID:     p.UserID,
 		Username:   p.Username,
 		IP:         p.IP,
@@ -112,7 +111,7 @@ func (r *recorderImpl) RecordLogin(p *LoginParams) {
 
 // RecordOp 记录操作日志（含成功/失败状态和请求内容）
 func (r *recorderImpl) RecordOp(p *OpParams) {
-	r.pushToLogger(logDB.OperationLog{
+	r.pushToLogger(logger.OperationLogEntry{
 		UserID:       p.UserID,
 		Username:     p.Username,
 		IP:           p.IP,

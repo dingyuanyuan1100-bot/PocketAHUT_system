@@ -47,7 +47,7 @@ func NewService(gw Gateway, sysCredRepo extSysUserCache.SysCredentialRepoInterfa
 func (s *Service) loginAndCache(ctx context.Context, username, password, userID string) (*client.CachedCredential, error) {
 	cookies, err := s.client.Login(ctx, username, password)
 
-	loginLog := logDB.LoginLog{
+	loginLog := logger.LoginLogEntry{
 		UserID:   userID,
 		Username: username,
 		Type:     logDB.LoginTypeChaoxing,
@@ -106,7 +106,7 @@ func (s *Service) BindChaoxing(ctx context.Context, userID, username, password s
 	cookies, err := s.client.Login(ctx, username, password)
 	if err != nil {
 		r := err.Error()
-		logger.Push(logDB.LoginLog{
+		logger.Push(logger.LoginLogEntry{
 			UserID:     userID,
 			Username:   username,
 			Type:       logDB.LoginTypeChaoxing,
@@ -128,7 +128,7 @@ func (s *Service) BindChaoxing(ctx context.Context, userID, username, password s
 		logger.SysError("存储学习通凭证失败: " + err.Error())
 	}
 
-	logger.Push(logDB.LoginLog{
+	logger.Push(logger.LoginLogEntry{
 		UserID:   userID,
 		Username: username,
 		Type:     logDB.LoginTypeChaoxing,

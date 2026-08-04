@@ -101,25 +101,40 @@ func (l *Logger) worker() {
 		}
 	}
 
+	// appendEntry 按类型追加到对应缓冲区，达到批量阈值即 flush。
+	appendEntry := func(v any) {
+		switch item := v.(type) {
+		case OperationLogEntry:
+			opBuf = append(opBuf, item)
+			if len(opBuf) >= batchSize {
+				flush()
+			}
+		case LoginLogEntry:
+			loginBuf = append(loginBuf, item)
+			if len(loginBuf) >= batchSize {
+				flush()
+			}
+		}
+	}
+
 	for {
 		select {
 		case <-l.closeCh:
-			// 收到关闭信号，刷完缓冲区后退出
+			// 收到关闭信号：先 drain ch 中剩余条目再 flush，
+			// 避免 select 随机性在 ch 仍有数据时直接退出导致丢失。
+		drain:
+			for {
+				select {
+				case entry := <-l.ch:
+					appendEntry(entry)
+				default:
+					break drain
+				}
+			}
 			flush()
 			return
 		case entry := <-l.ch:
-			switch v := entry.(type) {
-			case OperationLogEntry:
-				opBuf = append(opBuf, v)
-				if len(opBuf) >= batchSize {
-					flush()
-				}
-			case LoginLogEntry:
-				loginBuf = append(loginBuf, v)
-				if len(loginBuf) >= batchSize {
-					flush()
-				}
-			}
+			appendEntry(entry)
 		case <-ticker.C:
 			flush()
 		}

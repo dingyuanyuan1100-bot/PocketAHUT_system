@@ -32,7 +32,7 @@ func (s *Service) updateSession(ctx context.Context, sysUserAccount, sessionID s
 func (s *Service) loginWithLog(ctx context.Context, sysUserAccount, password string) (*client.CachedCredential, error) {
 	newCookies, err := s.jwxtClient.JwxtLogin(ctx, sysUserAccount, password)
 	if err != nil {
-		logger.Push(logDB.LoginLog{
+		logger.Push(logger.LoginLogEntry{
 			UserID:     sysUserAccount,
 			Username:   sysUserAccount,
 			Type:       logDB.LoginTypeJwxt,
@@ -42,7 +42,7 @@ func (s *Service) loginWithLog(ctx context.Context, sysUserAccount, password str
 		return nil, err
 	}
 
-	logger.Push(logDB.LoginLog{
+	logger.Push(logger.LoginLogEntry{
 		UserID:   sysUserAccount,
 		Username: sysUserAccount,
 		Type:     logDB.LoginTypeJwxt,

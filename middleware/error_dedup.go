@@ -13,7 +13,6 @@ import (
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/gopool"
 	"github.com/domye/campus/pkg/logger"
-	logDB "github.com/domye/campus/storage/database/log"
 	"github.com/gin-gonic/gin"
 )
 
@@ -166,7 +165,7 @@ func (c *ErrorDedupCache) flush() {
 			errMsg = http.StatusText(rec.StatusCode)
 		}
 		logType := mapErrorCodeToLogType(rec.ErrorCode)
-		logger.Push(logDB.OperationLog{
+		logger.Push(logger.OperationLogEntry{
 			UserID:       rec.UserID,
 			Username:     "",
 			IP:           rec.ClientIP,
