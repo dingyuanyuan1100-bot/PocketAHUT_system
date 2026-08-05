@@ -1,6 +1,7 @@
 package application
 
 import (
+	"maps"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -115,7 +116,7 @@ func (s *Service) DrComRequest(ctx context.Context, vpnUser, vpnPass, method, pa
 			return nil, err
 		}
 	}
-	body, err := s.drcomRequestOnce(ctx, cookies, method, path, queryParams)
+	body, err := s.drcomRequestOnce(ctx, vpnUser, vpnPass, cookies, method, path, queryParams)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +131,7 @@ func (s *Service) DrComRequest(ctx context.Context, vpnUser, vpnPass, method, pa
 	if cerr != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "Dr.COM 会话刷新失败", cerr)
 	}
-	body, err = s.drcomRequestOnce(ctx, freshCookies, method, path, queryParams)
+	body, err = s.drcomRequestOnce(ctx, vpnUser, vpnPass, freshCookies, method, path, queryParams)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +142,15 @@ func (s *Service) DrComRequest(ctx context.Context, vpnUser, vpnPass, method, pa
 }
 
 // drcomRequestOnce 单次 Dr.COM 请求（不含重登）
-func (s *Service) drcomRequestOnce(ctx context.Context, cookies map[string]string, method, path string, queryParams url.Values) ([]byte, error) {
+// 每次先确保 VPN 会话有效并合并进 cookies，避免缓存会话中 VPN ticket 过期。
+func (s *Service) drcomRequestOnce(ctx context.Context, vpnUser, vpnPass string, cookies map[string]string, method, path string, queryParams url.Values) ([]byte, error) {
+	// 合并最新 VPN 会话（wengine ticket），确保代理请求可用
+	freshVPN, err := s.ensureSession(ctx, vpnUser, vpnPass)
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园登录失败", err)
+	}
+	maps.Copy(cookies, freshVPN)
+
 	hash := vpncasDomain.DomainToVpnHash(vpncasDomain.DrComHost)
 	vpnURL := fmt.Sprintf("%s/%s/%s%s", client.VpnCasBaseURL, vpncasDomain.DrComScheme, hash, path)
 	if len(queryParams) > 0 {
