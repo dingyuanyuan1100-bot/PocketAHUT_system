@@ -2,7 +2,6 @@ package interfaces
 
 import (
 	"context"
-	"errors"
 
 	"github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
@@ -40,17 +39,6 @@ func NewHandler(svc ServiceInterface) *Handler {
 	return &Handler{svc: svc}
 }
 
-// failJwxt 教务系统统一错误响应
-// 如果 err 已经是 AppError，直接透传以保留具体错误码；否则包装为 ErrCodeUpstreamError
-func failJwxt(c *gin.Context, err error) {
-	var appErr *apperror.AppError
-	if errors.As(err, &appErr) {
-		response.FailWithError(c, appErr)
-		return
-	}
-	response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUpstreamError, "查询失败: "+err.Error()))
-}
-
 // GetJwxtTextbooks godoc
 // @Summary 查询教材
 // @Description 查询教务系统教材确认信息
@@ -74,7 +62,7 @@ func (h *Handler) GetJwxtTextbooks(c *gin.Context) {
 
 	items, err := h.svc.GetJwxtTextbooks(c.Request.Context(), userID, req)
 	if err != nil {
-		failJwxt(c, err)
+		response.FailUpstream(c, err, "查询失败: "+err.Error())
 		return
 	}
 
@@ -104,7 +92,7 @@ func (h *Handler) GetJwxtGrades(c *gin.Context) {
 
 	grades, err := h.svc.GetJwxtGradesWithPlan(c.Request.Context(), userID, req)
 	if err != nil {
-		failJwxt(c, err)
+		response.FailUpstream(c, err, "查询失败: "+err.Error())
 		return
 	}
 
@@ -137,7 +125,7 @@ func (h *Handler) GetJwxtGradeDetail(c *gin.Context) {
 
 	detail, err := h.svc.GetJwxtGradeDetail(c.Request.Context(), userID, req)
 	if err != nil {
-		failJwxt(c, err)
+		response.FailUpstream(c, err, "查询失败: "+err.Error())
 		return
 	}
 
@@ -163,7 +151,7 @@ func (h *Handler) GetJwxtExamSchedule(c *gin.Context) {
 	}
 	grade, err := h.svc.GetJwxtExamSchedule(c.Request.Context(), userID, req)
 	if err != nil {
-		failJwxt(c, err)
+		response.FailUpstream(c, err, "查询失败: "+err.Error())
 		return
 	}
 	response.Success(c, grade)
@@ -194,28 +182,13 @@ func (h *Handler) GetJwxtTrainingPlan(c *gin.Context) {
 
 	all, err := h.svc.GetJwxtTrainingPlan(c.Request.Context(), userID, filter)
 	if err != nil {
-		failJwxt(c, err)
+		response.FailUpstream(c, err, "查询失败: "+err.Error())
 		return
 	}
 
 	// 分页
-	page := httputil.GetPage(c)
-	size := httputil.GetSize(c)
-	total := len(all)
-	start := (page - 1) * size
-	if start >= total {
-		response.Success(c, map[string]any{"total": total, "rows": []application.JwxtTrainingPlanItem{}})
-		return
-	}
-	end := start + size
-	if end > total {
-		end = total
-	}
-
-	response.Success(c, map[string]any{
-		"total": total,
-		"rows":  all[start:end],
-	})
+	total, rows := httputil.PaginateSlice(all, httputil.GetPage(c), httputil.GetSize(c))
+	response.Success(c, map[string]any{"total": total, "rows": rows})
 }
 
 // GetJwxtClassSchedule godoc
@@ -238,7 +211,7 @@ func (h *Handler) GetJwxtClassSchedule(c *gin.Context) {
 	}
 	body, err := h.svc.GetJwxtClassSchedule(c.Request.Context(), userID, req)
 	if err != nil {
-		failJwxt(c, err)
+		response.FailUpstream(c, err, "查询失败: "+err.Error())
 		return
 	}
 	allList, err := parser.ParseClassSchedule(body)
@@ -266,13 +239,12 @@ func (h *Handler) GetJwxtRankingProof(c *gin.Context) {
 
 	result, err := h.svc.GetJwxtRankingProof(c.Request.Context(), userID, dyz)
 	if err != nil {
-		failJwxt(c, err)
+		response.FailUpstream(c, err, "查询失败: "+err.Error())
 		return
 	}
 
 	response.Success(c, result)
 }
-
 
 // GetJwxtAppGrades godoc
 // @Summary 查询学期成绩(jwxtapp JSON)
@@ -292,7 +264,7 @@ func (h *Handler) GetJwxtAppGrades(c *gin.Context) {
 	}
 	result, err := h.svc.QueryJwxtAppGrade(c.Request.Context(), userID, semester)
 	if err != nil {
-		failJwxt(c, err)
+		response.FailUpstream(c, err, "查询失败: "+err.Error())
 		return
 	}
 	response.Success(c, result)
@@ -316,7 +288,7 @@ func (h *Handler) GetJwxtAppSchedule(c *gin.Context) {
 	}
 	result, err := h.svc.QueryJwxtAppSchedule(c.Request.Context(), userID, semester)
 	if err != nil {
-		failJwxt(c, err)
+		response.FailUpstream(c, err, "查询失败: "+err.Error())
 		return
 	}
 	response.Success(c, result)

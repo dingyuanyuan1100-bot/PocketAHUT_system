@@ -48,7 +48,7 @@ func (h *Handler) GetArticle(c *gin.Context) {
 
 	content, err := h.svc.GetArticleContent(c.Request.Context(), articleURL, userID)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeUpstreamError, err.Error(), err))
+		response.FailUpstream(c, err, err.Error())
 		return
 	}
 
@@ -76,7 +76,7 @@ func (h *Handler) GetNews(c *gin.Context) {
 	}
 
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeUpstreamError, err.Error(), err))
+		response.FailUpstream(c, err, err.Error())
 		return
 	}
 

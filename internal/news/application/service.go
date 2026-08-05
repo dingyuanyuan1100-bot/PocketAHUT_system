@@ -56,6 +56,36 @@ func NewService(cacheRepo newsCache.NewsCacheRepoInterface, newsClient *resty.Cl
 
 // ---------- 新闻列表 ----------
 
+// newsSource 新闻类别数据源描述：抓取 URL 与解析函数。
+type newsSource struct {
+	name    string
+	url     string
+	baseURL string
+	parse   func(body []byte, baseURL string) ([]NewsItem, error)
+}
+
+// newsSources 新闻类别注册表：新增类别只需在此注册，校验/抓取/解析自动生效。
+var newsSources = map[NewsType]newsSource{
+	NewsAcademic: {
+		name:    "学业通知",
+		url:     academicURL,
+		baseURL: jwcBaseURL,
+		parse:   parser.ParseAcademicNotifications,
+	},
+	NewsAnnouncement: {
+		name:    "公告通知",
+		url:     announceURL,
+		baseURL: jwcBaseURL,
+		parse:   parser.ParseAcademicNotifications,
+	},
+	NewsSchool: {
+		name:    "学校要闻",
+		url:     schoolNewsURL,
+		baseURL: newsBaseURL,
+		parse:   parser.ParseSchoolNews,
+	},
+}
+
 // GetNews 获取指定类别的新闻列表（含缓存 + singleflight 防击穿）
 // 支持并发调用：同类别并发缓存 miss 只触发一次上游抓取。
 func (s *Service) GetNews(ctx context.Context, newsType NewsType) ([]NewsItem, error) {
@@ -91,12 +121,8 @@ func (s *Service) GetNews(ctx context.Context, newsType NewsType) ([]NewsItem, e
 
 // validNewsType 校验新闻类别是否受支持。
 func validNewsType(t NewsType) bool {
-	switch t {
-	case NewsAcademic, NewsAnnouncement, NewsSchool:
-		return true
-	default:
-		return false
-	}
+	_, ok := newsSources[t]
+	return ok
 }
 
 // getCached 读取类别新闻缓存，未命中返回 (nil, nil)。
@@ -114,42 +140,33 @@ func (s *Service) getCached(ctx context.Context, newsType NewsType) ([]NewsItem,
 // fetchNews 从学校网站获取新闻列表（无缓存）。
 // 请求携带 ctx，支持调用方取消传播。
 func (s *Service) fetchNews(ctx context.Context, newsType NewsType) ([]NewsItem, error) {
-	var url string
-	switch newsType {
-	case NewsAcademic:
-		url = academicURL
-	case NewsAnnouncement:
-		url = announceURL
-	case NewsSchool:
-		url = schoolNewsURL
-	default:
+	src, ok := newsSources[newsType]
+	if !ok {
 		return nil, fmt.Errorf("不支持的新闻类别: %s", newsType)
 	}
 
-	resp, err := s.client.R().SetContext(ctx).Get(url)
+	resp, err := s.client.R().SetContext(ctx).Get(src.url)
 	if err != nil {
 		return nil, fmt.Errorf("获取新闻失败: %w", err)
 	}
 
-	switch newsType {
-	case NewsAcademic, NewsAnnouncement:
-		return parser.ParseAcademicNotifications(resp.Body(), jwcBaseURL)
-	case NewsSchool:
-		return parser.ParseSchoolNews(resp.Body(), newsBaseURL)
-	default:
-		return nil, fmt.Errorf("不支持的新闻类别: %s", newsType)
-	}
+	return src.parse(resp.Body(), src.baseURL)
 }
+
+// newsOrder 新闻类别遍历顺序，保证 GetAllNews 的错误输出顺序确定。
+var newsOrder = []NewsType{NewsAcademic, NewsAnnouncement, NewsSchool}
 
 // GetAllNews 获取全部类别新闻，按时间降序排列
 func (s *Service) GetAllNews(ctx context.Context) ([]NewsItem, error) {
-	cats := []struct {
+	cats := make([]struct {
 		typ  NewsType
 		name string
-	}{
-		{NewsAcademic, "学业通知"},
-		{NewsAnnouncement, "公告通知"},
-		{NewsSchool, "学校要闻"},
+	}, 0, len(newsOrder))
+	for _, newsType := range newsOrder {
+		cats = append(cats, struct {
+			typ  NewsType
+			name string
+		}{newsType, newsSources[newsType].name})
 	}
 
 	type result struct {

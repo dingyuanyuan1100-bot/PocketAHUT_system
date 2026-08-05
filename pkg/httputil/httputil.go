@@ -220,6 +220,18 @@ func (cfs *CompressedEmbedFS) Open(name string) (http.File, error) {
 	}, nil
 }
 
+// PaginateSlice 对内存切片分页，返回总数与当前页切片。
+// 页号越界时返回空切片（非 nil），确保 JSON 序列化为 [] 而非 null。
+func PaginateSlice[T any](all []T, page, size int) (total int, rows []T) {
+	total = len(all)
+	start := (page - 1) * size
+	if start >= total {
+		return total, []T{}
+	}
+	end := min(start+size, total)
+	return total, all[start:end]
+}
+
 // GetIndexPage 从内存文件系统中读取 index.html 内容。
 func (cfs *CompressedEmbedFS) GetIndexPage() []byte {
 	entries, ok := cfs.files["/index.html"]

@@ -1,13 +1,11 @@
 package interfaces
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/domye/campus/internal/network/application"
 	networkDomain "github.com/domye/campus/internal/network/domain"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -41,7 +39,7 @@ func (h *Handler) GetAccountStatus(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	status, err := h.svc.GetAccountStatus(c.Request.Context(), userID)
 	if err != nil {
-		failNetwork(c, err)
+		response.FailUpstream(c, err, "查询失败: "+err.Error())
 		return
 	}
 	response.Success(c, status)
@@ -58,7 +56,7 @@ func (h *Handler) GetLoginHistory(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	items, err := h.svc.GetLoginHistory(c.Request.Context(), userID)
 	if err != nil {
-		failNetwork(c, err)
+		response.FailUpstream(c, err, "查询失败: "+err.Error())
 		return
 	}
 	response.Success(c, items)
@@ -75,7 +73,7 @@ func (h *Handler) GetOnlineDevices(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	devices, err := h.svc.GetOnlineDevices(c.Request.Context(), userID)
 	if err != nil {
-		failNetwork(c, err)
+		response.FailUpstream(c, err, "查询失败: "+err.Error())
 		return
 	}
 	response.Success(c, devices)
@@ -92,7 +90,7 @@ func (h *Handler) GetBoundDevices(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	devices, err := h.svc.GetBoundDevices(c.Request.Context(), userID)
 	if err != nil {
-		failNetwork(c, err)
+		response.FailUpstream(c, err, "查询失败: "+err.Error())
 		return
 	}
 	response.Success(c, devices)
@@ -101,14 +99,4 @@ func (h *Handler) GetBoundDevices(c *gin.Context) {
 // Ping 健康检查
 func (h *Handler) Ping(c *gin.Context) {
 	c.String(http.StatusOK, "pong")
-}
-
-// failNetwork 校园网自助服务统一错误响应
-func failNetwork(c *gin.Context, err error) {
-	var appErr *apperror.AppError
-	if errors.As(err, &appErr) {
-		response.FailWithError(c, appErr)
-		return
-	}
-	response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUpstreamError, "查询失败: "+err.Error()))
 }

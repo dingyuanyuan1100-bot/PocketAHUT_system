@@ -4,6 +4,7 @@
 package response
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/domye/campus/pkg/apperror"
@@ -64,4 +65,13 @@ func FailWithErrorData(c *gin.Context, appErr *apperror.AppError, data any) {
 // FailUnauthorized 未授权（返回 HTTP 401）
 func FailUnauthorized(c *gin.Context, message string) {
 	FailWithError(c, apperror.NewAppError(apperror.ErrCodeUnauthorized, message))
+}
+
+// FailUpstream 统一处理上游服务调用失败响应：
+func FailUpstream(c *gin.Context, err error, fallbackMsg string) {
+	if appErr, ok := errors.AsType[*apperror.AppError](err); ok {
+		FailWithError(c, appErr)
+		return
+	}
+	FailWithError(c, apperror.WrapAppError(apperror.ErrCodeUpstreamError, fallbackMsg, err))
 }

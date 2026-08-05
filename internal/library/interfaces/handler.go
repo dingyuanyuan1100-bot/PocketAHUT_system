@@ -42,7 +42,7 @@ func (h *Handler) SearchBooks(c *gin.Context) {
 
 	result, err := h.svc.SearchBooks(keyword, httputil.GetPage(c))
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "图书馆检索失败", err))
+		response.FailUpstream(c, err, "图书馆检索失败")
 		return
 	}
 	response.Success(c, result)
@@ -65,7 +65,7 @@ func (h *Handler) GetBookDetail(c *gin.Context) {
 
 	detail, err := h.svc.GetBookDetail(id)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取图书详情失败", err))
+		response.FailUpstream(c, err, "获取图书详情失败")
 		return
 	}
 	response.Success(c, detail)
