@@ -29,7 +29,7 @@ const SuperAppService = "https://superapp.paas.ahut.edu.cn/page/index/index"
 func (s *Service) LoginDrCom(ctx context.Context, vpnUser, vpnPass string) (map[string]string, error) {
 	vpnCookies, err := s.ensureSession(ctx, vpnUser, vpnPass)
 	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "VPN 登录失败", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园登录失败", err)
 	}
 
 	idToken, err := s.fetchIdToken(ctx, vpnUser, vpnPass, vpnCookies)

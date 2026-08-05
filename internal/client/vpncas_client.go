@@ -107,7 +107,7 @@ func (c *VpnCasClient) LoginFlow(ctx context.Context, sysUserAccount, password s
 		cookies[cookie.Name] = cookie.Value
 	}
 	if !vpncasParser.HasVpnTicket(cookies) {
-		return nil, errors.New("登录成功但未获取到 VPN ticket cookie")
+		return nil, errors.New("登录成功但未获取到智慧校园 ticket cookie")
 	}
 	return cookies, nil
 }
@@ -343,7 +343,7 @@ func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, user
 
 	u, _ := url.Parse(VpnCasBaseURL)
 	if !vpncasParser.HasVpnTicket(vpncasParser.CookieMap(jar.Cookies(u))) {
-		return errors.New("登录成功但未获取到 VPN ticket cookie")
+		return errors.New("登录成功但未获取到智慧校园 ticket cookie")
 	}
 	return nil
 }

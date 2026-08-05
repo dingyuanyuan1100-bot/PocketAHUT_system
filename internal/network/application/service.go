@@ -30,11 +30,11 @@ func NewService(vpnSvc vpncasApp.VpnSessionManager, extSysUserDB extSysUserDB.Ex
 func (s *Service) resolveVpnCreds(ctx context.Context, userID string) (vpnUser, vpnPass string, err error) {
 	rec, err := s.extSysUserDB.GetSysUserByUserID(ctx, userID, extSysUserCache.VpnCasSysCode)
 	if err != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定，请先绑定 VPN 账号", err)
+		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定，请先绑定智慧校园账号", err)
 	}
 	plain, derr := infrastructure.DecryptSysPassword(rec.Password)
 	if derr != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeInternal, "VPN 密码解密失败", derr)
+		return "", "", apperror.WrapAppError(apperror.ErrCodeInternal, "智慧校园密码解密失败", derr)
 	}
 	return rec.Username, plain, nil
 }

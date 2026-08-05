@@ -145,7 +145,7 @@ const jwxtAppTokenTTL = 4 * time.Hour
 // jwxtAppAuth 返回 jwxtapp token + VPN 凭证；token 优先内存缓存（未过期），未命中时通过 vpncas 获取
 func (s *Service) jwxtAppAuth(ctx context.Context, userID string) (token, vpnUser, vpnPass string, err error) {
 	if s.vpnCasService == nil {
-		return "", "", "", apperror.NewAppError(apperror.ErrCodeUpstreamError, "jwxtapp 通道未启用（未配置 VPN）")
+		return "", "", "", apperror.NewAppError(apperror.ErrCodeUpstreamError, "jwxtapp 通道未启用（未配置智慧校园）")
 	}
 	vpnUser, vpnPass, err = s.resolveVpnByUserID(ctx, userID)
 	if err != nil {

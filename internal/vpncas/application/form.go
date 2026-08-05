@@ -41,7 +41,7 @@ func (s *Service) loginViaForm(ctx context.Context, sysUserAccount, password, vp
 			logger.SysError("清除过期 VPN 凭证失败: " + err.Error())
 		}
 		if vpnCookies, err = s.EnsureSession(ctx, vpnUser, vpnPass); err != nil {
-			return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "VPN 重新登录失败", err)
+			return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园重新登录失败", err)
 		}
 		loginBody, err = vpnClient.ProxyRequest(ctx, "POST",
 			buildJwxtVPNURL(vpncasDomain.LoginToXkPath, nil), vpnCookies,

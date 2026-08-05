@@ -68,15 +68,15 @@ func (s *Service) loadCookies(ctx context.Context, account string) (map[string]s
 		return nil, err
 	}
 	if cred == nil || cred.Token == "" {
-		return nil, errors.New("无 VPN 凭证")
+		return nil, errors.New("无智慧校园凭证")
 	}
 	// TTL 检查：UpdatedAt 距今超过 sessionTTL 视为过期（零迁移，旧数据无 UpdatedAt 视为过期触发重登）
 	if cred.UpdatedAt > 0 && time.Now().Unix()-cred.UpdatedAt >= int64(sessionTTL.Seconds()) {
-		return nil, errors.New("VPN 凭证已过期")
+		return nil, errors.New("智慧校园凭证已过期")
 	}
 	var cookies map[string]string
 	if err := json.Unmarshal([]byte(cred.Token), &cookies); err != nil {
-		return nil, fmt.Errorf("解析 VPN 凭证失败: %w", err)
+		return nil, fmt.Errorf("解析智慧校园凭证失败: %w", err)
 	}
 	return cookies, nil
 }
@@ -99,7 +99,7 @@ func (s *Service) ensureSession(ctx context.Context, account, password string) (
 			return cookies, nil
 		}
 		if err := s.Login(ctx, account, password); err != nil {
-			return nil, fmt.Errorf("VPN 登录失败: %w", err)
+			return nil, fmt.Errorf("智慧校园登录失败: %w", err)
 		}
 		return s.loadCookies(ctx, account)
 	})

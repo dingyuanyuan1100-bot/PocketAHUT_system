@@ -183,7 +183,7 @@ func (s *Service) jwxtRequestViaVPN(ctx context.Context, userID, method, path st
 // requireVpnManager 返回 VPN 会话管理接口；vpnCasService 为 nil 时报错
 func (s *Service) requireVpnManager() (vpncasApp.VpnSessionManager, error) {
 	if s.vpnCasService == nil {
-		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "VPN 服务未初始化")
+		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "智慧校园服务未初始化")
 	}
 	return s.vpnCasService, nil
 }

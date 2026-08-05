@@ -76,7 +76,7 @@ func (s *Service) getArticleViaVPN(ctx context.Context, articleURL string, userI
 
 	body, err := s.vpnClient.ProxyRequest(ctx, "jwc", userID, "GET", internalPath, nil, nil, nil)
 	if err != nil {
-		return nil, fmt.Errorf("通过 VPN 获取文章失败: %w", err)
+		return nil, fmt.Errorf("通过智慧校园获取文章失败: %w", err)
 	}
 
 	content, err := parser.ParseArticleContent(body, articleURL)

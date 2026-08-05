@@ -74,7 +74,7 @@ func (s *Service) SyncCookies(ctx context.Context, sysUserAccount, password stri
 // Bind 绑定 VPN CAS 账号（登录验证 + 保存凭证）
 func (s *Service) Bind(ctx context.Context, userID, sysUserAccount, password string) (*vpncasDomain.VpnCasLoginResponse, *apperror.AppError) {
 	if err := s.Login(ctx, sysUserAccount, password); err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeBindFailed, "VPN 登录失败", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeBindFailed, "智慧校园登录失败", err)
 	}
 	encryptedPwd, err := infrastructure.EncryptSysPassword(password)
 	if err != nil {
@@ -83,7 +83,7 @@ func (s *Service) Bind(ctx context.Context, userID, sysUserAccount, password str
 	if err := s.extSysUserRepo.UpsertSysUser(ctx, userID, extSysUserCache.VpnCasSysCode, sysUserAccount, encryptedPwd); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "保存绑定信息失败", err)
 	}
-	return &vpncasDomain.VpnCasLoginResponse{Message: "VPN 绑定成功"}, nil
+	return &vpncasDomain.VpnCasLoginResponse{Message: "智慧校园绑定成功"}, nil
 }
 
 // ProxyRequest 通过 VPN 代理请求内部系统，遇会话过期自动重连
@@ -98,7 +98,7 @@ func (s *Service) ProxyRequest(ctx context.Context, system, userID, method, path
 	}
 	cookies, err := s.ensureSession(ctx, account, password)
 	if err != nil {
-		return nil, fmt.Errorf("VPN 未登录: %w", err)
+		return nil, fmt.Errorf("智慧校园未登录: %w", err)
 	}
 	return s.requestWithSync(ctx, account, password, cookies, info, method, path, queryParams, formBody, headers)
 }
@@ -111,7 +111,7 @@ func (s *Service) DownloadFile(ctx context.Context, fileURL, userID string) ([]b
 	}
 	cookies, err := s.ensureSession(ctx, account, password)
 	if err != nil {
-		return nil, fmt.Errorf("VPN 未登录: %w", err)
+		return nil, fmt.Errorf("智慧校园未登录: %w", err)
 	}
 	return s.proxyWithRelogin(ctx, account, password, cookies, "GET", fileURL, nil, nil)
 }
@@ -132,7 +132,7 @@ func (s *Service) LoginVPN(ctx context.Context, sysUserAccount, password string)
 func (s *Service) LoginJwxtApp(ctx context.Context, vpnUser, vpnPass string) (string, error) {
 	vpnCookies, err := s.EnsureSession(ctx, vpnUser, vpnPass)
 	if err != nil {
-		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "VPN 登录失败", err)
+		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园登录失败", err)
 	}
 	token, err := s.loginViaJwxtAppSSO(ctx, vpnCookies)
 	if err == nil {
@@ -158,7 +158,7 @@ func (s *Service) LoginJwxtApp(ctx context.Context, vpnUser, vpnPass string) (st
 func (s *Service) JwxtAppRequest(ctx context.Context, vpnUser, vpnPass, path string, params url.Values, token string) ([]byte, error) {
 	vpnCookies, err := s.EnsureSession(ctx, vpnUser, vpnPass)
 	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "VPN 登录失败", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园登录失败", err)
 	}
 
 	body, err := s.jwxtAppPost(ctx, vpnCookies, path, params, token)
@@ -211,7 +211,7 @@ func isJwxtAppUnauthorized(body []byte) bool {
 func (s *Service) loginVPNWithCreds(ctx context.Context, sysUserAccount, password, vpnUser, vpnPass string) (map[string]string, error) {
 	vpnCookies, err := s.EnsureSession(ctx, vpnUser, vpnPass)
 	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "VPN 登录失败", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园登录失败", err)
 	}
 
 	// 优先走 SSO 自动登录（cas.ahut.edu.cn），免 jwxt 密码
@@ -284,7 +284,7 @@ func (s *Service) proxyWithRelogin(ctx context.Context, account, password string
 		return nil, err
 	}
 	if vpncasParser.IsVpnLoginPage(body) {
-		return nil, fmt.Errorf("VPN 会话持续过期，请重新绑定")
+		return nil, fmt.Errorf("智慧校园会话持续过期，请重新绑定")
 	}
 	return body, nil
 }

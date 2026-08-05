@@ -65,7 +65,7 @@ func (c *BindCoordinator) Bind(ctx context.Context, userID string, req *BindRequ
 
 	case constants.VpnCasSysCode:
 		if c.vpnCasSvc == nil {
-			return nil, apperror.NewAppError(apperror.ErrCodeInternal, "VPN服务未初始化")
+			return nil, apperror.NewAppError(apperror.ErrCodeInternal, "智慧校园服务未初始化")
 		}
 		appResult, appErr := c.vpnCasSvc.Bind(ctx, userID, req.Account, req.Password)
 		if appErr != nil {
