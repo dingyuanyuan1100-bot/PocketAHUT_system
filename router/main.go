@@ -34,10 +34,9 @@ func SetRouter(router *gin.Engine, registrants []Registrant, adminFS *httputil.C
 	}
 
 	// 管理后台 SPA
-	adminSub := adminFS
 	adminIndexPage := adminFS.GetIndexPage()
 
-	router.Use(static.Serve("/", adminSub))
+	router.Use(static.Serve("/", adminFS))
 	router.NoRoute(func(c *gin.Context) {
 		// API 路径及独立页面不走 SPA fallback
 		if strings.HasPrefix(c.Request.RequestURI, "/admin/") ||

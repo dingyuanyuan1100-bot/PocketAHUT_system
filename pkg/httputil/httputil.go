@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"math/rand"
 	"net/http"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,40 +31,38 @@ var rngPool = &sync.Pool{
 	},
 }
 
-// privateOrSpecialPrefixes 私有/特殊 IPv4 网段（RFC 1918、回环、链路本地、CGNAT、
-var privateOrSpecialPrefixes = []netip.Prefix{
-	mustPrefix("0.0.0.0/8"),
-	mustPrefix("10.0.0.0/8"),
-	mustPrefix("100.64.0.0/10"),
-	mustPrefix("127.0.0.0/8"),
-	mustPrefix("169.254.0.0/16"),
-	mustPrefix("172.16.0.0/12"),
-	mustPrefix("192.0.2.0/24"),
-	mustPrefix("192.88.99.0/24"),
-	mustPrefix("192.168.0.0/16"),
-	mustPrefix("198.18.0.0/15"),
-	mustPrefix("198.51.100.0/24"),
-	mustPrefix("203.0.113.0/24"),
-	mustPrefix("224.0.0.0/3"), // 224/4 组播 + 240/4 保留（等价于 a>=224）
-}
-
-func mustPrefix(s string) netip.Prefix {
-	p, err := netip.ParsePrefix(s)
-	if err != nil {
-		panic("invalid special IP prefix: " + s)
-	}
-	return p
-}
-
-// isSpecialOrPrivateIPv4 判断是否为私有/特殊 IPv4 地址（按前三个字节匹配，第四字节不影响网段判定）
+// isSpecialOrPrivateIPv4 判断是否为私有/特殊 IPv4 地址（按前三个字节匹配，第四字节不影响网段判定）。
+// 使用纯字节范围判断而非 netip 前缀表：RandomIPAddrV4 位于每次外呼的热路径，避免每次构造 netip.Addr 并遍历前缀。
+// 覆盖 RFC 1918、回环、链路本地、CGNAT、文档段、6to4 中继、基准测试段、组播/保留段（等价于 224/3）。
 func isSpecialOrPrivateIPv4(a, b, c int) bool {
-	addr := netip.AddrFrom4([4]byte{byte(a), byte(b), byte(c), 0})
-	for _, p := range privateOrSpecialPrefixes {
-		if p.Contains(addr) {
-			return true
-		}
+	switch {
+	case a == 0: // 0/8
+		return true
+	case a == 10: // 10/8 RFC1918
+		return true
+	case a == 100 && b >= 64 && b <= 127: // 100.64/10 CGNAT
+		return true
+	case a == 127: // 127/8 回环
+		return true
+	case a == 169 && b == 254: // 169.254/16 链路本地
+		return true
+	case a == 172 && b >= 16 && b <= 31: // 172.16/12 RFC1918
+		return true
+	case a == 192 && b == 0 && c == 2: // 192.0.2/24 文档段
+		return true
+	case a == 192 && b == 88 && c == 99: // 192.88.99/24 6to4中继
+		return true
+	case a == 192 && b == 168: // 192.168/16 RFC1918
+		return true
+	case a == 198 && b >= 18 && b <= 19: // 198.18/15 基准测试段
+		return true
+	case a == 198 && b == 51 && c == 100: // 198.51.100/24 文档段
+		return true
+	case a == 203 && b == 0 && c == 113: // 203.0.113/24 文档段
+		return true
+	default:
+		return a >= 224 // 224/3 组播+保留（等价于 a>=224）
 	}
-	return false
 }
 
 // RandomIPAddrV4 生成随机公网 IPv4 地址（并发安全）

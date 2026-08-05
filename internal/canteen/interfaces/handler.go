@@ -5,8 +5,10 @@ import (
 
 	"github.com/domye/campus/internal/canteen/application"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
+	"github.com/gin-gonic/gin"
 )
 
 // ServiceInterface 食堂业务接口，便于测试 mock
@@ -46,4 +48,15 @@ type Handler struct {
 // NewHandler 创建食堂管理处理器
 func NewHandler(svc ServiceInterface) *Handler {
 	return &Handler{svc: svc}
+}
+
+// bindUpdateMap 绑定 JSON 为字段映射并剔除 id（避免调用方覆盖路径 ID）。
+// 返回 false 表示已写错误响应，调用方应直接 return。
+func bindUpdateMap(c *gin.Context) (map[string]any, bool) {
+	var data map[string]any
+	if !httputil.BindJSON(c, &data) {
+		return nil, false
+	}
+	delete(data, "id")
+	return data, true
 }

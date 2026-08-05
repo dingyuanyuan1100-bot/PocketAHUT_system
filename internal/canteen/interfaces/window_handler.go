@@ -76,11 +76,10 @@ func (h *Handler) UpdateWindow(c *gin.Context) {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的窗口ID"))
 		return
 	}
-	var data map[string]any
-	if !httputil.BindJSON(c, &data) {
+	data, ok := bindUpdateMap(c)
+	if !ok {
 		return
 	}
-	delete(data, "id")
 	if err := h.svc.UpdateWindow(c.Request.Context(), id, data); err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
 		return

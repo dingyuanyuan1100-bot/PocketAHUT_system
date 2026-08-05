@@ -94,7 +94,7 @@ func (s *Service) resolveDormCreds(ctx context.Context, userID string) (string, 
 }
 
 // getDormTaskInfoRaw 获取宿舍任务原始信息
-func (s *Service) getDormTaskInfoRaw(ctx context.Context, sysUserAccount, password string) (*dormRegisterVO, *apperror.AppError) {
+func (s *Service) getDormTaskInfoRaw(ctx context.Context, sysUserAccount, password string) (*DormTaskInfo, *apperror.AppError) {
 	signDate := time.Now().Format("2006-01-02")
 
 	var rawResp dormTaskResponse
@@ -108,16 +108,6 @@ func (s *Service) getDormTaskInfoRaw(ctx context.Context, sysUserAccount, passwo
 	return &rawResp.Data.DormitoryRegisterVO, nil
 }
 
-// toDormTaskInfo 将晚寝系统原始注册信息转换为对外 VO（字段一一对应）
-func toDormTaskInfo(raw *dormRegisterVO) *DormTaskInfo {
-	return &DormTaskInfo{
-		BedId: raw.BedId, UserId: raw.UserId, DormId: raw.DormId,
-		DormNo: raw.DormNo, DormName: raw.DormName,
-		RoomId: raw.RoomId, RoomNo: raw.RoomNo,
-		LocationLat: raw.LocationLat, LocationLng: raw.LocationLng,
-	}
-}
-
 // GetDormTaskInfo 获取宿舍任务信息
 func (s *Service) GetDormTaskInfo(userID string) (*DormTaskInfo, *apperror.AppError) {
 	username, plainPwd, appErr := s.resolveDormCreds(context.Background(), userID)
@@ -129,7 +119,7 @@ func (s *Service) GetDormTaskInfo(userID string) (*DormTaskInfo, *apperror.AppEr
 	if appErr != nil {
 		return nil, appErr
 	}
-	return toDormTaskInfo(rawVO), nil
+	return rawVO, nil
 }
 
 // DoDormSign 执行签到

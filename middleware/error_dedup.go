@@ -51,27 +51,26 @@ func (w *bodyCaptureWriter) captureLimit() int {
 	return w.maxBytes
 }
 
-func (w *bodyCaptureWriter) Write(b []byte) (int, error) {
+// capture 拷贝前 maxBytes 字节到缓冲，超过上限后仅透传不再拷贝，降低内存占用。
+func (w *bodyCaptureWriter) capture(data []byte) {
 	remaining := w.captureLimit() - w.body.Len()
-	if remaining > 0 {
-		if len(b) > remaining {
-			_, _ = w.body.Write(b[:remaining])
-		} else {
-			_, _ = w.body.Write(b)
-		}
+	if remaining <= 0 {
+		return
 	}
+	if len(data) > remaining {
+		_, _ = w.body.Write(data[:remaining])
+		return
+	}
+	_, _ = w.body.Write(data)
+}
+
+func (w *bodyCaptureWriter) Write(b []byte) (int, error) {
+	w.capture(b)
 	return w.ResponseWriter.Write(b)
 }
 
 func (w *bodyCaptureWriter) WriteString(s string) (int, error) {
-	remaining := w.captureLimit() - w.body.Len()
-	if remaining > 0 {
-		if len(s) > remaining {
-			_, _ = w.body.WriteString(s[:remaining])
-		} else {
-			_, _ = w.body.WriteString(s)
-		}
-	}
+	w.capture([]byte(s))
 	return w.ResponseWriter.WriteString(s)
 }
 

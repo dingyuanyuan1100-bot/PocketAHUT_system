@@ -287,6 +287,9 @@ func (h *Handler) GetJwxtRankingProof(c *gin.Context) {
 func (h *Handler) GetJwxtAppGrades(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	semester := c.Query("semester")
+	if semester == "" {
+		semester = timeutil.GetCurrentSemester()
+	}
 	result, err := h.svc.QueryJwxtAppGrade(c.Request.Context(), userID, semester)
 	if err != nil {
 		failJwxt(c, err)
@@ -308,6 +311,9 @@ func (h *Handler) GetJwxtAppGrades(c *gin.Context) {
 func (h *Handler) GetJwxtAppSchedule(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	semester := c.Query("semester")
+	if semester == "" {
+		semester = timeutil.GetCurrentSemester()
+	}
 	result, err := h.svc.QueryJwxtAppSchedule(c.Request.Context(), userID, semester)
 	if err != nil {
 		failJwxt(c, err)

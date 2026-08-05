@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"bytes"
 	"regexp"
 	"strings"
 
@@ -16,7 +17,7 @@ var (
 // ParseMyWork 从 my_work 页面 HTML 中提取作业信息。
 // unfiltered=false 时仅返回状态为"未交"的作业。
 func ParseMyWork(html []byte, unfiltered bool) []domain.CourseWork {
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(string(html)))
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(html))
 	if err != nil {
 		return nil
 	}

@@ -36,11 +36,9 @@ type chaoxingLoginResp struct {
 // ChaoxingClient 学习通 HTTP 客户端。
 // Login 方法内部有互斥锁限速，其他方法线程安全。
 type ChaoxingClient struct {
-	apiClient  *resty.Client // mooc1-api / mooc1-1
-	loginResty *resty.Client // passport2（无 cookie jar，不跟重定向）
-	transport  *http.Transport
-	proxyURL   string
-	loginMu    sync.Mutex
+	apiClient   *resty.Client // mooc1-api / mooc1-1
+	loginResty  *resty.Client // passport2（无 cookie jar，不跟重定向）
+	loginMu     sync.Mutex
 	lastLoginAt time.Time
 }
 
@@ -72,8 +70,6 @@ func NewChaoxingClient(transport *http.Transport, proxyURL string, timeout time.
 	return &ChaoxingClient{
 		apiClient:  apiClient,
 		loginResty: loginResty,
-		transport:  transport,
-		proxyURL:   proxyURL,
 	}
 }
 

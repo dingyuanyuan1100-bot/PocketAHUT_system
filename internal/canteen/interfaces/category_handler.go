@@ -64,11 +64,10 @@ func (h *Handler) UpdateCategory(c *gin.Context) {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的分类ID"))
 		return
 	}
-	var data map[string]any
-	if !httputil.BindJSON(c, &data) {
+	data, ok := bindUpdateMap(c)
+	if !ok {
 		return
 	}
-	delete(data, "id")
 	if err := h.svc.UpdateCategory(c.Request.Context(), id, data); err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
 		return

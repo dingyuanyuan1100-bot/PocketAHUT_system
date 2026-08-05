@@ -35,14 +35,14 @@ func (s *Service) GetArticleContent(ctx context.Context, articleURL string, user
 		if err != nil {
 			// VPN 失败时按直连重试，但直连结果不覆盖 VPN 缓存
 			logger.SysLog(fmt.Sprintf("[News] VPN 获取文章失败，回退到直连: %v", err))
-			content, err = s.getArticleDirect(articleURL)
+			content, err = s.getArticleDirect(ctx, articleURL)
 			if err != nil {
 				return nil, err
 			}
 			return content, nil
 		}
 	} else {
-		content, err = s.getArticleDirect(articleURL)
+		content, err = s.getArticleDirect(ctx, articleURL)
 		if err != nil {
 			return nil, err
 		}
@@ -55,8 +55,8 @@ func (s *Service) GetArticleContent(ctx context.Context, articleURL string, user
 }
 
 // getArticleDirect 通过直连获取文章内容
-func (s *Service) getArticleDirect(articleURL string) (*ArticleContent, error) {
-	resp, err := s.client.R().Get(articleURL)
+func (s *Service) getArticleDirect(ctx context.Context, articleURL string) (*ArticleContent, error) {
+	resp, err := s.client.R().SetContext(ctx).Get(articleURL)
 	if err != nil {
 		return nil, fmt.Errorf("获取文章失败: %w", err)
 	}

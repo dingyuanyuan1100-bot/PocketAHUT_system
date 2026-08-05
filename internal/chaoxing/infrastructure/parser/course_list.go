@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"bytes"
 	"strings"
 
 	"github.com/domye/campus/internal/chaoxing/domain"
@@ -9,7 +10,7 @@ import (
 
 // ParseCourseList 从课程列表 HTML 中提取课程信息。
 func ParseCourseList(html []byte) ([]domain.ChaoxingCourse, error) {
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(string(html)))
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(html))
 	if err != nil {
 		return nil, err
 	}

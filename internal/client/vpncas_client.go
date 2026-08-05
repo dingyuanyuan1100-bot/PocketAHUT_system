@@ -26,15 +26,8 @@ const VpnCasBaseURL = "https://vpncas.ahut.edu.cn"
 // ErrCaptchaRequired 验证码已启用，需要在浏览器中完成登录
 var ErrCaptchaRequired = errors.New("验证码已启用，请在浏览器中完成登录")
 
-// VpnUpstreamIPDefault 默认 VPN 上游 IP（配置化入口）
-var VpnUpstreamIPDefault = "10.83.0.3"
-
-// SetVpnUpstreamIP 设置默认 VPN 上游 IP（可在初始化时覆盖）
-func SetVpnUpstreamIP(ip string) {
-	if ip != "" {
-		VpnUpstreamIPDefault = ip
-	}
-}
+// VpnUpstreamIPDefault 默认 VPN 上游 IP（wrdvpn_upstream_ip cookie 兜底值）
+const VpnUpstreamIPDefault = "10.83.0.3"
 
 // VpnCasGateway VPN 网关 HTTP 客户端接口。
 type VpnCasGateway interface {

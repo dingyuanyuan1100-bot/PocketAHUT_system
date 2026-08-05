@@ -25,12 +25,8 @@ type DormBindingResponse struct {
 	RoomNo string `json:"room_no"` // 房间号
 }
 
-// DormBindingVO 宿舍绑定视图对象
-type DormBindingVO struct {
-	Xiaoqu string `json:"xiaoqu"`  // 校区代码
-	LdId   string `json:"ld_id"`   // 楼栋ID
-	RoomNo string `json:"room_no"` // 房间号
-}
+// DormBindingVO 宿舍绑定视图对象（与 DormBindingResponse 同构，类型别名保持 API 兼容）
+type DormBindingVO = DormBindingResponse
 
 // ==================== 晚寝签到 ====================
 
@@ -61,22 +57,9 @@ type dormTaskResponse struct {
 	Data dormTaskInfoRaw `json:"data"`
 }
 
-// dormTaskInfoRaw 原始API返回的嵌套结构
+// dormTaskInfoRaw 原始API返回的嵌套结构（复用 DormTaskInfo，字段一一对应）
 type dormTaskInfoRaw struct {
-	DormitoryRegisterVO dormRegisterVO `json:"dormitoryRegisterVO"`
-}
-
-// dormRegisterVO 宿舍注册信息视图
-type dormRegisterVO struct {
-	BedId       string `json:"bedId"`
-	UserId      string `json:"userId"`
-	DormId      string `json:"dormId"`
-	DormNo      string `json:"dormNo"`
-	DormName    string `json:"dormName"`
-	RoomId      string `json:"roomId"`
-	RoomNo      string `json:"roomNo"`
-	LocationLat string `json:"locationLat"`
-	LocationLng string `json:"locationLng"`
+	DormitoryRegisterVO DormTaskInfo `json:"dormitoryRegisterVO"`
 }
 
 // dormWechatConfigResponse 微信签名配置响应

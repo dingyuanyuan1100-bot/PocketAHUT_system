@@ -30,6 +30,19 @@ func NewHandler(svc ServiceInterface) *Handler {
 	return &Handler{svc: svc}
 }
 
+// validateTitleContent 校验通知标题与内容非空；不合法时写入错误响应并返回 false。
+func validateTitleContent(c *gin.Context, title, content string) bool {
+	if title == "" {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "标题不能为空"))
+		return false
+	}
+	if content == "" {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "内容不能为空"))
+		return false
+	}
+	return true
+}
+
 // GetLatest godoc
 // @Summary 获取最新通知
 // @Description 获取最新的通知公告（客户端用）
@@ -87,12 +100,7 @@ func (h *Handler) Create(c *gin.Context) {
 	if !httputil.BindJSON(c, &req) {
 		return
 	}
-	if req.Title == "" {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "标题不能为空"))
-		return
-	}
-	if req.Content == "" {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "内容不能为空"))
+	if !validateTitleContent(c, req.Title, req.Content) {
 		return
 	}
 	n, err := h.svc.Create(c.Request.Context(), &req)
@@ -132,12 +140,7 @@ func (h *Handler) Update(c *gin.Context) {
 	if !httputil.BindJSON(c, &req) {
 		return
 	}
-	if req.Title == "" {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "标题不能为空"))
-		return
-	}
-	if req.Content == "" {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "内容不能为空"))
+	if !validateTitleContent(c, req.Title, req.Content) {
 		return
 	}
 	n, err := h.svc.Update(c.Request.Context(), id, &req)

@@ -1,11 +1,5 @@
 package domain
 
-// DormLoginRequest 晚寝系统登录请求
-type DormLoginRequest struct {
-	Username string `json:"username" binding:"required"`
-	Password string `json:"password" binding:"required"`
-}
-
 // DormLoginResponse 晚寝系统登录响应
 type DormLoginResponse struct {
 	AccessToken  string `json:"access_token"`

@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"bytes"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
@@ -18,7 +19,7 @@ import (
 //	</li>
 //
 func ParseTaskList(html []byte) ([]domain.ChaoxingWork, error) {
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(string(html)))
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(html))
 	if err != nil {
 		return nil, err
 	}

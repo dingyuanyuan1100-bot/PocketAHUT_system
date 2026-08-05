@@ -24,8 +24,6 @@ func NewLaundryClient(transport *http.Transport, proxyURL string) LaundryClient 
 		"User-Agent":   "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36",
 	})
 
-	httputil.SetProxyFromEnv(http_client, proxyURL)
-
 	return LaundryClient{http_client: http_client}
 }
 

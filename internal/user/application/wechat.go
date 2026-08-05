@@ -66,7 +66,7 @@ func (s *Service) WeChatLogin(ctx context.Context, code, ip, userAgent string) (
 		return nil, err
 	}
 
-	loginType := shared.LoginTypePassword
+	loginType := shared.LoginTypeWeChat
 	if isNew {
 		loginType = shared.LoginTypeRegister
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
-	"math/rand"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -141,18 +140,6 @@ func (p *Pool) AccountNames() []string {
 		names[i] = e.name
 	}
 	return names
-}
-
-// PickRandom 随机选取一个账号。
-func (p *Pool) PickRandom() (*accountEntry, string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	if len(p.accounts) == 0 {
-		return nil, ""
-	}
-	idx := rand.Intn(len(p.accounts))
-	return p.accounts[idx], p.accounts[idx].name
 }
 
 func sendWithEntry(ctx context.Context, entry *accountEntry, msg *Message) error {

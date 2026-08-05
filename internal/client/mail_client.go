@@ -92,14 +92,9 @@ func (g *PoolMailGateway) ensureOpen() error {
 	return nil
 }
 
-// Enqueue 将邮件提交到池中发送。
+// Enqueue 将邮件提交到池中发送，返回邮件 ID（与 Send 共用投递路径）。
 func (g *PoolMailGateway) Enqueue(ctx context.Context, message MailMessage) (string, error) {
-	if err := g.ensureOpen(); err != nil {
-		return "", err
-	}
-
-	mailMsg := toMailMessage(message)
-	if err := g.pool.Send(ctx, mailMsg); err != nil {
+	if err := g.Send(ctx, message); err != nil {
 		return "", err
 	}
 

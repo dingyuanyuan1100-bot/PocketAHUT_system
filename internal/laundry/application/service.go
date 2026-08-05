@@ -59,6 +59,9 @@ func (s *Service) QueryByUser(ctx context.Context, userID int) (*DeviceResult, *
 	if err != nil {
 		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "请先绑定宿舍信息")
 	}
+	if len(binding.RoomNo) != 3 {
+		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "房间号必须为3位数字")
+	}
 
 	positionId, mapErr := domain.GetMapVal(binding.Xiaoqu, binding.LdId+"/p")
 	if mapErr != nil {

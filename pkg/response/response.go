@@ -37,26 +37,28 @@ func Fail(c *gin.Context, code int, message string) {
 	})
 }
 
-// FailWithError 从 AppError 构建响应
-func FailWithError(c *gin.Context, appErr *apperror.AppError) {
+// failWithError 从 AppError 构建响应；data 非 nil 时附加结构化上下文（例如校外定位时可选择的校门）。
+// 支持并发调用（gin.Context 非并发共享）。
+func failWithError(c *gin.Context, appErr *apperror.AppError, data any) {
 	c.Set(string(constants.ContextKeyErrorDetail), appErr.Error())
 	c.Set(string(constants.ContextKeyErrorCode), string(appErr.Code))
 	c.JSON(appErr.HttpStatus, Response{
 		Code:      appErr.HttpStatus,
 		ErrorCode: string(appErr.Code),
 		Message:   appErr.Message,
+		Data:      data,
 	})
 	c.Abort()
 }
 
+// FailWithError 从 AppError 构建响应
+func FailWithError(c *gin.Context, appErr *apperror.AppError) {
+	failWithError(c, appErr, nil)
+}
+
 // FailWithErrorData 返回带结构化上下文的业务错误，例如校外定位时可选择的校门。
 func FailWithErrorData(c *gin.Context, appErr *apperror.AppError, data any) {
-	c.Set(string(constants.ContextKeyErrorDetail), appErr.Error())
-	c.Set(string(constants.ContextKeyErrorCode), string(appErr.Code))
-	c.JSON(appErr.HttpStatus, Response{
-		Code: appErr.HttpStatus, ErrorCode: string(appErr.Code), Message: appErr.Message, Data: data,
-	})
-	c.Abort()
+	failWithError(c, appErr, data)
 }
 
 // FailUnauthorized 未授权（返回 HTTP 401）
