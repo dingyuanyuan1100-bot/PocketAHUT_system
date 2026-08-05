@@ -3,7 +3,6 @@ package canteen
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"time"
 
 	"github.com/domye/campus/pkg/password"
@@ -52,37 +51,31 @@ func NewCanteenCacheRepo(rc *redis.Client) *CanteenCacheRepo {
 // ---------- 菜品缓存 ----------
 
 func (r *CanteenCacheRepo) SetDishes(ctx context.Context, paramsHash string, dishes any, ttl time.Duration) error {
-	key := fmt.Sprintf(dishesKeyPrefix, paramsHash)
-	return r.rc.SetJSON(ctx, key, dishes, ttl)
+	return r.rc.SetJSONf(ctx, dishes, ttl, dishesKeyPrefix, paramsHash)
 }
 
 func (r *CanteenCacheRepo) GetDishes(ctx context.Context, paramsHash string, dest any) error {
-	key := fmt.Sprintf(dishesKeyPrefix, paramsHash)
-	return r.rc.GetJSON(ctx, key, dest)
+	return r.rc.GetJSONf(ctx, dest, dishesKeyPrefix, paramsHash)
 }
 
 // ---------- 窗口缓存 ----------
 
 func (r *CanteenCacheRepo) SetWindows(ctx context.Context, paramsHash string, windows any, ttl time.Duration) error {
-	key := fmt.Sprintf(windowsKeyPrefix, paramsHash)
-	return r.rc.SetJSON(ctx, key, windows, ttl)
+	return r.rc.SetJSONf(ctx, windows, ttl, windowsKeyPrefix, paramsHash)
 }
 
 func (r *CanteenCacheRepo) GetWindows(ctx context.Context, paramsHash string, dest any) error {
-	key := fmt.Sprintf(windowsKeyPrefix, paramsHash)
-	return r.rc.GetJSON(ctx, key, dest)
+	return r.rc.GetJSONf(ctx, dest, windowsKeyPrefix, paramsHash)
 }
 
 // ---------- 比价缓存 ----------
 
 func (r *CanteenCacheRepo) SetCompare(ctx context.Context, paramsHash string, data any, ttl time.Duration) error {
-	key := fmt.Sprintf(compareKeyPrefix, paramsHash)
-	return r.rc.SetJSON(ctx, key, data, ttl)
+	return r.rc.SetJSONf(ctx, data, ttl, compareKeyPrefix, paramsHash)
 }
 
 func (r *CanteenCacheRepo) GetCompare(ctx context.Context, paramsHash string, dest any) error {
-	key := fmt.Sprintf(compareKeyPrefix, paramsHash)
-	return r.rc.GetJSON(ctx, key, dest)
+	return r.rc.GetJSONf(ctx, dest, compareKeyPrefix, paramsHash)
 }
 
 // ---------- 分类缓存 ----------

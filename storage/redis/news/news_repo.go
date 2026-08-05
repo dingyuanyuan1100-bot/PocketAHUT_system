@@ -2,7 +2,6 @@ package news
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/domye/campus/storage/redis"
@@ -24,25 +23,25 @@ func NewNewsCacheRepo(client *redis.Client) *NewsCacheRepo {
 }
 
 func (r *NewsCacheRepo) GetList(ctx context.Context, newsType string, dest any) error {
-	return r.rc.GetJSON(ctx, fmt.Sprintf(listKeyPrefix, newsType), dest)
+	return r.rc.GetJSONf(ctx, dest, listKeyPrefix, newsType)
 }
 
 func (r *NewsCacheRepo) SetList(ctx context.Context, newsType string, val any, ttl time.Duration) error {
-	return r.rc.SetJSON(ctx, fmt.Sprintf(listKeyPrefix, newsType), val, ttl)
+	return r.rc.SetJSONf(ctx, val, ttl, listKeyPrefix, newsType)
+}
+
+// viaSuffix 按是否走 VPN 生成缓存键后缀，保证两类内容互不串扰。
+func viaSuffix(viaVPN bool) string {
+	if viaVPN {
+		return "vpn"
+	}
+	return "direct"
 }
 
 func (r *NewsCacheRepo) GetArticle(ctx context.Context, urlHash string, viaVPN bool, dest any) error {
-	suffix := "direct"
-	if viaVPN {
-		suffix = "vpn"
-	}
-	return r.rc.GetJSON(ctx, fmt.Sprintf(articleKeyPrefix, urlHash, suffix), dest)
+	return r.rc.GetJSONf(ctx, dest, articleKeyPrefix, urlHash, viaSuffix(viaVPN))
 }
 
 func (r *NewsCacheRepo) SetArticle(ctx context.Context, urlHash string, viaVPN bool, val any, ttl time.Duration) error {
-	suffix := "direct"
-	if viaVPN {
-		suffix = "vpn"
-	}
-	return r.rc.SetJSON(ctx, fmt.Sprintf(articleKeyPrefix, urlHash, suffix), val, ttl)
+	return r.rc.SetJSONf(ctx, val, ttl, articleKeyPrefix, urlHash, viaSuffix(viaVPN))
 }

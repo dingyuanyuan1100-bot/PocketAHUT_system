@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/go-redis/redis/v8"
@@ -73,6 +74,12 @@ func (c *Client) GetJSON(ctx context.Context, key string, dest any) error {
 	return json.Unmarshal([]byte(data), dest)
 }
 
+// GetJSONf 获取值并反序列化，键由 prefix 与 args 格式化生成（fmt.Sprintf(prefix, args...)）。
+// 供各模块缓存仓库复用，消除重复的键格式化模板。
+func (c *Client) GetJSONf(ctx context.Context, dest any, prefix string, args ...any) error {
+	return c.GetJSON(ctx, fmt.Sprintf(prefix, args...), dest)
+}
+
 // SetJSON 将对象序列化为 JSON 并存入 Redis
 func (c *Client) SetJSON(ctx context.Context, key string, value any, expiration time.Duration) error {
 	data, err := json.Marshal(value)
@@ -80,6 +87,12 @@ func (c *Client) SetJSON(ctx context.Context, key string, value any, expiration 
 		return err
 	}
 	return c.Set(ctx, key, data, expiration)
+}
+
+// SetJSONf 序列化对象并写入 Redis，键由 prefix 与 args 格式化生成。
+// 供各模块缓存仓库复用，消除重复的键格式化模板。
+func (c *Client) SetJSONf(ctx context.Context, value any, expiration time.Duration, prefix string, args ...any) error {
+	return c.SetJSON(ctx, fmt.Sprintf(prefix, args...), value, expiration)
 }
 
 // SetNX 原子地设置键值（仅键不存在时），返回是否设置成功

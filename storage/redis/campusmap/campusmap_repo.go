@@ -2,7 +2,6 @@ package campusmap
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/domye/campus/storage/redis"
@@ -46,37 +45,31 @@ func (r *Repo) GetBootstrap(ctx context.Context, dest any) error {
 // ---------- ListPlaces 缓存 ----------
 
 func (r *Repo) SetPlaces(ctx context.Context, paramsHash string, data any, ttl time.Duration) error {
-	key := fmt.Sprintf(placesKeyPrefix, paramsHash)
-	return r.rc.SetJSON(ctx, key, data, ttl)
+	return r.rc.SetJSONf(ctx, data, ttl, placesKeyPrefix, paramsHash)
 }
 
 func (r *Repo) GetPlaces(ctx context.Context, paramsHash string, dest any) error {
-	key := fmt.Sprintf(placesKeyPrefix, paramsHash)
-	return r.rc.GetJSON(ctx, key, dest)
+	return r.rc.GetJSONf(ctx, dest, placesKeyPrefix, paramsHash)
 }
 
 // ---------- 单地点缓存 ----------
 
 func (r *Repo) SetPlace(ctx context.Context, id int, data any, ttl time.Duration) error {
-	key := fmt.Sprintf(placeKeyPrefix, id)
-	return r.rc.SetJSON(ctx, key, data, ttl)
+	return r.rc.SetJSONf(ctx, data, ttl, placeKeyPrefix, id)
 }
 
 func (r *Repo) GetPlace(ctx context.Context, id int, dest any) error {
-	key := fmt.Sprintf(placeKeyPrefix, id)
-	return r.rc.GetJSON(ctx, key, dest)
+	return r.rc.GetJSONf(ctx, dest, placeKeyPrefix, id)
 }
 
 // ---------- 热门列表缓存 ----------
 
 func (r *Repo) SetTrending(ctx context.Context, campusID int, data any, ttl time.Duration) error {
-	key := fmt.Sprintf(trendingPrefix, campusID)
-	return r.rc.SetJSON(ctx, key, data, ttl)
+	return r.rc.SetJSONf(ctx, data, ttl, trendingPrefix, campusID)
 }
 
 func (r *Repo) GetTrending(ctx context.Context, campusID int, dest any) error {
-	key := fmt.Sprintf(trendingPrefix, campusID)
-	return r.rc.GetJSON(ctx, key, dest)
+	return r.rc.GetJSONf(ctx, dest, trendingPrefix, campusID)
 }
 
 // ---------- 缓存失效 ----------
