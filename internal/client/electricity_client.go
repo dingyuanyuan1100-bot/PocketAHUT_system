@@ -188,17 +188,8 @@ func (c *ElectricityClient) doRequest(ctx context.Context, method, path string, 
 		req.SetFormData(body)
 	}
 
-	var err error
-	switch strings.ToUpper(method) {
-	case "GET":
-		_, err = req.SetResult(result).Get(path)
-	case "POST":
-		_, err = req.SetResult(result).Post(path)
-	default:
-		return fmt.Errorf("不支持的请求方法: %s", method)
-	}
-
-	if err != nil {
+	req.SetResult(result)
+	if _, err := doByMethod(req, method, path); err != nil {
 		return fmt.Errorf("请求失败: %w", err)
 	}
 	return nil

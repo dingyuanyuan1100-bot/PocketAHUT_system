@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
@@ -92,16 +91,7 @@ func (c DormClient) DoSignedRequest(token, method, path string, params map[strin
 		req.SetResult(result)
 	}
 
-	var resp *resty.Response
-	var err error
-	switch strings.ToUpper(method) {
-	case "GET":
-		resp, err = req.Get(path)
-	case "POST":
-		resp, err = req.Post(path)
-	default:
-		return 0, fmt.Errorf("不支持的请求方法: %s", method)
-	}
+	resp, err := doByMethod(req, method, path)
 	if err != nil {
 		return 0, err
 	}

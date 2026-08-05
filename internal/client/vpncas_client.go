@@ -154,22 +154,15 @@ func proxyRequestWithClient(httpClient *resty.Client, ctx context.Context, metho
 		req.SetHeader(k, v)
 	}
 
-	var resp *resty.Response
-	var err error
-
-	switch strings.ToUpper(method) {
-	case "GET":
-		resp, err = req.Get(vpnURL)
-	case "POST":
+	if strings.EqualFold(method, "POST") {
 		form := url.Values{}
 		for k, v := range formBody {
 			form.Set(k, v)
 		}
 		req.SetHeader("Content-Type", "application/x-www-form-urlencoded")
-		resp, err = req.SetBody(form.Encode()).Post(vpnURL)
-	default:
-		return nil, fmt.Errorf("不支持的请求方法: %s", method)
+		req.SetBody(form.Encode())
 	}
+	resp, err := doByMethod(req, method, vpnURL)
 	if err != nil {
 		return nil, fmt.Errorf("请求失败: %w", err)
 	}

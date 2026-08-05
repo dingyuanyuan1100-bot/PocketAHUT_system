@@ -134,16 +134,7 @@ func doDirectWithClient(httpClient *resty.Client, ctx context.Context, cookies m
 		req.SetQueryParams(params)
 	}
 
-	var resp *resty.Response
-	var err error
-	switch strings.ToUpper(method) {
-	case "GET":
-		resp, err = req.Get(path)
-	case "POST":
-		resp, err = req.Post(path)
-	default:
-		return nil, "", fmt.Errorf("不支持的请求方法: %s", method)
-	}
+	resp, err := doByMethod(req, method, path)
 	if err != nil {
 		return nil, "", err
 	}
