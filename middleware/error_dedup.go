@@ -65,12 +65,18 @@ func (w *bodyCaptureWriter) capture(data []byte) {
 }
 
 func (w *bodyCaptureWriter) Write(b []byte) (int, error) {
-	w.capture(b)
+	// 仅对错误响应（4xx/5xx）捕获响应体：成功响应无需 body 用于错误聚合，
+	// 避免每个请求无谓拷贝前 4KB。Write 时 gin 已完成 WriteHeader，状态可读。
+	if w.ResponseWriter.Status() >= 400 {
+		w.capture(b)
+	}
 	return w.ResponseWriter.Write(b)
 }
 
 func (w *bodyCaptureWriter) WriteString(s string) (int, error) {
-	w.capture([]byte(s))
+	if w.ResponseWriter.Status() >= 400 {
+		w.capture([]byte(s))
+	}
 	return w.ResponseWriter.WriteString(s)
 }
 

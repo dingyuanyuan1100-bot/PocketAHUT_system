@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"sync"
 	"testing"
@@ -173,7 +174,21 @@ func TestErrorKey_DifferentInputsDiffer(t *testing.T) {
 func newTestBodyWriter(maxBytes int) *bodyCaptureWriter {
 	gin.SetMode(gin.TestMode)
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	return &bodyCaptureWriter{ResponseWriter: c.Writer, maxBytes: maxBytes}
+	w := &bodyCaptureWriter{ResponseWriter: c.Writer, maxBytes: maxBytes}
+	// 捕获仅在错误响应（>=400）时生效，测试统一构造 500 场景。
+	c.Writer.WriteHeader(http.StatusInternalServerError)
+	return w
+}
+
+// TestBodyCaptureWriter_DoesNotCaptureSuccess 验证成功响应不捕获响应体。
+func TestBodyCaptureWriter_DoesNotCaptureSuccess(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	w := &bodyCaptureWriter{ResponseWriter: c.Writer, maxBytes: maxBodyCaptureBytes}
+
+	_, err := w.Write([]byte(`{"code":200,"message":"success"}`))
+	require.NoError(t, err)
+	require.Empty(t, w.body.String(), "成功响应不应捕获响应体")
 }
 
 // TestBodyCaptureWriter_Truncates 验证捕获超限时仅保留前 maxBytes 字节且透传不受影响。
