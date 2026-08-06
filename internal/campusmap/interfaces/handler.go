@@ -88,22 +88,6 @@ func (h *Handler) GetPlace(c *gin.Context) {
 	response.Success(c, row)
 }
 
-// ViewPlace godoc
-// @Summary 增加浏览数
-// @Tags 校园地图
-// @Router /campus-map/places/{id}/view [post]
-func (h *Handler) ViewPlace(c *gin.Context) {
-	id, ok := pathID(c)
-	if !ok {
-		return
-	}
-	if err := h.svc.IncrementViews(c.Request.Context(), id); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeNotFound, "地点不存在或未发布"))
-		return
-	}
-	response.Success(c, nil)
-}
-
 // Trending godoc
 // @Summary 热门地点
 // @Tags 校园地图

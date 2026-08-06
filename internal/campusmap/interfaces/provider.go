@@ -24,7 +24,6 @@ func RegisterRoutes(h *Handler) router.Registrant {
 			public.GET("/bootstrap", h.Bootstrap)
 			public.GET("/places", h.ListPlaces)
 			public.GET("/places/:id", h.GetPlace)
-			public.POST("/places/:id/view", h.ViewPlace)
 			public.GET("/trending", h.Trending)
 		}
 		// 后台管理 API（需管理员认证）
