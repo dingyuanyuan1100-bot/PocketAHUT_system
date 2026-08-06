@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"fmt"
+	"math"
 	"time"
 
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
@@ -107,16 +108,29 @@ func (s *Service) GetBalanceByUser(ctx context.Context, userID int) (*BalanceRes
 		})
 	})
 
-	air, ok := waitBalanceQuery(airCh, s.queryTimeout)
-	if !ok {
-		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "查询电费余额超时，请稍后重试")
+	// 并行等待两个查询结果：任一先完成即先消费，整体延迟取 max(air, room) 而非串行累加。
+	var air, room balanceQueryResult
+	airDone, roomDone := false, false
+	deadline := time.After(s.queryTimeout)
+	for !airDone || !roomDone {
+		select {
+		case air = <-airCh:
+			airDone = true
+		case room = <-roomCh:
+			roomDone = true
+		case <-deadline:
+			// 超时：已完成的直接使用，未完成的返回超时错误。
+			// 注意：超时后协程仍在 gopool 运行，但 channel 缓冲为 1，发送不会阻塞，无泄漏。
+			if !airDone {
+				return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "查询电费余额超时，请稍后重试")
+			}
+			if !roomDone {
+				return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "查询电费余额超时，请稍后重试")
+			}
+		}
 	}
 	if air.err != nil {
 		return nil, air.err
-	}
-	room, ok := waitBalanceQuery(roomCh, s.queryTimeout)
-	if !ok {
-		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "查询电费余额超时，请稍后重试")
 	}
 	if room.err != nil {
 		return nil, room.err
@@ -159,7 +173,8 @@ func (s *Service) CreateChargeOrder(ctx context.Context, userID int, amt float64
 	if amt <= 0 || amt > maxChargeAmount {
 		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "充值金额需大于0且不超过500元")
 	}
-	if amt*100 != float64(int64(amt*100+0.5)) {
+	// 金额最多两位小数：乘以 100 后应接近整数（容忍浮点表示误差，避免直接取整比较的精度陷阱）
+	if math.Abs(amt*100-math.Round(amt*100)) > 1e-6 {
 		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "充值金额最多两位小数")
 	}
 	etype, ok := mapChargeType(chargeType)
