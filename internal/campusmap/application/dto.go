@@ -70,8 +70,7 @@ type PlaceSummaryVO struct {
 	Description   string   `json:"description"`
 	Latitude      float64  `json:"latitude"`
 	Longitude     float64  `json:"longitude"`
-	CoverURL      string   `json:"cover_url,omitempty"`
-	ViewCount     int64    `json:"view_count"`
+	CoverURL    string   `json:"cover_url,omitempty"`
 }
 
 // PlaceListVO 分页地点列表 VO

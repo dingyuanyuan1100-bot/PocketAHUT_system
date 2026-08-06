@@ -24,7 +24,6 @@ type mockDBRepo struct {
 	deleteCategoryFn func(ctx context.Context, id int) error
 	savePlaceFn      func(ctx context.Context, row *campusmapDB.Place) error
 	deletePlaceFn    func(ctx context.Context, id int) error
-	incrementViewsFn func(ctx context.Context, id int) error
 	trendingFn       func(ctx context.Context, campusID, limit int) ([]campusmapDB.Place, error)
 }
 
@@ -48,9 +47,6 @@ func (m *mockDBRepo) SavePlace(ctx context.Context, row *campusmapDB.Place) erro
 }
 func (m *mockDBRepo) DeletePlace(ctx context.Context, id int) error {
 	return m.deletePlaceFn(ctx, id)
-}
-func (m *mockDBRepo) IncrementViews(ctx context.Context, id int) error {
-	return m.incrementViewsFn(ctx, id)
 }
 func (m *mockDBRepo) Trending(ctx context.Context, campusID, limit int) ([]campusmapDB.Place, error) {
 	return m.trendingFn(ctx, campusID, limit)
@@ -97,6 +93,9 @@ func (m *mockCacheRepo) SetTrending(ctx context.Context, campusID int, data any,
 	return m.setTrendingFn(ctx, campusID, data, ttl)
 }
 func (m *mockCacheRepo) InvalidateByPrefix(ctx context.Context, prefix string) error {
+	if m.invalidateByPrefixFn == nil {
+		return nil
+	}
 	return m.invalidateByPrefixFn(ctx, prefix)
 }
 
@@ -310,22 +309,6 @@ func TestListPlaces_WithFilter(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(2), vo.Total)
 	require.Len(t, vo.Rows, 2)
-}
-
-func TestIncrementViews(t *testing.T) {
-	ctx := context.Background()
-	var called bool
-	db := &mockDBRepo{
-		incrementViewsFn: func(_ context.Context, id int) error {
-			called = true
-			assert.Equal(t, 1, id)
-			return nil
-		},
-	}
-	svc := NewService(db, &mockCacheRepo{})
-	err := svc.IncrementViews(ctx, 1)
-	require.NoError(t, err)
-	assert.True(t, called)
 }
 
 func TestDeletePlace_InvalidatesPlaceCaches(t *testing.T) {

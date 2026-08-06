@@ -77,7 +77,7 @@ func toPlaceSummary(p campusmapDB.Place) PlaceSummaryVO {
 		CategoryName: p.Category.Name, CategoryIcon: p.Category.Icon,
 		CategoryColor: p.Category.Color, Name: p.Name, Aliases: p.Aliases,
 		Description: p.Description, Latitude: p.Latitude, Longitude: p.Longitude,
-		CoverURL: p.ImageURL, ViewCount: p.ViewCount,
+		CoverURL: p.ImageURL,
 	}
 }
 
@@ -142,11 +142,6 @@ func (s *Service) GetPlaceByID(ctx context.Context, id int, public bool) (*campu
 		}
 	}
 	return row, nil
-}
-
-// IncrementViews 增加地点浏览次数
-func (s *Service) IncrementViews(ctx context.Context, id int) error {
-	return s.dbRepo.IncrementViews(ctx, id)
 }
 
 // Trending 获取热门地点列表

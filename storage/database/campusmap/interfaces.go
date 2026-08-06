@@ -11,6 +11,5 @@ type RepoInterface interface {
 	GetPlace(ctx context.Context, id int, publishedOnly bool) (*Place, error)
 	SavePlace(ctx context.Context, row *Place) error
 	DeletePlace(ctx context.Context, id int) error
-	IncrementViews(ctx context.Context, id int) error
 	Trending(ctx context.Context, campusID, limit int) ([]Place, error)
 }

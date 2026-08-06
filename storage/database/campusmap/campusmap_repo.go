@@ -157,20 +157,7 @@ func (r *Repo) DeletePlace(ctx context.Context, id int) error {
 	return r.db.WithContext(ctx).Delete(&Place{}, id).Error
 }
 
-// IncrementViews 增加地点浏览次数（仅对已发布地点生效）
-func (r *Repo) IncrementViews(ctx context.Context, id int) error {
-	result := r.db.WithContext(ctx).Model(&Place{}).Where("id = ? AND status = ?", id, StatusPublished).
-		UpdateColumn("view_count", gorm.Expr("view_count + 1"))
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
-	}
-	return nil
-}
-
-// Trending 获取热门地点列表（按浏览次数降序，用于首页推荐）
+// Trending 获取热门地点列表（按排序权重降序，用于首页推荐）
 func (r *Repo) Trending(ctx context.Context, campusID, limit int) ([]Place, error) {
 	if limit < 1 || limit > 20 {
 		limit = 8
@@ -181,7 +168,7 @@ func (r *Repo) Trending(ctx context.Context, campusID, limit int) ([]Place, erro
 		q = q.Where("map_places.campus_id = ?", campusID)
 	}
 	err := q.Joins("Category").
-		Order("view_count desc, map_places.sort_order asc, map_places.id asc").Limit(limit).Find(&rows).Error
+		Order("map_places.sort_order asc, map_places.id asc").Limit(limit).Find(&rows).Error
 	return rows, err
 }
 

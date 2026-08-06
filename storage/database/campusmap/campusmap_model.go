@@ -43,7 +43,6 @@ type Place struct {
 	Description string         `json:"description" gorm:"type:text"`
 	Latitude    float64        `json:"latitude" gorm:"not null"`
 	Longitude   float64        `json:"longitude" gorm:"not null"`
-	ViewCount   int64          `json:"view_count" gorm:"not null;default:0;index"`       // 浏览次数
 	SortOrder   int            `json:"sort_order" gorm:"not null;default:0"`              // 排序权重
 	Status      string         `json:"status" gorm:"size:16;not null;default:draft;index"`
 	CreatedAt   time.Time      `json:"created_at"`
