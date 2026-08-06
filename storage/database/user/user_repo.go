@@ -76,14 +76,13 @@ func (r UserRepo) UpdateUserWeChatID(ctx context.Context, userID int, wechatID *
 	return r.db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("wechat_id", wechatID).Error
 }
 
-// UpdateUserQQNumber 更新用户的 QQ 号
-func (r UserRepo) UpdateUserQQNumber(ctx context.Context, userID int, qqNumber *string) error {
-	return r.db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("qq_number", qqNumber).Error
-}
-
-// UpdateUserUsername 更新用户用户名
-func (r UserRepo) UpdateUserUsername(ctx context.Context, userID int, username string) error {
-	return r.db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("username", username).Error
+// UpdateUserProfile 批量更新用户资料字段（仅包含需要变更的列）。
+// 调用方负责校验字段合法性；username 冲突由唯一索引返回 duplicate key 错误。
+func (r UserRepo) UpdateUserProfile(ctx context.Context, userID int, updates map[string]any) error {
+	if len(updates) == 0 {
+		return nil
+	}
+	return r.db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Updates(updates).Error
 }
 
 // UpdateUserPassword 更新用户密码

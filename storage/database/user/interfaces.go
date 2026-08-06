@@ -15,8 +15,7 @@ type UserRepoInterface interface {
 	GetUserByWeChatID(ctx context.Context, wechatID string) (*User, error)
 	UpdateLastLoginTime(ctx context.Context, userID int, lastLoginAt int64) error
 	UpdateUserWeChatID(ctx context.Context, userID int, wechatID *string) error
-	UpdateUserQQNumber(ctx context.Context, userID int, qqNumber *string) error
-	UpdateUserUsername(ctx context.Context, userID int, username string) error
+	UpdateUserProfile(ctx context.Context, userID int, updates map[string]any) error
 	UpdateUserPassword(ctx context.Context, userID int, hashedPassword string) error
 	UpdateUserEmail(ctx context.Context, userID int, email *string) error
 }

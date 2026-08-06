@@ -32,19 +32,18 @@ func (s *Service) UpdateProfile(ctx context.Context, userID string, req *UpdateP
 		return nil, errors.New("用户ID无效")
 	}
 
-	qqNumber := strutil.StringPtr(req.QQNumber)
-	if err := s.userRepo.UpdateUserQQNumber(ctx, uid, qqNumber); err != nil {
-		return nil, fmt.Errorf("更新QQ号失败: %w", err)
-	}
-
+	// 合并 QQ 号与用户名为一次 UPDATE，减少写表次数；用户名未变更时不写入
+	updates := make(map[string]any, 2)
+	updates["qq_number"] = strutil.StringPtr(req.QQNumber)
 	userName := strings.TrimSpace(req.Username)
 	if userName != "" {
-		if err := s.userRepo.UpdateUserUsername(ctx, uid, userName); err != nil {
-			if infrastructure.IsDuplicateKeyError(err) {
-				return nil, errors.New("用户名已存在")
-			}
-			return nil, fmt.Errorf("更新用户名失败: %w", err)
+		updates["username"] = userName
+	}
+	if err := s.userRepo.UpdateUserProfile(ctx, uid, updates); err != nil {
+		if infrastructure.IsDuplicateKeyError(err) {
+			return nil, errors.New("用户名已存在")
 		}
+		return nil, fmt.Errorf("更新资料失败: %w", err)
 	}
 
 	user, err := s.userRepo.GetUserByID(ctx, userID)
