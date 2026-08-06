@@ -25,7 +25,7 @@ func (h *Handler) GetDormTaskInfo(c *gin.Context) {
 		return
 	}
 
-	result, appErr := h.svc.GetDormTaskInfo(userID)
+	result, appErr := h.svc.GetDormTaskInfo(c.Request.Context(), userID)
 	if appErr != nil {
 		response.FailWithError(c, appErr)
 		return
@@ -50,7 +50,7 @@ func (h *Handler) DoDormSign(c *gin.Context) {
 		return
 	}
 
-	result, appErr := h.svc.DoDormSign(userID)
+	result, appErr := h.svc.DoDormSign(c.Request.Context(), userID)
 	if appErr != nil {
 		response.FailWithError(c, appErr)
 		return

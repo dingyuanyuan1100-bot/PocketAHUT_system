@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/domye/campus/assets"
-	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/di"
 	perfapp "github.com/domye/campus/internal/perf_metrics/application"
 	"github.com/domye/campus/internal/shared"
@@ -188,6 +188,9 @@ func main() {
 
 	// Logger flush 剩余日志后关闭（clientFactory 由 defer 兜底关闭，Close 幂等）
 	logger.Stop()
+	if app.Logger != nil {
+		app.Logger.Stop()
+	}
 	storageRedis.CloseRedis(redisClient)
 
 	logger.SysLog("HTTP 服务器已安全关闭")

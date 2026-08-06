@@ -26,7 +26,7 @@ func (s *Service) ensureDormToken(ctx context.Context, sysUserAccount, password 
 	if err == nil && token != nil && token.Token != "" {
 		return token.Token, nil
 	}
-	loginResp, err := s.dormGateway.DormLogin(sysUserAccount, password)
+	loginResp, err := s.dormGateway.DormLogin(ctx, sysUserAccount, password)
 	if err != nil {
 		return "", apperror.WrapAppError(apperror.ErrCodeBindFailed, "登录失败", err)
 	}
@@ -43,21 +43,21 @@ func (s *Service) dormRequest(ctx context.Context, sysUserAccount, password, met
 		return err
 	}
 
-	statusCode, err := s.dormGateway.DoSignedRequest(token, method, path, params, body, result)
+	statusCode, err := s.dormGateway.DoSignedRequest(ctx, token, method, path, params, body, result)
 	if err != nil {
 		return err
 	}
 
 	// 401 则刷新 token 重试
 	if statusCode == 401 {
-		loginResp, err := s.dormGateway.DormLogin(sysUserAccount, password)
+		loginResp, err := s.dormGateway.DormLogin(ctx, sysUserAccount, password)
 		if err != nil {
 			return apperror.WrapAppError(apperror.ErrCodeBindFailed, "重新登录失败", err)
 		}
 		if err := s.sysCredRepo.Set(ctx, sysUserAccount, extSysUserCache.DormSysCode, loginResp.RefreshToken); err != nil {
 			return apperror.WrapAppError(apperror.ErrCodeInternal, "存储凭证失败", err)
 		}
-		_, err = s.dormGateway.DoSignedRequest(loginResp.RefreshToken, method, path, params, body, result)
+		_, err = s.dormGateway.DoSignedRequest(ctx, loginResp.RefreshToken, method, path, params, body, result)
 		if err != nil {
 			return err
 		}
@@ -108,23 +108,24 @@ func (s *Service) getDormTaskInfoRaw(ctx context.Context, sysUserAccount, passwo
 	return &rawResp.Data.DormitoryRegisterVO, nil
 }
 
-// GetDormTaskInfo 获取宿舍任务信息
-func (s *Service) GetDormTaskInfo(userID string) (*DormTaskInfo, *apperror.AppError) {
-	username, plainPwd, appErr := s.resolveDormCreds(context.Background(), userID)
+// GetDormTaskInfo 获取宿舍任务信息。
+// ctx 用于取消传播与超时控制（由 handler 传入请求 context）。
+func (s *Service) GetDormTaskInfo(ctx context.Context, userID string) (*DormTaskInfo, *apperror.AppError) {
+	username, plainPwd, appErr := s.resolveDormCreds(ctx, userID)
 	if appErr != nil {
 		return nil, appErr
 	}
 
-	rawVO, appErr := s.getDormTaskInfoRaw(context.Background(), username, plainPwd)
+	rawVO, appErr := s.getDormTaskInfoRaw(ctx, username, plainPwd)
 	if appErr != nil {
 		return nil, appErr
 	}
 	return rawVO, nil
 }
 
-// DoDormSign 执行签到
-func (s *Service) DoDormSign(userID string) (*DormSignResult, *apperror.AppError) {
-	ctx := context.Background()
+// DoDormSign 执行签到。
+// ctx 用于取消传播与超时控制（由 handler 传入请求 context）。
+func (s *Service) DoDormSign(ctx context.Context, userID string) (*DormSignResult, *apperror.AppError) {
 	username, plainPwd, appErr := s.resolveDormCreds(ctx, userID)
 	if appErr != nil {
 		return nil, appErr

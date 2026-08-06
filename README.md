@@ -17,27 +17,21 @@
 
 ```
 campus
-├── client/              # 外部系统客户端
-│   ├── dorm_client.go       # 晚寝签到系统
-│   ├── electricity_client.go # 电费系统
-│   └── jwxt_client.go       # 教务系统
-├── common/              # 公共工具
-│   ├── constants.go         # 常量定义
-│   ├── env.go               # 环境变量处理
-│   ├── jwt.go               # JWT 认证
-│   └── response.go          # 响应格式化
-├── configs/             # 配置文件
-├── controller/          # 控制器层
-├── docs/                # Swagger 文档
-├── logger/              # 日志模块
-├── middleware/          # 中间件
-├── model/               # 数据模型
-├── router/              # 路由配置
-├── service/             # 业务逻辑层
-├── types/               # 类型定义
-├── web/                 # 前端静态资源
-├── main.go              # 应用入口
-└── .env                 # 环境变量配置
+├── cmd/server/           # 应用入口与 DI 装配
+├── internal/             # 领域模块（interfaces / application / domain / infrastructure）
+│   ├── client/           # 外部系统 HTTP 客户端
+│   ├── di/               # 依赖注入装配
+│   └── <module>/         # 各业务模块（jwxt/dorm/electricity/chaoxing/canteen/...）
+├── config/               # 配置加载
+├── configs/              # 配置文件（config.toml）
+├── middleware/           # 全局中间件（认证/限流/gzip/性能监控）
+├── pkg/                  # 公共库（logger/jwt/httputil/apperror/gopool/...）
+├── router/               # 路由注册
+├── storage/              # 存储层（database / redis 仓库）
+├── assets/               # 前端静态资源（go:embed）
+├── web/                  # 前端构建产物源目录
+├── docs/                 # Swagger 文档
+└── Makefile
 ```
 
 ## 快速开始
@@ -45,41 +39,47 @@ campus
 ### 环境要求
 
 - Go 1.21+
-- MySQL 8.0+
+- PostgreSQL 13+
 - Redis 6.0+
 
 ### 配置
 
-创建 `.env` 文件：
+复制并编辑 `configs/config.toml`：
 
-```env
-# 服务配置
-PORT=3000
-DEBUG=true
-VERSION=v1.0.0
+```toml
+[app]
+config_version = "1"      # 与程序要求的配置版本一致，否则拒绝启动
+gin_mode = "release"      # 或 debug
+port = 3000
+log_dir = "./logs"
+timezone = "Asia/Shanghai"
 
-# 数据库配置
-SQL_DSN=root:password@tcp(localhost:3306)/campus?charset=utf8mb4&parseTime=True&loc=Local
+[database]
+dsn = "host=localhost user=postgres password=xxx dbname=campus sslmode=disable"
+max_idle_conns = 10
+max_open_conns = 50
+max_lifetime = 1800
+sys_password_encrypt_key = "your_encrypt_key"   # 外部系统密码 AES 加密密钥
 
-# Redis 配置
-REDIS_URL=redis://localhost:6379
+[redis]
+conn_string = "redis://localhost:6379/0"
+pool_size = 10
 
-# 电费系统公共账号
-ELECTRICITY_USERNAME=your_username
-ELECTRICITY_PASSWORD=your_password
+[auth]
+jwt_secret = "your_jwt_secret"
+admin_secret = "your_admin_secret"
 
-# 晚寝签到任务ID
-DORM_TASK_ID=your_task_id
+# ... 其余模块（dorm/electricity/wechat/rate_limit/scheduler/perf_metrics 等）按需填写
 ```
 
 ### 运行
 
 ```bash
-# 开发模式
-go run main.go
+# 开发模式（debug=true 时自动生成 Swagger 文档，需要 swag 已安装）
+go run ./cmd/server
 
 # 编译运行
-go build -o campus
+go build -o campus ./cmd/server
 ./campus
 ```
 
@@ -90,7 +90,7 @@ go build -o campus
 ## 技术栈
 
 - **框架**: Gin
-- **ORM**: GORM
+- **ORM**: GORM（PostgreSQL 驱动）
 - **文档**: Swagger (Coco)
 - **缓存**: Redis
-- **认证**: JWT
+- **认证**: JWT（HS256）

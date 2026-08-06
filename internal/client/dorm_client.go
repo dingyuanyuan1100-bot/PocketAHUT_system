@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -31,12 +32,13 @@ func NewDormClient(transport *http.Transport, proxyURL string) DormClient {
 
 // ---------- HTTP 协议交互 ----------
 
-// DormLogin 登录晚寝系统，返回登录响应（不含 Redis 持久化）
-func (c DormClient) DormLogin(sysUserAccount, pwd string) (*dormDomain.DormLoginResponse, error) {
+// DormLogin 登录晚寝系统，返回登录响应（不含 Redis 持久化）。
+func (c DormClient) DormLogin(ctx context.Context, sysUserAccount, pwd string) (*dormDomain.DormLoginResponse, error) {
 	var result dormDomain.DormLoginResponse
 	var errResp map[string]any
 
 	resp, err := c.httpClient.R().
+		SetContext(ctx).
 		SetHeaders(map[string]string{
 			"Authorization": constants.DormBasicAuth,
 			"Content-Type":  "application/x-www-form-urlencoded",
@@ -70,11 +72,12 @@ func (c DormClient) DormLogin(sysUserAccount, pwd string) (*dormDomain.DormLogin
 
 // DoSignedRequest 执行一次带签名的 HTTP 请求，返回状态码和响应体
 // result 为可选的响应体反序列化目标（resty 的 SetResult）
-func (c DormClient) DoSignedRequest(token, method, path string, params map[string]string, body, result any) (int, error) {
+func (c DormClient) DoSignedRequest(ctx context.Context, token, method, path string, params map[string]string, body, result any) (int, error) {
 	parsedURL, _ := url.Parse(path)
 	apiPath := parsedURL.Path
 
 	req := c.httpClient.R().
+		SetContext(ctx).
 		SetHeader("FlySource-Auth", "bearer "+token).
 		SetHeader("FlySource-sign", GenerateDormSign(apiPath, token))
 

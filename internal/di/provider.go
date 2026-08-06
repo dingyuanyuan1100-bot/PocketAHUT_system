@@ -65,7 +65,7 @@ func Init(in *Input) *Result {
 	svcs := initServices(in, r)
 	registrants := initModules(in, r, svcs)
 	registrants = append(registrants, initScheduler(in, r, svcs))
-	return &Result{Registrants: registrants}
+	return &Result{Registrants: registrants, Logger: in.Logger}
 }
 
 // initRepos 初始化所有存储仓库。

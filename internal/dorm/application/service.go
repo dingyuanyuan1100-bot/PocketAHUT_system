@@ -1,6 +1,8 @@
 package application
 
 import (
+	"context"
+
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/shared"
 	sharedDomain "github.com/domye/campus/internal/shared/domain"
@@ -12,9 +14,10 @@ import (
 
 // DormGateway 晚寝系统 HTTP 接口，只负责单次请求，不包含 Token 管理和重试。
 // Token 管理和 401 重试由 Service 层编排。
+// ctx 贯穿所有方法，用于取消传播与超时控制。
 type DormGateway interface {
-	DormLogin(sysUserAccount string, password string) (*dormDomain.DormLoginResponse, error)
-	DoSignedRequest(token, method, path string, params map[string]string, body any, result any) (int, error)
+	DormLogin(ctx context.Context, sysUserAccount string, password string) (*dormDomain.DormLoginResponse, error)
+	DoSignedRequest(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error)
 }
 
 // Service 宿舍领域服务

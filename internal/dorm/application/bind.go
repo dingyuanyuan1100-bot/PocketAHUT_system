@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"time"
 
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
 	"github.com/domye/campus/internal/shared"
@@ -14,7 +15,7 @@ import (
 
 // BindDorm 绑定晚寝系统
 func (s *Service) BindDorm(ctx context.Context, userID, sysUserAccount, password string) (*dormDomain.DormBindResponse, *apperror.AppError) {
-	loginResp, err := s.dormGateway.DormLogin(sysUserAccount, password)
+	loginResp, err := s.dormGateway.DormLogin(ctx, sysUserAccount, password)
 	if err != nil {
 		s.recorder.RecordLogin(&shared.LoginParams{
 			UserID:     userID,
@@ -50,7 +51,8 @@ func (s *Service) BindDorm(ctx context.Context, userID, sysUserAccount, password
 		SysCode:  extSysUserCache.DormSysCode,
 		Username: loginResp.Username,
 		NickName: loginResp.NickName,
-		BindTime: int64(loginResp.ExpiresIn),
+		// BindTime 语义为绑定时间戳（Unix 秒），而非 token 有效期。
+		BindTime: time.Now().Unix(),
 	}, nil
 }
 
