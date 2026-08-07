@@ -8,7 +8,6 @@ import (
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/library/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/httputil"
 	"github.com/go-resty/resty/v2"
 )
 
@@ -32,7 +31,6 @@ func (s *Service) SearchBooks(keyword string, page int) (*SearchResponse, error)
 	params := url.Values{}
 	params.Set("q", keyword)
 	params.Set("t", "any")
-	page = httputil.NormalizePage(page)
 	params.Set("page", strconv.Itoa(page))
 
 	searchURL := client.LibraryBaseURL + searchURI + "?" + params.Encode()

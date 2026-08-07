@@ -3,6 +3,7 @@ package interfaces
 import (
 	"strconv"
 
+	"github.com/domye/campus/internal/canteen/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
@@ -14,11 +15,11 @@ import (
 
 // CommentHandler 评论 HTTP 处理器
 type CommentHandler struct {
-	svc CommentServiceInterface
+	svc *application.CommentService
 }
 
 // NewCommentHandler 创建评论处理器
-func NewCommentHandler(svc CommentServiceInterface) *CommentHandler {
+func NewCommentHandler(svc *application.CommentService) *CommentHandler {
 	return &CommentHandler{svc: svc}
 }
 

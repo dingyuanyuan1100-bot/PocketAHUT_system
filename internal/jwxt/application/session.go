@@ -2,8 +2,6 @@ package application
 
 import (
 	"context"
-	"fmt"
-	"net/url"
 	"time"
 
 	"github.com/domye/campus/internal/client"
@@ -145,10 +143,7 @@ func (s *Service) jwxtRequestViaVPN(ctx context.Context, userID, method, path st
 		return nil, err
 	}
 
-	vpnURL, err := s.buildJwxtVPNURL(path, params)
-	if err != nil {
-		return nil, err
-	}
+	vpnURL := vpncasDomain.BuildJwxtURL(path, params)
 
 	return vpnMgr.Proxy(ctx, vpncasApp.VpnProxyRequest{
 		VpnUser:       vpnUser,
@@ -177,10 +172,7 @@ func (s *Service) jwxtRequestViaVPNWithUser(ctx context.Context, sysUser *extSys
 		return nil, err
 	}
 
-	vpnURL, err := s.buildJwxtVPNURL(path, params)
-	if err != nil {
-		return nil, err
-	}
+	vpnURL := vpncasDomain.BuildJwxtURL(path, params)
 
 	return vpnMgr.Proxy(ctx, vpncasApp.VpnProxyRequest{
 		VpnUser:       vpnUser,
@@ -199,28 +191,4 @@ func (s *Service) requireVpnManager() (vpncasApp.VpnSessionManager, error) {
 		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "智慧校园服务未初始化")
 	}
 	return s.vpnCasService, nil
-}
-
-// buildJwxtVPNURL 构建 jwxt 的 VPN 代理 URL（补充 /jsxsd 前缀 + 查询参数）
-func (s *Service) buildJwxtVPNURL(path string, params map[string]string) (string, error) {
-	info, ok := vpncasDomain.VpnHashMapping["jwxt"]
-	if !ok {
-		return "", fmt.Errorf("未知的系统标识: jwxt")
-	}
-	u := vpncasDomain.BuildVpnURL(info.Host, "/jsxsd"+ensureLeadingSlash(path), info.Protocol)
-	if len(params) > 0 {
-		q := url.Values{}
-		for k, v := range params {
-			q.Set(k, v)
-		}
-		u += "?" + q.Encode()
-	}
-	return u, nil
-}
-
-func ensureLeadingSlash(path string) string {
-	if len(path) == 0 || path[0] != '/' {
-		return "/" + path
-	}
-	return path
 }

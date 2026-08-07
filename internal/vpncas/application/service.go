@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
-	"strings"
 	"sync"
 	"time"
 
@@ -384,23 +383,6 @@ func (s *Service) requestWithSync(ctx context.Context, account, password string,
 	if syncCookies := s.cookieSync(ctx, account, password, cookies, info.Host, info.Protocol, "/", false); syncCookies != nil {
 		maps.Copy(cookies, syncCookies)
 	}
-	vpnURL := buildVpnURL(info.Protocol, info.Hash, path, queryParams)
+	vpnURL := vpncasDomain.BuildVpnURLWithParams(info.Host, path, info.Protocol, queryParams)
 	return s.proxyWithRelogin(ctx, account, password, cookies, method, vpnURL, formBody, headers)
-}
-
-// ---------- 工具函数 ----------
-
-func buildVpnURL(protocol, hash, path string, queryParams map[string]string) string {
-	if !strings.HasPrefix(path, "/") {
-		path = "/" + path
-	}
-	vpnURL := fmt.Sprintf("%s/%s/%s%s", client.VpnCasBaseURL, protocol, hash, path)
-	if len(queryParams) > 0 {
-		params := url.Values{}
-		for k, v := range queryParams {
-			params.Set(k, v)
-		}
-		vpnURL += "?" + params.Encode()
-	}
-	return vpnURL
 }

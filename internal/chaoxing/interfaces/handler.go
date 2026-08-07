@@ -1,8 +1,6 @@
 package interfaces
 
 import (
-	"context"
-
 	"github.com/gin-gonic/gin"
 
 	"github.com/domye/campus/internal/chaoxing/application"
@@ -10,21 +8,13 @@ import (
 	"github.com/domye/campus/pkg/response"
 )
 
-// ServiceInterface 学习通业务接口，便于测试 mock
-type ServiceInterface interface {
-	GetCourses(ctx context.Context, userID string) (*application.CoursesResponse, error)
-	GetWorks(ctx context.Context, userID string) (*application.WorksResponse, error)
-	GetUnfinishedWorks(ctx context.Context, userID string) (*application.WorksResponse, error)
-	GetCourseWorks(ctx context.Context, userID, courseID, clazzID, cpi string) (*application.CourseWorkDetail, error)
-}
-
 // Handler 学习通 HTTP 处理器
 type Handler struct {
-	svc ServiceInterface
+	svc *application.Service
 }
 
 // NewHandler 创建学习通处理器
-func NewHandler(svc ServiceInterface) *Handler {
+func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 

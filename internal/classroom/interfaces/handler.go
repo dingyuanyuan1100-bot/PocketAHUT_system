@@ -2,24 +2,18 @@ package interfaces
 
 import (
 	"github.com/domye/campus/internal/classroom/application"
-	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 )
 
-// ServiceInterface 空教室业务接口，便于测试 mock
-type ServiceInterface interface {
-	QueryFree(req *application.FreeRequest) ([]application.FreeRow, *apperror.AppError)
-}
-
 // Handler 空教室 HTTP 处理器
 type Handler struct {
-	svc ServiceInterface
+	svc *application.Service
 }
 
 // NewHandler 创建空教室处理器
-func NewHandler(s ServiceInterface) *Handler {
+func NewHandler(s *application.Service) *Handler {
 	return &Handler{svc: s}
 }
 

@@ -174,16 +174,16 @@ func TestMergeCookieMaps(t *testing.T) {
 
 func TestBuildJwxtVPNURL(t *testing.T) {
 	// 已含 /jsxsd 前缀不应重复
-	u1 := buildJwxtVPNURL(vpncasDomain.LoginToXkPath, nil)
+	u1 := vpncasDomain.BuildJwxtURL(vpncasDomain.LoginToXkPath, nil)
 	wantPrefix := "https://vpncas.ahut.edu.cn/http/" + vpncasDomain.VpnHashMapping["jwxt"].Hash + "/jsxsd/xk/LoginToXk"
 	if u1 != wantPrefix {
-		t.Errorf("buildJwxtVPNURL(LoginToXkPath) = %q, want %q", u1, wantPrefix)
+		t.Errorf("BuildJwxtURL(LoginToXkPath) = %q, want %q", u1, wantPrefix)
 	}
 
 	// 无 /jsxsd 前缀应自动补充
-	u2 := buildJwxtVPNURL("/kscj/cjcx_list", map[string]string{"kksj": "2026-2027-1"})
+	u2 := vpncasDomain.BuildJwxtURL("/kscj/cjcx_list", map[string]string{"kksj": "2026-2027-1"})
 	if len(u2) <= len(wantPrefix) || u2[:len("https://vpncas.ahut.edu.cn/http/"+vpncasDomain.VpnHashMapping["jwxt"].Hash+"/jsxsd/kscj/cjcx_list")] != "https://vpncas.ahut.edu.cn/http/"+vpncasDomain.VpnHashMapping["jwxt"].Hash+"/jsxsd/kscj/cjcx_list" {
-		t.Errorf("buildJwxtVPNURL 自动补 /jsxsd 失败: %q", u2)
+		t.Errorf("BuildJwxtURL 自动补 /jsxsd 失败: %q", u2)
 	}
 }
 

@@ -5,7 +5,8 @@ import (
 	"crypto/cipher"
 	"encoding/hex"
 	"fmt"
-	"sync"
+	"net/url"
+	"strings"
 )
 
 // VPN Hash 算法
@@ -18,18 +19,23 @@ const (
 	vpnIv     = "wrdvpnisthebest!"                 // 16 字节初始向量
 )
 
-// hashCache 已计算过的域名 → hash 缓存，避免每次请求重复 AES 加密
-var hashCache sync.Map
+// hashCache 固定域名 → hash 预计算缓存（包初始化时填满，运行期只读，天然并发安全）。
+// 不用 len(VpnHashMapping) 初始化以避免与 VpnHashMapping 的初始化依赖循环。
+var hashCache = make(map[string]string)
+
+func init() {
+	for _, info := range VpnHashMapping {
+		hashCache[info.Host] = computeDomainHash(info.Host)
+	}
+}
 
 // DomainToVpnHash 内部域名 → VPN Hash
-// 使用 AES-128-CFB 加密，兼容 webvpn-converter 项目；结果按域名缓存
+// 使用 AES-128-CFB 加密，兼容 webvpn-converter 项目；结果按固定域名缓存
 func DomainToVpnHash(domain string) string {
-	if cached, ok := hashCache.Load(domain); ok {
-		return cached.(string)
+	if hash, ok := hashCache[domain]; ok {
+		return hash
 	}
-	hash := computeDomainHash(domain)
-	hashCache.Store(domain, hash)
-	return hash
+	return computeDomainHash(domain)
 }
 
 func computeDomainHash(domain string) string {
@@ -104,6 +110,28 @@ func BuildVpnURL(domain, path, protocol string) string {
 		path = "/" + path
 	}
 	return fmt.Sprintf("https://vpncas.ahut.edu.cn/%s/%s%s", protocol, hash, path)
+}
+
+// BuildVpnURLWithParams 构建 VPN 代理 URL（含查询参数），复用 BuildVpnURL。
+func BuildVpnURLWithParams(domain, path, protocol string, params map[string]string) string {
+	u := BuildVpnURL(domain, path, protocol)
+	if len(params) > 0 {
+		q := url.Values{}
+		for k, v := range params {
+			q.Set(k, v)
+		}
+		u += "?" + q.Encode()
+	}
+	return u
+}
+
+// BuildJwxtURL 构建 jwxt 的 VPN 代理 URL（自动补 /jsxsd 前缀 + 查询参数；已含前缀不重复）。
+func BuildJwxtURL(path string, params map[string]string) string {
+	info := VpnHashMapping["jwxt"]
+	if !strings.HasPrefix(path, "/jsxsd") {
+		path = "/jsxsd" + path
+	}
+	return BuildVpnURLWithParams(info.Host, path, info.Protocol, params)
 }
 
 // rightPad 将数据补齐到 segmentSize 的倍数，填充字符 '0'

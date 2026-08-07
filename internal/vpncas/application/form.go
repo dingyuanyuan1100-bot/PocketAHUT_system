@@ -2,9 +2,7 @@ package application
 
 import (
 	"context"
-	"fmt"
 	"maps"
-	"net/url"
 	"strings"
 
 	"github.com/domye/campus/internal/client"
@@ -25,7 +23,7 @@ func (s *Service) loginViaForm(ctx context.Context, sysUserAccount, password, vp
 
 	// 通过 VPN 提交教务系统登录表单
 	loginBody, err := vpnClient.ProxyRequest(ctx, "POST",
-		buildJwxtVPNURL(vpncasDomain.LoginToXkPath, nil), vpnCookies,
+		vpncasDomain.BuildJwxtURL(vpncasDomain.LoginToXkPath, nil), vpnCookies,
 		map[string]string{
 			"userAccount": sysUserAccount, "userPassword": "",
 			"encoded": client.BuildEncoded(sysUserAccount, password),
@@ -44,7 +42,7 @@ func (s *Service) loginViaForm(ctx context.Context, sysUserAccount, password, vp
 			return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园重新登录失败", err)
 		}
 		loginBody, err = vpnClient.ProxyRequest(ctx, "POST",
-			buildJwxtVPNURL(vpncasDomain.LoginToXkPath, nil), vpnCookies,
+			vpncasDomain.BuildJwxtURL(vpncasDomain.LoginToXkPath, nil), vpnCookies,
 			map[string]string{
 				"userAccount": sysUserAccount, "userPassword": "",
 				"encoded": client.BuildEncoded(sysUserAccount, password),
@@ -65,29 +63,6 @@ func (s *Service) loginViaForm(ctx context.Context, sysUserAccount, password, vp
 	postAuthCookies := s.cookieSync(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/", true)
 
 	return mergeCookieMaps(vpnCookies, preAuthCookies, postAuthCookies), nil
-}
-
-// buildJwxtVPNURL 构建 jwxt 的 VPN 代理 URL（补充 /jsxsd 前缀 + 查询参数）
-func buildJwxtVPNURL(path string, params map[string]string) string {
-	info, ok := vpncasDomain.VpnHashMapping["jwxt"]
-	if !ok {
-		return ""
-	}
-	if !strings.HasPrefix(path, "/") {
-		path = "/" + path
-	}
-	if !strings.HasPrefix(path, "/jsxsd") {
-		path = "/jsxsd" + path
-	}
-	u := fmt.Sprintf("%s/%s/%s%s", client.VpnCasBaseURL, info.Protocol, info.Hash, path)
-	if len(params) > 0 {
-		q := url.Values{}
-		for k, v := range params {
-			q.Set(k, v)
-		}
-		u += "?" + q.Encode()
-	}
-	return u
 }
 
 // mergeCookieMaps 合并多个 cookie map（后者覆盖前者）

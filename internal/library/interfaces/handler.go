@@ -2,25 +2,19 @@ package interfaces
 
 import (
 	"github.com/domye/campus/internal/library/application"
-	"github.com/domye/campus/pkg/httputil"
-	"github.com/gin-gonic/gin"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
+	"github.com/gin-gonic/gin"
 )
-
-// ServiceInterface 图书馆业务接口，便于测试 mock
-type ServiceInterface interface {
-	SearchBooks(keyword string, page int) (*application.SearchResponse, error)
-	GetBookDetail(id string) (*application.BookDetail, error)
-}
 
 // Handler 图书馆 HTTP 处理器
 type Handler struct {
-	svc ServiceInterface
+	svc *application.Service
 }
 
 // NewHandler 创建图书馆处理器
-func NewHandler(s ServiceInterface) *Handler {
+func NewHandler(s *application.Service) *Handler {
 	return &Handler{svc: s}
 }
 

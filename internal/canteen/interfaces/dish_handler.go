@@ -98,7 +98,7 @@ func (h *Handler) CreateDish(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/dish/{id} [put]
 func (h *Handler) UpdateDish(c *gin.Context) {
-	id := httputil.GetPathInt(c, "id")
+	id := httputil.GetPathPositiveInt(c, "id")
 	if id <= 0 {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的菜品ID"))
 		return
@@ -124,7 +124,7 @@ func (h *Handler) UpdateDish(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/dish/{id} [delete]
 func (h *Handler) DeleteDish(c *gin.Context) {
-	id := httputil.GetPathInt(c, "id")
+	id := httputil.GetPathPositiveInt(c, "id")
 	if id <= 0 {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的菜品ID"))
 		return

@@ -215,18 +215,6 @@ func (c *VpnCasClient) GetLocation(ctx context.Context, cookies map[string]strin
 
 // ---------- 工具函数 ----------
 
-// BuildVPNURL 根据系统标识和内部路径构建 VPN 代理 URL
-func (c *VpnCasClient) BuildVPNURL(system, internalPath string) (string, error) {
-	info, ok := vpncasDomain.VpnHashMapping[system]
-	if !ok {
-		return "", fmt.Errorf("未知的系统标识: %s", system)
-	}
-	if !strings.HasPrefix(internalPath, "/") {
-		internalPath = "/" + internalPath
-	}
-	return fmt.Sprintf("%s/%s/%s%s", VpnCasBaseURL, info.Protocol, info.Hash, internalPath), nil
-}
-
 // GetVpnBaseURL 返回 VPN 网关基础地址
 func (c *VpnCasClient) GetVpnBaseURL() string {
 	return VpnCasBaseURL

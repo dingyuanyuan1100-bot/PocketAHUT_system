@@ -59,7 +59,7 @@ func (h *Handler) CreateCategory(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/dish-category/{id} [put]
 func (h *Handler) UpdateCategory(c *gin.Context) {
-	id := httputil.GetPathInt(c, "id")
+	id := httputil.GetPathPositiveInt(c, "id")
 	if id <= 0 {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的分类ID"))
 		return
@@ -85,7 +85,7 @@ func (h *Handler) UpdateCategory(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/dish-category/{id} [delete]
 func (h *Handler) DeleteCategory(c *gin.Context) {
-	id := httputil.GetPathInt(c, "id")
+	id := httputil.GetPathPositiveInt(c, "id")
 	if id <= 0 {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的分类ID"))
 		return

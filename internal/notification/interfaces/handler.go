@@ -1,8 +1,6 @@
 package interfaces
 
 import (
-	"context"
-
 	"github.com/domye/campus/internal/notification/application"
 	notifDomain "github.com/domye/campus/internal/notification/domain"
 	"github.com/domye/campus/pkg/apperror"
@@ -11,22 +9,13 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ServiceInterface 通知公告业务接口，便于测试 mock
-type ServiceInterface interface {
-	GetLatest(ctx context.Context, since string) (*application.LatestVO, error)
-	List(ctx context.Context, q *application.Query) (*apperror.PaginatedRows, error)
-	Create(ctx context.Context, req *notifDomain.CreateNotificationReq) (*application.VO, error)
-	Update(ctx context.Context, id int, req *notifDomain.UpdateNotificationReq) (*application.VO, error)
-	Delete(ctx context.Context, id int) error
-}
-
 // Handler 通知公告 HTTP 处理器
 type Handler struct {
-	svc ServiceInterface
+	svc *application.Service
 }
 
 // NewHandler 创建通知公告处理器
-func NewHandler(svc ServiceInterface) *Handler {
+func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 

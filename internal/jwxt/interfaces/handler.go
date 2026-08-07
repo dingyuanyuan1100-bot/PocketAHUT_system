@@ -1,8 +1,6 @@
 package interfaces
 
 import (
-	"context"
-
 	"github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
 	"github.com/domye/campus/middleware"
@@ -14,28 +12,13 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ServiceInterface 教务系统业务接口，便于测试 mock
-type ServiceInterface interface {
-	BindJwxt(ctx context.Context, userID, sysUserAccount, password string) (*application.JwxtBindResponse, error)
-	GetJwxtTextbooks(ctx context.Context, userID string, params application.JwxtTextbookRequest) ([]application.JwxtTextbookItem, error)
-	GetJwxtGradesWithPlan(ctx context.Context, userID string, params application.JwxtGradeQueryRequest) ([]application.JwxtGradeResponse, error)
-	GetJwxtGradeDetail(ctx context.Context, userID string, params application.JwxtGradeDetailRequest) (*application.JwxtGradeDetailResponse, error)
-	GetJwxtExamSchedule(ctx context.Context, userID string, params application.JwxtExamScheduleRequest) ([]application.JwxtExamScheduleResponse, error)
-	GetJwxtTrainingPlan(ctx context.Context, userID string, filter application.JwxtTrainingPlanFilter) ([]application.JwxtTrainingPlanItem, error)
-	GetJwxtClassSchedule(ctx context.Context, userID string, params application.JwxtClassScheduleRequest) ([]byte, error)
-	GetJwxtRankingProof(ctx context.Context, userID string, dyz string) (*application.JwxtRankingProofResponse, error)
-	// jwxtapp 智慧教务 JSON 通道
-	QueryJwxtAppGrade(ctx context.Context, userID, semester string) (*application.JwxtAppGradeResult, error)
-	QueryJwxtAppSchedule(ctx context.Context, userID, semester string) ([]application.JwxtAppCourse, error)
-}
-
 // Handler 教务系统 HTTP 处理器
 type Handler struct {
-	svc ServiceInterface
+	svc *application.Service
 }
 
 // NewHandler 创建教务系统 HTTP 处理器
-func NewHandler(svc ServiceInterface) *Handler {
+func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 

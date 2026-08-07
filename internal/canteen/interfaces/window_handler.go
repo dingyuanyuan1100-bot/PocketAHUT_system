@@ -71,7 +71,7 @@ func (h *Handler) CreateWindow(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/window/{id} [put]
 func (h *Handler) UpdateWindow(c *gin.Context) {
-	id := httputil.GetPathInt(c, "id")
+	id := httputil.GetPathPositiveInt(c, "id")
 	if id <= 0 {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的窗口ID"))
 		return
@@ -97,7 +97,7 @@ func (h *Handler) UpdateWindow(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/window/{id} [delete]
 func (h *Handler) DeleteWindow(c *gin.Context) {
-	id := httputil.GetPathInt(c, "id")
+	id := httputil.GetPathPositiveInt(c, "id")
 	if id <= 0 {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的窗口ID"))
 		return
