@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/strutil"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
@@ -128,9 +127,6 @@ func (s *Service) Compare(ctx context.Context, q *CompareQuery) (*CompareRespons
 	if err := s.cacheRepo.GetCompare(ctx, paramsHash, &cached); err == nil {
 		return &cached, nil
 	}
-
-	q.Page = httputil.NormalizePage(q.Page)
-	q.Size = httputil.NormalizeSize(q.Size)
 
 	order := "dishes.price asc"
 	if q.Sort == "desc" {

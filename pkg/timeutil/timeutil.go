@@ -6,6 +6,12 @@ import (
 	"time"
 )
 
+// GetTimeString 返回紧凑时间戳字符串（格式 20060102150405 + 纳秒尾数），用于 request_id 等唯一标识。
+func GetTimeString() string {
+	now := time.Now().UTC()
+	return fmt.Sprintf("%s%d", now.Format("20060102150405"), now.UnixNano()%1e9)
+}
+
 // TodayZero 返回今天 00:00:00 的本地时间，用于日期边界比较。
 func TodayZero() time.Time {
 	now := time.Now()

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/domye/campus/pkg/constants"
-	"github.com/domye/campus/pkg/httputil"
 
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
@@ -134,9 +133,6 @@ func (cs *CommentService) Create(ctx context.Context, windowID, userID int, cont
 
 // ListByWindow 获取窗口评论列表
 func (cs *CommentService) ListByWindow(ctx context.Context, windowID, page, size, currentUserID int) (total int64, list []CommentVO, err error) {
-	page = httputil.NormalizePage(page)
-	size = httputil.NormalizeSize(size)
-
 	total, comments, err := cs.dbRepo.ListByWindow(ctx, windowID, page, size)
 	if err != nil {
 		return 0, nil, err
@@ -194,9 +190,6 @@ func (cs *CommentService) AdminApprove(ctx context.Context, commentID int, statu
 
 // AdminList 管理员评论列表
 func (cs *CommentService) AdminList(ctx context.Context, page, size int, statusFilter string) (total int64, rows []CommentAdminListRow, err error) {
-	page = httputil.NormalizePage(page)
-	size = httputil.NormalizeSize(size)
-
 	total, err = cs.dbRepo.AdminCount(ctx, statusFilter)
 	if err != nil {
 		return 0, nil, err

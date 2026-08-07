@@ -128,7 +128,7 @@ func (h *Handler) AdminSaveCategory(c *gin.Context) {
 	if !httputil.BindJSON(c, &req) {
 		return
 	}
-	if id := httputil.GetPathInt(c, "id"); id > 0 {
+	if id := httputil.GetPathPositiveInt(c, "id"); id > 0 {
 		req.ID = id
 	}
 	vo, err := h.svc.SaveCategory(c.Request.Context(), &req)
@@ -208,7 +208,7 @@ func (h *Handler) AdminSavePlace(c *gin.Context) {
 	if !httputil.BindJSON(c, &req) {
 		return
 	}
-	if id := httputil.GetPathInt(c, "id"); id > 0 {
+	if id := httputil.GetPathPositiveInt(c, "id"); id > 0 {
 		req.ID = id
 	}
 	row, err := h.svc.SavePlace(c.Request.Context(), &req)

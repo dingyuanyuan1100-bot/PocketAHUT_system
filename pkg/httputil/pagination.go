@@ -32,12 +32,6 @@ func NormalizeSize(size int) int {
 	return size
 }
 
-// GetPathInt 从路径参数中提取整数值
-func GetPathInt(c *gin.Context, name string) int {
-	v, _ := strconv.Atoi(c.Param(name))
-	return v
-}
-
 // GetPathPositiveInt 从路径参数中提取正整数，解析失败或非正数返回 0。
 // 供 Handler 解析资源 ID 时复用，避免重复的 Atoi + 合法性判断。
 func GetPathPositiveInt(c *gin.Context, name string) int {

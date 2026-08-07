@@ -1,12 +1,10 @@
 package netutil
 
 import (
-	"fmt"
 	"log"
 	"net"
 	"os"
 	"strings"
-	"time"
 )
 
 func GetNetworkIps() []string {
@@ -78,9 +76,4 @@ func IsRunningInContainer() bool {
 	}
 
 	return false
-}
-
-func GetTimeString() string {
-	now := time.Now().UTC()
-	return fmt.Sprintf("%s%d", now.Format("20060102150405"), now.UnixNano()%1e9)
 }

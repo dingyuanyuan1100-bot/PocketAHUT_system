@@ -7,8 +7,8 @@ import (
 	"runtime/debug"
 
 	"github.com/domye/campus/pkg/constants"
-	"github.com/domye/campus/pkg/netutil"
 	"github.com/domye/campus/pkg/strutil"
+	"github.com/domye/campus/pkg/timeutil"
 	"github.com/gin-gonic/gin"
 )
 
@@ -22,7 +22,7 @@ var _bp = func() string {
 
 func RequestId() func(c *gin.Context) {
 	return func(c *gin.Context) {
-		id := netutil.GetTimeString() + _bp + strutil.GetRandomString(8)
+		id := timeutil.GetTimeString() + _bp + strutil.GetRandomString(8)
 		c.Set(constants.RequestIdKey, id)
 		ctx := context.WithValue(c.Request.Context(), constants.RequestIdContextKey, id)
 		c.Request = c.Request.WithContext(ctx)
