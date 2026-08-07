@@ -64,24 +64,15 @@ func (s *Service) BindDormRoom(ctx context.Context, userID int, req *DormBinding
 		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "房间号必须为3位数字")
 	}
 
-	existing, err := s.dormRepo.GetDormBindingByUserID(ctx, userID)
-	if err == nil && existing != nil {
-		existing.Xiaoqu = req.Xiaoqu
-		existing.LdId = req.LdId
-		existing.RoomNo = req.RoomNo
-		if err := s.dormRepo.UpdateDormBinding(ctx, existing); err != nil {
-			return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "更新宿舍绑定失败", err)
-		}
-	} else {
-		binding := &dormDB.DormBinding{
-			UserID: userID,
-			Xiaoqu: req.Xiaoqu,
-			LdId:   req.LdId,
-			RoomNo: req.RoomNo,
-		}
-		if err := s.dormRepo.CreateDormBinding(ctx, binding); err != nil {
-			return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "创建宿舍绑定失败", err)
-		}
+	binding := &dormDB.DormBinding{
+		UserID: userID,
+		Xiaoqu: req.Xiaoqu,
+		LdId:   req.LdId,
+		RoomNo: req.RoomNo,
+	}
+	// 一次写路径完成更新/插入（user_id 唯一索引），避免先查后改
+	if err := s.dormRepo.UpsertDormBinding(ctx, binding); err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "保存宿舍绑定失败", err)
 	}
 
 	return &DormBindingResponse{

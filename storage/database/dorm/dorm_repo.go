@@ -24,14 +24,22 @@ func (r DormRepo) GetDormBindingByUserID(ctx context.Context, userID int) (*Dorm
 	return &binding, nil
 }
 
-// CreateDormBinding 创建宿舍绑定
-func (r DormRepo) CreateDormBinding(ctx context.Context, binding *DormBinding) error {
+// UpsertDormBinding 按 user_id 唯一索引更新或插入宿舍绑定（避免先查后改的读放大）。
+func (r DormRepo) UpsertDormBinding(ctx context.Context, binding *DormBinding) error {
+	result := r.db.WithContext(ctx).Model(&DormBinding{}).
+		Where("user_id = ?", binding.UserID).
+		Updates(map[string]any{
+			"xiaoqu": binding.Xiaoqu,
+			"ld_id":  binding.LdId,
+			"room_no": binding.RoomNo,
+		})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected > 0 {
+		return nil
+	}
 	return r.db.WithContext(ctx).Create(binding).Error
-}
-
-// UpdateDormBinding 更新宿舍绑定
-func (r DormRepo) UpdateDormBinding(ctx context.Context, binding *DormBinding) error {
-	return r.db.WithContext(ctx).Save(binding).Error
 }
 
 // DeleteDormBinding 删除宿舍绑定
