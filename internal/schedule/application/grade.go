@@ -17,7 +17,6 @@ import (
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/timeutil"
 	userDB "github.com/domye/campus/storage/database/user"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
 // ---------- 成绩任务 ----------
@@ -51,10 +50,6 @@ func gradeHash(grades []jwxtApp.JwxtGradeResponse) string {
 }
 
 func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskSchedule) error {
-	if ok, _ := s.extSysUserRepo.HasBinding(ctx, fmt.Sprintf("%d", cfg.UserID), extSysUserCache.JwxtSysCode); !ok {
-		return fmt.Errorf("用户未绑定教务系统")
-	}
-
 	uid := fmt.Sprintf("%d", cfg.UserID)
 
 	// 教务请求超时控制：防止因教务系统无响应导致 goroutine 泄漏，与 client 层统一超时

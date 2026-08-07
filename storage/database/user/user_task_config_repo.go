@@ -118,14 +118,6 @@ func (r UserTaskConfigRepo) GetTaskScheduleByID(ctx context.Context, taskConfigI
 	return &schedule, nil
 }
 
-// EnsureTaskRuntime 初始化单个任务运行状态；若记录已存在则不覆盖已有运行信息，仅在 next_run_at 为 0 时补齐。
-func (r UserTaskConfigRepo) EnsureTaskRuntime(ctx context.Context, taskConfigID int, nextRunAt int64) error {
-	return ensureTaskRuntime(r.db.WithContext(ctx), TaskRuntimeSeed{
-		TaskConfigID: taskConfigID,
-		NextRunAt:    nextRunAt,
-	})
-}
-
 // EnsureTaskRuntimes 批量初始化任务运行状态，供调度器启动时补齐缺失 runtime。
 func (r UserTaskConfigRepo) EnsureTaskRuntimes(ctx context.Context, seeds []TaskRuntimeSeed) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -187,31 +179,6 @@ func (r UserTaskConfigRepo) UpdateTaskRuntimeAfterRun(ctx context.Context, input
 		Create(&runtime).Error
 }
 
-// CreateElectricityTask 创建电费任务配置
-func (r UserElectricityTaskConfigRepo) CreateElectricityTask(ctx context.Context, input UserElectricityTaskCreate) error {
-	return r.createElectricityTaskConfig(ctx, &UserTaskConfig{
-		UserID:               input.UserID,
-		Enabled:              input.Enabled,
-		WindowStartMinute:    input.WindowStartMinute,
-		WindowEndMinute:      input.WindowEndMinute,
-		CheckIntervalMinutes: input.CheckIntervalMinutes,
-	}, &UserElectricityTaskConfig{
-		AirRemindThreshold:  input.AirRemindThreshold,
-		RoomRemindThreshold: input.RoomRemindThreshold,
-	})
-}
-
-// GetElectricityTaskConfig 获取用户电费任务配置查询结果
-func (r UserElectricityTaskConfigRepo) GetElectricityTaskConfig(ctx context.Context, userID int) (*UserElectricityTaskResult, error) {
-	var cfg UserElectricityTaskResult
-	err := electricityTaskConfigQuery(r.db, ctx).
-		Where("utc.user_id = ?", userID).
-		First(&cfg).Error
-	if err != nil {
-		return nil, err
-	}
-	return &cfg, nil
-}
 
 // UpsertElectricityTask 创建或更新电费任务配置。
 func (r UserElectricityTaskConfigRepo) UpsertElectricityTask(ctx context.Context, input UserElectricityTaskUpdate) error {
@@ -227,33 +194,6 @@ func (r UserElectricityTaskConfigRepo) UpsertElectricityTask(ctx context.Context
 	})
 }
 
-// DeleteElectricityTaskConfig 删除用户电费任务配置
-func (r UserElectricityTaskConfigRepo) DeleteElectricityTaskConfig(ctx context.Context, userID int) error {
-	return deleteTypedTaskConfig(r.db, ctx, userID, TaskTypeElectricity)
-}
-
-// CreateGradeTask 创建成绩任务配置
-func (r UserGradeTaskConfigRepo) CreateGradeTask(ctx context.Context, input UserGradeTaskCreate) error {
-	return r.createGradeTaskConfig(ctx, &UserTaskConfig{
-		UserID:               input.UserID,
-		Enabled:              input.Enabled,
-		WindowStartMinute:    input.WindowStartMinute,
-		WindowEndMinute:      input.WindowEndMinute,
-		CheckIntervalMinutes: input.CheckIntervalMinutes,
-	}, &UserGradeTaskConfig{})
-}
-
-// GetGradeTaskConfig 获取用户成绩任务配置查询结果
-func (r UserGradeTaskConfigRepo) GetGradeTaskConfig(ctx context.Context, userID int) (*UserGradeTaskResult, error) {
-	var cfg UserGradeTaskResult
-	err := gradeTaskConfigQuery(r.db, ctx).
-		Where("utc.user_id = ?", userID).
-		First(&cfg).Error
-	if err != nil {
-		return nil, err
-	}
-	return &cfg, nil
-}
 
 // UpsertGradeTask 创建或更新成绩任务配置。
 func (r UserGradeTaskConfigRepo) UpsertGradeTask(ctx context.Context, input UserGradeTaskUpdate) error {
@@ -266,26 +206,6 @@ func (r UserGradeTaskConfigRepo) UpsertGradeTask(ctx context.Context, input User
 	}, &UserGradeTaskConfig{})
 }
 
-// DeleteGradeTaskConfig 删除用户成绩任务配置
-func (r UserGradeTaskConfigRepo) DeleteGradeTaskConfig(ctx context.Context, userID int) error {
-	return deleteTypedTaskConfig(r.db, ctx, userID, TaskTypeGrade)
-}
-
-// createElectricityTaskConfig 在事务中创建通用任务配置和电费任务详情配置。
-func (r UserElectricityTaskConfigRepo) createElectricityTaskConfig(ctx context.Context, taskCfg *UserTaskConfig, elecCfg *UserElectricityTaskConfig) error {
-	taskCfg.TaskType = TaskTypeElectricity
-	if err := taskCfg.Validate(); err != nil {
-		return err
-	}
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(taskCfg).Error; err != nil {
-			return err
-		}
-		elecCfg.TaskConfigID = taskCfg.ID
-		elecCfg.TaskType = TaskTypeElectricity
-		return tx.Create(elecCfg).Error
-	})
-}
 
 // upsertElectricityTaskConfig 在事务中创建或更新通用任务配置和电费任务详情配置。
 func (r UserElectricityTaskConfigRepo) upsertElectricityTaskConfig(ctx context.Context, taskCfg *UserTaskConfig, elecCfg *UserElectricityTaskConfig) error {
@@ -331,21 +251,6 @@ func (r UserElectricityTaskConfigRepo) upsertElectricityTaskConfig(ctx context.C
 	})
 }
 
-// createGradeTaskConfig 在事务中创建通用任务配置和成绩任务详情配置。
-func (r UserGradeTaskConfigRepo) createGradeTaskConfig(ctx context.Context, taskCfg *UserTaskConfig, gradeCfg *UserGradeTaskConfig) error {
-	taskCfg.TaskType = TaskTypeGrade
-	if err := taskCfg.Validate(); err != nil {
-		return err
-	}
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(taskCfg).Error; err != nil {
-			return err
-		}
-		gradeCfg.TaskConfigID = taskCfg.ID
-		gradeCfg.TaskType = TaskTypeGrade
-		return tx.Create(gradeCfg).Error
-	})
-}
 
 // upsertGradeTaskConfig 在事务中创建或更新通用任务配置和成绩任务详情配置。
 func (r UserGradeTaskConfigRepo) upsertGradeTaskConfig(ctx context.Context, taskCfg *UserTaskConfig, gradeCfg *UserGradeTaskConfig) error {
@@ -386,36 +291,6 @@ func (r UserGradeTaskConfigRepo) upsertGradeTaskConfig(ctx context.Context, task
 			DoUpdates: clause.AssignmentColumns([]string{"task_type"}),
 		}).Create(gradeCfg).Error
 	})
-}
-
-// electricityTaskConfigQuery 构造电费任务配置联表查询，只选择对外结果 DTO 需要的字段。
-func electricityTaskConfigQuery(db *gorm.DB, ctx context.Context) *gorm.DB {
-	return db.WithContext(ctx).
-		Table("user_task_configs AS utc").
-		Select(`
-			utc.enabled,
-			utc.window_start_minute,
-			utc.window_end_minute,
-			utc.check_interval_minutes,
-			uetc.air_remind_threshold,
-			uetc.room_remind_threshold
-		`).
-		Joins("INNER JOIN user_electricity_task_configs AS uetc ON uetc.task_config_id = utc.id").
-		Where("utc.task_type = ?", TaskTypeElectricity)
-}
-
-// gradeTaskConfigQuery 构造成绩任务配置联表查询，只选择对外结果 DTO 需要的字段。
-func gradeTaskConfigQuery(db *gorm.DB, ctx context.Context) *gorm.DB {
-	return db.WithContext(ctx).
-		Table("user_task_configs AS utc").
-		Select(`
-			utc.enabled,
-			utc.window_start_minute,
-			utc.window_end_minute,
-			utc.check_interval_minutes
-		`).
-		Joins("INNER JOIN user_grade_task_configs AS ugtc ON ugtc.task_config_id = utc.id").
-		Where("utc.task_type = ?", TaskTypeGrade)
 }
 
 // taskScheduleQuery 构造调度器所需的通用任务配置 + runtime + 电费阈值投影查询。

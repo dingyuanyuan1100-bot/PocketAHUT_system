@@ -71,16 +71,6 @@ func (r ExtUserRepo) GetSysUserByUsername(ctx context.Context, username, sysCode
 	return &sysUser, nil
 }
 
-// HasBinding 检查是否有某个系统的绑定
-func (r ExtUserRepo) HasBinding(ctx context.Context, userID, sysCode string) (bool, error) {
-    var count int64
-    err := r.db.WithContext(ctx).
-        Model(&SysUser{}).
-        Where("user_id = ? AND sys_code = ?", userID, sysCode).
-        Count(&count).Error
-    return count > 0, err
-}
-
 // UpdateVpnEnabled 更新指定系统绑定的 VPN 开关
 func (r ExtUserRepo) UpdateVpnEnabled(ctx context.Context, userID, sysCode string, enabled *bool) error {
 	return r.db.WithContext(ctx).Model(&SysUser{}).

@@ -55,13 +55,8 @@ func NewService(jwxtClient JwxtGateway, vpnCasService vpncasApp.VpnSessionManage
 	}
 }
 
-// resolveJwxtCreds 根据用户ID获取教务系统绑定账号并解密密码
-// 仅直连模式使用；forceVpn 模式走 resolveVpnByUserID + SSO，不依赖 jwxt 绑定
-func (s *Service) resolveJwxtCreds(ctx context.Context, userID string) (sysUserAccount, password string, err error) {
-	sysUser, err := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, extSysUserCache.JwxtSysCode)
-	if err != nil {
-		return "", "", apperror.NewAppError(apperror.ErrCodeNotBound, "未绑定教务系统")
-	}
+// decryptJwxtCreds 从已加载的教务绑定记录解密账号密码（不查库，配合 JwxtRequest 复用查询）。
+func decryptJwxtCreds(sysUser *extSysUserDB.SysUser) (sysUserAccount, password string, err error) {
 	plainPwd, derr := infrastructure.DecryptSysPassword(sysUser.Password)
 	if derr != nil {
 		return "", "", apperror.WrapAppError(apperror.ErrCodeInternal, "密码解密失败", derr)
@@ -95,28 +90,22 @@ func (s *Service) resolveVPNCreds(ctx context.Context, sysUserAccount string) (s
 	return vpnUser.Username, plainPwd, nil
 }
 
-// isVpnEnabled 检查当前请求是否走 VPN 代理
-// 全局配置 forceVpn=true 时强制 VPN；否则按用户级 vpn_enabled 开关。
-func (s *Service) isVpnEnabled(ctx context.Context, userID string) bool {
-	if s.vpnCasService == nil {
-		return false
-	}
-	if s.forceVpn {
-		return true
-	}
-	sysUser, err := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, extSysUserCache.JwxtSysCode)
-	if err != nil || sysUser.VpnEnabled == nil {
-		return false
-	}
-	return *sysUser.VpnEnabled
-}
-
 // ---------- 通用请求入口 ----------
 
 // JwxtRequest 通用请求（自动 session 管理 + 重试，VPN/直连自适应）
+// 一次解析 jwxt 绑定（含 vpn_enabled 开关），按需分发 VPN/直连，避免同一请求重复查库。
 func (s *Service) JwxtRequest(ctx context.Context, userID, method, path string, params map[string]string) ([]byte, error) {
-	if s.isVpnEnabled(ctx, userID) {
+	if s.forceVpn && s.vpnCasService != nil {
 		return s.jwxtRequestViaVPN(ctx, userID, method, path, params)
 	}
-	return s.jwxtRequestDirect(ctx, userID, method, path, params)
+
+	sysUser, err := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, extSysUserCache.JwxtSysCode)
+	if err != nil {
+		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "未绑定教务系统")
+	}
+
+	if s.vpnCasService != nil && sysUser.VpnEnabled != nil && *sysUser.VpnEnabled {
+		return s.jwxtRequestViaVPNWithUser(ctx, sysUser, method, path, params)
+	}
+	return s.jwxtRequestDirectWithUser(ctx, sysUser, method, path, params)
 }

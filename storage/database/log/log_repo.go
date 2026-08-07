@@ -16,59 +16,6 @@ func NewLogRepo(db *gorm.DB) *LogRepo {
 	return &LogRepo{db}
 }
 
-func (r *LogRepo) CreateLoginLog(log *LoginLog) error {
-	return r.db.Create(log).Error
-}
-
-func (r *LogRepo) BatchCreateLoginLogModels(logs []LoginLog) error {
-	if len(logs) == 0 {
-		return nil
-	}
-	return r.db.CreateInBatches(logs, 500).Error
-}
-
-func (r *LogRepo) CreateOperationLog(log *OperationLog) error {
-	return r.db.Create(log).Error
-}
-
-func (r *LogRepo) BatchCreateOperationLogModels(logs []OperationLog) error {
-	if len(logs) == 0 {
-		return nil
-	}
-	return r.db.CreateInBatches(logs, 500).Error
-}
-
-// ---------- 统计查询 ----------
-
-// CountDistinctUserIDs 统计某时间后的不同用户数
-func (r *LogRepo) CountDistinctUserIDs(ctx context.Context, since time.Time) (int64, error) {
-	var count int64
-	err := r.db.WithContext(ctx).Model(&OperationLog{}).
-		Where("created_at >= ? AND user_id != ''", since).
-		Distinct("user_id").
-		Count(&count).Error
-	return count, err
-}
-
-// CountDistinctIPs 统计某时间后的不同 IP 数
-func (r *LogRepo) CountDistinctIPs(ctx context.Context, since time.Time) (int64, error) {
-	var count int64
-	err := r.db.WithContext(ctx).Model(&OperationLog{}).
-		Where("created_at >= ?", since).
-		Distinct("ip").
-		Count(&count).Error
-	return count, err
-}
-
-// CountOperationLogsByRange 统计指定时间范围内的操作日志数
-func (r *LogRepo) CountOperationLogsByRange(ctx context.Context, start, end time.Time) (int64, error) {
-	var count int64
-	err := r.db.WithContext(ctx).Model(&OperationLog{}).
-		Where("created_at >= ? AND created_at < ?", start, end).
-		Count(&count).Error
-	return count, err
-}
-
 // ---------- 日志查询 ----------
 
 // LoginLogFilter 登录日志查询过滤条件

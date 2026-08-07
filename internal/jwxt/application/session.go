@@ -13,6 +13,7 @@ import (
 	"github.com/domye/campus/pkg/backoff"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/strutil"
+	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	logDB "github.com/domye/campus/storage/database/log"
 )
 
@@ -78,24 +79,23 @@ func (s *Service) ensureSession(ctx context.Context, sysUserAccount, password st
 
 // ---------- 请求入口 ----------
 
-// jwxtRequestDirect 直连模式请求
-func (s *Service) jwxtRequestDirect(ctx context.Context, userID, method, path string, params map[string]string) ([]byte, error) {
+// jwxtRequestDirectWithUser 直连模式请求（复用已解析的 jwxt 绑定，避免重复查询）。
+func (s *Service) jwxtRequestDirectWithUser(ctx context.Context, sysUser *extSysUserDB.SysUser, method, path string, params map[string]string) ([]byte, error) {
+	sysUserAccount, password, err := decryptJwxtCreds(sysUser)
+	if err != nil {
+		return nil, err
+	}
 	var doFn doDirectFn = func(cookies map[string]string) ([]byte, string, error) {
 		return s.jwxtClient.DoRequest(ctx, cookies, method, path, params)
 	}
-	return s.jwxtDirectWithRetry(ctx, userID, doFn)
+	return s.jwxtDirectWithRetry(ctx, sysUserAccount, password, doFn)
 }
 
 // doDirectFn 执行一次直连请求，返回 body、新 sessionID 和错误。
 type doDirectFn func(cookies map[string]string) ([]byte, string, error)
 
-// jwxtDirectWithRetry 直连请求通用重试逻辑：凭证解析 → session 确保 → 请求 → session 过期重试
-func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID string, doFn doDirectFn) ([]byte, error) {
-	sysUserAccount, password, err := s.resolveJwxtCreds(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-
+// jwxtDirectWithRetry 直连请求通用重试逻辑：session 确保 → 请求 → session 过期重试
+func (s *Service) jwxtDirectWithRetry(ctx context.Context, sysUserAccount, password string, doFn doDirectFn) ([]byte, error) {
 	currentSessionID, cookies, err := s.ensureSession(ctx, sysUserAccount, password, false)
 	if err != nil {
 		return nil, err
@@ -133,35 +133,48 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID string, doFn d
 	return body, nil
 }
 
-// jwxtRequestViaVPN 通过 VPN 代理请求教务系统
-// 凭证解析在 jwxt（业务领域），重试编排与 SSO/表单登录下沉到 vpncas 包
+// jwxtRequestViaVPN forceVpn 模式通过 VPN 代理请求教务系统（仅 VPN 绑定，SSO 自动登录）。
 func (s *Service) jwxtRequestViaVPN(ctx context.Context, userID, method, path string, params map[string]string) ([]byte, error) {
 	vpnMgr, err := s.requireVpnManager()
 	if err != nil {
 		return nil, err
 	}
 
-	var (
-		sysUserAccount, password string
-		vpnUser, vpnPass         string
-	)
+	vpnUser, vpnPass, err := s.resolveVpnByUserID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 
-	if s.forceVpn {
-		// forceVpn：仅 VPN 绑定，SSO 自动登录，无需 jwxt 绑定查询
-		vpnUser, vpnPass, err = s.resolveVpnByUserID(ctx, userID)
-		if err != nil {
-			return nil, err
-		}
-		sysUserAccount = vpnUser
-	} else {
-		sysUserAccount, password, err = s.resolveJwxtCreds(ctx, userID)
-		if err != nil {
-			return nil, err
-		}
-		vpnUser, vpnPass, err = s.resolveVPNCreds(ctx, sysUserAccount)
-		if err != nil {
-			return nil, err
-		}
+	vpnURL, err := s.buildJwxtVPNURL(path, params)
+	if err != nil {
+		return nil, err
+	}
+
+	return vpnMgr.Proxy(ctx, vpncasApp.VpnProxyRequest{
+		VpnUser:       vpnUser,
+		VpnPass:       vpnPass,
+		Method:        method,
+		URL:           vpnURL,
+		LoginAccount:  vpnUser,
+		LoginPassword: vpnPass,
+		IsExpired:     vpncasApp.IsJwxtSessionExpired,
+	})
+}
+
+// jwxtRequestViaVPNWithUser 通过 VPN 代理请求教务系统（复用已解析的 jwxt 绑定，避免重复查询）。
+func (s *Service) jwxtRequestViaVPNWithUser(ctx context.Context, sysUser *extSysUserDB.SysUser, method, path string, params map[string]string) ([]byte, error) {
+	vpnMgr, err := s.requireVpnManager()
+	if err != nil {
+		return nil, err
+	}
+
+	sysUserAccount, password, err := decryptJwxtCreds(sysUser)
+	if err != nil {
+		return nil, err
+	}
+	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx, sysUserAccount)
+	if err != nil {
+		return nil, err
 	}
 
 	vpnURL, err := s.buildJwxtVPNURL(path, params)

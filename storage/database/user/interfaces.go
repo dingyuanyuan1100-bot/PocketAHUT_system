@@ -39,7 +39,6 @@ type UserTaskConfigRepoInterface interface {
 	DisableTaskConfig(ctx context.Context, taskConfigID int) error
 	ListEnabledTaskSchedules(ctx context.Context) ([]UserTaskSchedule, error)
 	GetTaskScheduleByID(ctx context.Context, taskConfigID int) (*UserTaskSchedule, error)
-	EnsureTaskRuntime(ctx context.Context, taskConfigID int, nextRunAt int64) error
 	EnsureTaskRuntimes(ctx context.Context, seeds []TaskRuntimeSeed) error
 	UpdateTaskRuntimeNextRunAt(ctx context.Context, taskConfigID int, nextRunAt int64) error
 	UpdateTaskRuntimeAfterRun(ctx context.Context, input TaskRuntimeUpdate) error
@@ -47,16 +46,10 @@ type UserTaskConfigRepoInterface interface {
 
 // UserElectricityTaskConfigRepoInterface 用户电费任务配置仓库接口
 type UserElectricityTaskConfigRepoInterface interface {
-	CreateElectricityTask(ctx context.Context, input UserElectricityTaskCreate) error
-	GetElectricityTaskConfig(ctx context.Context, userID int) (*UserElectricityTaskResult, error)
 	UpsertElectricityTask(ctx context.Context, input UserElectricityTaskUpdate) error
-	DeleteElectricityTaskConfig(ctx context.Context, userID int) error
 }
 
 // UserGradeTaskConfigRepoInterface 用户成绩任务配置仓库接口
 type UserGradeTaskConfigRepoInterface interface {
-	CreateGradeTask(ctx context.Context, input UserGradeTaskCreate) error
-	GetGradeTaskConfig(ctx context.Context, userID int) (*UserGradeTaskResult, error)
 	UpsertGradeTask(ctx context.Context, input UserGradeTaskUpdate) error
-	DeleteGradeTaskConfig(ctx context.Context, userID int) error
 }

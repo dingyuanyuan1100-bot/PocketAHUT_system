@@ -50,25 +50,6 @@ func NewRepo(db *gorm.DB) *Repo {
 	return &Repo{db: db}
 }
 
-func (r *Repo) UpsertMetric(metric *PerfMetric) error {
-	if metric == nil || metric.RequestCount == 0 {
-		return nil
-	}
-	return r.db.Clauses(clause.OnConflict{
-		Columns: []clause.Column{
-			{Name: "dimension"},
-			{Name: "name"},
-			{Name: "bucket_ts"},
-		},
-		DoUpdates: clause.Assignments(map[string]interface{}{
-			"request_count":    gorm.Expr("perf_metrics.request_count + ?", metric.RequestCount),
-			"success_count":    gorm.Expr("perf_metrics.success_count + ?", metric.SuccessCount),
-			"error_count":      gorm.Expr("perf_metrics.error_count + ?", metric.ErrorCount),
-			"total_latency_ms": gorm.Expr("perf_metrics.total_latency_ms + ?", metric.TotalLatencyMs),
-		}),
-	}).Create(metric).Error
-}
-
 func (r *Repo) QueryMetrics(dimension, name string, startTs, endTs int64) ([]PerfMetric, error) {
 	var metrics []PerfMetric
 	err := r.db.Model(&PerfMetric{}).
