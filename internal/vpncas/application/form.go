@@ -61,8 +61,8 @@ func (s *Service) loginViaForm(ctx context.Context, sysUserAccount, password, vp
 		return nil, apperror.NewAppError(apperror.ErrCodeLoginFailed, "教务系统登录失败，请检查密码")
 	}
 
-	// 获取登录后的 session
-	postAuthCookies := s.cookieSyncWithCookies(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
+	// 获取登录后的 session（必须强制同步，不能命中 preAuth 的缓存）
+	postAuthCookies := s.cookieSyncForce(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
 
 	return mergeCookieMaps(vpnCookies, preAuthCookies, postAuthCookies), nil
 }

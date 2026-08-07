@@ -1,10 +1,15 @@
 package application
 
 import (
+	"context"
 	"encoding/base64"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/domye/campus/internal/client"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
+	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
 func TestIsJwxtLoggedInBody(t *testing.T) {
@@ -202,6 +207,141 @@ func TestExtractIdTokenMissing(t *testing.T) {
 	ticket := "h." + base64.RawURLEncoding.EncodeToString([]byte(payload)) + ".s"
 	if _, err := extractIdToken(ticket); err == nil {
 		t.Error("expected error for missing idToken")
+	}
+}
+
+type syncGatewayStub struct {
+	triggerCount int32
+	syncCount    int32
+	syncBody     []byte
+	bodyQueue    [][]byte
+}
+
+func (s *syncGatewayStub) LoginFlow(context.Context, string, string) (map[string]string, error) {
+	return nil, nil
+}
+
+func (s *syncGatewayStub) CookieSyncRequest(context.Context, map[string]string, string, string, string) ([]byte, error) {
+	n := atomic.AddInt32(&s.syncCount, 1)
+	if len(s.bodyQueue) > 0 {
+		idx := int(n - 1)
+		if idx >= len(s.bodyQueue) {
+			idx = len(s.bodyQueue) - 1
+		}
+		return s.bodyQueue[idx], nil
+	}
+	if s.syncBody != nil {
+		return s.syncBody, nil
+	}
+	time.Sleep(20 * time.Millisecond)
+	return nil, nil
+}
+
+func (s *syncGatewayStub) ProxyRequest(context.Context, string, string, map[string]string, map[string]string, map[string]string) ([]byte, error) {
+	return nil, nil
+}
+
+func (s *syncGatewayStub) TriggerSession(context.Context, map[string]string, string, string) {
+	atomic.AddInt32(&s.triggerCount, 1)
+}
+
+func (s *syncGatewayStub) GetLocation(context.Context, map[string]string, string) (string, error) {
+	return "", nil
+}
+
+var _ client.VpnCasGateway = (*syncGatewayStub)(nil)
+
+// fakeSysCredRepo 凭证仓库替身，仅用于避免缓存命中测试触碰真实 Redis。
+type fakeSysCredRepo struct{}
+
+func (f *fakeSysCredRepo) Get(ctx context.Context, userID, sysCode string) (*extSysUserCache.SysCredential, error) {
+	return nil, nil
+}
+
+func (f *fakeSysCredRepo) All(ctx context.Context, userID string) (extSysUserCache.SysCredentials, error) {
+	return nil, nil
+}
+
+func (f *fakeSysCredRepo) Set(ctx context.Context, userID, sysCode, token string) error {
+	return nil
+}
+
+func (f *fakeSysCredRepo) Delete(ctx context.Context, userID, sysCode string) error {
+	return nil
+}
+
+func (f *fakeSysCredRepo) GetElectricityCredential(ctx context.Context) (map[string]string, error) {
+	return nil, nil
+}
+
+func (f *fakeSysCredRepo) SetElectricityCredential(ctx context.Context, cookies map[string]string) error {
+	return nil
+}
+
+var _ extSysUserCache.SysCredentialRepoInterface = (*fakeSysCredRepo)(nil)
+
+func TestCookieSyncConcurrentRequestsShareUpstreamCall(t *testing.T) {
+	stub := &syncGatewayStub{}
+	svc := &Service{vpnClient: stub}
+
+	const requestCount = 8
+	done := make(chan struct{}, requestCount)
+	for i := 0; i < requestCount; i++ {
+		go func() {
+			svc.cookieSyncWithCookies(context.Background(), "user", "pass", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/")
+			done <- struct{}{}
+		}()
+	}
+	for i := 0; i < requestCount; i++ {
+		<-done
+	}
+
+	if got := atomic.LoadInt32(&stub.triggerCount); got != 1 {
+		t.Fatalf("TriggerSession calls = %d, want 1", got)
+	}
+	if got := atomic.LoadInt32(&stub.syncCount); got != 1 {
+		t.Fatalf("CookieSyncRequest calls = %d, want 1", got)
+	}
+}
+
+func TestCookieSyncSuccessCached(t *testing.T) {
+	stub := &syncGatewayStub{syncBody: []byte("JSESSIONID=abc; SERVERID=pc")}
+	svc := &Service{
+		vpnClient:   stub,
+		sysCredRepo: &fakeSysCredRepo{},
+		syncCache:   make(map[string]syncCacheEntry),
+		syncTTL:     time.Minute,
+	}
+
+	svc.cookieSyncWithCookies(context.Background(), "user", "pass", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/")
+	svc.cookieSyncWithCookies(context.Background(), "user", "pass", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/")
+
+	if got := atomic.LoadInt32(&stub.syncCount); got != 1 {
+		t.Fatalf("CookieSyncRequest calls = %d, want 1 (第二次应命中缓存)", got)
+	}
+}
+
+// TestCookieSyncForceSkipsCache 登录流程的 post-auth 同步必须跳过缓存，避免返回登录前旧 cookie。
+func TestCookieSyncForceSkipsCache(t *testing.T) {
+	stub := &syncGatewayStub{bodyQueue: [][]byte{
+		[]byte("JSESSIONID=old; SERVERID=pre"),
+		[]byte("JSESSIONID=new; SERVERID=post"),
+	}}
+	svc := &Service{
+		vpnClient:   stub,
+		sysCredRepo: &fakeSysCredRepo{},
+		syncCache:   make(map[string]syncCacheEntry),
+		syncTTL:     time.Minute,
+	}
+
+	svc.cookieSyncWithCookies(context.Background(), "user", "pass", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/")
+	got := svc.cookieSyncForce(context.Background(), "user", "pass", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/")
+
+	if got["JSESSIONID"] != "new" {
+		t.Fatalf("force 同步应返回登录后新 cookie, got %v", got)
+	}
+	if n := atomic.LoadInt32(&stub.syncCount); n != 2 {
+		t.Fatalf("CookieSyncRequest calls = %d, want 2 (force 必须再次请求上游)", n)
 	}
 }
 

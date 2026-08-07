@@ -7,6 +7,8 @@ import (
 	"maps"
 	"net/url"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/domye/campus/internal/client"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
@@ -24,15 +26,34 @@ type Service struct {
 	vpnClient      client.VpnCasGateway
 	loginGroup     singleflight.Group
 	extSysUserRepo *extSysUserDB.ExtUserRepo
-	sysCredRepo    *extSysUserCache.SysCredentialRepo
+
+	// Cookie 同步短缓存：同一业务窗口内对同一目标系统只做一次 TriggerSession + /wengine-vpn/cookie。
+	syncMu    sync.Mutex
+	syncCache map[string]syncCacheEntry
+	syncGroup singleflight.Group
+	syncTTL   time.Duration
+
+	sysCredRepo extSysUserCache.SysCredentialRepoInterface
 }
 
+// syncCacheEntry Cookie 同步缓存条目。
+type syncCacheEntry struct {
+	cookies map[string]string
+	at      time.Time
+}
+
+// cookieSyncCacheTTL Cookie 同步结果缓存有效期。
+// 覆盖并发/短窗口内的重复同步；VPN 会话变化（重登）后最多等待一个 TTL 即重新同步。
+const cookieSyncCacheTTL = 30 * time.Second
+
 // NewService 创建 VPN 网关业务服务
-func NewService(c client.VpnCasGateway, extSysUserRepo *extSysUserDB.ExtUserRepo, sysCredRepo *extSysUserCache.SysCredentialRepo) *Service {
+func NewService(c client.VpnCasGateway, extSysUserRepo *extSysUserDB.ExtUserRepo, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
 	return &Service{
 		vpnClient:      c,
 		extSysUserRepo: extSysUserRepo,
 		sysCredRepo:    sysCredRepo,
+		syncCache:      make(map[string]syncCacheEntry),
+		syncTTL:        cookieSyncCacheTTL,
 	}
 }
 
@@ -231,7 +252,80 @@ func (s *Service) loginVPNWithCreds(ctx context.Context, sysUserAccount, passwor
 
 // ---------- 内部：Cookie 同步 ----------
 
+// cookieSyncWithCookies 针对目标系统执行 Cookie 同步：带短 TTL 缓存并按 key 合并并发（singleflight）。
 func (s *Service) cookieSyncWithCookies(ctx context.Context, account, password string, cookies map[string]string, host, scheme, path string) map[string]string {
+	return s.cookieSync(ctx, account, password, cookies, host, scheme, path, false)
+}
+
+// cookieSyncForce 强制同步（跳过缓存读）：登录流程在认证前后对同一目标系统同步两次时，
+// post-auth 同步必须拿到登录后的新 cookie，不能命中 pre-auth 缓存。
+// 同步结果仍会更新普通缓存，供后续业务请求复用。
+func (s *Service) cookieSyncForce(ctx context.Context, account, password string, cookies map[string]string, host, scheme, path string) map[string]string {
+	return s.cookieSync(ctx, account, password, cookies, host, scheme, path, true)
+}
+
+func (s *Service) cookieSync(ctx context.Context, account, password string, cookies map[string]string, host, scheme, path string, force bool) map[string]string {
+	cacheKey := cookieSyncCacheKey(account, host, scheme, path)
+	if !force {
+		if synced := s.cachedCookieSync(cacheKey); synced != nil {
+			maps.Copy(cookies, synced)
+			return synced
+		}
+	}
+
+	// singleflight 合并并发 miss：同一目标系统同一时间只允许一次上游同步。
+	// force 使用独立 flight key，不与普通同步合并（语义要求强制请求上游）。
+	flightKey := cacheKey
+	if force {
+		flightKey = "force:" + cacheKey
+	}
+	v, _, _ := s.syncGroup.Do(flightKey, func() (any, error) {
+		// 等待期间可能已有其他请求写入缓存，二次检查避免重复同步（force 跳过）。
+		if !force {
+			if synced := s.cachedCookieSync(cacheKey); synced != nil {
+				return synced, nil
+			}
+		}
+		synced := s.doCookieSync(ctx, account, password, cookies, host, scheme, path)
+		if len(synced) == 0 {
+			// 空结果视为异常，不缓存，下次调用继续尝试。
+			return nil, nil
+		}
+		s.storeCookieSync(cacheKey, synced)
+		return synced, nil
+	})
+	if v == nil {
+		return nil
+	}
+	synced := v.(map[string]string)
+	maps.Copy(cookies, synced)
+	return synced
+}
+
+// cachedCookieSync 读取未过期的 Cookie 同步缓存；过期条目惰性删除。
+func (s *Service) cachedCookieSync(key string) map[string]string {
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
+	entry, ok := s.syncCache[key]
+	if !ok {
+		return nil
+	}
+	if time.Since(entry.at) >= s.syncTTL {
+		delete(s.syncCache, key)
+		return nil
+	}
+	return entry.cookies
+}
+
+// storeCookieSync 写入 Cookie 同步缓存。
+func (s *Service) storeCookieSync(key string, synced map[string]string) {
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
+	s.syncCache[key] = syncCacheEntry{cookies: synced, at: time.Now()}
+}
+
+// doCookieSync 实际执行一次 Cookie 同步（不含缓存与并发合并）。
+func (s *Service) doCookieSync(ctx context.Context, account, password string, cookies map[string]string, host, scheme, path string) map[string]string {
 	if _, ok := cookies["wrdvpn_upstream_ip"]; !ok {
 		cookies["wrdvpn_upstream_ip"] = client.VpnUpstreamIPDefault
 	}
@@ -261,6 +355,11 @@ func (s *Service) cookieSyncWithCookies(ctx context.Context, account, password s
 		_ = s.saveCookies(ctx, account, cookies)
 	}
 	return result
+}
+
+// cookieSyncCacheKey Cookie 同步缓存 key：账号 + 目标系统（host/scheme/path）。
+func cookieSyncCacheKey(account, host, scheme, path string) string {
+	return account + "|" + host + "|" + scheme + "|" + path
 }
 
 // ---------- 内部：代理请求（含重试） ----------

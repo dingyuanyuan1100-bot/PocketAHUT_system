@@ -41,8 +41,8 @@ func (s *Service) loginViaSSO(ctx context.Context, vpnUser, vpnPass string, vpnC
 		return nil, errors.New("SSO 自动登录未生效")
 	}
 
-	// 4. 通过 cookie 同步通道取回会话（尽力而为，部分场景下 VPN 网关自动注入会话）
-	postAuthCookies := s.cookieSyncWithCookies(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
+	// 4. 通过 cookie 同步通道取回会话（登录后必须强制同步，不能命中第 1 步的 pre-auth 缓存）
+	postAuthCookies := s.cookieSyncForce(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
 
 	return mergeCookieMaps(vpnCookies, postAuthCookies), nil
 }
