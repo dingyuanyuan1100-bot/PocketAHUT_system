@@ -44,7 +44,7 @@ func (r UserRepo) GetUsersByIDs(ctx context.Context, ids []int) (map[int]*User, 
 	}
 
 	var users []User
-	if err := r.db.WithContext(ctx).Where("id IN ?", ids).Find(&users).Error; err != nil {
+	if err := buildUsersByIDsQuery(r.db.WithContext(ctx), ids).Find(&users).Error; err != nil {
 		return nil, err
 	}
 
@@ -54,6 +54,13 @@ func (r UserRepo) GetUsersByIDs(ctx context.Context, ids []int) (map[int]*User, 
 	}
 
 	return userMap, nil
+}
+
+func buildUsersByIDsQuery(db *gorm.DB, ids []int) *gorm.DB {
+	var users User
+	return db.Model(&users).
+		Select([]string{"id", "username"}).
+		Where("id IN ?", ids)
 }
 
 // GetUserByEmail 根据电子邮箱查询用户

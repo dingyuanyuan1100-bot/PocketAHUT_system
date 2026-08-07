@@ -83,9 +83,9 @@ func (r UserTaskConfigRepo) GetTaskConfigID(ctx context.Context, userID int, tas
 	return id, err
 }
 
-// DeleteTaskConfig 删除用户指定类型的任务配置。
+// DeleteTaskConfig 删除用户指定类型的任务配置；记录不存在时视为删除成功。
 func (r UserTaskConfigRepo) DeleteTaskConfig(ctx context.Context, userID int, taskType string) error {
-	return deleteTypedTaskConfig(r.db, ctx, userID, taskType)
+	return buildTaskConfigDelete(r.db.WithContext(ctx), userID, taskType).Error
 }
 
 // DisableTaskConfig 禁用指定任务配置(连续失败自动禁用场景)。
@@ -118,15 +118,25 @@ func (r UserTaskConfigRepo) GetTaskScheduleByID(ctx context.Context, taskConfigI
 	return &schedule, nil
 }
 
+const taskRuntimeBatchSize = 100
+
 // EnsureTaskRuntimes 批量初始化任务运行状态，供调度器启动时补齐缺失 runtime。
+// 支持并发调用：冲突和 next_run_at 保留规则由 PostgreSQL 原子处理。
 func (r UserTaskConfigRepo) EnsureTaskRuntimes(ctx context.Context, seeds []TaskRuntimeSeed) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		for _, seed := range seeds {
-			if err := ensureTaskRuntime(tx, seed); err != nil {
-				return err
-			}
-		}
+	if len(seeds) == 0 {
 		return nil
+	}
+
+	runtimes := make([]UserTaskRuntime, 0, len(seeds))
+	for _, seed := range mergeTaskRuntimeSeeds(seeds) {
+		runtimes = append(runtimes, UserTaskRuntime{
+			TaskConfigID: seed.TaskConfigID,
+			NextRunAt:    seed.NextRunAt,
+		})
+	}
+
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return buildTaskRuntimeBatchUpsert(tx).Create(&runtimes).Error
 	})
 }
 
@@ -179,7 +189,6 @@ func (r UserTaskConfigRepo) UpdateTaskRuntimeAfterRun(ctx context.Context, input
 		Create(&runtime).Error
 }
 
-
 // UpsertElectricityTask 创建或更新电费任务配置。
 func (r UserElectricityTaskConfigRepo) UpsertElectricityTask(ctx context.Context, input UserElectricityTaskUpdate) error {
 	return r.upsertElectricityTaskConfig(ctx, &UserTaskConfig{
@@ -194,7 +203,6 @@ func (r UserElectricityTaskConfigRepo) UpsertElectricityTask(ctx context.Context
 	})
 }
 
-
 // UpsertGradeTask 创建或更新成绩任务配置。
 func (r UserGradeTaskConfigRepo) UpsertGradeTask(ctx context.Context, input UserGradeTaskUpdate) error {
 	return r.upsertGradeTaskConfig(ctx, &UserTaskConfig{
@@ -205,7 +213,6 @@ func (r UserGradeTaskConfigRepo) UpsertGradeTask(ctx context.Context, input User
 		CheckIntervalMinutes: input.CheckIntervalMinutes,
 	}, &UserGradeTaskConfig{})
 }
-
 
 // upsertElectricityTaskConfig 在事务中创建或更新通用任务配置和电费任务详情配置。
 func (r UserElectricityTaskConfigRepo) upsertElectricityTaskConfig(ctx context.Context, taskCfg *UserTaskConfig, elecCfg *UserElectricityTaskConfig) error {
@@ -250,7 +257,6 @@ func (r UserElectricityTaskConfigRepo) upsertElectricityTaskConfig(ctx context.C
 		}).Create(elecCfg).Error
 	})
 }
-
 
 // upsertGradeTaskConfig 在事务中创建或更新通用任务配置和成绩任务详情配置。
 func (r UserGradeTaskConfigRepo) upsertGradeTaskConfig(ctx context.Context, taskCfg *UserTaskConfig, gradeCfg *UserGradeTaskConfig) error {
@@ -317,32 +323,34 @@ func taskScheduleQuery(db *gorm.DB, ctx context.Context) *gorm.DB {
 		Joins("LEFT JOIN user_electricity_task_configs AS elec ON elec.task_config_id = utc.id")
 }
 
-func ensureTaskRuntime(db *gorm.DB, seed TaskRuntimeSeed) error {
-	return db.
-		Clauses(clause.OnConflict{
-			Columns: []clause.Column{{Name: "task_config_id"}},
-			DoUpdates: clause.Assignments(map[string]any{
-				"next_run_at": gorm.Expr("CASE WHEN user_task_runtimes.next_run_at = 0 THEN ? ELSE user_task_runtimes.next_run_at END", seed.NextRunAt),
-			}),
-		}).
-		Create(&UserTaskRuntime{
-			TaskConfigID: seed.TaskConfigID,
-			NextRunAt:    seed.NextRunAt,
-		}).Error
+// buildTaskRuntimeBatchUpsert 使用独立 GORM 语句构造器，支持并发调用。
+func buildTaskRuntimeBatchUpsert(db *gorm.DB) *gorm.DB {
+	return db.Clauses(clause.OnConflict{
+		Columns: []clause.Column{{Name: "task_config_id"}},
+		DoUpdates: clause.Assignments(map[string]any{
+			"next_run_at": gorm.Expr("CASE WHEN user_task_runtimes.next_run_at = 0 THEN excluded.next_run_at ELSE user_task_runtimes.next_run_at END"),
+		}),
+	}).Session(&gorm.Session{CreateBatchSize: taskRuntimeBatchSize})
 }
 
-// deleteTypedTaskConfig 删除指定任务类型的通用任务配置；详情配置和运行状态依赖数据库外键级联删除。
-// 记录不存在时视为删除成功。
-func deleteTypedTaskConfig(db *gorm.DB, ctx context.Context, userID int, taskType string) error {
-	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var cfg UserTaskConfig
-		if err := tx.Where("user_id = ? AND task_type = ?", userID, taskType).First(&cfg).Error; err != nil {
-			if err == gorm.ErrRecordNotFound {
-				return nil
-			}
-			return err
+// mergeTaskRuntimeSeeds 只操作局部状态，支持并发调用；调用方不得并发修改 seeds。
+func mergeTaskRuntimeSeeds(seeds []TaskRuntimeSeed) []TaskRuntimeSeed {
+	merged := make([]TaskRuntimeSeed, 0, len(seeds))
+	positions := make(map[int]int, len(seeds))
+	for _, seed := range seeds {
+		position, exists := positions[seed.TaskConfigID]
+		if !exists {
+			positions[seed.TaskConfigID] = len(merged)
+			merged = append(merged, seed)
+			continue
 		}
+		if merged[position].NextRunAt == 0 && seed.NextRunAt != 0 {
+			merged[position].NextRunAt = seed.NextRunAt
+		}
+	}
+	return merged
+}
 
-		return tx.Delete(&UserTaskConfig{}, cfg.ID).Error
-	})
+func buildTaskConfigDelete(db *gorm.DB, userID int, taskType string) *gorm.DB {
+	return db.Where("user_id = ? AND task_type = ?", userID, taskType).Delete(&UserTaskConfig{})
 }

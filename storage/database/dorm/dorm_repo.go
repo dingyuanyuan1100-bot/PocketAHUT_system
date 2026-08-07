@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type DormRepo struct {
@@ -24,22 +25,23 @@ func (r DormRepo) GetDormBindingByUserID(ctx context.Context, userID int) (*Dorm
 	return &binding, nil
 }
 
-// UpsertDormBinding 按 user_id 唯一索引更新或插入宿舍绑定（避免先查后改的读放大）。
+// UpsertDormBinding 按 user_id 唯一索引更新或插入宿舍绑定。
+// 支持并发调用：冲突交由 PostgreSQL 原子处理。
 func (r DormRepo) UpsertDormBinding(ctx context.Context, binding *DormBinding) error {
-	result := r.db.WithContext(ctx).Model(&DormBinding{}).
-		Where("user_id = ?", binding.UserID).
-		Updates(map[string]any{
-			"xiaoqu": binding.Xiaoqu,
-			"ld_id":  binding.LdId,
-			"room_no": binding.RoomNo,
-		})
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected > 0 {
-		return nil
-	}
-	return r.db.WithContext(ctx).Create(binding).Error
+	return buildDormBindingUpsert(r.db.WithContext(ctx), *binding).Error
+}
+
+// buildDormBindingUpsert 使用独立 GORM 语句构造器，支持并发调用。
+func buildDormBindingUpsert(db *gorm.DB, binding DormBinding) *gorm.DB {
+	return db.Clauses(clause.OnConflict{
+		Columns: []clause.Column{{Name: "user_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{
+			"xiaoqu",
+			"ld_id",
+			"room_no",
+			"updated_at",
+		}),
+	}).Create(&binding)
 }
 
 // DeleteDormBinding 删除宿舍绑定
