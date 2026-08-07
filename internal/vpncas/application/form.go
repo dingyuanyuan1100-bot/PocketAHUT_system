@@ -19,7 +19,7 @@ import (
 func (s *Service) loginViaForm(ctx context.Context, sysUserAccount, password, vpnUser, vpnPass string, vpnCookies map[string]string) (map[string]string, error) {
 	vpnClient := s.vpnClient
 
-	preAuthCookies := s.cookieSyncWithCookies(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
+	preAuthCookies := s.cookieSync(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/", false)
 	// preAuthCookies 是 best-effort: VPN 重新登录后上游 jar 为空，无 JSESSIONID 属于正常
 	// JSESSIONID 会通过登录 POST 后的 postAuthCookies 获取
 
@@ -61,8 +61,8 @@ func (s *Service) loginViaForm(ctx context.Context, sysUserAccount, password, vp
 		return nil, apperror.NewAppError(apperror.ErrCodeLoginFailed, "教务系统登录失败，请检查密码")
 	}
 
-	// 获取登录后的 session（必须强制同步，不能命中 preAuth 的缓存）
-	postAuthCookies := s.cookieSyncForce(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
+	// 获取登录后的 session（force=true 强制同步，不能命中 preAuth 的缓存）
+	postAuthCookies := s.cookieSync(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/", true)
 
 	return mergeCookieMaps(vpnCookies, preAuthCookies, postAuthCookies), nil
 }

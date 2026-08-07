@@ -1,13 +1,13 @@
 package application
 
 import (
-	"maps"
 	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"strings"
 	"time"
@@ -66,7 +66,7 @@ func (s *Service) LoginDrCom(ctx context.Context, vpnUser, vpnPass string) (map[
 	for k, v := range vpnCookies {
 		merged[k] = v
 	}
-	if synced := s.cookieSyncWithCookies(ctx, vpnUser, vpnPass, merged, vpncasDomain.DrComHost, vpncasDomain.DrComScheme, "/Self/login"); synced != nil {
+	if synced := s.cookieSync(ctx, vpnUser, vpnPass, merged, vpncasDomain.DrComHost, vpncasDomain.DrComScheme, "/Self/login", false); synced != nil {
 		for k, v := range synced {
 			merged[k] = v
 		}
@@ -85,7 +85,7 @@ func (s *Service) fetchIdToken(ctx context.Context, vpnUser, vpnPass string, vpn
 		return "", errors.New("缺少 cas 映射")
 	}
 	// 先初始化 CAS 上游会话（TriggerSession + CookieSync），确保 wengine ticket 对 cas.paas 生效
-	s.cookieSyncWithCookies(ctx, vpnUser, vpnPass, vpnCookies, casInfo.Host, casInfo.Protocol, "/cas/login")
+	s.cookieSync(ctx, vpnUser, vpnPass, vpnCookies, casInfo.Host, casInfo.Protocol, "/cas/login", false)
 
 	service := url.QueryEscape(SuperAppService)
 	casURL := fmt.Sprintf("%s/%s/%s%s?service=%s", client.VpnCasBaseURL, casInfo.Protocol, casInfo.Hash, vpncasDomain.SsoLoginPath, service)

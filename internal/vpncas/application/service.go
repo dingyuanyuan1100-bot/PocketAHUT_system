@@ -89,7 +89,7 @@ func (s *Service) EnsureSession(ctx context.Context, sysUserAccount, password st
 
 // SyncCookies 针对目标系统执行 Cookie 同步，自动处理 VPN 会话过期并重试
 func (s *Service) SyncCookies(ctx context.Context, sysUserAccount, password string, cookies map[string]string, host, scheme, path string) map[string]string {
-	return s.cookieSyncWithCookies(ctx, sysUserAccount, password, cookies, host, scheme, path)
+	return s.cookieSync(ctx, sysUserAccount, password, cookies, host, scheme, path, false)
 }
 
 // Bind 绑定 VPN CAS 账号（登录验证 + 保存凭证）
@@ -252,18 +252,9 @@ func (s *Service) loginVPNWithCreds(ctx context.Context, sysUserAccount, passwor
 
 // ---------- 内部：Cookie 同步 ----------
 
-// cookieSyncWithCookies 针对目标系统执行 Cookie 同步：带短 TTL 缓存并按 key 合并并发（singleflight）。
-func (s *Service) cookieSyncWithCookies(ctx context.Context, account, password string, cookies map[string]string, host, scheme, path string) map[string]string {
-	return s.cookieSync(ctx, account, password, cookies, host, scheme, path, false)
-}
-
-// cookieSyncForce 强制同步（跳过缓存读）：登录流程在认证前后对同一目标系统同步两次时，
-// post-auth 同步必须拿到登录后的新 cookie，不能命中 pre-auth 缓存。
+// cookieSync 针对目标系统执行 Cookie 同步：带短 TTL 缓存并按 key 合并并发（singleflight）。
+// force=true 时跳过缓存读（登录流程 post-auth 必须拿到登录后的新 cookie，不能命中 pre-auth 缓存），
 // 同步结果仍会更新普通缓存，供后续业务请求复用。
-func (s *Service) cookieSyncForce(ctx context.Context, account, password string, cookies map[string]string, host, scheme, path string) map[string]string {
-	return s.cookieSync(ctx, account, password, cookies, host, scheme, path, true)
-}
-
 func (s *Service) cookieSync(ctx context.Context, account, password string, cookies map[string]string, host, scheme, path string, force bool) map[string]string {
 	cacheKey := cookieSyncCacheKey(account, host, scheme, path)
 	if !force {
@@ -390,7 +381,7 @@ func (s *Service) proxyWithRelogin(ctx context.Context, account, password string
 
 // requestWithSync cookie 同步 + 代理请求（含过期自动重连）
 func (s *Service) requestWithSync(ctx context.Context, account, password string, cookies map[string]string, info vpncasDomain.VpnSystemInfo, method, path string, queryParams, formBody, headers map[string]string) ([]byte, error) {
-	if syncCookies := s.cookieSyncWithCookies(ctx, account, password, cookies, info.Host, info.Protocol, "/"); syncCookies != nil {
+	if syncCookies := s.cookieSync(ctx, account, password, cookies, info.Host, info.Protocol, "/", false); syncCookies != nil {
 		maps.Copy(cookies, syncCookies)
 	}
 	vpnURL := buildVpnURL(info.Protocol, info.Hash, path, queryParams)

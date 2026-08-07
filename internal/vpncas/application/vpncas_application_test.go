@@ -288,7 +288,7 @@ func TestCookieSyncConcurrentRequestsShareUpstreamCall(t *testing.T) {
 	done := make(chan struct{}, requestCount)
 	for i := 0; i < requestCount; i++ {
 		go func() {
-			svc.cookieSyncWithCookies(context.Background(), "user", "pass", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/")
+			svc.cookieSync(context.Background(), "user", "pass", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/", false)
 			done <- struct{}{}
 		}()
 	}
@@ -313,8 +313,8 @@ func TestCookieSyncSuccessCached(t *testing.T) {
 		syncTTL:     time.Minute,
 	}
 
-	svc.cookieSyncWithCookies(context.Background(), "user", "pass", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/")
-	svc.cookieSyncWithCookies(context.Background(), "user", "pass", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/")
+	svc.cookieSync(context.Background(), "user", "pass", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/", false)
+	svc.cookieSync(context.Background(), "user", "pass", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/", false)
 
 	if got := atomic.LoadInt32(&stub.syncCount); got != 1 {
 		t.Fatalf("CookieSyncRequest calls = %d, want 1 (第二次应命中缓存)", got)
@@ -334,8 +334,8 @@ func TestCookieSyncForceSkipsCache(t *testing.T) {
 		syncTTL:     time.Minute,
 	}
 
-	svc.cookieSyncWithCookies(context.Background(), "user", "pass", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/")
-	got := svc.cookieSyncForce(context.Background(), "user", "pass", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/")
+	svc.cookieSync(context.Background(), "user", "pass", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/", false)
+	got := svc.cookieSync(context.Background(), "user", "pass", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/", true)
 
 	if got["JSESSIONID"] != "new" {
 		t.Fatalf("force 同步应返回登录后新 cookie, got %v", got)

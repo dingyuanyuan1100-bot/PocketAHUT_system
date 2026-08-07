@@ -22,7 +22,7 @@ func (s *Service) loginViaSSO(ctx context.Context, vpnUser, vpnPass string, vpnC
 	vpnClient := s.vpnClient
 
 	// 1. 初始化 jwxt 上游会话
-	s.cookieSyncWithCookies(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
+	s.cookieSync(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/", false)
 
 	// 2. 访问 cas.ahut.edu.cn/cas/login 触发 CAS→jwxt SSO 自动登录
 	casInfo, ok := vpncasDomain.VpnHashMapping["casSSO"]
@@ -42,7 +42,8 @@ func (s *Service) loginViaSSO(ctx context.Context, vpnUser, vpnPass string, vpnC
 	}
 
 	// 4. 通过 cookie 同步通道取回会话（登录后必须强制同步，不能命中第 1 步的 pre-auth 缓存）
-	postAuthCookies := s.cookieSyncForce(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
+	// post-auth 必须强制同步（force=true），不能命中第 1 步的 pre-auth 缓存
+	postAuthCookies := s.cookieSync(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/", true)
 
 	return mergeCookieMaps(vpnCookies, postAuthCookies), nil
 }
