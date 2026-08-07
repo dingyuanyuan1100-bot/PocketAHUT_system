@@ -23,6 +23,7 @@ func (s *stubDormRepo) GetDormBindingByUserID(ctx context.Context, userID int) (
 	return s.binding, s.err
 }
 func (s *stubDormRepo) CreateDormBinding(ctx context.Context, binding *dormDB.DormBinding) error { return nil }
+func (s *stubDormRepo) UpsertDormBinding(ctx context.Context, binding *dormDB.DormBinding) error { return nil }
 func (s *stubDormRepo) UpdateDormBinding(ctx context.Context, binding *dormDB.DormBinding) error { return nil }
 func (s *stubDormRepo) DeleteDormBinding(ctx context.Context, userID int) error                  { return nil }
 

@@ -102,7 +102,7 @@ func TestDormLoginSendsFormDataAndRequiresRefreshToken(t *testing.T) {
 	defer server.Close()
 	c := DormClient{httpClient: newTestRestyClient(server.URL)}
 
-	resp, err := c.DormLogin("student", "secret")
+	resp, err := c.DormLogin(context.Background(), "student", "secret")
 
 	require.NoError(t, err)
 	require.Equal(t, "refresh-token", resp.RefreshToken)
@@ -119,7 +119,7 @@ func TestDormLoginUsesErrorMessageFromErrorResponse(t *testing.T) {
 	defer server.Close()
 	c := DormClient{httpClient: newTestRestyClient(server.URL)}
 
-	resp, err := c.DormLogin("student", "wrong")
+	resp, err := c.DormLogin(context.Background(), "student", "wrong")
 
 	require.Nil(t, resp)
 	require.EqualError(t, err, "bad credentials")
@@ -139,7 +139,7 @@ func TestDormDoSignedRequestAddsAuthSignQueryAndDecodesResult(t *testing.T) {
 	c := DormClient{httpClient: newTestRestyClient(server.URL)}
 	var result map[string]bool
 
-	status, err := c.DoSignedRequest("token-1", "GET", "/api/task", map[string]string{"page": "1"}, nil, &result)
+	status, err := c.DoSignedRequest(context.Background(), "token-1", "GET", "/api/task", map[string]string{"page": "1"}, nil, &result)
 
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, status)

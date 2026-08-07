@@ -42,10 +42,7 @@ func (r *fakeUserRepo) UpdateLastLoginTime(ctx context.Context, userID int, last
 func (r *fakeUserRepo) UpdateUserWeChatID(ctx context.Context, userID int, wechatID *string) error {
 	return nil
 }
-func (r *fakeUserRepo) UpdateUserQQNumber(ctx context.Context, userID int, qqNumber *string) error {
-	return nil
-}
-func (r *fakeUserRepo) UpdateUserUsername(ctx context.Context, userID int, username string) error {
+func (r *fakeUserRepo) UpdateUserProfile(ctx context.Context, userID int, updates map[string]any) error {
 	return nil
 }
 func (r *fakeUserRepo) UpdateUserPassword(ctx context.Context, userID int, hashedPassword string) error {
@@ -126,18 +123,9 @@ type fakeElectricityTaskRepo struct {
 	err  error
 }
 
-func (r *fakeElectricityTaskRepo) CreateElectricityTask(ctx context.Context, input userDB.UserElectricityTaskCreate) error {
-	return nil
-}
-func (r *fakeElectricityTaskRepo) GetElectricityTaskConfig(ctx context.Context, userID int) (*userDB.UserElectricityTaskResult, error) {
-	return nil, nil
-}
 func (r *fakeElectricityTaskRepo) UpsertElectricityTask(ctx context.Context, input userDB.UserElectricityTaskUpdate) error {
 	r.last = input
 	return r.err
-}
-func (r *fakeElectricityTaskRepo) DeleteElectricityTaskConfig(ctx context.Context, userID int) error {
-	return nil
 }
 
 type fakeGradeTaskRepo struct {
@@ -145,17 +133,10 @@ type fakeGradeTaskRepo struct {
 	err  error
 }
 
-func (r *fakeGradeTaskRepo) CreateGradeTask(ctx context.Context, input userDB.UserGradeTaskCreate) error {
-	return nil
-}
-func (r *fakeGradeTaskRepo) GetGradeTaskConfig(ctx context.Context, userID int) (*userDB.UserGradeTaskResult, error) {
-	return nil, nil
-}
 func (r *fakeGradeTaskRepo) UpsertGradeTask(ctx context.Context, input userDB.UserGradeTaskUpdate) error {
 	r.last = input
 	return r.err
 }
-func (r *fakeGradeTaskRepo) DeleteGradeTaskConfig(ctx context.Context, userID int) error { return nil }
 
 func TestTaskConfigServiceHasBoundEmail(t *testing.T) {
 	email := "student@example.com"
