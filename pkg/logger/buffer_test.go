@@ -70,7 +70,7 @@ func TestLoggerWorker_IgnoresUnknownType(t *testing.T) {
 	sink := &fakeSink{}
 	l := NewLogger(sink)
 
-	l.Push("unknown-type")                 // 非 DTO 类型
+	l.Push("unknown-type")                  // 非 DTO 类型
 	l.Push(OperationLogEntry{Action: "ok"}) // 已知类型
 
 	l.Stop()
@@ -78,4 +78,11 @@ func TestLoggerWorker_IgnoresUnknownType(t *testing.T) {
 	ops, logins := sink.counts()
 	require.Equal(t, 1, ops, "未知类型应被忽略，已知类型仍写入")
 	require.Equal(t, 0, logins)
+}
+
+func TestLoggerStopIsIdempotent(t *testing.T) {
+	log := NewLogger(nil)
+
+	log.Stop()
+	log.Stop()
 }

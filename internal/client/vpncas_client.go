@@ -23,6 +23,8 @@ import (
 // VpnCasBaseURL VPN 网关地址
 const VpnCasBaseURL = "https://vpncas.ahut.edu.cn"
 
+const vpnLocationTimeout = 30 * time.Second
+
 // ErrCaptchaRequired 验证码已启用，需要在浏览器中完成登录
 var ErrCaptchaRequired = errors.New("验证码已启用，请在浏览器中完成登录")
 
@@ -48,9 +50,10 @@ var _ VpnCasGateway = (*VpnCasClient)(nil)
 
 // VpnCasClient VPN 网关 HTTP 客户端，只负责请求发送，不负责业务编排
 type VpnCasClient struct {
-	httpClient *resty.Client
-	transport  *http.Transport
-	proxyURL   string
+	httpClient     *resty.Client
+	locationClient *http.Client
+	transport      *http.Transport
+	proxyURL       string
 }
 
 // NewVpnCasClient 创建 VPN 网关客户端
@@ -60,8 +63,13 @@ func NewVpnCasClient(transport *http.Transport, proxyURL string) *VpnCasClient {
 
 	return &VpnCasClient{
 		httpClient: client,
-		transport:  transport,
-		proxyURL:   proxyURL,
+		locationClient: &http.Client{
+			Timeout:       vpnLocationTimeout,
+			Transport:     transport,
+			CheckRedirect: func(req *http.Request, via []*http.Request) error { return http.ErrUseLastResponse },
+		},
+		transport: transport,
+		proxyURL:  proxyURL,
 	}
 }
 
@@ -189,7 +197,6 @@ func (c *VpnCasClient) TriggerSession(ctx context.Context, cookies map[string]st
 // GetLocation 执行一次不跟随重定向的 GET，返回响应头 Location（用于 CAS ticket 提取）
 // 支持并发调用。
 func (c *VpnCasClient) GetLocation(ctx context.Context, cookies map[string]string, url string) (string, error) {
-	client := &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }}
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
 		return "", err
@@ -198,7 +205,7 @@ func (c *VpnCasClient) GetLocation(ctx context.Context, cookies map[string]strin
 		req.AddCookie(&http.Cookie{Name: k, Value: v})
 	}
 	req.Header.Set("User-Agent", constants.UA)
-	resp, err := client.Do(req)
+	resp, err := c.locationClient.Do(req)
 	if err != nil {
 		return "", err
 	}

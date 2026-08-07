@@ -60,7 +60,7 @@ func main() {
 		logger.SysLog(fmt.Sprintf("panic detected: method=%s path=%s error=%v", c.Request.Method, c.Request.URL.Path, err))
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error": gin.H{
-				"message": fmt.Sprintf("服务内部错误: %v", err),
+				"message": "服务内部错误",
 				"type":    "campus_panic",
 			},
 		})

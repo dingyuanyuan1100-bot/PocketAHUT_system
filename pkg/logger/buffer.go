@@ -11,10 +11,11 @@ import (
 // Logger 日志缓冲器，封装批量写入与优雅关闭逻辑。
 // 通过 DI 注入以替代包级全局变量。
 type Logger struct {
-	logRepo PersistSink
-	ch      chan any
-	closeCh chan struct{}
-	wg      sync.WaitGroup
+	logRepo  PersistSink
+	ch       chan any
+	closeCh  chan struct{}
+	stopOnce sync.Once
+	wg       sync.WaitGroup
 }
 
 // defaultLogger 是包级默认实例，保证全局 Push/Stop/SetLogRepo 向后兼容。
@@ -54,7 +55,9 @@ func Stop() {
 
 // Stop 优雅关闭 Logger 的后台工作协程：等待未处理日志刷入数据库后退出。
 func (l *Logger) Stop() {
-	close(l.closeCh)
+	l.stopOnce.Do(func() {
+		close(l.closeCh)
+	})
 	l.wg.Wait()
 }
 
