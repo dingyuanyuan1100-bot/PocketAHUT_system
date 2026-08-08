@@ -129,7 +129,7 @@ func BuildVpnURLWithParams(domain, path, protocol string, params map[string]stri
 func BuildJwxtURL(path string, params map[string]string) string {
 	info := VpnHashMapping["jwxt"]
 	if !strings.HasPrefix(path, "/jsxsd") {
-		path = "/jsxsd" + path
+		path = "/jsxsd/" + strings.TrimPrefix(path, "/")
 	}
 	return BuildVpnURLWithParams(info.Host, path, info.Protocol, params)
 }
