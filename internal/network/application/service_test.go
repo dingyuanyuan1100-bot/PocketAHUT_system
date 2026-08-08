@@ -1,0 +1,303 @@
+package application
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"testing"
+
+	"github.com/domye/campus/config"
+	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	vpncasApp "github.com/domye/campus/internal/vpncas/application"
+	"github.com/domye/campus/pkg/apperror"
+	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	"github.com/stretchr/testify/require"
+)
+
+// TestMain 初始化配置：解密/加密子系统密码依赖 config.GetConfig()，未初始化会失败。
+func TestMain(m *testing.M) {
+	config.SetForTesting(config.Config{
+		Database: config.DatabaseConfig{SysPasswordEncryptKey: "test-network-key"},
+	})
+	m.Run()
+}
+
+// encryptPwd 用真实加密实现生成密文，保证 resolveVpnCreds 走真实解密路径。
+func encryptPwd(t *testing.T, plain string) string {
+	t.Helper()
+	enc, err := infrastructure.EncryptSysPassword(plain)
+	require.NoError(t, err)
+	return enc
+}
+
+// assertAppError 断言错误为指定错误码的 AppError。
+func assertAppError(t *testing.T, err error, code apperror.ErrorCode) {
+	t.Helper()
+	var appErr *apperror.AppError
+	require.ErrorAs(t, err, &appErr)
+	require.Equal(t, code, appErr.Code)
+}
+
+// stubVpnSessMgr VPN 会话管理器替身，校园网业务仅使用 DrComRequest。
+type stubVpnSessMgr struct {
+	drcomFunc func(method, path string, q url.Values) ([]byte, error)
+}
+
+func (s *stubVpnSessMgr) EnsureSession(context.Context, string, string) (map[string]string, error) {
+	return nil, nil
+}
+
+func (s *stubVpnSessMgr) SyncCookies(context.Context, string, string, map[string]string, string, string, string) map[string]string {
+	return nil
+}
+
+func (s *stubVpnSessMgr) Proxy(context.Context, vpncasApp.VpnProxyRequest) ([]byte, error) {
+	return nil, nil
+}
+
+func (s *stubVpnSessMgr) LoginVPN(context.Context, string, string) (map[string]string, error) {
+	return nil, nil
+}
+
+func (s *stubVpnSessMgr) LoginJwxtApp(context.Context, string, string) (string, error) {
+	return "", nil
+}
+
+func (s *stubVpnSessMgr) JwxtAppRequest(context.Context, string, string, string, url.Values, string) ([]byte, error) {
+	return nil, nil
+}
+
+func (s *stubVpnSessMgr) LoginDrCom(context.Context, string, string) (map[string]string, error) {
+	return nil, nil
+}
+
+func (s *stubVpnSessMgr) DrComRequest(_ context.Context, _, _, method, path string, q url.Values) ([]byte, error) {
+	return s.drcomFunc(method, path, q)
+}
+
+var _ vpncasApp.VpnSessionManager = (*stubVpnSessMgr)(nil)
+
+// stubExtUserRepo 外部系统用户仓库替身，校园网业务仅使用 GetSysUserByUserID。
+type stubExtUserRepo struct {
+	user *extSysUserDB.SysUser
+	err  error
+}
+
+func (r *stubExtUserRepo) GetSysUserByUserID(context.Context, string, string) (*extSysUserDB.SysUser, error) {
+	return r.user, r.err
+}
+
+func (r *stubExtUserRepo) DeleteSysUser(context.Context, string, string) error { return nil }
+func (r *stubExtUserRepo) ListSysUsersByUserID(context.Context, string) ([]extSysUserDB.SysUser, error) {
+	return nil, nil
+}
+func (r *stubExtUserRepo) UpsertSysUser(context.Context, string, string, string, string) error { return nil }
+func (r *stubExtUserRepo) GetSysUserByUsername(context.Context, string, string) (*extSysUserDB.SysUser, error) {
+	return nil, nil
+}
+func (r *stubExtUserRepo) UpdateVpnEnabled(context.Context, string, string, *bool) error { return nil }
+
+var _ extSysUserDB.ExtUserRepoInterface = (*stubExtUserRepo)(nil)
+
+// stubSysCredRepo 凭证仓库替身，校园网 Service 不消费凭证缓存，返回零值即可。
+type stubSysCredRepo struct{}
+
+func (f *stubSysCredRepo) Get(context.Context, string, string) (*extSysUserCache.SysCredential, error) {
+	return nil, nil
+}
+
+func (f *stubSysCredRepo) All(context.Context, string) (extSysUserCache.SysCredentials, error) {
+	return nil, nil
+}
+
+func (f *stubSysCredRepo) Set(context.Context, string, string, string) error { return nil }
+func (f *stubSysCredRepo) Delete(context.Context, string, string) error     { return nil }
+func (f *stubSysCredRepo) GetElectricityCredential(context.Context) (map[string]string, error) {
+	return nil, nil
+}
+func (f *stubSysCredRepo) SetElectricityCredential(context.Context, map[string]string) error {
+	return nil
+}
+
+var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
+
+// newNetworkService 构造校园网服务（使用真实 NewService 覆盖构造路径）。
+func newNetworkService(user *extSysUserDB.SysUser, userErr error, drcom func(method, path string, q url.Values) ([]byte, error)) *Service {
+	return NewService(&stubVpnSessMgr{drcomFunc: drcom}, &stubExtUserRepo{user: user, err: userErr}, &stubSysCredRepo{})
+}
+
+// ---------- resolveVpnCreds ----------
+
+func TestResolveVpnCredsSuccess(t *testing.T) {
+	svc := newNetworkService(&extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}, nil, nil)
+
+	user, pass, err := svc.resolveVpnCreds(context.Background(), "u1")
+
+	require.NoError(t, err)
+	require.Equal(t, "stu", user)
+	require.Equal(t, "secret", pass)
+}
+
+func TestResolveVpnCredsNotBound(t *testing.T) {
+	svc := newNetworkService(nil, errors.New("not found"), nil)
+
+	_, _, err := svc.resolveVpnCreds(context.Background(), "u1")
+
+	assertAppError(t, err, apperror.ErrCodeNotBound)
+}
+
+// ---------- GetAccountStatus ----------
+
+func TestGetAccountStatusSuccess(t *testing.T) {
+	svc := newNetworkService(&extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}, nil,
+		func(method, path string, q url.Values) ([]byte, error) {
+			require.Equal(t, "GET", method)
+			require.Equal(t, "/Self/dashboard", path)
+			return []byte(`<html><script>window.user = {"useFlow":"12.34MB","useTime":"567分钟"}</script></html>`), nil
+		})
+
+	status, err := svc.GetAccountStatus(context.Background(), "u1")
+
+	require.NoError(t, err)
+	require.Equal(t, "12.34MB", status.UsedTraffic)
+	require.Equal(t, "567分钟", status.UsedMinutes)
+}
+
+func TestGetAccountStatusUpstreamError(t *testing.T) {
+	svc := newNetworkService(&extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}, nil,
+		func(method, path string, q url.Values) ([]byte, error) {
+			return nil, errors.New("upstream down")
+		})
+
+	_, err := svc.GetAccountStatus(context.Background(), "u1")
+
+	assertAppError(t, err, apperror.ErrCodeUpstreamError)
+}
+
+func TestGetAccountStatusParseError(t *testing.T) {
+	// dashboard 无 useFlow/useTime 字段 → 解析结果为空 → 上抛解析失败。
+	svc := newNetworkService(&extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}, nil,
+		func(method, path string, q url.Values) ([]byte, error) {
+			return []byte(`<html>普通页面</html>`), nil
+		})
+
+	_, err := svc.GetAccountStatus(context.Background(), "u1")
+
+	assertAppError(t, err, apperror.ErrCodeUpstreamError)
+}
+
+// ---------- GetLoginHistory ----------
+
+func TestGetLoginHistorySuccess(t *testing.T) {
+	svc := newNetworkService(&extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}, nil,
+		func(method, path string, q url.Values) ([]byte, error) {
+			require.Equal(t, "/Self/dashboard/getLoginHistory", path)
+			require.Equal(t, "asc", q.Get("order"))
+			return []byte(`[[1700000000000,1700003600000,"10.0.0.1","AA:BB:CC:DD:EE:FF",60,1024.5,"包月",0.5,null,"#PC","PC",1]]`), nil
+		})
+
+	items, err := svc.GetLoginHistory(context.Background(), "u1")
+
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	require.Equal(t, "10.0.0.1", items[0].IP)
+	require.Equal(t, "PC", items[0].Terminal)
+}
+
+func TestGetLoginHistoryUpstreamError(t *testing.T) {
+	svc := newNetworkService(&extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}, nil,
+		func(method, path string, q url.Values) ([]byte, error) {
+			return nil, errors.New("upstream down")
+		})
+
+	_, err := svc.GetLoginHistory(context.Background(), "u1")
+
+	assertAppError(t, err, apperror.ErrCodeUpstreamError)
+}
+
+func TestGetLoginHistoryParseError(t *testing.T) {
+	// 非法 JSON → 解析失败 → 内部错误。
+	svc := newNetworkService(&extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}, nil,
+		func(method, path string, q url.Values) ([]byte, error) {
+			return []byte(`not-json`), nil
+		})
+
+	_, err := svc.GetLoginHistory(context.Background(), "u1")
+
+	assertAppError(t, err, apperror.ErrCodeInternal)
+}
+
+// ---------- GetOnlineDevices ----------
+
+func TestGetOnlineDevicesSuccess(t *testing.T) {
+	svc := newNetworkService(&extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}, nil,
+		func(method, path string, q url.Values) ([]byte, error) {
+			require.Equal(t, "/Self/dashboard/getOnlineList", path)
+			return []byte(`[["2026-08-03 10:00","10.0.0.2","11:22:33:44:55:66",120,"2GB","PC-01","PC"]]`), nil
+		})
+
+	devices, err := svc.GetOnlineDevices(context.Background(), "u1")
+
+	require.NoError(t, err)
+	require.Len(t, devices, 1)
+	require.Equal(t, "10.0.0.2", devices[0].IP)
+	require.Equal(t, "PC-01", devices[0].HostName)
+}
+
+func TestGetOnlineDevicesParseError(t *testing.T) {
+	svc := newNetworkService(&extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}, nil,
+		func(method, path string, q url.Values) ([]byte, error) {
+			return []byte(`not-json`), nil
+		})
+
+	_, err := svc.GetOnlineDevices(context.Background(), "u1")
+
+	assertAppError(t, err, apperror.ErrCodeInternal)
+}
+
+// ---------- GetBoundDevices ----------
+
+func TestGetBoundDevicesSuccess(t *testing.T) {
+	body := `<html><body>我的设备
+		<div class="card">
+			<span class="label">MAC 地址</span><span class="value">AA:BB:CC:DD:EE:FF</span>
+			<span class="label">终端信息</span><span class="value">Windows 11</span>
+			<span class="label">最近登录时间</span><span class="value">2026-08-03 10:30</span>
+			<span class="label">最近登录 IP</span><span class="value">10.0.0.9</span>
+		</div>
+	</body></html>`
+	svc := newNetworkService(&extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}, nil,
+		func(method, path string, q url.Values) ([]byte, error) {
+			require.Equal(t, "/Self/service/myMac", path)
+			return []byte(body), nil
+		})
+
+	devices, err := svc.GetBoundDevices(context.Background(), "u1")
+
+	require.NoError(t, err)
+	require.Len(t, devices, 1)
+	require.Equal(t, "AA:BB:CC:DD:EE:FF", devices[0].MAC)
+	require.Equal(t, "Windows 11", devices[0].Terminal)
+}
+
+func TestGetBoundDevicesParseError(t *testing.T) {
+	// 响应既无设备卡片也非 myMac 页面 → 解析失败。
+	svc := newNetworkService(&extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}, nil,
+		func(method, path string, q url.Values) ([]byte, error) {
+			return []byte(`<html>错误页</html>`), nil
+		})
+
+	_, err := svc.GetBoundDevices(context.Background(), "u1")
+
+	assertAppError(t, err, apperror.ErrCodeUpstreamError)
+}
+
+// ---------- isMyMacPage ----------
+
+func TestIsMyMacPage(t *testing.T) {
+	require.True(t, isMyMacPage([]byte(`<html>我的设备</html>`)))
+	require.True(t, isMyMacPage([]byte(`var macList = []`)))
+	require.False(t, isMyMacPage([]byte(`<html>普通页面</html>`)))
+	require.False(t, isMyMacPage(nil))
+}

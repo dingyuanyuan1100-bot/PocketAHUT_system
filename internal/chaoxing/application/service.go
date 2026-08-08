@@ -71,9 +71,9 @@ func (s *Service) resolveChaoxingCreds(ctx context.Context, userID string) (user
 	if err != nil {
 		return "", "", apperror.NewAppError(apperror.ErrCodeNotBound, "请先绑定学习通账号")
 	}
-	decrypted, err := infrastructure.DecryptSysCredPassword(sysUser.Password)
-	if err != nil {
-		return "", "", err
+	decrypted, derr := infrastructure.DecryptSysCredPassword(sysUser.Password)
+	if derr != nil {
+		return "", "", derr
 	}
 	return sysUser.Username, decrypted, nil
 }

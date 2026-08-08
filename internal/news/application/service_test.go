@@ -13,10 +13,12 @@ import (
 
 // fakeNewsCache 测试用缓存仓库：可配置命中结果，记录写入。
 type fakeNewsCache struct {
-	mu       sync.Mutex
-	hit      bool // true 时 GetList 返回预置数据（模拟缓存命中）
-	items    []newsdomain.NewsItem
-	setCalls atomic.Int64
+	mu         sync.Mutex
+	hit        bool // true 时 GetList 返回预置数据（模拟缓存命中）
+	items      []newsdomain.NewsItem
+	articleHit bool // true 时 GetArticle 返回预置文章（模拟缓存命中）
+	article    newsdomain.ArticleContent
+	setCalls   atomic.Int64
 }
 
 func (f *fakeNewsCache) GetList(ctx context.Context, newsType string, dest any) error {
@@ -35,7 +37,13 @@ func (f *fakeNewsCache) SetList(ctx context.Context, newsType string, val any, t
 }
 
 func (f *fakeNewsCache) GetArticle(ctx context.Context, urlHash string, viaVPN bool, dest any) error {
-	return errCacheMiss
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.articleHit {
+		return errCacheMiss
+	}
+	*(dest.(*newsdomain.ArticleContent)) = f.article
+	return nil
 }
 
 func (f *fakeNewsCache) SetArticle(ctx context.Context, urlHash string, viaVPN bool, val any, ttl time.Duration) error {
