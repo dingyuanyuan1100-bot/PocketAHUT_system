@@ -123,11 +123,12 @@ func printHelp() {
 	fmt.Println("  clean-frontends    - remove both frontends dist")
 }
 
-// ensureEmbedDist 保证前端 embed 目录存在：CI/干净 checkout 下 web/admin/dist 与 web/status/dist
-// 被 .gitignore 忽略而缺失，会导致 //go:embed 编译失败（cmd/server 依赖）。
+// ensureEmbedDist 保证前端 embed 目录存在：assets/web/admin|status/dist 被 .gitignore 忽略
+// 而缺失（干净 checkout），会导致 //go:embed 编译失败（cmd/server 依赖）。
 // 缺失时创建含占位 index.html 的目录，使编译通过；本地真实构建产物存在则跳过。
+// 注意：embed 路径相对 assets/ 包目录，实际目录是 assets/web/*/dist，不是仓库根 web/。
 func ensureEmbedDist() {
-	for _, dir := range []string{"web/admin/dist", "web/status/dist"} {
+	for _, dir := range []string{"assets/web/admin/dist", "assets/web/status/dist"} {
 		if _, err := os.Stat(filepath.Join(dir, "index.html")); err == nil {
 			continue
 		}
