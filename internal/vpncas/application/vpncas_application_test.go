@@ -148,13 +148,6 @@ func TestIsJwxtAppUnauthorized(t *testing.T) {
 	}
 }
 
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
 func TestMergeCookieMaps(t *testing.T) {
 	a := map[string]string{"JSESSIONID": "abc", "keep": "1"}
 	b := map[string]string{"SERVERID_jwxt": "pc121"}

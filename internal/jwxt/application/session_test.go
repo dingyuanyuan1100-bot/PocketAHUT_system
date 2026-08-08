@@ -55,3 +55,43 @@ func TestBuildJwxtVPNURLPreservesParams(t *testing.T) {
 		t.Errorf("BuildJwxtURL() = %q, want %q", u, want)
 	}
 }
+
+// TestBuildJwxtURLFourInputs BuildJwxtURL 路径拼接回归：四类输入均必须拼出正确 URL。
+func TestBuildJwxtURLFourInputs(t *testing.T) {
+	hash := vpncasDomain.VpnHashMapping["jwxt"].Hash
+	prefix := "https://vpncas.ahut.edu.cn/http/" + hash
+	tests := []struct {
+		name string
+		path string
+		want string
+	}{
+		{
+			name: "无前导斜杠 .do",
+			path: "dzqd/cjpmzmdy.do",
+			want: prefix + "/jsxsd/dzqd/cjpmzmdy.do",
+		},
+		{
+			name: "无前导斜杠 list.do",
+			path: "xskb/xskb_list.do",
+			want: prefix + "/jsxsd/xskb/xskb_list.do",
+		},
+		{
+			name: "带前导斜杠无 jsxsd",
+			path: "/kscj/cjcx_list",
+			want: prefix + "/jsxsd/kscj/cjcx_list",
+		},
+		{
+			name: "已含 /jsxsd 前缀不重复",
+			path: "/jsxsd/xk/LoginToXk",
+			want: prefix + "/jsxsd/xk/LoginToXk",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := vpncasDomain.BuildJwxtURL(tt.path, nil)
+			if got != tt.want {
+				t.Errorf("BuildJwxtURL(%q) = %q, want %q", tt.path, got, tt.want)
+			}
+		})
+	}
+}

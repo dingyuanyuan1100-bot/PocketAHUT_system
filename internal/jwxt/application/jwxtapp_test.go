@@ -8,6 +8,8 @@ import (
 	"time"
 
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
+	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	"github.com/stretchr/testify/require"
 )
 
@@ -91,11 +93,11 @@ func TestJwxtAppToken_ExpiredRefreshed(t *testing.T) {
 
 // TestJwxtAppToken_CacheMaxEvicts 验证缓存超过上限时清理（过期优先，仍超则删最早）。
 func TestJwxtAppToken_CacheMaxEvicts(t *testing.T) {
-	svc, fake := newTokenTestService()
+	svc, _ := newTokenTestService()
 
 	// 塞入超过上限的条目（直接用过期时间极远的条目）
 	for i := 0; i < jwxtAppTokenCacheMax+50; i++ {
-		user := string(rune('A' + i%26)) + string(rune('a'+i%26)) + string(rune('0'+i%10)) + string(rune('0'+i/10%10))
+		user := string(rune('A'+i%26)) + string(rune('a'+i%26)) + string(rune('0'+i%10)) + string(rune('0'+i/10%10))
 		svc.tokenCacheMu.Lock()
 		svc.tokenCache[user] = cachedJwxtAppToken{token: "t", expiredAt: time.Now().Add(time.Hour)}
 		svc.tokenCacheMu.Unlock()
@@ -109,7 +111,6 @@ func TestJwxtAppToken_CacheMaxEvicts(t *testing.T) {
 	size := len(svc.tokenCache)
 	svc.tokenCacheMu.Unlock()
 	require.LessOrEqual(t, size, jwxtAppTokenCacheMax, "缓存条目数不应超过上限")
-	_ = fake
 }
 
 // TestJwxtAppToken_DifferentUsersIsolated 验证不同 vpnUser 缓存隔离。
@@ -123,4 +124,80 @@ func TestJwxtAppToken_DifferentUsersIsolated(t *testing.T) {
 
 	require.NotEqual(t, t1, t2)
 	require.Equal(t, int64(2), fake.loginCalls.Load())
+}
+
+// newJwxtAppService 构造带 VPN 绑定与 jwxtapp 通道的 Service。
+func newJwxtAppService(t *testing.T, vpn *stubVpnSessionManager) *Service {
+	repo := newStubExtUserRepo()
+	repo.add(&extSysUserDB.SysUser{
+		UserID: "u1", SysCode: extSysUserCache.VpnCasSysCode,
+		Username: "vpn1", Password: encryptPwd(t, "vpnpass"),
+	})
+	return NewService(&stubJwxtGateway{}, vpn, repo, newStubSysCredRepo(), &stubJwxtCache{}, false)
+}
+
+// TestQueryJwxtAppGrade 学期成绩 JSON 直取。
+func TestQueryJwxtAppGrade(t *testing.T) {
+	body := `{"code":"1","Msg":"success","data":[{"studentID":"20260001","name":"张三","achievement":[{"courseName":"高等数学","fraction":"92","credit":4}]}]}`
+	vpn := &stubVpnSessionManager{loginJwxtAppToken: "token-1", appRequestBody: []byte(body)}
+	svc := newJwxtAppService(t, vpn)
+
+	result, err := svc.QueryJwxtAppGrade(context.Background(), "u1", "2026-2027-1")
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.Equal(t, "20260001", result.StudentID)
+	require.Len(t, result.Achievement, 1)
+	require.Equal(t, "高等数学", result.Achievement[0].CourseName)
+	require.Equal(t, "92", string(result.Achievement[0].Fraction), "JSON 数字/字符串应统一解析为 FlexString")
+}
+
+// TestQueryJwxtAppGrade_Empty 无成绩数据返回 nil,nil。
+func TestQueryJwxtAppGrade_Empty(t *testing.T) {
+	body := `{"code":"1","Msg":"success","data":[]}`
+	vpn := &stubVpnSessionManager{loginJwxtAppToken: "token-1", appRequestBody: []byte(body)}
+	svc := newJwxtAppService(t, vpn)
+
+	result, err := svc.QueryJwxtAppGrade(context.Background(), "u1", "2026-2027-1")
+	require.NoError(t, err)
+	require.Nil(t, result)
+}
+
+// TestQueryJwxtAppGrade_UpstreamCode 上游返回非 1 码报错。
+func TestQueryJwxtAppGrade_UpstreamCode(t *testing.T) {
+	body := `{"code":"500","Msg":"server error","data":""}`
+	vpn := &stubVpnSessionManager{loginJwxtAppToken: "token-1", appRequestBody: []byte(body)}
+	svc := newJwxtAppService(t, vpn)
+
+	_, err := svc.QueryJwxtAppGrade(context.Background(), "u1", "2026-2027-1")
+	require.Error(t, err)
+}
+
+// TestQueryJwxtAppGrade_NotEnabled vpnCasService 为 nil（直连模式）时 jwxtapp 通道报错。
+func TestQueryJwxtAppGrade_NotEnabled(t *testing.T) {
+	svc := newDirectService(&stubJwxtGateway{}, newStubExtUserRepo(), newStubSysCredRepo(), &stubJwxtCache{})
+	_, err := svc.QueryJwxtAppGrade(context.Background(), "u1", "2026-2027-1")
+	require.Error(t, err)
+}
+
+// TestQueryJwxtAppSchedule 课表课程列表 JSON 直取。
+func TestQueryJwxtAppSchedule(t *testing.T) {
+	body := `{"code":"1","Msg":"success","data":[{"courseName":"数据结构"}]}`
+	vpn := &stubVpnSessionManager{loginJwxtAppToken: "token-1", appRequestBody: []byte(body)}
+	svc := newJwxtAppService(t, vpn)
+
+	courses, err := svc.QueryJwxtAppSchedule(context.Background(), "u1", "2026-2027-1")
+	require.NoError(t, err)
+	require.Len(t, courses, 1)
+	require.Equal(t, "数据结构", courses[0].CourseName)
+}
+
+// TestFlexStringUnmarshal 兼容 JSON 数字/字符串。
+func TestFlexStringUnmarshal(t *testing.T) {
+	var f FlexString
+	require.NoError(t, f.UnmarshalJSON([]byte(`"4.5"`)))
+	require.Equal(t, FlexString("4.5"), f)
+	require.NoError(t, f.UnmarshalJSON([]byte(`4.5`)))
+	require.Equal(t, FlexString("4.5"), f)
+	require.NoError(t, f.UnmarshalJSON([]byte(`1`)))
+	require.Equal(t, FlexString("1"), f)
 }
