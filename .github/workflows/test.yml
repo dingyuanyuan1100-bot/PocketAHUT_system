@@ -1,7 +1,8 @@
 name: test
 
 # 后端仓库（campus-backend）的测试与覆盖率门禁。
-# 全量测试启用 -race；覆盖率不达门槛（全量 <50% 或 P0 四包 <60%）时阻断合并。
+# 复用 build-tool（go run ./build test）：自动处理前端 embed 占位（干净 checkout 无 dist）、
+# 全量 -race 测试与覆盖率门禁（全量 <50% 或 P0 四包 <60% 时阻断合并）。
 on:
   push:
     branches: [main]
@@ -17,11 +18,8 @@ jobs:
         with:
           go-version: '1.26'
 
-      - name: Run tests with race and coverage
-        run: go test ./... -race -coverprofile=cover.out
-
-      - name: Coverage gate
-        run: go run ./scripts/test/cover_gate.go cover.out
+      - name: Run tests with race and coverage gate
+        run: go run ./build test
 
       - name: Upload coverage artifact
         uses: actions/upload-artifact@v4

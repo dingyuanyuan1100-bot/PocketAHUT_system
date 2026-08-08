@@ -123,11 +123,33 @@ func printHelp() {
 	fmt.Println("  clean-frontends    - remove both frontends dist")
 }
 
+// ensureEmbedDist 保证前端 embed 目录存在：CI/干净 checkout 下 web/admin/dist 与 web/status/dist
+// 被 .gitignore 忽略而缺失，会导致 //go:embed 编译失败（cmd/server 依赖）。
+// 缺失时创建含占位 index.html 的目录，使编译通过；本地真实构建产物存在则跳过。
+func ensureEmbedDist() {
+	for _, dir := range []string{"web/admin/dist", "web/status/dist"} {
+		if _, err := os.Stat(filepath.Join(dir, "index.html")); err == nil {
+			continue
+		}
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			fmt.Printf("⚠ 创建 %s 失败: %v\n", dir, err)
+			continue
+		}
+		placeholder := "<html><body>placeholder</body></html>"
+		if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(placeholder), 0o644); err != nil {
+			fmt.Printf("⚠ 写入 %s/index.html 失败: %v\n", dir, err)
+		} else {
+			fmt.Printf("⚠ %s 缺失，已创建占位（前端未构建，仅用于编译通过）\n", dir)
+		}
+	}
+}
+
 // test 运行全量单测并执行覆盖率门禁（make test 入口）。
 // 优先启用 -race；本机若因工具链限制（32 位 gcc 不支持 64 位模式）导致
 // race 构建失败，则降级为非 race 补跑，保证 make test 一键可跑；
 // CI 64 位环境可直接执行 race，降级分支不会触发。
 func test() error {
+	ensureEmbedDist()
 	if err := runCmd("", "go", "test", "./...", "-race", "-cover", "-coverprofile=cover.out"); err != nil {
 		fmt.Println("⚠ -race 构建失败，降级为非 race 运行（本机 32 位 gcc 限制，CI 仍执行 race）")
 		if err := runCmd("", "go", "test", "./...", "-cover", "-coverprofile=cover.out"); err != nil {
