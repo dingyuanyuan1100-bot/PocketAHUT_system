@@ -96,12 +96,8 @@ func (s *Service) Bind(ctx context.Context, userID, sysUserAccount, password str
 	if err := s.Login(ctx, sysUserAccount, password); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeBindFailed, "智慧校园登录失败", err)
 	}
-	encryptedPwd, err := infrastructure.EncryptSysPassword(password)
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "密码加密失败", err)
-	}
-	if err := s.extSysUserRepo.UpsertSysUser(ctx, userID, extSysUserCache.VpnCasSysCode, sysUserAccount, encryptedPwd); err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "保存绑定信息失败", err)
+	if appErr := infrastructure.SaveSysCredPassword(ctx, s.extSysUserRepo, userID, extSysUserCache.VpnCasSysCode, sysUserAccount, password); appErr != nil {
+		return nil, appErr
 	}
 	return &vpncasDomain.VpnCasLoginResponse{Message: "智慧校园绑定成功"}, nil
 }

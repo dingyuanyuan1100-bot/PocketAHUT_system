@@ -9,11 +9,11 @@ import (
 	"net/url"
 	"time"
 
-	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
 // VpnSessionManager 会话管理接口，供 jwxt 等消费方依赖（替代直接操作底层 Client）
@@ -133,11 +133,7 @@ func (s *Service) refreshCookies(ctx context.Context, account, password string, 
 // resolveCreds 按 userID 查询 VPN 绑定凭证（解密密码）
 // decryptVpnPassword 解密 VPN 绑定密码（AES-GCM,兼容存量明文）
 func decryptVpnPassword(sysUser *extSysUserDB.SysUser) (string, error) {
-	plainPwd, derr := infrastructure.DecryptSysPassword(sysUser.Password)
-	if derr != nil {
-		return "", apperror.WrapAppError(apperror.ErrCodeInternal, "解密智慧校园密码失败", derr)
-	}
-	return plainPwd, nil
+	return infrastructure.DecryptSysCredPassword(sysUser.Password)
 }
 
 func (s *Service) resolveCreds(ctx context.Context, userID string) (account, password string, err error) {

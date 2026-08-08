@@ -86,9 +86,9 @@ func (s *Service) resolveDormCreds(ctx context.Context, userID string) (string, 
 	if err != nil {
 		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "未绑定晚寝系统", err)
 	}
-	plainPwd, err := infrastructure.DecryptSysPassword(sysUser.Password)
-	if err != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeInternal, "密码解密失败", err)
+	plainPwd, derr := infrastructure.DecryptSysCredPassword(sysUser.Password)
+	if derr != nil {
+		return "", "", derr
 	}
 	return sysUser.Username, plainPwd, nil
 }

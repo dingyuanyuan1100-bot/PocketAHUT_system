@@ -71,9 +71,9 @@ func (s *Service) resolveChaoxingCreds(ctx context.Context, userID string) (user
 	if err != nil {
 		return "", "", apperror.NewAppError(apperror.ErrCodeNotBound, "请先绑定学习通账号")
 	}
-	decrypted, err := infrastructure.DecryptSysPassword(sysUser.Password)
+	decrypted, err := infrastructure.DecryptSysCredPassword(sysUser.Password)
 	if err != nil {
-		return "", "", apperror.NewAppError(apperror.ErrCodeInternal, "解密学习通密码失败")
+		return "", "", err
 	}
 	return sysUser.Username, decrypted, nil
 }
@@ -116,12 +116,8 @@ func (s *Service) BindChaoxing(ctx context.Context, userID, username, password s
 		return fmt.Errorf("学习通登录验证失败: %w", err)
 	}
 
-	encryptedPwd, err := infrastructure.EncryptSysPassword(password)
-	if err != nil {
-		return fmt.Errorf("密码加密失败: %w", err)
-	}
-	if err := s.extSysUserRepo.UpsertSysUser(ctx, userID, extSysUserCache.ChaoxingSysCode, username, encryptedPwd); err != nil {
-		return fmt.Errorf("保存绑定信息失败: %w", err)
+	if appErr := infrastructure.SaveSysCredPassword(ctx, s.extSysUserRepo, userID, extSysUserCache.ChaoxingSysCode, username, password); appErr != nil {
+		return appErr
 	}
 
 	if err := s.credMgr.Save(ctx, username, &client.CachedCredential{Cookies: cookies}); err != nil {

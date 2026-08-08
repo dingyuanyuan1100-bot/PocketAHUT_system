@@ -57,9 +57,9 @@ func NewService(jwxtClient JwxtGateway, vpnCasService vpncasApp.VpnSessionManage
 
 // decryptJwxtCreds 从已加载的教务绑定记录解密账号密码（不查库，配合 JwxtRequest 复用查询）。
 func decryptJwxtCreds(sysUser *extSysUserDB.SysUser) (sysUserAccount, password string, err error) {
-	plainPwd, derr := infrastructure.DecryptSysPassword(sysUser.Password)
+	plainPwd, derr := infrastructure.DecryptSysCredPassword(sysUser.Password)
 	if derr != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeInternal, "密码解密失败", derr)
+		return "", "", derr
 	}
 	return sysUser.Username, plainPwd, nil
 }
@@ -70,9 +70,9 @@ func (s *Service) resolveVpnByUserID(ctx context.Context, userID string) (vpnUse
 	if verr != nil {
 		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定", verr)
 	}
-	plainPwd, derr := infrastructure.DecryptSysPassword(vpn.Password)
+	plainPwd, derr := infrastructure.DecryptSysCredPassword(vpn.Password)
 	if derr != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeInternal, "解密智慧校园密码失败", derr)
+		return "", "", derr
 	}
 	return vpn.Username, plainPwd, nil
 }
@@ -83,9 +83,9 @@ func (s *Service) resolveVPNCreds(ctx context.Context, sysUserAccount string) (s
 	if err != nil {
 		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定", err)
 	}
-	plainPwd, derr := infrastructure.DecryptSysPassword(vpnUser.Password)
+	plainPwd, derr := infrastructure.DecryptSysCredPassword(vpnUser.Password)
 	if derr != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeInternal, "解密智慧校园密码失败", derr)
+		return "", "", derr
 	}
 	return vpnUser.Username, plainPwd, nil
 }

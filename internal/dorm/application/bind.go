@@ -34,12 +34,8 @@ func (s *Service) BindDorm(ctx context.Context, userID, sysUserAccount, password
 		Success:   1,
 	})
 
-	encryptedPwd, err := infrastructure.EncryptSysPassword(password)
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "密码加密失败", err)
-	}
-	if err := s.extSysUserRepo.UpsertSysUser(ctx, userID, extSysUserCache.DormSysCode, sysUserAccount, encryptedPwd); err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "保存绑定信息失败", err)
+	if appErr := infrastructure.SaveSysCredPassword(ctx, s.extSysUserRepo, userID, extSysUserCache.DormSysCode, sysUserAccount, password); appErr != nil {
+		return nil, appErr
 	}
 
 	// 登录成功后同步保存 token

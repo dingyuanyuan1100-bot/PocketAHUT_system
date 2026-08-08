@@ -31,12 +31,3 @@ func MD5Hash(text string) string {
 func Base64Encode(text string) string {
 	return base64.StdEncoding.EncodeToString([]byte(text))
 }
-
-// Base64Decode Base64 解码
-func Base64Decode(text string) (string, error) {
-	data, err := base64.StdEncoding.DecodeString(text)
-	if err != nil {
-		return "", err
-	}
-	return string(data), nil
-}
