@@ -18,6 +18,14 @@ jobs:
         with:
           go-version: '1.26'
 
+      # dist 被 gitignore，干净 checkout 缺失会导致 //go:embed 编译失败；
+      # 显式创建占位目录（build-tool 内也有同款守卫，这里双保险）。
+      - name: Ensure frontend embed placeholders
+        run: |
+          mkdir -p web/admin/dist web/status/dist
+          test -f web/admin/dist/index.html || echo '<html></html>' > web/admin/dist/index.html
+          test -f web/status/dist/index.html || echo '<html></html>' > web/status/dist/index.html
+
       - name: Run tests with race and coverage gate
         run: go run ./build test
 
