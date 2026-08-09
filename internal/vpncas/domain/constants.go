@@ -2,14 +2,16 @@ package domain
 
 // VPN 网关与内部系统常量（避免魔法字符串散落）
 const (
+	// VpnCasBaseURL VPN 网关基础地址（唯一数据源，client 包经别名引用）
+	VpnCasBaseURL = "https://vpncas.ahut.edu.cn"
 	// JwxtHost jwxt 教务系统内部域名
 	JwxtHost = "jwxt.ahut.edu.cn"
 	// JwxtScheme jwxt 内部协议（VPN 网关按 http 发布）
 	JwxtScheme = "http"
-	// CasSSOHost jwxt SSO 登录使用的 CAS 域名（与统一认证 cas.paas 不同）
-	CasSSOHost = "cas.ahut.edu.cn"
 	// SsoServicePath jwxt SSO service 参数（CAS 登录成功后的回跳地址）
 	SsoServicePath = "http://jwxt.ahut.edu.cn/jsxsd/sso.jsp"
+	// SuperAppService 智慧校园登录地址（CAS service 参数，用于签发 ticket 换取 idToken）
+	SuperAppService = "https://superapp.paas.ahut.edu.cn/page/index/index"
 	// SsoLoginPath cas/login 路径（不含域名）
 	SsoLoginPath = "/cas/login"
 	// LoginToXkPath jwxt 表单登录路径
@@ -28,10 +30,6 @@ const (
 	DrComHost = "zzportalapp.ahut.edu.cn"
 	// DrComScheme Dr.COM 内部协议
 	DrComScheme = "https"
-	// DrComLoginPath Dr.COM 账号密码登录接口（MD5 密码传输）
-	DrComLoginPath = "/Self/login/verify"
 	// DrComVTokenLoginPath Dr.COM token 自动登录入口（?token=<idToken>）
 	DrComVTokenLoginPath = "/Self/login/vTokenLogin"
-	// DrComDashboardPath Dr.COM 首页（账户状态 SSR）
-	DrComDashboardPath = "/Self/dashboard"
 )

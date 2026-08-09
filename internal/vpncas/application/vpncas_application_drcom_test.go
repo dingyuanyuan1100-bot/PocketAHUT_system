@@ -145,7 +145,7 @@ func TestLoginDrComSuccess(t *testing.T) {
 	if got["SESSION"] != "abc" {
 		t.Errorf("应合并 Dr.COM 会话 cookie, got %v", got)
 	}
-	cred, _ := repo.Get(context.Background(), "vpnU", DrComSysCode)
+	cred, _ := repo.Get(context.Background(), "vpnU", extSysUserCache.DrComSysCode)
 	if cred == nil {
 		t.Fatal("应持久化 Dr.COM 会话")
 	}
@@ -218,7 +218,7 @@ func TestDrComRequestSuccess(t *testing.T) {
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
-	repo.inject("vpnU", DrComSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", extSysUserCache.DrComSysCode, &extSysUserCache.SysCredential{
 		Token:     `{"SESSION":"abc"}`,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -295,7 +295,7 @@ func TestLoadDrComCookies(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := newMemSysCredRepo()
 			if tt.cred != nil {
-				repo.inject("vpnU", DrComSysCode, tt.cred)
+				repo.inject("vpnU", extSysUserCache.DrComSysCode, tt.cred)
 			}
 			svc := newTestService(&flowGatewayStub{}, repo)
 			cookies, err := svc.loadDrComCookies(context.Background(), "vpnU")

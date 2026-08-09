@@ -139,7 +139,7 @@ func TestVpnCasCookieSyncRequest(t *testing.T) {
 		assert.Equal(t, "http", q.Get("scheme"))
 		assert.Equal(t, "/jsxsd/xsMain.jsp", q.Get("path"))
 		assert.NotEmpty(t, q.Get("vpn_timestamp"))
-		assert.Equal(t, VpnCasBaseURL+"/", r.Header.Get("Referer"))
+		assert.Equal(t, vpncasDomain.VpnCasBaseURL+"/", r.Header.Get("Referer"))
 		cookie, err := r.Cookie("SID")
 		require.NoError(t, err)
 		assert.Equal(t, "sess-1", cookie.Value)
@@ -161,7 +161,7 @@ func TestVpnCasProxyRequestGet(t *testing.T) {
 		assert.Equal(t, http.MethodGet, r.Method)
 		assert.Contains(t, r.URL.Path, "/jsxsd/xsMain.jsp")
 		assert.Equal(t, "1", r.URL.Query().Get("page"))
-		assert.Equal(t, VpnCasBaseURL+"/http/"+hash+"/", r.Header.Get("Referer"))
+		assert.Equal(t, vpncasDomain.VpnCasBaseURL+"/http/"+hash+"/", r.Header.Get("Referer"))
 		cookie, err := r.Cookie("SID")
 		require.NoError(t, err)
 		assert.Equal(t, "sess-1", cookie.Value)
@@ -245,5 +245,5 @@ func TestVpnCasGetLocation(t *testing.T) {
 // TestVpnCasGetVpnBaseURL 返回 VPN 网关基础地址常量。
 func TestVpnCasGetVpnBaseURL(t *testing.T) {
 	c := newVpnCasTestClient(t, newVpnCasTestServer(t, "success"))
-	assert.Equal(t, VpnCasBaseURL, c.GetVpnBaseURL())
+	assert.Equal(t, vpncasDomain.VpnCasBaseURL, c.GetVpnBaseURL())
 }

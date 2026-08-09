@@ -56,6 +56,14 @@ func TestBuildVpnURLAddsPathSlash(t *testing.T) {
 	)
 }
 
+// TestEncodeKV EncodeKV 编码边界：空 map 返回空串，非空按键排序且转义特殊字符。
+func TestEncodeKV(t *testing.T) {
+	require.Equal(t, "", vpncasdomain.EncodeKV(nil))
+	require.Equal(t, "", vpncasdomain.EncodeKV(map[string]string{}))
+	require.Equal(t, "a=1&b=2", vpncasdomain.EncodeKV(map[string]string{"b": "2", "a": "1"}))
+	require.Equal(t, "k=%E5%A4%A7&v=x+y", vpncasdomain.EncodeKV(map[string]string{"v": "x y", "k": "大"}))
+}
+
 // TestDomainToVpnHashCached 验证 hash 缓存返回稳定结果（同域名多次调用一致）
 func TestDomainToVpnHashCached(t *testing.T) {
 	domain := "jwxt.ahut.edu.cn"

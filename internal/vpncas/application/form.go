@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"strings"
 
@@ -76,4 +77,9 @@ func mergeCookieMaps(srcMaps ...map[string]string) map[string]string {
 		maps.Copy(r, m)
 	}
 	return r
+}
+
+// buildCasLoginURL 构造 CAS 登录 URL（service 参数需先 url.QueryEscape）
+func buildCasLoginURL(info vpncasDomain.VpnSystemInfo, service string) string {
+	return fmt.Sprintf("%s/%s/%s%s?service=%s", vpncasDomain.VpnCasBaseURL, info.Protocol, info.Hash, vpncasDomain.SsoLoginPath, service)
 }

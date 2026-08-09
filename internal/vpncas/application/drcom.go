@@ -12,16 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/domye/campus/internal/client"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/apperror"
+	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
-
-// DrComSysCode Dr.COM 会话在 sys_credential 中的系统标识
-const DrComSysCode = "drcom"
-
-// SuperAppService 智慧校园登录地址（CAS service 参数，用于签发 ticket 换取 idToken）
-const SuperAppService = "https://superapp.paas.ahut.edu.cn/page/index/index"
 
 // LoginDrCom 自动认证登录 Dr.COM 校园网自助系统
 // 流程：VPN 会话 → cas.paas 签发 ticket(302) → 解析 idToken → vTokenLogin?token= 建立 Dr.COM 会话。
@@ -51,8 +45,7 @@ func (s *Service) LoginDrCom(ctx context.Context, vpnUser, vpnPass string) (map[
 	}
 
 	// 带 token 访问 vTokenLogin 建立 Dr.COM 会话
-	hash := vpncasDomain.DomainToVpnHash(vpncasDomain.DrComHost)
-	loginURL := fmt.Sprintf("%s/%s/%s%s?token=%s", client.VpnCasBaseURL, vpncasDomain.DrComScheme, hash, vpncasDomain.DrComVTokenLoginPath, idToken)
+	loginURL := vpncasDomain.BuildVpnURL(vpncasDomain.DrComHost, vpncasDomain.DrComVTokenLoginPath, vpncasDomain.DrComScheme) + "?token=" + idToken
 	body, err := s.vpnClient.ProxyRequest(ctx, "GET", loginURL, vpnCookies, nil, nil)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "Dr.COM 登录请求失败", err)
@@ -62,14 +55,9 @@ func (s *Service) LoginDrCom(ctx context.Context, vpnUser, vpnPass string) (map[
 	}
 
 	// 合并 cookie：VPN + Dr.COM 应用会话
-	merged := make(map[string]string, len(vpnCookies)+4)
-	for k, v := range vpnCookies {
-		merged[k] = v
-	}
+	merged := vpnCookies
 	if synced := s.cookieSync(ctx, vpnUser, vpnPass, merged, vpncasDomain.DrComHost, vpncasDomain.DrComScheme, "/Self/login", false); synced != nil {
-		for k, v := range synced {
-			merged[k] = v
-		}
+		merged = mergeCookieMaps(vpnCookies, synced)
 	}
 	if err := s.saveDrComCookies(ctx, vpnUser, merged); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "保存 Dr.COM 会话失败", err)
@@ -87,8 +75,8 @@ func (s *Service) fetchIdToken(ctx context.Context, vpnUser, vpnPass string, vpn
 	// 先初始化 CAS 上游会话（TriggerSession + CookieSync），确保 wengine ticket 对 cas.paas 生效
 	s.cookieSync(ctx, vpnUser, vpnPass, vpnCookies, casInfo.Host, casInfo.Protocol, "/cas/login", false)
 
-	service := url.QueryEscape(SuperAppService)
-	casURL := fmt.Sprintf("%s/%s/%s%s?service=%s", client.VpnCasBaseURL, casInfo.Protocol, casInfo.Hash, vpncasDomain.SsoLoginPath, service)
+	service := url.QueryEscape(vpncasDomain.SuperAppService)
+	casURL := buildCasLoginURL(casInfo, service)
 
 	location, err := s.vpnClient.GetLocation(ctx, vpnCookies, casURL)
 	if err != nil {
@@ -151,8 +139,7 @@ func (s *Service) drcomRequestOnce(ctx context.Context, vpnUser, vpnPass string,
 	}
 	maps.Copy(cookies, freshVPN)
 
-	hash := vpncasDomain.DomainToVpnHash(vpncasDomain.DrComHost)
-	vpnURL := fmt.Sprintf("%s/%s/%s%s", client.VpnCasBaseURL, vpncasDomain.DrComScheme, hash, path)
+	vpnURL := vpncasDomain.BuildVpnURL(vpncasDomain.DrComHost, path, vpncasDomain.DrComScheme)
 	if len(queryParams) > 0 {
 		vpnURL += "?" + queryParams.Encode()
 	}
@@ -173,11 +160,11 @@ func (s *Service) saveDrComCookies(ctx context.Context, vpnUser string, cookies 
 	if err != nil {
 		return err
 	}
-	return s.sysCredRepo.Set(ctx, vpnUser, DrComSysCode, string(data))
+	return s.sysCredRepo.Set(ctx, vpnUser, extSysUserCache.DrComSysCode, string(data))
 }
 
 func (s *Service) loadDrComCookies(ctx context.Context, vpnUser string) (map[string]string, error) {
-	cred, err := s.sysCredRepo.Get(ctx, vpnUser, DrComSysCode)
+	cred, err := s.sysCredRepo.Get(ctx, vpnUser, extSysUserCache.DrComSysCode)
 	if err != nil {
 		return nil, err
 	}

@@ -43,7 +43,6 @@ type VpnSessionManager interface {
 type VpnProxyRequest struct {
 	VpnUser  string
 	VpnPass  string
-	Cookies  map[string]string
 	Method   string
 	URL      string
 	FormBody map[string]string
@@ -55,7 +54,7 @@ type VpnProxyRequest struct {
 	IsExpired func([]byte) bool
 }
 
-// ---------- 内部：Redis 凭证管理 ----------
+// ---------- 内部：会话管理 ----------
 
 // sessionTTL VPN 会话有效期（与 wengine VPN ticket 一致，约 4 小时）
 const sessionTTL = 4 * time.Hour

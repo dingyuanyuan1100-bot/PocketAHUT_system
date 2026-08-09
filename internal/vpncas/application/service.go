@@ -197,7 +197,7 @@ func (s *Service) JwxtAppRequest(ctx context.Context, vpnUser, vpnPass, path str
 
 // jwxtAppPost 单次 jwxtapp POST 请求（不含重登）
 func (s *Service) jwxtAppPost(ctx context.Context, vpnCookies map[string]string, path string, params url.Values, token string) ([]byte, error) {
-	base := fmt.Sprintf("%s/%s/%s%s%s", client.VpnCasBaseURL, vpncasDomain.JwxtAppScheme, vpncasDomain.DomainToVpnHash(vpncasDomain.JwxtAppHost), vpncasDomain.JwxtAppBasePath, path)
+	base := vpncasDomain.BuildVpnURL(vpncasDomain.JwxtAppHost, vpncasDomain.JwxtAppBasePath+path, vpncasDomain.JwxtAppScheme)
 	if len(params) > 0 {
 		base += "?" + params.Encode()
 	}
