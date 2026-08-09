@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"compress/gzip"
 	"fmt"
 	"io"
@@ -146,12 +147,16 @@ func ensureEmbedDist() {
 }
 
 // test 运行全量单测并执行覆盖率门禁（make test 入口）。
-// 优先启用 -race；本机若因工具链限制（32 位 gcc 不支持 64 位模式）导致
-// race 构建失败，则降级为非 race 补跑，保证 make test 一键可跑；
+// 优先启用 -race；仅当 race 构建失败（本机 32 位 gcc 不支持 64 位模式）时降级为非 race 补跑，
+// 保证 make test 一键可跑；测试失败或 data race 检测失败必须原样上抛，避免降级掩盖真实问题。
 // CI 64 位环境可直接执行 race，降级分支不会触发。
 func test() error {
 	ensureEmbedDist()
-	if err := runCmd("", "go", "test", "./...", "-race", "-cover", "-coverprofile=cover.out"); err != nil {
+	stderr, err := runCmdCapture("", nil, "go", "test", "./...", "-race", "-cover", "-coverprofile=cover.out")
+	if err != nil {
+		if !isRaceBuildFailure(stderr) {
+			return err // 测试失败 / data race，不降级
+		}
 		fmt.Println("⚠ -race 构建失败，降级为非 race 运行（本机 32 位 gcc 限制，CI 仍执行 race）")
 		if err := runCmd("", "go", "test", "./...", "-cover", "-coverprofile=cover.out"); err != nil {
 			return err
@@ -432,9 +437,35 @@ func compressDist(dir string) error {
 	return nil
 }
 
+// isRaceBuildFailure 判断输出是否指示 -race 构建失败（而非测试失败/data race）。
+// 构建失败时 go test 在 stdout 输出 "FAIL <pkg> [build failed]"；测试失败或 data race 检测失败不含该标记。
+// 纯函数，支持并发调用。
+func isRaceBuildFailure(out string) bool {
+	return strings.Contains(out, "build failed")
+}
+
 // runCmd 使用当前进程标准输入输出执行外部命令。
 func runCmd(dir, name string, args ...string) error {
 	return runCmdEnv(dir, nil, name, args...)
+}
+
+// runCmdCapture 执行命令，捕获 stdout+stderr（同时回显到当前终端）并返回合并内容，
+// 供调用方按输出区分失败类型（如 race 构建失败 vs 测试失败）。
+// 注意：go test 的包结果/"[build failed]" 标记输出到 stdout，编译错误输出到 stderr，需合并捕获。
+// 支持并发调用：无共享可变状态。
+func runCmdCapture(dir string, env map[string]string, name string, args ...string) (string, error) {
+	cmd := exec.Command(name, args...)
+	cmd.Dir = dir
+	cmd.Env = os.Environ()
+	for key, value := range env {
+		cmd.Env = append(cmd.Env, key+"="+value)
+	}
+	var buf bytes.Buffer
+	cmd.Stdout = io.MultiWriter(os.Stdout, &buf)
+	cmd.Stderr = io.MultiWriter(os.Stderr, &buf)
+	cmd.Stdin = os.Stdin
+	err := cmd.Run()
+	return buf.String(), err
 }
 
 // runCmdEnv 在附加环境变量后执行外部命令。
