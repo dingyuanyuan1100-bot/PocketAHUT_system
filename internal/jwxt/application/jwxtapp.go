@@ -6,7 +6,9 @@ import (
 	"net/url"
 	"time"
 
+	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 	"github.com/domye/campus/pkg/apperror"
+	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
 // ---------- jwxtapp 智慧教务（本科生教务系统 H5）JSON 查询 ----------
@@ -70,30 +72,39 @@ type jwxtAppResponse struct {
 
 // ---------- 查询实现 ----------
 
-
-// QueryJwxtAppGrade 查询学期成绩（JSON 直取，semester 必填）
-// 无成绩数据时返回 nil,nil
-func (s *Service) QueryJwxtAppGrade(ctx context.Context, userID, semester string) (*JwxtAppGradeResult, error) {
+// jwxtAppQuery 通用 jwxtapp JSON 查询：认证 → 请求 → 解析统一外壳（code!=1 返回 failMsg+Msg）→ 返回 data 原始字节。
+// 上层各自反序列化 data 到具体 DTO。
+func (s *Service) jwxtAppQuery(ctx context.Context, userID, path string, params url.Values, failMsg, parseMsg string) (json.RawMessage, error) {
 	token, vpnUser, vpnPass, err := s.jwxtAppAuth(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	params := url.Values{}
-	params.Set("semester", semester)
-	params.Set("type", "1")
-	body, err := s.vpnCasService.JwxtAppRequest(ctx, vpnUser, vpnPass, "/student/termGPA", params, token)
+	body, err := s.vpnCasService.JwxtAppRequest(ctx, vpnUser, vpnPass, path, params, token)
 	if err != nil {
 		return nil, err
 	}
 	var resp jwxtAppResponse
 	if err := json.Unmarshal(body, &resp); err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "解析成绩失败", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, parseMsg, err)
 	}
 	if resp.Code != "1" {
-		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "查询成绩失败: "+resp.Msg)
+		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, failMsg+resp.Msg)
+	}
+	return resp.Data, nil
+}
+
+// QueryJwxtAppGrade 查询学期成绩（JSON 直取，semester 必填）
+// 无成绩数据时返回 nil,nil
+func (s *Service) QueryJwxtAppGrade(ctx context.Context, userID, semester string) (*JwxtAppGradeResult, error) {
+	params := url.Values{}
+	params.Set("semester", semester)
+	params.Set("type", "1")
+	data, err := s.jwxtAppQuery(ctx, userID, "/student/termGPA", params, "查询成绩失败: ", "解析成绩失败")
+	if err != nil {
+		return nil, err
 	}
 	var results []JwxtAppGradeResult
-	if err := json.Unmarshal(resp.Data, &results); err != nil {
+	if err := json.Unmarshal(data, &results); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "解析成绩数据失败", err)
 	}
 	if len(results) == 0 {
@@ -104,25 +115,14 @@ func (s *Service) QueryJwxtAppGrade(ctx context.Context, userID, semester string
 
 // QueryJwxtAppSchedule 查询课表课程列表（JSON 直取，semester 必填）
 func (s *Service) QueryJwxtAppSchedule(ctx context.Context, userID, semester string) ([]JwxtAppCourse, error) {
-	token, vpnUser, vpnPass, err := s.jwxtAppAuth(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
 	params := url.Values{}
 	params.Set("semester", semester)
-	body, err := s.vpnCasService.JwxtAppRequest(ctx, vpnUser, vpnPass, "/student/teachingCourse", params, token)
+	data, err := s.jwxtAppQuery(ctx, userID, "/student/teachingCourse", params, "查询课表失败: ", "解析课表失败")
 	if err != nil {
 		return nil, err
 	}
-	var resp jwxtAppResponse
-	if err := json.Unmarshal(body, &resp); err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "解析课表失败", err)
-	}
-	if resp.Code != "1" {
-		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "查询课表失败: "+resp.Msg)
-	}
 	var courses []JwxtAppCourse
-	if err := json.Unmarshal(resp.Data, &courses); err != nil {
+	if err := json.Unmarshal(data, &courses); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "解析课表数据失败", err)
 	}
 	return courses, nil
@@ -133,12 +133,6 @@ func (s *Service) QueryJwxtAppSchedule(ctx context.Context, userID, semester str
 // jwxtAppTokenCacheMax jwxtapp token 缓存条目上限。
 const jwxtAppTokenCacheMax = 1000
 
-// cachedJwxtAppToken token 及其过期时间
-type cachedJwxtAppToken struct {
-	token     string
-	expiredAt time.Time
-}
-
 // jwxtAppTokenTTL jwxtapp token 有效期（与 HS512 JWT 一致）
 const jwxtAppTokenTTL = 4 * time.Hour
 
@@ -147,7 +141,7 @@ func (s *Service) jwxtAppAuth(ctx context.Context, userID string) (token, vpnUse
 	if s.vpnCasService == nil {
 		return "", "", "", apperror.NewAppError(apperror.ErrCodeUpstreamError, "jwxtapp 通道未启用（未配置智慧校园）")
 	}
-	vpnUser, vpnPass, err = s.resolveVpnByUserID(ctx, userID)
+	vpnUser, vpnPass, err = infrastructure.ResolveCredsByUserID(ctx, s.extSysUserRepo, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if err != nil {
 		return "", "", "", err
 	}
@@ -184,38 +178,13 @@ func (s *Service) jwxtAppToken(ctx context.Context, vpnUser, vpnPass string) (st
 	return v.(string), nil
 }
 
-// tokenCacheGet 读取未过期的缓存 token；缺失或过期返回 ok=false。
+// tokenCacheGet 读取未过期的缓存 token；缺失或过期返回 ok=false（TTL 由 ttlCache 处理）。
 func (s *Service) tokenCacheGet(vpnUser string) (string, bool) {
-	s.tokenCacheMu.Lock()
-	defer s.tokenCacheMu.Unlock()
-	if cached, ok := s.tokenCache[vpnUser]; ok && cached.token != "" && time.Now().Before(cached.expiredAt) {
-		return cached.token, true
-	}
-	return "", false
+	t, ok := s.tokenCache.Get(vpnUser, time.Now(), jwxtAppTokenTTL)
+	return t, ok && t != ""
 }
 
-// tokenCacheSet 写入缓存并执行惰性清理（超过上限时先清过期条目，仍超则删最早）。
+// tokenCacheSet 写入缓存（上限清理由 ttlCache 处理）。
 func (s *Service) tokenCacheSet(vpnUser, token string) {
-	s.tokenCacheMu.Lock()
-	defer s.tokenCacheMu.Unlock()
-	s.tokenCache[vpnUser] = cachedJwxtAppToken{token: token, expiredAt: time.Now().Add(jwxtAppTokenTTL)}
-
-	if len(s.tokenCache) <= jwxtAppTokenCacheMax {
-		return
-	}
-	now := time.Now()
-	for k, v := range s.tokenCache {
-		if !now.Before(v.expiredAt) {
-			delete(s.tokenCache, k)
-		}
-	}
-	if len(s.tokenCache) > jwxtAppTokenCacheMax {
-		// 仍超限则循环删除最早条目直到收缩到上限内。
-		for k := range s.tokenCache {
-			delete(s.tokenCache, k)
-			if len(s.tokenCache) <= jwxtAppTokenCacheMax {
-				break
-			}
-		}
-	}
+	s.tokenCache.Set(vpnUser, token, time.Now(), jwxtAppTokenTTL)
 }

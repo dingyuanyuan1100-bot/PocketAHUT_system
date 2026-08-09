@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"strings"
 
@@ -21,14 +22,16 @@ func (s *Service) loginViaForm(ctx context.Context, sysUserAccount, password, vp
 	// preAuthCookies 是 best-effort: VPN 重新登录后上游 jar 为空，无 JSESSIONID 属于正常
 	// JSESSIONID 会通过登录 POST 后的 postAuthCookies 获取
 
+	// 登录表单（初次与 VPN 过期重试共用）
+	loginForm := map[string]string{
+		"userAccount": sysUserAccount, "userPassword": "",
+		"encoded": client.BuildEncoded(sysUserAccount, password),
+		"pwdstr1": "", "pwdstr2": "",
+	}
+
 	// 通过 VPN 提交教务系统登录表单
 	loginBody, err := vpnClient.ProxyRequest(ctx, "POST",
-		vpncasDomain.BuildJwxtURL(vpncasDomain.LoginToXkPath, nil), vpnCookies,
-		map[string]string{
-			"userAccount": sysUserAccount, "userPassword": "",
-			"encoded": client.BuildEncoded(sysUserAccount, password),
-			"pwdstr1": "", "pwdstr2": "",
-		}, nil)
+		vpncasDomain.BuildJwxtURL(vpncasDomain.LoginToXkPath, nil), vpnCookies, loginForm, nil)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "登录请求失败", err)
 	}
@@ -42,12 +45,7 @@ func (s *Service) loginViaForm(ctx context.Context, sysUserAccount, password, vp
 			return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园重新登录失败", err)
 		}
 		loginBody, err = vpnClient.ProxyRequest(ctx, "POST",
-			vpncasDomain.BuildJwxtURL(vpncasDomain.LoginToXkPath, nil), vpnCookies,
-			map[string]string{
-				"userAccount": sysUserAccount, "userPassword": "",
-				"encoded": client.BuildEncoded(sysUserAccount, password),
-				"pwdstr1": "", "pwdstr2": "",
-			}, nil)
+			vpncasDomain.BuildJwxtURL(vpncasDomain.LoginToXkPath, nil), vpnCookies, loginForm, nil)
 		if err != nil {
 			return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "重试登录失败", err)
 		}
@@ -76,4 +74,9 @@ func mergeCookieMaps(srcMaps ...map[string]string) map[string]string {
 		maps.Copy(r, m)
 	}
 	return r
+}
+
+// buildCasLoginURL 构造 CAS 登录 URL（service 参数需先 url.QueryEscape）
+func buildCasLoginURL(info vpncasDomain.VpnSystemInfo, service string) string {
+	return fmt.Sprintf("%s/%s/%s%s?service=%s", vpncasDomain.VpnCasBaseURL, info.Protocol, info.Hash, vpncasDomain.SsoLoginPath, service)
 }

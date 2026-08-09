@@ -20,8 +20,6 @@ import (
 	"golang.org/x/net/publicsuffix"
 )
 
-// VpnCasBaseURL VPN 网关地址
-const VpnCasBaseURL = "https://vpncas.ahut.edu.cn"
 
 const vpnLocationTimeout = 30 * time.Second
 
@@ -78,7 +76,7 @@ func NewVpnCasClient(transport *http.Transport, proxyURL string) *VpnCasClient {
 // LoginFlow 执行 CAS 登录流程，返回登录成功的 cookies（不含 Redis 持久化）
 func (c *VpnCasClient) LoginFlow(ctx context.Context, sysUserAccount, password string) (map[string]string, error) {
 	jar, _ := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
-	u, _ := url.Parse(VpnCasBaseURL)
+	u, _ := url.Parse(vpncasDomain.VpnCasBaseURL)
 
 	jar.SetCookies(u, []*http.Cookie{
 		{Name: "show_vpn", Value: "0"},
@@ -124,7 +122,7 @@ func (c *VpnCasClient) LoginFlow(ctx context.Context, sysUserAccount, password s
 func (c *VpnCasClient) CookieSyncRequest(ctx context.Context, cookies map[string]string, host, scheme, path string) ([]byte, error) {
 	req := c.httpClient.R().SetContext(ctx)
 	httputil.SetCookies(req, cookies)
-	req.SetHeader("Referer", VpnCasBaseURL+"/")
+	req.SetHeader("Referer", vpncasDomain.VpnCasBaseURL+"/")
 
 	resp, err := req.SetQueryParams(map[string]string{
 		"method":        "get",
@@ -132,7 +130,7 @@ func (c *VpnCasClient) CookieSyncRequest(ctx context.Context, cookies map[string
 		"scheme":        scheme,
 		"path":          path,
 		"vpn_timestamp": fmt.Sprintf("%d", time.Now().UnixMilli()),
-	}).Get(VpnCasBaseURL + "/wengine-vpn/cookie")
+	}).Get(vpncasDomain.VpnCasBaseURL + "/wengine-vpn/cookie")
 	if err != nil {
 		return nil, fmt.Errorf("Cookie 同步请求失败: %w", err)
 	}
@@ -149,11 +147,11 @@ func proxyRequestWithClient(httpClient *resty.Client, ctx context.Context, metho
 	req := httpClient.R().SetContext(ctx)
 	httputil.SetCookies(req, cookies)
 
-	ref := VpnCasBaseURL + "/"
-	if strings.HasPrefix(vpnURL, VpnCasBaseURL+"/") {
-		rest := vpnURL[len(VpnCasBaseURL)+1:]
+	ref := vpncasDomain.VpnCasBaseURL + "/"
+	if strings.HasPrefix(vpnURL, vpncasDomain.VpnCasBaseURL+"/") {
+		rest := vpnURL[len(vpncasDomain.VpnCasBaseURL)+1:]
 		if parts := strings.SplitN(rest, "/", 3); len(parts) >= 2 {
-			ref = VpnCasBaseURL + "/" + parts[0] + "/" + parts[1] + "/"
+			ref = vpncasDomain.VpnCasBaseURL + "/" + parts[0] + "/" + parts[1] + "/"
 		}
 	}
 	req.SetHeader("Referer", ref)
@@ -163,12 +161,8 @@ func proxyRequestWithClient(httpClient *resty.Client, ctx context.Context, metho
 	}
 
 	if strings.EqualFold(method, "POST") {
-		form := url.Values{}
-		for k, v := range formBody {
-			form.Set(k, v)
-		}
 		req.SetHeader("Content-Type", "application/x-www-form-urlencoded")
-		req.SetBody(form.Encode())
+		req.SetBody(vpncasDomain.EncodeKV(formBody))
 	}
 	resp, err := doByMethod(req, method, vpnURL)
 	if err != nil {
@@ -183,11 +177,11 @@ func (c *VpnCasClient) TriggerSession(ctx context.Context, cookies map[string]st
 	defer cancel()
 
 	hash := vpncasDomain.DomainToVpnHash(host)
-	triggerURL := fmt.Sprintf("%s/%s/%s/", VpnCasBaseURL, scheme, hash)
+	triggerURL := fmt.Sprintf("%s/%s/%s/", vpncasDomain.VpnCasBaseURL, scheme, hash)
 
 	req := c.httpClient.R().SetContext(ctx)
 	httputil.SetCookies(req, cookies)
-	req.SetHeader("Referer", VpnCasBaseURL+"/")
+	req.SetHeader("Referer", vpncasDomain.VpnCasBaseURL+"/")
 
 	if _, err := req.Get(triggerURL); err != nil {
 		logger.SysLog(fmt.Sprintf("[VPN] 触发会话初始化失败 %s/%s: %v", scheme, hash, err))
@@ -217,7 +211,7 @@ func (c *VpnCasClient) GetLocation(ctx context.Context, cookies map[string]strin
 
 // GetVpnBaseURL 返回 VPN 网关基础地址
 func (c *VpnCasClient) GetVpnBaseURL() string {
-	return VpnCasBaseURL
+	return vpncasDomain.VpnCasBaseURL
 }
 
 // ---------- CAS 登录流程（内部） ----------
@@ -237,8 +231,8 @@ func (c *VpnCasClient) getLoginPage(ctx context.Context, jar *cookiejar.Jar) (st
 
 	resp, err := loginClient.R().
 		SetContext(ctx).
-		SetHeader("Referer", VpnCasBaseURL+"/").
-		Get(VpnCasBaseURL + path)
+		SetHeader("Referer", vpncasDomain.VpnCasBaseURL+"/").
+		Get(vpncasDomain.VpnCasBaseURL + path)
 	if err != nil {
 		return "", fmt.Errorf("获取登录页失败: %w", err)
 	}
@@ -253,7 +247,7 @@ func (c *VpnCasClient) getLoginPage(ctx context.Context, jar *cookiejar.Jar) (st
 func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, username, password, execution string) error {
 	casHash := vpncasDomain.VpnHashMapping["cas"].Hash
 	serviceURL := url.QueryEscape("https://vpncas.ahut.edu.cn/login?cas_login=true")
-	loginURL := fmt.Sprintf("%s/https/%s/cas/login?service=%s", VpnCasBaseURL, casHash, serviceURL)
+	loginURL := fmt.Sprintf("%s/https/%s/cas/login?service=%s", vpncasDomain.VpnCasBaseURL, casHash, serviceURL)
 
 	noFollow := &http.Client{
 		Timeout:   30 * time.Second,
@@ -283,7 +277,7 @@ func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, user
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("User-Agent", constants.UA)
 	req.Header.Set("Referer", loginURL)
-	req.Header.Set("Origin", VpnCasBaseURL)
+	req.Header.Set("Origin", vpncasDomain.VpnCasBaseURL)
 
 	resp, err := noFollow.Do(req)
 	if err != nil {
@@ -320,7 +314,7 @@ func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, user
 
 	reqURL := location
 	if strings.HasPrefix(location, "/") {
-		reqURL = VpnCasBaseURL + location
+		reqURL = vpncasDomain.VpnCasBaseURL + location
 	}
 
 	followResp, err := follow.Get(reqURL)
@@ -329,7 +323,7 @@ func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, user
 	}
 	followResp.Body.Close()
 
-	u, _ := url.Parse(VpnCasBaseURL)
+	u, _ := url.Parse(vpncasDomain.VpnCasBaseURL)
 	if !vpncasParser.HasVpnTicket(vpncasParser.CookieMap(jar.Cookies(u))) {
 		return errors.New("登录成功但未获取到智慧校园 ticket cookie")
 	}

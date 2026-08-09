@@ -26,22 +26,9 @@ func NewService(vpnSvc vpncasApp.VpnSessionManager, extSysUserDB extSysUserDB.Ex
 	return &Service{vpnSvc: vpnSvc, extSysUserDB: extSysUserDB, sysCredRepo: sysCredRepo}
 }
 
-// resolveVpnCreds 根据用户 ID 获取 VPN 绑定账号密码
-func (s *Service) resolveVpnCreds(ctx context.Context, userID string) (vpnUser, vpnPass string, err error) {
-	rec, err := s.extSysUserDB.GetSysUserByUserID(ctx, userID, extSysUserCache.VpnCasSysCode)
-	if err != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定，请先绑定智慧校园账号", err)
-	}
-	plain, derr := infrastructure.DecryptSysCredPassword(rec.Password)
-	if derr != nil {
-		return "", "", derr
-	}
-	return rec.Username, plain, nil
-}
-
 // GetAccountStatus 查询账户状态
 func (s *Service) GetAccountStatus(ctx context.Context, userID string) (*domain.AccountStatus, error) {
-	vpnUser, vpnPass, err := s.resolveVpnCreds(ctx, userID)
+	vpnUser, vpnPass, err := infrastructure.ResolveCredsByUserID(ctx, s.extSysUserDB, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +45,7 @@ func (s *Service) GetAccountStatus(ctx context.Context, userID string) (*domain.
 
 // GetLoginHistory 查询上网记录
 func (s *Service) GetLoginHistory(ctx context.Context, userID string) ([]domain.LoginHistoryItem, error) {
-	vpnUser, vpnPass, err := s.resolveVpnCreds(ctx, userID)
+	vpnUser, vpnPass, err := infrastructure.ResolveCredsByUserID(ctx, s.extSysUserDB, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +65,7 @@ func (s *Service) GetLoginHistory(ctx context.Context, userID string) ([]domain.
 
 // GetOnlineDevices 查询在线设备
 func (s *Service) GetOnlineDevices(ctx context.Context, userID string) ([]domain.OnlineDevice, error) {
-	vpnUser, vpnPass, err := s.resolveVpnCreds(ctx, userID)
+	vpnUser, vpnPass, err := infrastructure.ResolveCredsByUserID(ctx, s.extSysUserDB, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +85,7 @@ func (s *Service) GetOnlineDevices(ctx context.Context, userID string) ([]domain
 
 // GetBoundDevices 查询绑定设备
 func (s *Service) GetBoundDevices(ctx context.Context, userID string) ([]domain.BoundDevice, error) {
-	vpnUser, vpnPass, err := s.resolveVpnCreds(ctx, userID)
+	vpnUser, vpnPass, err := infrastructure.ResolveCredsByUserID(ctx, s.extSysUserDB, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
 	if err != nil {
 		return nil, err
 	}

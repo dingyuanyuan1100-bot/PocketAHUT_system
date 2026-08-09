@@ -24,7 +24,6 @@ func TestVpnHashRoundTrip(t *testing.T) {
 			got, err := vpncasdomain.VpnHashToDomain(hash)
 			require.NoError(t, err)
 			require.Equal(t, domain, got)
-			require.Equal(t, domain, vpncasdomain.MustVpnHashToDomain(hash))
 		})
 	}
 }
@@ -33,13 +32,11 @@ func TestVpnHashToDomainRejectsInvalidHash(t *testing.T) {
 	domain, err := vpncasdomain.VpnHashToDomain("short")
 	require.Error(t, err)
 	require.Empty(t, domain)
-	require.Equal(t, "short", vpncasdomain.MustVpnHashToDomain("short"))
 
 	invalidHex := strings.Repeat("0", 32) + "zz"
 	domain, err = vpncasdomain.VpnHashToDomain(invalidHex)
 	require.Error(t, err)
 	require.Empty(t, domain)
-	require.Equal(t, invalidHex, vpncasdomain.MustVpnHashToDomain(invalidHex))
 }
 
 func TestBuildVpnURLAddsPathSlash(t *testing.T) {
@@ -54,6 +51,14 @@ func TestBuildVpnURLAddsPathSlash(t *testing.T) {
 		"https://vpncas.ahut.edu.cn/https/"+hash+"/portal/login",
 		vpncasdomain.BuildVpnURL(domain, "/portal/login", "https"),
 	)
+}
+
+// TestEncodeKV EncodeKV 编码边界：空 map 返回空串，非空按键排序且转义特殊字符。
+func TestEncodeKV(t *testing.T) {
+	require.Equal(t, "", vpncasdomain.EncodeKV(nil))
+	require.Equal(t, "", vpncasdomain.EncodeKV(map[string]string{}))
+	require.Equal(t, "a=1&b=2", vpncasdomain.EncodeKV(map[string]string{"b": "2", "a": "1"}))
+	require.Equal(t, "k=%E5%A4%A7&v=x+y", vpncasdomain.EncodeKV(map[string]string{"v": "x y", "k": "大"}))
 }
 
 // TestDomainToVpnHashCached 验证 hash 缓存返回稳定结果（同域名多次调用一致）

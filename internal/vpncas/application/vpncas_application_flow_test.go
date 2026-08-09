@@ -10,6 +10,7 @@ import (
 
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/ttlcache"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
@@ -151,7 +152,7 @@ func newTestService(stub client.VpnCasGateway, repo extSysUserCache.SysCredentia
 	return &Service{
 		vpnClient:  stub,
 		sysCredRepo: repo,
-		syncCache:  make(map[string]syncCacheEntry),
+		syncCache:  ttlcache.New[map[string]string](0),
 		syncTTL:    time.Minute,
 	}
 }
@@ -268,6 +269,78 @@ func TestEnsureSessionUsesCachedCookies(t *testing.T) {
 	if stub.loginCount != 0 {
 		t.Errorf("有效缓存不应触发登录, loginCount=%d", stub.loginCount)
 	}
+}
+
+// TestEnsureSessionReturnsIndependentCopy 验证 EnsureSession 返回独立副本：
+// 凭证缺失时并发调用者共享 singleflight 的 fn 结果（同一 cookies map），
+// 而调用方（cookieSync/refreshCookies 等）会写入该 map；若共享同一底层 map，
+// 修改一个调用者的结果会污染另一个，最终并发写触发 concurrent map writes。
+func TestEnsureSessionReturnsIndependentCopy(t *testing.T) {
+	repo := newMemSysCredRepo() // 无凭证 → 走 Login 分支（fn 慢，扩大共享窗口）
+	stub := &flowGatewayStub{loginFunc: func(ctx context.Context, account, password string) (map[string]string, error) {
+		time.Sleep(200 * time.Millisecond)
+		return validVPNCookies(), nil
+	}}
+	svc := newTestService(stub, repo)
+
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	results := make([]map[string]string, 4)
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			c, err := svc.EnsureSession(context.Background(), "u", "p")
+			if err == nil {
+				results[i] = c
+			}
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+
+	for i, c := range results {
+		if len(c) == 0 {
+			t.Fatalf("EnsureSession[%d] 失败", i)
+		}
+	}
+	results[0]["wrdvpn_upstream_ip"] = "10.83.0.3"
+	for i := 1; i < len(results); i++ {
+		if _, ok := results[i]["wrdvpn_upstream_ip"]; ok {
+			t.Fatal("EnsureSession 应返回独立副本，修改一个调用者的结果不应影响另一个")
+		}
+	}
+}
+
+// TestEnsureSessionConcurrentWriters 多 goroutine 并发写入 EnsureSession 返回的 cookies：
+// 修复前共享同一 map，并发写会触发 runtime fatal concurrent map writes。
+func TestEnsureSessionConcurrentWriters(t *testing.T) {
+	repo := newMemSysCredRepo() // 无凭证 → 走 Login 分支（fn 慢，确保并发共享）
+	stub := &flowGatewayStub{loginFunc: func(ctx context.Context, account, password string) (map[string]string, error) {
+		time.Sleep(200 * time.Millisecond)
+		return validVPNCookies(), nil
+	}}
+	svc := newTestService(stub, repo)
+
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			cookies, err := svc.EnsureSession(context.Background(), "u", "p")
+			if err != nil {
+				return
+			}
+			for j := 0; j < 50; j++ {
+				cookies["k"] = "v"
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
 }
 
 func TestEnsureSessionNoCredTriggersLogin(t *testing.T) {

@@ -76,6 +76,14 @@ func WrapAppError(code ErrorCode, message string, cause error) *AppError {
 	return &AppError{Code: code, Message: message, HttpStatus: CodeToHttpStatus(code), Cause: cause}
 }
 
+// AsAppError 将 error 转为 *AppError；非 AppError 统一包装为 Internal（供强类型返回处安全转换）。
+func AsAppError(err error) *AppError {
+	if appErr, ok := err.(*AppError); ok {
+		return appErr
+	}
+	return WrapAppError(ErrCodeInternal, "内部错误", err)
+}
+
 // HTTPStatusToErrorCode 将 HTTP 状态码回退映射为通用业务错误码。
 // 供 response 包与 middleware 在缺少显式业务错误码时共享使用，避免重复实现。
 func HTTPStatusToErrorCode(status int) ErrorCode {

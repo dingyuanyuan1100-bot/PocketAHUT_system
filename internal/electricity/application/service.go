@@ -61,17 +61,6 @@ type balanceQueryResult struct {
 // balanceQueryTimeout 电费查询等待上界。
 const balanceQueryTimeout = 15 * time.Second
 
-// waitBalanceQuery 有界等待单个并发查询结果，超时返回 ok=false。
-// 注意：超时后协程仍在 gopool 运行，但 channel 缓冲为 1，发送不会阻塞，无泄漏。
-func waitBalanceQuery(ch chan balanceQueryResult, timeout time.Duration) (balanceQueryResult, bool) {
-	select {
-	case r := <-ch:
-		return r, true
-	case <-time.After(timeout):
-		return balanceQueryResult{}, false
-	}
-}
-
 // runBalanceQuery 执行一次电费查询并把 panic 转为业务错误，供并发协程安全调用。
 func runBalanceQuery(query func() (float64, *apperror.AppError)) (result balanceQueryResult) {
 	defer func() {

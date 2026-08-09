@@ -8,6 +8,7 @@ import (
 	"time"
 
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
+	"github.com/domye/campus/pkg/ttlcache"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	"github.com/stretchr/testify/require"
@@ -28,7 +29,7 @@ func newTokenTestService() (*Service, *fakeVpnSessionManager) {
 	fake := &fakeVpnSessionManager{}
 	s := &Service{
 		vpnCasService: fake,
-		tokenCache:    make(map[string]cachedJwxtAppToken),
+		tokenCache:    ttlcache.New[string](jwxtAppTokenCacheMax),
 	}
 	return s, fake
 }
@@ -80,10 +81,8 @@ func TestJwxtAppToken_ExpiredRefreshed(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(1), fake.loginCalls.Load())
 
-	// 手动注入已过期条目
-	svc.tokenCacheMu.Lock()
-	svc.tokenCache["20260001"] = cachedJwxtAppToken{token: "stale", expiredAt: time.Now().Add(-time.Second)}
-	svc.tokenCacheMu.Unlock()
+	// 手动注入已过期条目（at 早于 now-TTL）
+	svc.tokenCache.Set("20260001", "stale", time.Now().Add(-2*jwxtAppTokenTTL), jwxtAppTokenTTL)
 
 	token, err := svc.jwxtAppToken(context.Background(), "20260001", "pwd")
 	require.NoError(t, err)
@@ -98,18 +97,14 @@ func TestJwxtAppToken_CacheMaxEvicts(t *testing.T) {
 	// 塞入超过上限的条目（直接用过期时间极远的条目）
 	for i := 0; i < jwxtAppTokenCacheMax+50; i++ {
 		user := string(rune('A'+i%26)) + string(rune('a'+i%26)) + string(rune('0'+i%10)) + string(rune('0'+i/10%10))
-		svc.tokenCacheMu.Lock()
-		svc.tokenCache[user] = cachedJwxtAppToken{token: "t", expiredAt: time.Now().Add(time.Hour)}
-		svc.tokenCacheMu.Unlock()
+		svc.tokenCache.Set(user, "t", time.Now().Add(time.Hour), jwxtAppTokenTTL)
 	}
 
 	// 触发一次写入，应触发清理并收缩
 	_, err := svc.jwxtAppToken(context.Background(), "20260001", "pwd")
 	require.NoError(t, err)
 
-	svc.tokenCacheMu.Lock()
-	size := len(svc.tokenCache)
-	svc.tokenCacheMu.Unlock()
+	size := svc.tokenCache.Len()
 	require.LessOrEqual(t, size, jwxtAppTokenCacheMax, "缓存条目数不应超过上限")
 }
 

@@ -145,7 +145,7 @@ func TestLoginDrComSuccess(t *testing.T) {
 	if got["SESSION"] != "abc" {
 		t.Errorf("应合并 Dr.COM 会话 cookie, got %v", got)
 	}
-	cred, _ := repo.Get(context.Background(), "vpnU", DrComSysCode)
+	cred, _ := repo.Get(context.Background(), "vpnU", extSysUserCache.DrComSysCode)
 	if cred == nil {
 		t.Fatal("应持久化 Dr.COM 会话")
 	}
@@ -218,7 +218,7 @@ func TestDrComRequestSuccess(t *testing.T) {
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
-	repo.inject("vpnU", DrComSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", extSysUserCache.DrComSysCode, &extSysUserCache.SysCredential{
 		Token:     `{"SESSION":"abc"}`,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -275,7 +275,7 @@ func TestDrComRequestSessionExpiredRelogin(t *testing.T) {
 	}
 }
 
-// ---------- loadDrComCookies ----------
+// ---------- loadCookiesWithCode（Dr.COM 凭证） ----------
 
 func TestLoadDrComCookies(t *testing.T) {
 	valid := &extSysUserCache.SysCredential{Token: `{"SESSION":"abc"}`, UpdatedAt: time.Now().Unix()}
@@ -295,10 +295,10 @@ func TestLoadDrComCookies(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := newMemSysCredRepo()
 			if tt.cred != nil {
-				repo.inject("vpnU", DrComSysCode, tt.cred)
+				repo.inject("vpnU", extSysUserCache.DrComSysCode, tt.cred)
 			}
 			svc := newTestService(&flowGatewayStub{}, repo)
-			cookies, err := svc.loadDrComCookies(context.Background(), "vpnU")
+			cookies, err := svc.loadCookiesWithCode(context.Background(), "vpnU", extSysUserCache.DrComSysCode, "Dr.COM")
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("应返回错误")
@@ -306,7 +306,7 @@ func TestLoadDrComCookies(t *testing.T) {
 				return
 			}
 			if err != nil {
-				t.Fatalf("loadDrComCookies err: %v", err)
+				t.Fatalf("loadCookiesWithCode err: %v", err)
 			}
 			if cookies["SESSION"] != "abc" {
 				t.Errorf("cookies = %v", cookies)

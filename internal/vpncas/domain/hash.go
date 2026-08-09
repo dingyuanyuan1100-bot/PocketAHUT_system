@@ -94,35 +94,33 @@ func VpnHashToDomain(hash string) (string, error) {
 	return string(plaintext[:domainLen]), nil
 }
 
-// MustVpnHashToDomain 不返回错误的版本
-func MustVpnHashToDomain(hash string) string {
-	d, err := VpnHashToDomain(hash)
-	if err != nil {
-		return hash
-	}
-	return d
-}
-
 // BuildVpnURL 根据内部域名、路径和协议生成完整的 VPN 代理 URL
 func BuildVpnURL(domain, path, protocol string) string {
 	hash := DomainToVpnHash(domain)
 	if len(path) > 0 && path[0] != '/' {
 		path = "/" + path
 	}
-	return fmt.Sprintf("https://vpncas.ahut.edu.cn/%s/%s%s", protocol, hash, path)
+	return fmt.Sprintf("%s/%s/%s%s", VpnCasBaseURL, protocol, hash, path)
 }
 
 // BuildVpnURLWithParams 构建 VPN 代理 URL（含查询参数），复用 BuildVpnURL。
 func BuildVpnURLWithParams(domain, path, protocol string, params map[string]string) string {
 	u := BuildVpnURL(domain, path, protocol)
-	if len(params) > 0 {
-		q := url.Values{}
-		for k, v := range params {
-			q.Set(k, v)
-		}
-		u += "?" + q.Encode()
+	if encoded := EncodeKV(params); encoded != "" {
+		u += "?" + encoded
 	}
 	return u
+}
+
+// EncodeKV 将 map[string]string 编码为 URL 查询串（空 map 返回空串）。
+// 供查询参数与表单 body 复用（client 包表单编码、VPN URL 查询参数）。
+// 支持并发调用（无共享状态）。
+func EncodeKV(m map[string]string) string {
+	q := make(url.Values, len(m))
+	for k, v := range m {
+		q.Set(k, v)
+	}
+	return q.Encode()
 }
 
 // BuildJwxtURL 构建 jwxt 的 VPN 代理 URL（自动补 /jsxsd 前缀 + 查询参数；已含前缀不重复）。

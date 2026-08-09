@@ -30,6 +30,7 @@ const (
 	DormSysCode     = "dorm"
 	VpnCasSysCode   = "vpncas"
 	ChaoxingSysCode = "chaoxing"
+	DrComSysCode    = "drcom"
 )
 
 // ---------- Repo ----------

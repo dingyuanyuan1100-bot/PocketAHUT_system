@@ -9,6 +9,7 @@ import (
 
 	"github.com/domye/campus/internal/client"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
+	"github.com/domye/campus/pkg/ttlcache"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
@@ -275,7 +276,7 @@ var _ extSysUserCache.SysCredentialRepoInterface = (*fakeSysCredRepo)(nil)
 
 func TestCookieSyncConcurrentRequestsShareUpstreamCall(t *testing.T) {
 	stub := &syncGatewayStub{}
-	svc := &Service{vpnClient: stub}
+	svc := &Service{vpnClient: stub, syncCache: ttlcache.New[map[string]string](0), syncTTL: time.Minute}
 
 	const requestCount = 8
 	done := make(chan struct{}, requestCount)
@@ -302,7 +303,7 @@ func TestCookieSyncSuccessCached(t *testing.T) {
 	svc := &Service{
 		vpnClient:   stub,
 		sysCredRepo: &fakeSysCredRepo{},
-		syncCache:   make(map[string]syncCacheEntry),
+		syncCache:   ttlcache.New[map[string]string](0),
 		syncTTL:     time.Minute,
 	}
 
@@ -323,7 +324,7 @@ func TestCookieSyncForceSkipsCache(t *testing.T) {
 	svc := &Service{
 		vpnClient:   stub,
 		sysCredRepo: &fakeSysCredRepo{},
-		syncCache:   make(map[string]syncCacheEntry),
+		syncCache:   ttlcache.New[map[string]string](0),
 		syncTTL:     time.Minute,
 	}
 

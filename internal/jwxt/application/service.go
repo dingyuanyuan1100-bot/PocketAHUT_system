@@ -2,12 +2,11 @@ package application
 
 import (
 	"context"
-	"sync"
 
 	"github.com/domye/campus/internal/client"
-	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/ttlcache"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
@@ -32,9 +31,8 @@ type Service struct {
 	forceVpn       bool                      // 全局强制 VPN 代理（配置 jwxt_vpn_enabled）
 
 	// jwxtapp token 内存缓存（vpnUser -> token，约 4 小时有效）
-	tokenCache   map[string]cachedJwxtAppToken
-	tokenCacheMu sync.Mutex
-	tokenGroup   singleflight.Group // 合并同 vpnUser 并发登录
+	tokenCache *ttlcache.Cache[string]
+	tokenGroup singleflight.Group // 合并同 vpnUser 并发登录
 }
 
 // NewService 新建教务系统服务
@@ -51,43 +49,8 @@ func NewService(jwxtClient JwxtGateway, vpnCasService vpncasApp.VpnSessionManage
 		jwxtCacheRepo:  jwxtCacheRepo,
 		credMgr:        credMgr,
 		forceVpn:       forceVpn,
-		tokenCache:     make(map[string]cachedJwxtAppToken),
+		tokenCache:     ttlcache.New[string](jwxtAppTokenCacheMax),
 	}
-}
-
-// decryptJwxtCreds 从已加载的教务绑定记录解密账号密码（不查库，配合 JwxtRequest 复用查询）。
-func decryptJwxtCreds(sysUser *extSysUserDB.SysUser) (sysUserAccount, password string, err error) {
-	plainPwd, derr := infrastructure.DecryptSysCredPassword(sysUser.Password)
-	if derr != nil {
-		return "", "", derr
-	}
-	return sysUser.Username, plainPwd, nil
-}
-
-// resolveVpnByUserID 直接按 userID 查询 VPN 绑定凭证（forceVpn 模式下仅需一次查询，密码已解密）
-func (s *Service) resolveVpnByUserID(ctx context.Context, userID string) (vpnUser, vpnPass string, err error) {
-	vpn, verr := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, extSysUserCache.VpnCasSysCode)
-	if verr != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定", verr)
-	}
-	plainPwd, derr := infrastructure.DecryptSysCredPassword(vpn.Password)
-	if derr != nil {
-		return "", "", derr
-	}
-	return vpn.Username, plainPwd, nil
-}
-
-// resolveVPNCreds 查找教务系统用户名对应的 VPN 凭证（密码已解密）
-func (s *Service) resolveVPNCreds(ctx context.Context, sysUserAccount string) (string, string, error) {
-	vpnUser, err := s.extSysUserRepo.GetSysUserByUsername(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode)
-	if err != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定", err)
-	}
-	plainPwd, derr := infrastructure.DecryptSysCredPassword(vpnUser.Password)
-	if derr != nil {
-		return "", "", derr
-	}
-	return vpnUser.Username, plainPwd, nil
 }
 
 // ---------- 通用请求入口 ----------

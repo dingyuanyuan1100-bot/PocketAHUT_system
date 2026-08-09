@@ -9,10 +9,7 @@ import (
 	"net/url"
 	"time"
 
-	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
-	"github.com/domye/campus/pkg/apperror"
-	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
@@ -43,7 +40,6 @@ type VpnSessionManager interface {
 type VpnProxyRequest struct {
 	VpnUser  string
 	VpnPass  string
-	Cookies  map[string]string
 	Method   string
 	URL      string
 	FormBody map[string]string
@@ -55,44 +51,55 @@ type VpnProxyRequest struct {
 	IsExpired func([]byte) bool
 }
 
-// ---------- 内部：Redis 凭证管理 ----------
+// ---------- 内部：会话管理 ----------
 
 // sessionTTL VPN 会话有效期（与 wengine VPN ticket 一致，约 4 小时）
 const sessionTTL = 4 * time.Hour
 
 // ---------- 内部：Redis 凭证管理 ----------
 
-func (s *Service) loadCookies(ctx context.Context, account string) (map[string]string, error) {
-	cred, err := s.sysCredRepo.Get(ctx, account, extSysUserCache.VpnCasSysCode)
+// loadCookiesWithCode 读取指定系统（sysCode）的凭证 cookies，含 TTL 过期校验。
+// label 仅用于错误文案；供 VpnCasSysCode/DrComSysCode 等凭证共用。
+func (s *Service) loadCookiesWithCode(ctx context.Context, account, sysCode, label string) (map[string]string, error) {
+	cred, err := s.sysCredRepo.Get(ctx, account, sysCode)
 	if err != nil {
 		return nil, err
 	}
 	if cred == nil || cred.Token == "" {
-		return nil, errors.New("无智慧校园凭证")
+		return nil, errors.New("无" + label + "凭证")
 	}
 	// TTL 检查：UpdatedAt 距今超过 sessionTTL 视为过期（零迁移，旧数据无 UpdatedAt 视为过期触发重登）
 	if cred.UpdatedAt > 0 && time.Now().Unix()-cred.UpdatedAt >= int64(sessionTTL.Seconds()) {
-		return nil, errors.New("智慧校园凭证已过期")
+		return nil, errors.New(label + "凭证已过期")
 	}
 	var cookies map[string]string
 	if err := json.Unmarshal([]byte(cred.Token), &cookies); err != nil {
-		return nil, fmt.Errorf("解析智慧校园凭证失败: %w", err)
+		return nil, fmt.Errorf("解析%s凭证失败: %w", label, err)
 	}
 	return cookies, nil
 }
 
-func (s *Service) saveCookies(ctx context.Context, account string, cookies map[string]string) error {
+func (s *Service) saveCookiesWithCode(ctx context.Context, account, sysCode string, cookies map[string]string) error {
 	data, err := json.Marshal(cookies)
 	if err != nil {
 		return err
 	}
-	return s.sysCredRepo.Set(ctx, account, extSysUserCache.VpnCasSysCode, string(data))
+	return s.sysCredRepo.Set(ctx, account, sysCode, string(data))
+}
+
+func (s *Service) loadCookies(ctx context.Context, account string) (map[string]string, error) {
+	return s.loadCookiesWithCode(ctx, account, extSysUserCache.VpnCasSysCode, "智慧校园")
+}
+
+func (s *Service) saveCookies(ctx context.Context, account string, cookies map[string]string) error {
+	return s.saveCookiesWithCode(ctx, account, extSysUserCache.VpnCasSysCode, cookies)
 }
 
 // ---------- 内部：会话管理 ----------
 
-// ensureSession 确保有效会话（singleflight 防并发），返回当前 cookies
-func (s *Service) ensureSession(ctx context.Context, account, password string) (map[string]string, error) {
+// EnsureSession 确保有效会话（singleflight 防并发），返回当前 cookies
+// 供 VpnSessionManager 接口及包内各流程共用。
+func (s *Service) EnsureSession(ctx context.Context, account, password string) (map[string]string, error) {
 	v, err, _ := s.loginGroup.Do("login:"+account, func() (any, error) {
 		cookies, err := s.loadCookies(ctx, account)
 		if err == nil && vpncasParser.HasVpnTicket(cookies) {
@@ -106,7 +113,7 @@ func (s *Service) ensureSession(ctx context.Context, account, password string) (
 	if err != nil {
 		return nil, err
 	}
-	return v.(map[string]string), nil
+	return maps.Clone(v.(map[string]string)), nil
 }
 
 // reLogin 强制重新登录（singleflight 防并发）
@@ -117,46 +124,21 @@ func (s *Service) reLogin(ctx context.Context, account, password string) error {
 	return err
 }
 
+// freshCookies 强制重登后返回新 cookies（reLogin + 重读）。
+// 支持并发调用（reLogin 经 singleflight 防并发）。
+func (s *Service) freshCookies(ctx context.Context, account, password string) (map[string]string, error) {
+	if err := s.reLogin(ctx, account, password); err != nil {
+		return nil, err
+	}
+	return s.loadCookies(ctx, account)
+}
+
 // refreshCookies 重新登录后更新本地 cookies map
 func (s *Service) refreshCookies(ctx context.Context, account, password string, cookies map[string]string) error {
-	if err := s.reLogin(ctx, account, password); err != nil {
-		return err
-	}
-	fresh, err := s.loadCookies(ctx, account)
+	fresh, err := s.freshCookies(ctx, account, password)
 	if err != nil {
 		return err
 	}
 	maps.Copy(cookies, fresh)
 	return nil
-}
-
-// resolveCreds 按 userID 查询 VPN 绑定凭证（解密密码）
-// decryptVpnPassword 解密 VPN 绑定密码（AES-GCM,兼容存量明文）
-func decryptVpnPassword(sysUser *extSysUserDB.SysUser) (string, error) {
-	return infrastructure.DecryptSysCredPassword(sysUser.Password)
-}
-
-func (s *Service) resolveCreds(ctx context.Context, userID string) (account, password string, err error) {
-	sysUser, err := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, extSysUserCache.VpnCasSysCode)
-	if err != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定", err)
-	}
-	plainPwd, derr := decryptVpnPassword(sysUser)
-	if derr != nil {
-		return "", "", derr
-	}
-	return sysUser.Username, plainPwd, nil
-}
-
-// vpnCredsByUsername 按用户名查询 VPN 绑定凭证（解密密码，LoginVPN 使用）
-func (s *Service) vpnCredsByUsername(ctx context.Context, sysUserAccount string) (vpnUser, vpnPass string, err error) {
-	vpnUserRec, verr := s.extSysUserRepo.GetSysUserByUsername(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode)
-	if verr != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, "智慧校园未绑定", verr)
-	}
-	plainPwd, derr := decryptVpnPassword(vpnUserRec)
-	if derr != nil {
-		return "", "", derr
-	}
-	return vpnUserRec.Username, plainPwd, nil
 }
