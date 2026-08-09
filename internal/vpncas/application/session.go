@@ -131,7 +131,7 @@ func (s *Service) refreshCookies(ctx context.Context, account, password string, 
 
 // resolveCreds 按 userID 查询 VPN 绑定凭证（解密密码）
 // decryptVpnPassword 解密 VPN 绑定密码（AES-GCM,兼容存量明文）
-func decryptVpnPassword(sysUser *extSysUserDB.SysUser) (string, error) {
+func decryptVpnPassword(sysUser *extSysUserDB.SysUser) (string, *apperror.AppError) {
 	return infrastructure.DecryptSysCredPassword(sysUser.Password)
 }
 
