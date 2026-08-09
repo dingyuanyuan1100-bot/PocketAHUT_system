@@ -94,7 +94,7 @@ func decodeResp(t *testing.T, w *httptest.ResponseRecorder) response.Response {
 
 // newTestHandler 构造被测 Handler。
 func newTestHandler(gw *stubGateway, repo *stubDormRepo) *Handler {
-	return NewHandler(application.NewService(gw, repo))
+	return NewHandler(application.NewService(gw, nil, repo))
 }
 
 // ---------- GetStatusByUser ----------

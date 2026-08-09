@@ -8,5 +8,5 @@ import (
 )
 
 func Provide(cf *client.ClientFactory, dormRepo dormDB.DormRepoInterface) router.Registrant {
-	return RegisterRoutes(NewHandler(application.NewService(cf.NewLaundryClient(), dormRepo)))
+	return RegisterRoutes(NewHandler(application.NewService(cf.NewLaundryClient(), cf.NewQiekjClient(), dormRepo)))
 }

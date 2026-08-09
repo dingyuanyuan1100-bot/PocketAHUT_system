@@ -47,6 +47,10 @@ func (f *ClientFactory) NewLaundryClient() LaundryClient {
 	return NewLaundryClient(f.SharedTransport(), f.proxyURL)
 }
 
+func (f *ClientFactory) NewQiekjClient() QiekjClient {
+	return NewQiekjClient(f.SharedTransport(), f.proxyURL)
+}
+
 func (f *ClientFactory) NewClassroomClient() ClassroomClient {
 	return NewClassroomClient(f.SharedTransport(), f.proxyURL)
 }

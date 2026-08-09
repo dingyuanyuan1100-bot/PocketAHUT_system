@@ -11,7 +11,8 @@ import (
 
 const LaundryBaseURL = "https://yshz-user.haier-ioc.com"
 
-// LaundryClient 洗衣机查询客户端
+// LaundryClient 洗衣机查询客户端。
+// 并发安全：底层 *resty.Client 支持并发调用。
 type LaundryClient struct {
 	http_client *resty.Client
 }
@@ -51,6 +52,10 @@ func (c LaundryClient) QueryLaundryDevices(positionId string, page, pageSize int
 
 	if resp.StatusCode() != 200 {
 		return nil, fmt.Errorf("请求洗衣机列表失败, 状态码: %d", resp.StatusCode())
+	}
+	// 上游 HTTP 200 但业务失败时，code 非 0，禁止把错误数据当成功返回
+	if result.Code != 0 {
+		return nil, fmt.Errorf("请求洗衣机列表失败, 业务错误码: %d: %s", result.Code, result.Message)
 	}
 
 	return &result, nil

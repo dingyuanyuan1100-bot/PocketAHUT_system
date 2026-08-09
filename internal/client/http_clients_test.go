@@ -86,6 +86,63 @@ func TestLaundryQueryDevicesSendsJSONBodyAndParsesResponse(t *testing.T) {
 	require.Equal(t, "washer", resp.Data.Items[0].Name)
 }
 
+func TestLaundryQueryDevicesReturnsErrorOnBusinessFailure(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"code":1001,"message":"token expired","data":null}`))
+	}))
+	defer server.Close()
+	c := LaundryClient{http_client: newTestRestyClient(server.URL)}
+
+	resp, err := c.QueryLaundryDevices("8984", 1, 200, "03")
+
+	require.Nil(t, resp)
+	require.ErrorContains(t, err, "1001")
+	require.ErrorContains(t, err, "token expired")
+}
+
+func TestQiekjQueryMachinesSendsFormAndParsesResponse(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, http.MethodPost, r.Method)
+		require.Equal(t, "//machineModel/near/machines", r.URL.Path)
+		require.Contains(t, r.Header.Get("Content-Type"), "application/x-www-form-urlencoded")
+		require.NoError(t, r.ParseForm())
+		require.Equal(t, "202605040008490000013837919062", r.Form.Get("shopId"))
+		require.Equal(t, "c9892cb4-bd78-40f6-83c2-ba73383b090a", r.Form.Get("machineTypeId"))
+		require.Equal(t, "200", r.Form.Get("pageSize"))
+		require.Equal(t, "1", r.Form.Get("page"))
+		require.Empty(t, r.Form.Get("token"))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"code":0,"msg":"成功","data":{"items":[{"id":"1101241196","type":2,"name":"G1东边3楼","status":1}],"goodsPage":2}}`))
+	}))
+	defer server.Close()
+	c := QiekjClient{http_client: newTestRestyClient(server.URL)}
+
+	resp, err := c.QueryMachines("202605040008490000013837919062", 1, 200)
+
+	require.NoError(t, err)
+	require.Equal(t, 0, resp.Code)
+	require.Len(t, resp.Data.Items, 1)
+	require.Equal(t, "G1东边3楼", resp.Data.Items[0].Name)
+	require.Equal(t, 1, resp.Data.Items[0].Status)
+	require.Equal(t, 2, resp.Data.GoodsPage)
+}
+
+func TestQiekjQueryMachinesReturnsErrorOnBusinessFailure(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"code":5001,"msg":"shop 不存在","data":null}`))
+	}))
+	defer server.Close()
+	c := QiekjClient{http_client: newTestRestyClient(server.URL)}
+
+	resp, err := c.QueryMachines("bad", 1, 200)
+
+	require.Nil(t, resp)
+	require.ErrorContains(t, err, "5001")
+	require.ErrorContains(t, err, "shop 不存在")
+}
+
 func TestDormLoginSendsFormDataAndRequiresRefreshToken(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, http.MethodPost, r.Method)
