@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/domye/campus/internal/testutil"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/go-resty/resty/v2"
 	"github.com/stretchr/testify/assert"
@@ -60,7 +61,7 @@ func newVpnCasTestServer(t *testing.T, mode string) *httptest.Server {
 // newVpnCasTestClient 构造指向测试 server 的 VpnCasClient（login/getLocation 场景走路由 transport）。
 func newVpnCasTestClient(t *testing.T, srv *httptest.Server) *VpnCasClient {
 	t.Helper()
-	tr := newRoutingTransport(t, srv)
+	tr := testutil.NewRoutingTransport(t, srv)
 	return &VpnCasClient{
 		httpClient: resty.New().SetTransport(tr).SetTimeout(10 * time.Second),
 		locationClient: &http.Client{

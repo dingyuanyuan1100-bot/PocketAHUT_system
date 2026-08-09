@@ -263,11 +263,13 @@ func TestGetLatest_DBError(t *testing.T) {
 }
 
 // TestGetLatest_CreatedAtFormat 回源后写入缓存的时间采用标准格式。
+// 用固定时间构造输入，避免两次 time.Now() 跨秒边界导致的偶发失败。
 func TestGetLatest_CreatedAtFormat(t *testing.T) {
-	db := &stubNotifDB{latest: &notificationDB.Notification{ID: 1, Title: "x", CreatedAt: time.Now()}}
+	fixed := time.Date(2024, 1, 2, 3, 4, 5, 0, time.Local)
+	db := &stubNotifDB{latest: &notificationDB.Notification{ID: 1, Title: "x", CreatedAt: fixed}}
 	svc := newNotifService(db, &stubNotifCache{getErr: errors.New("miss")})
 
 	got, err := svc.GetLatest(context.Background(), "")
 	require.NoError(t, err)
-	require.Equal(t, time.Now().Format(constants.TimeFormatDateTime), got.CreatedAt)
+	require.Equal(t, fixed.Format(constants.TimeFormatDateTime), got.CreatedAt)
 }

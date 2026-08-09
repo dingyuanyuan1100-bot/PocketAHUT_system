@@ -47,13 +47,6 @@ func newRoutingClient(t *testing.T, srv *httptest.Server) client.ClassroomClient
 	return client.NewClassroomClient(tr, "")
 }
 
-// errTransport 恒失败的上游传输，覆盖请求出错分支。
-type errTransport struct{}
-
-func (errTransport) RoundTrip(*http.Request) (*http.Response, error) {
-	return nil, errors.New("dial tcp: connection refused")
-}
-
 // ---------- gin 上下文辅助 ----------
 
 // newGinContext 构造直接调用 handler 的 gin 上下文（注入 userID）。

@@ -1,14 +1,12 @@
 package application
 
 import (
-	"context"
-	"errors"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/domye/campus/internal/testutil"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/go-resty/resty/v2"
 	"github.com/stretchr/testify/require"
@@ -20,30 +18,6 @@ func newLibraryTestServer(t *testing.T, handler http.Handler) *httptest.Server {
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 	return srv
-}
-
-// newRoutingTransport 构造将所有出站连接重定向到 srv 的 http.Transport。
-// resty 请求仍按原 URL 发出，但实际连接落在测试 server 上。
-// 支持并发调用：transport 可复用，测试结束时关闭空闲连接。
-func newRoutingTransport(t *testing.T, srv *httptest.Server) *http.Transport {
-	t.Helper()
-	addr := srv.Listener.Addr().String()
-	tr := &http.Transport{
-		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
-			var d net.Dialer
-			return d.DialContext(ctx, network, addr)
-		},
-	}
-	t.Cleanup(tr.CloseIdleConnections)
-	return tr
-}
-
-// errRoundTripper 恒失败的上游传输，用于覆盖 resty 请求出错分支。
-type errRoundTripper struct{}
-
-// RoundTrip 直接返回连接错误，模拟上游不可达。
-func (errRoundTripper) RoundTrip(*http.Request) (*http.Response, error) {
-	return nil, errors.New("dial tcp: connection refused")
 }
 
 const (
@@ -78,7 +52,7 @@ func TestSearchBooks_Success(t *testing.T) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write([]byte(searchHTML))
 	}))
-	svc := NewService(resty.New().SetTransport(newRoutingTransport(t, srv)).SetTimeout(5 * time.Second))
+	svc := NewService(resty.New().SetTransport(testutil.NewRoutingTransport(t, srv)).SetTimeout(5 * time.Second))
 
 	resp, err := svc.SearchBooks("go", 2)
 
@@ -97,7 +71,7 @@ func TestSearchBooks_Success(t *testing.T) {
 
 // TestSearchBooks_UpstreamError 上游请求失败时返回 UPSTREAM_ERROR。
 func TestSearchBooks_UpstreamError(t *testing.T) {
-	svc := NewService(resty.New().SetTransport(errRoundTripper{}).SetTimeout(5 * time.Second))
+	svc := NewService(resty.New().SetTransport(testutil.ErrRoundTripper{}).SetTimeout(5 * time.Second))
 
 	_, err := svc.SearchBooks("go", 1)
 
@@ -114,7 +88,7 @@ func TestGetBookDetail_Success(t *testing.T) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write([]byte(detailHTML))
 	}))
-	svc := NewService(resty.New().SetTransport(newRoutingTransport(t, srv)).SetTimeout(5 * time.Second))
+	svc := NewService(resty.New().SetTransport(testutil.NewRoutingTransport(t, srv)).SetTimeout(5 * time.Second))
 
 	detail, err := svc.GetBookDetail("1001")
 
@@ -133,7 +107,7 @@ func TestGetBookDetail_Success(t *testing.T) {
 
 // TestGetBookDetail_UpstreamError 上游请求失败时返回 UPSTREAM_ERROR。
 func TestGetBookDetail_UpstreamError(t *testing.T) {
-	svc := NewService(resty.New().SetTransport(errRoundTripper{}).SetTimeout(5 * time.Second))
+	svc := NewService(resty.New().SetTransport(testutil.ErrRoundTripper{}).SetTimeout(5 * time.Second))
 
 	_, err := svc.GetBookDetail("1001")
 

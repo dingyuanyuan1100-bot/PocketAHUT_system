@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/domye/campus/internal/testutil"
 	"github.com/go-resty/resty/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,7 +19,7 @@ import (
 // newChaoxingClient 构造指向测试 server 的 ChaoxingClient（硬编码域名走路由 transport）。
 func newChaoxingClient(t *testing.T, srv *httptest.Server) *ChaoxingClient {
 	t.Helper()
-	tr := newRoutingTransport(t, srv)
+	tr := testutil.NewRoutingTransport(t, srv)
 	return &ChaoxingClient{
 		apiClient:  resty.New().SetTransport(tr).SetTimeout(5 * time.Second),
 		loginResty: resty.New().SetTransport(tr).SetTimeout(5 * time.Second).SetRedirectPolicy(resty.NoRedirectPolicy()),
@@ -189,7 +190,7 @@ func TestChaoxingLoginRequestError(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	srv.Close()
 
-	tr := newRoutingTransport(t, srv)
+	tr := testutil.NewRoutingTransport(t, srv)
 	c := &ChaoxingClient{loginResty: resty.New().SetTransport(tr).SetTimeout(100 * time.Millisecond)}
 
 	_, err := c.Login(context.Background(), "student", "secret")

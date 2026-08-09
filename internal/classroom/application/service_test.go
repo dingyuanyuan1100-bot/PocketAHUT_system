@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/domye/campus/internal/client"
+	"github.com/domye/campus/internal/testutil"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/stretchr/testify/require"
 )
@@ -19,22 +20,6 @@ func newClassroomTestServer(t *testing.T, handler http.Handler) *httptest.Server
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 	return srv
-}
-
-// newRoutingTransport 构造将所有出站连接重定向到 srv 的 http.Transport。
-// 客户端请求仍按原 URL 发出，但实际连接落在测试 server 上。
-// 支持并发调用：transport 可复用，测试结束时关闭空闲连接。
-func newRoutingTransport(t *testing.T, srv *httptest.Server) *http.Transport {
-	t.Helper()
-	addr := srv.Listener.Addr().String()
-	tr := &http.Transport{
-		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
-			var d net.Dialer
-			return d.DialContext(ctx, network, addr)
-		},
-	}
-	t.Cleanup(tr.CloseIdleConnections)
-	return tr
 }
 
 // newFreeRequest 构造合法空教室查询请求。
@@ -65,7 +50,7 @@ func TestQueryFree_SimpleSlot(t *testing.T) {
 			{"ZWS":"A102","JSMC":"一教102","timeSlots":{"01":0,"02":0}}
 		]}`))
 	}))
-	svc := NewService(client.NewClassroomClient(newRoutingTransport(t, srv), ""))
+	svc := NewService(client.NewClassroomClient(testutil.NewRoutingTransport(t, srv), ""))
 
 	rows, appErr := svc.QueryFree(newFreeRequest("1-2"))
 
@@ -85,7 +70,7 @@ func TestQueryFree_CompoundSlotFiltersOccupied(t *testing.T) {
 			{"ZWS":"A102","JSMC":"一教102","timeSlots":{"03":0,"04":0}}
 		]}`))
 	}))
-	svc := NewService(client.NewClassroomClient(newRoutingTransport(t, srv), ""))
+	svc := NewService(client.NewClassroomClient(testutil.NewRoutingTransport(t, srv), ""))
 
 	rows, appErr := svc.QueryFree(newFreeRequest("1-4"))
 

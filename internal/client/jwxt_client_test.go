@@ -2,37 +2,17 @@ package client
 
 import (
 	"context"
-	"crypto/tls"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/domye/campus/internal/testutil"
 	"github.com/domye/campus/pkg/constants"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-// newRoutingTransport 构造将所有出站连接重定向到 srv 的 http.Transport。
-// 用于测试硬编码域名的客户端（resty 请求仍按原 URL 发出，但实际连接落在测试 server 上）。
-// 支持并发调用：transport 本身可复用，测试结束时关闭空闲连接。
-func newRoutingTransport(t *testing.T, srv *httptest.Server) *http.Transport {
-	t.Helper()
-	addr := srv.Listener.Addr().String()
-	tr := &http.Transport{
-		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
-			var d net.Dialer
-			return d.DialContext(ctx, network, addr)
-		},
-	}
-	if srv.TLS != nil {
-		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	}
-	t.Cleanup(tr.CloseIdleConnections)
-	return tr
-}
 
 // newJwxtTestServer 构造模拟 jwxt 教务系统的 httptest server。
 // loginMode 控制登录接口响应：success=302 跳 xsMain 并发 cookie；loginPage=返回登录页；plain=普通页。
@@ -75,7 +55,7 @@ func newJwxtTestServer(t *testing.T, loginMode string, loginHits *atomic.Int64) 
 func newJwxtClient(t *testing.T, srv *httptest.Server) *JwxtClient {
 	t.Helper()
 	t.Setenv("CLIENT_HTTP_PROXY", "")
-	return NewJwxtClient(newRoutingTransport(t, srv), "")
+	return NewJwxtClient(testutil.NewRoutingTransport(t, srv), "")
 }
 
 // TestJwxtLoginSuccessExtractsSession 登录成功：302 跳 xsMain 后从 cookie jar 提取 JSESSIONID。
@@ -180,7 +160,7 @@ func TestJwxtDoRequestTimeout(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	tr := newRoutingTransport(t, srv)
+	tr := testutil.NewRoutingTransport(t, srv)
 	c := &JwxtClient{
 		httpClient: newTestRestyClient(constants.JwxtBaseURL).SetTransport(tr).SetTimeout(5 * time.Millisecond),
 		transport:  tr,

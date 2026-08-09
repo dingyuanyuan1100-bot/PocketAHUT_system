@@ -15,6 +15,7 @@ import (
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/news/application"
 	newsdomain "github.com/domye/campus/internal/news/domain"
+	"github.com/domye/campus/internal/testutil"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/response"
@@ -80,13 +81,6 @@ func newTLSRoutingClient(t *testing.T, srv *httptest.Server) *resty.Client {
 	}
 	t.Cleanup(tr.CloseIdleConnections)
 	return resty.New().SetTransport(tr).SetTimeout(5 * time.Second)
-}
-
-// errRoundTripper 恒失败的上游传输，覆盖 resty 请求出错分支。
-type errRoundTripper struct{}
-
-func (errRoundTripper) RoundTrip(*http.Request) (*http.Response, error) {
-	return nil, errors.New("dial tcp: connection refused")
 }
 
 const (
@@ -164,7 +158,7 @@ func TestGetArticle_Success(t *testing.T) {
 func TestGetArticle_UpstreamError(t *testing.T) {
 	c, rec := newGinContext(t, "/news/article?url=https://news.ahut.edu.cn/info/1001/10001.htm", "u1")
 
-	newHandler(resty.New().SetTransport(errRoundTripper{})).GetArticle(c)
+	newHandler(resty.New().SetTransport(testutil.ErrRoundTripper{})).GetArticle(c)
 
 	require.Equal(t, http.StatusInternalServerError, rec.Code)
 	resp := decodeResponse(t, rec)
@@ -193,7 +187,7 @@ func TestGetNews_SuccessWithType(t *testing.T) {
 func TestGetNews_UpstreamError(t *testing.T) {
 	c, rec := newGinContext(t, "/news?type=academic", "")
 
-	newHandler(resty.New().SetTransport(errRoundTripper{})).GetNews(c)
+	newHandler(resty.New().SetTransport(testutil.ErrRoundTripper{})).GetNews(c)
 
 	require.Equal(t, http.StatusInternalServerError, rec.Code)
 	resp := decodeResponse(t, rec)

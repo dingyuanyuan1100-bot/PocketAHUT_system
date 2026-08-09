@@ -3,7 +3,6 @@ package interfaces
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/library/application"
+	"github.com/domye/campus/internal/testutil"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 	"github.com/go-resty/resty/v2"
@@ -44,13 +44,6 @@ func newRoutingClient(t *testing.T, srv *httptest.Server) *resty.Client {
 	}
 	t.Cleanup(tr.CloseIdleConnections)
 	return resty.New().SetTransport(tr).SetTimeout(5 * time.Second)
-}
-
-// errRoundTripper 恒失败的上游传输，覆盖 resty 请求出错分支。
-type errRoundTripper struct{}
-
-func (errRoundTripper) RoundTrip(*http.Request) (*http.Response, error) {
-	return nil, errors.New("dial tcp: connection refused")
 }
 
 const (
@@ -120,7 +113,7 @@ func TestSearchBooks_Success(t *testing.T) {
 
 func TestSearchBooks_UpstreamError(t *testing.T) {
 	c, rec := newGinContext(t, "/library/search?keyword=go")
-	NewHandler(application.NewService(resty.New().SetTransport(errRoundTripper{}))).SearchBooks(c)
+	NewHandler(application.NewService(resty.New().SetTransport(testutil.ErrRoundTripper{}))).SearchBooks(c)
 
 	require.Equal(t, http.StatusInternalServerError, rec.Code)
 	require.Equal(t, "UPSTREAM_ERROR", decodeResponse(t, rec).ErrorCode)
@@ -155,7 +148,7 @@ func TestGetBookDetail_Success(t *testing.T) {
 
 func TestGetBookDetail_UpstreamError(t *testing.T) {
 	c, rec := newGinContext(t, "/library/detail?id=1001")
-	NewHandler(application.NewService(resty.New().SetTransport(errRoundTripper{}))).GetBookDetail(c)
+	NewHandler(application.NewService(resty.New().SetTransport(testutil.ErrRoundTripper{}))).GetBookDetail(c)
 
 	require.Equal(t, http.StatusInternalServerError, rec.Code)
 	require.Equal(t, "UPSTREAM_ERROR", decodeResponse(t, rec).ErrorCode)
