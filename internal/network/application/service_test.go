@@ -132,7 +132,7 @@ func newNetworkService(user *extSysUserDB.SysUser, userErr error, drcom func(met
 func TestResolveVpnCredsSuccess(t *testing.T) {
 	svc := newNetworkService(&extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}, nil, nil)
 
-	user, pass, err := svc.resolveVpnCreds(context.Background(), "u1")
+	user, pass, err := infrastructure.ResolveCredsByUserID(context.Background(), svc.extSysUserDB, "u1", extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
 
 	require.NoError(t, err)
 	require.Equal(t, "stu", user)
@@ -142,7 +142,7 @@ func TestResolveVpnCredsSuccess(t *testing.T) {
 func TestResolveVpnCredsNotBound(t *testing.T) {
 	svc := newNetworkService(nil, errors.New("not found"), nil)
 
-	_, _, err := svc.resolveVpnCreds(context.Background(), "u1")
+	_, _, err := infrastructure.ResolveCredsByUserID(context.Background(), svc.extSysUserDB, "u1", extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
 
 	assertAppError(t, err, apperror.ErrCodeNotBound)
 }

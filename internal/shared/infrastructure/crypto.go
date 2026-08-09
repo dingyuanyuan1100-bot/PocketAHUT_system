@@ -51,6 +51,34 @@ func SaveSysCredPassword(ctx context.Context, repo extSysUserDB.ExtUserRepoInter
 	return nil
 }
 
+// ResolveCredsByUserID 按 userID 查询绑定凭证并解密（各模块凭证解析复用）。
+// notBoundMsg 为未绑定时的完整错误文案，如 "智慧校园未绑定"。
+func ResolveCredsByUserID(ctx context.Context, repo extSysUserDB.ExtUserRepoInterface, userID, sysCode, notBoundMsg string) (account, password string, err error) {
+	rec, err := repo.GetSysUserByUserID(ctx, userID, sysCode)
+	if err != nil {
+		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, notBoundMsg, err)
+	}
+	return ResolveSysUserCreds(rec)
+}
+
+// ResolveCredsByUsername 按 username 查询绑定凭证并解密。
+func ResolveCredsByUsername(ctx context.Context, repo extSysUserDB.ExtUserRepoInterface, username, sysCode, notBoundMsg string) (account, password string, err error) {
+	rec, err := repo.GetSysUserByUsername(ctx, username, sysCode)
+	if err != nil {
+		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, notBoundMsg, err)
+	}
+	return ResolveSysUserCreds(rec)
+}
+
+// ResolveSysUserCreds 从已查询的绑定记录解密账号密码。
+func ResolveSysUserCreds(rec *extSysUserDB.SysUser) (account, password string, err error) {
+	plain, derr := DecryptSysCredPassword(rec.Password)
+	if derr != nil {
+		return "", "", derr
+	}
+	return rec.Username, plain, nil
+}
+
 // IsDuplicateKeyError 判断是否为数据库唯一键冲突错误
 func IsDuplicateKeyError(err error) bool {
 	if errors.Is(err, gorm.ErrDuplicatedKey) {

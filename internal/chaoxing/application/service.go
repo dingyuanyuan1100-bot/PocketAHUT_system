@@ -66,20 +66,8 @@ func (s *Service) loginAndCache(ctx context.Context, username, password, userID 
 
 // ---------- 凭证管理 ----------
 
-func (s *Service) resolveChaoxingCreds(ctx context.Context, userID string) (username, password string, err error) {
-	sysUser, err := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, extSysUserCache.ChaoxingSysCode)
-	if err != nil {
-		return "", "", apperror.NewAppError(apperror.ErrCodeNotBound, "请先绑定学习通账号")
-	}
-	decrypted, derr := infrastructure.DecryptSysCredPassword(sysUser.Password)
-	if derr != nil {
-		return "", "", derr
-	}
-	return sysUser.Username, decrypted, nil
-}
-
 func (s *Service) ensureCookies(ctx context.Context, userID string, force bool) (string, map[string]string, error) {
-	username, password, err := s.resolveChaoxingCreds(ctx, userID)
+	username, password, err := infrastructure.ResolveCredsByUserID(ctx, s.extSysUserRepo, userID, extSysUserCache.ChaoxingSysCode, "请先绑定学习通账号")
 	if err != nil {
 		return "", nil, err
 	}

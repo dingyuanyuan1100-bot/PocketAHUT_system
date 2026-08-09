@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
-	"sync"
 	"time"
 
 	"github.com/domye/campus/internal/client"
@@ -15,6 +14,7 @@ import (
 	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/ttlcache"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	"golang.org/x/sync/singleflight"
@@ -27,18 +27,11 @@ type Service struct {
 	extSysUserRepo *extSysUserDB.ExtUserRepo
 
 	// Cookie 同步短缓存：同一业务窗口内对同一目标系统只做一次 TriggerSession + /wengine-vpn/cookie。
-	syncMu    sync.Mutex
-	syncCache map[string]syncCacheEntry
+	syncCache *ttlcache.Cache[map[string]string]
 	syncGroup singleflight.Group
 	syncTTL   time.Duration
 
 	sysCredRepo extSysUserCache.SysCredentialRepoInterface
-}
-
-// syncCacheEntry Cookie 同步缓存条目。
-type syncCacheEntry struct {
-	cookies map[string]string
-	at      time.Time
 }
 
 // cookieSyncCacheTTL Cookie 同步结果缓存有效期。
@@ -51,7 +44,7 @@ func NewService(c client.VpnCasGateway, extSysUserRepo *extSysUserDB.ExtUserRepo
 		vpnClient:      c,
 		extSysUserRepo: extSysUserRepo,
 		sysCredRepo:    sysCredRepo,
-		syncCache:      make(map[string]syncCacheEntry),
+		syncCache:      ttlcache.New[map[string]string](0),
 		syncTTL:        cookieSyncCacheTTL,
 	}
 }
@@ -103,7 +96,7 @@ func (s *Service) ProxyRequest(ctx context.Context, system, userID, method, path
 	if !ok {
 		return nil, fmt.Errorf("未知的系统标识: %s", system)
 	}
-	account, password, err := s.resolveCreds(ctx, userID)
+	account, password, err := infrastructure.ResolveCredsByUserID(ctx, s.extSysUserRepo, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +109,7 @@ func (s *Service) ProxyRequest(ctx context.Context, system, userID, method, path
 
 // DownloadFile 通过 VPN 下载文件（用于图片转 base64 等）
 func (s *Service) DownloadFile(ctx context.Context, fileURL, userID string) ([]byte, error) {
-	account, password, err := s.resolveCreds(ctx, userID)
+	account, password, err := infrastructure.ResolveCredsByUserID(ctx, s.extSysUserRepo, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +123,7 @@ func (s *Service) DownloadFile(ctx context.Context, fileURL, userID string) ([]b
 // LoginVPN 完成 VPN 侧登录（SSO 优先，表单回退），返回合并 cookies
 // 供 jwxt 绑定与重登使用；password 为空时仅走 SSO（forceVpn 仅 VPN 绑定场景）
 func (s *Service) LoginVPN(ctx context.Context, sysUserAccount, password string) (map[string]string, error) {
-	vpnUser, vpnPass, err := s.vpnCredsByUsername(ctx, sysUserAccount)
+	vpnUser, vpnPass, err := infrastructure.ResolveCredsByUsername(ctx, s.extSysUserRepo, sysUserAccount, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if err != nil {
 		return nil, err
 	}
@@ -280,26 +273,18 @@ func (s *Service) cookieSync(ctx context.Context, account, password string, cook
 	return synced
 }
 
-// cachedCookieSync 读取未过期的 Cookie 同步缓存；过期条目惰性删除。
+// cachedCookieSync 读取未过期的 Cookie 同步缓存（TTL 过期由 ttlCache 惰性处理）。
 func (s *Service) cachedCookieSync(key string) map[string]string {
-	s.syncMu.Lock()
-	defer s.syncMu.Unlock()
-	entry, ok := s.syncCache[key]
+	synced, ok := s.syncCache.Get(key, time.Now(), s.syncTTL)
 	if !ok {
 		return nil
 	}
-	if time.Since(entry.at) >= s.syncTTL {
-		delete(s.syncCache, key)
-		return nil
-	}
-	return entry.cookies
+	return synced
 }
 
 // storeCookieSync 写入 Cookie 同步缓存。
 func (s *Service) storeCookieSync(key string, synced map[string]string) {
-	s.syncMu.Lock()
-	defer s.syncMu.Unlock()
-	s.syncCache[key] = syncCacheEntry{cookies: synced, at: time.Now()}
+	s.syncCache.Set(key, synced, time.Now(), s.syncTTL)
 }
 
 // doCookieSync 实际执行一次 Cookie 同步（不含缓存与并发合并）。

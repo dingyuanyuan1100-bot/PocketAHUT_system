@@ -48,7 +48,7 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 	}
 
 	// 如果已有 VPN 绑定，优先通过 VPN 登录；智慧校园未绑定或失败时兜底直连
-	vpnAccount, _, vpnCredErr := s.resolveVPNCreds(ctx, sysUserAccount)
+	vpnAccount, _, vpnCredErr := infrastructure.ResolveCredsByUsername(ctx, s.extSysUserRepo, sysUserAccount, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if vpnCredErr == nil {
 		cookies, loginErr := s.vpnLogin(ctx, sysUserAccount, password)
 		if loginErr == nil {
