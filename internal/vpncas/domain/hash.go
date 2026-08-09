@@ -94,15 +94,6 @@ func VpnHashToDomain(hash string) (string, error) {
 	return string(plaintext[:domainLen]), nil
 }
 
-// MustVpnHashToDomain 不返回错误的版本
-func MustVpnHashToDomain(hash string) string {
-	d, err := VpnHashToDomain(hash)
-	if err != nil {
-		return hash
-	}
-	return d
-}
-
 // BuildVpnURL 根据内部域名、路径和协议生成完整的 VPN 代理 URL
 func BuildVpnURL(domain, path, protocol string) string {
 	hash := DomainToVpnHash(domain)

@@ -24,7 +24,6 @@ func TestVpnHashRoundTrip(t *testing.T) {
 			got, err := vpncasdomain.VpnHashToDomain(hash)
 			require.NoError(t, err)
 			require.Equal(t, domain, got)
-			require.Equal(t, domain, vpncasdomain.MustVpnHashToDomain(hash))
 		})
 	}
 }
@@ -33,13 +32,11 @@ func TestVpnHashToDomainRejectsInvalidHash(t *testing.T) {
 	domain, err := vpncasdomain.VpnHashToDomain("short")
 	require.Error(t, err)
 	require.Empty(t, domain)
-	require.Equal(t, "short", vpncasdomain.MustVpnHashToDomain("short"))
 
 	invalidHex := strings.Repeat("0", 32) + "zz"
 	domain, err = vpncasdomain.VpnHashToDomain(invalidHex)
 	require.Error(t, err)
 	require.Empty(t, domain)
-	require.Equal(t, invalidHex, vpncasdomain.MustVpnHashToDomain(invalidHex))
 }
 
 func TestBuildVpnURLAddsPathSlash(t *testing.T) {

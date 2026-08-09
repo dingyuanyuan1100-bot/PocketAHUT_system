@@ -81,11 +81,6 @@ func (s *Service) Login(ctx context.Context, sysUserAccount, password string) er
 	return s.saveCookies(ctx, sysUserAccount, cookies)
 }
 
-// EnsureSession 确保有效的 VPN 会话，返回当前 cookies（singleflight 防并发）
-func (s *Service) EnsureSession(ctx context.Context, sysUserAccount, password string) (map[string]string, error) {
-	return s.ensureSession(ctx, sysUserAccount, password)
-}
-
 // SyncCookies 针对目标系统执行 Cookie 同步，自动处理 VPN 会话过期并重试
 func (s *Service) SyncCookies(ctx context.Context, sysUserAccount, password string, cookies map[string]string, host, scheme, path string) map[string]string {
 	return s.cookieSync(ctx, sysUserAccount, password, cookies, host, scheme, path, false)
@@ -112,7 +107,7 @@ func (s *Service) ProxyRequest(ctx context.Context, system, userID, method, path
 	if err != nil {
 		return nil, err
 	}
-	cookies, err := s.ensureSession(ctx, account, password)
+	cookies, err := s.EnsureSession(ctx, account, password)
 	if err != nil {
 		return nil, fmt.Errorf("智慧校园未登录: %w", err)
 	}
@@ -125,7 +120,7 @@ func (s *Service) DownloadFile(ctx context.Context, fileURL, userID string) ([]b
 	if err != nil {
 		return nil, err
 	}
-	cookies, err := s.ensureSession(ctx, account, password)
+	cookies, err := s.EnsureSession(ctx, account, password)
 	if err != nil {
 		return nil, fmt.Errorf("智慧校园未登录: %w", err)
 	}
@@ -155,12 +150,9 @@ func (s *Service) LoginJwxtApp(ctx context.Context, vpnUser, vpnPass string) (st
 		return token, nil
 	}
 	// 旧会话失效：强制重登后重试一次
-	if rerr := s.reLogin(ctx, vpnUser, vpnPass); rerr != nil {
+	freshCookies, rerr := s.freshCookies(ctx, vpnUser, vpnPass)
+	if rerr != nil {
 		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp 登录失败", rerr)
-	}
-	freshCookies, cerr := s.loadCookies(ctx, vpnUser)
-	if cerr != nil {
-		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp 登录失败", cerr)
 	}
 	token, retryErr := s.loginViaJwxtAppSSO(ctx, freshCookies)
 	if retryErr != nil {
