@@ -75,11 +75,34 @@ func TestRequestPasswordResetUserFound(t *testing.T) {
 func TestRequestPasswordResetUserNotFound(t *testing.T) {
 	svc, _, userRepo, _, _, _, _ := newTestService(t)
 	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*userDB.User, error) {
-		return nil, errors.New("not found")
+		return nil, gorm.ErrRecordNotFound
 	}
 
-	// 用户不存在 → 静默返回 nil，不发送验证码
+	// 用户不存在（ErrRecordNotFound）→ 静默返回 nil，不发送验证码（防枚举）
 	require.NoError(t, svc.RequestPasswordReset(context.Background(), "ghost@example.com"))
+}
+
+func TestRequestPasswordResetUserNotFoundUnreachableNil(t *testing.T) {
+	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*userDB.User, error) {
+		return nil, nil
+	}
+
+	// 防御：err 为 nil 但 user 为 nil 时不发送验证码
+	require.NoError(t, svc.RequestPasswordReset(context.Background(), "ghost@example.com"))
+}
+
+func TestRequestPasswordResetDBError(t *testing.T) {
+	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*userDB.User, error) {
+		return nil, errors.New("db down")
+	}
+
+	// 数据库故障必须向上返回，不能被伪装成成功
+	err := svc.RequestPasswordReset(context.Background(), "user@example.com")
+	require.Error(t, err)
+	require.ErrorContains(t, err, "查询用户失败")
+	require.ErrorContains(t, err, "db down")
 }
 
 func TestRequestPasswordResetMailSvcNil(t *testing.T) {
