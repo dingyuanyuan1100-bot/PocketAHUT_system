@@ -1,9 +1,9 @@
 package di
 
 import (
-	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/config"
 	chaoxingApp "github.com/domye/campus/internal/chaoxing/application"
+	"github.com/domye/campus/internal/client"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
@@ -14,6 +14,7 @@ import (
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/router"
+	calendarDB "github.com/domye/campus/storage/database/calendar"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
@@ -44,6 +45,7 @@ type Templates struct {
 
 // repos 聚合所有存储仓库依赖。
 type repos struct {
+	calendarDB       *calendarDB.Repo
 	campusMapDB      *campusmapDB.Repo
 	campusMapCache   *campusmapCache.Repo
 	canteenDB        *canteenDB.Repo
