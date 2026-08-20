@@ -15,7 +15,6 @@ interface CalendarForm {
   title: string;
   start_date: string;
   end_date: string;
-  sort_order: number;
   status: "draft" | "published";
 }
 
@@ -23,7 +22,6 @@ const emptyForm: CalendarForm = {
   title: "",
   start_date: "",
   end_date: "",
-  sort_order: 0,
   status: "draft",
 };
 
@@ -59,7 +57,6 @@ export default function Calendars() {
       // 兼容后端旧数据带时区后缀（T00:00:00Z），仅取日期部分
       start_date: item.start_date.slice(0, 10),
       end_date: item.end_date.slice(0, 10),
-      sort_order: item.sort_order,
       status: item.status as CalendarForm["status"],
     });
     setShowModal(true);
@@ -215,36 +212,21 @@ export default function Calendars() {
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs text-[#6c757d] mb-1">
-                排序
-              </label>
-              <input
-                type="number"
-                value={form.sort_order}
-                onChange={(e) =>
-                  setForm({ ...form, sort_order: Number(e.target.value) || 0 })
-                }
-                className="w-full px-3 py-2 text-sm border border-[#dee2e6] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#F33B7C]/30"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-[#6c757d] mb-1">状态</label>
-              <select
-                value={form.status}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    status: e.target.value as CalendarForm["status"],
-                  })
-                }
-                className="w-full px-3 py-2 text-sm border border-[#dee2e6] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#F33B7C]/30"
-              >
-                <option value="draft">草稿</option>
-                <option value="published">已发布</option>
-              </select>
-            </div>
+          <div>
+            <label className="block text-xs text-[#6c757d] mb-1">状态</label>
+            <select
+              value={form.status}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  status: e.target.value as CalendarForm["status"],
+                })
+              }
+              className="w-full px-3 py-2 text-sm border border-[#dee2e6] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#F33B7C]/30"
+            >
+              <option value="draft">草稿</option>
+              <option value="published">已发布</option>
+            </select>
           </div>
         </div>
         <div className="flex justify-end gap-3 mt-6">

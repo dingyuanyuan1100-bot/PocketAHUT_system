@@ -5,9 +5,11 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/domye/campus/pkg/apperror"
 	calendarDB "github.com/domye/campus/storage/database/calendar"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 // ---------- mock DB repo ----------
@@ -148,4 +150,15 @@ func TestDelete_RepoError(t *testing.T) {
 		return errors.New("db down")
 	}})
 	require.Error(t, svc.Delete(context.Background(), 1))
+}
+
+func TestDelete_NotFound(t *testing.T) {
+	svc := newSvc(&mockDBRepo{deleteFn: func(ctx context.Context, id int) error {
+		return gorm.ErrRecordNotFound
+	}})
+	err := svc.Delete(context.Background(), 1)
+	require.Error(t, err)
+	var appErr *apperror.AppError
+	require.True(t, errors.As(err, &appErr), "应返回 AppError")
+	assert.Equal(t, apperror.ErrCodeNotFound, appErr.Code)
 }

@@ -16,7 +16,7 @@ func (r *Repo) ListPublished(ctx context.Context) ([]CalendarEvent, error) {
 	var rows []CalendarEvent
 	err := r.db.WithContext(ctx).
 		Where("status = ?", StatusPublished).
-		Order("start_date asc, sort_order asc, id asc").
+		Order("start_date asc, id asc").
 		Find(&rows).Error
 	return rows, err
 }
@@ -53,14 +53,14 @@ func (r *Repo) Save(ctx context.Context, row *CalendarEvent) error {
 	}).Error
 }
 
-// Delete 按 ID 删除活动
+// Delete 按 ID 删除活动；记录不存在时返回 gorm.ErrRecordNotFound
 func (r *Repo) Delete(ctx context.Context, id int) error {
-	return r.db.WithContext(ctx).Delete(&CalendarEvent{}, id).Error
-}
-
-// Count 活动总数
-func (r *Repo) Count(ctx context.Context) (int64, error) {
-	var n int64
-	err := r.db.WithContext(ctx).Model(&CalendarEvent{}).Count(&n).Error
-	return n, err
+	res := r.db.WithContext(ctx).Delete(&CalendarEvent{}, id)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
 }
