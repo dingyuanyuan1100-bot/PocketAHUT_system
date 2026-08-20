@@ -63,7 +63,7 @@ func newVpnCasTestClient(t *testing.T, srv *httptest.Server) *VpnCasClient {
 	t.Helper()
 	tr := testutil.NewRoutingTransport(t, srv)
 	return &VpnCasClient{
-		httpClient: resty.New().SetTransport(tr).SetTimeout(10 * time.Second),
+		BaseClient: NewBaseClient(resty.New().SetTransport(tr).SetTimeout(10 * time.Second)),
 		locationClient: &http.Client{
 			Timeout:       vpnLocationTimeout,
 			Transport:     tr,

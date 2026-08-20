@@ -33,7 +33,7 @@ func TestClassroomQueryFreeSendsExpectedQueryAndParsesResponse(t *testing.T) {
 		_, _ = w.Write([]byte(`{"total":1,"rows":[{"JSMC":"101","ZWS":"30"}]}`))
 	}))
 	defer server.Close()
-	c := ClassroomClient{httpClient: newTestRestyClient(server.URL)}
+	c := ClassroomClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
 
 	resp, err := c.QueryFree(&classroomDomain.ClassroomFreeRequest{
 		XQMC: "East", LHMC: "BuildingA", QueryDate: "2026-07-06", TimeSlot: "1-2", ZWS: 30,
@@ -50,7 +50,7 @@ func TestClassroomQueryFreeReturnsErrorForNonOKStatus(t *testing.T) {
 		w.WriteHeader(http.StatusBadGateway)
 	}))
 	defer server.Close()
-	c := ClassroomClient{httpClient: newTestRestyClient(server.URL)}
+	c := ClassroomClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
 
 	resp, err := c.QueryFree(&classroomDomain.ClassroomFreeRequest{})
 
@@ -76,7 +76,7 @@ func TestLaundryQueryDevicesSendsJSONBodyAndParsesResponse(t *testing.T) {
 		_, _ = w.Write([]byte(`{"code":0,"message":"ok","data":{"page":2,"pageSize":50,"total":1,"items":[{"id":7,"name":"washer","state":1}]}}`))
 	}))
 	defer server.Close()
-	c := LaundryClient{http_client: newTestRestyClient(server.URL)}
+	c := LaundryClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
 
 	resp, err := c.QueryLaundryDevices("8984", 2, 50, "03")
 
@@ -92,7 +92,7 @@ func TestLaundryQueryDevicesReturnsErrorOnBusinessFailure(t *testing.T) {
 		_, _ = w.Write([]byte(`{"code":1001,"message":"token expired","data":null}`))
 	}))
 	defer server.Close()
-	c := LaundryClient{http_client: newTestRestyClient(server.URL)}
+	c := LaundryClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
 
 	resp, err := c.QueryLaundryDevices("8984", 1, 200, "03")
 
@@ -116,7 +116,7 @@ func TestQiekjQueryMachinesSendsFormAndParsesResponse(t *testing.T) {
 		_, _ = w.Write([]byte(`{"code":0,"msg":"成功","data":{"items":[{"id":"1101241196","type":2,"name":"G1东边3楼","status":1}],"goodsPage":2}}`))
 	}))
 	defer server.Close()
-	c := QiekjClient{http_client: newTestRestyClient(server.URL)}
+	c := QiekjClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
 
 	resp, err := c.QueryMachines("202605040008490000013837919062", 1, 200)
 
@@ -134,7 +134,7 @@ func TestQiekjQueryMachinesReturnsErrorOnBusinessFailure(t *testing.T) {
 		_, _ = w.Write([]byte(`{"code":5001,"msg":"shop 不存在","data":null}`))
 	}))
 	defer server.Close()
-	c := QiekjClient{http_client: newTestRestyClient(server.URL)}
+	c := QiekjClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
 
 	resp, err := c.QueryMachines("bad", 1, 200)
 
@@ -157,7 +157,7 @@ func TestDormLoginSendsFormDataAndRequiresRefreshToken(t *testing.T) {
 		_, _ = w.Write([]byte(`{"refresh_token":"refresh-token","username":"student","nick_name":"tester","expires_in":3600}`))
 	}))
 	defer server.Close()
-	c := DormClient{httpClient: newTestRestyClient(server.URL)}
+	c := DormClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
 
 	resp, err := c.DormLogin(context.Background(), "student", "secret")
 
@@ -174,7 +174,7 @@ func TestDormLoginUsesErrorMessageFromErrorResponse(t *testing.T) {
 		_, _ = w.Write([]byte(`{"msg":"bad credentials"}`))
 	}))
 	defer server.Close()
-	c := DormClient{httpClient: newTestRestyClient(server.URL)}
+	c := DormClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
 
 	resp, err := c.DormLogin(context.Background(), "student", "wrong")
 
@@ -193,7 +193,7 @@ func TestDormDoSignedRequestAddsAuthSignQueryAndDecodesResult(t *testing.T) {
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	}))
 	defer server.Close()
-	c := DormClient{httpClient: newTestRestyClient(server.URL)}
+	c := DormClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
 	var result map[string]bool
 
 	status, err := c.DoSignedRequest(context.Background(), "token-1", "GET", "/api/task", map[string]string{"page": "1"}, nil, &result)
@@ -216,7 +216,7 @@ func TestElectricityLoginPostsEncryptedPasswordAndCollectsCookies(t *testing.T) 
 		_, _ = w.Write([]byte(`{"Code":0,"Msg":"ok","Data":null}`))
 	}))
 	defer server.Close()
-	c := &ElectricityClient{http_client: newTestRestyClient(server.URL)}
+	c := &ElectricityClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
 
 	resp, err := c.ElectricityLogin("electric-user", "plain-password")
 
@@ -239,7 +239,7 @@ func TestElectricityDoRequestSendsCookiesAndFormBody(t *testing.T) {
 		_, _ = w.Write([]byte(`{"Code":0,"Msg":"ok","Data":{"RemainAmp":12.5}}`))
 	}))
 	defer server.Close()
-	c := &ElectricityClient{http_client: newTestRestyClient(server.URL)}
+	c := &ElectricityClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
 	var result elecDomain.ElectricityBalanceResponse
 
 	err := c.doRequest(context.Background(), "POST", "/query", map[string]string{"Room_No": "301"}, &result, map[string]string{"SESSION": "cookie-value"})

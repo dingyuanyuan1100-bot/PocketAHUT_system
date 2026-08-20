@@ -18,10 +18,10 @@ import (
 func newElectricityClient(t *testing.T, srv *httptest.Server, credMgr *CredentialManager) *ElectricityClient {
 	t.Helper()
 	return &ElectricityClient{
-		http_client: resty.New().SetBaseURL(srv.URL).SetTimeout(5 * time.Second),
-		credMgr:     credMgr,
-		username:    "20260001",
-		password:    "secret",
+		BaseClient: NewBaseClient(resty.New().SetBaseURL(srv.URL).SetTimeout(5 * time.Second)),
+		credMgr:    credMgr,
+		username:   "20260001",
+		password:   "secret",
 	}
 }
 

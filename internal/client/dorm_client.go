@@ -14,20 +14,19 @@ import (
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/password"
-	"github.com/go-resty/resty/v2"
 )
 
 type DormClient struct {
-	httpClient *resty.Client
+	BaseClient
 }
 
-// NewDormClient 初始化 dorn 客户端
+// NewDormClient 初始化 dorm 客户端
 func NewDormClient(transport *http.Transport, proxyURL string) DormClient {
 	httpClient := httputil.NewRestyClient(constants.DormBaseURL, transport, proxyURL, map[string]string{
 		"User-Agent": constants.UA,
 	}).OnBeforeRequest(httputil.InjectForgedIpHeaders)
 
-	return DormClient{httpClient: httpClient}
+	return DormClient{BaseClient: NewBaseClient(httpClient)}
 }
 
 // ---------- HTTP 协议交互 ----------
@@ -37,23 +36,22 @@ func (c DormClient) DormLogin(ctx context.Context, sysUserAccount, pwd string) (
 	var result dormDomain.DormLoginResponse
 	var errResp map[string]any
 
-	resp, err := c.httpClient.R().
-		SetContext(ctx).
-		SetHeaders(map[string]string{
+	resp, err := c.NewRequest(ctx,
+		WithHeaders(map[string]string{
 			"Authorization": constants.DormBasicAuth,
 			"Content-Type":  "application/x-www-form-urlencoded",
-		}).
-		SetFormData(map[string]string{
+		}),
+		WithForm(map[string]string{
 			"tenantId":   "000000",
 			"username":   sysUserAccount,
 			"password":   password.MD5Hash(pwd),
 			"type":       "account",
 			"grant_type": "password",
 			"scope":      "all",
-		}).
-		SetResult(&result).
-		SetError(&errResp).
-		Post("/api/flySource-auth/oauth/token")
+		}),
+		WithResult(&result),
+		WithError(&errResp),
+	).Post("/api/flySource-auth/oauth/token")
 
 	if err != nil {
 		return nil, fmt.Errorf("请求失败: %w", err)
@@ -76,23 +74,15 @@ func (c DormClient) DoSignedRequest(ctx context.Context, token, method, path str
 	parsedURL, _ := url.Parse(path)
 	apiPath := parsedURL.Path
 
-	req := c.httpClient.R().
-		SetContext(ctx).
-		SetHeader("FlySource-Auth", "bearer "+token).
-		SetHeader("FlySource-sign", GenerateDormSign(apiPath, token))
-
-	if params != nil {
-		req.SetQueryParams(params)
-	}
-	if body != nil {
-		req.SetBody(body)
-	}
-
 	var errResp map[string]any
-	req.SetError(&errResp)
-	if result != nil {
-		req.SetResult(result)
-	}
+	req := c.NewRequest(ctx,
+		WithQuery(params),
+		WithBody(body),
+		WithResult(result),
+		WithError(&errResp),
+	)
+	req.SetHeader("FlySource-Auth", "bearer "+token)
+	req.SetHeader("FlySource-sign", GenerateDormSign(apiPath, token))
 
 	resp, err := doByMethod(req, method, path)
 	if err != nil {

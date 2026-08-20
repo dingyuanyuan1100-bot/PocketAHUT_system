@@ -18,9 +18,9 @@ import (
 )
 
 type JwxtClient struct {
-	httpClient *resty.Client
-	transport  *http.Transport
-	proxyURL   string
+	BaseClient
+	transport *http.Transport
+	proxyURL  string
 }
 
 func NewJwxtClient(transport *http.Transport, proxyURL string) *JwxtClient {
@@ -30,7 +30,7 @@ func NewJwxtClient(transport *http.Transport, proxyURL string) *JwxtClient {
 	})
 
 	return &JwxtClient{
-		httpClient: httpClient,
+		BaseClient: NewBaseClient(httpClient),
 		transport:  transport,
 		proxyURL:   proxyURL,
 	}
@@ -48,8 +48,7 @@ func (c *JwxtClient) DoRequest(ctx context.Context, cookies map[string]string, m
 }
 
 func (c *JwxtClient) Logout(ctx context.Context, cookies map[string]string) error {
-	req := c.httpClient.R().SetContext(ctx)
-	httputil.SetCookies(req, cookies)
+	req := c.NewRequest(ctx, WithCookies(cookies))
 	_, err := req.Get("/logout")
 	return err
 }
@@ -123,7 +122,7 @@ func (c *JwxtClient) loginDirect(ctx context.Context, sysUserAccount, pwd string
 }
 
 func (c *JwxtClient) doDirect(ctx context.Context, cookies map[string]string, method, path string, params map[string]string) ([]byte, string, error) {
-	return doDirectWithClient(c.httpClient, ctx, cookies, method, path, params)
+	return doDirectWithClient(c.Resty(), ctx, cookies, method, path, params)
 }
 
 // doDirectWithClient 使用指定的 resty 客户端执行直连请求。

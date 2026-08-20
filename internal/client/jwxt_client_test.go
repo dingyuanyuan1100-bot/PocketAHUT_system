@@ -162,7 +162,7 @@ func TestJwxtDoRequestTimeout(t *testing.T) {
 
 	tr := testutil.NewRoutingTransport(t, srv)
 	c := &JwxtClient{
-		httpClient: newTestRestyClient(constants.JwxtBaseURL).SetTransport(tr).SetTimeout(5 * time.Millisecond),
+		BaseClient: NewBaseClient(newTestRestyClient(constants.JwxtBaseURL).SetTransport(tr).SetTimeout(5 * time.Millisecond)),
 		transport:  tr,
 	}
 
