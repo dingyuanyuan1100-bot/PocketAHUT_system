@@ -132,7 +132,7 @@ export async function fetchOperationLogs(params: OperationLogQuery): Promise<Pag
 
 export interface WindowRow {
   id: number
-  cafeteria_id: number
+  canteen_id: number
   campus_id: number
   name: string
   desc: string
@@ -149,7 +149,7 @@ export interface DishRow {
   origin_price: number
   status: number
   tags: string
-  cafeteria_name?: string
+  canteen_name?: string
   window_name?: string
   category_name?: string
   created_at: string
@@ -164,13 +164,13 @@ export interface DishCategoryRow {
 
 export interface WindowQuery {
   campus_id?: number
-  cafeteria_id?: number
+  canteen_id?: number
   keyword?: string
 }
 
 export interface WindowPayload {
   campus_id: number
-  cafeteria_id: number
+  canteen_id: number
   name: string
   desc: string
   status: number
@@ -184,13 +184,13 @@ export interface DishCategoryPayload {
 export interface DishQuery {
   category_id?: number
   campus_id?: number
-  cafeteria_id?: number
+  canteen_id?: number
   keyword?: string
 }
 
 export interface DishPayload {
   campus_id: number
-  cafeteria_id: number
+  canteen_id: number
   window_id: number
   category_id: number
   name: string
@@ -292,12 +292,12 @@ export async function fetchComments(page = 1, size = 20, status?: number): Promi
   return data.data
 }
 
-export async function approveComment(commentId: number, status: number): Promise<void> {
-  await api.post(`/window/0/comments/${commentId}/approve`, { status })
+export async function approveComment(windowId: number, commentId: number, status: number): Promise<void> {
+  await api.post(`/window/${windowId}/comments/${commentId}/approve`, { status })
 }
 
-export async function deleteComment(commentId: number): Promise<void> {
-  await api.delete(`/window/0/comments/${commentId}`)
+export async function deleteComment(windowId: number, commentId: number): Promise<void> {
+  await api.delete(`/window/${windowId}/comments/${commentId}`)
 }
 
 // ---------- 通知管理 ----------
@@ -426,17 +426,17 @@ export interface CalendarRow {
 }
 
 export async function fetchCalendars(): Promise<CalendarRow[]> {
-  const { data } = await api.get('/admin/calendar')
+  const { data } = await api.get('/calendar')
   return data.data
 }
 
 export async function saveCalendar(body: Partial<CalendarRow>): Promise<CalendarRow> {
   const { data } = body.id
-    ? await api.put(`/admin/calendar/${body.id}`, body)
-    : await api.post('/admin/calendar', body)
+    ? await api.put(`/calendar/${body.id}`, body)
+    : await api.post('/calendar', body)
   return data.data
 }
 
 export async function deleteCalendar(id: number): Promise<void> {
-  await api.delete(`/admin/calendar/${id}`)
+  await api.delete(`/calendar/${id}`)
 }

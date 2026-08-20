@@ -41,7 +41,7 @@ export default function Dishes() {
   const [editItem, setEditItem] = useState<DishRow | null>(null);
   const [form, setForm] = useState<DishPayload>({
     campus_id: 0,
-    cafeteria_id: 0,
+    canteen_id: 0,
     window_id: 0,
     category_id: 0,
     name: "",
@@ -102,7 +102,7 @@ export default function Dishes() {
       setBatchWindowsLoading(true);
     }
     try {
-      const res = await fetchWindows(1, 200, { cafeteria_id: cafeteriaId });
+      const res = await fetchWindows(1, 200, { canteen_id: cafeteriaId });
       if (mode === "create") {
         setCreateWindows(res.rows);
       } else {
@@ -132,7 +132,7 @@ export default function Dishes() {
     fetchDishes(page, pageSize, {
       category_id: filterCategory,
       campus_id: filterCampus,
-      cafeteria_id: filterCafeteria,
+      canteen_id: filterCafeteria,
       keyword: keyword || undefined,
     })
       .then((res) => {
@@ -152,7 +152,7 @@ export default function Dishes() {
     setEditItem(null);
     setForm({
       campus_id: 0,
-      cafeteria_id: 0,
+      canteen_id: 0,
       window_id: 0,
       category_id: 0,
       name: "",
@@ -167,13 +167,13 @@ export default function Dishes() {
 
   const openEdit = (item: DishRow) => {
     setEditItem(item);
-    // 根据 cafeteria_name 反查食堂 ID
-    const cafe = cafeteriaOptions.find((c) => c.label === item.cafeteria_name);
+    // 根据 canteen_name 反查食堂 ID
+    const cafe = cafeteriaOptions.find((c) => c.label === item.canteen_name);
     const cafeId = cafe?.value || 0;
     const campusId = cafe?.campus || 0;
     setForm({
       campus_id: campusId,
-      cafeteria_id: cafeId,
+      canteen_id: cafeId,
       window_id: item.window_id,
       category_id: item.category_id,
       name: item.name,
@@ -353,7 +353,7 @@ export default function Dishes() {
     },
     { key: "name", label: "菜品名称" },
     {
-      key: "cafeteria_name",
+      key: "canteen_name",
       label: "食堂",
       className: "hidden sm:table-cell text-xs text-[#6c757d]",
     },
@@ -536,7 +536,7 @@ export default function Dishes() {
                     setForm({
                       ...form,
                       campus_id: c,
-                      cafeteria_id: 0,
+                      canteen_id: 0,
                       window_id: 0,
                     });
                     setCreateWindows([]);
@@ -545,10 +545,10 @@ export default function Dishes() {
                   options={[...campusOptions]}
                 />
                 <SelectWithArrow
-                  value={form.cafeteria_id}
+                  value={form.canteen_id}
                   onChange={(e) => {
                     const cafeId = Number(e.target.value);
-                    setForm({ ...form, cafeteria_id: cafeId, window_id: 0 });
+                    setForm({ ...form, canteen_id: cafeId, window_id: 0 });
                     if (cafeId > 0) {
                       fetchWindowsByCafeteria(cafeId, "create");
                     } else {
@@ -559,6 +559,18 @@ export default function Dishes() {
                   options={filteredCafeterias}
                 />
               </div>
+              <SelectWithArrow
+                value={form.window_id}
+                onChange={(e) => setForm({ ...form, window_id: Number(e.target.value) })}
+                placeholder={createWindowsLoading ? "加载中..." : createWindows.length ? "选择窗口" : "请先选择食堂"}
+                options={createWindows.map((w) => ({ value: w.id, label: w.name }))}
+              />
+              <SelectWithArrow
+                value={form.category_id}
+                onChange={(e) => setForm({ ...form, category_id: Number(e.target.value) })}
+                placeholder="选择分类"
+                options={categories.map((c) => ({ value: c.id, label: c.name }))}
+              />
               <input
                 placeholder="菜品名称"
                 value={form.name}

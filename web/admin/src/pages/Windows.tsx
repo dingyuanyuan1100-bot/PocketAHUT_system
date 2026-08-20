@@ -28,7 +28,7 @@ export default function Windows() {
   const [editItem, setEditItem] = useState<WindowRow | null>(null);
   const [form, setForm] = useState<WindowPayload>({
     campus_id: 1,
-    cafeteria_id: 1,
+    canteen_id: 1,
     name: "",
     desc: "",
     status: 1,
@@ -54,7 +54,7 @@ export default function Windows() {
 
   const openCreate = () => {
     setEditItem(null);
-    setForm({ campus_id: 1, cafeteria_id: 1, name: "", desc: "", status: 1 });
+    setForm({ campus_id: 1, canteen_id: 1, name: "", desc: "", status: 1 });
     setShowModal(true);
   };
 
@@ -62,7 +62,7 @@ export default function Windows() {
     setEditItem(item);
     setForm({
       campus_id: item.campus_id,
-      cafeteria_id: item.cafeteria_id,
+      canteen_id: item.canteen_id,
       name: item.name,
       desc: item.desc || "",
       status: item.status,
@@ -99,10 +99,10 @@ export default function Windows() {
     },
     { key: "name", label: "窗口名称" },
     {
-      key: "cafeteria_id",
+      key: "canteen_id",
       label: "所属食堂",
       render: (row) => (
-        <span className="text-xs">{cafeLabel(row.cafeteria_id)}</span>
+        <span className="text-xs">{cafeLabel(row.canteen_id)}</span>
       ),
     },
     {
@@ -219,16 +219,16 @@ export default function Windows() {
               setForm({
                 ...form,
                 campus_id: c,
-                cafeteria_id:
+                canteen_id:
                   cafeteriaOptions.find((o) => o.campus === c)?.value || 1,
               });
             }}
             options={[...campusOptions]}
           />
           <SelectWithArrow
-            value={form.cafeteria_id}
+            value={form.canteen_id}
             onChange={(e) =>
-              setForm({ ...form, cafeteria_id: Number(e.target.value) })
+              setForm({ ...form, canteen_id: Number(e.target.value) })
             }
             placeholder="选择食堂"
             options={cafeteriasByCampus(form.campus_id)}

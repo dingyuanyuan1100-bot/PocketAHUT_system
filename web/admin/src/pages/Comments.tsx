@@ -52,21 +52,21 @@ export default function Comments() {
     load()
   }, [load])
 
-  const handleApprove = async (id: number, status: number) => {
+  const handleApprove = async (windowId: number, id: number, status: number) => {
     setOperating(id)
     try {
-      await approveComment(id, status)
+      await approveComment(windowId, id, status)
       load()
     } finally {
       setOperating(null)
     }
   }
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (windowId: number, id: number) => {
     if (!confirm('确定删除该评论？')) return
     setOperating(id)
     try {
-      await deleteComment(id)
+      await deleteComment(windowId, id)
       load()
     } finally {
       setOperating(null)
@@ -134,7 +134,7 @@ export default function Comments() {
           {row.status === 0 && (
             <>
               <button
-                onClick={() => handleApprove(row.id, 1)}
+                onClick={() => handleApprove(row.window_id, row.id, 1)}
                 disabled={operating === row.id}
                 className="p-1.5 rounded-lg text-green-600 hover:bg-green-50 disabled:opacity-40 transition-colors"
                 title="通过"
@@ -142,7 +142,7 @@ export default function Comments() {
                 <LuCheck size={16} />
               </button>
               <button
-                onClick={() => handleApprove(row.id, -1)}
+                onClick={() => handleApprove(row.window_id, row.id, -1)}
                 disabled={operating === row.id}
                 className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 disabled:opacity-40 transition-colors"
                 title="拒绝"
@@ -152,7 +152,7 @@ export default function Comments() {
             </>
           )}
           <button
-            onClick={() => handleDelete(row.id)}
+            onClick={() => handleDelete(row.window_id, row.id)}
             disabled={operating === row.id}
             className="p-1.5 rounded-lg text-[#6c757d] hover:text-red-500 hover:bg-red-50 disabled:opacity-40 transition-colors"
             title="删除"
