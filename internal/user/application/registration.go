@@ -5,9 +5,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
-	"time"
 
-	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/strutil"
 
 	"github.com/domye/campus/internal/shared"
@@ -89,31 +87,7 @@ func (s *Service) EmailLogin(ctx context.Context, req *EmailLoginRequest, ip, us
 		return nil, errors.New("该邮箱未注册")
 	}
 
-	now := time.Now().Unix()
-	if err := s.userRepo.UpdateLastLoginTime(ctx, user.ID, now); err != nil {
-		logger.SysError("邮箱登录-更新用户登录时间失败: " + err.Error())
-	}
-	user.LastLoginAt = now
-
-	tokenPair, err := s.issueAuthTokens(ctx, user)
-	if err != nil {
-		return nil, err
-	}
-
-	s.recorder.RecordLogin(&shared.LoginParams{
-		UserID:    strconv.Itoa(user.ID),
-		Username:  user.Username,
-		IP:        ip,
-		UserAgent: userAgent,
-		LoginType: shared.LoginTypeEmail,
-		Success:   1,
-	})
-
-	return &LoginResponse{
-		Token:        tokenPair.AccessToken,
-		RefreshToken: tokenPair.RefreshToken,
-		UserInfo:     toUserVO(user),
-	}, nil
+		return s.finalizeLogin(ctx, user, shared.LoginTypeEmail, ip, userAgent)
 }
 
 // Login authenticates a user and issues auth tokens.
@@ -147,29 +121,5 @@ func (s *Service) Login(ctx context.Context, req *LoginRequest, ip, userAgent st
 		return nil, errors.New("用户名或密码错误")
 	}
 
-	now := time.Now().Unix()
-	if err := s.userRepo.UpdateLastLoginTime(ctx, user.ID, now); err != nil {
-		logger.SysError("登录-更新用户登录时间失败: " + err.Error())
-	}
-	user.LastLoginAt = now
-
-	tokenPair, err := s.issueAuthTokens(ctx, user)
-	if err != nil {
-		return nil, err
-	}
-
-	s.recorder.RecordLogin(&shared.LoginParams{
-		UserID:    strconv.Itoa(user.ID),
-		Username:  user.Username,
-		IP:        ip,
-		UserAgent: userAgent,
-		LoginType: shared.LoginTypePassword,
-		Success:   1,
-	})
-
-	return &LoginResponse{
-		Token:        tokenPair.AccessToken,
-		RefreshToken: tokenPair.RefreshToken,
-		UserInfo:     toUserVO(user),
-	}, nil
+	return s.finalizeLogin(ctx, user, shared.LoginTypePassword, ip, userAgent)
 }

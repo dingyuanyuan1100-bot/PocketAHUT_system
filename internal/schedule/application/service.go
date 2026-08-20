@@ -11,7 +11,6 @@ import (
 	electricityApp "github.com/domye/campus/internal/electricity/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	dormDB "github.com/domye/campus/storage/database/dorm"
-	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	userDB "github.com/domye/campus/storage/database/user"
 	kvCache "github.com/domye/campus/storage/redis/kv"
 )
@@ -117,15 +116,12 @@ type Scheduler struct {
 	airThreshold       float64
 	roomThreshold      float64
 	sem                chan struct{}
-	semCap             int
 	electricityTmpl    *htmltemplate.Template
 	gradeTmpl          *htmltemplate.Template
 	kvRepo             *kvCache.KvRepo
 	userRepo           userDB.UserRepoInterface
 	userTaskConfigRepo userDB.UserTaskConfigRepoInterface
-	userElecTaskRepo   userDB.UserElectricityTaskConfigRepoInterface
 	dormRepo           dormDB.DormRepoInterface
-	extSysUserRepo     extSysUserDB.ExtUserRepoInterface
 
 	mu       sync.Mutex
 	queue    schedulerTaskHeap
@@ -163,9 +159,7 @@ type SchedulerDeps struct {
 	KvRepo             *kvCache.KvRepo
 	UserRepo           userDB.UserRepoInterface
 	UserTaskConfigRepo userDB.UserTaskConfigRepoInterface
-	UserElecTaskRepo   userDB.UserElectricityTaskConfigRepoInterface
 	DormRepo           dormDB.DormRepoInterface
-	ExtSysUserRepo     extSysUserDB.ExtUserRepoInterface
 }
 
 // NewScheduler 创建调度器
@@ -178,13 +172,10 @@ func NewScheduler(cfg SchedulerConfig, deps SchedulerDeps) *Scheduler {
 		airThreshold:       cfg.AirThreshold,
 		roomThreshold:      cfg.RoomThreshold,
 		sem:                make(chan struct{}, semCap),
-		semCap:             semCap,
 		kvRepo:             deps.KvRepo,
 		userRepo:           deps.UserRepo,
 		userTaskConfigRepo: deps.UserTaskConfigRepo,
-		userElecTaskRepo:   deps.UserElecTaskRepo,
 		dormRepo:           deps.DormRepo,
-		extSysUserRepo:     deps.ExtSysUserRepo,
 		queue:              schedulerTaskHeap{},
 		tasks:              make(map[int]*schedulerTask),
 		wakeCh:             make(chan struct{}, 1),

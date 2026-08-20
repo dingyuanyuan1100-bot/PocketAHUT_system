@@ -206,9 +206,7 @@ func initScheduler(in *Input, r *repos, svcs *services) router.Registrant {
 			KvRepo:             r.kvCache,
 			UserRepo:           &r.userDB,
 			UserTaskConfigRepo: &r.userTaskConfigDB,
-			UserElecTaskRepo:   &r.userElecTaskDB,
 			DormRepo:           r.dormDB,
-			ExtSysUserRepo:     r.extSysUserDB,
 		})
 		if err := sch.SetElectricityTemplate(in.Templates.LowElectricity); err != nil {
 			logger.SysError(err.Error())

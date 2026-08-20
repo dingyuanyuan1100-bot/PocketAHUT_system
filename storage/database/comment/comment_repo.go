@@ -71,14 +71,19 @@ func (r *Repo) Approve(ctx context.Context, commentID, status int) (int64, error
 	return result.RowsAffected, result.Error
 }
 
+// applyStatusFilter 按 statusFilter 条件过滤（非空且为合法数字时生效）。
+// 使用 comments. 前缀避免与 JOIN 表的 status 列歧义。
+func applyStatusFilter(q *gorm.DB, statusFilter string) *gorm.DB {
+	if v, e := strconv.Atoi(statusFilter); e == nil {
+		return q.Where("comments.status = ?", v)
+	}
+	return q
+}
+
 // AdminCount 管理后台评论计数
 func (r *Repo) AdminCount(ctx context.Context, statusFilter string) (int64, error) {
-	countQ := r.db.WithContext(ctx).Model(&Comment{})
-	if v, e := strconv.Atoi(statusFilter); e == nil {
-		countQ = countQ.Where("status = ?", v)
-	}
 	var total int64
-	err := countQ.Count(&total).Error
+	err := applyStatusFilter(r.db.WithContext(ctx).Model(&Comment{}), statusFilter).Count(&total).Error
 	return total, err
 }
 
@@ -87,9 +92,7 @@ func (r *Repo) AdminList(ctx context.Context, statusFilter string, page, size in
 	dataQ := r.db.WithContext(ctx).Table("comments").
 		Select(`comments.*, windows.name as window_name, windows.canteen_id, windows.campus_id`).
 		Joins("LEFT JOIN windows ON windows.id = comments.window_id")
-	if v, e := strconv.Atoi(statusFilter); e == nil {
-		dataQ = dataQ.Where("comments.status = ?", v)
-	}
+	dataQ = applyStatusFilter(dataQ, statusFilter)
 	var rows []AdminCommentRow
 	err := dataQ.Order("comments.created_at desc").
 		Offset((page - 1) * size).Limit(size).

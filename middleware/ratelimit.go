@@ -12,12 +12,21 @@ import (
 )
 
 // maxVisitors 每个限流器最多跟踪的 IP 数量，防止恶意 IP 池耗尽内存
-const maxVisitors = 10000
+const (
+	maxVisitors     = 10000
+	visitorTTL      = 30 * time.Minute // 闲置超过此时间的条目被清理
+)
+
+// visitorEntry 限流器条目，附带最后访问时间用于过期清理。
+type visitorEntry struct {
+	limiter  *rate.Limiter
+	lastSeen time.Time
+}
 
 // IPRateLimiter 基于 IP 的令牌桶限流器（对并发安全）。
 type IPRateLimiter struct {
 	mu       sync.RWMutex
-	visitors map[string]*rate.Limiter
+	visitors map[string]*visitorEntry
 	r        rate.Limit
 	burst    int
 }
@@ -25,7 +34,7 @@ type IPRateLimiter struct {
 // NewIPRateLimiter 创建新的 IPRateLimiter 并启动后台清理协程。
 func NewIPRateLimiter(r rate.Limit, burst int) *IPRateLimiter {
 	rl := &IPRateLimiter{
-		visitors: make(map[string]*rate.Limiter),
+		visitors: make(map[string]*visitorEntry),
 		r:        r,
 		burst:    burst,
 	}
@@ -35,28 +44,37 @@ func NewIPRateLimiter(r rate.Limit, burst int) *IPRateLimiter {
 }
 
 func (l *IPRateLimiter) getLimiter(ip string) *rate.Limiter {
+	now := time.Now()
+
 	l.mu.RLock()
-	limiter, exists := l.visitors[ip]
+	e, exists := l.visitors[ip]
 	l.mu.RUnlock()
 	if exists {
-		return limiter
+		e.lastSeen = now
+		return e.limiter
 	}
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	// double-check
-	if limiter, exists = l.visitors[ip]; exists {
-		return limiter
+	if e, exists = l.visitors[ip]; exists {
+		e.lastSeen = now
+		return e.limiter
 	}
-	// 超过上限时驱逐一个旧条目
+	// 超过上限时驱逐最旧条目
 	if len(l.visitors) >= maxVisitors {
-		for k := range l.visitors {
-			delete(l.visitors, k)
-			break
+		var oldestIP string
+		var oldestTime time.Time
+		for k, v := range l.visitors {
+			if oldestIP == "" || v.lastSeen.Before(oldestTime) {
+				oldestIP = k
+				oldestTime = v.lastSeen
+			}
 		}
+		delete(l.visitors, oldestIP)
 	}
-	limiter = rate.NewLimiter(l.r, l.burst)
-	l.visitors[ip] = limiter
+	limiter := rate.NewLimiter(l.r, l.burst)
+	l.visitors[ip] = &visitorEntry{limiter: limiter, lastSeen: now}
 	return limiter
 }
 
@@ -76,15 +94,16 @@ func (l *IPRateLimiter) Middleware() gin.HandlerFunc {
 	}
 }
 
-// cleanup 定期清理闲置超过 30 分钟的 IP 条目
+// cleanup 定期清理闲置超过 visitorTTL 的 IP 条目
 func (l *IPRateLimiter) cleanup(interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
 	for range ticker.C {
 		l.mu.Lock()
-		for ip, lim := range l.visitors {
-			if lim.Tokens() >= float64(l.burst) {
+		now := time.Now()
+		for ip, e := range l.visitors {
+			if now.Sub(e.lastSeen) > visitorTTL {
 				delete(l.visitors, ip)
 			}
 		}
@@ -146,7 +165,7 @@ func PublicRateLimit() gin.HandlerFunc {
 // newRateLimiterForTest 创建不带后台清理协程的限流器（仅供测试使用）。
 func newRateLimiterForTest(r rate.Limit, burst int) *IPRateLimiter {
 	return &IPRateLimiter{
-		visitors: make(map[string]*rate.Limiter),
+		visitors: make(map[string]*visitorEntry),
 		r:        r,
 		burst:    burst,
 	}
