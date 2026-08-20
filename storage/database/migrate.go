@@ -80,8 +80,8 @@ func migrateDB(db *gorm.DB) error {
 	if err := db.AutoMigrate(migrateModels...); err != nil {
 		return err
 	}
-	// 同步所有自增主键的序列，防止序列落后于已有数据导致 duplicate key 错误
-	syncSequences(db)
+	// 异步同步序列，不阻塞启动；首次写入前通常已完成
+	go syncSequences(db)
 	// 创建 pg_trgm GIN 索引以加速 ILIKE/LIKE 模糊搜索
 	// 前提：PostgreSQL 已安装 pg_trgm 扩展
 	ensureTrgmIndexes(db)

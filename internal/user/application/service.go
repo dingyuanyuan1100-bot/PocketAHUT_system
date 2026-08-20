@@ -10,6 +10,17 @@ import (
 
 // ---------- Service ----------
 
+// ServiceDeps 聚合 user Service 所有依赖。
+type ServiceDeps struct {
+	Recorder           shared.Recorder
+	MailSvc            *mail.Service
+	UserRepo           userDB.UserRepoInterface
+	UserSessionRepo    userDB.UserSessionRepoInterface
+	UserTaskConfigRepo userDB.UserTaskConfigRepoInterface
+	ExtSysUserRepo     extSysUserDB.ExtUserRepoInterface
+	JWTSecret          string
+}
+
 // Service provides all user-domain business logic.
 type Service struct {
 	recorder           shared.Recorder
@@ -23,16 +34,16 @@ type Service struct {
 }
 
 // NewService creates a new user Service.
-func NewService(recorder shared.Recorder, mailSvc *mail.Service, userRepo userDB.UserRepoInterface, userSessionRepo userDB.UserSessionRepoInterface, userTaskConfigRepo userDB.UserTaskConfigRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface, jwtSecret string) *Service {
+func NewService(deps ServiceDeps) *Service {
 	return &Service{
-		recorder:           recorder,
-		mailSvc:            mailSvc,
-		userRepo:           userRepo,
-		userSessionRepo:    userSessionRepo,
-		userTaskConfigRepo: userTaskConfigRepo,
-		extSysUserRepo:     extSysUserRepo,
-		authTokenStore:     modelAuthTokenStore{userRepo: userRepo, sessionRepo: userSessionRepo},
-		jwtSecret:          jwtSecret,
+		recorder:           deps.Recorder,
+		mailSvc:            deps.MailSvc,
+		userRepo:           deps.UserRepo,
+		userSessionRepo:    deps.UserSessionRepo,
+		userTaskConfigRepo: deps.UserTaskConfigRepo,
+		extSysUserRepo:     deps.ExtSysUserRepo,
+		authTokenStore:     modelAuthTokenStore{userRepo: deps.UserRepo, sessionRepo: deps.UserSessionRepo},
+		jwtSecret:          deps.JWTSecret,
 	}
 }
 

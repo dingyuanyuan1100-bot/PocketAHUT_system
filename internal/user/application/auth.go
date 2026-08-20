@@ -100,8 +100,10 @@ func (s *Service) issueAuthTokens(ctx context.Context, user *userDB.User) (*auth
 // revokeUserSessionsAfterPasswordChange is best-effort; errors are logged but not returned.
 func (s *Service) revokeUserSessionsAfterPasswordChange(ctx context.Context, userID int) {
 	if err := s.authTokenStore.RevokeUserSessionsByUserID(ctx, userID, time.Now()); err != nil {
-		logger.SysError("撤销用户 refresh token 失败: " + err.Error())
+		logger.SysError(fmt.Sprintf("撤销用户 refresh token 失败 user_id=%d: %v", userID, err))
+		return
 	}
+	logger.SysLog(fmt.Sprintf("密码变更: 已撤销用户 %d 的全部活跃会话", userID))
 }
 
 // RefreshToken rotates the refresh token and returns a new token pair.

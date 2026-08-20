@@ -294,20 +294,28 @@ func normalizeVerificationEmail(email string) string {
 	return strings.ToLower(strings.TrimSpace(email))
 }
 
-// generateNumericVerificationCode 生成 length 位数字验证码（加密安全随机源）。
-// 直接基于 crypto/rand 字节取模；均匀字节分布下 0-5 出现概率略高于 6-9，
-// 对验证码场景可接受。
+// generateNumericVerificationCode 生成 length 位数字验证码（加密安全随机源，均匀分布）。
+// 使用 rejection sampling 消除取模偏差：生成 [0, 10^length) 范围内的均匀随机数。
 func generateNumericVerificationCode(length int) (string, error) {
 	if length <= 0 {
 		length = 6
 	}
 
-	digits := make([]byte, length)
-	if _, err := rand.Read(digits); err != nil {
-		return "", fmt.Errorf("生成验证码失败: %w", err)
+	max := int64(1)
+	for range length {
+		max *= 10
 	}
-	for i := range digits {
-		digits[i] = byte('0' + int(digits[i])%10)
+
+	// rejection sampling: 生成 uint32，拒绝 >= max 的值
+	for {
+		var buf [4]byte
+		if _, err := rand.Read(buf[:]); err != nil {
+			return "", fmt.Errorf("生成验证码失败: %w", err)
+		}
+		val := int64(buf[0])<<24 | int64(buf[1])<<16 | int64(buf[2])<<8 | int64(buf[3])
+		val = val & 0x7FFFFFFF // 确保非负
+		if val < max {
+			return fmt.Sprintf("%0*d", length, val), nil
+		}
 	}
-	return string(digits), nil
 }

@@ -272,7 +272,7 @@ func newTestHandler(t *testing.T) (*Handler, *SysBindHandler, *stubUserRepo, *st
 	userRepo := &stubUserRepo{}
 	sessionRepo := &stubSessionRepo{}
 	extRepo := &stubExtSysUserRepo{}
-	svc := userApp.NewService(&stubRecorder{}, mailSvc, userRepo, sessionRepo, nil, extRepo, "test-secret")
+	svc := userApp.NewService(userApp.ServiceDeps{Recorder: &stubRecorder{}, MailSvc: mailSvc, UserRepo: userRepo, UserSessionRepo: sessionRepo, ExtSysUserRepo: extRepo, JWTSecret: "test-secret"})
 	handler := NewHandler(svc, mailSvc)
 	sysBindH := NewSysBindHandler(svc, userApp.NewBindCoordinator(svc, nil, nil, nil, nil))
 	return handler, sysBindH, userRepo, sessionRepo, extRepo, mailSvc, kvRepo
@@ -281,7 +281,7 @@ func newTestHandler(t *testing.T) (*Handler, *SysBindHandler, *stubUserRepo, *st
 // newHandlerNoMail 构造 mailSvc 为 nil 的 Handler（覆盖 handler 自身空依赖守卫分支）。
 func newHandlerNoMail(t *testing.T) *Handler {
 	t.Helper()
-	svc := userApp.NewService(&stubRecorder{}, nil, &stubUserRepo{}, &stubSessionRepo{}, nil, &stubExtSysUserRepo{}, "test-secret")
+	svc := userApp.NewService(userApp.ServiceDeps{Recorder: &stubRecorder{}, UserRepo: &stubUserRepo{}, UserSessionRepo: &stubSessionRepo{}, ExtSysUserRepo: &stubExtSysUserRepo{}, JWTSecret: "test-secret"})
 	return NewHandler(svc, nil)
 }
 

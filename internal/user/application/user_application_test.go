@@ -289,6 +289,6 @@ func newTestService(t *testing.T) (*Service, *stubRecorder, *stubUserRepo, *stub
 	sessionRepo := &stubSessionRepo{}
 	extRepo := &stubExtSysUserRepo{}
 
-	svc := NewService(recorder, mailSvc, userRepo, sessionRepo, nil, extRepo, "test-secret")
+	svc := NewService(ServiceDeps{Recorder: recorder, MailSvc: mailSvc, UserRepo: userRepo, UserSessionRepo: sessionRepo, ExtSysUserRepo: extRepo, JWTSecret: "test-secret"})
 	return svc, recorder, userRepo, sessionRepo, extRepo, mailSvc, kvRepo
 }

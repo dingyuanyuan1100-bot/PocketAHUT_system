@@ -178,10 +178,11 @@ func (s *Service) GetAllNews(ctx context.Context) ([]NewsItem, error) {
 	var wg sync.WaitGroup
 	for i, cat := range cats {
 		wg.Add(1)
+		idx, typ := i, cat.typ
 		gopool.Go(func() {
 			defer wg.Done()
-			items, err := s.GetNews(ctx, cat.typ)
-			results[i] = result{items, err}
+			items, err := s.GetNews(ctx, typ)
+			results[idx] = result{items, err}
 		})
 	}
 	wg.Wait()
