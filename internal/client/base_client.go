@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/go-resty/resty/v2"
@@ -79,7 +80,12 @@ func (b BaseClient) NewRequest(ctx context.Context, opts ...RequestOption) *rest
 	return req
 }
 
-// Resty 返回底层 resty 客户端，供需直接访问 Transport/BaseURL 的特殊场景（如复用共享 Transport 发起自建请求）使用。
-func (b BaseClient) Resty() *resty.Client {
-	return b.httpClient
+// Transport 返回底层客户端的 Transport，仅供复用共享 Transport 发起自建请求（如微信支付 302 抓取）使用。
+func (b BaseClient) Transport() http.RoundTripper {
+	return b.httpClient.GetClient().Transport
+}
+
+// BaseURL 返回底层客户端的 BaseURL，仅供拼接上游完整 URL 使用。
+func (b BaseClient) BaseURL() string {
+	return b.httpClient.BaseURL
 }

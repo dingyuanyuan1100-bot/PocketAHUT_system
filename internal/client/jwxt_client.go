@@ -122,16 +122,12 @@ func (c *JwxtClient) loginDirect(ctx context.Context, sysUserAccount, pwd string
 }
 
 func (c *JwxtClient) doDirect(ctx context.Context, cookies map[string]string, method, path string, params map[string]string) ([]byte, string, error) {
-	return doDirectWithClient(c.Resty(), ctx, cookies, method, path, params)
+	return doDirectWithClient(&c.BaseClient, ctx, cookies, method, path, params)
 }
 
 // doDirectWithClient 使用指定的 resty 客户端执行直连请求。
-func doDirectWithClient(httpClient *resty.Client, ctx context.Context, cookies map[string]string, method, path string, params map[string]string) ([]byte, string, error) {
-	req := httpClient.R().SetContext(ctx)
-	httputil.SetCookies(req, cookies)
-	if params != nil {
-		req.SetQueryParams(params)
-	}
+func doDirectWithClient(b *BaseClient, ctx context.Context, cookies map[string]string, method, path string, params map[string]string) ([]byte, string, error) {
+	req := b.NewRequest(ctx, WithCookies(cookies), WithQuery(params))
 
 	resp, err := doByMethod(req, method, path)
 	if err != nil {

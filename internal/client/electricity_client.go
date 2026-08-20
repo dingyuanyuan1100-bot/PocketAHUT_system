@@ -300,14 +300,14 @@ func (c *ElectricityClient) fetchWeChatPayURL(ctx context.Context, orderNo strin
 	defer cancel()
 
 	httpClient := &http.Client{
-		Transport: c.Resty().GetClient().Transport,
+		Transport: c.Transport(),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
 
 	req, err := http.NewRequestWithContext(fetchCtx, http.MethodGet,
-		strings.TrimRight(c.Resty().BaseURL, "/")+"/Pay/OrderPayment/?orderNo="+orderNo+"&payWay=WeiXinPay&subPayWayCode=", nil)
+		strings.TrimRight(c.BaseURL(), "/")+"/Pay/OrderPayment/?orderNo="+orderNo+"&payWay=WeiXinPay&subPayWayCode=", nil)
 	if err != nil {
 		return "", fmt.Errorf("构造支付请求失败: %w", err)
 	}

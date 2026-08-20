@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -141,14 +142,11 @@ func (c *VpnCasClient) CookieSyncRequest(ctx context.Context, cookies map[string
 
 // ProxyRequest 执行一次 VPN 代理请求（不含会话管理和重试）
 func (c *VpnCasClient) ProxyRequest(ctx context.Context, method, vpnURL string, cookies map[string]string, formBody, headers map[string]string) ([]byte, error) {
-	return proxyRequestWithClient(c.Resty(), ctx, method, vpnURL, cookies, formBody, headers)
+	return proxyRequestWithClient(&c.BaseClient, ctx, method, vpnURL, cookies, formBody, headers)
 }
 
-// proxyRequestWithClient 使用指定的 resty 客户端执行 VPN 代理请求，供自定义超时场景复用。
-func proxyRequestWithClient(httpClient *resty.Client, ctx context.Context, method, vpnURL string, cookies map[string]string, formBody, headers map[string]string) ([]byte, error) {
-	req := httpClient.R().SetContext(ctx)
-	httputil.SetCookies(req, cookies)
-
+// proxyRequestWithClient 使用指定的 BaseClient 执行 VPN 代理请求，供自定义超时场景复用。
+func proxyRequestWithClient(b *BaseClient, ctx context.Context, method, vpnURL string, cookies map[string]string, formBody, headers map[string]string) ([]byte, error) {
 	ref := vpncasDomain.VpnCasBaseURL + "/"
 	if strings.HasPrefix(vpnURL, vpncasDomain.VpnCasBaseURL+"/") {
 		rest := vpnURL[len(vpncasDomain.VpnCasBaseURL)+1:]
@@ -156,17 +154,16 @@ func proxyRequestWithClient(httpClient *resty.Client, ctx context.Context, metho
 			ref = vpncasDomain.VpnCasBaseURL + "/" + parts[0] + "/" + parts[1] + "/"
 		}
 	}
-	req.SetHeader("Referer", ref)
 
-	for k, v := range headers {
-		req.SetHeader(k, v)
-	}
-
+	headerOpts := map[string]string{"Referer": ref}
+	maps.Copy(headerOpts, headers)
+	opts := []RequestOption{WithCookies(cookies), WithHeaders(headerOpts)}
 	if strings.EqualFold(method, "POST") {
-		req.SetHeader("Content-Type", "application/x-www-form-urlencoded")
-		req.SetBody(vpncasDomain.EncodeKV(formBody))
+		opts = append(opts, WithHeaders(map[string]string{"Content-Type": "application/x-www-form-urlencoded"}))
+		opts = append(opts, WithBody(vpncasDomain.EncodeKV(formBody)))
 	}
-	resp, err := doByMethod(req, method, vpnURL)
+
+	resp, err := doByMethod(b.NewRequest(ctx, opts...), method, vpnURL)
 	if err != nil {
 		return nil, fmt.Errorf("请求失败: %w", err)
 	}
