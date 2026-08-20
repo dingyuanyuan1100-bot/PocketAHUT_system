@@ -124,23 +124,23 @@ func researchNoOf(ldId string) string {
 
 // extractBuildingNoAfter 提取 name 中 prefix 之后第一个楼栋编号字符（支持中文/阿拉伯数字）。
 // 设计原因：山上楼（6/7）与研楼（1-8）楼栋号均为单字符，后续字符可能是楼层号，不能继续拼接。
-func extractBuildingNoAfter(prefix, name string) (string, bool) {
+func extractBuildingNoAfter(prefix, name string) string {
 	idx := strings.Index(name, prefix)
 	if idx < 0 {
-		return "", false
+		return ""
 	}
 	runes := []rune(name)[idx+len([]rune(prefix)):]
 	if len(runes) == 0 {
-		return "", false
+		return ""
 	}
 	c := runes[0]
 	if v, ok := chineseNum[c]; ok {
-		return v, true
+		return v
 	}
 	if c >= '0' && c <= '9' {
-		return string(c), true
+		return string(c)
 	}
-	return "", false
+	return ""
 }
 
 // QiekjStatusToState 将 qiekj status 转换为统一的设备 state 枚举。
@@ -157,10 +157,10 @@ func QiekjStatusToState(status int) int {
 func MatchQiekjBuilding(name, xiaoqu, ldId string) bool {
 	switch {
 	case isShanShang(xiaoqu, ldId):
-		no, _ := extractBuildingNoAfter("山上", name)
+		no := extractBuildingNoAfter("山上", name)
 		return no == strings.TrimPrefix(ldId, "0")
 	case isResearch(xiaoqu, ldId):
-		no, _ := extractBuildingNoAfter("研", name)
+		no := extractBuildingNoAfter("研", name)
 		return no == researchNoOf(ldId)
 	default:
 		code, ok := sharedDomain.GetBuildingShortCode(xiaoqu, ldId)

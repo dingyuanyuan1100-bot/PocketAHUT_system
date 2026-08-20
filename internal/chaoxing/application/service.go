@@ -66,19 +66,19 @@ func (s *Service) loginAndCache(ctx context.Context, username, password, userID 
 
 // ---------- 凭证管理 ----------
 
-func (s *Service) ensureCookies(ctx context.Context, userID string, force bool) (string, map[string]string, error) {
+func (s *Service) ensureCookies(ctx context.Context, userID string, force bool) (map[string]string, error) {
 	username, password, err := infrastructure.ResolveCredsByUserID(ctx, s.extSysUserRepo, userID, extSysUserCache.ChaoxingSysCode, "请先绑定学习通账号")
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
 
 	cred, err := s.credMgr.Ensure(ctx, username, force, func(ctx context.Context) (*client.CachedCredential, error) {
 		return s.loginAndCache(ctx, username, password, userID)
 	})
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
-	return username, cred.Cookies, nil
+	return cred.Cookies, nil
 }
 
 // ---------- 会话过期检测 ----------
@@ -124,7 +124,7 @@ func (s *Service) BindChaoxing(ctx context.Context, userID, username, password s
 // ---------- 业务接口 ----------
 
 func (s *Service) doRequestWithRetry(ctx context.Context, userID string, fetchFn func(cookies map[string]string) ([]byte, error)) ([]byte, error) {
-	_, cookies, err := s.ensureCookies(ctx, userID, false)
+	cookies, err := s.ensureCookies(ctx, userID, false)
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +136,7 @@ func (s *Service) doRequestWithRetry(ctx context.Context, userID string, fetchFn
 
 	if clientIsSessionExpired(body) {
 		// 凭证失效：清除缓存后强制重登并重试一次。
-		_, cookies, err = s.ensureCookies(ctx, userID, true)
+		cookies, err = s.ensureCookies(ctx, userID, true)
 		if err != nil {
 			return nil, err
 		}
