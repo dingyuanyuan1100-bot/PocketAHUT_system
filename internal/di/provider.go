@@ -4,12 +4,13 @@ import (
 	"context"
 	"time"
 
-	"github.com/domye/campus/internal/client"
+	calendarIF "github.com/domye/campus/internal/calendar/interfaces"
 	campusmapIF "github.com/domye/campus/internal/campusmap/interfaces"
 	canteenIF "github.com/domye/campus/internal/canteen/interfaces"
 	chaoxingApp "github.com/domye/campus/internal/chaoxing/application"
 	chaoxingIF "github.com/domye/campus/internal/chaoxing/interfaces"
 	classroomIF "github.com/domye/campus/internal/classroom/interfaces"
+	"github.com/domye/campus/internal/client"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	dormIF "github.com/domye/campus/internal/dorm/interfaces"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
@@ -36,6 +37,7 @@ import (
 	"github.com/domye/campus/pkg/gopool"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/router"
+	calendarDB "github.com/domye/campus/storage/database/calendar"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
@@ -75,6 +77,7 @@ func initRepos(in *Input) *repos {
 	rc := redis.NewClient(rdb)
 
 	r := &repos{
+		calendarDB:       calendarDB.NewRepo(db),
 		campusMapDB:      campusmapDB.NewRepo(db),
 		campusMapCache:   campusmapCache.NewRepo(rc),
 		canteenDB:        canteenDB.NewRepo(db),
@@ -151,6 +154,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 	perfRegs := perfIF.Provide(perfSvc, middleware.AdminAuth())
 
 	return append([]router.Registrant{
+		calendarIF.Provide(r.calendarDB),
 		campusmapIF.Provide(r.campusMapDB, r.campusMapCache),
 		canteenIF.Provide(r.canteenDB, r.canteenCache, r.commentDB, &r.userDB, in.Config.Canteen),
 		classroomIF.Provide(in.ClientFactory),

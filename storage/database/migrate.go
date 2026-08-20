@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/pkg/logger"
+	calendarDB "github.com/domye/campus/storage/database/calendar"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
@@ -62,6 +63,7 @@ var migrateModels = []any{
 	&canteenDB.Dish{},
 	&campusmapDB.Category{},
 	&campusmapDB.Place{},
+	&calendarDB.CalendarEvent{},
 
 	&notificationDB.Notification{},
 	&commentDB.Comment{},

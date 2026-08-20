@@ -412,3 +412,31 @@ export async function deleteMapPlace(id: number): Promise<void> { await api.dele
 
 
 
+
+// ---------- 校历管理 ----------
+
+export interface CalendarRow {
+  id: number
+  title: string
+  start_date: string
+  end_date: string
+  status: string
+  created_at: string
+  updated_at: string
+}
+
+export async function fetchCalendars(): Promise<CalendarRow[]> {
+  const { data } = await api.get('/admin/calendar')
+  return data.data
+}
+
+export async function saveCalendar(body: Partial<CalendarRow>): Promise<CalendarRow> {
+  const { data } = body.id
+    ? await api.put(`/admin/calendar/${body.id}`, body)
+    : await api.post('/admin/calendar', body)
+  return data.data
+}
+
+export async function deleteCalendar(id: number): Promise<void> {
+  await api.delete(`/admin/calendar/${id}`)
+}
