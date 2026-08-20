@@ -87,7 +87,7 @@ export default function MapManagement() {
   const [places, setPlaces] = useState<MapPlaceSummary[]>([])
   const [categoryForm, setCategoryForm] = useState<Partial<MapCategory>>(emptyCategory)
   const [placeForm, setPlaceForm] = useState<Partial<MapPlace>>(emptyPlace)
-  const [pickTarget, setPickTarget] = useState<'place'>('place')
+  const [_pickTarget, setPickTarget] = useState<'place'>('place')
   const [loading, setLoading] = useState(false)
 
   const selectedCampus = useMemo(

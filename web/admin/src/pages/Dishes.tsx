@@ -16,10 +16,9 @@ import {
   type WindowRow,
 } from "../api";
 import DataTable, { type Column } from "../components/DataTable";
-import Modal, { CancelButton, ConfirmButton } from "../components/Modal";
 import SelectWithArrow from "../components/SelectWithArrow";
 import StatusBadge from "../components/StatusBadge";
-import { campusOptions, cafeteriaOptions, cafeteriasByCampus } from "../constants/campus";
+import { campusOptions, cafeteriaOptions } from "../constants/campus";
 
 export default function Dishes() {
   const [data, setData] = useState<DishRow[]>([]);
