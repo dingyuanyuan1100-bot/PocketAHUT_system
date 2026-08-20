@@ -73,8 +73,8 @@ func (c *JwxtClient) loginDirect(ctx context.Context, sysUserAccount, pwd string
 	httputil.SetProxyFromEnv(loginClient, c.proxyURL)
 
 	var sessionID string
-	for attempt := 0; attempt < 2; attempt++ {
-		resp, err := loginClient.R().
+	for attempt := range 2 {
+		resp, err := loginClient.R().SetContext(ctx).
 			SetHeader("Content-Type", "application/x-www-form-urlencoded").
 			SetBody(formData.Encode()).
 			Post(constants.JwxtLoginURL)
@@ -147,5 +147,3 @@ func doDirectWithClient(b *BaseClient, ctx context.Context, cookies map[string]s
 func BuildEncoded(sysUserAccount, pwd string) string {
 	return password.Base64Encode(sysUserAccount) + "%%%" + password.Base64Encode(pwd)
 }
-
-

@@ -100,5 +100,5 @@ func (r *Repo) baseQuery(ctx context.Context) *gorm.DB {
 }
 
 func (r *Repo) withStatus(query *gorm.DB, status string) *gorm.DB {
-	return query.Where(&Notification{Status: status})
+	return query.Where("status = ?", status)
 }

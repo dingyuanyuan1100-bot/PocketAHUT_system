@@ -31,7 +31,15 @@ type ProvideDeps struct {
 }
 
 func Provide(deps *ProvideDeps) router.Registrant {
-	svc := userApp.NewService(deps.Recorder, deps.MailSvc, deps.UserRepo, deps.UserSessionRepo, deps.UserTaskConfigRepo, deps.ExtSysUserRepo, deps.JWTSecret)
+	svc := userApp.NewService(userApp.ServiceDeps{
+		Recorder:           deps.Recorder,
+		MailSvc:            deps.MailSvc,
+		UserRepo:           deps.UserRepo,
+		UserSessionRepo:    deps.UserSessionRepo,
+		UserTaskConfigRepo: deps.UserTaskConfigRepo,
+		ExtSysUserRepo:     deps.ExtSysUserRepo,
+		JWTSecret:          deps.JWTSecret,
+	})
 	gopool.Go(func() { svc.StartAuthTokenCleanup(deps.Shutdown) })
 	return RegisterRoutes(NewHandler(svc, deps.MailSvc), NewSysBindHandler(svc, userApp.NewBindCoordinator(svc, deps.DormSvc, deps.JwxtSvc, deps.VpnCasSvc, deps.ChaoxingSvc)))
 }

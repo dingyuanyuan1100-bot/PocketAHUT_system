@@ -163,22 +163,9 @@ func (r *Repo) DeleteDish(ctx context.Context, id int) error {
 
 // ---------- 比价 ----------
 
-// buildCompareFilter 构建比价 WHERE 条件
+// buildCompareFilter 构建比价 WHERE 条件（复用 buildDishFilter，固定 status=1）
 func (r *Repo) buildCompareFilter(tx *gorm.DB, campusID, canteenID, categoryID int, keyword string) *gorm.DB {
-	tx = tx.Where("dishes.status = 1")
-	if campusID > 0 {
-		tx = tx.Where("windows.campus_id = ?", campusID)
-	}
-	if canteenID > 0 {
-		tx = tx.Where("windows.canteen_id = ?", canteenID)
-	}
-	if categoryID > 0 {
-		tx = tx.Where("dishes.category_id = ?", categoryID)
-	}
-	if keyword != "" {
-		tx = tx.Where("dishes.name ILIKE ?", "%"+keyword+"%")
-	}
-	return tx
+	return r.buildDishFilter(tx, campusID, canteenID, 0, categoryID, keyword, 0, 0, 1)
 }
 
 // CompareDishes 获取比价分页数据（使用窗口函数一次查询返回数据和聚合统计）

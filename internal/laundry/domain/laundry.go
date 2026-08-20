@@ -135,13 +135,24 @@ var chineseNum = map[rune]string{
 
 // ExtractFloorFromName 从设备名称中提取楼层号
 func ExtractFloorFromName(name string) string {
+	if f := ExtractAround(name, "楼"); f != "" {
+		return f
+	}
+	if f := ExtractAround(name, "层"); f != "" {
+		return f
+	}
+	if f := extractFloorByAdjacentChinese(name); f != "" {
+		return f
+	}
+	if f := extractFloorAfterDash(name); f != "" {
+		return f
+	}
+	return extractFloorByFirstDigit(name)
+}
+
+// extractFloorByAdjacentChinese 处理“X楼/X层”中 X 为单字中文数字的情形。
+func extractFloorByAdjacentChinese(name string) string {
 	runes := []rune(name)
-	if floor := ExtractAround(name, "楼"); floor != "" {
-		return floor
-	}
-	if floor := ExtractAround(name, "层"); floor != "" {
-		return floor
-	}
 	for i, c := range runes {
 		if (c == '楼' || c == '层') && i > 0 {
 			if v, ok := chineseNum[runes[i-1]]; ok {
@@ -149,20 +160,33 @@ func ExtractFloorFromName(name string) string {
 			}
 		}
 	}
-	if idx := strings.Index(name, "-"); idx >= 0 && idx+1 < len(name) {
-		end := idx + 1
-		for end < len(name) && unicode.IsDigit(rune(name[end])) {
-			end++
-		}
-		if end > idx+1 {
-			return strings.TrimLeft(name[idx+1:end], "0")
-		}
-		if idx+1 < len(runes) {
-			if v, ok := chineseNum[runes[idx+1]]; ok {
-				return v
-			}
+	return ""
+}
+
+// extractFloorAfterDash 处理“前缀-数字”中连字符后的楼层号。
+func extractFloorAfterDash(name string) string {
+	idx := strings.Index(name, "-")
+	if idx < 0 || idx+1 >= len(name) {
+		return ""
+	}
+	end := idx + 1
+	for end < len(name) && unicode.IsDigit(rune(name[end])) {
+		end++
+	}
+	if end > idx+1 {
+		return strings.TrimLeft(name[idx+1:end], "0")
+	}
+	runes := []rune(name)
+	if idx+1 < len(runes) {
+		if v, ok := chineseNum[runes[idx+1]]; ok {
+			return v
 		}
 	}
+	return ""
+}
+
+// extractFloorByFirstDigit 退化为取名称中第一组连续数字作为楼层号。
+func extractFloorByFirstDigit(name string) string {
 	firstDigit := -1
 	for i, c := range name {
 		if unicode.IsDigit(c) {
@@ -170,16 +194,14 @@ func ExtractFloorFromName(name string) string {
 			break
 		}
 	}
-	if firstDigit > 0 {
-		end := firstDigit + 1
-		for end < len(name) && unicode.IsDigit(rune(name[end])) {
-			end++
-		}
-		if floor := strings.TrimLeft(name[firstDigit:end], "0"); floor != "" {
-			return floor
-		}
+	if firstDigit <= 0 {
+		return ""
 	}
-	return ""
+	end := firstDigit + 1
+	for end < len(name) && unicode.IsDigit(rune(name[end])) {
+		end++
+	}
+	return strings.TrimLeft(name[firstDigit:end], "0")
 }
 
 // ExtractAround 从名称中提取分隔符周围的数字

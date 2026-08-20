@@ -36,6 +36,7 @@ func TestGetUserCredMu_BoundedShards(t *testing.T) {
 // TestGetUserCredMu_ConcurrentSetSameKey 并发获取同一 userID 锁不产生死锁/重复对象。
 func TestGetUserCredMu_ConcurrentSetSameKey(t *testing.T) {
 	const workers = 64
+	var counter int
 	var wg sync.WaitGroup
 	for i := 0; i < workers; i++ {
 		wg.Add(1)
@@ -43,8 +44,10 @@ func TestGetUserCredMu_ConcurrentSetSameKey(t *testing.T) {
 			defer wg.Done()
 			mu := getUserCredMu("20260001")
 			mu.Lock()
+			counter++
 			mu.Unlock()
 		}()
 	}
 	wg.Wait()
+	require.Equal(t, workers, counter)
 }

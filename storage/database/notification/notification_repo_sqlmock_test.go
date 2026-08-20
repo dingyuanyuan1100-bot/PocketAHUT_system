@@ -89,7 +89,7 @@ func TestCountNotificationByStatus(t *testing.T) {
 	mock, db, _ := newTestDB(t)
 	repo := NewRepo(db)
 
-	mock.ExpectQuery(`SELECT count(*) FROM "notifications" WHERE "notifications"."status" = $1`).
+	mock.ExpectQuery(`SELECT count(*) FROM "notifications" WHERE status = $1`).
 		WithArgs("published").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(3))
 
@@ -103,7 +103,7 @@ func TestGetLatestPublishedFiltersStatus(t *testing.T) {
 	mock, db, _ := newTestDB(t)
 	repo := NewRepo(db)
 
-	mock.ExpectQuery(`SELECT * FROM "notifications" WHERE "notifications"."status" = $1 ORDER BY created_at DESC,"notifications"."id" LIMIT $2`).
+	mock.ExpectQuery(`SELECT * FROM "notifications" WHERE status = $1 ORDER BY created_at DESC,"notifications"."id" LIMIT $2`).
 		WithArgs("published", 1).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "title"}).AddRow(1, "latest"))
 

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/logger"
 	userDB "github.com/domye/campus/storage/database/user"
@@ -99,8 +100,10 @@ func (s *Service) issueAuthTokens(ctx context.Context, user *userDB.User) (*auth
 // revokeUserSessionsAfterPasswordChange is best-effort; errors are logged but not returned.
 func (s *Service) revokeUserSessionsAfterPasswordChange(ctx context.Context, userID int) {
 	if err := s.authTokenStore.RevokeUserSessionsByUserID(ctx, userID, time.Now()); err != nil {
-		logger.SysError("撤销用户 refresh token 失败: " + err.Error())
+		logger.SysError(fmt.Sprintf("撤销用户 refresh token 失败 user_id=%d: %v", userID, err))
+		return
 	}
+	logger.SysLog(fmt.Sprintf("密码变更: 已撤销用户 %d 的全部活跃会话", userID))
 }
 
 // RefreshToken rotates the refresh token and returns a new token pair.
@@ -153,6 +156,35 @@ func (s *Service) Logout(ctx context.Context, refreshToken string) error {
 		return nil
 	}
 	return s.authTokenStore.RevokeUserSessionByRefreshTokenHash(ctx, jwt.HashRefreshToken(refreshToken), time.Now())
+}
+
+// finalizeLogin 更新登录时间、签发令牌、记录日志，返回统一的 LoginResponse。
+func (s *Service) finalizeLogin(ctx context.Context, user *userDB.User, loginType shared.LoginType, ip, userAgent string) (*LoginResponse, error) {
+	now := time.Now().Unix()
+	if err := s.userRepo.UpdateLastLoginTime(ctx, user.ID, now); err != nil {
+		logger.SysError("更新用户登录时间失败: " + err.Error())
+	}
+	user.LastLoginAt = now
+
+	pair, err := s.issueAuthTokens(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+
+	s.recorder.RecordLogin(&shared.LoginParams{
+		UserID:    strconv.Itoa(user.ID),
+		Username:  user.Username,
+		IP:        ip,
+		UserAgent: userAgent,
+		LoginType: loginType,
+		Success:   1,
+	})
+
+	return &LoginResponse{
+		Token:        pair.AccessToken,
+		RefreshToken: pair.RefreshToken,
+		UserInfo:     toUserVO(user),
+	}, nil
 }
 
 // ---------- 后台清理 ----------

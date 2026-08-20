@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -32,13 +33,14 @@ func TestIPRateLimiterReusesLimiterForSameIP(t *testing.T) {
 
 func TestIPRateLimiterEvictsWhenVisitorCountExceedsLimit(t *testing.T) {
 	rl := &IPRateLimiter{
-		visitors: make(map[string]*rate.Limiter, maxVisitors),
+		visitors: make(map[string]*visitorEntry, maxVisitors),
 		r:        rate.Limit(1),
 		burst:    1,
 	}
 
+	now := time.Now()
 	for i := 0; i < maxVisitors; i++ {
-		rl.visitors[fmt.Sprintf("10.0.0.%d", i)] = rate.NewLimiter(rate.Limit(1), 1)
+		rl.visitors[fmt.Sprintf("10.0.0.%d", i)] = &visitorEntry{limiter: rate.NewLimiter(rate.Limit(1), 1), lastSeen: now}
 	}
 
 	_ = rl.getLimiter("10.0.1.1")

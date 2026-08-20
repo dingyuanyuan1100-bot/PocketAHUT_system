@@ -10,11 +10,10 @@ import (
 	userDB "github.com/domye/campus/storage/database/user"
 )
 
-// dispatchDue 连续弹出所有已到期任务，避免多个任务同一时间到期时只处理一个。
-// dispatchDue 分批发弹所有已到期任务(每轮不超过 sem 容量)，避免同刻大量到期时无界堆积。
-// 剩余到期任务留在堆顶，主循环 timer.Reset(0) 下轮继续。
+// dispatchDue 弹出所有已到期任务并分发执行。
+// 并发上限由 dispatch 内部的 sem 信号量控制，此处不做硬编码限制。
 func (s *Scheduler) dispatchDue(ctx context.Context, now time.Time) {
-	for i := 0; i < s.semCap; i++ {
+	for {
 		task := s.popDue(now)
 		if task == nil {
 			return
@@ -105,11 +104,15 @@ func (s *Scheduler) finishTask(ctx context.Context, task *schedulerTask, success
 	}
 
 	if err := s.userTaskConfigRepo.UpdateTaskRuntimeAfterRun(ctx, update); err != nil {
-		// 瞬时抖动自愈:重试 1 次;仍失败则内存 1 分钟后重试,DB 旧值由重启后 loadSchedules 兜底
+		// 瞬时抖动自愈:短间隔重试 2 次;仍失败则内存下次循环重试,DB 旧值由重启后 loadSchedules 兜底
 		logger.SysError(fmt.Sprintf("定时调度器: 持久化任务运行状态失败 task_config_id=%d: %v", task.schedule.TaskConfigID, err))
-		time.Sleep(time.Second)
-		if retryErr := s.userTaskConfigRepo.UpdateTaskRuntimeAfterRun(ctx, update); retryErr != nil {
-			logger.SysError(fmt.Sprintf("定时调度器: 重试持久化任务运行状态仍失败 task_config_id=%d: %v", task.schedule.TaskConfigID, retryErr))
+		for retry := range 2 {
+			time.Sleep(100 * time.Millisecond)
+			if retryErr := s.userTaskConfigRepo.UpdateTaskRuntimeAfterRun(ctx, update); retryErr != nil {
+				logger.SysError(fmt.Sprintf("定时调度器: 重试(%d)持久化任务运行状态仍失败 task_config_id=%d: %v", retry+1, task.schedule.TaskConfigID, retryErr))
+			} else {
+				break
+			}
 		}
 	}
 

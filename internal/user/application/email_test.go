@@ -107,6 +107,6 @@ func TestRequestPasswordResetDBError(t *testing.T) {
 
 func TestRequestPasswordResetMailSvcNil(t *testing.T) {
 	// mailSvc 为 nil 时记录错误日志并返回 nil，不崩溃
-	svc := NewService(&stubRecorder{}, nil, &stubUserRepo{}, &stubSessionRepo{}, nil, &stubExtSysUserRepo{}, "test-secret")
+	svc := NewService(ServiceDeps{Recorder: &stubRecorder{}, UserRepo: &stubUserRepo{}, UserSessionRepo: &stubSessionRepo{}, ExtSysUserRepo: &stubExtSysUserRepo{}, JWTSecret: "test-secret"})
 	require.NoError(t, svc.RequestPasswordReset(context.Background(), "user@example.com"))
 }

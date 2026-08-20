@@ -86,7 +86,7 @@ func main() {
 	case "test":
 		err = test()
 	case "fmt":
-		err = runCmd("", "go", "fmt", "./...")
+		err = runCmd("go", "fmt", "./...")
 	case "clean":
 		err = rm(outputDir)
 	case "clean-admin":
@@ -158,11 +158,11 @@ func test() error {
 			return err // 测试失败 / data race，不降级
 		}
 		fmt.Println("⚠ -race 构建失败，降级为非 race 运行（本机 32 位 gcc 限制，CI 仍执行 race）")
-		if err := runCmd("", "go", "test", "./...", "-cover", "-coverprofile=cover.out"); err != nil {
+		if err := runCmd("go", "test", "./...", "-cover", "-coverprofile=cover.out"); err != nil {
 			return err
 		}
 	}
-	return runCmd("", "go", "run", "./scripts/test/cover_gate.go", "cover.out")
+	return runCmd("go", "run", "./scripts/test/cover_gate.go", "cover.out")
 }
 
 // deps 安装当前构建流程所需依赖（admin + status 前端）。
@@ -175,17 +175,17 @@ func deps() error {
 
 // depsAdmin 安装管理后台前端依赖。
 func depsAdmin() error {
-	return runCmd("", "pnpm", "--dir", adminDir, "install")
+	return runCmd("pnpm", "--dir", adminDir, "install")
 }
 
 // depsStatus 安装状态监控前端依赖。
 func depsStatus() error {
-	return runCmd("", "pnpm", "--dir", statusDir, "install")
+	return runCmd("pnpm", "--dir", statusDir, "install")
 }
 
 // adminBuild 构建管理后台前端静态资源并压缩。
 func adminBuild() error {
-	if err := runCmd("", "pnpm", "--dir", adminDir, "build"); err != nil {
+	if err := runCmd("pnpm", "--dir", adminDir, "build"); err != nil {
 		return err
 	}
 	return compressDist(adminDistDir)
@@ -193,7 +193,7 @@ func adminBuild() error {
 
 // statusBuild 构建状态监控前端静态资源并压缩。
 func statusBuild() error {
-	if err := runCmd("", "pnpm", "--dir", statusDir, "build"); err != nil {
+	if err := runCmd("pnpm", "--dir", statusDir, "build"); err != nil {
 		return err
 	}
 	return compressDist(statusDistDir)
@@ -218,7 +218,7 @@ func build() error {
 	if err := mkdir(outputDir); err != nil {
 		return err
 	}
-	return runCmd("", "go", "build", "-o", appBinary(), "./cmd/server")
+	return runCmd("go", "build", "-o", appBinary(), "./cmd/server")
 }
 
 // buildCross 为发布平台集合生成交叉编译产物。
@@ -275,7 +275,7 @@ func runApp() error {
 	if err := build(); err != nil {
 		return err
 	}
-	return runCmd("", appBinary())
+	return runCmd(appBinary())
 }
 
 // appBinary 返回当前平台默认输出的后端可执行文件路径。
@@ -445,8 +445,8 @@ func isRaceBuildFailure(out string) bool {
 }
 
 // runCmd 使用当前进程标准输入输出执行外部命令。
-func runCmd(dir, name string, args ...string) error {
-	return runCmdEnv(dir, nil, name, args...)
+func runCmd(name string, args ...string) error {
+	return runCmdEnv("", nil, name, args...)
 }
 
 // runCmdCapture 执行命令，捕获 stdout+stderr（同时回显到当前终端）并返回合并内容，
