@@ -1,12 +1,12 @@
 package client
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
 	"github.com/domye/campus/pkg/httputil"
 	laundryDomain "github.com/domye/campus/internal/laundry/domain"
-	"github.com/go-resty/resty/v2"
 )
 
 // QiekjBaseURL qiekj 洗衣机平台地址
@@ -18,16 +18,16 @@ const QiekjMachinePath = "//machineModel/near/machines"
 // QiekjClient qiekj 洗衣机查询客户端。
 // 并发安全：底层 *resty.Client 支持并发调用。
 type QiekjClient struct {
-	http_client *resty.Client
+	BaseClient
 }
 
 // NewQiekjClient 初始化 qiekj 客户端（无需 token，表单编码）。
 func NewQiekjClient(transport *http.Transport, proxyURL string) QiekjClient {
-	http_client := httputil.NewRestyClient(QiekjBaseURL, transport, proxyURL, map[string]string{
+	httpClient := httputil.NewRestyClient(QiekjBaseURL, transport, proxyURL, map[string]string{
 		"Accept": "application/json",
 	})
 
-	return QiekjClient{http_client: http_client}
+	return QiekjClient{BaseClient: NewBaseClient(httpClient)}
 }
 
 // QueryMachines 查询某 shopId 片区下的机器列表。
@@ -41,16 +41,16 @@ func (c QiekjClient) QueryMachines(shopId string, page, pageSize int) (*laundryD
 	}
 
 	var result laundryDomain.QiekjMachineQueryResponse
-	resp, err := c.http_client.R().
-		SetHeader("Content-Type", "application/x-www-form-urlencoded").
-		SetFormData(map[string]string{
+	resp, err := c.NewRequest(context.Background(),
+		WithHeaders(map[string]string{"Content-Type": "application/x-www-form-urlencoded"}),
+		WithForm(map[string]string{
 			"shopId":        reqBody.ShopId,
 			"machineTypeId": reqBody.MachineTypeId,
 			"pageSize":      fmt.Sprintf("%d", reqBody.PageSize),
 			"page":          fmt.Sprintf("%d", reqBody.Page),
-		}).
-		SetResult(&result).
-		Post(QiekjMachinePath)
+		}),
+		WithResult(&result),
+	).Post(QiekjMachinePath)
 
 	if err != nil {
 		return nil, fmt.Errorf("请求 qiekj 机器列表失败: %w", err)

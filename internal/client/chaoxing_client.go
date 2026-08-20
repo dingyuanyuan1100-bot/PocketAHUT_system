@@ -36,7 +36,7 @@ type chaoxingLoginResp struct {
 // ChaoxingClient 学习通 HTTP 客户端。
 // Login 方法内部有互斥锁限速，其他方法线程安全。
 type ChaoxingClient struct {
-	apiClient   *resty.Client // mooc1-api / mooc1-1
+	BaseClient
 	loginResty  *resty.Client // passport2（无 cookie jar，不跟重定向）
 	loginMu     sync.Mutex
 	lastLoginAt time.Time
@@ -68,7 +68,7 @@ func NewChaoxingClient(transport *http.Transport, proxyURL string, timeout time.
 	loginResty.SetRedirectPolicy(resty.NoRedirectPolicy())
 
 	return &ChaoxingClient{
-		apiClient:  apiClient,
+		BaseClient: NewBaseClient(apiClient),
 		loginResty: loginResty,
 	}
 }
@@ -166,18 +166,20 @@ func (c *ChaoxingClient) Login(ctx context.Context, username, password string) (
 
 // FetchAllCourses 获取课程列表页面原始 HTML。
 func (c *ChaoxingClient) FetchAllCourses(ctx context.Context, cookies map[string]string) ([]byte, error) {
-	req := c.apiClient.R().
-		SetContext(ctx).
-		SetHeader("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8").
-		SetHeader("X-Requested-With", "XMLHttpRequest").
-		SetFormData(map[string]string{
+	req := c.NewRequest(ctx,
+		WithHeaders(map[string]string{
+			"Content-Type":   "application/x-www-form-urlencoded; charset=UTF-8",
+			"X-Requested-With": "XMLHttpRequest",
+		}),
+		WithForm(map[string]string{
 			"courseType":       "1",
 			"courseFolderId":   "0",
 			"baseEducation":    "0",
 			"superstarClass":   "",
 			"courseFolderSize": "0",
-		})
-	httputil.SetCookies(req, cookies)
+		}),
+		WithCookies(cookies),
+	)
 
 	resp, err := req.Post(chaoxingMoocURL + "/mooc-ans/visit/courselistdata")
 	if err != nil {
@@ -193,8 +195,7 @@ func (c *ChaoxingClient) FetchAllCourses(ctx context.Context, cookies map[string
 
 // FetchMyWork 获取作业页面原始 HTML（my_work 方案）。
 func (c *ChaoxingClient) FetchMyWork(ctx context.Context, cookies map[string]string) ([]byte, error) {
-	req := c.apiClient.R().SetContext(ctx)
-	httputil.SetCookies(req, cookies)
+	req := c.NewRequest(ctx, WithCookies(cookies))
 
 	resp, err := req.Get(chaoxingAPIURL + "/mooc-ans/work/stu-work")
 	if err != nil {
@@ -210,13 +211,11 @@ func (c *ChaoxingClient) FetchMyWork(ctx context.Context, cookies map[string]str
 
 // FetchCourseTasks 获取指定课程的作业列表原始 HTML（task-list 接口）。
 func (c *ChaoxingClient) FetchCourseTasks(ctx context.Context, cookies map[string]string, courseID, clazzID, cpi string) ([]byte, error) {
-	req := c.apiClient.R().SetContext(ctx)
-	httputil.SetCookies(req, cookies)
-	req.SetQueryParams(map[string]string{
+	req := c.NewRequest(ctx, WithCookies(cookies), WithQuery(map[string]string{
 		"courseId": courseID,
 		"classId":  clazzID,
 		"cpi":      cpi,
-	})
+	}))
 
 	resp, err := req.Get(chaoxingAPIURL + "/work/task-list")
 	if err != nil {

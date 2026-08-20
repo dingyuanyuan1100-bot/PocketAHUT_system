@@ -21,7 +21,7 @@ func newChaoxingClient(t *testing.T, srv *httptest.Server) *ChaoxingClient {
 	t.Helper()
 	tr := testutil.NewRoutingTransport(t, srv)
 	return &ChaoxingClient{
-		apiClient:  resty.New().SetTransport(tr).SetTimeout(5 * time.Second),
+		BaseClient:  NewBaseClient(resty.New().SetTransport(tr).SetTimeout(5 * time.Second)),
 		loginResty: resty.New().SetTransport(tr).SetTimeout(5 * time.Second).SetRedirectPolicy(resty.NoRedirectPolicy()),
 	}
 }
@@ -191,7 +191,7 @@ func TestChaoxingLoginRequestError(t *testing.T) {
 	srv.Close()
 
 	tr := testutil.NewRoutingTransport(t, srv)
-	c := &ChaoxingClient{loginResty: resty.New().SetTransport(tr).SetTimeout(100 * time.Millisecond)}
+	c := &ChaoxingClient{BaseClient: NewBaseClient(resty.New()), loginResty: resty.New().SetTransport(tr).SetTimeout(100 * time.Millisecond)}
 
 	_, err := c.Login(context.Background(), "student", "secret")
 

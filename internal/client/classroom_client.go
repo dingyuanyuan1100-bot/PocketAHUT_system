@@ -1,20 +1,20 @@
 package client
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/httputil"
 	classroomDomain "github.com/domye/campus/internal/classroom/domain"
-	"github.com/go-resty/resty/v2"
 )
 
 const ClassroomBaseURL = "http://ahut.classroom.webpro.ltd"
 
 // ClassroomClient 空教室查询客户端
 type ClassroomClient struct {
-	httpClient *resty.Client
+	BaseClient
 }
 
 // NewClassroomClient 初始化空教室查询客户端
@@ -23,21 +23,23 @@ func NewClassroomClient(transport *http.Transport, proxyURL string) ClassroomCli
 		"User-Agent": constants.UA,
 	})
 
-	return ClassroomClient{httpClient: httpClient}
+	return ClassroomClient{BaseClient: NewBaseClient(httpClient)}
 }
 
 // QueryFree 查询空教室
 func (c ClassroomClient) QueryFree(req *classroomDomain.ClassroomFreeRequest) (*classroomDomain.ExternalClassroomResponse, error) {
 	var result classroomDomain.ExternalClassroomResponse
 
-	resp, err := c.httpClient.R().
-		SetQueryParam("XQMC", req.XQMC).
-		SetQueryParam("LHMC", req.LHMC).
-		SetQueryParam("queryDate", req.QueryDate).
-		SetQueryParam("timeSlot", req.TimeSlot).
-		SetQueryParam("ZWS", fmt.Sprintf("%d", req.ZWS)).
-		SetResult(&result).
-		Get("/prod-api/system/info/free")
+	resp, err := c.NewRequest(context.Background(),
+		WithQuery(map[string]string{
+			"XQMC":      req.XQMC,
+			"LHMC":      req.LHMC,
+			"queryDate": req.QueryDate,
+			"timeSlot":  req.TimeSlot,
+			"ZWS":       fmt.Sprintf("%d", req.ZWS),
+		}),
+		WithResult(&result),
+	).Get("/prod-api/system/info/free")
 
 	if err != nil {
 		return nil, fmt.Errorf("请求空教室数据失败: %w", err)

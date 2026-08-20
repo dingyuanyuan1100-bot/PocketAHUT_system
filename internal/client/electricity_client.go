@@ -19,7 +19,6 @@ import (
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/httputil"
-	"github.com/go-resty/resty/v2"
 )
 
 // ElectricityCredStore 电费系统公共凭证存储接口，用于避免依赖全局变量。
@@ -30,10 +29,10 @@ type ElectricityCredStore interface {
 
 // ElectricityClient 电费系统客户端
 type ElectricityClient struct {
-	http_client *resty.Client
-	credMgr     *CredentialManager
-	username    string
-	password    string
+	BaseClient
+	credMgr  *CredentialManager
+	username string
+	password string
 }
 
 // NewElectricityClient 初始化电费系统客户端
@@ -73,10 +72,10 @@ func NewElectricityClient(transport *http.Transport, credStore ElectricityCredSt
 	)
 
 	return ElectricityClient{
-		http_client: http_client,
-		credMgr:     credMgr,
-		username:    username,
-		password:    password,
+		BaseClient: NewBaseClient(http_client),
+		credMgr:    credMgr,
+		username:   username,
+		password:   password,
 	}
 }
 
@@ -121,11 +120,11 @@ func (c *ElectricityClient) ElectricityLogin(username, password string) (*elecDo
 		Data any    `json:"Data"`
 	}
 
-	resp, err := c.http_client.R().
-		SetHeader("Referer", constants.ElectricityBaseURL+"/Account/Login").
-		SetFormData(map[string]string{"username": username, "pwd": encryptedPwd}).
-		SetResult(&result).
-		Post("/Account/LoginService")
+	resp, err := c.NewRequest(context.Background(),
+		WithHeaders(map[string]string{"Referer": constants.ElectricityBaseURL + "/Account/Login"}),
+		WithForm(map[string]string{"username": username, "pwd": encryptedPwd}),
+		WithResult(&result),
+	).Post("/Account/LoginService")
 
 	if err != nil {
 		return nil, fmt.Errorf("登录请求失败: %w", err)
@@ -182,13 +181,7 @@ func (c *ElectricityClient) reloginAndStore(ctx context.Context) (map[string]str
 
 // doRequest 执行单次请求
 func (c *ElectricityClient) doRequest(ctx context.Context, method, path string, body map[string]string, result any, cookies map[string]string) error {
-	req := c.http_client.R().SetContext(ctx)
-	httputil.SetCookies(req, cookies)
-	if body != nil {
-		req.SetFormData(body)
-	}
-
-	req.SetResult(result)
+	req := c.NewRequest(ctx, WithCookies(cookies), WithForm(body), WithResult(result))
 	if _, err := doByMethod(req, method, path); err != nil {
 		return fmt.Errorf("请求失败: %w", err)
 	}
@@ -307,14 +300,14 @@ func (c *ElectricityClient) fetchWeChatPayURL(ctx context.Context, orderNo strin
 	defer cancel()
 
 	httpClient := &http.Client{
-		Transport: c.http_client.GetClient().Transport,
+		Transport: c.Transport(),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
 
 	req, err := http.NewRequestWithContext(fetchCtx, http.MethodGet,
-		strings.TrimRight(c.http_client.BaseURL, "/")+"/Pay/OrderPayment/?orderNo="+orderNo+"&payWay=WeiXinPay&subPayWayCode=", nil)
+		strings.TrimRight(c.BaseURL(), "/")+"/Pay/OrderPayment/?orderNo="+orderNo+"&payWay=WeiXinPay&subPayWayCode=", nil)
 	if err != nil {
 		return "", fmt.Errorf("构造支付请求失败: %w", err)
 	}
