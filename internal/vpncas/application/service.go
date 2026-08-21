@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/client"
-	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/internal/credential"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
@@ -84,7 +84,7 @@ func (s *Service) Bind(ctx context.Context, userID, sysUserAccount, password str
 	if err := s.Login(ctx, sysUserAccount, password); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeBindFailed, "智慧校园登录失败", err)
 	}
-	if appErr := infrastructure.SaveSysCredPassword(ctx, s.extSysUserRepo, userID, extSysUserCache.VpnCasSysCode, sysUserAccount, password); appErr != nil {
+	if appErr := credential.SaveSysCredPassword(ctx, s.extSysUserRepo, userID, extSysUserCache.VpnCasSysCode, sysUserAccount, password); appErr != nil {
 		return nil, appErr
 	}
 	return &vpncasDomain.VpnCasLoginResponse{Message: "智慧校园绑定成功"}, nil
@@ -96,7 +96,7 @@ func (s *Service) ProxyRequest(ctx context.Context, system, userID, method, path
 	if !ok {
 		return nil, fmt.Errorf("未知的系统标识: %s", system)
 	}
-	account, password, err := infrastructure.ResolveCredsByUserID(ctx, s.extSysUserRepo, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
+	account, password, err := credential.ResolveCredsByUserID(ctx, s.extSysUserRepo, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +109,7 @@ func (s *Service) ProxyRequest(ctx context.Context, system, userID, method, path
 
 // DownloadFile 通过 VPN 下载文件（用于图片转 base64 等）
 func (s *Service) DownloadFile(ctx context.Context, fileURL, userID string) ([]byte, error) {
-	account, password, err := infrastructure.ResolveCredsByUserID(ctx, s.extSysUserRepo, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
+	account, password, err := credential.ResolveCredsByUserID(ctx, s.extSysUserRepo, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +123,7 @@ func (s *Service) DownloadFile(ctx context.Context, fileURL, userID string) ([]b
 // LoginVPN 完成 VPN 侧登录（SSO 优先，表单回退），返回合并 cookies
 // 供 jwxt 绑定与重登使用；password 为空时仅走 SSO（forceVpn 仅 VPN 绑定场景）
 func (s *Service) LoginVPN(ctx context.Context, sysUserAccount, password string) (map[string]string, error) {
-	vpnUser, vpnPass, err := infrastructure.ResolveCredsByUsername(ctx, s.extSysUserRepo, sysUserAccount, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
+	vpnUser, vpnPass, err := credential.ResolveCredsByUsername(ctx, s.extSysUserRepo, sysUserAccount, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if err != nil {
 		return nil, err
 	}

@@ -17,8 +17,12 @@ import (
 type VpnSessionManager interface {
 	// EnsureSession 确保有效 VPN 会话，返回 cookies（singleflight 防并发）
 	EnsureSession(ctx context.Context, vpnUser, vpnPass string) (map[string]string, error)
+	// FreshCookies 强制重登后返回新 cookies（供 adapter 内部重试使用）
+	FreshCookies(ctx context.Context, vpnUser, vpnPass string) (map[string]string, error)
 	// SyncCookies 同步目标系统 cookie，自动处理 VPN 会话过期重登
 	SyncCookies(ctx context.Context, vpnUser, vpnPass string, cookies map[string]string, host, scheme, path string) map[string]string
+	// SaveCookiesWithCode 按 sysCode 持久化 cookies（供 adapter 保存子系统会话）
+	SaveCookiesWithCode(ctx context.Context, account, sysCode string, cookies map[string]string) error
 	// Proxy 通过 VPN 代理请求，遇登录页/session 过期自动重登重试（重试编排在 vpncas 内部）
 	Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error)
 	// LoginVPN 完成 VPN 侧登录（SSO 优先，表单回退），返回合并 cookies
@@ -79,12 +83,18 @@ func (s *Service) loadCookiesWithCode(ctx context.Context, account, sysCode, lab
 	return cookies, nil
 }
 
-func (s *Service) saveCookiesWithCode(ctx context.Context, account, sysCode string, cookies map[string]string) error {
+// SaveCookiesWithCode 按 sysCode 持久化 cookies（公开方法，供 adapter 保存子系统会话）。
+func (s *Service) SaveCookiesWithCode(ctx context.Context, account, sysCode string, cookies map[string]string) error {
 	data, err := json.Marshal(cookies)
 	if err != nil {
 		return err
 	}
 	return s.sysCredRepo.Set(ctx, account, sysCode, string(data))
+}
+
+// saveCookiesWithCode 包内别名。
+func (s *Service) saveCookiesWithCode(ctx context.Context, account, sysCode string, cookies map[string]string) error {
+	return s.SaveCookiesWithCode(ctx, account, sysCode, cookies)
 }
 
 func (s *Service) loadCookies(ctx context.Context, account string) (map[string]string, error) {
@@ -124,13 +134,18 @@ func (s *Service) reLogin(ctx context.Context, account, password string) error {
 	return err
 }
 
-// freshCookies 强制重登后返回新 cookies（reLogin + 重读）。
+// FreshCookies 强制重登后返回新 cookies（reLogin + 重读）。
 // 支持并发调用（reLogin 经 singleflight 防并发）。
-func (s *Service) freshCookies(ctx context.Context, account, password string) (map[string]string, error) {
+func (s *Service) FreshCookies(ctx context.Context, account, password string) (map[string]string, error) {
 	if err := s.reLogin(ctx, account, password); err != nil {
 		return nil, err
 	}
 	return s.loadCookies(ctx, account)
+}
+
+// freshCookies 包内别名，供未迁移的内部方法使用。
+func (s *Service) freshCookies(ctx context.Context, account, password string) (map[string]string, error) {
+	return s.FreshCookies(ctx, account, password)
 }
 
 // refreshCookies 重新登录后更新本地 cookies map

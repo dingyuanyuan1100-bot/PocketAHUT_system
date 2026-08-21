@@ -1,0 +1,34 @@
+package credential
+
+import (
+	"context"
+
+	"github.com/domye/campus/pkg/apperror"
+	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
+)
+
+// Resolver 凭证解析器：封装 extSysUserRepo 依赖，提供统一的凭证解析接口。
+// 各业务模块通过 seam 依赖此 module，而非直接调用裸函数。
+type Resolver struct {
+	repo extSysUserDB.ExtUserRepoInterface
+}
+
+// NewResolver 创建凭证解析器。
+func NewResolver(repo extSysUserDB.ExtUserRepoInterface) *Resolver {
+	return &Resolver{repo: repo}
+}
+
+// ResolveByUserID 按 userID 查询绑定凭证并解密。
+func (r *Resolver) ResolveByUserID(ctx context.Context, userID, sysCode, notBoundMsg string) (account, password string, err error) {
+	return ResolveCredsByUserID(ctx, r.repo, userID, sysCode, notBoundMsg)
+}
+
+// ResolveByUsername 按 username 查询绑定凭证并解密。
+func (r *Resolver) ResolveByUsername(ctx context.Context, username, sysCode, notBoundMsg string) (account, password string, err error) {
+	return ResolveCredsByUsername(ctx, r.repo, username, sysCode, notBoundMsg)
+}
+
+// Save 加密并保存子系统绑定。
+func (r *Resolver) Save(ctx context.Context, userID, sysCode, account, password string) *apperror.AppError {
+	return SaveSysCredPassword(ctx, r.repo, userID, sysCode, account, password)
+}
