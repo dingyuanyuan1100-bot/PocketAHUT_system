@@ -25,7 +25,7 @@ func (s *Service) LoginDrCom(ctx context.Context, vpnUser, vpnPass string) (map[
 	idToken, err := s.fetchIdToken(ctx, vpnUser, vpnPass, vpnCookies)
 	if err != nil {
 		// 旧 VPN 会话可能已失效（wengine ticket 过期但 CAS 侧仍显示已登录），强制重建后重试一次
-		freshCookies, rerr := s.freshCookies(ctx, vpnUser, vpnPass)
+		freshCookies, rerr := s.FreshCookies(ctx, vpnUser, vpnPass)
 		if rerr != nil {
 			return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "Dr.COM 自动登录失败", rerr)
 		}
@@ -51,7 +51,7 @@ func (s *Service) LoginDrCom(ctx context.Context, vpnUser, vpnPass string) (map[
 	if synced := s.cookieSync(ctx, vpnUser, vpnPass, merged, vpncasDomain.DrComHost, vpncasDomain.DrComScheme, "/Self/login", false); synced != nil {
 		merged = mergeCookieMaps(vpnCookies, synced)
 	}
-	if err := s.saveCookiesWithCode(ctx, vpnUser, extSysUserCache.DrComSysCode, merged); err != nil {
+	if err := s.SaveCookiesWithCode(ctx, vpnUser, extSysUserCache.DrComSysCode, merged); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "保存 Dr.COM 会话失败", err)
 	}
 	return merged, nil

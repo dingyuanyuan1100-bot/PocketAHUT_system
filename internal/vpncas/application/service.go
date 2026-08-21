@@ -143,7 +143,7 @@ func (s *Service) LoginJwxtApp(ctx context.Context, vpnUser, vpnPass string) (st
 		return token, nil
 	}
 	// 旧会话失效：强制重登后重试一次
-	freshCookies, rerr := s.freshCookies(ctx, vpnUser, vpnPass)
+	freshCookies, rerr := s.FreshCookies(ctx, vpnUser, vpnPass)
 	if rerr != nil {
 		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp 登录失败", rerr)
 	}

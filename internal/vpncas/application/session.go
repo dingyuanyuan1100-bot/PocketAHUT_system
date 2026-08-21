@@ -92,17 +92,12 @@ func (s *Service) SaveCookiesWithCode(ctx context.Context, account, sysCode stri
 	return s.sysCredRepo.Set(ctx, account, sysCode, string(data))
 }
 
-// saveCookiesWithCode 包内别名。
-func (s *Service) saveCookiesWithCode(ctx context.Context, account, sysCode string, cookies map[string]string) error {
-	return s.SaveCookiesWithCode(ctx, account, sysCode, cookies)
-}
-
 func (s *Service) loadCookies(ctx context.Context, account string) (map[string]string, error) {
 	return s.loadCookiesWithCode(ctx, account, extSysUserCache.VpnCasSysCode, "智慧校园")
 }
 
 func (s *Service) saveCookies(ctx context.Context, account string, cookies map[string]string) error {
-	return s.saveCookiesWithCode(ctx, account, extSysUserCache.VpnCasSysCode, cookies)
+	return s.SaveCookiesWithCode(ctx, account, extSysUserCache.VpnCasSysCode, cookies)
 }
 
 // ---------- 内部：会话管理 ----------
@@ -143,14 +138,9 @@ func (s *Service) FreshCookies(ctx context.Context, account, password string) (m
 	return s.loadCookies(ctx, account)
 }
 
-// freshCookies 包内别名，供未迁移的内部方法使用。
-func (s *Service) freshCookies(ctx context.Context, account, password string) (map[string]string, error) {
-	return s.FreshCookies(ctx, account, password)
-}
-
 // refreshCookies 重新登录后更新本地 cookies map
 func (s *Service) refreshCookies(ctx context.Context, account, password string, cookies map[string]string) error {
-	fresh, err := s.freshCookies(ctx, account, password)
+	fresh, err := s.FreshCookies(ctx, account, password)
 	if err != nil {
 		return err
 	}
