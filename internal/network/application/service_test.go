@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/domye/campus/config"
-	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/internal/credential"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
@@ -26,7 +26,7 @@ func TestMain(m *testing.M) {
 // encryptPwd 用真实加密实现生成密文，保证 resolveVpnCreds 走真实解密路径。
 func encryptPwd(t *testing.T, plain string) string {
 	t.Helper()
-	enc, err := infrastructure.EncryptSysPassword(plain)
+	enc, err := credential.EncryptSysPassword(plain)
 	require.NoError(t, err)
 	return enc
 }
@@ -74,6 +74,14 @@ func (s *stubVpnSessMgr) LoginDrCom(context.Context, string, string) (map[string
 
 func (s *stubVpnSessMgr) DrComRequest(_ context.Context, _, _, method, path string, q url.Values) ([]byte, error) {
 	return s.drcomFunc(method, path, q)
+}
+
+func (s *stubVpnSessMgr) FreshCookies(context.Context, string, string) (map[string]string, error) {
+	return nil, nil
+}
+
+func (s *stubVpnSessMgr) SaveCookiesWithCode(context.Context, string, string, map[string]string) error {
+	return nil
 }
 
 var _ vpncasApp.VpnSessionManager = (*stubVpnSessMgr)(nil)
@@ -132,7 +140,7 @@ func newNetworkService(user *extSysUserDB.SysUser, userErr error, drcom func(met
 func TestResolveVpnCredsSuccess(t *testing.T) {
 	svc := newNetworkService(&extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}, nil, nil)
 
-	user, pass, err := infrastructure.ResolveCredsByUserID(context.Background(), svc.extSysUserDB, "u1", extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
+	user, pass, err := credential.ResolveCredsByUserID(context.Background(), svc.extSysUserDB, "u1", extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
 
 	require.NoError(t, err)
 	require.Equal(t, "stu", user)
@@ -142,7 +150,7 @@ func TestResolveVpnCredsSuccess(t *testing.T) {
 func TestResolveVpnCredsNotBound(t *testing.T) {
 	svc := newNetworkService(nil, errors.New("not found"), nil)
 
-	_, _, err := infrastructure.ResolveCredsByUserID(context.Background(), svc.extSysUserDB, "u1", extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
+	_, _, err := credential.ResolveCredsByUserID(context.Background(), svc.extSysUserDB, "u1", extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
 
 	assertAppError(t, err, apperror.ErrCodeNotBound)
 }

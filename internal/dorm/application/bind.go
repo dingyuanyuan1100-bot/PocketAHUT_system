@@ -6,7 +6,7 @@ import (
 
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
 	"github.com/domye/campus/internal/shared"
-	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
 	dormDB "github.com/domye/campus/storage/database/dorm"
@@ -34,7 +34,7 @@ func (s *Service) BindDorm(ctx context.Context, userID, sysUserAccount, password
 		Success:   1,
 	})
 
-	if appErr := infrastructure.SaveSysCredPassword(ctx, s.extSysUserRepo, userID, extSysUserCache.DormSysCode, sysUserAccount, password); appErr != nil {
+	if appErr := credential.SaveSysCredPassword(ctx, s.extSysUserRepo, userID, extSysUserCache.DormSysCode, sysUserAccount, password); appErr != nil {
 		return nil, appErr
 	}
 

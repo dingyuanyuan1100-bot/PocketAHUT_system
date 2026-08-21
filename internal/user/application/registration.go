@@ -9,7 +9,7 @@ import (
 	"github.com/domye/campus/pkg/strutil"
 
 	"github.com/domye/campus/internal/shared"
-	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/internal/shared/dbutil"
 	"github.com/domye/campus/pkg/password"
 	userDB "github.com/domye/campus/storage/database/user"
 )
@@ -35,7 +35,7 @@ func (s *Service) Register(ctx context.Context, req *RegisterRequest, ip, userAg
 	}
 
 	if err := s.userRepo.CreateUser(ctx, user); err != nil {
-		if infrastructure.IsDuplicateKeyError(err) {
+		if dbutil.IsDuplicateKeyError(err) {
 			if _, emailErr := s.userRepo.GetUserByEmail(ctx, normalizedEmail); emailErr == nil {
 				return nil, errors.New("邮箱已被注册")
 			}

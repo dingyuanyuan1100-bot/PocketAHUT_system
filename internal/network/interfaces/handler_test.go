@@ -13,7 +13,7 @@ import (
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/network/application"
 	networkDomain "github.com/domye/campus/internal/network/domain"
-	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/internal/credential"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/jwt"
@@ -68,6 +68,14 @@ func (s *stubVpnSessMgr) DrComRequest(_ context.Context, _, _, method, path stri
 	return s.drcomFunc(method, path, q)
 }
 
+func (s *stubVpnSessMgr) FreshCookies(context.Context, string, string) (map[string]string, error) {
+	return nil, nil
+}
+
+func (s *stubVpnSessMgr) SaveCookiesWithCode(context.Context, string, string, map[string]string) error {
+	return nil
+}
+
 var _ vpncasApp.VpnSessionManager = (*stubVpnSessMgr)(nil)
 
 // stubExtUserRepo 外部系统用户仓库替身，校园网业务仅使用 GetSysUserByUserID。
@@ -118,7 +126,7 @@ var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 // encryptPwd 用真实加密实现生成密文，保证 resolveVpnCreds 走真实解密路径。
 func encryptPwd(t *testing.T, plain string) string {
 	t.Helper()
-	enc, err := infrastructure.EncryptSysPassword(plain)
+	enc, err := credential.EncryptSysPassword(plain)
 	require.NoError(t, err)
 	return enc
 }

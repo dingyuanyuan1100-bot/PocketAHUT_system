@@ -12,7 +12,7 @@ import (
 
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/client"
-	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/internal/credential"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
@@ -32,7 +32,7 @@ func TestMain(m *testing.M) {
 // encryptPwd 用真实加密实现生成密文，保证 decryptJwxtCreds 走真实解密路径。
 func encryptPwd(t *testing.T, plain string) string {
 	t.Helper()
-	enc, err := infrastructure.EncryptSysPassword(plain)
+	enc, err := credential.EncryptSysPassword(plain)
 	require.NoError(t, err)
 	return enc
 }
@@ -114,6 +114,14 @@ func (v *stubVpnSessionManager) LoginDrCom(context.Context, string, string) (map
 
 func (v *stubVpnSessionManager) DrComRequest(context.Context, string, string, string, string, url.Values) ([]byte, error) {
 	return nil, nil
+}
+
+func (v *stubVpnSessionManager) FreshCookies(context.Context, string, string) (map[string]string, error) {
+	return v.ensureCookies, v.ensureErr
+}
+
+func (v *stubVpnSessionManager) SaveCookiesWithCode(context.Context, string, string, map[string]string) error {
+	return nil
 }
 
 var _ vpncasApp.VpnSessionManager = (*stubVpnSessionManager)(nil)

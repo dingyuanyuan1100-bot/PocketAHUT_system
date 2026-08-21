@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/client"
-	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/internal/credential"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/apperror"
@@ -81,7 +81,7 @@ func (s *Service) ensureSession(ctx context.Context, sysUserAccount, password st
 
 // jwxtRequestDirectWithUser 直连模式请求（复用已解析的 jwxt 绑定，避免重复查询）。
 func (s *Service) jwxtRequestDirectWithUser(ctx context.Context, sysUser *extSysUserDB.SysUser, method, path string, params map[string]string) ([]byte, error) {
-	sysUserAccount, password, err := infrastructure.ResolveSysUserCreds(sysUser)
+	sysUserAccount, password, err := credential.ResolveSysUserCreds(sysUser)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +140,7 @@ func (s *Service) jwxtRequestViaVPN(ctx context.Context, userID, method, path st
 		return nil, err
 	}
 
-	vpnUser, vpnPass, err := infrastructure.ResolveCredsByUserID(ctx, s.extSysUserRepo, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
+	vpnUser, vpnPass, err := credential.ResolveCredsByUserID(ctx, s.extSysUserRepo, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if err != nil {
 		return nil, err
 	}
@@ -165,11 +165,11 @@ func (s *Service) jwxtRequestViaVPNWithUser(ctx context.Context, sysUser *extSys
 		return nil, err
 	}
 
-	sysUserAccount, password, err := infrastructure.ResolveSysUserCreds(sysUser)
+	sysUserAccount, password, err := credential.ResolveSysUserCreds(sysUser)
 	if err != nil {
 		return nil, err
 	}
-	vpnUser, vpnPass, err := infrastructure.ResolveCredsByUsername(ctx, s.extSysUserRepo, sysUserAccount, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
+	vpnUser, vpnPass, err := credential.ResolveCredsByUsername(ctx, s.extSysUserRepo, sysUserAccount, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if err != nil {
 		return nil, err
 	}

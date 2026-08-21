@@ -8,7 +8,7 @@ import (
 	"github.com/domye/campus/internal/chaoxing/domain"
 	"github.com/domye/campus/internal/chaoxing/infrastructure/parser"
 	"github.com/domye/campus/internal/client"
-	"github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
@@ -67,7 +67,7 @@ func (s *Service) loginAndCache(ctx context.Context, username, password, userID 
 // ---------- 凭证管理 ----------
 
 func (s *Service) ensureCookies(ctx context.Context, userID string, force bool) (map[string]string, error) {
-	username, password, err := infrastructure.ResolveCredsByUserID(ctx, s.extSysUserRepo, userID, extSysUserCache.ChaoxingSysCode, "请先绑定学习通账号")
+	username, password, err := credential.ResolveCredsByUserID(ctx, s.extSysUserRepo, userID, extSysUserCache.ChaoxingSysCode, "请先绑定学习通账号")
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +104,7 @@ func (s *Service) BindChaoxing(ctx context.Context, userID, username, password s
 		return fmt.Errorf("学习通登录验证失败: %w", err)
 	}
 
-	if appErr := infrastructure.SaveSysCredPassword(ctx, s.extSysUserRepo, userID, extSysUserCache.ChaoxingSysCode, username, password); appErr != nil {
+	if appErr := credential.SaveSysCredPassword(ctx, s.extSysUserRepo, userID, extSysUserCache.ChaoxingSysCode, username, password); appErr != nil {
 		return appErr
 	}
 

@@ -13,7 +13,7 @@ import (
 
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/jwxt/application"
-	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/internal/credential"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/middleware"
 	"github.com/gin-gonic/gin"
@@ -93,6 +93,14 @@ func (v *stubVpnSessionManager) LoginDrCom(context.Context, string, string) (map
 
 func (v *stubVpnSessionManager) DrComRequest(context.Context, string, string, string, string, url.Values) ([]byte, error) {
 	return nil, nil
+}
+
+func (v *stubVpnSessionManager) FreshCookies(context.Context, string, string) (map[string]string, error) {
+	return nil, nil
+}
+
+func (v *stubVpnSessionManager) SaveCookiesWithCode(context.Context, string, string, map[string]string) error {
+	return nil
 }
 
 var _ vpncasApp.VpnSessionManager = (*stubVpnSessionManager)(nil)
@@ -269,7 +277,7 @@ func newJwxtHandler(gateway *stubJwxtGateway, repo *stubExtUserRepo, cache *stub
 // withJwxtBinding 在替身仓储中登记一条教务绑定记录（密码加密）。
 func withJwxtBinding(t *testing.T, repo *stubExtUserRepo, userID, account string) {
 	t.Helper()
-	enc, err := infrastructure.EncryptSysPassword("pass123")
+	enc, err := credential.EncryptSysPassword("pass123")
 	require.NoError(t, err)
 	repo.add(&extSysUserDB.SysUser{UserID: userID, SysCode: extSysUserCache.JwxtSysCode, Username: account, Password: enc})
 }
@@ -570,7 +578,7 @@ func TestGetJwxtAppSchedule_ChannelDisabled(t *testing.T) {
 // withVpnBinding 在替身仓储中登记 VPN 绑定记录（jwxtapp 通道 resolveVpnByUserID 使用）。
 func withVpnBinding(t *testing.T, repo *stubExtUserRepo, userID, account string) {
 	t.Helper()
-	enc, err := infrastructure.EncryptSysPassword("vpnpass")
+	enc, err := credential.EncryptSysPassword("vpnpass")
 	require.NoError(t, err)
 	repo.add(&extSysUserDB.SysUser{UserID: userID, SysCode: extSysUserCache.VpnCasSysCode, Username: account, Password: enc})
 }
