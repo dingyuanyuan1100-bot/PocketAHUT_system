@@ -122,10 +122,9 @@ func initServices(in *Input, r *repos) *services {
 	electricitySvc := electricityApp.NewService(&elecClient, r.dormDB)
 
 	// 创建 adapter（vpn 只负责会话管理，外部系统逻辑由 adapter 封装）
-	transportAdapter := &vpncasApp.VpnTransportAdapter{Client: in.ClientFactory.NewVpnCasClient()}
 	jwxtAdapter := vpncasApp.NewJwxtAdapter(vpnCasSvc)
 	jwxtAppAdapter := vpncasApp.NewJwxtAppAdapter(vpnCasSvc)
-	drcomAdapter := vpncasApp.NewDrComAdapter(vpnCasSvc, transportAdapter)
+	drcomAdapter := vpncasApp.NewDrComAdapter(vpnCasSvc)
 
 	jwxtSvc := jwxtApp.NewService(in.ClientFactory.NewJwxtClient(), vpnCasSvc, jwxtAdapter, jwxtAppAdapter, r.extSysUserDB, r.extSysUserCred, r.jwxtCache, in.Config.Client.JwxtVpnEnabled)
 

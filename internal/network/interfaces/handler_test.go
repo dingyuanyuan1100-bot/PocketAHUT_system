@@ -54,6 +54,10 @@ func (s *stubVpnSessMgr) ForceSyncCookies(context.Context, string, string, map[s
 	return nil
 }
 
+func (s *stubVpnSessMgr) GetLocation(context.Context, map[string]string, string) (string, error) {
+	return "", nil
+}
+
 func (s *stubVpnSessMgr) ProxyRaw(context.Context, string, string, map[string]string, map[string]string, map[string]string) ([]byte, error) {
 	return nil, nil
 }

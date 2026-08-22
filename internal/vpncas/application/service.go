@@ -62,13 +62,9 @@ type VpnProxyService interface {
 // 编译期断言：Service 实现 VpnProxyService 接口
 var _ VpnProxyService = (*Service)(nil)
 
-// VpnTransportAdapter 将 VpnCasGateway 适配为 VpnTransport。
-type VpnTransportAdapter struct {
-	Client client.VpnCasGateway
-}
-
-func (a *VpnTransportAdapter) GetLocation(ctx context.Context, cookies map[string]string, url string) (string, error) {
-	return a.Client.GetLocation(ctx, cookies, url)
+// GetLocation 执行一次不跟随重定向的 GET，返回响应头 Location（供 adapter 提取 CAS ticket）。
+func (s *Service) GetLocation(ctx context.Context, cookies map[string]string, url string) (string, error) {
+	return s.vpnClient.GetLocation(ctx, cookies, url)
 }
 
 // DeleteCredential 清除指定系统的凭证缓存。

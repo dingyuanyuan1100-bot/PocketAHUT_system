@@ -23,6 +23,8 @@ type VpnSessionManager interface {
 	SyncCookies(ctx context.Context, vpnUser, vpnPass string, cookies map[string]string, host, scheme, path string) map[string]string
 	// ForceSyncCookies 强制同步（跳过缓存），用于登录后 post-auth 场景
 	ForceSyncCookies(ctx context.Context, vpnUser, vpnPass string, cookies map[string]string, host, scheme, path string) map[string]string
+	// GetLocation 执行一次不跟随重定向的 GET，返回 Location header（供 adapter 提取 CAS ticket）
+	GetLocation(ctx context.Context, cookies map[string]string, url string) (string, error)
 	// DeleteCredential 清除指定系统的凭证缓存（VPN 会话过期时调用，下次 EnsureSession 自动重登）
 	DeleteCredential(ctx context.Context, account, sysCode string) error
 	// SaveCookiesWithCode 按 sysCode 持久化 cookies（供 adapter 保存子系统会话）

@@ -102,6 +102,10 @@ func (v *stubVpnSessionManager) ForceSyncCookies(context.Context, string, string
 	return nil
 }
 
+func (v *stubVpnSessionManager) GetLocation(context.Context, map[string]string, string) (string, error) {
+	return "", nil
+}
+
 func (v *stubVpnSessionManager) ProxyRaw(context.Context, string, string, map[string]string, map[string]string, map[string]string) ([]byte, error) {
 	return nil, nil
 }

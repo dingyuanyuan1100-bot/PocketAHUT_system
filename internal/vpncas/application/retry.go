@@ -52,6 +52,13 @@ func (s *Service) Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error
 			if err != nil {
 				return nil, err
 			}
+			// ReLogin 返回含业务会话的合并 cookies。显式持久化到 VPN 账号条目，
+			// 供下一轮 EnsureSession 重读；不依赖 ReLogin 内部的隐式持久化副作用。
+			if len(freshCookies) > 0 {
+				if err := s.SaveCookiesWithCode(ctx, req.VpnUser, extSysUserCache.VpnCasSysCode, freshCookies); err != nil {
+					return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "保存重登会话失败", err)
+				}
+			}
 			maps.Copy(vpnCookies, freshCookies)
 			continue
 		}

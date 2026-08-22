@@ -74,7 +74,7 @@ func TestFetchIdTokenSuccess(t *testing.T) {
 		return "https://superapp.paas.ahut.edu.cn/page/index/index?ticket=" + ticket, nil
 	}}
 	svc, _ := newTestService(stub, repo)
-	drcomAdapter := NewDrComAdapter(svc, &VpnTransportAdapter{Client: stub})
+	drcomAdapter := NewDrComAdapter(svc)
 
 	got, err := drcomAdapter.fetchIdToken(context.Background(), "vpnU", "vpnP", validVPNCookies())
 	if err != nil {
@@ -95,7 +95,7 @@ func TestFetchIdTokenMissingTicket(t *testing.T) {
 		return "https://superapp.paas.ahut.edu.cn/page/index/index", nil
 	}}
 	svc, _ := newTestService(stub, repo)
-	drcomAdapter := NewDrComAdapter(svc, &VpnTransportAdapter{Client: stub})
+	drcomAdapter := NewDrComAdapter(svc)
 
 	if _, err := drcomAdapter.fetchIdToken(context.Background(), "vpnU", "vpnP", validVPNCookies()); err == nil {
 		t.Fatal("无 ticket 应返回错误")
@@ -112,7 +112,7 @@ func TestFetchIdTokenGetLocationError(t *testing.T) {
 		return "", errors.New("upstream down")
 	}}
 	svc, _ := newTestService(stub, repo)
-	drcomAdapter := NewDrComAdapter(svc, &VpnTransportAdapter{Client: stub})
+	drcomAdapter := NewDrComAdapter(svc)
 
 	if _, err := drcomAdapter.fetchIdToken(context.Background(), "vpnU", "vpnP", validVPNCookies()); err == nil {
 		t.Fatal("GetLocation 失败应向上返回错误")
@@ -140,7 +140,7 @@ func TestLoginDrComSuccess(t *testing.T) {
 		},
 	}
 	svc, _ := newTestService(stub, repo)
-	drcomAdapter := NewDrComAdapter(svc, &VpnTransportAdapter{Client: stub})
+	drcomAdapter := NewDrComAdapter(svc)
 
 	got, err := drcomAdapter.LoginDrCom(context.Background(), "vpnU", "vpnP")
 	if err != nil {
@@ -183,7 +183,7 @@ func TestLoginDrComReloginOnIdTokenFailure(t *testing.T) {
 		},
 	}
 	svc, _ := newTestService(stub, repo)
-	drcomAdapter := NewDrComAdapter(svc, &VpnTransportAdapter{Client: stub})
+	drcomAdapter := NewDrComAdapter(svc)
 
 	if _, err := drcomAdapter.LoginDrCom(context.Background(), "vpnU", "vpnP"); err != nil {
 		t.Fatalf("LoginDrCom err: %v", err)
@@ -209,7 +209,7 @@ func TestLoginDrComVTokenLoginFailed(t *testing.T) {
 		},
 	}
 	svc, _ := newTestService(stub, repo)
-	drcomAdapter := NewDrComAdapter(svc, &VpnTransportAdapter{Client: stub})
+	drcomAdapter := NewDrComAdapter(svc)
 
 	if _, err := drcomAdapter.LoginDrCom(context.Background(), "vpnU", "vpnP"); err == nil {
 		t.Fatal("vTokenLogin 未建立会话应返回错误")
@@ -232,7 +232,7 @@ func TestDrComRequestSuccess(t *testing.T) {
 		return []byte(`{"ok":1}`), nil
 	}}
 	svc, _ := newTestService(stub, repo)
-	drcomAdapter := NewDrComAdapter(svc, &VpnTransportAdapter{Client: stub})
+	drcomAdapter := NewDrComAdapter(svc)
 
 	body, err := drcomAdapter.DrComRequest(context.Background(), "vpnU", "vpnP", "GET", "/Self/api/info", nil)
 	if err != nil {
@@ -271,7 +271,7 @@ func TestDrComRequestSessionExpiredRelogin(t *testing.T) {
 		},
 	}
 	svc, _ := newTestService(stub, repo)
-	drcomAdapter := NewDrComAdapter(svc, &VpnTransportAdapter{Client: stub})
+	drcomAdapter := NewDrComAdapter(svc)
 
 	body, err := drcomAdapter.DrComRequest(context.Background(), "vpnU", "vpnP", "GET", "/Self/api/info", nil)
 	if err != nil {

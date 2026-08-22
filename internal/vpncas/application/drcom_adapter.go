@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"maps"
 	"net/url"
 	"strings"
 
@@ -15,20 +14,14 @@ import (
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
-// VpnTransport VPN 底层传输能力，供 adapter 获取 Location header 等 VpnSessionManager 未暴露的操作。
-type VpnTransport interface {
-	GetLocation(ctx context.Context, cookies map[string]string, url string) (string, error)
-}
-
 // DrComAdapter Dr.COM 校园网自助系统适配器。
 type DrComAdapter struct {
-	vpn       VpnSessionManager
-	transport VpnTransport
+	vpn VpnSessionManager
 }
 
 // NewDrComAdapter 创建 Dr.COM 适配器。
-func NewDrComAdapter(vpn VpnSessionManager, transport VpnTransport) *DrComAdapter {
-	return &DrComAdapter{vpn: vpn, transport: transport}
+func NewDrComAdapter(vpn VpnSessionManager) *DrComAdapter {
+	return &DrComAdapter{vpn: vpn}
 }
 
 // LoginDrCom 自动认证登录 Dr.COM 校园网自助系统
@@ -75,60 +68,22 @@ func (a *DrComAdapter) LoginDrCom(ctx context.Context, vpnUser, vpnPass string) 
 	return merged, nil
 }
 
-// DrComRequest 通过 VPN 代理访问 Dr.COM 业务 API
+// DrComRequest 通过 VPN 代理访问 Dr.COM 业务 API，Dr.COM 会话过期自动重登重试（编排在 Proxy 内）。
 func (a *DrComAdapter) DrComRequest(ctx context.Context, vpnUser, vpnPass, method, path string, queryParams url.Values) ([]byte, error) {
-	cookies, err := a.loadDrComCookies(ctx, vpnUser)
-	if err != nil {
-		cookies, err = a.LoginDrCom(ctx, vpnUser, vpnPass)
-		if err != nil {
-			return nil, err
-		}
-	}
-	body, err := a.drcomRequestOnce(ctx, vpnUser, vpnPass, cookies, method, path, queryParams)
-	if err != nil {
-		return nil, err
-	}
-	if !isDrComLoginPage(body) {
-		return body, nil
-	}
-	if _, rerr := a.LoginDrCom(ctx, vpnUser, vpnPass); rerr != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "Dr.COM 会话刷新失败", rerr)
-	}
-	freshCookies, cerr := a.loadDrComCookies(ctx, vpnUser)
-	if cerr != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "Dr.COM 会话刷新失败", cerr)
-	}
-	body, err = a.drcomRequestOnce(ctx, vpnUser, vpnPass, freshCookies, method, path, queryParams)
-	if err != nil {
-		return nil, err
-	}
-	if isDrComLoginPage(body) {
-		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "Dr.COM 会话持续过期，请重新绑定校园网账号")
-	}
-	return body, nil
-}
-
-func (a *DrComAdapter) loadDrComCookies(ctx context.Context, vpnUser string) (map[string]string, error) {
-	return a.vpn.EnsureSession(ctx, vpnUser, "")
-}
-
-func (a *DrComAdapter) drcomRequestOnce(ctx context.Context, vpnUser, vpnPass string, cookies map[string]string, method, path string, queryParams url.Values) ([]byte, error) {
-	freshVPN, err := a.vpn.EnsureSession(ctx, vpnUser, vpnPass)
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园登录失败", err)
-	}
-	maps.Copy(cookies, freshVPN)
-
 	vpnURL := vpncasDomain.BuildVpnURL(vpncasDomain.DrComHost, path, vpncasDomain.DrComScheme)
 	if len(queryParams) > 0 {
 		vpnURL += "?" + queryParams.Encode()
 	}
 	body, err := a.vpn.Proxy(ctx, VpnProxyRequest{
-		VpnUser:  vpnUser,
-		VpnPass:  vpnPass,
-		Method:   method,
-		URL:      vpnURL,
-		Headers:  map[string]string{"X-Requested-With": "XMLHttpRequest", "Accept": "application/json, text/javascript, */*; q=0.01"},
+		VpnUser:   vpnUser,
+		VpnPass:   vpnPass,
+		Method:    method,
+		URL:       vpnURL,
+		Headers:   map[string]string{"X-Requested-With": "XMLHttpRequest", "Accept": "application/json, text/javascript, */*; q=0.01"},
+		IsExpired: isDrComLoginPage,
+		ReLogin: func(ctx context.Context) (map[string]string, error) {
+			return a.LoginDrCom(ctx, vpnUser, vpnPass)
+		},
 	})
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "Dr.COM 请求失败", err)
@@ -146,7 +101,7 @@ func (a *DrComAdapter) fetchIdToken(ctx context.Context, vpnUser, vpnPass string
 	service := url.QueryEscape(vpncasDomain.SuperAppService)
 	casURL := buildCasLoginURL(casInfo, service)
 
-	location, err := a.transport.GetLocation(ctx, vpnCookies, casURL)
+	location, err := a.vpn.GetLocation(ctx, vpnCookies, casURL)
 	if err != nil {
 		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "CAS ticket 获取失败", err)
 	}
