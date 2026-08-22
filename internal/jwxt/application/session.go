@@ -7,7 +7,6 @@ import (
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
-	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/backoff"
 	"github.com/domye/campus/pkg/logger"
@@ -135,37 +134,20 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, sysUserAccount, passw
 
 // jwxtRequestViaVPN forceVpn 模式通过 VPN 代理请求教务系统（仅 VPN 绑定，SSO 自动登录）。
 func (s *Service) jwxtRequestViaVPN(ctx context.Context, userID, method, path string, params map[string]string) ([]byte, error) {
-	vpnMgr, err := s.requireVpnManager()
-	if err != nil {
-		return nil, err
-	}
-
 	vpnUser, vpnPass, err := credential.ResolveCredsByUserID(ctx, s.extSysUserRepo, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if err != nil {
 		return nil, err
 	}
-
-	vpnURL := vpncasDomain.BuildJwxtURL(path, params)
-
-	return vpnMgr.Proxy(ctx, vpncasApp.VpnProxyRequest{
-		VpnUser:   vpnUser,
-		VpnPass:   vpnPass,
-		Method:    method,
-		URL:       vpnURL,
-		IsExpired: vpncasApp.IsJwxtSessionExpired,
-		ReLogin: func(ctx context.Context) (map[string]string, error) {
-			return vpnMgr.LoginVPN(ctx, vpnUser, vpnPass)
-		},
+	// ponytail: forceVpn 模式下 jwxt 凭证 = VPN 凭证
+	return s.jwxtProxy(ctx, vpncasApp.JwxtProxyRequest{
+		VpnUser: vpnUser, VpnPass: vpnPass,
+		Method: method, Path: path, Params: params,
+		LoginAccount: vpnUser, LoginPassword: vpnPass,
 	})
 }
 
 // jwxtRequestViaVPNWithUser 通过 VPN 代理请求教务系统（复用已解析的 jwxt 绑定，避免重复查询）。
 func (s *Service) jwxtRequestViaVPNWithUser(ctx context.Context, sysUser *extSysUserDB.SysUser, method, path string, params map[string]string) ([]byte, error) {
-	vpnMgr, err := s.requireVpnManager()
-	if err != nil {
-		return nil, err
-	}
-
 	sysUserAccount, password, err := credential.ResolveSysUserCreds(sysUser)
 	if err != nil {
 		return nil, err
@@ -174,25 +156,17 @@ func (s *Service) jwxtRequestViaVPNWithUser(ctx context.Context, sysUser *extSys
 	if err != nil {
 		return nil, err
 	}
-
-	vpnURL := vpncasDomain.BuildJwxtURL(path, params)
-
-	return vpnMgr.Proxy(ctx, vpncasApp.VpnProxyRequest{
-		VpnUser:   vpnUser,
-		VpnPass:   vpnPass,
-		Method:    method,
-		URL:       vpnURL,
-		IsExpired: vpncasApp.IsJwxtSessionExpired,
-		ReLogin: func(ctx context.Context) (map[string]string, error) {
-			return vpnMgr.LoginVPN(ctx, sysUserAccount, password)
-		},
+	return s.jwxtProxy(ctx, vpncasApp.JwxtProxyRequest{
+		VpnUser: vpnUser, VpnPass: vpnPass,
+		Method: method, Path: path, Params: params,
+		LoginAccount: sysUserAccount, LoginPassword: password,
 	})
 }
 
-// requireVpnManager 返回 VPN 会话管理接口；vpnCasService 为 nil 时报错
-func (s *Service) requireVpnManager() (vpncasApp.VpnSessionManager, error) {
-	if s.vpnCasService == nil {
+// jwxtProxy 通过 jwxt adapter 发起业务请求（URL 构建、session 过期判定、重登编排均在 adapter 内）。
+func (s *Service) jwxtProxy(ctx context.Context, req vpncasApp.JwxtProxyRequest) ([]byte, error) {
+	if s.vpnAdapter == nil {
 		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "智慧校园服务未初始化")
 	}
-	return s.vpnCasService, nil
+	return s.vpnAdapter.JwxtRequest(ctx, req)
 }

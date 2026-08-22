@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"net/url"
 
 	"github.com/domye/campus/internal/client"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
@@ -20,30 +21,44 @@ type JwxtGateway interface {
 	Logout(ctx context.Context, cookies map[string]string) error
 }
 
+// VpnAdapter 教务系统 VPN 能力（由 vpncas 包的 JwxtAdapter 实现）。
+// 封装 jwxt 特有的登录与业务请求编排，jwxt 模块不感知 VPN 细节。
+type VpnAdapter interface {
+	LoginVPN(ctx context.Context, sysUserAccount, password, vpnUser, vpnPass string) (map[string]string, error)
+	JwxtRequest(ctx context.Context, req vpncasApp.JwxtProxyRequest) ([]byte, error)
+}
+
+// VpnAppAdapter VPN jwxtapp 代理能力（由 vpncas 包的 adapter 实现）。
+type VpnAppAdapter interface {
+	LoginJwxtApp(ctx context.Context, vpnUser, vpnPass string) (string, error)
+	JwxtAppRequest(ctx context.Context, vpnUser, vpnPass, path string, params url.Values, token string) ([]byte, error)
+}
+
 // Service 教务系统业务层，负责会话管理和请求编排
 type Service struct {
 	jwxtClient     JwxtGateway
-	vpnCasService  vpncasApp.VpnSessionManager // nil 表示直连模式
+	vpnSession     vpncasApp.VpnSessionManager // nil 表示直连模式
+	vpnAdapter     VpnAdapter                   // 教务系统 VPN 登录 adapter
+	vpnAppAdapter  VpnAppAdapter                 // jwxtapp 代理 adapter
 	extSysUserRepo extSysUserDB.ExtUserRepoInterface
 	sysCredRepo    extSysUserCache.SysCredentialRepoInterface
 	jwxtCacheRepo  jwxtCache.JwxtCacheRepoInterface
-	credMgr        *client.CredentialManager // 教务直连凭证管理（含 singleflight 合并登录）
-	forceVpn       bool                      // 全局强制 VPN 代理（配置 jwxt_vpn_enabled）
+	credMgr        *client.CredentialManager
+	forceVpn       bool
 
-	// jwxtapp token 内存缓存（vpnUser -> token，约 4 小时有效）
 	tokenCache *ttlcache.Cache[string]
-	tokenGroup singleflight.Group // 合并同 vpnUser 并发登录
+	tokenGroup singleflight.Group
 }
 
 // NewService 新建教务系统服务
-// vpnCasService 为 nil 时走直连，非 nil 时走 VPN 代理；
-// forceVpn 为 true 时忽略用户级 vpn_enabled 开关，强制走 VPN 代理。
-func NewService(jwxtClient JwxtGateway, vpnCasService vpncasApp.VpnSessionManager, extSysUserRepo extSysUserDB.ExtUserRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface, jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface, forceVpn bool) *Service {
-	// 凭证管理：token 为 JSON 序列化的 cookies map（与既有存储格式一致）。
+// vpnSession 为 nil 时走直连，非 nil 时走 VPN 代理。
+func NewService(jwxtClient JwxtGateway, vpnSession vpncasApp.VpnSessionManager, vpnAdapter VpnAdapter, vpnAppAdapter VpnAppAdapter, extSysUserRepo extSysUserDB.ExtUserRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface, jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface, forceVpn bool) *Service {
 	credMgr := client.NewSysCredentialManager(extSysUserCache.JwxtSysCode, extSysUserCache.TokenRepo{Inner: sysCredRepo})
 	return &Service{
 		jwxtClient:     jwxtClient,
-		vpnCasService:  vpnCasService,
+		vpnSession:     vpnSession,
+		vpnAdapter:     vpnAdapter,
+		vpnAppAdapter:  vpnAppAdapter,
 		extSysUserRepo: extSysUserRepo,
 		sysCredRepo:    sysCredRepo,
 		jwxtCacheRepo:  jwxtCacheRepo,
@@ -58,7 +73,7 @@ func NewService(jwxtClient JwxtGateway, vpnCasService vpncasApp.VpnSessionManage
 // JwxtRequest 通用请求（自动 session 管理 + 重试，VPN/直连自适应）
 // 一次解析 jwxt 绑定（含 vpn_enabled 开关），按需分发 VPN/直连，避免同一请求重复查库。
 func (s *Service) JwxtRequest(ctx context.Context, userID, method, path string, params map[string]string) ([]byte, error) {
-	if s.forceVpn && s.vpnCasService != nil {
+	if s.forceVpn && s.vpnSession != nil {
 		return s.jwxtRequestViaVPN(ctx, userID, method, path, params)
 	}
 
@@ -67,7 +82,7 @@ func (s *Service) JwxtRequest(ctx context.Context, userID, method, path string, 
 		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "未绑定教务系统")
 	}
 
-	if s.vpnCasService != nil && sysUser.VpnEnabled != nil && *sysUser.VpnEnabled {
+	if s.vpnSession != nil && sysUser.VpnEnabled != nil && *sysUser.VpnEnabled {
 		return s.jwxtRequestViaVPNWithUser(ctx, sysUser, method, path, params)
 	}
 	return s.jwxtRequestDirectWithUser(ctx, sysUser, method, path, params)

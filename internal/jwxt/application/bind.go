@@ -67,11 +67,14 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 	return s.finalizeBind(ctx, userID, sysUserAccount, password, cookies)
 }
 
-// vpnLogin 通过 VPN 会话管理接口完成登录（SSO 优先，表单回退）
+// vpnLogin 通过 VPN adapter 完成登录（SSO 优先，表单回退）
 func (s *Service) vpnLogin(ctx context.Context, sysUserAccount, password string) (map[string]string, error) {
-	vpnMgr, err := s.requireVpnManager()
+	if s.vpnAdapter == nil {
+		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "智慧校园服务未初始化")
+	}
+	vpnUser, vpnPass, err := credential.ResolveCredsByUsername(ctx, s.extSysUserRepo, sysUserAccount, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if err != nil {
 		return nil, err
 	}
-	return vpnMgr.LoginVPN(ctx, sysUserAccount, password)
+	return s.vpnAdapter.LoginVPN(ctx, sysUserAccount, password, vpnUser, vpnPass)
 }
