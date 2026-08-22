@@ -148,13 +148,14 @@ func (s *Service) jwxtRequestViaVPN(ctx context.Context, userID, method, path st
 	vpnURL := vpncasDomain.BuildJwxtURL(path, params)
 
 	return vpnMgr.Proxy(ctx, vpncasApp.VpnProxyRequest{
-		VpnUser:       vpnUser,
-		VpnPass:       vpnPass,
-		Method:        method,
-		URL:           vpnURL,
-		LoginAccount:  vpnUser,
-		LoginPassword: vpnPass,
-		IsExpired:     vpncasApp.IsJwxtSessionExpired,
+		VpnUser:   vpnUser,
+		VpnPass:   vpnPass,
+		Method:    method,
+		URL:       vpnURL,
+		IsExpired: vpncasApp.IsJwxtSessionExpired,
+		ReLogin: func(ctx context.Context) (map[string]string, error) {
+			return vpnMgr.LoginVPN(ctx, vpnUser, vpnPass)
+		},
 	})
 }
 
@@ -177,13 +178,14 @@ func (s *Service) jwxtRequestViaVPNWithUser(ctx context.Context, sysUser *extSys
 	vpnURL := vpncasDomain.BuildJwxtURL(path, params)
 
 	return vpnMgr.Proxy(ctx, vpncasApp.VpnProxyRequest{
-		VpnUser:       vpnUser,
-		VpnPass:       vpnPass,
-		Method:        method,
-		URL:           vpnURL,
-		LoginAccount:  sysUserAccount,
-		LoginPassword: password,
-		IsExpired:     vpncasApp.IsJwxtSessionExpired,
+		VpnUser:   vpnUser,
+		VpnPass:   vpnPass,
+		Method:    method,
+		URL:       vpnURL,
+		IsExpired: vpncasApp.IsJwxtSessionExpired,
+		ReLogin: func(ctx context.Context) (map[string]string, error) {
+			return vpnMgr.LoginVPN(ctx, sysUserAccount, password)
+		},
 	})
 }
 

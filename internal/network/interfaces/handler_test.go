@@ -49,6 +49,14 @@ func (s *stubVpnSessMgr) EnsureSession(context.Context, string, string) (map[str
 func (s *stubVpnSessMgr) SyncCookies(context.Context, string, string, map[string]string, string, string, string) map[string]string {
 	return nil
 }
+
+func (s *stubVpnSessMgr) ForceSyncCookies(context.Context, string, string, map[string]string, string, string, string) map[string]string {
+	return nil
+}
+
+func (s *stubVpnSessMgr) ProxyRaw(context.Context, string, string, map[string]string, map[string]string, map[string]string) ([]byte, error) {
+	return nil, nil
+}
 func (s *stubVpnSessMgr) Proxy(context.Context, vpncasApp.VpnProxyRequest) ([]byte, error) {
 	return nil, nil
 }
@@ -73,6 +81,10 @@ func (s *stubVpnSessMgr) FreshCookies(context.Context, string, string) (map[stri
 }
 
 func (s *stubVpnSessMgr) SaveCookiesWithCode(context.Context, string, string, map[string]string) error {
+	return nil
+}
+
+func (s *stubVpnSessMgr) DeleteCredential(context.Context, string, string) error {
 	return nil
 }
 

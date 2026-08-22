@@ -149,12 +149,14 @@ var _ extSysUserCache.SysCredentialRepoInterface = (*memSysCredRepo)(nil)
 
 // newTestService 构造直连 stub 的 Service（绕过构造函数以便注入内存仓库）。
 func newTestService(stub client.VpnCasGateway, repo extSysUserCache.SysCredentialRepoInterface) *Service {
-	return &Service{
-		vpnClient:  stub,
+	svc := &Service{
+		vpnClient:   stub,
 		sysCredRepo: repo,
-		syncCache:  ttlcache.New[map[string]string](0),
-		syncTTL:    time.Minute,
+		syncCache:   ttlcache.New[map[string]string](0),
+		syncTTL:     time.Minute,
 	}
+	svc.jwxtVpnAdapter = NewJwxtVpnAdapter(svc, &vpnTransportAdapter{client: stub})
+	return svc
 }
 
 // 测试固定样本
@@ -473,7 +475,7 @@ func TestLoginViaSSOSuccess(t *testing.T) {
 	}
 	svc := newTestService(stub, repo)
 
-	got, err := svc.loginViaSSO(context.Background(), "vpnU", "vpnP", validVPNCookies())
+	got, err := svc.jwxtVpnAdapter.loginViaSSO(context.Background(), "vpnU", "vpnP", validVPNCookies())
 	if err != nil {
 		t.Fatalf("loginViaSSO err: %v", err)
 	}
@@ -498,7 +500,7 @@ func TestLoginViaSSOFailsOnLoginPage(t *testing.T) {
 	}
 	svc := newTestService(stub, repo)
 
-	if _, err := svc.loginViaSSO(context.Background(), "vpnU", "vpnP", validVPNCookies()); err == nil {
+	if _, err := svc.jwxtVpnAdapter.loginViaSSO(context.Background(), "vpnU", "vpnP", validVPNCookies()); err == nil {
 		t.Fatal("SSO 未生效应返回错误")
 	}
 }
@@ -516,7 +518,7 @@ func TestLoginViaSSOProxyError(t *testing.T) {
 	}
 	svc := newTestService(stub, repo)
 
-	if _, err := svc.loginViaSSO(context.Background(), "vpnU", "vpnP", validVPNCookies()); err == nil {
+	if _, err := svc.jwxtVpnAdapter.loginViaSSO(context.Background(), "vpnU", "vpnP", validVPNCookies()); err == nil {
 		t.Fatal("SSO 触发请求失败应向上返回错误")
 	}
 }
@@ -537,7 +539,7 @@ func TestLoginVPNWithCredsSSOPriority(t *testing.T) {
 	}
 	svc := newTestService(stub, repo)
 
-	got, err := svc.loginVPNWithCreds(context.Background(), "account", "pass", "vpnU", "vpnP")
+	got, err := svc.jwxtVpnAdapter.LoginVPN(context.Background(), "account", "pass", "vpnU", "vpnP")
 	if err != nil {
 		t.Fatalf("loginVPNWithCreds err: %v", err)
 	}
@@ -566,7 +568,7 @@ func TestLoginVPNWithCredsFormFallback(t *testing.T) {
 	}
 	svc := newTestService(stub, repo)
 
-	got, err := svc.loginVPNWithCreds(context.Background(), "account", "pass", "vpnU", "vpnP")
+	got, err := svc.jwxtVpnAdapter.LoginVPN(context.Background(), "account", "pass", "vpnU", "vpnP")
 	if err != nil {
 		t.Fatalf("loginVPNWithCreds err: %v", err)
 	}
@@ -591,7 +593,7 @@ func TestLoginVPNWithCredsNoPasswordNoFormFallback(t *testing.T) {
 	}
 	svc := newTestService(stub, repo)
 
-	got, err := svc.loginVPNWithCreds(context.Background(), "account", "", "vpnU", "vpnP")
+	got, err := svc.jwxtVpnAdapter.LoginVPN(context.Background(), "account", "", "vpnU", "vpnP")
 	if err == nil {
 		t.Fatal("password 为空且 SSO 失败应直接报错")
 	}
@@ -621,7 +623,7 @@ func TestLoginViaFormLoginFailed(t *testing.T) {
 	}
 	svc := newTestService(stub, repo)
 
-	if _, err := svc.loginViaForm(context.Background(), "account", "pass", "vpnU", "vpnP", validVPNCookies()); err == nil {
+	if _, err := svc.jwxtVpnAdapter.loginViaForm(context.Background(), "account", "pass", "vpnU", "vpnP", validVPNCookies()); err == nil {
 		t.Fatal("登录页响应应返回 ErrCodeLoginFailed")
 	}
 }
@@ -647,7 +649,7 @@ func TestLoginViaFormVPNLoginPageRetry(t *testing.T) {
 	}
 	svc := newTestService(stub, repo)
 
-	got, err := svc.loginViaForm(context.Background(), "account", "pass", "vpnU", "vpnP", validVPNCookies())
+	got, err := svc.jwxtVpnAdapter.loginViaForm(context.Background(), "account", "pass", "vpnU", "vpnP", validVPNCookies())
 	if err != nil {
 		t.Fatalf("loginViaForm err: %v", err)
 	}
@@ -753,8 +755,10 @@ func TestProxyJwxtExpiredSSORelogin(t *testing.T) {
 
 	body, err := svc.Proxy(context.Background(), VpnProxyRequest{
 		VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/xx/a.do",
-		LoginAccount: "account", LoginPassword: "pass",
 		IsExpired: IsJwxtSessionExpired,
+		ReLogin: func(ctx context.Context) (map[string]string, error) {
+			return svc.jwxtVpnAdapter.LoginVPN(ctx, "account", "pass", "vpnU", "vpnP")
+		},
 	})
 	if err != nil {
 		t.Fatalf("Proxy err: %v", err)

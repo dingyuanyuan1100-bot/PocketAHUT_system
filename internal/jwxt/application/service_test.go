@@ -87,6 +87,14 @@ func (v *stubVpnSessionManager) SyncCookies(context.Context, string, string, map
 	return v.ensureCookies
 }
 
+func (v *stubVpnSessionManager) ForceSyncCookies(context.Context, string, string, map[string]string, string, string, string) map[string]string {
+	return v.ensureCookies
+}
+
+func (v *stubVpnSessionManager) ProxyRaw(context.Context, string, string, map[string]string, map[string]string, map[string]string) ([]byte, error) {
+	return nil, nil
+}
+
 func (v *stubVpnSessionManager) Proxy(_ context.Context, req vpncasApp.VpnProxyRequest) ([]byte, error) {
 	v.proxyCalls.Add(1)
 	v.lastProxyReq = req
@@ -121,6 +129,10 @@ func (v *stubVpnSessionManager) FreshCookies(context.Context, string, string) (m
 }
 
 func (v *stubVpnSessionManager) SaveCookiesWithCode(context.Context, string, string, map[string]string) error {
+	return nil
+}
+
+func (v *stubVpnSessionManager) DeleteCredential(context.Context, string, string) error {
 	return nil
 }
 
@@ -365,7 +377,6 @@ func TestJwxtRequest_VpnEnabledDispatch(t *testing.T) {
 	// 校验 VPN URL：无前导 / 路径必须拼出 /jsxsd/xskb/xskb_list.do
 	req := vpn.lastProxyReq
 	require.Equal(t, "20260001", req.VpnUser)
-	require.Equal(t, "20260001", req.LoginAccount)
 	require.Contains(t, req.URL, "/jsxsd/xskb/xskb_list.do")
 	require.Equal(t, "2026-2027-1", req.URL[strings.LastIndex(req.URL, "xnxqid=")+len("xnxqid="):])
 }
@@ -619,8 +630,6 @@ func TestJwxtRequestViaVPNWithUser_ResolveVPNCreds(t *testing.T) {
 	req := vpn.lastProxyReq
 	require.Equal(t, "20260001", req.VpnUser)
 	require.Equal(t, "vpnpass", req.VpnPass)
-	require.Equal(t, "20260001", req.LoginAccount)
-	require.Equal(t, "pass123", req.LoginPassword)
 	require.Contains(t, req.URL, "/jsxsd/dzqd/cjpmzmdy.do")
 }
 

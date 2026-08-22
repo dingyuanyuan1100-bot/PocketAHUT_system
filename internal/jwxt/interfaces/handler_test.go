@@ -71,6 +71,14 @@ func (v *stubVpnSessionManager) SyncCookies(context.Context, string, string, map
 	return nil
 }
 
+func (v *stubVpnSessionManager) ForceSyncCookies(context.Context, string, string, map[string]string, string, string, string) map[string]string {
+	return nil
+}
+
+func (v *stubVpnSessionManager) ProxyRaw(context.Context, string, string, map[string]string, map[string]string, map[string]string) ([]byte, error) {
+	return nil, nil
+}
+
 func (v *stubVpnSessionManager) Proxy(context.Context, vpncasApp.VpnProxyRequest) ([]byte, error) {
 	return nil, nil
 }
@@ -100,6 +108,10 @@ func (v *stubVpnSessionManager) FreshCookies(context.Context, string, string) (m
 }
 
 func (v *stubVpnSessionManager) SaveCookiesWithCode(context.Context, string, string, map[string]string) error {
+	return nil
+}
+
+func (v *stubVpnSessionManager) DeleteCredential(context.Context, string, string) error {
 	return nil
 }
 

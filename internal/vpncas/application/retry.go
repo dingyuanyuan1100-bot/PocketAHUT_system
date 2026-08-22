@@ -13,6 +13,11 @@ import (
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
+// ProxyRaw 发送一次原始 VPN 代理请求（不含重试/会话管理），供 adapter 内部流程使用。
+func (s *Service) ProxyRaw(ctx context.Context, method, url string, cookies map[string]string, formBody, headers map[string]string) ([]byte, error) {
+	return s.vpnClient.ProxyRequest(ctx, method, url, cookies, formBody, headers)
+}
+
 // Proxy 通过 VPN 代理请求，遇登录页/session 过期自动重登重试（首次不等待，重试指数退避）
 func (s *Service) Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error) {
 	for i := range 5 {
@@ -38,9 +43,12 @@ func (s *Service) Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error
 			continue
 		}
 
-		// jwxt 侧 session 过期：直接 SSO/表单重登并合并新会话
+		// 业务侧 session 过期：调用方提供的重登回调
 		if req.IsExpired != nil && req.IsExpired(body) {
-			freshCookies, err := s.loginVPNWithCreds(ctx, req.LoginAccount, req.LoginPassword, req.VpnUser, req.VpnPass)
+			if req.ReLogin == nil {
+				return nil, apperror.NewAppError(apperror.ErrCodeInternal, "session 过期但未提供重登回调")
+			}
+			freshCookies, err := req.ReLogin(ctx)
 			if err != nil {
 				return nil, err
 			}

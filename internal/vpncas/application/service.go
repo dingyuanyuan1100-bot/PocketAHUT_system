@@ -31,7 +31,8 @@ type Service struct {
 	syncGroup singleflight.Group
 	syncTTL   time.Duration
 
-	sysCredRepo extSysUserCache.SysCredentialRepoInterface
+	sysCredRepo    extSysUserCache.SysCredentialRepoInterface
+	jwxtVpnAdapter *JwxtVpnAdapter
 }
 
 // cookieSyncCacheTTL Cookie 同步结果缓存有效期。
@@ -40,13 +41,15 @@ const cookieSyncCacheTTL = 30 * time.Second
 
 // NewService 创建 VPN 网关业务服务
 func NewService(c client.VpnCasGateway, extSysUserRepo *extSysUserDB.ExtUserRepo, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
-	return &Service{
+	svc := &Service{
 		vpnClient:      c,
 		extSysUserRepo: extSysUserRepo,
 		sysCredRepo:    sysCredRepo,
 		syncCache:      ttlcache.New[map[string]string](0),
 		syncTTL:        cookieSyncCacheTTL,
 	}
+	svc.jwxtVpnAdapter = NewJwxtVpnAdapter(svc, &vpnTransportAdapter{client: c})
+	return svc
 }
 
 // 编译期断言：Service 实现 VpnSessionManager 接口
@@ -63,6 +66,20 @@ type VpnProxyService interface {
 // 编译期断言：Service 实现 VpnProxyService 接口
 var _ VpnProxyService = (*Service)(nil)
 
+// vpnTransportAdapter 将 VpnCasGateway 适配为 VpnTransport。
+type vpnTransportAdapter struct {
+	client client.VpnCasGateway
+}
+
+func (a *vpnTransportAdapter) GetLocation(ctx context.Context, cookies map[string]string, url string) (string, error) {
+	return a.client.GetLocation(ctx, cookies, url)
+}
+
+// DeleteCredential 清除指定系统的凭证缓存。
+func (s *Service) DeleteCredential(ctx context.Context, account, sysCode string) error {
+	return s.sysCredRepo.Delete(ctx, account, sysCode)
+}
+
 // ---------- 公开方法 ----------
 
 // Login 执行 VPN CAS 登录并将 cookies 持久化到 Redis
@@ -77,6 +94,11 @@ func (s *Service) Login(ctx context.Context, sysUserAccount, password string) er
 // SyncCookies 针对目标系统执行 Cookie 同步，自动处理 VPN 会话过期并重试
 func (s *Service) SyncCookies(ctx context.Context, sysUserAccount, password string, cookies map[string]string, host, scheme, path string) map[string]string {
 	return s.cookieSync(ctx, sysUserAccount, password, cookies, host, scheme, path, false)
+}
+
+// ForceSyncCookies 强制同步（跳过缓存），用于登录后 post-auth 场景
+func (s *Service) ForceSyncCookies(ctx context.Context, sysUserAccount, password string, cookies map[string]string, host, scheme, path string) map[string]string {
+	return s.cookieSync(ctx, sysUserAccount, password, cookies, host, scheme, path, true)
 }
 
 // Bind 绑定 VPN CAS 账号（登录验证 + 保存凭证）
@@ -127,7 +149,7 @@ func (s *Service) LoginVPN(ctx context.Context, sysUserAccount, password string)
 	if err != nil {
 		return nil, err
 	}
-	return s.loginVPNWithCreds(ctx, sysUserAccount, password, vpnUser, vpnPass)
+	return s.jwxtVpnAdapter.LoginVPN(ctx, sysUserAccount, password, vpnUser, vpnPass)
 }
 
 // LoginJwxtApp 通过 CAS SSO 自动登录 jwxtapp，返回 HS512 JWT token
@@ -206,28 +228,6 @@ func isJwxtAppUnauthorized(body []byte) bool {
 		return false
 	}
 	return resp.Code == "401"
-}
-
-// loginVPNWithCreds 使用已解析的 VPN 凭证完成 VPN 登录（SSO 优先，表单回退）
-func (s *Service) loginVPNWithCreds(ctx context.Context, sysUserAccount, password, vpnUser, vpnPass string) (map[string]string, error) {
-	vpnCookies, err := s.EnsureSession(ctx, vpnUser, vpnPass)
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园登录失败", err)
-	}
-
-	// 优先走 SSO 自动登录（cas.ahut.edu.cn），免 jwxt 密码
-	if ssoCookies, ssoErr := s.loginViaSSO(ctx, vpnUser, vpnPass, vpnCookies); ssoErr == nil {
-		return ssoCookies, nil
-	} else {
-		logger.SysLog(fmt.Sprintf("[VPN] SSO 自动登录失败: %v", ssoErr))
-	}
-
-	// 无 jwxt 密码（forceVpn 仅 VPN 绑定场景）时不再回退表单，避免无限重试
-	if password == "" {
-		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "SSO 自动登录失败")
-	}
-
-	return s.loginViaForm(ctx, sysUserAccount, password, vpnUser, vpnPass, vpnCookies)
 }
 
 // ---------- 内部：Cookie 同步 ----------

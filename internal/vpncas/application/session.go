@@ -21,10 +21,16 @@ type VpnSessionManager interface {
 	FreshCookies(ctx context.Context, vpnUser, vpnPass string) (map[string]string, error)
 	// SyncCookies 同步目标系统 cookie，自动处理 VPN 会话过期重登
 	SyncCookies(ctx context.Context, vpnUser, vpnPass string, cookies map[string]string, host, scheme, path string) map[string]string
+	// ForceSyncCookies 强制同步（跳过缓存），用于登录后 post-auth 场景
+	ForceSyncCookies(ctx context.Context, vpnUser, vpnPass string, cookies map[string]string, host, scheme, path string) map[string]string
+	// DeleteCredential 清除指定系统的凭证缓存（VPN 会话过期时调用，下次 EnsureSession 自动重登）
+	DeleteCredential(ctx context.Context, account, sysCode string) error
 	// SaveCookiesWithCode 按 sysCode 持久化 cookies（供 adapter 保存子系统会话）
 	SaveCookiesWithCode(ctx context.Context, account, sysCode string, cookies map[string]string) error
 	// Proxy 通过 VPN 代理请求，遇登录页/session 过期自动重登重试（重试编排在 vpncas 内部）
 	Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error)
+	// ProxyRaw 发送一次原始 VPN 代理请求（不含重试/会话管理），供 adapter 内部流程使用
+	ProxyRaw(ctx context.Context, method, url string, cookies map[string]string, formBody, headers map[string]string) ([]byte, error)
 	// LoginVPN 完成 VPN 侧登录（SSO 优先，表单回退），返回合并 cookies
 	// password 为空时仅走 SSO，失败不回退表单（forceVpn 仅 VPN 绑定场景）
 	LoginVPN(ctx context.Context, sysUserAccount, password string) (map[string]string, error)
@@ -48,11 +54,10 @@ type VpnProxyRequest struct {
 	URL      string
 	FormBody map[string]string
 	Headers  map[string]string
-	// 重登参数：session 过期时调用 LoginVPN(LoginAccount, LoginPassword)
-	LoginAccount  string
-	LoginPassword string
 	// IsExpired 业务侧 session 过期判定；nil 表示仅检测 VPN 登录页
 	IsExpired func([]byte) bool
+	// ReLogin 业务侧重登回调：session 过期时由调用方提供重登逻辑，返回新 cookies
+	ReLogin func(ctx context.Context) (map[string]string, error)
 }
 
 // ---------- 内部：会话管理 ----------
