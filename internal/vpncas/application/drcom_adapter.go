@@ -1,10 +1,14 @@
 package application
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"maps"
 	"net/url"
+	"strings"
 
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/apperror"
@@ -155,4 +159,52 @@ func (a *DrComAdapter) fetchIdToken(ctx context.Context, vpnUser, vpnPass string
 		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "解析 idToken 失败", err)
 	}
 	return idToken, nil
+}
+
+// ---------- 工具函数 ----------
+
+func extractTicket(location string) string {
+	u, err := url.Parse(location)
+	if err != nil {
+		return ""
+	}
+	return u.Query().Get("ticket")
+}
+
+func extractIdToken(ticket string) (string, error) {
+	parts := strings.Split(ticket, ".")
+	if len(parts) < 2 {
+		return "", errors.New("ticket 格式非法")
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return "", err
+	}
+	var claims struct {
+		IDToken string `json:"idToken"`
+	}
+	if err := json.Unmarshal(payload, &claims); err != nil {
+		return "", err
+	}
+	if claims.IDToken == "" {
+		return "", errors.New("ticket 中无 idToken")
+	}
+	return claims.IDToken, nil
+}
+
+func isDrComLoggedIn(body []byte) bool {
+	return containsAny(body, []byte("已用时长"), []byte("账户余额"), []byte("userName"), []byte("您好"))
+}
+
+func isDrComLoginPage(body []byte) bool {
+	return containsAny(body, []byte("欢迎登录用户自助服务系统"), []byte("login/verify"), []byte("请输入账号"))
+}
+
+func containsAny(body []byte, needles ...[]byte) bool {
+	for _, n := range needles {
+		if len(n) > 0 && bytes.Contains(body, n) {
+			return true
+		}
+	}
+	return false
 }

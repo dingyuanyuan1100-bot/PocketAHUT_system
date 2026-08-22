@@ -2,11 +2,16 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
+	"regexp"
 
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/apperror"
 )
+
+// jwxtAppTokenRe 提取 loginSso 返回 HTML 中内嵌的 HS512 JWT token
+var jwxtAppTokenRe = regexp.MustCompile(`casLogin\?token=([^&'"\s]+)`)
 
 // JwxtAppAdapter jwxtapp（本科生教务系统 H5）适配器。
 type JwxtAppAdapter struct {
@@ -104,4 +109,14 @@ func (a *JwxtAppAdapter) jwxtAppPost(ctx context.Context, vpnCookies map[string]
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp 请求失败", err)
 	}
 	return body, nil
+}
+
+func isJwxtAppUnauthorized(body []byte) bool {
+	var resp struct {
+		Code string `json:"code"`
+	}
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return false
+	}
+	return resp.Code == "401"
 }

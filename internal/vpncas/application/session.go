@@ -6,14 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/url"
 	"time"
 
 	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
-// VpnSessionManager 会话管理接口，供 jwxt 等消费方依赖（替代直接操作底层 Client）
+// VpnSessionManager VPN 核心会话管理接口，仅包含 VPN 系统自身逻辑。
+// 外部系统登录（SSO/form/token）由各 adapter 封装，不在此接口中。
 type VpnSessionManager interface {
 	// EnsureSession 确保有效 VPN 会话，返回 cookies（singleflight 防并发）
 	EnsureSession(ctx context.Context, vpnUser, vpnPass string) (map[string]string, error)
@@ -31,19 +31,6 @@ type VpnSessionManager interface {
 	Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error)
 	// ProxyRaw 发送一次原始 VPN 代理请求（不含重试/会话管理），供 adapter 内部流程使用
 	ProxyRaw(ctx context.Context, method, url string, cookies map[string]string, formBody, headers map[string]string) ([]byte, error)
-	// LoginVPN 完成 VPN 侧登录（SSO 优先，表单回退），返回合并 cookies
-	// password 为空时仅走 SSO，失败不回退表单（forceVpn 仅 VPN 绑定场景）
-	LoginVPN(ctx context.Context, sysUserAccount, password string) (map[string]string, error)
-	// LoginJwxtApp 通过 CAS SSO 自动登录 jwxtapp（本科生教务系统 H5），返回 HS512 JWT token
-	// token 约 4 小时有效，业务接口通过 token header 认证
-	LoginJwxtApp(ctx context.Context, vpnUser, vpnPass string) (string, error)
-	// JwxtAppRequest 通过 VPN 代理访问 jwxtapp 业务 API（token header + form-urlencoded）
-	// 401 时自动重登一次；path 为 /njwhd 后的路径（如 /student/termGPA）
-	JwxtAppRequest(ctx context.Context, vpnUser, vpnPass, path string, params url.Values, token string) ([]byte, error)
-	// LoginDrCom 自动认证登录 Dr.COM 校园网自助系统（CAS ticket → idToken → vTokenLogin），返回合并会话 cookies
-	LoginDrCom(ctx context.Context, vpnUser, vpnPass string) (map[string]string, error)
-	// DrComRequest 通过 VPN 代理访问 Dr.COM 业务 API，会话过期自动重登一次
-	DrComRequest(ctx context.Context, vpnUser, vpnPass, method, path string, queryParams url.Values) ([]byte, error)
 }
 
 // VpnProxyRequest VPN 代理请求参数（含重登参数与业务侧过期判定）

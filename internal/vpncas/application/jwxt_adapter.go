@@ -16,21 +16,47 @@ import (
 	"github.com/domye/campus/pkg/logger"
 )
 
-// JwxtVpnAdapter 教务系统 VPN 登录适配器。
-// 封装 jwxt 特有的 SSO 登录与表单登录逻辑，VPN Core 不再包含教务系统语义。
-type JwxtVpnAdapter struct {
-	vpn       VpnSessionManager
-	transport VpnTransport
+// JwxtProxyRequest jwxt 业务代理请求参数。
+// LoginAccount/LoginPassword 为 jwxt session 过期时的重登凭证（forceVpn 模式等于 VPN 凭证）。
+type JwxtProxyRequest struct {
+	VpnUser        string
+	VpnPass        string
+	Method         string
+	Path           string
+	Params         map[string]string
+	LoginAccount   string
+	LoginPassword  string
 }
 
-// NewJwxtVpnAdapter 创建教务系统 VPN 适配器。
-func NewJwxtVpnAdapter(vpn VpnSessionManager, transport VpnTransport) *JwxtVpnAdapter {
-	return &JwxtVpnAdapter{vpn: vpn, transport: transport}
+// JwxtAdapter 教务系统 VPN 适配器。
+// 封装 jwxt 特有的 SSO/表单登录与业务请求编排，VPN Core 不再包含教务系统语义。
+type JwxtAdapter struct {
+	vpn VpnSessionManager
+}
+
+// NewJwxtAdapter 创建教务系统 VPN 适配器。
+func NewJwxtAdapter(vpn VpnSessionManager) *JwxtAdapter {
+	return &JwxtAdapter{vpn: vpn}
+}
+
+// JwxtRequest 通过 VPN 代理请求 jwxt 业务接口，session 过期自动 SSO/表单重登。
+func (a *JwxtAdapter) JwxtRequest(ctx context.Context, req JwxtProxyRequest) ([]byte, error) {
+	vpnURL := vpncasDomain.BuildJwxtURL(req.Path, req.Params)
+	return a.vpn.Proxy(ctx, VpnProxyRequest{
+		VpnUser:   req.VpnUser,
+		VpnPass:   req.VpnPass,
+		Method:    req.Method,
+		URL:       vpnURL,
+		IsExpired: IsJwxtSessionExpired,
+		ReLogin: func(ctx context.Context) (map[string]string, error) {
+			return a.LoginVPN(ctx, req.LoginAccount, req.LoginPassword, req.VpnUser, req.VpnPass)
+		},
+	})
 }
 
 // LoginVPN 完成 VPN 侧登录（SSO 优先，表单回退），返回合并 cookies。
 // password 为空时仅走 SSO，失败不回退表单。
-func (a *JwxtVpnAdapter) LoginVPN(ctx context.Context, sysUserAccount, password, vpnUser, vpnPass string) (map[string]string, error) {
+func (a *JwxtAdapter) LoginVPN(ctx context.Context, sysUserAccount, password, vpnUser, vpnPass string) (map[string]string, error) {
 	vpnCookies, err := a.vpn.EnsureSession(ctx, vpnUser, vpnPass)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园登录失败", err)
@@ -53,7 +79,7 @@ func (a *JwxtVpnAdapter) LoginVPN(ctx context.Context, sysUserAccount, password,
 
 // ---------- SSO 登录 ----------
 
-func (a *JwxtVpnAdapter) loginViaSSO(ctx context.Context, vpnUser, vpnPass string, vpnCookies map[string]string) (map[string]string, error) {
+func (a *JwxtAdapter) loginViaSSO(ctx context.Context, vpnUser, vpnPass string, vpnCookies map[string]string) (map[string]string, error) {
 	// 1. 初始化 jwxt 上游会话
 	a.vpn.SyncCookies(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
 
@@ -81,7 +107,7 @@ func (a *JwxtVpnAdapter) loginViaSSO(ctx context.Context, vpnUser, vpnPass strin
 
 // ---------- 表单登录 ----------
 
-func (a *JwxtVpnAdapter) loginViaForm(ctx context.Context, sysUserAccount, password, vpnUser, vpnPass string, vpnCookies map[string]string) (map[string]string, error) {
+func (a *JwxtAdapter) loginViaForm(ctx context.Context, sysUserAccount, password, vpnUser, vpnPass string, vpnCookies map[string]string) (map[string]string, error) {
 	preAuthCookies := a.vpn.SyncCookies(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
 
 	loginForm := map[string]string{

@@ -2,10 +2,8 @@ package application
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"maps"
-	"net/url"
 	"time"
 
 	"github.com/domye/campus/internal/client"
@@ -20,7 +18,8 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
-// Service VPN 网关业务层，负责会话管理、凭证持久化、请求重试等编排
+// Service VPN 核心业务层，仅负责会话管理、Cookie 同步、凭证持久化、代理请求编排。
+// 外部系统登录逻辑由各 adapter 封装，Service 不包含任何外部系统语义。
 type Service struct {
 	vpnClient      client.VpnCasGateway
 	loginGroup     singleflight.Group
@@ -31,8 +30,7 @@ type Service struct {
 	syncGroup singleflight.Group
 	syncTTL   time.Duration
 
-	sysCredRepo    extSysUserCache.SysCredentialRepoInterface
-	jwxtVpnAdapter *JwxtVpnAdapter
+	sysCredRepo extSysUserCache.SysCredentialRepoInterface
 }
 
 // cookieSyncCacheTTL Cookie 同步结果缓存有效期。
@@ -41,15 +39,13 @@ const cookieSyncCacheTTL = 30 * time.Second
 
 // NewService 创建 VPN 网关业务服务
 func NewService(c client.VpnCasGateway, extSysUserRepo *extSysUserDB.ExtUserRepo, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
-	svc := &Service{
+	return &Service{
 		vpnClient:      c,
 		extSysUserRepo: extSysUserRepo,
 		sysCredRepo:    sysCredRepo,
 		syncCache:      ttlcache.New[map[string]string](0),
 		syncTTL:        cookieSyncCacheTTL,
 	}
-	svc.jwxtVpnAdapter = NewJwxtVpnAdapter(svc, &vpnTransportAdapter{client: c})
-	return svc
 }
 
 // 编译期断言：Service 实现 VpnSessionManager 接口
@@ -66,13 +62,13 @@ type VpnProxyService interface {
 // 编译期断言：Service 实现 VpnProxyService 接口
 var _ VpnProxyService = (*Service)(nil)
 
-// vpnTransportAdapter 将 VpnCasGateway 适配为 VpnTransport。
-type vpnTransportAdapter struct {
-	client client.VpnCasGateway
+// VpnTransportAdapter 将 VpnCasGateway 适配为 VpnTransport。
+type VpnTransportAdapter struct {
+	Client client.VpnCasGateway
 }
 
-func (a *vpnTransportAdapter) GetLocation(ctx context.Context, cookies map[string]string, url string) (string, error) {
-	return a.client.GetLocation(ctx, cookies, url)
+func (a *VpnTransportAdapter) GetLocation(ctx context.Context, cookies map[string]string, url string) (string, error) {
+	return a.Client.GetLocation(ctx, cookies, url)
 }
 
 // DeleteCredential 清除指定系统的凭证缓存。
@@ -140,94 +136,6 @@ func (s *Service) DownloadFile(ctx context.Context, fileURL, userID string) ([]b
 		return nil, fmt.Errorf("智慧校园未登录: %w", err)
 	}
 	return s.proxyWithRelogin(ctx, account, password, cookies, "GET", fileURL, nil, nil)
-}
-
-// LoginVPN 完成 VPN 侧登录（SSO 优先，表单回退），返回合并 cookies
-// 供 jwxt 绑定与重登使用；password 为空时仅走 SSO（forceVpn 仅 VPN 绑定场景）
-func (s *Service) LoginVPN(ctx context.Context, sysUserAccount, password string) (map[string]string, error) {
-	vpnUser, vpnPass, err := credential.ResolveCredsByUsername(ctx, s.extSysUserRepo, sysUserAccount, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
-	if err != nil {
-		return nil, err
-	}
-	return s.jwxtVpnAdapter.LoginVPN(ctx, sysUserAccount, password, vpnUser, vpnPass)
-}
-
-// LoginJwxtApp 通过 CAS SSO 自动登录 jwxtapp，返回 HS512 JWT token
-// 复用现有 VPN 会话（EnsureSession），不修改已有 jwxt 逻辑。
-// 若旧 VPN ticket 已失效导致 loginSso 未返回 token，强制重登后重试一次。
-func (s *Service) LoginJwxtApp(ctx context.Context, vpnUser, vpnPass string) (string, error) {
-	vpnCookies, err := s.EnsureSession(ctx, vpnUser, vpnPass)
-	if err != nil {
-		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园登录失败", err)
-	}
-	token, err := s.loginViaJwxtAppSSO(ctx, vpnCookies)
-	if err == nil {
-		return token, nil
-	}
-	// 旧会话失效：强制重登后重试一次
-	freshCookies, rerr := s.FreshCookies(ctx, vpnUser, vpnPass)
-	if rerr != nil {
-		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp 登录失败", rerr)
-	}
-	token, retryErr := s.loginViaJwxtAppSSO(ctx, freshCookies)
-	if retryErr != nil {
-		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp SSO 登录失败", retryErr)
-	}
-	return token, nil
-}
-
-// JwxtAppRequest 通过 VPN 代理访问 jwxtapp 业务 API
-// 参数走 URL query，token 走 header；响应 code=401 时重登一次并重试。
-func (s *Service) JwxtAppRequest(ctx context.Context, vpnUser, vpnPass, path string, params url.Values, token string) ([]byte, error) {
-	vpnCookies, err := s.EnsureSession(ctx, vpnUser, vpnPass)
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园登录失败", err)
-	}
-
-	body, err := s.jwxtAppPost(ctx, vpnCookies, path, params, token)
-	if err != nil {
-		return nil, err
-	}
-	// token 过期：重登一次
-	if isJwxtAppUnauthorized(body) {
-		freshToken, terr := s.LoginJwxtApp(ctx, vpnUser, vpnPass)
-		if terr != nil {
-			return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp token 刷新失败", terr)
-		}
-		body, err = s.jwxtAppPost(ctx, vpnCookies, path, params, freshToken)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return body, nil
-}
-
-// jwxtAppPost 单次 jwxtapp POST 请求（不含重登）
-func (s *Service) jwxtAppPost(ctx context.Context, vpnCookies map[string]string, path string, params url.Values, token string) ([]byte, error) {
-	base := vpncasDomain.BuildVpnURL(vpncasDomain.JwxtAppHost, vpncasDomain.JwxtAppBasePath+path, vpncasDomain.JwxtAppScheme)
-	if len(params) > 0 {
-		base += "?" + params.Encode()
-	}
-	body, err := s.vpnClient.ProxyRequest(ctx, "POST", base, vpnCookies, nil, map[string]string{
-		"token":         token,
-		"Content-Type":  "application/x-www-form-urlencoded;charset=UTF-8",
-		"Cache-Control": "no-cache",
-	})
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp 请求失败", err)
-	}
-	return body, nil
-}
-
-// isJwxtAppUnauthorized 判断 jwxtapp 响应是否 token 失效
-func isJwxtAppUnauthorized(body []byte) bool {
-	var resp struct {
-		Code string `json:"code"`
-	}
-	if err := json.Unmarshal(body, &resp); err != nil {
-		return false
-	}
-	return resp.Code == "401"
 }
 
 // ---------- 内部：Cookie 同步 ----------
