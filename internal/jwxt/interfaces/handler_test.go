@@ -35,6 +35,33 @@ func TestMain(m *testing.M) {
 // ---------- JwxtGateway 替身 ----------
 
 // stubJwxtGateway 可配置的教务网关替身，doFunc 返回预设响应或错误。
+// stubVpnLoginAdapter VPN 登录 adapter 替身。
+type stubVpnLoginAdapter struct{}
+
+func (a *stubVpnLoginAdapter) LoginVPN(_ context.Context, _, _, _, _ string) (map[string]string, error) {
+	return nil, nil
+}
+
+func (a *stubVpnLoginAdapter) JwxtRequest(_ context.Context, _ vpncasApp.JwxtProxyRequest) ([]byte, error) {
+	return nil, nil
+}
+
+// stubVpnAppAdapter jwxtapp adapter 替身。
+type stubVpnAppAdapter struct {
+	token    string
+	tokenErr error
+	body     []byte
+	bodyErr  error
+}
+
+func (a *stubVpnAppAdapter) LoginJwxtApp(_ context.Context, _, _ string) (string, error) {
+	return a.token, a.tokenErr
+}
+
+func (a *stubVpnAppAdapter) JwxtAppRequest(_ context.Context, _, _, _ string, _ url.Values, _ string) ([]byte, error) {
+	return a.body, a.bodyErr
+}
+
 type stubJwxtGateway struct {
 	loginCookies map[string]string
 	loginErr     error
@@ -281,8 +308,12 @@ func perform(h func(c *gin.Context), method, target string, body io.Reader) (*ht
 
 // newJwxtHandler 构造带默认直连 stubs 的 Handler；返回 handler 与可变替身（按需配置）。
 // vpn 传真实 nil 接口（非 typed nil）表示未配置智慧校园（vpnCasService=nil）。
-func newJwxtHandler(gateway *stubJwxtGateway, repo *stubExtUserRepo, cache *stubJwxtCache, vpn vpncasApp.VpnSessionManager) *Handler {
-	svc := application.NewService(gateway, vpn, repo, newStubSysCredRepo(), cache, false)
+func newJwxtHandler(gateway *stubJwxtGateway, repo *stubExtUserRepo, cache *stubJwxtCache, vpn vpncasApp.VpnSessionManager, opts ...application.VpnAppAdapter) *Handler {
+	appAdapter := application.VpnAppAdapter(&stubVpnAppAdapter{})
+	if len(opts) > 0 {
+		appAdapter = opts[0]
+	}
+	svc := application.NewService(gateway, vpn, &stubVpnLoginAdapter{}, appAdapter, repo, newStubSysCredRepo(), cache, false)
 	return NewHandler(svc)
 }
 
@@ -539,13 +570,13 @@ func TestGetJwxtRankingProof_UpstreamError(t *testing.T) {
 // ---------- jwxtapp 成绩 ----------
 
 func TestGetJwxtAppGrades_Success(t *testing.T) {
-	vpn := &stubVpnSessionManager{
-		loginJwxtAppToken: "tok-1",
-		appBody:           []byte(`{"code":"1","data":[{"studentID":"1","name":"张三","achievement":[{"courseName":"高数","fraction":"95"}]}]}`),
+	vpn := &stubVpnSessionManager{}
+	appAdapter := &stubVpnAppAdapter{
+		body: []byte(`{"code":"1","data":[{"studentID":"1","name":"张三","achievement":[{"courseName":"高数","fraction":"95"}]}]}`),
 	}
 	repo := newStubExtUserRepo()
 	withVpnBinding(t, repo, "u1", "vpn1")
-	h := newJwxtHandler(&stubJwxtGateway{}, repo, &stubJwxtCache{}, vpn)
+	h := newJwxtHandler(&stubJwxtGateway{}, repo, &stubJwxtCache{}, vpn, appAdapter)
 
 	w, resp := perform(h.GetJwxtAppGrades, http.MethodGet, "/jwxt/app/grades", nil)
 	require.Equal(t, http.StatusOK, w.Code)
@@ -565,13 +596,13 @@ func TestGetJwxtAppGrades_ChannelDisabled(t *testing.T) {
 // ---------- jwxtapp 课表 ----------
 
 func TestGetJwxtAppSchedule_Success(t *testing.T) {
-	vpn := &stubVpnSessionManager{
-		loginJwxtAppToken: "tok-1",
-		appBody:           []byte(`{"code":"1","data":[{"courseName":"高等数学"}]}`),
+	vpn := &stubVpnSessionManager{}
+	appAdapter := &stubVpnAppAdapter{
+		body: []byte(`{"code":"1","data":[{"courseName":"高等数学"}]}`),
 	}
 	repo := newStubExtUserRepo()
 	withVpnBinding(t, repo, "u1", "vpn1")
-	h := newJwxtHandler(&stubJwxtGateway{}, repo, &stubJwxtCache{}, vpn)
+	h := newJwxtHandler(&stubJwxtGateway{}, repo, &stubJwxtCache{}, vpn, appAdapter)
 
 	w, resp := perform(h.GetJwxtAppSchedule, http.MethodGet, "/jwxt/app/course", nil)
 	require.Equal(t, http.StatusOK, w.Code)

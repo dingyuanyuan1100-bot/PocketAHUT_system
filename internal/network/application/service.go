@@ -8,22 +8,26 @@ import (
 	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/network/domain"
 	"github.com/domye/campus/internal/network/infrastructure/parser"
-	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
+// DrComGateway Dr.COM 代理能力（由 vpncas 包的 DrComAdapter 实现）。
+type DrComGateway interface {
+	DrComRequest(ctx context.Context, vpnUser, vpnPass, method, path string, queryParams url.Values) ([]byte, error)
+}
+
 // Service 校园网自助服务业务层
 type Service struct {
-	vpnSvc       vpncasApp.VpnSessionManager
+	drcom        DrComGateway
 	extSysUserDB extSysUserDB.ExtUserRepoInterface
 	sysCredRepo  extSysUserCache.SysCredentialRepoInterface
 }
 
 // NewService 新建校园网自助服务
-func NewService(vpnSvc vpncasApp.VpnSessionManager, extSysUserDB extSysUserDB.ExtUserRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
-	return &Service{vpnSvc: vpnSvc, extSysUserDB: extSysUserDB, sysCredRepo: sysCredRepo}
+func NewService(drcom DrComGateway, extSysUserDB extSysUserDB.ExtUserRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
+	return &Service{drcom: drcom, extSysUserDB: extSysUserDB, sysCredRepo: sysCredRepo}
 }
 
 // GetAccountStatus 查询账户状态
@@ -32,7 +36,7 @@ func (s *Service) GetAccountStatus(ctx context.Context, userID string) (*domain.
 	if err != nil {
 		return nil, err
 	}
-	body, err := s.vpnSvc.DrComRequest(ctx, vpnUser, vpnPass, "GET", "/Self/dashboard", nil)
+	body, err := s.drcom.DrComRequest(ctx, vpnUser, vpnPass, "GET", "/Self/dashboard", nil)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询账户状态失败", err)
 	}
@@ -52,7 +56,7 @@ func (s *Service) GetLoginHistory(ctx context.Context, userID string) ([]domain.
 	q := url.Values{}
 	q.Set("order", "asc")
 	q.Set("t", "0.1")
-	body, err := s.vpnSvc.DrComRequest(ctx, vpnUser, vpnPass, "GET", "/Self/dashboard/getLoginHistory", q)
+	body, err := s.drcom.DrComRequest(ctx, vpnUser, vpnPass, "GET", "/Self/dashboard/getLoginHistory", q)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询上网记录失败", err)
 	}
@@ -72,7 +76,7 @@ func (s *Service) GetOnlineDevices(ctx context.Context, userID string) ([]domain
 	q := url.Values{}
 	q.Set("order", "asc")
 	q.Set("t", "0.1")
-	body, err := s.vpnSvc.DrComRequest(ctx, vpnUser, vpnPass, "GET", "/Self/dashboard/getOnlineList", q)
+	body, err := s.drcom.DrComRequest(ctx, vpnUser, vpnPass, "GET", "/Self/dashboard/getOnlineList", q)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询在线设备失败", err)
 	}
@@ -89,7 +93,7 @@ func (s *Service) GetBoundDevices(ctx context.Context, userID string) ([]domain.
 	if err != nil {
 		return nil, err
 	}
-	body, err := s.vpnSvc.DrComRequest(ctx, vpnUser, vpnPass, "GET", "/Self/service/myMac", nil)
+	body, err := s.drcom.DrComRequest(ctx, vpnUser, vpnPass, "GET", "/Self/service/myMac", nil)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询绑定设备失败", err)
 	}

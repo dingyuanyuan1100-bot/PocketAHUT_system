@@ -121,7 +121,13 @@ func initServices(in *Input, r *repos) *services {
 	elecClient := client.NewElectricityClient(in.ClientFactory.SharedTransport(), r.extSysUserCred, proxyURL, in.Config.Electricity.Username, in.Config.Electricity.Password)
 	electricitySvc := electricityApp.NewService(&elecClient, r.dormDB)
 
-	jwxtSvc := jwxtApp.NewService(in.ClientFactory.NewJwxtClient(), vpnCasSvc, r.extSysUserDB, r.extSysUserCred, r.jwxtCache, in.Config.Client.JwxtVpnEnabled)
+	// 创建 adapter（vpn 只负责会话管理，外部系统逻辑由 adapter 封装）
+	transportAdapter := &vpncasApp.VpnTransportAdapter{Client: in.ClientFactory.NewVpnCasClient()}
+	jwxtAdapter := vpncasApp.NewJwxtAdapter(vpnCasSvc)
+	jwxtAppAdapter := vpncasApp.NewJwxtAppAdapter(vpnCasSvc)
+	drcomAdapter := vpncasApp.NewDrComAdapter(vpnCasSvc, transportAdapter)
+
+	jwxtSvc := jwxtApp.NewService(in.ClientFactory.NewJwxtClient(), vpnCasSvc, jwxtAdapter, jwxtAppAdapter, r.extSysUserDB, r.extSysUserCred, r.jwxtCache, in.Config.Client.JwxtVpnEnabled)
 
 	chaoxingSvc := chaoxingApp.NewService(
 		in.ClientFactory.NewChaoxingClient(time.Duration(in.Config.Chaoxing.Timeout)*time.Second),
@@ -129,7 +135,7 @@ func initServices(in *Input, r *repos) *services {
 		r.extSysUserDB,
 	)
 
-	networkSvc := networkApp.NewService(vpnCasSvc, r.extSysUserDB, r.extSysUserCred)
+	networkSvc := networkApp.NewService(drcomAdapter, r.extSysUserDB, r.extSysUserCred)
 
 	return &services{
 		vpnCasSvc:      vpnCasSvc,
