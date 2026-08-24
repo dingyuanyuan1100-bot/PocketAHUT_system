@@ -3,11 +3,7 @@ package application
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
-	"encoding/json"
-	"errors"
 	"net/url"
-	"strings"
 
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/apperror"
@@ -17,11 +13,12 @@ import (
 // DrComAdapter Dr.COM 校园网自助系统适配器。
 type DrComAdapter struct {
 	vpn VpnSessionManager
+	cas *casCoordinator
 }
 
 // NewDrComAdapter 创建 Dr.COM 适配器。
 func NewDrComAdapter(vpn VpnSessionManager) *DrComAdapter {
-	return &DrComAdapter{vpn: vpn}
+	return &DrComAdapter{vpn: vpn, cas: newCasCoordinator(vpn)}
 }
 
 // LoginDrCom 自动认证登录 Dr.COM 校园网自助系统
@@ -31,16 +28,11 @@ func (a *DrComAdapter) LoginDrCom(ctx context.Context, vpnUser, vpnPass string) 
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园登录失败", err)
 	}
 
-	idToken, err := a.fetchIdToken(ctx, vpnUser, vpnPass, vpnCookies)
+	idToken, freshCookies, err := a.fetchIdTokenWithRelogin(ctx, vpnUser, vpnPass, vpnCookies)
 	if err != nil {
-		freshCookies, rerr := a.vpn.FreshCookies(ctx, vpnUser, vpnPass)
-		if rerr != nil {
-			return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "Dr.COM 自动登录失败", rerr)
-		}
-		idToken, err = a.fetchIdToken(ctx, vpnUser, vpnPass, freshCookies)
-		if err != nil {
-			return nil, err
-		}
+		return nil, err
+	}
+	if freshCookies != nil {
 		vpnCookies = freshCookies
 	}
 
@@ -58,14 +50,30 @@ func (a *DrComAdapter) LoginDrCom(ctx context.Context, vpnUser, vpnPass string) 
 		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "Dr.COM 自动登录失败，token 可能已过期")
 	}
 
-	merged := vpnCookies
-	if synced := a.vpn.SyncCookies(ctx, vpnUser, vpnPass, merged, vpncasDomain.DrComHost, vpncasDomain.DrComScheme, "/Self/login"); synced != nil {
-		merged = mergeCookieMaps(vpnCookies, synced)
-	}
-	if err := a.vpn.SaveCookiesWithCode(ctx, vpnUser, extSysUserCache.DrComSysCode, merged); err != nil {
+	// 深操作：确保 VPN 会话 + 同步 Dr.COM cookie + 按 DrComSysCode 持久化。
+	merged, err := a.vpn.LoginAndSync(ctx, LoginSyncRequest{VpnUser: vpnUser, VpnPass: vpnPass, SysCode: extSysUserCache.DrComSysCode})
+	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "保存 Dr.COM 会话失败", err)
 	}
 	return merged, nil
+}
+
+// fetchIdTokenWithRelogin 获取 idToken；失败时强制重登 VPN 后重试一次。
+// 返回重登后的新 cookies（重登发生时），供调用方替换 vpnCookies。
+func (a *DrComAdapter) fetchIdTokenWithRelogin(ctx context.Context, vpnUser, vpnPass string, vpnCookies map[string]string) (string, map[string]string, error) {
+	idToken, err := a.cas.fetchIdToken(ctx, vpnUser, vpnPass, vpnCookies)
+	if err == nil {
+		return idToken, nil, nil
+	}
+	freshCookies, rerr := a.vpn.FreshCookies(ctx, vpnUser, vpnPass)
+	if rerr != nil {
+		return "", nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "Dr.COM 自动登录失败", rerr)
+	}
+	idToken, err = a.cas.fetchIdToken(ctx, vpnUser, vpnPass, freshCookies)
+	if err != nil {
+		return "", nil, err
+	}
+	return idToken, freshCookies, nil
 }
 
 // DrComRequest 通过 VPN 代理访问 Dr.COM 业务 API，Dr.COM 会话过期自动重登重试（编排在 Proxy 内）。
@@ -91,61 +99,7 @@ func (a *DrComAdapter) DrComRequest(ctx context.Context, vpnUser, vpnPass, metho
 	return body, nil
 }
 
-func (a *DrComAdapter) fetchIdToken(ctx context.Context, vpnUser, vpnPass string, vpnCookies map[string]string) (string, error) {
-	casInfo, ok := vpncasDomain.VpnHashMapping["cas"]
-	if !ok {
-		return "", errors.New("缺少 cas 映射")
-	}
-	a.vpn.SyncCookies(ctx, vpnUser, vpnPass, vpnCookies, casInfo.Host, casInfo.Protocol, "/cas/login")
-
-	service := url.QueryEscape(vpncasDomain.SuperAppService)
-	casURL := buildCasLoginURL(casInfo, service)
-
-	location, err := a.vpn.GetLocation(ctx, vpnCookies, casURL)
-	if err != nil {
-		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "CAS ticket 获取失败", err)
-	}
-	ticket := extractTicket(location)
-	if ticket == "" {
-		return "", apperror.NewAppError(apperror.ErrCodeUpstreamError, "CAS 未返回 ticket")
-	}
-	idToken, err := extractIdToken(ticket)
-	if err != nil {
-		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "解析 idToken 失败", err)
-	}
-	return idToken, nil
-}
-
 // ---------- 工具函数 ----------
-
-func extractTicket(location string) string {
-	u, err := url.Parse(location)
-	if err != nil {
-		return ""
-	}
-	return u.Query().Get("ticket")
-}
-
-func extractIdToken(ticket string) (string, error) {
-	parts := strings.Split(ticket, ".")
-	if len(parts) < 2 {
-		return "", errors.New("ticket 格式非法")
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		return "", err
-	}
-	var claims struct {
-		IDToken string `json:"idToken"`
-	}
-	if err := json.Unmarshal(payload, &claims); err != nil {
-		return "", err
-	}
-	if claims.IDToken == "" {
-		return "", errors.New("ticket 中无 idToken")
-	}
-	return claims.IDToken, nil
-}
 
 func isDrComLoggedIn(body []byte) bool {
 	return containsAny(body, []byte("已用时长"), []byte("账户余额"), []byte("userName"), []byte("您好"))

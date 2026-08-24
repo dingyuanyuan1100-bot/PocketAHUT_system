@@ -118,7 +118,20 @@ func (s *Service) ProxyRequest(ctx context.Context, system, userID, method, path
 	if err != nil {
 		return nil, fmt.Errorf("智慧校园未登录: %w", err)
 	}
-	return s.requestWithSync(ctx, account, password, cookies, info, method, path, queryParams, formBody, headers)
+	// 同步目标系统 cookie（news 消费方需要），合并结果显式传给 Proxy 首轮使用。
+	if syncCookies := s.cookieSync(ctx, account, password, cookies, info.Host, info.Protocol, "/", false); syncCookies != nil {
+		maps.Copy(cookies, syncCookies)
+	}
+	vpnURL := vpncasDomain.BuildVpnURLWithParams(info.Host, path, info.Protocol, queryParams)
+	return s.Proxy(ctx, VpnProxyRequest{
+		VpnUser:  account,
+		VpnPass:  password,
+		Method:   method,
+		URL:      vpnURL,
+		FormBody: formBody,
+		Headers:  headers,
+		Cookies:  cookies,
+	})
 }
 
 // DownloadFile 通过 VPN 下载文件（用于图片转 base64 等）
@@ -127,11 +140,13 @@ func (s *Service) DownloadFile(ctx context.Context, fileURL, userID string) ([]b
 	if err != nil {
 		return nil, err
 	}
-	cookies, err := s.EnsureSession(ctx, account, password)
-	if err != nil {
-		return nil, fmt.Errorf("智慧校园未登录: %w", err)
-	}
-	return s.proxyWithRelogin(ctx, account, password, cookies, "GET", fileURL, nil, nil)
+	// DownloadFile 不引入 cookieSync（与改造前一致），会话由 Proxy 循环内部 EnsureSession 保障。
+	return s.Proxy(ctx, VpnProxyRequest{
+		VpnUser: account,
+		VpnPass: password,
+		Method:  "GET",
+		URL:     fileURL,
+	})
 }
 
 // ---------- 内部：Cookie 同步 ----------
@@ -227,39 +242,4 @@ func (s *Service) doCookieSync(ctx context.Context, account, password string, co
 // cookieSyncCacheKey Cookie 同步缓存 key：账号 + 目标系统（host/scheme/path）。
 func cookieSyncCacheKey(account, host, scheme, path string) string {
 	return account + "|" + host + "|" + scheme + "|" + path
-}
-
-// ---------- 内部：代理请求（含重试） ----------
-
-// proxyWithRelogin 执行代理请求，遇登录页自动重登后重试一次
-func (s *Service) proxyWithRelogin(ctx context.Context, account, password string, cookies map[string]string, method, vpnURL string, formBody, headers map[string]string) ([]byte, error) {
-	body, err := s.vpnClient.ProxyRequest(ctx, method, vpnURL, cookies, formBody, headers)
-	if err != nil {
-		return nil, err
-	}
-	if !vpncasParser.IsVpnLoginPage(body) {
-		return body, nil
-	}
-
-	logger.SysLog("[VPN] 代理请求检测到登录页，重新登录")
-	if err := s.refreshCookies(ctx, account, password, cookies); err != nil {
-		return nil, fmt.Errorf("重新登录失败: %w", err)
-	}
-	body, err = s.vpnClient.ProxyRequest(ctx, method, vpnURL, cookies, formBody, headers)
-	if err != nil {
-		return nil, err
-	}
-	if vpncasParser.IsVpnLoginPage(body) {
-		return nil, fmt.Errorf("智慧校园会话持续过期，请重新绑定")
-	}
-	return body, nil
-}
-
-// requestWithSync cookie 同步 + 代理请求（含过期自动重连）
-func (s *Service) requestWithSync(ctx context.Context, account, password string, cookies map[string]string, info vpncasDomain.VpnSystemInfo, method, path string, queryParams, formBody, headers map[string]string) ([]byte, error) {
-	if syncCookies := s.cookieSync(ctx, account, password, cookies, info.Host, info.Protocol, "/", false); syncCookies != nil {
-		maps.Copy(cookies, syncCookies)
-	}
-	vpnURL := vpncasDomain.BuildVpnURLWithParams(info.Host, path, info.Protocol, queryParams)
-	return s.proxyWithRelogin(ctx, account, password, cookies, method, vpnURL, formBody, headers)
 }

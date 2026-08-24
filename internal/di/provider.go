@@ -32,6 +32,7 @@ import (
 	"github.com/domye/campus/internal/shared"
 	statusIF "github.com/domye/campus/internal/status/interfaces"
 	userIF "github.com/domye/campus/internal/user/interfaces"
+	"github.com/domye/campus/internal/vpncas"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/gopool"
@@ -109,7 +110,7 @@ func initRepos(in *Input) *repos {
 func initServices(in *Input, r *repos) *services {
 	proxyURL := in.Config.Client.HTTPProxy
 
-	vpnCasSvc := vpncasApp.NewService(in.ClientFactory.NewVpnCasClient(), r.extSysUserDB, r.extSysUserCred)
+	vpnCasSvc := vpncasApp.NewService(vpncas.NewVpnCasClient(in.ClientFactory.SharedTransport(), proxyURL), r.extSysUserDB, r.extSysUserCred)
 
 	mailSvc, err := mail.NewService(in.Config, in.ClientFactory.MailClient(), in.Templates.VerificationCode, r.kvCache, r.userDB)
 	if err != nil {

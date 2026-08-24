@@ -1,42 +1,42 @@
 package application
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"strings"
 
-	"net/url"
-
 	"github.com/domye/campus/internal/client"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
+	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
 // JwxtProxyRequest jwxt 业务代理请求参数。
 // LoginAccount/LoginPassword 为 jwxt session 过期时的重登凭证（forceVpn 模式等于 VPN 凭证）。
 type JwxtProxyRequest struct {
-	VpnUser        string
-	VpnPass        string
-	Method         string
-	Path           string
-	Params         map[string]string
-	LoginAccount   string
-	LoginPassword  string
+	VpnUser       string
+	VpnPass       string
+	Method        string
+	Path          string
+	Params        map[string]string
+	LoginAccount  string
+	LoginPassword string
 }
 
 // JwxtAdapter 教务系统 VPN 适配器。
 // 封装 jwxt 特有的 SSO/表单登录与业务请求编排，VPN Core 不再包含教务系统语义。
 type JwxtAdapter struct {
 	vpn VpnSessionManager
+	cas *casCoordinator
 }
 
 // NewJwxtAdapter 创建教务系统 VPN 适配器。
 func NewJwxtAdapter(vpn VpnSessionManager) *JwxtAdapter {
-	return &JwxtAdapter{vpn: vpn}
+	return &JwxtAdapter{vpn: vpn, cas: newCasCoordinator(vpn)}
 }
 
 // JwxtRequest 通过 VPN 代理请求 jwxt 业务接口，session 过期自动 SSO/表单重登。
@@ -80,27 +80,18 @@ func (a *JwxtAdapter) LoginVPN(ctx context.Context, sysUserAccount, password, vp
 // ---------- SSO 登录 ----------
 
 func (a *JwxtAdapter) loginViaSSO(ctx context.Context, vpnUser, vpnPass string, vpnCookies map[string]string) (map[string]string, error) {
-	// 1. 初始化 jwxt 上游会话
-	a.vpn.SyncCookies(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
-
-	// 2. 访问 cas.ahut.edu.cn/cas/login 触发 CAS→jwxt SSO 自动登录
-	casInfo, ok := vpncasDomain.VpnHashMapping["casSSO"]
-	if !ok {
-		return nil, errors.New("缺少 casSSO 映射")
-	}
-	service := url.QueryEscape(vpncasDomain.SsoServicePath)
-	casURL := buildCasLoginURL(casInfo, service)
-	body, err := a.vpn.ProxyRaw(ctx, "GET", casURL, vpnCookies, nil, nil)
+	// 1. 协调器触发 CAS→jwxt SSO：同步上游 + buildCasLoginURL(casSSO) + 取 body
+	body, err := a.cas.jwxtSSOBody(ctx, vpnUser, vpnPass, vpnCookies)
 	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "SSO 触发请求失败", err)
+		return nil, err
 	}
 
-	// 3. 校验 SSO 是否成功
+	// 2. 业务判定：SSO 是否已生效
 	if !isJwxtLoggedInBody(body) {
 		return nil, errors.New("SSO 自动登录未生效")
 	}
 
-	// 4. 强制同步 post-auth cookies（跳过 pre-auth 缓存）
+	// 3. 强制同步 post-auth cookies（跳过 pre-auth 缓存）
 	postAuthCookies := a.vpn.ForceSyncCookies(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
 	return mergeCookieMaps(vpnCookies, postAuthCookies), nil
 }
@@ -112,8 +103,8 @@ func (a *JwxtAdapter) loginViaForm(ctx context.Context, sysUserAccount, password
 
 	loginForm := map[string]string{
 		"userAccount": sysUserAccount, "userPassword": "",
-		"encoded":     client.BuildEncoded(sysUserAccount, password),
-		"pwdstr1":     "", "pwdstr2": "",
+		"encoded": client.BuildEncoded(sysUserAccount, password),
+		"pwdstr1": "", "pwdstr2": "",
 	}
 
 	loginBody, err := a.vpn.ProxyRaw(ctx, "POST",
@@ -153,4 +144,9 @@ func isJwxtLoggedInBody(body []byte) bool {
 		!strings.Contains(s, "<title>登录</title>")
 }
 
-
+// IsJwxtSessionExpired 检查 jwxt 响应是否表示 session 过期（供 jwxt 模块与 Proxy.IsExpired 使用）。
+func IsJwxtSessionExpired(body []byte) bool {
+	return bytes.Contains(body, []byte("<title>登录</title>")) ||
+		bytes.Contains(body, []byte("LoginToXk")) ||
+		bytes.Contains(body, []byte("请先登录系统"))
+}

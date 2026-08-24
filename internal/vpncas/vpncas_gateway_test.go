@@ -1,4 +1,4 @@
-package client
+package vpncas
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/testutil"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/go-resty/resty/v2"
@@ -63,7 +64,7 @@ func newVpnCasTestClient(t *testing.T, srv *httptest.Server) *VpnCasClient {
 	t.Helper()
 	tr := testutil.NewRoutingTransport(t, srv)
 	return &VpnCasClient{
-		BaseClient: NewBaseClient(resty.New().SetTransport(tr).SetTimeout(10 * time.Second)),
+		BaseClient: client.NewBaseClient(resty.New().SetTransport(tr).SetTimeout(10 * time.Second)),
 		locationClient: &http.Client{
 			Timeout:       vpnLocationTimeout,
 			Transport:     tr,
@@ -82,7 +83,7 @@ func TestVpnCasLoginFlowSuccess(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "ticket-xyz", cookies["wengine_vpn_ticket_cas"])
-	assert.Equal(t, VpnUpstreamIPDefault, cookies["wrdvpn_upstream_ip"])
+	assert.Equal(t, client.VpnUpstreamIPDefault, cookies["wrdvpn_upstream_ip"])
 	assert.Equal(t, "0", cookies["show_vpn"])
 }
 
@@ -104,7 +105,7 @@ func TestVpnCasLoginFlowCaptchaRequired(t *testing.T) {
 
 	_, err := c.LoginFlow(context.Background(), "20260001", "secret")
 
-	require.ErrorIs(t, err, ErrCaptchaRequired)
+	require.ErrorIs(t, err, client.ErrCaptchaRequired)
 }
 
 // TestVpnCasLoginFlowBadCredentials 账号密码错误时透传 CAS 错误消息。
@@ -242,8 +243,3 @@ func TestVpnCasGetLocation(t *testing.T) {
 	assert.Equal(t, "https://vpncas.ahut.edu.cn/login?ticket=ST-9", loc)
 }
 
-// TestVpnCasGetVpnBaseURL 返回 VPN 网关基础地址常量。
-func TestVpnCasGetVpnBaseURL(t *testing.T) {
-	c := newVpnCasTestClient(t, newVpnCasTestServer(t, "success"))
-	assert.Equal(t, vpncasDomain.VpnCasBaseURL, c.GetVpnBaseURL())
-}

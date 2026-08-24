@@ -146,6 +146,10 @@ func (v *stubVpnSessionManager) DeleteCredential(context.Context, string, string
 	return nil
 }
 
+func (v *stubVpnSessionManager) LoginAndSync(context.Context, vpncasApp.LoginSyncRequest) (map[string]string, error) {
+	return nil, nil
+}
+
 var _ vpncasApp.VpnSessionManager = (*stubVpnSessionManager)(nil)
 
 // ---------- ExtUserRepoInterface 替身 ----------
