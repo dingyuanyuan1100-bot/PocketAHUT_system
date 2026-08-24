@@ -5,10 +5,10 @@ import (
 	"net/url"
 
 	"github.com/domye/campus/internal/client"
+	"github.com/domye/campus/internal/credential"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/ttlcache"
-	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
 	"golang.org/x/sync/singleflight"
@@ -36,15 +36,15 @@ type VpnAppAdapter interface {
 
 // Service 教务系统业务层，负责会话管理和请求编排
 type Service struct {
-	jwxtClient     JwxtGateway
-	vpnSession     vpncasApp.VpnSessionManager // nil 表示直连模式
-	vpnAdapter     VpnAdapter                   // 教务系统 VPN 登录 adapter
-	vpnAppAdapter  VpnAppAdapter                 // jwxtapp 代理 adapter
-	extSysUserRepo extSysUserDB.ExtUserRepoInterface
-	sysCredRepo    extSysUserCache.SysCredentialRepoInterface
-	jwxtCacheRepo  jwxtCache.JwxtCacheRepoInterface
-	credMgr        *client.CredentialManager
-	forceVpn       bool
+	jwxtClient    JwxtGateway
+	vpnSession    vpncasApp.VpnSessionManager // nil 表示直连模式
+	vpnAdapter    VpnAdapter                   // 教务系统 VPN 登录 adapter
+	vpnAppAdapter VpnAppAdapter                 // jwxtapp 代理 adapter
+	credResolver  *credential.Resolver
+	sysCredRepo   extSysUserCache.SysCredentialRepoInterface
+	jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface
+	credMgr       *client.CredentialManager
+	forceVpn      bool
 
 	tokenCache *ttlcache.Cache[string]
 	tokenGroup singleflight.Group
@@ -52,19 +52,19 @@ type Service struct {
 
 // NewService 新建教务系统服务
 // vpnSession 为 nil 时走直连，非 nil 时走 VPN 代理。
-func NewService(jwxtClient JwxtGateway, vpnSession vpncasApp.VpnSessionManager, vpnAdapter VpnAdapter, vpnAppAdapter VpnAppAdapter, extSysUserRepo extSysUserDB.ExtUserRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface, jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface, forceVpn bool) *Service {
+func NewService(jwxtClient JwxtGateway, vpnSession vpncasApp.VpnSessionManager, vpnAdapter VpnAdapter, vpnAppAdapter VpnAppAdapter, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface, jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface, forceVpn bool) *Service {
 	credMgr := client.NewSysCredentialManager(extSysUserCache.JwxtSysCode, extSysUserCache.TokenRepo{Inner: sysCredRepo})
 	return &Service{
-		jwxtClient:     jwxtClient,
-		vpnSession:     vpnSession,
-		vpnAdapter:     vpnAdapter,
-		vpnAppAdapter:  vpnAppAdapter,
-		extSysUserRepo: extSysUserRepo,
-		sysCredRepo:    sysCredRepo,
-		jwxtCacheRepo:  jwxtCacheRepo,
-		credMgr:        credMgr,
-		forceVpn:       forceVpn,
-		tokenCache:     ttlcache.New[string](jwxtAppTokenCacheMax),
+		jwxtClient:    jwxtClient,
+		vpnSession:    vpnSession,
+		vpnAdapter:    vpnAdapter,
+		vpnAppAdapter: vpnAppAdapter,
+		credResolver:  credResolver,
+		sysCredRepo:   sysCredRepo,
+		jwxtCacheRepo: jwxtCacheRepo,
+		credMgr:       credMgr,
+		forceVpn:      forceVpn,
+		tokenCache:    ttlcache.New[string](jwxtAppTokenCacheMax),
 	}
 }
 
@@ -77,7 +77,7 @@ func (s *Service) JwxtRequest(ctx context.Context, userID, method, path string, 
 		return s.jwxtRequestViaVPN(ctx, userID, method, path, params)
 	}
 
-	sysUser, err := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, extSysUserCache.JwxtSysCode)
+	sysUser, err := s.credResolver.GetBinding(ctx, userID, extSysUserCache.JwxtSysCode)
 	if err != nil {
 		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "未绑定教务系统")
 	}

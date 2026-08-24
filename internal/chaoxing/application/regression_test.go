@@ -14,8 +14,9 @@ import (
 // 修复前 GetCourses 等所有业务接口因该 bug 永远返回错误。
 func TestResolveChaoxingCredsSuccess(t *testing.T) {
 	userRepo := &stubExtUserRepo{user: boundChaoxingUser(t)}
+	resolver := credential.NewResolver(userRepo)
 
-	username, password, err := credential.ResolveCredsByUserID(context.Background(), userRepo, "u1", extSysUserCache.ChaoxingSysCode, "请先绑定学习通账号")
+	username, password, err := resolver.ResolveByUserID(context.Background(), "u1", extSysUserCache.ChaoxingSysCode, "请先绑定学习通账号")
 
 	require.NoError(t, err)
 	require.Equal(t, "stu", username)

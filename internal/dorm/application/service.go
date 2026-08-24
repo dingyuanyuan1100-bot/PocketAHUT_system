@@ -4,10 +4,10 @@ import (
 	"context"
 
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/shared"
 	sharedDomain "github.com/domye/campus/internal/shared/domain"
 	dormDB "github.com/domye/campus/storage/database/dorm"
-	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
 )
@@ -26,19 +26,19 @@ type Service struct {
 	dormGateway    DormGateway
 	recorder       shared.Recorder
 	dormRepo       dormDB.DormRepoInterface
-	extSysUserRepo extSysUserDB.ExtUserRepoInterface
+	credResolver   *credential.Resolver
 	sysCredRepo    extSysUserCache.SysCredentialRepoInterface
 }
 
 // NewService 创建宿舍领域服务
-func NewService(cfg *config.Config, gateway DormGateway, recorder shared.Recorder, dormRepo dormDB.DormRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
+func NewService(cfg *config.Config, gateway DormGateway, recorder shared.Recorder, dormRepo dormDB.DormRepoInterface, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
 	return &Service{
-		cfg:            cfg,
-		dormGateway:    gateway,
-		recorder:       recorder,
-		dormRepo:       dormRepo,
-		extSysUserRepo: extSysUserRepo,
-		sysCredRepo:    sysCredRepo,
+		cfg:          cfg,
+		dormGateway:  gateway,
+		recorder:     recorder,
+		dormRepo:     dormRepo,
+		credResolver: credResolver,
+		sysCredRepo:  sysCredRepo,
 	}
 }
 

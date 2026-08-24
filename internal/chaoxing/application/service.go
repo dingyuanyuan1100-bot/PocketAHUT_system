@@ -11,7 +11,6 @@ import (
 	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
-	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	logDB "github.com/domye/campus/storage/database/log"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
@@ -28,17 +27,17 @@ type Gateway interface {
 type Service struct {
 	client         Gateway
 	credMgr        *client.CredentialManager
-	extSysUserRepo extSysUserDB.ExtUserRepoInterface
+	credResolver   *credential.Resolver
 }
 
 // NewService 创建学习通服务。
-func NewService(gw Gateway, sysCredRepo extSysUserCache.SysCredentialRepoInterface, extSysUserRepo extSysUserDB.ExtUserRepoInterface) *Service {
+func NewService(gw Gateway, sysCredRepo extSysUserCache.SysCredentialRepoInterface, credResolver *credential.Resolver) *Service {
 	// 凭证管理：token 为 JSON 序列化的 cookies map（与既有存储格式一致）。
 	credMgr := client.NewSysCredentialManager(extSysUserCache.ChaoxingSysCode, extSysUserCache.TokenRepo{Inner: sysCredRepo})
 	return &Service{
-		client:         gw,
-		credMgr:        credMgr,
-		extSysUserRepo: extSysUserRepo,
+		client:       gw,
+		credMgr:      credMgr,
+		credResolver: credResolver,
 	}
 }
 
@@ -67,7 +66,7 @@ func (s *Service) loginAndCache(ctx context.Context, username, password, userID 
 // ---------- 凭证管理 ----------
 
 func (s *Service) ensureCookies(ctx context.Context, userID string, force bool) (map[string]string, error) {
-	username, password, err := credential.ResolveCredsByUserID(ctx, s.extSysUserRepo, userID, extSysUserCache.ChaoxingSysCode, "请先绑定学习通账号")
+	username, password, err := s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.ChaoxingSysCode, "请先绑定学习通账号")
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +103,7 @@ func (s *Service) BindChaoxing(ctx context.Context, userID, username, password s
 		return fmt.Errorf("学习通登录验证失败: %w", err)
 	}
 
-	if appErr := credential.SaveSysCredPassword(ctx, s.extSysUserRepo, userID, extSysUserCache.ChaoxingSysCode, username, password); appErr != nil {
+	if appErr := s.credResolver.Save(ctx, userID, extSysUserCache.ChaoxingSysCode, username, password); appErr != nil {
 		return appErr
 	}
 

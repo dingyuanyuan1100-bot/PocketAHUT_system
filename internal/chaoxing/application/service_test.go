@@ -160,7 +160,7 @@ var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 
 // newChaoxingService 构造学习通服务（使用真实 NewService 覆盖构造路径）。
 func newChaoxingService(gw Gateway, userRepo *stubExtUserRepo, credRepo *stubSysCredRepo) *Service {
-	return NewService(gw, credRepo, userRepo)
+	return NewService(gw, credRepo, credential.NewResolver(userRepo))
 }
 
 // boundChaoxingUser 构造已绑定用户（含加密密码）。

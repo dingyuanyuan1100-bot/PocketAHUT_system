@@ -321,7 +321,7 @@ func newJwxtHandler(gateway *stubJwxtGateway, repo *stubExtUserRepo, cache *stub
 	if len(opts) > 0 {
 		appAdapter = opts[0]
 	}
-	svc := application.NewService(gateway, vpn, &stubVpnLoginAdapter{}, appAdapter, repo, newStubSysCredRepo(), cache, false)
+	svc := application.NewService(gateway, vpn, &stubVpnLoginAdapter{}, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), cache, false)
 	return NewHandler(svc)
 }
 

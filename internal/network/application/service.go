@@ -9,7 +9,6 @@ import (
 	"github.com/domye/campus/internal/network/domain"
 	"github.com/domye/campus/internal/network/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
-	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
@@ -21,18 +20,23 @@ type DrComGateway interface {
 // Service 校园网自助服务业务层
 type Service struct {
 	drcom        DrComGateway
-	extSysUserDB extSysUserDB.ExtUserRepoInterface
+	credResolver *credential.Resolver
 	sysCredRepo  extSysUserCache.SysCredentialRepoInterface
 }
 
 // NewService 新建校园网自助服务
-func NewService(drcom DrComGateway, extSysUserDB extSysUserDB.ExtUserRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
-	return &Service{drcom: drcom, extSysUserDB: extSysUserDB, sysCredRepo: sysCredRepo}
+func NewService(drcom DrComGateway, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
+	return &Service{drcom: drcom, credResolver: credResolver, sysCredRepo: sysCredRepo}
+}
+
+// resolveVPNCreds 解析 VPN 凭证，所有业务方法的公共前置步骤。
+func (s *Service) resolveVPNCreds(ctx context.Context, userID string) (account, password string, err error) {
+	return s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
 }
 
 // GetAccountStatus 查询账户状态
 func (s *Service) GetAccountStatus(ctx context.Context, userID string) (*domain.AccountStatus, error) {
-	vpnUser, vpnPass, err := credential.ResolveCredsByUserID(ctx, s.extSysUserDB, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
+	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +53,7 @@ func (s *Service) GetAccountStatus(ctx context.Context, userID string) (*domain.
 
 // GetLoginHistory 查询上网记录
 func (s *Service) GetLoginHistory(ctx context.Context, userID string) ([]domain.LoginHistoryItem, error) {
-	vpnUser, vpnPass, err := credential.ResolveCredsByUserID(ctx, s.extSysUserDB, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
+	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +73,7 @@ func (s *Service) GetLoginHistory(ctx context.Context, userID string) ([]domain.
 
 // GetOnlineDevices 查询在线设备
 func (s *Service) GetOnlineDevices(ctx context.Context, userID string) ([]domain.OnlineDevice, error) {
-	vpnUser, vpnPass, err := credential.ResolveCredsByUserID(ctx, s.extSysUserDB, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
+	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +93,7 @@ func (s *Service) GetOnlineDevices(ctx context.Context, userID string) ([]domain
 
 // GetBoundDevices 查询绑定设备
 func (s *Service) GetBoundDevices(ctx context.Context, userID string) ([]domain.BoundDevice, error) {
-	vpnUser, vpnPass, err := credential.ResolveCredsByUserID(ctx, s.extSysUserDB, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
+	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx, userID)
 	if err != nil {
 		return nil, err
 	}

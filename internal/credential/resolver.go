@@ -32,3 +32,10 @@ func (r *Resolver) ResolveByUsername(ctx context.Context, username, sysCode, not
 func (r *Resolver) Save(ctx context.Context, userID, sysCode, account, password string) *apperror.AppError {
 	return SaveSysCredPassword(ctx, r.repo, userID, sysCode, account, password)
 }
+
+// GetBinding 按 userID 查询子系统绑定记录（不解密，用于读取 vpnEnabled 等配置状态）。
+func (r *Resolver) GetBinding(ctx context.Context, userID, sysCode string) (*extSysUserDB.SysUser, error) {
+	return r.repo.GetSysUserByUserID(ctx, userID, sysCode)
+}
+
+

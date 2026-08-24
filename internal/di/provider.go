@@ -11,6 +11,7 @@ import (
 	chaoxingIF "github.com/domye/campus/internal/chaoxing/interfaces"
 	classroomIF "github.com/domye/campus/internal/classroom/interfaces"
 	"github.com/domye/campus/internal/client"
+	"github.com/domye/campus/internal/credential"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	dormIF "github.com/domye/campus/internal/dorm/interfaces"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
@@ -110,7 +111,10 @@ func initRepos(in *Input) *repos {
 func initServices(in *Input, r *repos) *services {
 	proxyURL := in.Config.Client.HTTPProxy
 
-	vpnCasSvc := vpncasApp.NewService(vpncas.NewVpnCasClient(in.ClientFactory.SharedTransport(), proxyURL), r.extSysUserDB, r.extSysUserCred)
+	// 凭证解析器：封装 extSysUserRepo 依赖，各业务模块通过 seam 依赖此 module。
+	credResolver := credential.NewResolver(r.extSysUserDB)
+
+	vpnCasSvc := vpncasApp.NewService(vpncas.NewVpnCasClient(in.ClientFactory.SharedTransport(), proxyURL), credResolver, r.extSysUserCred)
 
 	mailSvc, err := mail.NewService(in.Config, in.ClientFactory.MailClient(), in.Templates.VerificationCode, r.kvCache, r.userDB)
 	if err != nil {
@@ -118,7 +122,7 @@ func initServices(in *Input, r *repos) *services {
 		return nil
 	}
 
-	dormSvc := dormApp.NewService(in.Config, in.ClientFactory.NewDormClient(), in.Recorder, r.dormDB, r.extSysUserDB, r.extSysUserCred)
+	dormSvc := dormApp.NewService(in.Config, in.ClientFactory.NewDormClient(), in.Recorder, r.dormDB, credResolver, r.extSysUserCred)
 	elecClient := client.NewElectricityClient(in.ClientFactory.SharedTransport(), r.extSysUserCred, proxyURL, in.Config.Electricity.Username, in.Config.Electricity.Password)
 	electricitySvc := electricityApp.NewService(&elecClient, r.dormDB)
 
@@ -127,15 +131,15 @@ func initServices(in *Input, r *repos) *services {
 	jwxtAppAdapter := vpncasApp.NewJwxtAppAdapter(vpnCasSvc)
 	drcomAdapter := vpncasApp.NewDrComAdapter(vpnCasSvc)
 
-	jwxtSvc := jwxtApp.NewService(in.ClientFactory.NewJwxtClient(), vpnCasSvc, jwxtAdapter, jwxtAppAdapter, r.extSysUserDB, r.extSysUserCred, r.jwxtCache, in.Config.Client.JwxtVpnEnabled)
+	jwxtSvc := jwxtApp.NewService(in.ClientFactory.NewJwxtClient(), vpnCasSvc, jwxtAdapter, jwxtAppAdapter, credResolver, r.extSysUserCred, r.jwxtCache, in.Config.Client.JwxtVpnEnabled)
 
 	chaoxingSvc := chaoxingApp.NewService(
 		in.ClientFactory.NewChaoxingClient(time.Duration(in.Config.Chaoxing.Timeout)*time.Second),
 		r.extSysUserCred,
-		r.extSysUserDB,
+		credResolver,
 	)
 
-	networkSvc := networkApp.NewService(drcomAdapter, r.extSysUserDB, r.extSysUserCred)
+	networkSvc := networkApp.NewService(drcomAdapter, credResolver, r.extSysUserCred)
 
 	return &services{
 		vpnCasSvc:      vpnCasSvc,
