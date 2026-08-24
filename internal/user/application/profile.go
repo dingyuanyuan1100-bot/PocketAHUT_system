@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/internal/shared/dbutil"
 	"github.com/domye/campus/pkg/password"
 	"github.com/domye/campus/pkg/strutil"
 )
@@ -40,7 +40,7 @@ func (s *Service) UpdateProfile(ctx context.Context, userID string, req *UpdateP
 		updates["username"] = userName
 	}
 	if err := s.userRepo.UpdateUserProfile(ctx, uid, updates); err != nil {
-		if infrastructure.IsDuplicateKeyError(err) {
+		if dbutil.IsDuplicateKeyError(err) {
 			return nil, errors.New("用户名已存在")
 		}
 		return nil, fmt.Errorf("更新资料失败: %w", err)

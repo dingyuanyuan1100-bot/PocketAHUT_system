@@ -1,4 +1,4 @@
-package client
+package vpncas
 
 import (
 	"context"
@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/domye/campus/internal/client"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	"github.com/domye/campus/pkg/constants"
@@ -21,47 +22,26 @@ import (
 	"golang.org/x/net/publicsuffix"
 )
 
-
 const vpnLocationTimeout = 30 * time.Second
 
-// ErrCaptchaRequired 验证码已启用，需要在浏览器中完成登录
-var ErrCaptchaRequired = errors.New("验证码已启用，请在浏览器中完成登录")
-
-// VpnUpstreamIPDefault 默认 VPN 上游 IP（wrdvpn_upstream_ip cookie 兜底值）
-const VpnUpstreamIPDefault = "10.83.0.3"
-
-// VpnCasGateway VPN 网关 HTTP 客户端接口。
-type VpnCasGateway interface {
-	// LoginFlow 执行 CAS 登录流程，返回登录成功的 cookies（不含 Redis 持久化）
-	LoginFlow(ctx context.Context, sysUserAccount, password string) (map[string]string, error)
-	// CookieSyncRequest 执行一次 Cookie 同步 HTTP 请求，返回原始响应体
-	CookieSyncRequest(ctx context.Context, cookies map[string]string, host, scheme, path string) ([]byte, error)
-	// ProxyRequest 执行一次 VPN 代理请求（不含会话管理和重试）
-	ProxyRequest(ctx context.Context, method, vpnURL string, cookies map[string]string, formBody, headers map[string]string) ([]byte, error)
-	// TriggerSession 触发目标系统的 VPN 会话初始化
-	TriggerSession(ctx context.Context, cookies map[string]string, host, scheme string)
-	// GetLocation 执行一次不跟随重定向的 GET，返回响应头 Location（用于 CAS ticket 提取）
-	GetLocation(ctx context.Context, cookies map[string]string, url string) (string, error)
-}
-
-// 编译期断言：VpnCasClient 实现 VpnCasGateway 接口
-var _ VpnCasGateway = (*VpnCasClient)(nil)
+// 编译期断言：VpnCasClient 实现 client.VpnCasGateway 接口
+var _ client.VpnCasGateway = (*VpnCasClient)(nil)
 
 // VpnCasClient VPN 网关 HTTP 客户端，只负责请求发送，不负责业务编排
 type VpnCasClient struct {
-	BaseClient
+	client.BaseClient
 	locationClient *http.Client
 	transport      *http.Transport
 	proxyURL       string
 }
 
 // NewVpnCasClient 创建 VPN 网关客户端
-func NewVpnCasClient(transport *http.Transport, proxyURL string) *VpnCasClient {
+func NewVpnCasClient(transport *http.Transport, proxyURL string) client.VpnCasGateway {
 	// 主 client 不绑定 transport（连接池默认），transport 仅供登录/302 场景的独立 client 使用。
-	client := httputil.NewRestyClient("", nil, proxyURL, map[string]string{"User-Agent": constants.UA})
+	rc := httputil.NewRestyClient("", nil, proxyURL, map[string]string{"User-Agent": constants.UA})
 
 	return &VpnCasClient{
-		BaseClient: NewBaseClient(client),
+		BaseClient: client.NewBaseClient(rc),
 		locationClient: &http.Client{
 			Timeout:       vpnLocationTimeout,
 			Transport:     transport,
@@ -105,7 +85,7 @@ func (c *VpnCasClient) LoginFlow(ctx context.Context, sysUserAccount, password s
 	}
 	if !hasUpstream {
 		jar.SetCookies(u, []*http.Cookie{
-			{Name: "wrdvpn_upstream_ip", Value: VpnUpstreamIPDefault},
+			{Name: "wrdvpn_upstream_ip", Value: client.VpnUpstreamIPDefault},
 		})
 	}
 
@@ -122,9 +102,9 @@ func (c *VpnCasClient) LoginFlow(ctx context.Context, sysUserAccount, password s
 // CookieSyncRequest 执行一次 Cookie 同步 HTTP 请求，返回原始响应体
 func (c *VpnCasClient) CookieSyncRequest(ctx context.Context, cookies map[string]string, host, scheme, path string) ([]byte, error) {
 	req := c.NewRequest(ctx,
-		WithCookies(cookies),
-		WithHeaders(map[string]string{"Referer": vpncasDomain.VpnCasBaseURL + "/"}),
-		WithQuery(map[string]string{
+		client.WithCookies(cookies),
+		client.WithHeaders(map[string]string{"Referer": vpncasDomain.VpnCasBaseURL + "/"}),
+		client.WithQuery(map[string]string{
 			"method":        "get",
 			"host":          host,
 			"scheme":        scheme,
@@ -146,7 +126,7 @@ func (c *VpnCasClient) ProxyRequest(ctx context.Context, method, vpnURL string, 
 }
 
 // proxyRequestWithClient 使用指定的 BaseClient 执行 VPN 代理请求，供自定义超时场景复用。
-func proxyRequestWithClient(b *BaseClient, ctx context.Context, method, vpnURL string, cookies map[string]string, formBody, headers map[string]string) ([]byte, error) {
+func proxyRequestWithClient(b *client.BaseClient, ctx context.Context, method, vpnURL string, cookies map[string]string, formBody, headers map[string]string) ([]byte, error) {
 	ref := vpncasDomain.VpnCasBaseURL + "/"
 	if strings.HasPrefix(vpnURL, vpncasDomain.VpnCasBaseURL+"/") {
 		rest := vpnURL[len(vpncasDomain.VpnCasBaseURL)+1:]
@@ -157,13 +137,23 @@ func proxyRequestWithClient(b *BaseClient, ctx context.Context, method, vpnURL s
 
 	headerOpts := map[string]string{"Referer": ref}
 	maps.Copy(headerOpts, headers)
-	opts := []RequestOption{WithCookies(cookies), WithHeaders(headerOpts)}
+	opts := []client.RequestOption{client.WithCookies(cookies), client.WithHeaders(headerOpts)}
 	if strings.EqualFold(method, "POST") {
-		opts = append(opts, WithHeaders(map[string]string{"Content-Type": "application/x-www-form-urlencoded"}))
-		opts = append(opts, WithBody(vpncasDomain.EncodeKV(formBody)))
+		opts = append(opts, client.WithHeaders(map[string]string{"Content-Type": "application/x-www-form-urlencoded"}))
+		opts = append(opts, client.WithBody(vpncasDomain.EncodeKV(formBody)))
 	}
 
-	resp, err := doByMethod(b.NewRequest(ctx, opts...), method, vpnURL)
+	req := b.NewRequest(ctx, opts...)
+	var resp *resty.Response
+	var err error
+	switch strings.ToUpper(method) {
+	case "GET":
+		resp, err = req.Get(vpnURL)
+	case "POST":
+		resp, err = req.Post(vpnURL)
+	default:
+		return nil, fmt.Errorf("不支持的请求方法: %s", method)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("请求失败: %w", err)
 	}
@@ -179,8 +169,8 @@ func (c *VpnCasClient) TriggerSession(ctx context.Context, cookies map[string]st
 	triggerURL := fmt.Sprintf("%s/%s/%s/", vpncasDomain.VpnCasBaseURL, scheme, hash)
 
 	req := c.NewRequest(ctx,
-		WithCookies(cookies),
-		WithHeaders(map[string]string{"Referer": vpncasDomain.VpnCasBaseURL + "/"}),
+		client.WithCookies(cookies),
+		client.WithHeaders(map[string]string{"Referer": vpncasDomain.VpnCasBaseURL + "/"}),
 	)
 
 	if _, err := req.Get(triggerURL); err != nil {
@@ -207,12 +197,7 @@ func (c *VpnCasClient) GetLocation(ctx context.Context, cookies map[string]strin
 	return resp.Header.Get("Location"), nil
 }
 
-// ---------- 工具函数 ----------
 
-// GetVpnBaseURL 返回 VPN 网关基础地址
-func (c *VpnCasClient) GetVpnBaseURL() string {
-	return vpncasDomain.VpnCasBaseURL
-}
 
 // ---------- CAS 登录流程（内部） ----------
 
@@ -291,7 +276,7 @@ func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, user
 
 		// 检查是否因为验证码导致失败
 		if vpncasParser.IsCaptchaVisible(body) {
-			return ErrCaptchaRequired
+			return client.ErrCaptchaRequired
 		}
 
 		if msg := vpncasParser.ParseLoginError(body); msg != "" {

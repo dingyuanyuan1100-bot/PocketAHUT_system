@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
@@ -320,7 +321,8 @@ func TestGetJwxtGradesWithPlan_AppScoreFill(t *testing.T) {
 		UserID: "u1", SysCode: extSysUserCache.VpnCasSysCode,
 		Username: "vpn1", Password: encryptPwd(t, "vpnpass"),
 	})
-	svc := NewService(g, vpn, repo, newStubSysCredRepo(), &stubJwxtCache{}, false)
+	appAdapter := &stubVpnAppAdapter{body: []byte(appJSON)}
+	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, false)
 
 	grades, err := svc.GetJwxtGradesWithPlan(context.Background(), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1"})
 	require.NoError(t, err)
@@ -353,7 +355,8 @@ func TestGetJwxtGradesWithPlan_PlanFallback(t *testing.T) {
 	cache := &stubJwxtCache{getErr: nil, trainingPlan: []JwxtTrainingPlanItem{
 		{CourseName: "高等数学", Completion: "已修(88)"},
 	}}
-	svc := NewService(g, vpn, repo, newStubSysCredRepo(), cache, false)
+	appAdapter := &stubVpnAppAdapter{body: []byte(appJSON)}
+	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), cache, false)
 
 	grades, err := svc.GetJwxtGradesWithPlan(context.Background(), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1"})
 	require.NoError(t, err)
@@ -383,7 +386,8 @@ func TestGetJwxtGradesWithPlan_NoScoreSource(t *testing.T) {
 	})
 	// 培养方案缓存 miss
 	cache := &stubJwxtCache{getErr: errors.New("miss")}
-	svc := NewService(g, vpn, repo, newStubSysCredRepo(), cache, false)
+	appAdapter := &stubVpnAppAdapter{bodyErr: errors.New("app down")}
+	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), cache, false)
 
 	grades, err := svc.GetJwxtGradesWithPlan(context.Background(), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1"})
 	require.NoError(t, err)

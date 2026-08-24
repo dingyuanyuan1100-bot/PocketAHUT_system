@@ -55,10 +55,6 @@ func (f *ClientFactory) NewClassroomClient() ClassroomClient {
 	return NewClassroomClient(f.SharedTransport(), f.proxyURL)
 }
 
-func (f *ClientFactory) NewVpnCasClient() VpnCasGateway {
-	return NewVpnCasClient(f.SharedTransport(), f.proxyURL)
-}
-
 func (f *ClientFactory) NewJwxtClient() *JwxtClient {
 	return NewJwxtClient(f.SharedTransport(), f.proxyURL)
 }

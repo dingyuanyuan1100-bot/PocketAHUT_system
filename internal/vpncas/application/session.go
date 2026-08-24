@@ -6,34 +6,44 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/url"
 	"time"
 
+	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
-// VpnSessionManager 会话管理接口，供 jwxt 等消费方依赖（替代直接操作底层 Client）
+// VpnSessionManager VPN 核心会话管理接口，仅包含 VPN 系统自身逻辑。
+// 外部系统登录（SSO/form/token）由各 adapter 封装，不在此接口中。
 type VpnSessionManager interface {
 	// EnsureSession 确保有效 VPN 会话，返回 cookies（singleflight 防并发）
 	EnsureSession(ctx context.Context, vpnUser, vpnPass string) (map[string]string, error)
+	// FreshCookies 强制重登后返回新 cookies（供 adapter 内部重试使用）
+	FreshCookies(ctx context.Context, vpnUser, vpnPass string) (map[string]string, error)
 	// SyncCookies 同步目标系统 cookie，自动处理 VPN 会话过期重登
 	SyncCookies(ctx context.Context, vpnUser, vpnPass string, cookies map[string]string, host, scheme, path string) map[string]string
+	// ForceSyncCookies 强制同步（跳过缓存），用于登录后 post-auth 场景
+	ForceSyncCookies(ctx context.Context, vpnUser, vpnPass string, cookies map[string]string, host, scheme, path string) map[string]string
+	// GetLocation 执行一次不跟随重定向的 GET，返回 Location header（供 adapter 提取 CAS ticket）
+	GetLocation(ctx context.Context, cookies map[string]string, url string) (string, error)
+	// LoginAndSync 深操作：确保 VPN 会话 + 同步目标系统 cookie + 按 sysCode 持久化。
+	// 供 adapter 登录目标系统后单次调用，替代 EnsureSession→SyncCookies→SaveCookiesWithCode 三段编排。
+	LoginAndSync(ctx context.Context, req LoginSyncRequest) (map[string]string, error)
+	// DeleteCredential 清除指定系统的凭证缓存（VPN 会话过期时调用，下次 EnsureSession 自动重登）
+	DeleteCredential(ctx context.Context, account, sysCode string) error
+	// SaveCookiesWithCode 按 sysCode 持久化 cookies（供 adapter 保存子系统会话）
+	SaveCookiesWithCode(ctx context.Context, account, sysCode string, cookies map[string]string) error
 	// Proxy 通过 VPN 代理请求，遇登录页/session 过期自动重登重试（重试编排在 vpncas 内部）
 	Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error)
-	// LoginVPN 完成 VPN 侧登录（SSO 优先，表单回退），返回合并 cookies
-	// password 为空时仅走 SSO，失败不回退表单（forceVpn 仅 VPN 绑定场景）
-	LoginVPN(ctx context.Context, sysUserAccount, password string) (map[string]string, error)
-	// LoginJwxtApp 通过 CAS SSO 自动登录 jwxtapp（本科生教务系统 H5），返回 HS512 JWT token
-	// token 约 4 小时有效，业务接口通过 token header 认证
-	LoginJwxtApp(ctx context.Context, vpnUser, vpnPass string) (string, error)
-	// JwxtAppRequest 通过 VPN 代理访问 jwxtapp 业务 API（token header + form-urlencoded）
-	// 401 时自动重登一次；path 为 /njwhd 后的路径（如 /student/termGPA）
-	JwxtAppRequest(ctx context.Context, vpnUser, vpnPass, path string, params url.Values, token string) ([]byte, error)
-	// LoginDrCom 自动认证登录 Dr.COM 校园网自助系统（CAS ticket → idToken → vTokenLogin），返回合并会话 cookies
-	LoginDrCom(ctx context.Context, vpnUser, vpnPass string) (map[string]string, error)
-	// DrComRequest 通过 VPN 代理访问 Dr.COM 业务 API，会话过期自动重登一次
-	DrComRequest(ctx context.Context, vpnUser, vpnPass, method, path string, queryParams url.Values) ([]byte, error)
+	// ProxyRaw 发送一次原始 VPN 代理请求（不含重试/会话管理），供 adapter 内部流程使用
+	ProxyRaw(ctx context.Context, method, url string, cookies map[string]string, formBody, headers map[string]string) ([]byte, error)
+}
+
+// LoginSyncRequest 深操作参数：目标系统登录所需凭证与持久化 sysCode。
+type LoginSyncRequest struct {
+	VpnUser string
+	VpnPass string
+	SysCode string
 }
 
 // VpnProxyRequest VPN 代理请求参数（含重登参数与业务侧过期判定）
@@ -44,11 +54,13 @@ type VpnProxyRequest struct {
 	URL      string
 	FormBody map[string]string
 	Headers  map[string]string
-	// 重登参数：session 过期时调用 LoginVPN(LoginAccount, LoginPassword)
-	LoginAccount  string
-	LoginPassword string
+	// Cookies 调用方已持有的 VPN 会话 cookies（含目标系统同步结果）；nil 时 Proxy 内部 EnsureSession 获取。
+	// VPN 会话失效后自动丢弃并重登，不残留过期 cookies。
+	Cookies map[string]string
 	// IsExpired 业务侧 session 过期判定；nil 表示仅检测 VPN 登录页
 	IsExpired func([]byte) bool
+	// ReLogin 业务侧重登回调：session 过期时由调用方提供重登逻辑，返回新 cookies
+	ReLogin func(ctx context.Context) (map[string]string, error)
 }
 
 // ---------- 内部：会话管理 ----------
@@ -79,7 +91,8 @@ func (s *Service) loadCookiesWithCode(ctx context.Context, account, sysCode, lab
 	return cookies, nil
 }
 
-func (s *Service) saveCookiesWithCode(ctx context.Context, account, sysCode string, cookies map[string]string) error {
+// SaveCookiesWithCode 按 sysCode 持久化 cookies（公开方法，供 adapter 保存子系统会话）。
+func (s *Service) SaveCookiesWithCode(ctx context.Context, account, sysCode string, cookies map[string]string) error {
 	data, err := json.Marshal(cookies)
 	if err != nil {
 		return err
@@ -92,7 +105,7 @@ func (s *Service) loadCookies(ctx context.Context, account string) (map[string]s
 }
 
 func (s *Service) saveCookies(ctx context.Context, account string, cookies map[string]string) error {
-	return s.saveCookiesWithCode(ctx, account, extSysUserCache.VpnCasSysCode, cookies)
+	return s.SaveCookiesWithCode(ctx, account, extSysUserCache.VpnCasSysCode, cookies)
 }
 
 // ---------- 内部：会话管理 ----------
@@ -124,9 +137,9 @@ func (s *Service) reLogin(ctx context.Context, account, password string) error {
 	return err
 }
 
-// freshCookies 强制重登后返回新 cookies（reLogin + 重读）。
+// FreshCookies 强制重登后返回新 cookies（reLogin + 重读）。
 // 支持并发调用（reLogin 经 singleflight 防并发）。
-func (s *Service) freshCookies(ctx context.Context, account, password string) (map[string]string, error) {
+func (s *Service) FreshCookies(ctx context.Context, account, password string) (map[string]string, error) {
 	if err := s.reLogin(ctx, account, password); err != nil {
 		return nil, err
 	}
@@ -135,10 +148,45 @@ func (s *Service) freshCookies(ctx context.Context, account, password string) (m
 
 // refreshCookies 重新登录后更新本地 cookies map
 func (s *Service) refreshCookies(ctx context.Context, account, password string, cookies map[string]string) error {
-	fresh, err := s.freshCookies(ctx, account, password)
+	fresh, err := s.FreshCookies(ctx, account, password)
 	if err != nil {
 		return err
 	}
 	maps.Copy(cookies, fresh)
 	return nil
+}
+
+// ---------- 内部：深操作 ----------
+
+// sysSyncTarget 目标系统 cookie 同步参数（sysCode → 登录后需持久化的目标系统）。
+type sysSyncTarget struct {
+	host   string
+	scheme string
+	path   string
+}
+
+// sysCodeSyncTargets sysCode → 目标系统 cookie 同步参数。
+// 仅登记“登录后需持久化子系统会话”的系统（当前为 Dr.COM）。
+var sysCodeSyncTargets = map[string]sysSyncTarget{
+	extSysUserCache.DrComSysCode: {host: vpncasDomain.DrComHost, scheme: vpncasDomain.DrComScheme, path: "/Self/login"},
+}
+
+// LoginAndSync 深操作：确保 VPN 会话 + 同步目标系统 cookie + 按 sysCode 持久化。
+// 供 adapter 登录目标系统后单次调用，替代 EnsureSession→SyncCookies→SaveCookiesWithCode 三段编排。
+func (s *Service) LoginAndSync(ctx context.Context, req LoginSyncRequest) (map[string]string, error) {
+	target, ok := sysCodeSyncTargets[req.SysCode]
+	if !ok {
+		return nil, fmt.Errorf("未知的系统标识: %s", req.SysCode)
+	}
+	vpnCookies, err := s.EnsureSession(ctx, req.VpnUser, req.VpnPass)
+	if err != nil {
+		return nil, err
+	}
+	if synced := s.cookieSync(ctx, req.VpnUser, req.VpnPass, vpnCookies, target.host, target.scheme, target.path, false); synced != nil {
+		maps.Copy(vpnCookies, synced)
+	}
+	if err := s.SaveCookiesWithCode(ctx, req.VpnUser, req.SysCode, vpnCookies); err != nil {
+		return nil, err
+	}
+	return vpnCookies, nil
 }

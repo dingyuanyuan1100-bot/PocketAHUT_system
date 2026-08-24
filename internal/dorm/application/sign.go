@@ -11,7 +11,6 @@ import (
 	"github.com/domye/campus/pkg/password"
 
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
-	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/logger"
@@ -95,10 +94,15 @@ func (s *Service) getDormTaskInfoRaw(ctx context.Context, sysUserAccount, passwo
 	return &rawResp.Data.DormitoryRegisterVO, nil
 }
 
+// resolveDormCreds 解析晚寝系统凭证，所有业务方法的公共前置步骤。
+func (s *Service) resolveDormCreds(ctx context.Context, userID string) (username, password string, err error) {
+	return s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.DormSysCode, "未绑定晚寝系统")
+}
+
 // GetDormTaskInfo 获取宿舍任务信息。
 // ctx 用于取消传播与超时控制（由 handler 传入请求 context）。
 func (s *Service) GetDormTaskInfo(ctx context.Context, userID string) (*DormTaskInfo, *apperror.AppError) {
-	username, plainPwd, err := infrastructure.ResolveCredsByUserID(ctx, s.extSysUserRepo, userID, extSysUserCache.DormSysCode, "未绑定晚寝系统")
+	username, plainPwd, err := s.resolveDormCreds(ctx, userID)
 	if err != nil {
 		return nil, apperror.AsAppError(err)
 	}
@@ -113,7 +117,7 @@ func (s *Service) GetDormTaskInfo(ctx context.Context, userID string) (*DormTask
 // DoDormSign 执行签到。
 // ctx 用于取消传播与超时控制（由 handler 传入请求 context）。
 func (s *Service) DoDormSign(ctx context.Context, userID string) (*DormSignResult, *apperror.AppError) {
-	username, plainPwd, err := infrastructure.ResolveCredsByUserID(ctx, s.extSysUserRepo, userID, extSysUserCache.DormSysCode, "未绑定晚寝系统")
+	username, plainPwd, err := s.resolveDormCreds(ctx, userID)
 	if err != nil {
 		return nil, apperror.AsAppError(err)
 	}

@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/client"
-	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
@@ -17,7 +16,7 @@ import (
 func (s *Service) finalizeBind(ctx context.Context, userID, sysUserAccount, password string, cookies map[string]string) (*JwxtBindResponse, error) {
 	// 先写持久存储（MySQL），再写缓存（Redis）。
 	// MySQL 成功后 Redis 失败不影响绑定，下次请求自动重新登录。
-	if appErr := infrastructure.SaveSysCredPassword(ctx, s.extSysUserRepo, userID, extSysUserCache.JwxtSysCode, sysUserAccount, password); appErr != nil {
+	if appErr := s.credResolver.Save(ctx, userID, extSysUserCache.JwxtSysCode, sysUserAccount, password); appErr != nil {
 		return nil, appErr
 	}
 	if err := s.credMgr.Save(ctx, sysUserAccount, &client.CachedCredential{Cookies: cookies}); err != nil {
@@ -48,7 +47,7 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 	}
 
 	// 如果已有 VPN 绑定，优先通过 VPN 登录；智慧校园未绑定或失败时兜底直连
-	vpnAccount, _, vpnCredErr := infrastructure.ResolveCredsByUsername(ctx, s.extSysUserRepo, sysUserAccount, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
+	vpnAccount, _, vpnCredErr := s.credResolver.ResolveByUsername(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if vpnCredErr == nil {
 		cookies, loginErr := s.vpnLogin(ctx, sysUserAccount, password)
 		if loginErr == nil {
@@ -67,11 +66,14 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 	return s.finalizeBind(ctx, userID, sysUserAccount, password, cookies)
 }
 
-// vpnLogin 通过 VPN 会话管理接口完成登录（SSO 优先，表单回退）
+// vpnLogin 通过 VPN adapter 完成登录（SSO 优先，表单回退）
 func (s *Service) vpnLogin(ctx context.Context, sysUserAccount, password string) (map[string]string, error) {
-	vpnMgr, err := s.requireVpnManager()
+	if s.vpnAdapter == nil {
+		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "智慧校园服务未初始化")
+	}
+	vpnUser, vpnPass, err := s.credResolver.ResolveByUsername(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if err != nil {
 		return nil, err
 	}
-	return vpnMgr.LoginVPN(ctx, sysUserAccount, password)
+	return s.vpnAdapter.LoginVPN(ctx, sysUserAccount, password, vpnUser, vpnPass)
 }

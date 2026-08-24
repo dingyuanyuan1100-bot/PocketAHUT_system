@@ -15,7 +15,7 @@ import (
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
 	"github.com/domye/campus/internal/shared"
-	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
@@ -42,7 +42,7 @@ func TestMain(m *testing.M) {
 // encryptPwd 用真实加密实现生成密文，保证解密路径真实可达。
 func encryptPwd(t *testing.T, plain string) string {
 	t.Helper()
-	enc, err := infrastructure.EncryptSysPassword(plain)
+	enc, err := credential.EncryptSysPassword(plain)
 	require.NoError(t, err)
 	return enc
 }
@@ -210,7 +210,7 @@ func assertSuccess(t *testing.T, w *httptest.ResponseRecorder) {
 
 // newTestHandler 构造被测 Handler。
 func newTestHandler(gw *stubDormGateway, repo *stubDormRepo, extRepo *stubExtSysUserRepo) *Handler {
-	svc := dormApp.NewService(config.GetConfig(), gw, &stubRecorder{}, repo, extRepo, &stubSysCredRepo{})
+	svc := dormApp.NewService(config.GetConfig(), gw, &stubRecorder{}, repo, credential.NewResolver(extRepo), &stubSysCredRepo{})
 	return NewHandler(svc)
 }
 

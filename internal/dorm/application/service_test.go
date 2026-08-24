@@ -10,7 +10,7 @@ import (
 	"github.com/domye/campus/config"
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
 	"github.com/domye/campus/internal/shared"
-	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/pkg/apperror"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
@@ -31,7 +31,7 @@ func TestMain(m *testing.M) {
 // encryptPwd 用真实加密实现生成密文，保证解密路径真实可达。
 func encryptPwd(t *testing.T, plain string) string {
 	t.Helper()
-	enc, err := infrastructure.EncryptSysPassword(plain)
+	enc, err := credential.EncryptSysPassword(plain)
 	require.NoError(t, err)
 	return enc
 }
@@ -165,7 +165,7 @@ func newTestService(t *testing.T) (*Service, *stubDormGateway, *stubRecorder, *s
 	dormRepo := &stubDormRepo{}
 	extRepo := &stubExtSysUserRepo{}
 	sysCred := &stubSysCredRepo{}
-	svc := NewService(&config.Config{Dorm: config.DormConfig{TaskID: "task-1"}}, gateway, recorder, dormRepo, extRepo, sysCred)
+	svc := NewService(&config.Config{Dorm: config.DormConfig{TaskID: "task-1"}}, gateway, recorder, dormRepo, credential.NewResolver(extRepo), sysCred)
 	return svc, gateway, recorder, dormRepo, extRepo, sysCred
 }
 

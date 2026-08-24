@@ -1,0 +1,107 @@
+package application
+
+import (
+	"context"
+	"encoding/json"
+	"net/url"
+	"regexp"
+
+	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
+	"github.com/domye/campus/pkg/apperror"
+)
+
+// jwxtAppTokenRe 提取 loginSso 返回 HTML 中内嵌的 HS512 JWT token
+var jwxtAppTokenRe = regexp.MustCompile(`casLogin\?token=([^&'"\s]+)`)
+
+// JwxtAppAdapter jwxtapp（本科生教务系统 H5）适配器。
+type JwxtAppAdapter struct {
+	vpn VpnSessionManager
+	cas *casCoordinator
+}
+
+// NewJwxtAppAdapter 创建 jwxtapp 适配器。
+func NewJwxtAppAdapter(vpn VpnSessionManager) *JwxtAppAdapter {
+	return &JwxtAppAdapter{vpn: vpn, cas: newCasCoordinator(vpn)}
+}
+
+// LoginJwxtApp 通过 CAS SSO 自动登录 jwxtapp，返回 HS512 JWT token
+func (a *JwxtAppAdapter) LoginJwxtApp(ctx context.Context, vpnUser, vpnPass string) (string, error) {
+	token, err := a.loginViaSSO(ctx, vpnUser, vpnPass)
+	if err == nil {
+		return token, nil
+	}
+	// 首次 SSO 失败：强制重登 VPN（FreshCookies 持久化新凭证）后重试一次。
+	if _, rerr := a.vpn.FreshCookies(ctx, vpnUser, vpnPass); rerr != nil {
+		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp 登录失败", rerr)
+	}
+	token, retryErr := a.loginViaSSO(ctx, vpnUser, vpnPass)
+	if retryErr != nil {
+		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp SSO 登录失败", retryErr)
+	}
+	return token, nil
+}
+
+// JwxtAppRequest 通过 VPN 代理访问 jwxtapp 业务 API
+func (a *JwxtAppAdapter) JwxtAppRequest(ctx context.Context, vpnUser, vpnPass, path string, params url.Values, token string) ([]byte, error) {
+	body, err := a.jwxtAppPost(ctx, vpnUser, vpnPass, path, params, token)
+	if err != nil {
+		return nil, err
+	}
+	if isJwxtAppUnauthorized(body) {
+		freshToken, terr := a.LoginJwxtApp(ctx, vpnUser, vpnPass)
+		if terr != nil {
+			return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp token 刷新失败", terr)
+		}
+		body, err = a.jwxtAppPost(ctx, vpnUser, vpnPass, path, params, freshToken)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return body, nil
+}
+
+func (a *JwxtAppAdapter) loginViaSSO(ctx context.Context, vpnUser, vpnPass string) (string, error) {
+	// 协调器触发 CAS→jwxtapp SSO：buildCasLoginURL(cas) + Proxy 取 body（凭证经 Proxy 循环 EnsureSession）
+	body, err := a.cas.jwxtAppSSOBody(ctx, vpnUser, vpnPass)
+	if err != nil {
+		return "", err
+	}
+
+	m := jwxtAppTokenRe.FindSubmatch(body)
+	if len(m) < 2 {
+		return "", apperror.NewAppError(apperror.ErrCodeUpstreamError, "jwxtapp SSO 未返回 token")
+	}
+	return string(m[1]), nil
+}
+
+func (a *JwxtAppAdapter) jwxtAppPost(ctx context.Context, vpnUser, vpnPass, path string, params url.Values, token string) ([]byte, error) {
+	base := vpncasDomain.BuildVpnURL(vpncasDomain.JwxtAppHost, vpncasDomain.JwxtAppBasePath+path, vpncasDomain.JwxtAppScheme)
+	if len(params) > 0 {
+		base += "?" + params.Encode()
+	}
+	body, err := a.vpn.Proxy(ctx, VpnProxyRequest{
+		VpnUser: vpnUser,
+		VpnPass: vpnPass,
+		Method:  "POST",
+		URL:     base,
+		Headers: map[string]string{
+			"token":         token,
+			"Content-Type":  "application/x-www-form-urlencoded;charset=UTF-8",
+			"Cache-Control": "no-cache",
+		},
+	})
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp 请求失败", err)
+	}
+	return body, nil
+}
+
+func isJwxtAppUnauthorized(body []byte) bool {
+	var resp struct {
+		Code string `json:"code"`
+	}
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return false
+	}
+	return resp.Code == "401"
+}

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/domye/campus/config"
-	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
@@ -26,7 +26,7 @@ func TestMain(m *testing.M) {
 // encryptPwd 用真实加密实现生成密文，保证 resolveChaoxingCreds 走真实解密路径。
 func encryptPwd(t *testing.T, plain string) string {
 	t.Helper()
-	enc, err := infrastructure.EncryptSysPassword(plain)
+	enc, err := credential.EncryptSysPassword(plain)
 	require.NoError(t, err)
 	return enc
 }
@@ -160,7 +160,7 @@ var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 
 // newChaoxingService 构造学习通服务（使用真实 NewService 覆盖构造路径）。
 func newChaoxingService(gw Gateway, userRepo *stubExtUserRepo, credRepo *stubSysCredRepo) *Service {
-	return NewService(gw, credRepo, userRepo)
+	return NewService(gw, credRepo, credential.NewResolver(userRepo))
 }
 
 // boundChaoxingUser 构造已绑定用户（含加密密码）。
@@ -183,7 +183,7 @@ func TestBindChaoxingSuccess(t *testing.T) {
 	require.NotNil(t, userRepo.upserted)
 	require.Equal(t, "stu", userRepo.upserted.Username)
 	// 保存的密码应为密文，可解密还原。
-	plain, derr := infrastructure.DecryptSysCredPassword(userRepo.upserted.Password)
+	plain, derr := credential.DecryptSysCredPassword(userRepo.upserted.Password)
 	require.Nil(t, derr)
 	require.Equal(t, "secret", plain)
 	// 凭证应写入缓存（key 为用户名）。

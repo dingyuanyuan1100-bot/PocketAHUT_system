@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/shared"
-	infrastructure "github.com/domye/campus/internal/shared/infrastructure"
+	"github.com/domye/campus/internal/shared/dbutil"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/strutil"
 	userDB "github.com/domye/campus/storage/database/user"
@@ -48,7 +48,7 @@ func (s *Service) WeChatLogin(ctx context.Context, code, ip, userAgent string) (
 			if createErr == nil {
 				break
 			}
-			if !infrastructure.IsDuplicateKeyError(createErr) || retry == 3 {
+			if !dbutil.IsDuplicateKeyError(createErr) || retry == 3 {
 				return nil, fmt.Errorf("创建用户失败: %w", createErr)
 			}
 			username = baseUsername + "_" + strutil.GetRandomString(4)
