@@ -7,6 +7,21 @@ import (
 // 实现 pkg/logger.PersistSink。
 // 依赖方向：storage → pkg/logger（合法）；gorm model 与 pkg 条目在此转换。
 
+// failReasonMaxLen 数据库 fail_reason 列的 varchar 长度上限。
+const failReasonMaxLen = 128
+
+// truncateFailReason 截断 fail_reason 到数据库列长度上限。
+func truncateFailReason(s *string) *string {
+	if s == nil {
+		return nil
+	}
+	if len(*s) <= failReasonMaxLen {
+		return s
+	}
+	truncated := (*s)[:failReasonMaxLen]
+	return &truncated
+}
+
 // BatchCreateOperationLogs 批量写入操作日志（pkg/logger 条目 → gorm model）。
 func (r *LogRepo) BatchCreateOperationLogs(entries []logger.OperationLogEntry) error {
 	if len(entries) == 0 {
@@ -44,7 +59,7 @@ func (r *LogRepo) BatchCreateLoginLogs(entries []logger.LoginLogEntry) error {
 			UserAgent:  e.UserAgent,
 			Type:       e.Type,
 			Success:    e.Success,
-			FailReason: e.FailReason,
+			FailReason: truncateFailReason(e.FailReason),
 			CreatedAt:  e.CreatedAt,
 		})
 	}
