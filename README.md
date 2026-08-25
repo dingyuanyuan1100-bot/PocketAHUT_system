@@ -1,96 +1,128 @@
-# Campus Server
+# Campus Backend
 
-安徽工业大学校园服务后端系统
+安徽工业大学校园服务后端，Go + Gin + GORM，提供 REST API 给前端小程序 / H5 / Android 客户端。
 
-## 功能模块
+## 技术栈
 
-| 模块 | 说明 |
+| 组件 | 选型 |
 |------|------|
-| 教务系统 (jwxt) | 课程表查询、成绩查询、考试安排等 |
-| 晚寝签到 (dorm) | 宿舍晚寝签到、签到记录查询 |
-| 电费系统 (electricity) | 电费余额查询、缴费 |
-| 快递服务 (express) | 快递查询、收发管理 |
-| 洗衣服务 (laundry) | 洗衣房预约、设备状态 |
-| 缴费系统 (fee) | 校园缴费服务 |
+| HTTP 框架 | Gin |
+| ORM | GORM (PostgreSQL) |
+| 缓存 | Redis |
+| 认证 | JWT (HS256) |
+| 外部系统客户端 | go-resty + PuerkitoBio/goquery |
+| API 文档 | Swagger (Coco) |
+| 定时任务 | golang.org/x/time/rate + 自建 scheduler |
+
+## 快速开始
+
+```bash
+# 1. 复制配置
+cp configs/config.toml.example configs/config.toml
+cp configs/mail.toml.example configs/mail.toml
+# 编辑 configs/config.toml 填入数据库、Redis、JWT 等配置
+
+# 2. 启动
+go run ./cmd/server
+# 或
+make run
+```
+
+启动后访问 http://localhost:3000/docs 查看 Swagger 文档。
+
+## Makefile 常用命令
+
+```bash
+make run              # 编译并启动
+make test             # 运行测试
+make fmt              # 格式化代码
+make build            # 编译后端二进制
+make admin-build      # 构建管理后台前端
+make build-all        # 全量构建
+make clean            # 清理构建产物
+```
 
 ## 项目结构
 
 ```
-campus
-├── cmd/server/           # 应用入口与 DI 装配
-├── internal/             # 领域模块（interfaces / application / domain / infrastructure）
-│   ├── client/           # 外部系统 HTTP 客户端
-│   ├── di/               # 依赖注入装配
-│   └── <module>/         # 各业务模块（jwxt/dorm/electricity/chaoxing/canteen/...）
-├── config/               # 配置加载
-├── configs/              # 配置文件（config.toml）
-├── middleware/           # 全局中间件（认证/限流/gzip/性能监控）
-├── pkg/                  # 公共库（logger/jwt/httputil/apperror/gopool/...）
-├── router/               # 路由注册
-├── storage/              # 存储层（database / redis 仓库）
-├── assets/               # 前端静态资源（go:embed）
-├── web/                  # 前端构建产物源目录
-├── docs/                 # Swagger 文档
-└── Makefile
+cmd/
+├── server/               # 后端服务入口 & DI 装配
+└── client_gateway/       # 客户端网关入口
+internal/
+├── <module>/             # 业务模块，遵循 DDD 分层：
+│   ├── interfaces/       #   Handler（HTTP 入口）
+│   ├── application/      #   Service（业务编排）
+│   ├── domain/           #   Domain（实体 & 领域逻辑）
+│   └── infrastructure/   #   Infrastructure（外部依赖实现）
+├── client/               # 外部系统 HTTP 客户端（jwxt / dorm / electricity / chaoxing…）
+├── di/                   # 依赖注入装配
+└── shared/               # 跨模块共享代码
+middleware/               # 中间件（auth / admin_auth / cors / gzip / ratelimit / perf_metrics）
+pkg/                      # 通用库
+├── apperror/             #   统一错误类型
+├── crypto/               #   AES 加解密
+├── gopool/               #   并发池
+├── httputil/             #   HTTP 工具函数
+├── jwt/                  #   JWT 签发 & 验证
+├── logger/               #   结构化日志
+├── response/             #   统一响应格式
+├── ttlcache/             #   带 TTL 的内存缓存
+└── …
+router/                   # 路由注册
+storage/
+├── database/             # 数据库仓库（按模块拆分）
+│   ├── migrate.go        #   迁移入口
+│   └── <module>/         #   Model + Repository
+└── redis/                # Redis 仓库（按模块拆分）
+configs/                  # 配置文件（config.toml / mail.toml）
+web/
+├── admin/                # 管理后台前端（React + Vite）
+└── status/               # 状态页前端
 ```
 
-## 快速开始
+## 业务模块
 
-### 环境要求
+| 模块 | 说明 |
+|------|------|
+| jwxt | 教务系统（课程表 / 成绩 / 考试 / 培养方案 / 教材） |
+| dorm | 宿舍晚寝签到 |
+| electricity | 电费查询 |
+| laundry | 洗衣房 |
+| library | 图书检索 |
+| classroom | 空教室查询 |
+| canteen | 食堂菜品 & 评论 |
+| campusmap | 校园地图 & 路线规划 |
+| campusinfo | 校园信息 |
+| news | 校园新闻 |
+| network | 校园网 |
+| calendar | 校历 |
+| chaoxing | 超星学习通 |
+| user | 用户管理 & 认证 |
+| notification | 消息通知 |
+| credential | 外部系统凭证管理 |
+| mail | 邮件服务 |
+| status | 服务状态监控 |
+| perf_metrics | 性能监控 |
 
-- Go 1.21+
-- PostgreSQL 13+
-- Redis 6.0+
+## 配置说明
 
-### 配置
+核心配置项在 `configs/config.toml`：
 
-复制并编辑 `configs/config.toml`：
+- **[app]** — 端口、日志目录、时区
+- **[database]** — PostgreSQL DSN 连接池
+- **[redis]** — Redis 连接串
+- **[auth]** — JWT Secret + 管理员密钥
+- **[client]** — 外部系统代理 & VPN 开关
+- **[scheduler]** — 定时任务（空调低电量提醒等）
+- **[wechat]** — 微信小程序 AppID / Secret
+- **[campus_map]** — 地图路线引擎（disabled / tencent / astar）
 
-```toml
-[app]
-config_version = "1"      # 与程序要求的配置版本一致，否则拒绝启动
-gin_mode = "release"      # 或 debug
-port = 3000
-log_dir = "./logs"
-timezone = "Asia/Shanghai"
-
-[database]
-dsn = "host=localhost user=postgres password=xxx dbname=campus sslmode=disable"
-max_idle_conns = 10
-max_open_conns = 50
-max_lifetime = 1800
-sys_password_encrypt_key = "your_encrypt_key"   # 外部系统密码 AES 加密密钥
-
-[redis]
-conn_string = "redis://localhost:6379/0"
-pool_size = 10
-
-[auth]
-jwt_secret = "your_jwt_secret"
-admin_secret = "your_admin_secret"
-
-# ... 其余模块（dorm/electricity/wechat/rate_limit/scheduler/perf_metrics 等）按需填写
-```
-
-### 运行
+## 测试
 
 ```bash
-# 开发模式（debug=true 时自动生成 Swagger 文档，需要 swag 已安装）
-go run ./cmd/server
-
-# 编译运行
-go build -o campus ./cmd/server
-./campus
+make test
+# 或
+go test ./...
 ```
 
-### API 文档
-
-启动服务后访问：http://localhost:3000/docs
-
-## 技术栈
-
-- **框架**: Gin
-- **ORM**: GORM（PostgreSQL 驱动）
-- **文档**: Swagger (Coco)
-- **缓存**: Redis
-- **认证**: JWT（HS256）
+测试使用 `testutil/` 提供的 mock 工具和 `go-sqlmock` / `miniredis`。
