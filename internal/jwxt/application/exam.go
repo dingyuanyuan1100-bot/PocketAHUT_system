@@ -10,7 +10,6 @@ import (
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/gopool"
 	"github.com/domye/campus/pkg/logger"
-	"github.com/domye/campus/pkg/randutil"
 	"github.com/domye/campus/pkg/timeutil"
 )
 
@@ -28,7 +27,7 @@ func (s *Service) GetJwxtExamSchedule(ctx context.Context, userID string, params
 
 	results = sortAndFilterExams(results)
 
-	if err := s.jwxtCacheRepo.SetExam(ctx, userID, params.Semester, results, 3*time.Hour+randutil.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
+	if err := s.jwxtCacheRepo.SetExam(ctx, userID, params.Semester, results, 3*time.Hour+timeutil.AddRandomTimeShift(-30*time.Minute, 30*time.Minute)); err != nil {
 		logger.SysError("写入考试安排缓存失败: " + err.Error())
 	}
 

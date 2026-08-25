@@ -10,7 +10,7 @@ import (
 	"github.com/domye/campus/internal/news/infrastructure/parser"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/password"
-	"github.com/domye/campus/pkg/randutil"
+	"github.com/domye/campus/pkg/timeutil"
 )
 
 // ---------- 文章正文 ----------
@@ -48,7 +48,7 @@ func (s *Service) GetArticleContent(ctx context.Context, articleURL string, user
 		}
 	}
 
-	if err := s.cacheRepo.SetArticle(ctx, urlHash, viaVPN, content, articleCacheTTL+randutil.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter)); err != nil {
+	if err := s.cacheRepo.SetArticle(ctx, urlHash, viaVPN, content, articleCacheTTL+timeutil.AddRandomTimeShift(-articleCacheJitter, articleCacheJitter)); err != nil {
 		logger.SysError("写入文章内容缓存失败: " + err.Error())
 	}
 	return content, nil

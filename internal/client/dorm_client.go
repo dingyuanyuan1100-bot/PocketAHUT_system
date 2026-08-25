@@ -38,7 +38,7 @@ func (c DormClient) DormLogin(ctx context.Context, sysUserAccount, pwd string) (
 
 	resp, err := c.NewRequest(ctx,
 		WithHeaders(map[string]string{
-			"Authorization": constants.DormBasicAuth,
+			"Authorization": "Basic Zmx5c291cmNlX3dpc2VfYXBwOkRBNzg4YXNkVURqbmFzZF9mbHlzb3VyY2VfZHNkYWREQUlVaXV3cWU=",
 			"Content-Type":  "application/x-www-form-urlencoded",
 		}),
 		WithForm(map[string]string{

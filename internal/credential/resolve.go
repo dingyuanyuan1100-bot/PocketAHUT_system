@@ -31,16 +31,19 @@ func SaveSysCredPassword(ctx context.Context, repo extSysUserDB.ExtUserRepoInter
 // ResolveCredsByUserID 按 userID 查询绑定凭证并解密。
 // notBoundMsg 为未绑定时的完整错误文案。
 func ResolveCredsByUserID(ctx context.Context, repo extSysUserDB.ExtUserRepoInterface, userID, sysCode, notBoundMsg string) (account, password string, err error) {
-	rec, err := repo.GetSysUserByUserID(ctx, userID, sysCode)
-	if err != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, notBoundMsg, err)
-	}
-	return ResolveSysUserCreds(rec)
+	return resolveCreds(ctx, repo.GetSysUserByUserID, userID, sysCode, notBoundMsg)
 }
 
 // ResolveCredsByUsername 按 username 查询绑定凭证并解密。
 func ResolveCredsByUsername(ctx context.Context, repo extSysUserDB.ExtUserRepoInterface, username, sysCode, notBoundMsg string) (account, password string, err error) {
-	rec, err := repo.GetSysUserByUsername(ctx, username, sysCode)
+	return resolveCreds(ctx, repo.GetSysUserByUsername, username, sysCode, notBoundMsg)
+}
+
+// resolveCreds 通用凭证解析：按 finder 查询绑定记录并解密。
+type sysUserFinder func(ctx context.Context, identifier, sysCode string) (*extSysUserDB.SysUser, error)
+
+func resolveCreds(ctx context.Context, finder sysUserFinder, identifier, sysCode, notBoundMsg string) (account, password string, err error) {
+	rec, err := finder(ctx, identifier, sysCode)
 	if err != nil {
 		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, notBoundMsg, err)
 	}

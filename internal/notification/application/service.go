@@ -6,7 +6,7 @@ import (
 	"time"
 
 	notifDomain "github.com/domye/campus/internal/notification/domain"
-	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/logger"
 	notificationDB "github.com/domye/campus/storage/database/notification"
@@ -94,7 +94,7 @@ func (s *Service) Delete(ctx context.Context, id int) error {
 }
 
 // List 通知列表
-func (s *Service) List(ctx context.Context, q *Query) (*apperror.PaginatedRows, error) {
+func (s *Service) List(ctx context.Context, q *Query) (*httputil.PaginatedRows, error) {
 	total, err := s.dbRepo.Count(ctx, q.Status)
 	if err != nil {
 		return nil, fmt.Errorf("查询通知总数失败: %w", err)
@@ -109,7 +109,7 @@ func (s *Service) List(ctx context.Context, q *Query) (*apperror.PaginatedRows, 
 	for i, n := range list {
 		rows[i] = toEntity(&n).ToVO()
 	}
-	return &apperror.PaginatedRows{Total: total, Rows: rows}, nil
+	return &httputil.PaginatedRows{Total: total, Rows: rows}, nil
 }
 
 // GetLatest 获取最新通知

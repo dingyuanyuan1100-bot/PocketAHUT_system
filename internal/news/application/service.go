@@ -10,11 +10,11 @@ import (
 
 	"github.com/domye/campus/pkg/gopool"
 	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/timeutil"
 
 	newsdomain "github.com/domye/campus/internal/news/domain"
 	"github.com/domye/campus/internal/news/infrastructure/parser"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
-	"github.com/domye/campus/pkg/randutil"
 	newsCache "github.com/domye/campus/storage/redis/news"
 	"github.com/go-resty/resty/v2"
 	"golang.org/x/sync/singleflight"
@@ -108,7 +108,7 @@ func (s *Service) GetNews(ctx context.Context, newsType NewsType) ([]NewsItem, e
 			return nil, err
 		}
 
-		if err := s.cacheRepo.SetList(ctx, string(newsType), items, newsListCacheTTL+randutil.AddRandomTimeShift(-2*time.Minute, 2*time.Minute)); err != nil {
+		if err := s.cacheRepo.SetList(ctx, string(newsType), items, newsListCacheTTL+timeutil.AddRandomTimeShift(-2*time.Minute, 2*time.Minute)); err != nil {
 			logger.SysError("写入新闻列表缓存失败: " + err.Error())
 		}
 		return items, nil

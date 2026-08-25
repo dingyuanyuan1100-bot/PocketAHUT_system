@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/strutil"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
@@ -14,9 +15,9 @@ import (
 
 // ---------- 菜品 ----------
 
-func (s *Service) ListDishes(ctx context.Context, q *DishQuery) (*apperror.PaginatedRows, error) {
+func (s *Service) ListDishes(ctx context.Context, q *DishQuery) (*httputil.PaginatedRows, error) {
 	paramsHash := s.cacheRepo.DishesKey(q)
-	var cached apperror.PaginatedRows
+	var cached httputil.PaginatedRows
 	if err := s.cacheRepo.GetDishes(ctx, paramsHash, &cached); err == nil {
 		return &cached, nil
 	}
@@ -34,7 +35,7 @@ func (s *Service) ListDishes(ctx context.Context, q *DishQuery) (*apperror.Pagin
 	for _, r := range tmp {
 		rows = append(rows, toDishVO(r, false))
 	}
-	result := &apperror.PaginatedRows{Total: total, Rows: rows}
+	result := &httputil.PaginatedRows{Total: total, Rows: rows}
 	if err := s.cacheRepo.SetDishes(ctx, paramsHash, result, time.Duration(s.ttlConfig.Dishes)*time.Second); err != nil {
 		logger.SysError("写入菜品列表缓存失败: " + err.Error())
 	}

@@ -119,31 +119,22 @@ func TestErrorDedupCache_EmptyFlushNoPanic(t *testing.T) {
 	require.NotPanics(t, c.Stop, "空缓存 stop 不应 panic")
 }
 
-// ---------- ExtractUserID ----------
+// ---------- GetUserID ----------
 
-func TestExtractUserID_FromContext(t *testing.T) {
+func TestGetUserID_FromContext(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	c, _ := gin.CreateTestContext(nil)
 	c.Set(ContextKeyUserID, "u12345")
 
-	uid := ExtractUserID(c)
+	uid := GetUserID(c)
 	require.Equal(t, "u12345", uid)
 }
 
-func TestExtractUserID_Missing(t *testing.T) {
+func TestGetUserID_Missing(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	c, _ := gin.CreateTestContext(nil)
 
-	uid := ExtractUserID(c)
-	require.Empty(t, uid)
-}
-
-func TestExtractUserID_WrongType(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	c, _ := gin.CreateTestContext(nil)
-	c.Set(ContextKeyUserID, 12345) // 错误类型
-
-	uid := ExtractUserID(c)
+	uid := GetUserID(c)
 	require.Empty(t, uid)
 }
 

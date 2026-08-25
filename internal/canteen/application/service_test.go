@@ -9,6 +9,7 @@ import (
 
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/strutil"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
@@ -104,8 +105,8 @@ type stubCanteenCache struct {
 	setErr         error
 	invalidateErr  error
 	categories     []canteenDB.DishCategory
-	windows        *apperror.PaginatedRows
-	dishes         *apperror.PaginatedRows
+	windows        *httputil.PaginatedRows
+	dishes         *httputil.PaginatedRows
 	compare        *CompareResponse
 	invalidatePrefixes []string
 	setCalls       atomic.Int64
@@ -133,7 +134,7 @@ func (c *stubCanteenCache) GetWindows(_ context.Context, _ string, dest any) err
 	if c.getErr != nil {
 		return c.getErr
 	}
-	if d, ok := dest.(*apperror.PaginatedRows); ok && c.windows != nil {
+	if d, ok := dest.(*httputil.PaginatedRows); ok && c.windows != nil {
 		*d = *c.windows
 	}
 	return nil
@@ -147,7 +148,7 @@ func (c *stubCanteenCache) GetDishes(_ context.Context, _ string, dest any) erro
 	if c.getErr != nil {
 		return c.getErr
 	}
-	if d, ok := dest.(*apperror.PaginatedRows); ok && c.dishes != nil {
+	if d, ok := dest.(*httputil.PaginatedRows); ok && c.dishes != nil {
 		*d = *c.dishes
 	}
 	return nil
@@ -268,7 +269,7 @@ func TestDeleteCategory_DBError(t *testing.T) {
 
 func TestListWindows_CacheHit(t *testing.T) {
 	db := &stubCanteenDB{}
-	cache := &stubCanteenCache{windows: &apperror.PaginatedRows{Total: 1, Rows: []canteenDB.Window{{ID: 9, Name: "麻辣香锅"}}}}
+	cache := &stubCanteenCache{windows: &httputil.PaginatedRows{Total: 1, Rows: []canteenDB.Window{{ID: 9, Name: "麻辣香锅"}}}}
 	svc := newCanteenService(db, cache)
 
 	got, err := svc.ListWindows(context.Background(), &WindowQuery{Page: 1, Size: 10})
@@ -332,7 +333,7 @@ func TestDeleteWindow_DBError(t *testing.T) {
 
 func TestListDishes_CacheHit(t *testing.T) {
 	db := &stubCanteenDB{}
-	cache := &stubCanteenCache{dishes: &apperror.PaginatedRows{Total: 2, Rows: []any{"x"}}}
+	cache := &stubCanteenCache{dishes: &httputil.PaginatedRows{Total: 2, Rows: []any{"x"}}}
 	svc := newCanteenService(db, cache)
 
 	got, err := svc.ListDishes(context.Background(), &DishQuery{})

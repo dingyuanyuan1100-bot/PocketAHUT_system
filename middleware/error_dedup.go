@@ -198,16 +198,6 @@ func (c *ErrorDedupCache) buildDetail(rec *errorRecord) string {
 	return string(b)
 }
 
-// ExtractUserID 从 gin Context 中提取用户 ID（空字符串表示未认证）。
-func ExtractUserID(c *gin.Context) string {
-	if uid, ok := c.Get(ContextKeyUserID); ok {
-		if s, ok := uid.(string); ok {
-			return s
-		}
-	}
-	return ""
-}
-
 // extractErrorMsg 提取完整错误描述：优先 context error detail → 响应体 → status text
 func extractErrorMsg(c *gin.Context, statusCode int, body string) string {
 	if detail, ok := c.Get(string(constants.ContextKeyErrorDetail)); ok {

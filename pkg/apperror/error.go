@@ -126,10 +126,3 @@ func CodeToHttpStatus(code ErrorCode) int {
 		return http.StatusInternalServerError
 	}
 }
-
-// PaginatedRows 统一分页响应
-// Deprecated: 请迁移至分页专用的 response 类型
-type PaginatedRows struct {
-	Total int64 `json:"total"`
-	Rows  any   `json:"rows"`
-}

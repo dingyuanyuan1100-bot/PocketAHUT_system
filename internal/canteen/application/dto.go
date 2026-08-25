@@ -54,7 +54,7 @@ type BatchCreateDishRequest struct {
 }
 
 // ---------- 领域类型别名 ----------
-
+// handler 层直接 import domain 包引用这些类型，此处别名仅供本包 service 代码使用。
 type (
 	DishVO          = domain.DishVO
 	CompareResponse = domain.CompareResponse

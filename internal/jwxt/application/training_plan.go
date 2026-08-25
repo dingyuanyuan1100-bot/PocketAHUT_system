@@ -8,7 +8,7 @@ import (
 	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
-	"github.com/domye/campus/pkg/randutil"
+	"github.com/domye/campus/pkg/timeutil"
 )
 
 // GetJwxtTrainingPlan 查询培养方案，支持缓存和筛选
@@ -33,7 +33,7 @@ func (s *Service) GetJwxtTrainingPlan(ctx context.Context, userID string, filter
 	}
 
 	// 3. 写入缓存（24h + 随机偏移防雪崩）；失败仅记录日志，不影响主流程返回。
-	if err := s.jwxtCacheRepo.SetTrainingPlan(ctx, userID, allItems, 8*time.Hour+randutil.AddRandomTimeShift(-2*time.Hour, 2*time.Hour)); err != nil {
+	if err := s.jwxtCacheRepo.SetTrainingPlan(ctx, userID, allItems, 8*time.Hour+timeutil.AddRandomTimeShift(-2*time.Hour, 2*time.Hour)); err != nil {
 		logger.SysError("写入培养方案缓存失败: " + err.Error())
 	}
 
