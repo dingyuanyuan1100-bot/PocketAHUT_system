@@ -2,6 +2,7 @@ package interfaces
 
 import (
 	userApp "github.com/domye/campus/internal/user/application"
+	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
@@ -32,7 +33,7 @@ func NewSysBindHandler(svc *userApp.Service, coordinator *userApp.BindCoordinato
 // @Description 绑定第三方系统账号
 // @Tags 用户
 // @Security BearerAuth
-// @Param request body userApp.BindRequest true "绑定信息"
+// @Param request body domain.BindRequest true "绑定信息"
 // @Success 200 {object} response.Response{data=object}
 // @Failure 400 {object} response.Response "参数错误或绑定失败"
 // @Failure 401 {object} response.Response "未登录"
@@ -40,7 +41,7 @@ func NewSysBindHandler(svc *userApp.Service, coordinator *userApp.BindCoordinato
 func (h *SysBindHandler) SysBind(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
-	var req userApp.BindRequest
+	var req domain.BindRequest
 	if !httputil.BindJSON(c, &req) {
 		return
 	}
@@ -96,7 +97,7 @@ func (h *SysBindHandler) SysStatus(c *gin.Context) {
 		return
 	}
 
-	var req userApp.CheckBindStatusRequest
+	var req domain.CheckBindStatusRequest
 	if !httputil.BindQuery(c, &req) {
 		return
 	}
@@ -113,7 +114,7 @@ func (h *SysBindHandler) SysStatus(c *gin.Context) {
 // @Description 解绑第三方系统账号
 // @Tags 用户
 // @Security BearerAuth
-// @Param request body userApp.UnbindRequest true "解绑信息"
+// @Param request body domain.UnbindRequest true "解绑信息"
 // @Success 200 {object} response.Response{data=string}
 // @Failure 400 {object} response.Response "参数错误或解绑失败"
 // @Failure 401 {object} response.Response "未登录"
@@ -125,7 +126,7 @@ func (h *SysBindHandler) SysUnbind(c *gin.Context) {
 		return
 	}
 
-	var req userApp.UnbindRequest
+	var req domain.UnbindRequest
 	if !httputil.BindJSON(c, &req) {
 		return
 	}
@@ -143,7 +144,7 @@ func (h *SysBindHandler) SysUnbind(c *gin.Context) {
 // @Description 切换教务系统请求是否通过智慧校园 VPN 代理
 // @Tags 用户
 // @Security BearerAuth
-// @Param request body userApp.VpnToggleRequest true "VPN 开关"
+// @Param request body domain.VpnToggleRequest true "VPN 开关"
 // @Success 200 {object} response.Response
 // @Failure 400 {object} response.Response "参数错误"
 // @Failure 401 {object} response.Response "未登录"
@@ -155,7 +156,7 @@ func (h *SysBindHandler) SysVpnToggle(c *gin.Context) {
 		return
 	}
 
-	var req userApp.VpnToggleRequest
+	var req domain.VpnToggleRequest
 	if !httputil.BindJSON(c, &req) {
 		return
 	}

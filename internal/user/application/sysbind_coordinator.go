@@ -6,6 +6,7 @@ import (
 	chaoxingApp "github.com/domye/campus/internal/chaoxing/application"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
+	"github.com/domye/campus/internal/user/domain"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/constants"
@@ -32,7 +33,7 @@ func NewBindCoordinator(svc *Service, dormSvc *dormApp.Service, jwxtSvc *jwxtApp
 }
 
 // Bind 按系统代码分发绑定请求。支持并发调用（下游 Service 自身线程安全）。
-func (c *BindCoordinator) Bind(ctx context.Context, userID string, req *BindRequest) (any, *apperror.AppError) {
+func (c *BindCoordinator) Bind(ctx context.Context, userID string, req *domain.BindRequest) (any, *apperror.AppError) {
 	switch req.SysCode {
 	case constants.DormSysCode:
 		if c.dormSvc == nil {

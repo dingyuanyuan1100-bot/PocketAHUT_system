@@ -1,7 +1,7 @@
 package interfaces
 
 import (
-	userApp "github.com/domye/campus/internal/user/application"
+	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
@@ -14,12 +14,12 @@ import (
 // @Summary 邮箱验证码登录
 // @Description 通过邮箱验证码登录，无需密码
 // @Tags 用户
-// @Param request body userApp.EmailLoginRequest true "登录信息"
-// @Success 200 {object} response.Response{data=userApp.LoginResponse}
+// @Param request body domain.EmailLoginRequest true "登录信息"
+// @Success 200 {object} response.Response{data=domain.LoginResponse}
 // @Failure 400 {object} response.Response "参数错误或登录失败"
 // @Router /user/email/login [post]
 func (h *Handler) EmailLogin(c *gin.Context) {
-	var req userApp.EmailLoginRequest
+	var req domain.EmailLoginRequest
 	if !httputil.BindJSON(c, &req) {
 		return
 	}
@@ -37,12 +37,12 @@ func (h *Handler) EmailLogin(c *gin.Context) {
 // @Summary 用户注册
 // @Description 注册新用户账号
 // @Tags 用户
-// @Param request body userApp.RegisterRequest true "注册信息"
-// @Success 200 {object} response.Response{data=userApp.UserVO}
+// @Param request body domain.RegisterRequest true "注册信息"
+// @Success 200 {object} response.Response{data=domain.UserVO}
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /user/register [post]
 func (h *Handler) Register(c *gin.Context) {
-	var req userApp.RegisterRequest
+	var req domain.RegisterRequest
 	if !httputil.BindJSON(c, &req) {
 		return
 	}
@@ -60,12 +60,12 @@ func (h *Handler) Register(c *gin.Context) {
 // @Summary 用户登录
 // @Description 用户登录获取 token
 // @Tags 用户
-// @Param request body userApp.LoginRequest true "登录信息"
-// @Success 200 {object} response.Response{data=userApp.LoginResponse}
+// @Param request body domain.LoginRequest true "登录信息"
+// @Success 200 {object} response.Response{data=domain.LoginResponse}
 // @Failure 400 {object} response.Response "参数错误或登录失败"
 // @Router /user/login [post]
 func (h *Handler) Login(c *gin.Context) {
-	var req userApp.LoginRequest
+	var req domain.LoginRequest
 	if !httputil.BindJSON(c, &req) {
 		return
 	}
@@ -83,13 +83,13 @@ func (h *Handler) Login(c *gin.Context) {
 // @Summary 刷新登录 token
 // @Description 使用 refresh_token 换取新的 token 和 refresh_token
 // @Tags 用户
-// @Param request body userApp.RefreshTokenRequest true "刷新 token 信息"
-// @Success 200 {object} response.Response{data=userApp.RefreshTokenResponse}
+// @Param request body domain.RefreshTokenRequest true "刷新 token 信息"
+// @Success 200 {object} response.Response{data=domain.RefreshTokenResponse}
 // @Failure 400 {object} response.Response "参数错误"
 // @Failure 401 {object} response.Response "refresh token 无效或已过期"
 // @Router /user/token/refresh [post]
 func (h *Handler) RefreshToken(c *gin.Context) {
-	var req userApp.RefreshTokenRequest
+	var req domain.RefreshTokenRequest
 	if !httputil.BindJSON(c, &req) {
 		return
 	}
@@ -107,12 +107,12 @@ func (h *Handler) RefreshToken(c *gin.Context) {
 // @Summary 用户退出登录
 // @Description 用户退出登录，传入 refresh_token 时服务端会撤销当前刷新凭证
 // @Tags 用户
-// @Param request body userApp.LogoutRequest false "退出登录信息"
+// @Param request body domain.LogoutRequest false "退出登录信息"
 // @Success 200 {object} response.Response{data=string}
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /user/logout [post]
 func (h *Handler) Logout(c *gin.Context) {
-	var req userApp.LogoutRequest
+	var req domain.LogoutRequest
 	if c.Request.Body != nil && c.Request.ContentLength != 0 {
 		if !httputil.BindJSON(c, &req) {
 			return

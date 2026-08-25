@@ -3,6 +3,7 @@ package application
 import (
 	"github.com/domye/campus/internal/mail"
 	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/strutil"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	userDB "github.com/domye/campus/storage/database/user"
@@ -49,8 +50,8 @@ func NewService(deps ServiceDeps) *Service {
 
 // ---------- 转换辅助 ----------
 
-func toUserVO(user *userDB.User) *UserVO {
-	return &UserVO{
+func toUserVO(user *userDB.User) *domain.UserVO {
+	return &domain.UserVO{
 		ID:          user.ID,
 		Username:    user.Username,
 		StudentId:   strutil.StringValue(user.StudentId),

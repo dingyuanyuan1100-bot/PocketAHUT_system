@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/domye/campus/internal/shared/dbutil"
+	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/password"
 	"github.com/domye/campus/pkg/strutil"
 )
@@ -15,7 +16,7 @@ import (
 // ---------- 用户查询 ----------
 
 // GetUserByID returns the user view object for the given user ID.
-func (s *Service) GetUserByID(ctx context.Context, userID string) (*UserVO, error) {
+func (s *Service) GetUserByID(ctx context.Context, userID string) (*domain.UserVO, error) {
 	user, err := s.userRepo.GetUserByID(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -26,7 +27,7 @@ func (s *Service) GetUserByID(ctx context.Context, userID string) (*UserVO, erro
 // ---------- 用户资料 ----------
 
 // UpdateProfile updates the current user's profile (QQ number, username).
-func (s *Service) UpdateProfile(ctx context.Context, userID string, req *UpdateProfileRequest) (*UserVO, error) {
+func (s *Service) UpdateProfile(ctx context.Context, userID string, req *domain.UpdateProfileRequest) (*domain.UserVO, error) {
 	uid, err := strconv.Atoi(userID)
 	if err != nil {
 		return nil, errors.New("用户ID无效")
@@ -70,7 +71,7 @@ func (s *Service) updatePasswordAndRevoke(ctx context.Context, userID int, newPa
 }
 
 // ChangePassword changes the user's password (old password required unless first time for WeChat users).
-func (s *Service) ChangePassword(ctx context.Context, userID string, req *ChangePasswordRequest) error {
+func (s *Service) ChangePassword(ctx context.Context, userID string, req *domain.ChangePasswordRequest) error {
 	uid, err := strconv.Atoi(userID)
 	if err != nil {
 		return errors.New("用户ID无效")
@@ -97,7 +98,7 @@ func (s *Service) ChangePassword(ctx context.Context, userID string, req *Change
 }
 
 // ForgotPasswordReset resets the password after verifying the email code.
-func (s *Service) ForgotPasswordReset(ctx context.Context, req *ForgotPasswordResetRequest) error {
+func (s *Service) ForgotPasswordReset(ctx context.Context, req *domain.ForgotPasswordResetRequest) error {
 	if err := s.mailSvc.VerifyEmailCode(ctx, req.Email, req.VerifyCode); err != nil {
 		return err
 	}

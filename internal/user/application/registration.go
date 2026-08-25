@@ -6,18 +6,18 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/domye/campus/pkg/strutil"
-
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/internal/shared/dbutil"
+	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/password"
+	"github.com/domye/campus/pkg/strutil"
 	userDB "github.com/domye/campus/storage/database/user"
 )
 
 // ---------- 用户注册 ----------
 
 // Register creates a new user after verifying the email code.
-func (s *Service) Register(ctx context.Context, req *RegisterRequest, ip, userAgent string) (*UserVO, error) {
+func (s *Service) Register(ctx context.Context, req *domain.RegisterRequest, ip, userAgent string) (*domain.UserVO, error) {
 	if err := s.mailSvc.VerifyEmailCode(ctx, req.Email, req.VerifyCode); err != nil {
 		return nil, err
 	}
@@ -59,7 +59,7 @@ func (s *Service) Register(ctx context.Context, req *RegisterRequest, ip, userAg
 // ---------- 用户登录 ----------
 
 // EmailLogin authenticates a user by email verification code and issues auth tokens.
-func (s *Service) EmailLogin(ctx context.Context, req *EmailLoginRequest, ip, userAgent string) (*LoginResponse, error) {
+func (s *Service) EmailLogin(ctx context.Context, req *domain.EmailLoginRequest, ip, userAgent string) (*domain.LoginResponse, error) {
 	normalizedEmail := strings.ToLower(strings.TrimSpace(req.Email))
 
 	if err := s.mailSvc.VerifyEmailCode(ctx, normalizedEmail, req.VerifyCode); err != nil {
@@ -91,7 +91,7 @@ func (s *Service) EmailLogin(ctx context.Context, req *EmailLoginRequest, ip, us
 }
 
 // Login authenticates a user and issues auth tokens.
-func (s *Service) Login(ctx context.Context, req *LoginRequest, ip, userAgent string) (*LoginResponse, error) {
+func (s *Service) Login(ctx context.Context, req *domain.LoginRequest, ip, userAgent string) (*domain.LoginResponse, error) {
 	user, err := s.userRepo.GetUserByUsername(ctx, req.Username)
 	if err != nil {
 		s.recorder.RecordLogin(&shared.LoginParams{

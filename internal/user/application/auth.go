@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/logger"
 	userDB "github.com/domye/campus/storage/database/user"
@@ -107,7 +108,7 @@ func (s *Service) revokeUserSessionsAfterPasswordChange(ctx context.Context, use
 }
 
 // RefreshToken rotates the refresh token and returns a new token pair.
-func (s *Service) RefreshToken(ctx context.Context, req *RefreshTokenRequest) (*RefreshTokenResponse, error) {
+func (s *Service) RefreshToken(ctx context.Context, req *domain.RefreshTokenRequest) (*domain.RefreshTokenResponse, error) {
 	if req == nil || strings.TrimSpace(req.RefreshToken) == "" {
 		return nil, errors.New("refresh token 不能为空")
 	}
@@ -143,7 +144,7 @@ func (s *Service) RefreshToken(ctx context.Context, req *RefreshTokenRequest) (*
 		return nil, ErrInvalidRefreshToken
 	}
 
-	return &RefreshTokenResponse{
+	return &domain.RefreshTokenResponse{
 		Token:        accessToken,
 		RefreshToken: newRefreshToken,
 	}, nil
@@ -159,7 +160,7 @@ func (s *Service) Logout(ctx context.Context, refreshToken string) error {
 }
 
 // finalizeLogin 更新登录时间、签发令牌、记录日志，返回统一的 LoginResponse。
-func (s *Service) finalizeLogin(ctx context.Context, user *userDB.User, loginType shared.LoginType, ip, userAgent string) (*LoginResponse, error) {
+func (s *Service) finalizeLogin(ctx context.Context, user *userDB.User, loginType shared.LoginType, ip, userAgent string) (*domain.LoginResponse, error) {
 	now := time.Now().Unix()
 	if err := s.userRepo.UpdateLastLoginTime(ctx, user.ID, now); err != nil {
 		logger.SysError("更新用户登录时间失败: " + err.Error())
@@ -180,7 +181,7 @@ func (s *Service) finalizeLogin(ctx context.Context, user *userDB.User, loginTyp
 		Success:   1,
 	})
 
-	return &LoginResponse{
+	return &domain.LoginResponse{
 		Token:        pair.AccessToken,
 		RefreshToken: pair.RefreshToken,
 		UserInfo:     toUserVO(user),

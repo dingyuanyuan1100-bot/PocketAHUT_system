@@ -1,7 +1,5 @@
 package application
 
-import "github.com/domye/campus/internal/canteen/domain"
-
 // ---------- Query / Command ----------
 
 // WindowQuery 窗口查询参数
@@ -52,14 +50,6 @@ type BatchCreateDishRequest struct {
 	WindowID int             `json:"window_id" binding:"required"`
 	Dishes   []BatchDishItem `json:"dishes" binding:"required,min=1"`
 }
-
-// ---------- 领域类型别名 ----------
-// handler 层直接 import domain 包引用这些类型，此处别名仅供本包 service 代码使用。
-type (
-	DishVO          = domain.DishVO
-	CompareResponse = domain.CompareResponse
-	CompareStats    = domain.CompareStats
-)
 
 // ---------- Admin 请求 DTO ----------
 
