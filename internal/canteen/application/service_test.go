@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/internal/canteen/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/strutil"
@@ -107,7 +108,7 @@ type stubCanteenCache struct {
 	categories     []canteenDB.DishCategory
 	windows        *httputil.PaginatedRows
 	dishes         *httputil.PaginatedRows
-	compare        *CompareResponse
+	compare        *domain.CompareResponse
 	invalidatePrefixes []string
 	setCalls       atomic.Int64
 }
@@ -162,7 +163,7 @@ func (c *stubCanteenCache) GetCompare(_ context.Context, _ string, dest any) err
 	if c.getErr != nil {
 		return c.getErr
 	}
-	if d, ok := dest.(*CompareResponse); ok && c.compare != nil {
+	if d, ok := dest.(*domain.CompareResponse); ok && c.compare != nil {
 		*d = *c.compare
 	}
 	return nil
@@ -356,7 +357,7 @@ func TestListDishes_CacheMissSuccess(t *testing.T) {
 	got, err := svc.ListDishes(context.Background(), &DishQuery{})
 	require.NoError(t, err)
 	require.Equal(t, int64(1), got.Total)
-	rows, ok := got.Rows.([]DishVO)
+	rows, ok := got.Rows.([]domain.DishVO)
 	require.True(t, ok)
 	require.Len(t, rows, 1)
 	require.Equal(t, "麻婆豆腐", rows[0].Name)
@@ -441,7 +442,7 @@ func TestDeleteDish_DBError(t *testing.T) {
 
 func TestCompare_CacheHit(t *testing.T) {
 	db := &stubCanteenDB{}
-	cache := &stubCanteenCache{compare: &CompareResponse{Total: 3}}
+	cache := &stubCanteenCache{compare: &domain.CompareResponse{Total: 3}}
 	svc := newCanteenService(db, cache)
 
 	got, err := svc.Compare(context.Background(), &CompareQuery{})

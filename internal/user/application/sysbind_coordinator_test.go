@@ -1,6 +1,7 @@
 package application
 
 import (
+	"github.com/domye/campus/internal/user/domain"
 	"context"
 	"testing"
 
@@ -18,14 +19,14 @@ func newEmptyCoordinator(t *testing.T) *BindCoordinator {
 
 func TestBindCoordinatorUnsupportedSysCode(t *testing.T) {
 	c := newEmptyCoordinator(t)
-	_, appErr := c.Bind(context.Background(), "5", &BindRequest{SysCode: "unknown", Account: "a", Password: "p"})
+	_, appErr := c.Bind(context.Background(), "5", &domain.BindRequest{SysCode: "unknown", Account: "a", Password: "p"})
 	require.NotNil(t, appErr)
 	require.Equal(t, apperror.ErrCodeInvalidParam, appErr.Code)
 }
 
 func TestBindCoordinatorDormNotInitialized(t *testing.T) {
 	c := newEmptyCoordinator(t)
-	_, appErr := c.Bind(context.Background(), "5", &BindRequest{SysCode: constants.DormSysCode, Account: "a", Password: "p"})
+	_, appErr := c.Bind(context.Background(), "5", &domain.BindRequest{SysCode: constants.DormSysCode, Account: "a", Password: "p"})
 	require.NotNil(t, appErr)
 	require.Equal(t, apperror.ErrCodeInternal, appErr.Code)
 	require.Contains(t, appErr.Message, "宿舍服务未初始化")
@@ -33,7 +34,7 @@ func TestBindCoordinatorDormNotInitialized(t *testing.T) {
 
 func TestBindCoordinatorChaoxingNotInitialized(t *testing.T) {
 	c := newEmptyCoordinator(t)
-	_, appErr := c.Bind(context.Background(), "5", &BindRequest{SysCode: constants.ChaoxingSysCode, Account: "a", Password: "p"})
+	_, appErr := c.Bind(context.Background(), "5", &domain.BindRequest{SysCode: constants.ChaoxingSysCode, Account: "a", Password: "p"})
 	require.NotNil(t, appErr)
 	require.Equal(t, apperror.ErrCodeInternal, appErr.Code)
 	require.Contains(t, appErr.Message, "学习通服务未初始化")
@@ -41,7 +42,7 @@ func TestBindCoordinatorChaoxingNotInitialized(t *testing.T) {
 
 func TestBindCoordinatorJwxtNotInitialized(t *testing.T) {
 	c := newEmptyCoordinator(t)
-	_, appErr := c.Bind(context.Background(), "5", &BindRequest{SysCode: constants.JwxtSysCode, Account: "a", Password: "p"})
+	_, appErr := c.Bind(context.Background(), "5", &domain.BindRequest{SysCode: constants.JwxtSysCode, Account: "a", Password: "p"})
 	require.NotNil(t, appErr)
 	require.Equal(t, apperror.ErrCodeInternal, appErr.Code)
 	require.Contains(t, appErr.Message, "教务服务未初始化")
@@ -49,7 +50,7 @@ func TestBindCoordinatorJwxtNotInitialized(t *testing.T) {
 
 func TestBindCoordinatorVpnCasNotInitialized(t *testing.T) {
 	c := newEmptyCoordinator(t)
-	_, appErr := c.Bind(context.Background(), "5", &BindRequest{SysCode: constants.VpnCasSysCode, Account: "a", Password: "p"})
+	_, appErr := c.Bind(context.Background(), "5", &domain.BindRequest{SysCode: constants.VpnCasSysCode, Account: "a", Password: "p"})
 	require.NotNil(t, appErr)
 	require.Equal(t, apperror.ErrCodeInternal, appErr.Code)
 	require.Contains(t, appErr.Message, "智慧校园服务未初始化")

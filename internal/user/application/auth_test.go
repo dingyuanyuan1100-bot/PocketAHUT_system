@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/stretchr/testify/require"
 	userDB "github.com/domye/campus/storage/database/user"
@@ -38,7 +39,7 @@ func TestRefreshTokenSuccess(t *testing.T) {
 		return nil
 	}
 
-	resp, err := svc.RefreshToken(context.Background(), &RefreshTokenRequest{RefreshToken: "refresh-token-abc"})
+	resp, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "refresh-token-abc"})
 	require.NoError(t, err)
 	require.NotEmpty(t, resp.Token)
 	require.NotEmpty(t, resp.RefreshToken)
@@ -47,7 +48,7 @@ func TestRefreshTokenSuccess(t *testing.T) {
 
 func TestRefreshTokenEmpty(t *testing.T) {
 	svc, _, _, _, _, _, _ := newTestService(t)
-	_, err := svc.RefreshToken(context.Background(), &RefreshTokenRequest{RefreshToken: "  "})
+	_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "  "})
 	require.EqualError(t, err, "refresh token 不能为空")
 }
 
@@ -57,7 +58,7 @@ func TestRefreshTokenSessionNotFound(t *testing.T) {
 		return nil, errors.New("not found")
 	}
 
-	_, err := svc.RefreshToken(context.Background(), &RefreshTokenRequest{RefreshToken: "abc"})
+	_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "abc"})
 	require.ErrorIs(t, err, ErrInvalidRefreshToken)
 }
 
@@ -70,7 +71,7 @@ func TestRefreshTokenRevoked(t *testing.T) {
 		return session, nil
 	}
 
-	_, err := svc.RefreshToken(context.Background(), &RefreshTokenRequest{RefreshToken: "abc"})
+	_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "abc"})
 	require.ErrorIs(t, err, ErrInvalidRefreshToken)
 }
 
@@ -80,7 +81,7 @@ func TestRefreshTokenExpired(t *testing.T) {
 		return newSession(1, 5, -time.Hour), nil
 	}
 
-	_, err := svc.RefreshToken(context.Background(), &RefreshTokenRequest{RefreshToken: "abc"})
+	_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "abc"})
 	require.ErrorIs(t, err, ErrInvalidRefreshToken)
 }
 
@@ -93,7 +94,7 @@ func TestRefreshTokenUserNotFound(t *testing.T) {
 		return nil, errors.New("not found")
 	}
 
-	_, err := svc.RefreshToken(context.Background(), &RefreshTokenRequest{RefreshToken: "abc"})
+	_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "abc"})
 	require.EqualError(t, err, "用户不存在")
 }
 
@@ -109,7 +110,7 @@ func TestRefreshTokenRotateFailed(t *testing.T) {
 		return errors.New("db down")
 	}
 
-	_, err := svc.RefreshToken(context.Background(), &RefreshTokenRequest{RefreshToken: "abc"})
+	_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "abc"})
 	require.ErrorIs(t, err, ErrInvalidRefreshToken)
 }
 

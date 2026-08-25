@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/domye/campus/internal/user/domain"
 	"github.com/stretchr/testify/require"
 	userDB "github.com/domye/campus/storage/database/user"
 	"gorm.io/gorm"
@@ -47,7 +48,7 @@ func TestUpdateProfileSuccess(t *testing.T) {
 		return &userDB.User{ID: 5, Username: "newbie", QQNumber: strPtr("123456")}, nil
 	}
 
-	vo, err := svc.UpdateProfile(context.Background(), "5", &UpdateProfileRequest{QQNumber: "123456", Username: "newbie"})
+	vo, err := svc.UpdateProfile(context.Background(), "5", &domain.UpdateProfileRequest{QQNumber: "123456", Username: "newbie"})
 	require.NoError(t, err)
 	require.Equal(t, "newbie", vo.Username)
 	require.Equal(t, "123456", vo.QQNumber)
@@ -66,7 +67,7 @@ func TestUpdateProfileEmptyUsernameKeepsOnlyQQ(t *testing.T) {
 		return &userDB.User{ID: 5, Username: "alice"}, nil
 	}
 
-	_, err := svc.UpdateProfile(context.Background(), "5", &UpdateProfileRequest{QQNumber: "888", Username: "  "})
+	_, err := svc.UpdateProfile(context.Background(), "5", &domain.UpdateProfileRequest{QQNumber: "888", Username: "  "})
 	require.NoError(t, err)
 	_, hasUsername := gotUpdates["username"]
 	require.False(t, hasUsername, "用户名为空不应写入 username")
@@ -74,7 +75,7 @@ func TestUpdateProfileEmptyUsernameKeepsOnlyQQ(t *testing.T) {
 
 func TestUpdateProfileInvalidUserID(t *testing.T) {
 	svc, _, _, _, _, _, _ := newTestService(t)
-	_, err := svc.UpdateProfile(context.Background(), "abc", &UpdateProfileRequest{})
+	_, err := svc.UpdateProfile(context.Background(), "abc", &domain.UpdateProfileRequest{})
 	require.EqualError(t, err, "用户ID无效")
 }
 
@@ -84,7 +85,7 @@ func TestUpdateProfileDuplicateUsername(t *testing.T) {
 		return gorm.ErrDuplicatedKey
 	}
 
-	_, err := svc.UpdateProfile(context.Background(), "5", &UpdateProfileRequest{Username: "taken"})
+	_, err := svc.UpdateProfile(context.Background(), "5", &domain.UpdateProfileRequest{Username: "taken"})
 	require.EqualError(t, err, "用户名已存在")
 }
 
@@ -94,7 +95,7 @@ func TestUpdateProfileOtherError(t *testing.T) {
 		return errors.New("db down")
 	}
 
-	_, err := svc.UpdateProfile(context.Background(), "5", &UpdateProfileRequest{Username: "x"})
+	_, err := svc.UpdateProfile(context.Background(), "5", &domain.UpdateProfileRequest{Username: "x"})
 	require.ErrorContains(t, err, "更新资料失败")
 }
 
@@ -114,7 +115,7 @@ func TestChangePasswordSuccess(t *testing.T) {
 		return nil
 	}
 
-	err := svc.ChangePassword(context.Background(), "5", &ChangePasswordRequest{OldPassword: "oldpass", NewPassword: "newpass123"})
+	err := svc.ChangePassword(context.Background(), "5", &domain.ChangePasswordRequest{OldPassword: "oldpass", NewPassword: "newpass123"})
 	require.NoError(t, err)
 	require.True(t, revoked, "改密后应撤销旧会话")
 	require.True(t, updatedPassword != "")
@@ -122,7 +123,7 @@ func TestChangePasswordSuccess(t *testing.T) {
 
 func TestChangePasswordInvalidUserID(t *testing.T) {
 	svc, _, _, _, _, _, _ := newTestService(t)
-	err := svc.ChangePassword(context.Background(), "abc", &ChangePasswordRequest{})
+	err := svc.ChangePassword(context.Background(), "abc", &domain.ChangePasswordRequest{})
 	require.EqualError(t, err, "用户ID无效")
 }
 
@@ -132,7 +133,7 @@ func TestChangePasswordUserNotFound(t *testing.T) {
 		return nil, errors.New("not found")
 	}
 
-	err := svc.ChangePassword(context.Background(), "9", &ChangePasswordRequest{NewPassword: "newpass123"})
+	err := svc.ChangePassword(context.Background(), "9", &domain.ChangePasswordRequest{NewPassword: "newpass123"})
 	require.EqualError(t, err, "用户不存在")
 }
 
@@ -142,7 +143,7 @@ func TestChangePasswordOldPasswordRequired(t *testing.T) {
 		return &userDB.User{ID: 5, Password: strPtr(hashPwd(t, "oldpass"))}, nil
 	}
 
-	err := svc.ChangePassword(context.Background(), "5", &ChangePasswordRequest{NewPassword: "newpass123"})
+	err := svc.ChangePassword(context.Background(), "5", &domain.ChangePasswordRequest{NewPassword: "newpass123"})
 	require.EqualError(t, err, "请输入旧密码")
 }
 
@@ -152,7 +153,7 @@ func TestChangePasswordWrongOldPassword(t *testing.T) {
 		return &userDB.User{ID: 5, Password: strPtr(hashPwd(t, "oldpass"))}, nil
 	}
 
-	err := svc.ChangePassword(context.Background(), "5", &ChangePasswordRequest{OldPassword: "wrong", NewPassword: "newpass123"})
+	err := svc.ChangePassword(context.Background(), "5", &domain.ChangePasswordRequest{OldPassword: "wrong", NewPassword: "newpass123"})
 	require.EqualError(t, err, "旧密码错误")
 }
 
@@ -166,7 +167,7 @@ func TestChangePasswordFirstTimeWeChatUserNoOldPassword(t *testing.T) {
 		return nil
 	}
 
-	err := svc.ChangePassword(context.Background(), "5", &ChangePasswordRequest{NewPassword: "newpass123"})
+	err := svc.ChangePassword(context.Background(), "5", &domain.ChangePasswordRequest{NewPassword: "newpass123"})
 	require.NoError(t, err)
 }
 
@@ -180,7 +181,7 @@ func TestForgotPasswordResetSuccess(t *testing.T) {
 		return nil
 	}
 
-	err := svc.ForgotPasswordReset(context.Background(), &ForgotPasswordResetRequest{
+	err := svc.ForgotPasswordReset(context.Background(), &domain.ForgotPasswordResetRequest{
 		Email: "user@example.com", VerifyCode: "123456", NewPassword: "newpass123",
 	})
 	require.NoError(t, err)
@@ -189,7 +190,7 @@ func TestForgotPasswordResetSuccess(t *testing.T) {
 func TestForgotPasswordResetVerifyCodeFailed(t *testing.T) {
 	svc, _, _, _, _, _, _ := newTestService(t)
 	// 未预置验证码
-	err := svc.ForgotPasswordReset(context.Background(), &ForgotPasswordResetRequest{
+	err := svc.ForgotPasswordReset(context.Background(), &domain.ForgotPasswordResetRequest{
 		Email: "user@example.com", VerifyCode: "000000", NewPassword: "newpass123",
 	})
 	require.Error(t, err)
@@ -202,7 +203,7 @@ func TestForgotPasswordResetUnregistered(t *testing.T) {
 		return nil, errors.New("not found")
 	}
 
-	err := svc.ForgotPasswordReset(context.Background(), &ForgotPasswordResetRequest{
+	err := svc.ForgotPasswordReset(context.Background(), &domain.ForgotPasswordResetRequest{
 		Email: "ghost@example.com", VerifyCode: "123456", NewPassword: "newpass123",
 	})
 	require.EqualError(t, err, "该邮箱未注册")
