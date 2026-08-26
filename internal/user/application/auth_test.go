@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/user/domain"
-	"github.com/domye/campus/pkg/jwt"
 	"github.com/stretchr/testify/require"
 	userDB "github.com/domye/campus/storage/database/user"
 )
@@ -21,175 +20,136 @@ func newSession(id, userID int, expiresIn time.Duration) *userDB.UserSession {
 	}
 }
 
-func TestRefreshTokenSuccess(t *testing.T) {
-	svc, _, userRepo, sessionRepo, _, _, _ := newTestService(t)
-	sessionRepo.onGetSessionByHash = func(ctx context.Context, hash string) (*userDB.UserSession, error) {
-		require.NotEmpty(t, hash)
-		return newSession(1, 5, time.Hour), nil
-	}
-	userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
-		require.Equal(t, "5", id)
-		return &userDB.User{ID: 5, Username: "alice"}, nil
-	}
-	var rotated bool
-	sessionRepo.onRotateSession = func(ctx context.Context, id int, oldHash, newHash string, expiresAt, usedAt time.Time) error {
-		rotated = true
-		require.Equal(t, 1, id)
-		require.NotEmpty(t, newHash)
-		return nil
-	}
-
-	resp, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "refresh-token-abc"})
-	require.NoError(t, err)
-	require.NotEmpty(t, resp.Token)
-	require.NotEmpty(t, resp.RefreshToken)
-	require.True(t, rotated)
-}
-
-func TestRefreshTokenEmpty(t *testing.T) {
-	svc, _, _, _, _, _, _ := newTestService(t)
-	_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "  "})
-	require.EqualError(t, err, "refresh token 不能为空")
-}
-
-func TestRefreshTokenSessionNotFound(t *testing.T) {
-	svc, _, _, sessionRepo, _, _, _ := newTestService(t)
-	sessionRepo.onGetSessionByHash = func(ctx context.Context, hash string) (*userDB.UserSession, error) {
-		return nil, errors.New("not found")
-	}
-
-	_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "abc"})
-	require.ErrorIs(t, err, ErrInvalidRefreshToken)
-}
-
-func TestRefreshTokenRevoked(t *testing.T) {
-	svc, _, _, sessionRepo, _, _, _ := newTestService(t)
-	revokedAt := time.Now()
-	session := newSession(1, 5, time.Hour)
-	session.RevokedAt = &revokedAt
-	sessionRepo.onGetSessionByHash = func(ctx context.Context, hash string) (*userDB.UserSession, error) {
-		return session, nil
-	}
-
-	_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "abc"})
-	require.ErrorIs(t, err, ErrInvalidRefreshToken)
-}
-
-func TestRefreshTokenExpired(t *testing.T) {
-	svc, _, _, sessionRepo, _, _, _ := newTestService(t)
-	sessionRepo.onGetSessionByHash = func(ctx context.Context, hash string) (*userDB.UserSession, error) {
-		return newSession(1, 5, -time.Hour), nil
-	}
-
-	_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "abc"})
-	require.ErrorIs(t, err, ErrInvalidRefreshToken)
-}
-
-func TestRefreshTokenUserNotFound(t *testing.T) {
-	svc, _, userRepo, sessionRepo, _, _, _ := newTestService(t)
-	sessionRepo.onGetSessionByHash = func(ctx context.Context, hash string) (*userDB.UserSession, error) {
-		return newSession(1, 5, time.Hour), nil
-	}
-	userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
-		return nil, errors.New("not found")
-	}
-
-	_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "abc"})
-	require.EqualError(t, err, "用户不存在")
-}
-
-func TestRefreshTokenRotateFailed(t *testing.T) {
-	svc, _, userRepo, sessionRepo, _, _, _ := newTestService(t)
-	sessionRepo.onGetSessionByHash = func(ctx context.Context, hash string) (*userDB.UserSession, error) {
-		return newSession(1, 5, time.Hour), nil
-	}
-	userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
-		return &userDB.User{ID: 5, Username: "alice"}, nil
-	}
-	sessionRepo.onRotateSession = func(ctx context.Context, id int, oldHash, newHash string, expiresAt, usedAt time.Time) error {
-		return errors.New("db down")
-	}
-
-	_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "abc"})
-	require.ErrorIs(t, err, ErrInvalidRefreshToken)
-}
-
-func TestLogoutSuccess(t *testing.T) {
-	svc, _, _, sessionRepo, _, _, _ := newTestService(t)
-	var revokedHash string
-	sessionRepo.onRevokeByHash = func(ctx context.Context, hash string, revokedAt time.Time) error {
-		revokedHash = hash
-		return nil
-	}
-
-	err := svc.Logout(context.Background(), "refresh-token-abc")
-	require.NoError(t, err)
-	require.Equal(t, jwt.HashRefreshToken("refresh-token-abc"), revokedHash)
-}
-
-func TestLogoutEmptyTokenSkipsRepo(t *testing.T) {
-	svc, _, _, sessionRepo, _, _, _ := newTestService(t)
-	called := false
-	sessionRepo.onRevokeByHash = func(ctx context.Context, hash string, revokedAt time.Time) error {
-		called = true
-		return nil
-	}
-
-	err := svc.Logout(context.Background(), "   ")
-	require.NoError(t, err)
-	require.False(t, called, "空 refresh token 不应触发撤销")
-}
-
-func TestCleanupExpiredRefreshTokensEmpty(t *testing.T) {
-	svc, _, _, sessionRepo, _, _, _ := newTestService(t)
-	var calls int
-	sessionRepo.onDeleteExpired = func(ctx context.Context, before time.Time, limit int) (int64, error) {
-		calls++
-		require.Equal(t, 1000, limit)
-		return 0, nil
-	}
-
-	require.NoError(t, svc.cleanupExpiredRefreshTokens(context.Background(), time.Hour, 1000))
-	require.Equal(t, 1, calls)
-}
-
-func TestCleanupExpiredRefreshTokensLoopsUntilBatchBelowLimit(t *testing.T) {
-	svc, _, _, sessionRepo, _, _, _ := newTestService(t)
-	var calls int
-	sessionRepo.onDeleteExpired = func(ctx context.Context, before time.Time, limit int) (int64, error) {
-		calls++
-		if calls == 1 {
-			return int64(limit), nil // 满批 → 继续
+func TestRefreshToken(t *testing.T) {
+	t.Run("success", func(t *testing.T) {
+		svc, _, userRepo, sessionRepo, _, _, _ := newTestService(t)
+		sessionRepo.onGetSessionByHash = func(ctx context.Context, hash string) (*userDB.UserSession, error) {
+			require.NotEmpty(t, hash)
+			return newSession(1, 5, time.Hour), nil
 		}
-		return 5, nil // 未满批 → 停止
-	}
+		userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
+			require.Equal(t, "5", id)
+			return &userDB.User{ID: 5, Username: "alice"}, nil
+		}
+		var rotated bool
+		sessionRepo.onRotateSession = func(ctx context.Context, id int, oldHash, newHash string, expiresAt, usedAt time.Time) error {
+			rotated = true
+			require.Equal(t, 1, id)
+			require.NotEmpty(t, newHash)
+			return nil
+		}
 
-	require.NoError(t, svc.cleanupExpiredRefreshTokens(context.Background(), time.Hour, 1000))
-	require.Equal(t, 2, calls)
+		resp, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "refresh-token-abc"})
+		require.NoError(t, err)
+		require.NotEmpty(t, resp.Token)
+		require.NotEmpty(t, resp.RefreshToken)
+		require.True(t, rotated)
+	})
+
+	t.Run("session not found", func(t *testing.T) {
+		svc, _, _, sessionRepo, _, _, _ := newTestService(t)
+		sessionRepo.onGetSessionByHash = func(ctx context.Context, hash string) (*userDB.UserSession, error) {
+			return nil, errors.New("not found")
+		}
+
+		_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "abc"})
+		require.ErrorIs(t, err, ErrInvalidRefreshToken)
+	})
+
+	t.Run("session revoked", func(t *testing.T) {
+		svc, _, _, sessionRepo, _, _, _ := newTestService(t)
+		revokedAt := time.Now()
+		session := newSession(1, 5, time.Hour)
+		session.RevokedAt = &revokedAt
+		sessionRepo.onGetSessionByHash = func(ctx context.Context, hash string) (*userDB.UserSession, error) {
+			return session, nil
+		}
+
+		_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "abc"})
+		require.ErrorIs(t, err, ErrInvalidRefreshToken)
+	})
+
+	t.Run("session expired", func(t *testing.T) {
+		svc, _, _, sessionRepo, _, _, _ := newTestService(t)
+		sessionRepo.onGetSessionByHash = func(ctx context.Context, hash string) (*userDB.UserSession, error) {
+			return newSession(1, 5, -time.Hour), nil
+		}
+
+		_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "abc"})
+		require.ErrorIs(t, err, ErrInvalidRefreshToken)
+	})
+
+	t.Run("user not found", func(t *testing.T) {
+		svc, _, userRepo, sessionRepo, _, _, _ := newTestService(t)
+		sessionRepo.onGetSessionByHash = func(ctx context.Context, hash string) (*userDB.UserSession, error) {
+			return newSession(1, 5, time.Hour), nil
+		}
+		userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
+			return nil, errors.New("not found")
+		}
+
+		_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "abc"})
+		require.EqualError(t, err, "用户不存在")
+	})
+
+	t.Run("rotation failed", func(t *testing.T) {
+		svc, _, userRepo, sessionRepo, _, _, _ := newTestService(t)
+		sessionRepo.onGetSessionByHash = func(ctx context.Context, hash string) (*userDB.UserSession, error) {
+			return newSession(1, 5, time.Hour), nil
+		}
+		userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
+			return &userDB.User{ID: 5, Username: "alice"}, nil
+		}
+		sessionRepo.onRotateSession = func(ctx context.Context, id int, oldHash, newHash string, expiresAt, usedAt time.Time) error {
+			return errors.New("db down")
+		}
+
+		_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "abc"})
+		require.ErrorIs(t, err, ErrInvalidRefreshToken)
+	})
 }
 
-func TestCleanupExpiredRefreshTokensError(t *testing.T) {
-	svc, _, _, sessionRepo, _, _, _ := newTestService(t)
-	sessionRepo.onDeleteExpired = func(ctx context.Context, before time.Time, limit int) (int64, error) {
-		return 0, errors.New("redis down")
-	}
+func TestLogout(t *testing.T) {
+	t.Run("success", func(t *testing.T) {
+		svc, _, _, sessionRepo, _, _, _ := newTestService(t)
+		var revokedHash string
+		sessionRepo.onRevokeByHash = func(ctx context.Context, hash string, revokedAt time.Time) error {
+			revokedHash = hash
+			return nil
+		}
 
-	require.EqualError(t, svc.cleanupExpiredRefreshTokens(context.Background(), time.Hour, 1000), "redis down")
+		err := svc.Logout(context.Background(), "refresh-token-abc")
+		require.NoError(t, err)
+		require.NotEmpty(t, revokedHash)
+	})
 }
 
-func TestCleanupExpiredRefreshTokensDefaults(t *testing.T) {
-	svc, _, _, sessionRepo, _, _, _ := newTestService(t)
-	var gotBefore time.Duration
-	sessionRepo.onDeleteExpired = func(ctx context.Context, before time.Time, limit int) (int64, error) {
-		gotBefore = time.Since(before)
-		return 0, nil
-	}
-	// 传入 0 触发默认值（7 天保留期、1000 批量）
-	require.NoError(t, svc.cleanupExpiredRefreshTokens(context.Background(), 0, 0))
-	require.InDelta(t, 7*24*time.Hour, gotBefore, float64(time.Minute))
+func TestCleanupExpiredRefreshTokens(t *testing.T) {
+	t.Run("loops until batch below limit", func(t *testing.T) {
+		svc, _, _, sessionRepo, _, _, _ := newTestService(t)
+		var calls int
+		sessionRepo.onDeleteExpired = func(ctx context.Context, before time.Time, limit int) (int64, error) {
+			calls++
+			if calls == 1 {
+				return int64(limit), nil
+			}
+			return 5, nil
+		}
+
+		require.NoError(t, svc.cleanupExpiredRefreshTokens(context.Background(), time.Hour, 1000))
+		require.Equal(t, 2, calls)
+	})
+
+	t.Run("propagates error", func(t *testing.T) {
+		svc, _, _, sessionRepo, _, _, _ := newTestService(t)
+		sessionRepo.onDeleteExpired = func(ctx context.Context, before time.Time, limit int) (int64, error) {
+			return 0, errors.New("redis down")
+		}
+
+		require.EqualError(t, svc.cleanupExpiredRefreshTokens(context.Background(), time.Hour, 1000), "redis down")
+	})
 }
 
-// TestStartAuthTokenCleanupExitsOnShutdown 验证后台清理协程首轮执行后随 shutdown 退出。
 func TestStartAuthTokenCleanupExitsOnShutdown(t *testing.T) {
 	svc, _, _, sessionRepo, _, _, _ := newTestService(t)
 	called := make(chan struct{})

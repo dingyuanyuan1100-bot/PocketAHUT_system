@@ -274,7 +274,7 @@ func newTestHandler(t *testing.T) (*Handler, *SysBindHandler, *stubUserRepo, *st
 	extRepo := &stubExtSysUserRepo{}
 	svc := userApp.NewService(userApp.ServiceDeps{Recorder: &stubRecorder{}, MailSvc: mailSvc, UserRepo: userRepo, UserSessionRepo: sessionRepo, ExtSysUserRepo: extRepo, JWTSecret: "test-secret"})
 	handler := NewHandler(svc, mailSvc)
-	sysBindH := NewSysBindHandler(svc, userApp.NewBindCoordinator(svc, nil, nil, nil, nil))
+	sysBindH := NewSysBindHandler(svc, userApp.NewBindCoordinator(svc, nil))
 	return handler, sysBindH, userRepo, sessionRepo, extRepo, mailSvc, kvRepo
 }
 
@@ -795,14 +795,14 @@ func TestSysBind_UnknownSysCode(t *testing.T) {
 	require.Equal(t, "INVALID_PARAM", resp.ErrorCode)
 }
 
-func TestSysBind_DownstreamNotInit(t *testing.T) {
-	// 已知 sysCode 但下游服务为 nil → 500 INTERNAL_ERROR。
+func TestSysBind_UnregisteredSysCode(t *testing.T) {
+	// sysCode 未在注册表中 → 400 INVALID_PARAM。
 	_, sysBindH, _, _, _, _, _ := newTestHandler(t)
 
 	w, resp := perform(sysBindH.SysBind, http.MethodPost, "/user/sys/bind",
 		strings.NewReader(`{"account":"a","password":"p","sys_code":"dorm"}`))
-	require.Equal(t, http.StatusInternalServerError, w.Code)
-	require.Equal(t, "INTERNAL_ERROR", resp.ErrorCode)
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.Equal(t, "INVALID_PARAM", resp.ErrorCode)
 }
 
 // ---------- 系统列表 ----------
