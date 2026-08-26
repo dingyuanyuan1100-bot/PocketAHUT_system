@@ -41,18 +41,36 @@ type JwxtTextbookRequest struct {
 	Xnxqid string `form:"xnxqid"`
 }
 
+// JwxtClassScheduleQueryRequest 班级课表查询请求（application 层别名）
+type JwxtClassScheduleQueryRequest = domain.JwxtClassScheduleQueryRequest
+
+// JwxtScheduleFilter 公共课表筛选参数（application 层别名）
+type JwxtScheduleFilter = domain.JwxtScheduleFilter
+
+// JwxtTeacherScheduleQueryRequest 教师课表查询请求（application 层别名）
+type JwxtTeacherScheduleQueryRequest = domain.JwxtTeacherScheduleQueryRequest
+
+// JwxtClassroomScheduleQueryRequest 教室课表查询请求（application 层别名）
+type JwxtClassroomScheduleQueryRequest = domain.JwxtClassroomScheduleQueryRequest
+
+// JwxtCourseScheduleQueryRequest 课程课表查询请求（application 层别名）
+type JwxtCourseScheduleQueryRequest = domain.JwxtCourseScheduleQueryRequest
+
+// JwxtScheduleTableItem 实体课表单条记录（application 层别名）
+type JwxtScheduleTableItem = domain.JwxtScheduleTableItem
+
 // ---------- 对外暴露别名 ----------
 // （方便 interfaces 层引用领域类型，无需跨层 import domain）
 
 type (
-	JwxtBindResponse         = domain.JwxtBindResponse
-	JwxtBindStatus           = domain.JwxtBindStatus
-	JwxtGradeResponse        = domain.JwxtGradeResponse
-	JwxtGradeDetailResponse  = domain.JwxtGradeDetailResponse
-	JwxtExamScheduleResponse = domain.JwxtExamScheduleResponse
+	JwxtBindResponse          = domain.JwxtBindResponse
+	JwxtBindStatus            = domain.JwxtBindStatus
+	JwxtGradeResponse         = domain.JwxtGradeResponse
+	JwxtGradeDetailResponse   = domain.JwxtGradeDetailResponse
+	JwxtExamScheduleResponse  = domain.JwxtExamScheduleResponse
 	JwxtClassScheduleResponse = domain.JwxtClassScheduleResponse
-	JwxtCourseItem           = domain.JwxtCourseItem
-	JwxtTrainingPlanItem     = domain.JwxtTrainingPlanItem
-	JwxtTextbookItem         = domain.JwxtTextbookItem
-	JwxtRankingProofResponse = domain.JwxtRankingProofResponse
+	JwxtCourseItem            = domain.JwxtCourseItem
+	JwxtTrainingPlanItem      = domain.JwxtTrainingPlanItem
+	JwxtTextbookItem          = domain.JwxtTextbookItem
+	JwxtRankingProofResponse  = domain.JwxtRankingProofResponse
 )

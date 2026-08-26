@@ -52,9 +52,10 @@ func ParseClassSchedule(body []byte) ([]domain.JwxtClassScheduleResponse, error)
 }
 
 // getCourseDivHtml 获取第一个有效的非 sykb 课程 div HTML 内容
+// 兼容 .kbcontent（个人课表，font 标签）与 .kbcontent1（班级/教师/教室/课程课表，纯文本）。
 func getCourseDivHtml(td *goquery.Selection) string {
 	var result string
-	td.Find(".kbcontent").EachWithBreak(func(i int, s *goquery.Selection) bool {
+	td.Find(".kbcontent, .kbcontent1").EachWithBreak(func(i int, s *goquery.Selection) bool {
 		if s.HasClass("sykb1") || s.HasClass("sykb2") {
 			return true
 		}
@@ -90,7 +91,18 @@ func splitCourseBlocks(html string) []string {
 }
 
 // parseCourseBlock 解析单个课程块
+// 兼容两种格式：
+//   1) 个人课表：<br/> 分隔 + <font title="老师/周次(节次)/教室"> 标签
+//   2) 班级/教师/教室/课程课表：<br> 分隔纯文本，行序为 课程名/班级名/教师/(周次)/教室
 func parseCourseBlock(html, weekday, section string) domain.JwxtClassScheduleResponse {
+	if strings.Contains(html, "<font title=") {
+		return parseCourseBlockFont(html, weekday, section)
+	}
+	return parseCourseBlockPlain(html, weekday, section)
+}
+
+// parseCourseBlockFont 解析 font 标签格式（个人课表）。
+func parseCourseBlockFont(html, weekday, section string) domain.JwxtClassScheduleResponse {
 	html = strings.ReplaceAll(html, "<br>", "<br/>")
 	lines := strings.Split(html, "<br/>")
 
@@ -129,6 +141,56 @@ func parseCourseBlock(html, weekday, section string) domain.JwxtClassScheduleRes
 		WeekRange:  weekRange,
 		ClassRoom:  classroom,
 	}
+}
+
+// parseCourseBlockPlain 解析纯文本换行格式（班级/教师/教室/课程课表）。
+// 将 <br> 归一为换行后按行取字段。行结构不固定（班级/教师 4 行、课程 5 行），
+// 统一策略：定位周次行（形如 (7-11周)），教师=其前一行，教室=其后一行，课程名=首行。
+func parseCourseBlockPlain(html, weekday, section string) domain.JwxtClassScheduleResponse {
+	plain := strings.ReplaceAll(html, "<br>", "\n")
+	plain = strings.ReplaceAll(plain, "<br/>", "\n")
+
+	var texts []string
+	for _, line := range strings.Split(stripTagsAndEntities(plain), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			texts = append(texts, line)
+		}
+	}
+
+	resp := domain.JwxtClassScheduleResponse{Weekday: weekday, Section: section}
+	if len(texts) == 0 {
+		return resp
+	}
+	resp.CourseName = texts[0]
+
+	weekIdx := -1
+	for i, line := range texts {
+		if isWeekRangeLine(line) {
+			weekIdx = i
+			break
+		}
+	}
+	if weekIdx < 1 {
+		return resp
+	}
+
+	resp.Teacher = texts[weekIdx-1]
+	resp.WeekRange = strings.Trim(texts[weekIdx], "()")
+	if weekIdx+1 < len(texts) {
+		resp.ClassRoom = texts[weekIdx+1]
+	}
+	return resp
+}
+
+// isWeekRangeLine 判断是否为周次行，如 (7-11周)、(14周)。
+func isWeekRangeLine(s string) bool {
+	t := strings.TrimSpace(s)
+	if !strings.HasPrefix(t, "(") {
+		return false
+	}
+	t = strings.TrimSuffix(t, ")")
+	t = strings.TrimPrefix(t, "(")
+	return t != "" && strings.Contains(t, "周") && !strings.Contains(t, "[")
 }
 
 // stripTagsAndEntities 去除HTML标签和实体

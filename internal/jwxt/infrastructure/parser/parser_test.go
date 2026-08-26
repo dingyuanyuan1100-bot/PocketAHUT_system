@@ -48,6 +48,42 @@ func TestParseClassSchedule_SkipInvalidRow(t *testing.T) {
 	require.Empty(t, got)
 }
 
+// TestParseClassSchedule_Kbcontent1 解析班级/教师/教室/课程课表格式（kbcontent1 纯文本换行）。
+// 真实响应：课程名\n班级名<br>教师\n(周次)<br>教室，无 <font> 标签。
+func TestParseClassSchedule_Kbcontent1(t *testing.T) {
+	body := []byte(`<table id="kbtable">
+<tr><th></th><th>星期一</th><th>星期二</th></tr>
+<tr><th>第1,2节</th>
+<td><div id='' class="kbcontent1">人格心理学
+临班1328<br>俞超
+(7-11周)<br>
+教三南405
+</div></td>
+<td><div id='' class="kbcontent1">社会心理学
+临班1329<br>李四
+(1-8周)<br>
+教二北208
+</div></td>
+</tr>
+</table>`)
+
+	got, err := ParseClassSchedule(body)
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+
+	require.Equal(t, "人格心理学", got[0].CourseName)
+	require.Equal(t, "俞超", got[0].Teacher)
+	require.Equal(t, "星期一", got[0].Weekday)
+	require.Equal(t, "第1,2节", got[0].Section)
+	require.Equal(t, "7-11周", got[0].WeekRange)
+	require.Equal(t, "教三南405", got[0].ClassRoom)
+
+	require.Equal(t, "社会心理学", got[1].CourseName)
+	require.Equal(t, "李四", got[1].Teacher)
+	require.Equal(t, "星期二", got[1].Weekday)
+	require.Equal(t, "1-8周", got[1].WeekRange)
+}
+
 // TestParserJwxtGradesBytes 解析成绩列表，含明细链接查询参数提取。
 func TestParserJwxtGradesBytes(t *testing.T) {
 	body := []byte(`<table id="dataList">
