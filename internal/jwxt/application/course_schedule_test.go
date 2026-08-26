@@ -60,7 +60,6 @@ func TestGetJwxtClassScheduleQuery(t *testing.T) {
 			require.Equal(t, "POST", method)
 			require.Equal(t, "kbcx/kbxx_xzb_ifr", path)
 			require.Equal(t, "2024-2025-1", params["xnxqh"])
-			require.Equal(t, "9697EC28830EB8C8E0531583640A461C", params["kbjcmsid"])
 			require.Equal(t, "10", params["skyx"])
 			require.Equal(t, "2024", params["sknj"])
 			require.Equal(t, "1004", params["skzy"])
@@ -119,7 +118,6 @@ func TestGetJwxtTeacherScheduleQuery(t *testing.T) {
 			require.Equal(t, "POST", method)
 			require.Equal(t, "kbcx/kbxx_teacher_ifr", path)
 			require.Equal(t, "2024-2025-1", params["xnxqh"])
-			require.Equal(t, "9697EC28830EB8C8E0531583640A461C", params["kbjcmsid"])
 			return []byte("<table>teacher</table>"), "", nil
 		},
 	}

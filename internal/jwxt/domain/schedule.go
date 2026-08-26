@@ -43,9 +43,6 @@ type JwxtClassScheduleQueryRequest struct {
 	SectionTo   string `json:"section_to" form:"section_to"`     // 结束节次
 }
 
-// DefaultKbjcmsID 教务系统默认节次模式 ID（常量，业务层共用）
-const DefaultKbjcmsID = "9697EC28830EB8C8E0531583640A461C"
-
 // JwxtScheduleFilter 公共课表查询筛选参数
 // 教师课表、教室课表、课程课表均共享此结构。
 type JwxtScheduleFilter struct {
@@ -62,9 +59,8 @@ type JwxtScheduleFilter struct {
 // toPostParams 将公共字段转换为教务系统 POST 参数。
 func (f JwxtScheduleFilter) ToPostParams() map[string]string {
 	m := map[string]string{
-		"xnxqh":    f.Semester,
-		"kbjcmsid": DefaultKbjcmsID,
-		"skyx":      f.Department,
+		"xnxqh": f.Semester,
+		"skyx":  f.Department,
 		"zc1":       f.WeekFrom,
 		"zc2":       f.WeekTo,
 		"skxq1":     f.WeekdayFrom,

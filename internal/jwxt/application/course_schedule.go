@@ -3,12 +3,7 @@ package application
 import (
 	"context"
 	"fmt"
-
-	"github.com/domye/campus/internal/jwxt/domain"
 )
-
-// defaultKbjcmsID 固定值：默认节次模式（引用 domain 层常量）
-var defaultKbjcmsID = domain.DefaultKbjcmsID
 
 // GetJwxtClassSchedule 查询课程表（整学期）
 func (s *Service) GetJwxtClassSchedule(ctx context.Context, userID string, params JwxtClassScheduleRequest) ([]byte, error) {
@@ -25,19 +20,18 @@ func (s *Service) GetJwxtClassScheduleQuery(ctx context.Context, userID string, 
 	params = withClassScheduleDefaults(params)
 
 	postParams := map[string]string{
-		"xnxqh":    params.Semester,
-		"kbjcmsid": defaultKbjcmsID,
-		"skyx":      params.Department,
-		"sknj":      params.Grade,
-		"skzy":      params.Major,
-		"skbjid":    "",
-		"skbj":      params.ClassName,
-		"zc1":       params.WeekFrom,
-		"zc2":       params.WeekTo,
-		"skxq1":     params.WeekdayFrom,
-		"skxq2":     params.WeekdayTo,
-		"jc1":       params.SectionFrom,
-		"jc2":       params.SectionTo,
+		"xnxqh": params.Semester,
+		"skyx":  params.Department,
+		"sknj":  params.Grade,
+		"skzy":  params.Major,
+		"skbjid": "",
+		"skbj":   params.ClassName,
+		"zc1":    params.WeekFrom,
+		"zc2":    params.WeekTo,
+		"skxq1":  params.WeekdayFrom,
+		"skxq2":  params.WeekdayTo,
+		"jc1":    params.SectionFrom,
+		"jc2":    params.SectionTo,
 	}
 
 	body, err := s.JwxtRequest(ctx, userID, "POST", "kbcx/kbxx_xzb_ifr", postParams)
