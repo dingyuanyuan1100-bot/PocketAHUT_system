@@ -10,6 +10,7 @@ import (
 
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/internal/shared/dbutil"
+	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/strutil"
 	userDB "github.com/domye/campus/storage/database/user"
@@ -18,7 +19,7 @@ import (
 // ---------- 微信登录/绑定 ----------
 
 // WeChatLogin performs login or auto-registration via WeChat code.
-func (s *Service) WeChatLogin(ctx context.Context, code, ip, userAgent string) (*WeChatLoginResponse, error) {
+func (s *Service) WeChatLogin(ctx context.Context, code, ip, userAgent string) (*domain.WeChatLoginResponse, error) {
 	session, err := GetWeChatOpenID(code)
 	if err != nil {
 		return nil, fmt.Errorf("微信登录失败: %w", err)
@@ -79,7 +80,7 @@ func (s *Service) WeChatLogin(ctx context.Context, code, ip, userAgent string) (
 		Success:   1,
 	})
 
-	return &WeChatLoginResponse{
+	return &domain.WeChatLoginResponse{
 		Token:        tokenPair.AccessToken,
 		RefreshToken: tokenPair.RefreshToken,
 		UserInfo:     toUserVO(user),

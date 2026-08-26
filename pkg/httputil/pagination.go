@@ -65,3 +65,9 @@ func GetQueryFloat(c *gin.Context, name string) float64 {
 	v, _ := strconv.ParseFloat(c.Query(name), 64)
 	return v
 }
+
+// PaginatedRows 统一分页响应，供各模块 Service 层返回分页查询结果。
+type PaginatedRows struct {
+	Total int64 `json:"total"`
+	Rows  any   `json:"rows"`
+}

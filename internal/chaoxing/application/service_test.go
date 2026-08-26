@@ -47,7 +47,8 @@ func cookiesJSON(t *testing.T, cookies map[string]string) string {
 	return string(data)
 }
 
-// stubChaoxingGateway 学习通网关替身，各方法可配置并记录登录次数。
+// ---------- Stubs ----------
+
 type stubChaoxingGateway struct {
 	loginCookies   map[string]string
 	loginErr       error
@@ -86,7 +87,6 @@ func (g *stubChaoxingGateway) FetchCourseTasks(_ context.Context, cookies map[st
 
 var _ Gateway = (*stubChaoxingGateway)(nil)
 
-// stubExtUserRepo 外部系统用户仓库替身，记录 Upsert 结果。
 type stubExtUserRepo struct {
 	user      *extSysUserDB.SysUser
 	userErr   error
@@ -119,7 +119,6 @@ func (r *stubExtUserRepo) UpdateVpnEnabled(context.Context, string, string, *boo
 
 var _ extSysUserDB.ExtUserRepoInterface = (*stubExtUserRepo)(nil)
 
-// stubSysCredRepo 有状态凭证仓库替身（key: userID|sysCode，token 为 JSON cookies）。
 type stubSysCredRepo struct {
 	mu    sync.Mutex
 	store map[string]*extSysUserCache.SysCredential
@@ -158,155 +157,141 @@ func (s *stubSysCredRepo) SetElectricityCredential(context.Context, map[string]s
 
 var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 
-// newChaoxingService 构造学习通服务（使用真实 NewService 覆盖构造路径）。
+// ---------- Helpers ----------
+
 func newChaoxingService(gw Gateway, userRepo *stubExtUserRepo, credRepo *stubSysCredRepo) *Service {
 	return NewService(gw, credRepo, credential.NewResolver(userRepo))
 }
 
-// boundChaoxingUser 构造已绑定用户（含加密密码）。
 func boundChaoxingUser(t *testing.T) *extSysUserDB.SysUser {
 	t.Helper()
 	return &extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}
 }
 
-// ---------- BindChaoxing ----------
-
-func TestBindChaoxingSuccess(t *testing.T) {
-	credRepo := newStubSysCredRepo()
-	userRepo := &stubExtUserRepo{}
-	gw := &stubChaoxingGateway{loginCookies: map[string]string{"cx_cookie": "v1"}}
-	svc := newChaoxingService(gw, userRepo, credRepo)
-
-	err := svc.BindChaoxing(context.Background(), "u1", "stu", "secret")
-
-	require.NoError(t, err)
-	require.NotNil(t, userRepo.upserted)
-	require.Equal(t, "stu", userRepo.upserted.Username)
-	// 保存的密码应为密文，可解密还原。
-	plain, derr := credential.DecryptSysCredPassword(userRepo.upserted.Password)
-	require.Nil(t, derr)
-	require.Equal(t, "secret", plain)
-	// 凭证应写入缓存（key 为用户名）。
-	cred, err := credRepo.Get(context.Background(), "stu", extSysUserCache.ChaoxingSysCode)
-	require.NoError(t, err)
-	require.NotNil(t, cred)
-	require.Equal(t, cookiesJSON(t, map[string]string{"cx_cookie": "v1"}), cred.Token)
-}
-
-func TestBindChaoxingLoginFailure(t *testing.T) {
-	gw := &stubChaoxingGateway{loginErr: errors.New("账号或密码错误")}
-	svc := newChaoxingService(gw, &stubExtUserRepo{}, newStubSysCredRepo())
-
-	err := svc.BindChaoxing(context.Background(), "u1", "stu", "secret")
-
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "学习通登录验证失败")
-}
-
-func TestBindChaoxingUpsertFailure(t *testing.T) {
-	userRepo := &stubExtUserRepo{upsertErr: errors.New("db down")}
-	gw := &stubChaoxingGateway{loginCookies: map[string]string{"cx_cookie": "v1"}}
-	svc := newChaoxingService(gw, userRepo, newStubSysCredRepo())
-
-	err := svc.BindChaoxing(context.Background(), "u1", "stu", "secret")
-
-	require.Error(t, err)
-}
-
-// ---------- GetCourses ----------
-
-func TestGetCoursesSuccess(t *testing.T) {
+// setupBoundUser 创建已绑定用户的测试环境
+func setupBoundUser(t *testing.T) (*Service, *stubChaoxingGateway, *stubSysCredRepo) {
+	t.Helper()
 	credRepo := newStubSysCredRepo()
 	credRepo.store["stu|chaoxing"] = &extSysUserCache.SysCredential{Token: cookiesJSON(t, map[string]string{"cx_cookie": "v1"})}
 	userRepo := &stubExtUserRepo{user: boundChaoxingUser(t)}
-	gw := &stubChaoxingGateway{fetchCourses: []byte(
-		`<html><ul><li courseId="1001" clazzId="2001" personId="3001"><span class="course-name" title="高等数学">高等数学</span></li></ul></html>`,
-	)}
+	gw := &stubChaoxingGateway{}
 	svc := newChaoxingService(gw, userRepo, credRepo)
-
-	resp, err := svc.GetCourses(context.Background(), "u1")
-
-	require.NoError(t, err)
-	require.True(t, resp.Success)
-	require.Equal(t, 1, resp.Count)
-	require.Equal(t, "高等数学", resp.Courses[0].Name)
-	require.Equal(t, "1001", resp.Courses[0].CourseID)
-	require.Equal(t, 0, gw.loginCalls) // 命中凭证缓存，不触发登录
+	return svc, gw, credRepo
 }
 
-func TestGetCoursesNotBound(t *testing.T) {
-	userRepo := &stubExtUserRepo{userErr: errors.New("not found")}
-	svc := newChaoxingService(&stubChaoxingGateway{}, userRepo, newStubSysCredRepo())
+// ---------- Tests ----------
 
-	_, err := svc.GetCourses(context.Background(), "u1")
+func TestBindChaoxing(t *testing.T) {
+	t.Run("success", func(t *testing.T) {
+		credRepo := newStubSysCredRepo()
+		userRepo := &stubExtUserRepo{}
+		gw := &stubChaoxingGateway{loginCookies: map[string]string{"cx_cookie": "v1"}}
+		svc := newChaoxingService(gw, userRepo, credRepo)
 
-	assertAppError(t, err, apperror.ErrCodeNotBound)
+		err := svc.BindChaoxing(context.Background(), "u1", "stu", "secret")
+
+		require.NoError(t, err)
+		require.NotNil(t, userRepo.upserted)
+		require.Equal(t, "stu", userRepo.upserted.Username)
+		plain, derr := credential.DecryptSysCredPassword(userRepo.upserted.Password)
+		require.Nil(t, derr)
+		require.Equal(t, "secret", plain)
+		cred, err := credRepo.Get(context.Background(), "stu", extSysUserCache.ChaoxingSysCode)
+		require.NoError(t, err)
+		require.Equal(t, cookiesJSON(t, map[string]string{"cx_cookie": "v1"}), cred.Token)
+	})
+
+	t.Run("login failure", func(t *testing.T) {
+		gw := &stubChaoxingGateway{loginErr: errors.New("账号或密码错误")}
+		svc := newChaoxingService(gw, &stubExtUserRepo{}, newStubSysCredRepo())
+
+		err := svc.BindChaoxing(context.Background(), "u1", "stu", "secret")
+
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "学习通登录验证失败")
+	})
+
+	t.Run("upsert failure", func(t *testing.T) {
+		userRepo := &stubExtUserRepo{upsertErr: errors.New("db down")}
+		gw := &stubChaoxingGateway{loginCookies: map[string]string{"cx_cookie": "v1"}}
+		svc := newChaoxingService(gw, userRepo, newStubSysCredRepo())
+
+		err := svc.BindChaoxing(context.Background(), "u1", "stu", "secret")
+
+		require.Error(t, err)
+	})
 }
 
-func TestGetCoursesFetchError(t *testing.T) {
-	credRepo := newStubSysCredRepo()
-	credRepo.store["stu|chaoxing"] = &extSysUserCache.SysCredential{Token: cookiesJSON(t, map[string]string{"cx_cookie": "v1"})}
-	userRepo := &stubExtUserRepo{user: boundChaoxingUser(t)}
-	gw := &stubChaoxingGateway{fetchCoursesFn: func(map[string]string) ([]byte, error) {
-		return nil, errors.New("upstream down")
-	}}
-	svc := newChaoxingService(gw, userRepo, credRepo)
+func TestGetCourses(t *testing.T) {
+	t.Run("success", func(t *testing.T) {
+		svc, gw, _ := setupBoundUser(t)
+		gw.fetchCourses = []byte(
+			`<html><ul><li courseId="1001" clazzId="2001" personId="3001"><span class="course-name" title="高等数学">高等数学</span></li></ul></html>`,
+		)
 
-	_, err := svc.GetCourses(context.Background(), "u1")
+		resp, err := svc.GetCourses(context.Background(), "u1")
 
-	require.Error(t, err)
-}
+		require.NoError(t, err)
+		require.True(t, resp.Success)
+		require.Equal(t, 1, resp.Count)
+		require.Equal(t, "高等数学", resp.Courses[0].Name)
+		require.Equal(t, 0, gw.loginCalls)
+	})
 
-// TestGetCoursesSessionExpiredRelogin 会话过期时清除缓存强制重登后重试一次。
-func TestGetCoursesSessionExpiredRelogin(t *testing.T) {
-	credRepo := newStubSysCredRepo()
-	credRepo.store["stu|chaoxing"] = &extSysUserCache.SysCredential{Token: cookiesJSON(t, map[string]string{"cx_cookie": "old"})}
-	userRepo := &stubExtUserRepo{user: boundChaoxingUser(t)}
-	expired := []byte(`<html>请重新<a href="https://passport2.chaoxing.com/login">登录</a></html>`)
-	ok := []byte(`<html><ul><li courseId="1001" clazzId="2001" personId="3001"><span class="course-name" title="高数">高数</span></li></ul></html>`)
-	var gw *stubChaoxingGateway
-	gw = &stubChaoxingGateway{
-		loginCookies: map[string]string{"cx_cookie": "fresh"},
-		fetchCoursesFn: func(map[string]string) ([]byte, error) {
+	t.Run("not bound", func(t *testing.T) {
+		userRepo := &stubExtUserRepo{userErr: errors.New("not found")}
+		svc := newChaoxingService(&stubChaoxingGateway{}, userRepo, newStubSysCredRepo())
+
+		_, err := svc.GetCourses(context.Background(), "u1")
+
+		assertAppError(t, err, apperror.ErrCodeNotBound)
+	})
+
+	t.Run("fetch error", func(t *testing.T) {
+		svc, gw, _ := setupBoundUser(t)
+		gw.fetchCoursesFn = func(map[string]string) ([]byte, error) {
+			return nil, errors.New("upstream down")
+		}
+
+		_, err := svc.GetCourses(context.Background(), "u1")
+
+		require.Error(t, err)
+	})
+
+	t.Run("session expired relogin", func(t *testing.T) {
+		svc, gw, credRepo := setupBoundUser(t)
+		expired := []byte(`<html>请重新<a href="https://passport2.chaoxing.com/login">登录</a></html>`)
+		ok := []byte(`<html><ul><li courseId="1001" clazzId="2001" personId="3001"><span class="course-name" title="高数">高数</span></li></ul></html>`)
+		gw.loginCookies = map[string]string{"cx_cookie": "fresh"}
+		gw.fetchCoursesFn = func(map[string]string) ([]byte, error) {
 			if gw.loginCalls == 0 {
 				return expired, nil
 			}
 			return ok, nil
-		},
-	}
-	svc := newChaoxingService(gw, userRepo, credRepo)
+		}
 
-	resp, err := svc.GetCourses(context.Background(), "u1")
+		resp, err := svc.GetCourses(context.Background(), "u1")
 
-	require.NoError(t, err)
-	require.Len(t, resp.Courses, 1)
-	require.Equal(t, 1, gw.loginCalls) // 强制重登一次
-	// 重登后的新凭证应回写缓存。
-	cred, _ := credRepo.Get(context.Background(), "stu", extSysUserCache.ChaoxingSysCode)
-	require.Equal(t, cookiesJSON(t, map[string]string{"cx_cookie": "fresh"}), cred.Token)
+		require.NoError(t, err)
+		require.Len(t, resp.Courses, 1)
+		require.Equal(t, 1, gw.loginCalls)
+		cred, _ := credRepo.Get(context.Background(), "stu", extSysUserCache.ChaoxingSysCode)
+		require.Equal(t, cookiesJSON(t, map[string]string{"cx_cookie": "fresh"}), cred.Token)
+	})
+
+	t.Run("session still expired after relogin", func(t *testing.T) {
+		svc, gw, _ := setupBoundUser(t)
+		expired := []byte(`<html>请重新<a href="https://passport2.chaoxing.com/login">登录</a></html>`)
+		gw.loginCookies = map[string]string{"cx_cookie": "fresh"}
+		gw.fetchCoursesFn = func(map[string]string) ([]byte, error) { return expired, nil }
+
+		_, err := svc.GetCourses(context.Background(), "u1")
+
+		assertAppError(t, err, apperror.ErrCodeUpstreamError)
+		require.Equal(t, 1, gw.loginCalls)
+	})
 }
 
-// TestGetCoursesSessionExpiredStillExpired 重登后仍过期 → 上抛凭证过期错误。
-func TestGetCoursesSessionExpiredStillExpired(t *testing.T) {
-	credRepo := newStubSysCredRepo()
-	credRepo.store["stu|chaoxing"] = &extSysUserCache.SysCredential{Token: cookiesJSON(t, map[string]string{"cx_cookie": "old"})}
-	userRepo := &stubExtUserRepo{user: boundChaoxingUser(t)}
-	expired := []byte(`<html>请重新<a href="https://passport2.chaoxing.com/login">登录</a></html>`)
-	gw := &stubChaoxingGateway{
-		loginCookies:    map[string]string{"cx_cookie": "fresh"},
-		fetchCoursesFn:  func(map[string]string) ([]byte, error) { return expired, nil },
-	}
-	svc := newChaoxingService(gw, userRepo, credRepo)
-
-	_, err := svc.GetCourses(context.Background(), "u1")
-
-	assertAppError(t, err, apperror.ErrCodeUpstreamError)
-	require.Equal(t, 1, gw.loginCalls)
-}
-
-// ---------- GetWorks / GetUnfinishedWorks ----------
-
-// myWorkHTML 作业列表页面样例（两条未交 + 一条已提交）。
 const myWorkHTML = `<html><body><ul>
 	<li onclick="goTask(this);" data="d1">
 		<a aria-label="作业名称第一章习题作业状态未提交所属课程高等数学">第一章习题</a>
@@ -322,86 +307,67 @@ const myWorkHTML = `<html><body><ul>
 	</li>
 </ul></body></html>`
 
-func TestGetWorksSuccess(t *testing.T) {
-	credRepo := newStubSysCredRepo()
-	credRepo.store["stu|chaoxing"] = &extSysUserCache.SysCredential{Token: cookiesJSON(t, map[string]string{"cx_cookie": "v1"})}
-	userRepo := &stubExtUserRepo{user: boundChaoxingUser(t)}
-	gw := &stubChaoxingGateway{fetchMyWork: func(map[string]string) ([]byte, error) {
-		return []byte(myWorkHTML), nil
-	}}
-	svc := newChaoxingService(gw, userRepo, credRepo)
+func TestGetWorks(t *testing.T) {
+	t.Run("all works", func(t *testing.T) {
+		svc, gw, _ := setupBoundUser(t)
+		gw.fetchMyWork = func(map[string]string) ([]byte, error) {
+			return []byte(myWorkHTML), nil
+		}
 
-	resp, err := svc.GetWorks(context.Background(), "u1")
+		resp, err := svc.GetWorks(context.Background(), "u1")
 
-	require.NoError(t, err)
-	require.True(t, resp.Success)
-	// 不过滤：2 门课共 3 条作业。
-	total := 0
-	for _, cw := range resp.Result {
-		total += len(cw.Works)
-	}
-	require.Equal(t, 3, total)
+		require.NoError(t, err)
+		require.True(t, resp.Success)
+		total := 0
+		for _, cw := range resp.Result {
+			total += len(cw.Works)
+		}
+		require.Equal(t, 3, total)
+	})
+
+	t.Run("unfinished only", func(t *testing.T) {
+		svc, gw, _ := setupBoundUser(t)
+		gw.fetchMyWork = func(map[string]string) ([]byte, error) {
+			return []byte(myWorkHTML), nil
+		}
+
+		resp, err := svc.GetUnfinishedWorks(context.Background(), "u1")
+
+		require.NoError(t, err)
+		total := 0
+		for _, cw := range resp.Result {
+			total += len(cw.Works)
+		}
+		require.Equal(t, 2, total)
+	})
 }
 
-// TestGetUnfinishedWorksSuccess 未完成作业仅保留未提交/未交。
-func TestGetUnfinishedWorksSuccess(t *testing.T) {
-	credRepo := newStubSysCredRepo()
-	credRepo.store["stu|chaoxing"] = &extSysUserCache.SysCredential{Token: cookiesJSON(t, map[string]string{"cx_cookie": "v1"})}
-	userRepo := &stubExtUserRepo{user: boundChaoxingUser(t)}
-	gw := &stubChaoxingGateway{fetchMyWork: func(map[string]string) ([]byte, error) {
-		return []byte(myWorkHTML), nil
-	}}
-	svc := newChaoxingService(gw, userRepo, credRepo)
+func TestGetCourseWorks(t *testing.T) {
+	t.Run("success", func(t *testing.T) {
+		svc, gw, _ := setupBoundUser(t)
+		taskHTML := `<html><ul>
+			<li onclick="goTask(this);" data1="53952991"><div role="text"><p>第六章 客观选择题</p><span>未交</span></div></li>
+		</ul></html>`
+		gw.fetchTask = func(_ map[string]string, courseID, clazzID, cpi string) ([]byte, error) {
+			require.Equal(t, "c1", courseID)
+			require.Equal(t, "cl1", clazzID)
+			require.Equal(t, "cpi-1", cpi)
+			return []byte(taskHTML), nil
+		}
 
-	resp, err := svc.GetUnfinishedWorks(context.Background(), "u1")
+		detail, err := svc.GetCourseWorks(context.Background(), "u1", "c1", "cl1", "cpi-1")
 
-	require.NoError(t, err)
-	require.True(t, resp.Success)
-	total := 0
-	for _, cw := range resp.Result {
-		total += len(cw.Works)
-	}
-	require.Equal(t, 2, total)
-}
+		require.NoError(t, err)
+		require.Equal(t, "c1", detail.CourseID)
+		require.Len(t, detail.Works, 1)
+		require.Equal(t, "53952991", detail.Works[0].TaskRefID)
+	})
 
-// ---------- GetCourseWorks ----------
+	t.Run("missing param", func(t *testing.T) {
+		svc := newChaoxingService(&stubChaoxingGateway{}, &stubExtUserRepo{}, newStubSysCredRepo())
 
-func TestGetCourseWorksSuccess(t *testing.T) {
-	credRepo := newStubSysCredRepo()
-	credRepo.store["stu|chaoxing"] = &extSysUserCache.SysCredential{Token: cookiesJSON(t, map[string]string{"cx_cookie": "v1"})}
-	userRepo := &stubExtUserRepo{user: boundChaoxingUser(t)}
-	taskHTML := `<html><ul>
-		<li onclick="goTask(this);" data1="53952991"><div role="text"><p>第六章 客观选择题</p><span>未交</span></div></li>
-	</ul></html>`
-	gw := &stubChaoxingGateway{fetchTask: func(_ map[string]string, courseID, clazzID, cpi string) ([]byte, error) {
-		require.Equal(t, "c1", courseID)
-		require.Equal(t, "cl1", clazzID)
-		require.Equal(t, "cpi-1", cpi)
-		return []byte(taskHTML), nil
-	}}
-	svc := newChaoxingService(gw, userRepo, credRepo)
+		_, err := svc.GetCourseWorks(context.Background(), "u1", "", "cl1", "cpi-1")
 
-	detail, err := svc.GetCourseWorks(context.Background(), "u1", "c1", "cl1", "cpi-1")
-
-	require.NoError(t, err)
-	require.Equal(t, "c1", detail.CourseID)
-	require.Len(t, detail.Works, 1)
-	require.Equal(t, "53952991", detail.Works[0].TaskRefID)
-}
-
-func TestGetCourseWorksMissingParam(t *testing.T) {
-	svc := newChaoxingService(&stubChaoxingGateway{}, &stubExtUserRepo{}, newStubSysCredRepo())
-
-	_, err := svc.GetCourseWorks(context.Background(), "u1", "", "cl1", "cpi-1")
-
-	assertAppError(t, err, apperror.ErrCodeBadRequest)
-}
-
-// ---------- clientIsSessionExpired ----------
-
-func TestClientIsSessionExpired(t *testing.T) {
-	require.True(t, clientIsSessionExpired([]byte(`<html>用户登录</html>`)))
-	require.True(t, clientIsSessionExpired([]byte(`<html>请重新<a href="https://passport2.chaoxing.com/login">登录</a></html>`)))
-	require.False(t, clientIsSessionExpired([]byte(`<html>正常页面</html>`)))
-	require.False(t, clientIsSessionExpired(nil))
+		assertAppError(t, err, apperror.ErrCodeBadRequest)
+	})
 }

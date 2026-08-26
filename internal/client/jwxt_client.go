@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
@@ -12,7 +13,6 @@ import (
 
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/httputil"
-	"github.com/domye/campus/pkg/password"
 	"github.com/go-resty/resty/v2"
 	"golang.org/x/net/publicsuffix"
 )
@@ -145,5 +145,5 @@ func doDirectWithClient(b *BaseClient, ctx context.Context, cookies map[string]s
 // ---------- 工具函数 ----------
 
 func BuildEncoded(sysUserAccount, pwd string) string {
-	return password.Base64Encode(sysUserAccount) + "%%%" + password.Base64Encode(pwd)
+	return base64.StdEncoding.EncodeToString([]byte(sysUserAccount)) + "%%%" + base64.StdEncoding.EncodeToString([]byte(pwd))
 }

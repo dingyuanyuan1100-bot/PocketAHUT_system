@@ -4,8 +4,7 @@ import (
 	"errors"
 
 	"github.com/domye/campus/internal/mail"
-	userApp "github.com/domye/campus/internal/user/application"
-	userDomain "github.com/domye/campus/internal/user/domain"
+	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
@@ -20,7 +19,7 @@ import (
 // @Description 验证邮箱验证码后绑定邮箱到当前账号
 // @Tags 用户
 // @Security BearerAuth
-// @Param request body userApp.BindEmailRequest true "绑定信息"
+// @Param request body domain.BindEmailRequest true "绑定信息"
 // @Success 200 {object} response.Response{data=string}
 // @Failure 400 {object} response.Response "参数错误或绑定失败"
 // @Failure 401 {object} response.Response "未登录"
@@ -32,7 +31,7 @@ func (h *Handler) BindEmail(c *gin.Context) {
 		return
 	}
 
-	var req userApp.BindEmailRequest
+	var req domain.BindEmailRequest
 	if !httputil.BindJSON(c, &req) {
 		return
 	}
@@ -90,7 +89,7 @@ func (h *Handler) SendCode(c *gin.Context) {
 // @Summary 向指定邮箱发送验证码
 // @Description 向未注册或待注册的邮箱地址直接发送验证码，供注册流程内部校验使用
 // @Tags 邮箱验证
-// @Param request body userDomain.EmailVerifySendToEmailRequest true "目标邮箱"
+// @Param request body domain.EmailVerifySendToEmailRequest true "目标邮箱"
 // @Success 200 {object} response.Response{data=string}
 // @Failure 400 {object} response.Response "参数错误"
 // @Failure 429 {object} response.Response "请求过于频繁"
@@ -103,7 +102,7 @@ func (h *Handler) SendCodeToEmail(c *gin.Context) {
 		return
 	}
 
-	var req userDomain.EmailVerifySendToEmailRequest
+	var req domain.EmailVerifySendToEmailRequest
 	if !httputil.BindJSON(c, &req) {
 		return
 	}
@@ -131,14 +130,14 @@ func (h *Handler) SendCodeToEmail(c *gin.Context) {
 // @Summary 忘记密码 - 发送验证码到邮箱
 // @Description 根据邮箱查找用户并发送验证码（不论邮箱是否存在均返回成功，防止邮箱枚举）
 // @Tags 认证
-// @Param request body userDomain.ForgotPasswordSendCodeRequest true "邮箱"
+// @Param request body domain.ForgotPasswordSendCodeRequest true "邮箱"
 // @Success 200 {object} response.Response{data=string}
 // @Failure 400 {object} response.Response "参数错误"
 // @Failure 429 {object} response.Response "请求过于频繁"
 // @Failure 500 {object} response.Response "服务器错误"
 // @Router /auth/password/reset/send-code [post]
 func (h *Handler) ForgotPasswordSendCode(c *gin.Context) {
-	var req userDomain.ForgotPasswordSendCodeRequest
+	var req domain.ForgotPasswordSendCodeRequest
 	if !httputil.BindJSON(c, &req) {
 		return
 	}
@@ -154,20 +153,20 @@ func (h *Handler) ForgotPasswordSendCode(c *gin.Context) {
 		return
 	}
 
-	response.Success(c, "验证码已发送，请检查邮箱")
+	// 无论邮箱是否存在都返回成功，防止邮箱枚举
+	response.Success(c, "验证码发送成功")
 }
 
 // ForgotPasswordReset godoc
 // @Summary 忘记密码 - 重置密码
-// @Description 通过邮箱验证码重置密码
+// @Description 使用验证码重置密码
 // @Tags 认证
-// @Param request body userApp.ForgotPasswordResetRequest true "重置信息"
+// @Param request body domain.ForgotPasswordResetRequest true "重置信息"
 // @Success 200 {object} response.Response{data=string}
-// @Failure 400 {object} response.Response "参数错误或验证失败"
-// @Failure 500 {object} response.Response "服务器错误"
+// @Failure 400 {object} response.Response "参数错误或验证码无效"
 // @Router /auth/password/reset [post]
 func (h *Handler) ForgotPasswordReset(c *gin.Context) {
-	var req userApp.ForgotPasswordResetRequest
+	var req domain.ForgotPasswordResetRequest
 	if !httputil.BindJSON(c, &req) {
 		return
 	}

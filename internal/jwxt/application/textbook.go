@@ -7,7 +7,7 @@ import (
 	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
-	"github.com/domye/campus/pkg/randutil"
+	"github.com/domye/campus/pkg/timeutil"
 )
 
 // GetJwxtTextbooks 查询教材（缓存 6 小时 + 随机偏移）
@@ -32,7 +32,7 @@ func (s *Service) GetJwxtTextbooks(ctx context.Context, userID string, params Jw
 		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "教材数据为空")
 	}
 
-	if err := s.jwxtCacheRepo.SetTextbook(ctx, userID, params.Xnxqid, items, 6*time.Hour+randutil.AddRandomTimeShift(-1*time.Hour, 1*time.Hour)); err != nil {
+	if err := s.jwxtCacheRepo.SetTextbook(ctx, userID, params.Xnxqid, items, 6*time.Hour+timeutil.AddRandomTimeShift(-1*time.Hour, 1*time.Hour)); err != nil {
 		logger.SysError("写入教材缓存失败: " + err.Error())
 	}
 	return items, nil

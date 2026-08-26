@@ -2,6 +2,7 @@ package shared
 
 import (
 	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/strutil"
 )
 
 // ---------- 操作日志类型（按子系统分类） ----------
@@ -91,11 +92,6 @@ func (r *recorderImpl) pushToLogger(v any) {
 	logger.Push(v)
 }
 
-// strPtr 返回字符串指针（避免依赖 common 包导致循环引用）
-func strPtr(s string) *string {
-	return new(s)
-}
-
 // RecordLogin 记录登录日志
 func (r *recorderImpl) RecordLogin(p *LoginParams) {
 	r.pushToLogger(logger.LoginLogEntry{
@@ -105,7 +101,7 @@ func (r *recorderImpl) RecordLogin(p *LoginParams) {
 		UserAgent:  p.UserAgent,
 		Type:       int(p.LoginType),
 		Success:    p.Success,
-		FailReason: strPtr(p.FailReason),
+		FailReason: strutil.StringPtr(p.FailReason),
 	})
 }
 
@@ -119,6 +115,6 @@ func (r *recorderImpl) RecordOp(p *OpParams) {
 		Action:       p.Action,
 		Detail:       p.Detail,
 		Success:      p.Success,
-		ErrorMessage: strPtr(p.ErrorMessage),
+		ErrorMessage: strutil.StringPtr(p.ErrorMessage),
 	})
 }

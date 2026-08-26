@@ -1,7 +1,7 @@
 package interfaces
 
 import (
-	userApp "github.com/domye/campus/internal/user/application"
+	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
@@ -15,12 +15,12 @@ import (
 // @Summary 微信登录
 // @Description 通过微信小程序 code 自动登录
 // @Tags 用户
-// @Param request body userApp.WeChatLoginRequest true "微信登录信息"
-// @Success 200 {object} response.Response{data=userApp.WeChatLoginResponse}
+// @Param request body domain.WeChatLoginRequest true "微信登录信息"
+// @Success 200 {object} response.Response{data=domain.WeChatLoginResponse}
 // @Failure 400 {object} response.Response "参数错误或登录失败"
 // @Router /user/wechat/login [post]
 func (h *Handler) WeChatLogin(c *gin.Context) {
-	var req userApp.WeChatLoginRequest
+	var req domain.WeChatLoginRequest
 	if !httputil.BindJSON(c, &req) {
 		return
 	}
@@ -39,7 +39,7 @@ func (h *Handler) WeChatLogin(c *gin.Context) {
 // @Description 已有用户绑定微信账号
 // @Tags 用户
 // @Security BearerAuth
-// @Param request body userApp.WeChatLoginRequest true "微信登录信息"
+// @Param request body domain.WeChatLoginRequest true "微信登录信息"
 // @Success 200 {object} response.Response{data=string}
 // @Failure 400 {object} response.Response "参数错误或绑定失败"
 // @Failure 401 {object} response.Response "未登录"
@@ -51,7 +51,7 @@ func (h *Handler) WeChatBind(c *gin.Context) {
 		return
 	}
 
-	var req userApp.WeChatLoginRequest
+	var req domain.WeChatLoginRequest
 	if !httputil.BindJSON(c, &req) {
 		return
 	}
@@ -71,7 +71,7 @@ func (h *Handler) WeChatBind(c *gin.Context) {
 // @Description 获取当前登录用户的详细信息
 // @Tags 用户
 // @Security BearerAuth
-// @Success 200 {object} response.Response{data=userApp.UserVO}
+// @Success 200 {object} response.Response{data=domain.UserVO}
 // @Failure 401 {object} response.Response "未登录"
 // @Failure 500 {object} response.Response "服务器错误"
 // @Router /user/info [get]
@@ -96,8 +96,8 @@ func (h *Handler) GetUserInfo(c *gin.Context) {
 // @Description 更新当前登录用户的个人资料（如QQ号）
 // @Tags 用户
 // @Security BearerAuth
-// @Param request body userApp.UpdateProfileRequest true "用户资料"
-// @Success 200 {object} response.Response{data=userApp.UserVO}
+// @Param request body domain.UpdateProfileRequest true "用户资料"
+// @Success 200 {object} response.Response{data=domain.UserVO}
 // @Failure 400 {object} response.Response "参数错误"
 // @Failure 401 {object} response.Response "未登录"
 // @Router /user/profile [put]
@@ -108,7 +108,7 @@ func (h *Handler) UpdateProfile(c *gin.Context) {
 		return
 	}
 
-	var req userApp.UpdateProfileRequest
+	var req domain.UpdateProfileRequest
 	if !httputil.BindJSON(c, &req) {
 		return
 	}
@@ -127,7 +127,7 @@ func (h *Handler) UpdateProfile(c *gin.Context) {
 // @Description 修改登录密码，微信用户首次设置密码可不传 old_password
 // @Tags 用户
 // @Security BearerAuth
-// @Param request body userApp.ChangePasswordRequest true "密码信息"
+// @Param request body domain.ChangePasswordRequest true "密码信息"
 // @Success 200 {object} response.Response{data=string}
 // @Failure 400 {object} response.Response "参数错误或修改失败"
 // @Failure 401 {object} response.Response "未登录"
@@ -139,7 +139,7 @@ func (h *Handler) ChangePassword(c *gin.Context) {
 		return
 	}
 
-	var req userApp.ChangePasswordRequest
+	var req domain.ChangePasswordRequest
 	if !httputil.BindJSON(c, &req) {
 		return
 	}

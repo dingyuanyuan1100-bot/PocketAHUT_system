@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/password"
 	"github.com/stretchr/testify/require"
@@ -37,7 +38,7 @@ func TestRegisterSuccess(t *testing.T) {
 	}
 	_ = mailSvc
 
-	vo, err := svc.Register(context.Background(), &RegisterRequest{
+	vo, err := svc.Register(context.Background(), &domain.RegisterRequest{
 		Username: "newbie", Password: "pass123", Email: "new@example.com", VerifyCode: "123456",
 	}, "1.2.3.4", "ua")
 
@@ -60,7 +61,7 @@ func TestRegisterSuccess(t *testing.T) {
 func TestRegisterVerifyCodeFailed(t *testing.T) {
 	svc, _, userRepo, _, _, _, _ := newTestService(t)
 	// 未预置验证码 → VerifyEmailCode 返回错误
-	_, err := svc.Register(context.Background(), &RegisterRequest{
+	_, err := svc.Register(context.Background(), &domain.RegisterRequest{
 		Username: "newbie", Password: "pass123", Email: "new@example.com", VerifyCode: "000000",
 	}, "", "")
 	require.Error(t, err)
@@ -76,7 +77,7 @@ func TestRegisterDuplicateUsername(t *testing.T) {
 		return nil, errors.New("not found") // 邮箱未占用 → 判定为用户名冲突
 	}
 
-	_, err := svc.Register(context.Background(), &RegisterRequest{
+	_, err := svc.Register(context.Background(), &domain.RegisterRequest{
 		Username: "dupuser", Password: "pass123", Email: "dup@example.com", VerifyCode: "123456",
 	}, "", "")
 	require.EqualError(t, err, "用户名已存在")
@@ -91,7 +92,7 @@ func TestRegisterDuplicateEmail(t *testing.T) {
 		return &user.User{ID: 7, Email: emailPtr(email)}, nil // 邮箱已被占用
 	}
 
-	_, err := svc.Register(context.Background(), &RegisterRequest{
+	_, err := svc.Register(context.Background(), &domain.RegisterRequest{
 		Username: "dupuser", Password: "pass123", Email: "dup@example.com", VerifyCode: "123456",
 	}, "", "")
 	require.EqualError(t, err, "邮箱已被注册")
@@ -105,7 +106,7 @@ func TestRegisterCreateOtherError(t *testing.T) {
 		return errors.New("db down")
 	}
 
-	_, err := svc.Register(context.Background(), &RegisterRequest{
+	_, err := svc.Register(context.Background(), &domain.RegisterRequest{
 		Username: "erruser", Password: "pass123", Email: "err@example.com", VerifyCode: "123456",
 	}, "", "")
 	require.EqualError(t, err, "db down")
@@ -120,7 +121,7 @@ func TestEmailLoginSuccess(t *testing.T) {
 		return &user.User{ID: 11, Username: "alice", Email: emailPtr("user@example.com"), Password: strPtr(hashPwd(t, "old"))}, nil
 	}
 
-	resp, err := svc.EmailLogin(context.Background(), &EmailLoginRequest{
+	resp, err := svc.EmailLogin(context.Background(), &domain.EmailLoginRequest{
 		Email: "  User@Example.com ", VerifyCode: "123456",
 	}, "1.2.3.4", "ua")
 
@@ -140,7 +141,7 @@ func TestEmailLoginSuccess(t *testing.T) {
 func TestEmailLoginVerifyCodeFailed(t *testing.T) {
 	svc, recorder, _, _, _, _, _ := newTestService(t)
 	// 未预置验证码
-	_, err := svc.EmailLogin(context.Background(), &EmailLoginRequest{
+	_, err := svc.EmailLogin(context.Background(), &domain.EmailLoginRequest{
 		Email: "user@example.com", VerifyCode: "000000",
 	}, "1.2.3.4", "ua")
 	require.Error(t, err)
@@ -159,7 +160,7 @@ func TestEmailLoginUnregistered(t *testing.T) {
 		return nil, errors.New("not found")
 	}
 
-	_, err := svc.EmailLogin(context.Background(), &EmailLoginRequest{
+	_, err := svc.EmailLogin(context.Background(), &domain.EmailLoginRequest{
 		Email: "ghost@example.com", VerifyCode: "123456",
 	}, "", "")
 	require.EqualError(t, err, "该邮箱未注册")
@@ -177,7 +178,7 @@ func TestLoginSuccess(t *testing.T) {
 		return &user.User{ID: 5, Username: "alice", Password: strPtr(hashPwd(t, "secret123"))}, nil
 	}
 
-	resp, err := svc.Login(context.Background(), &LoginRequest{Username: "alice", Password: "secret123"}, "1.2.3.4", "ua")
+	resp, err := svc.Login(context.Background(), &domain.LoginRequest{Username: "alice", Password: "secret123"}, "1.2.3.4", "ua")
 	require.NoError(t, err)
 	require.NotEmpty(t, resp.Token)
 	require.NotEmpty(t, resp.RefreshToken)
@@ -195,7 +196,7 @@ func TestLoginUserNotFound(t *testing.T) {
 		return nil, errors.New("not found")
 	}
 
-	_, err := svc.Login(context.Background(), &LoginRequest{Username: "ghost", Password: "x"}, "", "")
+	_, err := svc.Login(context.Background(), &domain.LoginRequest{Username: "ghost", Password: "x"}, "", "")
 	require.EqualError(t, err, "用户名或密码错误")
 
 	lg := recorder.lastLogin()
@@ -210,7 +211,7 @@ func TestLoginWrongPassword(t *testing.T) {
 		return &user.User{ID: 5, Username: "alice", Password: strPtr(hashPwd(t, "right"))}, nil
 	}
 
-	_, err := svc.Login(context.Background(), &LoginRequest{Username: "alice", Password: "wrong"}, "", "")
+	_, err := svc.Login(context.Background(), &domain.LoginRequest{Username: "alice", Password: "wrong"}, "", "")
 	require.EqualError(t, err, "用户名或密码错误")
 
 	lg := recorder.lastLogin()
@@ -225,7 +226,7 @@ func TestLoginEmptyPasswordAccount(t *testing.T) {
 		return &user.User{ID: 5, Username: "wx_user", Password: nil}, nil
 	}
 
-	_, err := svc.Login(context.Background(), &LoginRequest{Username: "wx_user", Password: "x"}, "", "")
+	_, err := svc.Login(context.Background(), &domain.LoginRequest{Username: "wx_user", Password: "x"}, "", "")
 	require.EqualError(t, err, "不可登录空密码账号")
 }
 
@@ -236,7 +237,7 @@ func TestLoginIssuesValidJWT(t *testing.T) {
 		return &user.User{ID: 5, Username: "alice", Password: strPtr(hashPwd(t, "secret123"))}, nil
 	}
 
-	resp, err := svc.Login(context.Background(), &LoginRequest{Username: "alice", Password: "secret123"}, "", "")
+	resp, err := svc.Login(context.Background(), &domain.LoginRequest{Username: "alice", Password: "secret123"}, "", "")
 	require.NoError(t, err)
 
 	claims, err := jwt.ParseToken(resp.Token, "test-secret")

@@ -8,7 +8,7 @@ import (
 	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
-	"github.com/domye/campus/pkg/randutil"
+	"github.com/domye/campus/pkg/timeutil"
 )
 
 // ---------- 成绩查询 ----------
@@ -138,7 +138,7 @@ func (s *Service) GetJwxtRankingProof(ctx context.Context, userID string, dyz st
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "排名数据解析失败", err)
 	}
 
-	if err := s.jwxtCacheRepo.SetRankingProof(ctx, userID, result, 4*time.Hour+randutil.AddRandomTimeShift(-1*time.Hour, 1*time.Hour)); err != nil {
+	if err := s.jwxtCacheRepo.SetRankingProof(ctx, userID, result, 4*time.Hour+timeutil.AddRandomTimeShift(-1*time.Hour, 1*time.Hour)); err != nil {
 		logger.SysError("写入排名证明缓存失败: " + err.Error())
 	}
 	return result, nil

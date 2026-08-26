@@ -83,7 +83,7 @@ func NewElectricityClient(transport *http.Transport, credStore ElectricityCredSt
 func encryptElectricityPassword(password string) (string, error) {
 	pwdBase64 := base64.StdEncoding.EncodeToString([]byte(password))
 
-	block, _ := pem.Decode([]byte("-----BEGIN PUBLIC KEY-----\n" + constants.ElectricityRSAPublicKey + "\n-----END PUBLIC KEY-----"))
+	block, _ := pem.Decode([]byte("-----BEGIN PUBLIC KEY-----\nMIIBITANBgkqhkiG9w0BAQEFAAOCAQ4AMIIBCQKCAQBwpjFh5e65q6X/L3aRYGLsD2+jvGlzcQ/gwyeZSx/vvbLKf/OcqoUxWst6I8FVfChflFKrWpz2K9GWTeE+be1FSD83abG0TXE6xL7UX6+gbkU+1KfcbZjI8KOx4NJkY2+NG8CQ0g/MrEnYs1lA2j5b84byjPrLycoDg5Ia6yIpad5xFmRLJkwCZB4HdhvpPxDvrR6QtIhz5Q0qM2dSdXeMO11FidTZ9C3bARZ+CqysBTr77Z2NaOhUwSBvvZt/jpbkErSe9Fbv5efH7mVK+w9qPU/zYkUHKFzd1LVlbm1UQMeKCLwHtMyxMHugiOORT7J1hCFeVfU1/UlmSdEFNFK/AgMBAAE=\n-----END PUBLIC KEY-----"))
 	if block == nil {
 		return "", errors.New("failed to parse PEM block")
 	}

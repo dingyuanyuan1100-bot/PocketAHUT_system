@@ -4,7 +4,9 @@ import (
 	"context"
 	"time"
 
+	"github.com/domye/campus/internal/canteen/domain"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/strutil"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
@@ -14,9 +16,9 @@ import (
 
 // ---------- 菜品 ----------
 
-func (s *Service) ListDishes(ctx context.Context, q *DishQuery) (*apperror.PaginatedRows, error) {
+func (s *Service) ListDishes(ctx context.Context, q *DishQuery) (*httputil.PaginatedRows, error) {
 	paramsHash := s.cacheRepo.DishesKey(q)
-	var cached apperror.PaginatedRows
+	var cached httputil.PaginatedRows
 	if err := s.cacheRepo.GetDishes(ctx, paramsHash, &cached); err == nil {
 		return &cached, nil
 	}
@@ -30,11 +32,11 @@ func (s *Service) ListDishes(ctx context.Context, q *DishQuery) (*apperror.Pagin
 		return nil, err
 	}
 
-	rows := make([]DishVO, 0, len(tmp))
+	rows := make([]domain.DishVO, 0, len(tmp))
 	for _, r := range tmp {
 		rows = append(rows, toDishVO(r, false))
 	}
-	result := &apperror.PaginatedRows{Total: total, Rows: rows}
+	result := &httputil.PaginatedRows{Total: total, Rows: rows}
 	if err := s.cacheRepo.SetDishes(ctx, paramsHash, result, time.Duration(s.ttlConfig.Dishes)*time.Second); err != nil {
 		logger.SysError("写入菜品列表缓存失败: " + err.Error())
 	}
@@ -121,9 +123,9 @@ func (s *Service) DeleteDish(ctx context.Context, id int) error {
 
 // ---------- 比价 ----------
 
-func (s *Service) Compare(ctx context.Context, q *CompareQuery) (*CompareResponse, error) {
+func (s *Service) Compare(ctx context.Context, q *CompareQuery) (*domain.CompareResponse, error) {
 	paramsHash := s.cacheRepo.CompareKey(q)
-	var cached CompareResponse
+	var cached domain.CompareResponse
 	if err := s.cacheRepo.GetCompare(ctx, paramsHash, &cached); err == nil {
 		return &cached, nil
 	}
@@ -146,13 +148,13 @@ func (s *Service) Compare(ctx context.Context, q *CompareQuery) (*CompareRespons
 		maxPrice = tmp[0].MaxPrice
 	}
 
-	dishStats := CompareStats{Count: int(total), MinPrice: minPrice, MaxPrice: maxPrice}
-	rows := make([]DishVO, len(tmp))
+	dishStats := domain.CompareStats{Count: int(total), MinPrice: minPrice, MaxPrice: maxPrice}
+	rows := make([]domain.DishVO, len(tmp))
 	for i, r := range tmp {
 		rows[i] = toDishVO(r.DishRow, r.Price == minPrice)
 	}
 
-	result := &CompareResponse{Items: rows, Total: total, Stats: dishStats}
+	result := &domain.CompareResponse{Items: rows, Total: total, Stats: dishStats}
 	if err := s.cacheRepo.SetCompare(ctx, paramsHash, result, time.Duration(s.ttlConfig.Compare)*time.Second); err != nil {
 		logger.SysError("写入菜品对比缓存失败: " + err.Error())
 	}

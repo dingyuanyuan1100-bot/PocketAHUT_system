@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/strutil"
@@ -22,7 +22,7 @@ func NewService(logRepo logDB.LogRepoInterface) *Service {
 }
 
 // GetLoginLogs 查询登录日志
-func (s *Service) GetLoginLogs(ctx context.Context, q *LoginLogQuery) (*apperror.PaginatedRows, error) {
+func (s *Service) GetLoginLogs(ctx context.Context, q *LoginLogQuery) (*httputil.PaginatedRows, error) {
 	filter := logDB.LoginLogFilter{
 		UserID:    q.UserID,
 		Success:   q.Success,
@@ -53,11 +53,11 @@ func (s *Service) GetLoginLogs(ctx context.Context, q *LoginLogQuery) (*apperror
 	if rows == nil {
 		rows = []LoginLogRow{}
 	}
-	return &apperror.PaginatedRows{Total: total, Rows: rows}, nil
+	return &httputil.PaginatedRows{Total: total, Rows: rows}, nil
 }
 
 // GetOperationLogs 查询操作日志
-func (s *Service) GetOperationLogs(ctx context.Context, q *OperationLogQuery) (*apperror.PaginatedRows, error) {
+func (s *Service) GetOperationLogs(ctx context.Context, q *OperationLogQuery) (*httputil.PaginatedRows, error) {
 	filter := logDB.OperationLogFilter{
 		UserID:    q.UserID,
 		Action:    q.Action,
@@ -90,7 +90,7 @@ func (s *Service) GetOperationLogs(ctx context.Context, q *OperationLogQuery) (*
 	if rows == nil {
 		rows = []OperationLogRow{}
 	}
-	return &apperror.PaginatedRows{Total: total, Rows: rows}, nil
+	return &httputil.PaginatedRows{Total: total, Rows: rows}, nil
 }
 
 // StartCleanup 启动日志清理协程（保留 30 天）

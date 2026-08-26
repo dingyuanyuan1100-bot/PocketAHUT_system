@@ -5,14 +5,15 @@ import (
 	"fmt"
 
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/internal/canteen/domain"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/strutil"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
 )
 
-func toDishVO(r canteenDB.DishRow, isLowest bool) DishVO {
-	return DishVO{
+func toDishVO(r canteenDB.DishRow, isLowest bool) domain.DishVO {
+	return domain.DishVO{
 		ID: r.ID, WindowID: r.WindowID, CategoryID: r.CategoryID,
 		Name: r.Name, Price: r.Price, OriginPrice: r.OriginPrice,
 		Status: r.Status, Tags: strutil.StringValue(r.Tags),
