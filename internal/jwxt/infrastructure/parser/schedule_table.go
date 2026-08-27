@@ -2,7 +2,7 @@ package parser
 
 import (
 	"bytes"
-	"log"
+	"fmt"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
@@ -26,8 +26,8 @@ func ParseScheduleTable(body []byte) ([]domain.JwxtScheduleTableItem, error) {
 		return nil, err
 	}
 
-	weekdays := []string{"星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"}
 	var items []domain.JwxtScheduleTableItem
+	var parseErr error
 
 	doc.Find("#kbtable tr").Each(func(rowIdx int, row *goquery.Selection) {
 		// 前两行是表头：行1=星期，行2=节次组映射
@@ -49,7 +49,11 @@ func ParseScheduleTable(body []byte) ([]domain.JwxtScheduleTableItem, error) {
 				return
 			}
 
-			cell, ok := parseScheduleCell(td)
+			cell, ok, err := parseScheduleCell(td)
+			if err != nil {
+				parseErr = err
+				return
+			}
 			if !ok {
 				return
 			}
@@ -62,6 +66,9 @@ func ParseScheduleTable(body []byte) ([]domain.JwxtScheduleTableItem, error) {
 			items = append(items, cell)
 		})
 	})
+	if parseErr != nil {
+		return nil, fmt.Errorf("解析课表单元格失败: %w", parseErr)
+	}
 
 	return items, nil
 }
@@ -69,36 +76,28 @@ func ParseScheduleTable(body []byte) ([]domain.JwxtScheduleTableItem, error) {
 // jieciGroup 表头第 2 行各列的节次组文本（按列序 0-5）。
 var jieciGroup = []string{"第1,2节", "第3,4节", "第5,6节", "第7,8节", "第9,10,11节", "第12节"}
 
-// parseScheduleCell 解析单个单元格（.kbcontent1），返回 (条目, 是否有效)。
-func parseScheduleCell(td *goquery.Selection) (domain.JwxtScheduleTableItem, bool) {
+// parseScheduleCell 解析单个单元格（.kbcontent1）。
+// 返回 (条目, 是否有效, 错误)；Html() 序列化异常时返回 error 向上传播，不静默丢数据。
+func parseScheduleCell(td *goquery.Selection) (domain.JwxtScheduleTableItem, bool, error) {
 	div := td.Find(".kbcontent1").First()
 	if div.Length() == 0 {
-		return domain.JwxtScheduleTableItem{}, false
+		return domain.JwxtScheduleTableItem{}, false, nil
 	}
 
 	html, err := div.Html()
 	if err != nil {
-		log.Printf("parseScheduleCell: Html() failed: %v", err)
-		return domain.JwxtScheduleTableItem{}, false
+		return domain.JwxtScheduleTableItem{}, false, err
 	}
 
-	plain := strings.ReplaceAll(html, "<br>", "\n")
-	plain = strings.ReplaceAll(plain, "<br/>", "\n")
-
-	var lines []string
-	for _, l := range strings.Split(stripTagsAndEntities(plain), "\n") {
-		if l = strings.TrimSpace(l); l != "" {
-			lines = append(lines, l)
-		}
-	}
+	lines := splitPlainLines(html)
 	if len(lines) == 0 {
-		return domain.JwxtScheduleTableItem{}, false
+		return domain.JwxtScheduleTableItem{}, false, nil
 	}
 
 	item := domain.JwxtScheduleTableItem{CourseName: lines[0]}
 	weekIdx := findWeekRangeLine(lines)
 	if weekIdx < 1 {
-		return item, true
+		return item, true, nil
 	}
 
 	// 周次行之前的内容：
@@ -107,12 +106,12 @@ func parseScheduleCell(td *goquery.Selection) (domain.JwxtScheduleTableItem, boo
 	if weekIdx >= 2 {
 		item.Teacher = lines[weekIdx-1]
 	} else {
-		// 教室课表 4 行变体：第一行为“课程名教师”，拆出课程名与教师。
+		// 教室课表 4 行变体：第一行为"课程名教师"，拆出课程名与教师。
 		item.CourseName, item.Teacher = splitCourseTeacher(lines[0])
 	}
 	item.WeekRange = strings.Trim(lines[weekIdx], "()")
 
-	// 周次行之后：教室课表为“班级列表 / 教室”，其余课表为“教室”。
+	// 周次行之后：教室课表为"班级列表 / 教室"，其余课表为"教室"。
 	rest := lines[weekIdx+1:]
 	switch len(rest) {
 	case 1:
@@ -122,7 +121,7 @@ func parseScheduleCell(td *goquery.Selection) (domain.JwxtScheduleTableItem, boo
 		item.ClassRoom = rest[1]
 	}
 
-	return item, true
+	return item, true, nil
 }
 
 // findWeekRangeLine 返回形如 (7-11周) 的行下标；无则返回 -1。
@@ -135,20 +134,38 @@ func findWeekRangeLine(lines []string) int {
 	return -1
 }
 
-// splitCourseTeacher 从“课程名教师”拆出课程名与教师。
-// 教室课表 4 行变体课程名内嵌教师（如“高等数学A1刘延年”），从尾部按 2-4 字中文姓名拆分。
+// splitCourseTeacher 从"课程名教师"拆出课程名与教师。
+// 教室课表 4 行变体课程名内嵌教师（如"高等数学A1刘延年"）。
+// 教师姓名取尾部 2-4 字纯中文；课程名段可含字母/数字/括号等非中文，因此
+// 以"尾部中文段之前存在非中文字符"为拆分前提，避免把纯中文课程名误拆。
 func splitCourseTeacher(s string) (course, teacher string) {
 	runes := []rune(s)
+	// 从倒数第 4 位起尝试 2-4 字中文教师名
 	for n := 4; n >= 2; n-- {
 		if len(runes) <= n {
 			continue
 		}
 		tail := string(runes[len(runes)-n:])
-		if isChineseName(tail) {
-			return string(runes[:len(runes)-n]), tail
+		if !isChineseName(tail) {
+			continue
+		}
+		head := string(runes[:len(runes)-n])
+		// 教师名之前须存在非中文（课程名常含级别字母/数字），否则视为纯中文课程名，不拆。
+		if hasNonChinese(head) {
+			return head, tail
 		}
 	}
 	return s, ""
+}
+
+// hasNonChinese 判断字符串是否含非 CJK 字符。
+func hasNonChinese(s string) bool {
+	for _, r := range s {
+		if r < 0x4e00 || r > 0x9fff {
+			return true
+		}
+	}
+	return false
 }
 
 // isChineseName 粗略判断是否为中文姓名（全部为 CJK 字符）。

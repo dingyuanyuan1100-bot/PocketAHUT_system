@@ -15,7 +15,7 @@ func RegisterRoutes(h *Handler) router.Registrant {
 			grp.GET("/grades", h.GetJwxtGrades)               // 查询成绩
 			grp.GET("/grades/detail", h.GetJwxtGradeDetail)    // 查询成绩明细
 			grp.GET("/exam", h.GetJwxtExamSchedule)            // 查询考试安排
-			grp.GET("/course", h.GetJwxtClassSchedule)                // 查询课程表（整学期）
+			grp.GET("/course", h.GetJwxtMySchedule)                     // 查询我的课表（整学期）
 			grp.GET("/class-schedule", h.GetJwxtClassScheduleQuery)  // 查询班级课表
 			grp.GET("/teacher-schedule", h.GetJwxtTeacherScheduleQuery) // 查询教师课表
 			grp.GET("/classroom-schedule", h.GetJwxtClassroomScheduleQuery) // 查询教室课表

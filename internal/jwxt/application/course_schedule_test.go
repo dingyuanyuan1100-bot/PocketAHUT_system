@@ -10,8 +10,25 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestGetJwxtClassSchedule 课表请求透传（BuildJwxtURL 回归：xskb/xskb_list.do 无前导 / 拼出 /jsxsd/xskb/xskb_list.do）。
-func TestGetJwxtClassSchedule(t *testing.T) {
+// tableHTML 最小有效实体课表 HTML（表头2行 + 1数据行 + 1课程单元格）。
+const tableHTML = `<table id="kbtable">
+<tr><th></th><th colspan="6">星期一</th></tr>
+<tr><td>实体\节次</td><td>0102</td><td>0304</td></tr>
+<tr><td>实体A</td><td><div class="kbcontent1">课程甲实体A<br>李四<br>(1-16周)<br>教1-101</div></td><td></td></tr>
+</table>`
+
+func newTestService(t *testing.T, g *stubJwxtGateway) *Service {
+	t.Helper()
+	repo := newStubExtUserRepo()
+	repo.add(&extSysUserDB.SysUser{
+		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
+		Username: "20260001", Password: encryptPwd(t, "pass123"),
+	})
+	return newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{})
+}
+
+// TestGetJwxtMySchedule 课表请求透传（BuildJwxtURL 回归：xskb/xskb_list.do 无前导 / 拼出 /jsxsd/xskb/xskb_list.do）。
+func TestGetJwxtMySchedule(t *testing.T) {
 	g := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
 		doFunc: func(cookies map[string]string, method, path string, params map[string]string) ([]byte, string, error) {
@@ -21,14 +38,9 @@ func TestGetJwxtClassSchedule(t *testing.T) {
 			return []byte("<table>schedule</table>"), "", nil
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newTestService(t, g)
 
-	body, err := svc.GetJwxtClassSchedule(context.Background(), "u1", JwxtClassScheduleRequest{Semester: "2026-2027-1"})
+	body, err := svc.GetJwxtMySchedule(context.Background(), "u1", JwxtClassScheduleRequest{Semester: "2026-2027-1"})
 	require.NoError(t, err)
 	require.Equal(t, "<table>schedule</table>", string(body))
 }
@@ -41,18 +53,13 @@ func TestGetJwxtClassSchedule_UpstreamError(t *testing.T) {
 			return nil, "", errors.New("upstream down")
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newTestService(t, g)
 
-	_, err := svc.GetJwxtClassSchedule(context.Background(), "u1", JwxtClassScheduleRequest{})
+	_, err := svc.GetJwxtMySchedule(context.Background(), "u1", JwxtClassScheduleRequest{})
 	require.Error(t, err)
 }
 
-// TestGetJwxtClassScheduleQuery 班级课表请求透传。
+// TestGetJwxtClassScheduleQuery 班级课表：参数透传 + 解析结果。
 func TestGetJwxtClassScheduleQuery(t *testing.T) {
 	g := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
@@ -64,25 +71,22 @@ func TestGetJwxtClassScheduleQuery(t *testing.T) {
 			require.Equal(t, "2024", params["sknj"])
 			require.Equal(t, "1004", params["skzy"])
 			require.Equal(t, "242", params["skbj"])
-			return []byte("<table>class schedule</table>"), "", nil
+			return []byte(tableHTML), "", nil
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newTestService(t, g)
 
-	body, err := svc.GetJwxtClassScheduleQuery(context.Background(), "u1", JwxtClassScheduleQueryRequest{
-		Semester:   "2024-2025-1",
-		Department: "10",
-		Grade:      "2024",
-		Major:      "1004",
-		ClassName:  "242",
+	items, err := svc.GetJwxtClassScheduleQuery(context.Background(), "u1", JwxtClassScheduleQueryRequest{
+		JwxtScheduleFilter: JwxtScheduleFilter{Semester: "2024-2025-1", Department: "10"},
+		Grade:              "2024",
+		Major:              "1004",
+		ClassName:          "242",
 	})
 	require.NoError(t, err)
-	require.Equal(t, "<table>class schedule</table>", string(body))
+	require.Len(t, items, 1)
+	require.Equal(t, "实体A", items[0].EntityName)
+	require.Equal(t, "课程甲实体A", items[0].CourseName)
+	require.Equal(t, "李四", items[0].Teacher)
 }
 
 // TestGetJwxtClassScheduleQuery_UpstreamError 上游错误透传。
@@ -93,24 +97,18 @@ func TestGetJwxtClassScheduleQuery_UpstreamError(t *testing.T) {
 			return nil, "", errors.New("upstream down")
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newTestService(t, g)
 
 	_, err := svc.GetJwxtClassScheduleQuery(context.Background(), "u1", JwxtClassScheduleQueryRequest{
-		Semester:   "2024-2025-1",
-		Department: "10",
-		Grade:      "2024",
-		Major:      "1004",
-		ClassName:  "242",
+		JwxtScheduleFilter: JwxtScheduleFilter{Semester: "2024-2025-1", Department: "10"},
+		Grade:              "2024",
+		Major:              "1004",
+		ClassName:          "242",
 	})
 	require.Error(t, err)
 }
 
-// TestGetJwxtTeacherScheduleQuery 教师课表请求透传。
+// TestGetJwxtTeacherScheduleQuery 教师课表：参数透传 + 解析结果。
 func TestGetJwxtTeacherScheduleQuery(t *testing.T) {
 	g := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
@@ -118,25 +116,21 @@ func TestGetJwxtTeacherScheduleQuery(t *testing.T) {
 			require.Equal(t, "POST", method)
 			require.Equal(t, "kbcx/kbxx_teacher_ifr", path)
 			require.Equal(t, "2024-2025-1", params["xnxqh"])
-			return []byte("<table>teacher</table>"), "", nil
+			require.Equal(t, "张三", params["skjs"])
+			return []byte(tableHTML), "", nil
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newTestService(t, g)
 
-	body, err := svc.GetJwxtTeacherScheduleQuery(context.Background(), "u1", JwxtTeacherScheduleQueryRequest{
+	items, err := svc.GetJwxtTeacherScheduleQuery(context.Background(), "u1", JwxtTeacherScheduleQueryRequest{
 		JwxtScheduleFilter: JwxtScheduleFilter{Semester: "2024-2025-1", Department: "10"},
 		TeacherName:        "张三",
 	})
 	require.NoError(t, err)
-	require.Equal(t, "<table>teacher</table>", string(body))
+	require.Len(t, items, 1)
 }
 
-// TestGetJwxtClassroomScheduleQuery 教室课表请求透传。
+// TestGetJwxtClassroomScheduleQuery 教室课表：参数透传 + 解析结果。
 func TestGetJwxtClassroomScheduleQuery(t *testing.T) {
 	g := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
@@ -144,25 +138,21 @@ func TestGetJwxtClassroomScheduleQuery(t *testing.T) {
 			require.Equal(t, "POST", method)
 			require.Equal(t, "kbcx/kbxx_classroom_ifr", path)
 			require.Equal(t, "2024-2025-1", params["xnxqh"])
-			return []byte("<table>classroom</table>"), "", nil
+			require.Equal(t, "campus01", params["xqid"])
+			return []byte(tableHTML), "", nil
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newTestService(t, g)
 
-	body, err := svc.GetJwxtClassroomScheduleQuery(context.Background(), "u1", JwxtClassroomScheduleQueryRequest{
+	items, err := svc.GetJwxtClassroomScheduleQuery(context.Background(), "u1", JwxtClassroomScheduleQueryRequest{
 		JwxtScheduleFilter: JwxtScheduleFilter{Semester: "2024-2025-1"},
 		CampusID:           "campus01",
 	})
 	require.NoError(t, err)
-	require.Equal(t, "<table>classroom</table>", string(body))
+	require.Len(t, items, 1)
 }
 
-// TestGetJwxtCourseScheduleQuery 课程课表请求透传。
+// TestGetJwxtCourseScheduleQuery 课程课表：参数透传 + 解析结果。
 func TestGetJwxtCourseScheduleQuery(t *testing.T) {
 	g := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
@@ -171,20 +161,15 @@ func TestGetJwxtCourseScheduleQuery(t *testing.T) {
 			require.Equal(t, "kbcx/kbxx_kc_ifr", path)
 			require.Equal(t, "2024-2025-1", params["xnxqh"])
 			require.Equal(t, "高等数学", params["kcmc"])
-			return []byte("<table>course</table>"), "", nil
+			return []byte(tableHTML), "", nil
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newTestService(t, g)
 
-	body, err := svc.GetJwxtCourseScheduleQuery(context.Background(), "u1", JwxtCourseScheduleQueryRequest{
+	items, err := svc.GetJwxtCourseScheduleQuery(context.Background(), "u1", JwxtCourseScheduleQueryRequest{
 		JwxtScheduleFilter: JwxtScheduleFilter{Semester: "2024-2025-1"},
 		CourseName:         "高等数学",
 	})
 	require.NoError(t, err)
-	require.Equal(t, "<table>course</table>", string(body))
+	require.Len(t, items, 1)
 }

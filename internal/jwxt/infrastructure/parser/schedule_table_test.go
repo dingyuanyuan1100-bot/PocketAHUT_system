@@ -103,3 +103,25 @@ func TestParseScheduleTable_Classroom5(t *testing.T) {
 	require.Equal(t, "机[261-265]班", it.ClassNames)
 	require.Equal(t, "教三南103", it.ClassRoom)
 }
+
+// TestIsWeekRangeLine_WithBracket 周次行变体：含 [双周] 标注应被识别。
+func TestIsWeekRangeLine_WithBracket(t *testing.T) {
+	require.True(t, isWeekRangeLine("(7-11周)"))
+	require.True(t, isWeekRangeLine("(14周)"))
+	require.True(t, isWeekRangeLine("(1-9,11周[双周])"))
+	require.False(t, isWeekRangeLine("(周)[01-02节]"))
+	require.False(t, isWeekRangeLine("李四"))
+	require.False(t, isWeekRangeLine("班[251-254]班"))
+}
+
+// TestSplitCourseTeacher 教室课表教师拆分：仅当课程名含非中文（级别字母/数字）时才拆分。
+func TestSplitCourseTeacher(t *testing.T) {
+	course, teacher := splitCourseTeacher("高等数学A1刘延年")
+	require.Equal(t, "高等数学A1", course)
+	require.Equal(t, "刘延年", teacher)
+
+	// 纯中文课程名 + 教师，无法可靠区分 → 不拆，避免误拆。
+	course, teacher = splitCourseTeacher("大学英语张伟")
+	require.Equal(t, "大学英语张伟", course)
+	require.Equal(t, "", teacher)
+}

@@ -29,25 +29,28 @@ type JwxtExamScheduleResponse struct {
 
 // JwxtClassScheduleQueryRequest 班级课表查询请求
 // 通过教务系统 kbcx/kbxx_xzb_ifr 接口查询指定班级的课表。
+// 嵌入 JwxtScheduleFilter 复用公共筛选字段，仅保留班级特有字段。
 type JwxtClassScheduleQueryRequest struct {
-	Semester    string `json:"semester" form:"semester"`       // 学年学期，如 2024-2025-1
-	Department  string `json:"department" form:"department"`   // 上课院系编码，如 10
-	Grade       string `json:"grade" form:"grade"`             // 上课年级，如 2024
-	Major       string `json:"major" form:"major"`             // 上课专业编码，如 1004
-	ClassName   string `json:"class_name" form:"class_name"`   // 班级名称，如 242
-	WeekFrom    string `json:"week_from" form:"week_from"`     // 起始周次（空=不限）
-	WeekTo      string `json:"week_to" form:"week_to"`         // 结束周次（空=不限）
-	WeekdayFrom string `json:"weekday_from" form:"weekday_from"` // 起始星期（1=一, 7=日）
-	WeekdayTo   string `json:"weekday_to" form:"weekday_to"`     // 结束星期
-	SectionFrom string `json:"section_from" form:"section_from"` // 起始节次（01-12）
-	SectionTo   string `json:"section_to" form:"section_to"`     // 结束节次
+	JwxtScheduleFilter
+	Grade     string `json:"grade" form:"grade"`         // 上课年级，如 2024
+	Major     string `json:"major" form:"major"`         // 上课专业编码，如 1004
+	ClassName string `json:"class_name" form:"class_name"` // 班级名称，如 242
+}
+
+// ToPostParams 合并公共字段与班级特有字段。
+func (r JwxtClassScheduleQueryRequest) ToPostParams() map[string]string {
+	m := r.JwxtScheduleFilter.ToPostParams()
+	m["sknj"] = r.Grade
+	m["skzy"] = r.Major
+	m["skbj"] = r.ClassName
+	return m
 }
 
 // JwxtScheduleFilter 公共课表查询筛选参数
-// 教师课表、教室课表、课程课表均共享此结构。
+// 班级课表、教师课表、教室课表、课程课表均共享此结构。
 type JwxtScheduleFilter struct {
-	Semester    string `json:"semester" form:"semester"`       // 学年学期
-	Department  string `json:"department" form:"department"`   // 上课院系编码
+	Semester    string `json:"semester" form:"semester"`     // 学年学期
+	Department  string `json:"department" form:"department"` // 上课院系编码
 	WeekFrom    string `json:"week_from" form:"week_from"`     // 起始周次
 	WeekTo      string `json:"week_to" form:"week_to"`         // 结束周次
 	WeekdayFrom string `json:"weekday_from" form:"weekday_from"` // 起始星期（1-7）
@@ -93,10 +96,8 @@ func (r JwxtTeacherScheduleQueryRequest) ToPostParams() map[string]string {
 // POST kbcx/kbxx_classroom_ifr
 type JwxtClassroomScheduleQueryRequest struct {
 	JwxtScheduleFilter
-	CampusID string `json:"campus_id" form:"campus_id"` // 校区ID
+	CampusID   string `json:"campus_id" form:"campus_id"`     // 校区ID
 	BuildingID string `json:"building_id" form:"building_id"` // 教学楼ID
-	TeacherID string `json:"teacher_id" form:"teacher_id"`   // 教师ID（hidden）
-	TeacherName string `json:"teacher_name" form:"teacher_name"` // 教师姓名
 }
 
 // ToPostParams 合并公共字段与教室特有字段。
@@ -104,8 +105,6 @@ func (r JwxtClassroomScheduleQueryRequest) ToPostParams() map[string]string {
 	m := r.JwxtScheduleFilter.ToPostParams()
 	m["xqid"] = r.CampusID
 	m["jzwid"] = r.BuildingID
-	m["skjsid"] = r.TeacherID
-	m["skjs"] = r.TeacherName
 	return m
 }
 
