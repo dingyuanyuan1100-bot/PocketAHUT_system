@@ -16,6 +16,7 @@ func RegisterRoutes(h *Handler) router.Registrant {
 			grp.GET("/login-history", h.GetLoginHistory) // 上网记录
 			grp.GET("/online", h.GetOnlineDevices)       // 在线设备
 			grp.GET("/devices", h.GetBoundDevices)       // 绑定设备
+			grp.POST("/offline", h.ForceOffline)          // 强制离线
 		}
 	}
 }
