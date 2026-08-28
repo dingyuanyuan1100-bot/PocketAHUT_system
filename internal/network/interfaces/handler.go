@@ -22,7 +22,6 @@ var (
 	_ []networkDomain.LoginHistoryItem
 	_ []networkDomain.OnlineDevice
 	_ []networkDomain.BoundDevice
-	_ *networkDomain.OfflineResult
 )
 
 // NewHandler 创建处理器
@@ -103,7 +102,7 @@ func (h *Handler) GetBoundDevices(c *gin.Context) {
 // @Description 强制注销指定会话的在线设备
 // @Tags 校园网自助服务
 // @Security BearerAuth
-// @Param session_id query string true "会话 ID"
+// @Param session_id body string true "会话 ID"
 // @Success 200 {object} response.Response{data=networkDomain.OfflineResult}
 // @Router /network/offline [post]
 func (h *Handler) ForceOffline(c *gin.Context) {
@@ -118,7 +117,7 @@ func (h *Handler) ForceOffline(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	result, err := h.svc.ForceOffline(c.Request.Context(), userID, sessionID)
 	if err != nil {
-		response.FailUpstream(c, err, "强制离线失败: "+err.Error())
+		response.FailUpstream(c, err, "强制离线失败")
 		return
 	}
 	response.Success(c, result)

@@ -127,14 +127,13 @@ func extractIdToken(ticket string) (string, error) {
 		// RawURLEncoding 不支持 padding，失败时用 URLEncoding 重试
 		resp, err = base64.URLEncoding.DecodeString(parts[1])
 	}
-	payload := resp
 	if err != nil {
 		return "", err
 	}
 	var claims struct {
 		IDToken string `json:"idToken"`
 	}
-	if err := json.Unmarshal(payload, &claims); err != nil {
+	if err := json.Unmarshal(resp, &claims); err != nil {
 		return "", err
 	}
 	if claims.IDToken == "" {
