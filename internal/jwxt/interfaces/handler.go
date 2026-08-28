@@ -22,6 +22,17 @@ func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 
+
+// querySchedule 公共实体课表查询响应：调用 service 并返回结构化结果。
+func (h *Handler) querySchedule(c *gin.Context, fn func() ([]application.JwxtScheduleTableItem, error)) {
+	items, err := fn()
+	if err != nil {
+		response.FailUpstream(c, err, "查询失败: "+err.Error())
+		return
+	}
+	response.Success(c, items)
+}
+
 // GetJwxtTextbooks godoc
 // @Summary 查询教材
 // @Description 查询教务系统教材确认信息
@@ -174,9 +185,9 @@ func (h *Handler) GetJwxtTrainingPlan(c *gin.Context) {
 	response.Success(c, map[string]any{"total": total, "rows": rows})
 }
 
-// GetJwxtClassSchedule godoc
-// @Summary 查询课程表
-// @Description 查询整个学期的课程表
+// GetJwxtMySchedule godoc
+// @Summary 查询我的课表
+// @Description 查询当前账号整个学期的课程表
 // @Tags 教务系统
 // @Security BearerAuth
 // @Param semester query string false "开课学期，如 2024-2025-1"
@@ -185,14 +196,14 @@ func (h *Handler) GetJwxtTrainingPlan(c *gin.Context) {
 // @Failure 401 {object} response.Response "未登录"
 // @Failure 500 {object} response.Response "解析数据失败"
 // @Router /jwxt/course [get]
-func (h *Handler) GetJwxtClassSchedule(c *gin.Context) {
+func (h *Handler) GetJwxtMySchedule(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
 	var req application.JwxtClassScheduleRequest
 	if !httputil.BindQuery(c, &req) {
 		return
 	}
-	body, err := h.svc.GetJwxtClassSchedule(c.Request.Context(), userID, req)
+	body, err := h.svc.GetJwxtMySchedule(c.Request.Context(), userID, req)
 	if err != nil {
 		response.FailUpstream(c, err, "查询失败: "+err.Error())
 		return
@@ -251,6 +262,135 @@ func (h *Handler) GetJwxtAppGrades(c *gin.Context) {
 		return
 	}
 	response.Success(c, result)
+}
+
+// GetJwxtClassScheduleQuery godoc
+// @Summary 查询班级课表
+// @Description 查询指定班级的课表（公共查询，需绑定教务系统账号）
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param semester query string true "学年学期，如 2024-2025-1"
+// @Param department query string true "上课院系编码，如 10"
+// @Param grade query string true "上课年级，如 2024"
+// @Param major query string true "上课专业编码，如 1004"
+// @Param class_name query string true "班级名称，如 242"
+// @Param week_from query string false "起始周次（空=不限）"
+// @Param week_to query string false "结束周次（空=不限）"
+// @Param weekday_from query string false "起始星期（1=一, 7=日）"
+// @Param weekday_to query string false "结束星期"
+// @Param section_from query string false "起始节次（01-12）"
+// @Param section_to query string false "结束节次"
+// @Success 200 {object} response.Response{data=[]application.JwxtScheduleTableItem}
+// @Failure 400 {object} response.Response "参数错误或查询失败"
+// @Failure 401 {object} response.Response "未登录"
+// @Failure 500 {object} response.Response "解析数据失败"
+// @Router /jwxt/class-schedule [get]
+func (h *Handler) GetJwxtClassScheduleQuery(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+
+	var req application.JwxtClassScheduleQueryRequest
+	if !httputil.BindQuery(c, &req) {
+		return
+	}
+	if req.Semester == "" || req.Department == "" || req.Grade == "" || req.Major == "" || req.ClassName == "" {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "参数不完整，需要 semester、department、grade、major、class_name"))
+		return
+	}
+
+	h.querySchedule(c, func() ([]application.JwxtScheduleTableItem, error) {
+		return h.svc.GetJwxtClassScheduleQuery(c.Request.Context(), userID, req)
+	})
+}
+
+// GetJwxtTeacherScheduleQuery godoc
+// @Summary 查询教师课表
+// @Description 查询指定教师的课表
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param semester query string true "学年学期，如 2024-2025-1"
+// @Param department query string false "上课院系编码"
+// @Param teacher_name query string true "教师姓名"
+// @Param teacher_title query string false "教师职称编码"
+// @Success 200 {object} response.Response{data=[]application.JwxtScheduleTableItem}
+// @Failure 400 {object} response.Response "查询失败"
+// @Failure 401 {object} response.Response "未登录"
+// @Router /jwxt/teacher-schedule [get]
+func (h *Handler) GetJwxtTeacherScheduleQuery(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+
+	var req application.JwxtTeacherScheduleQueryRequest
+	if !httputil.BindQuery(c, &req) {
+		return
+	}
+	if req.Semester == "" || req.TeacherName == "" {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "参数不完整，需要 semester、teacher_name"))
+		return
+	}
+
+	h.querySchedule(c, func() ([]application.JwxtScheduleTableItem, error) {
+		return h.svc.GetJwxtTeacherScheduleQuery(c.Request.Context(), userID, req)
+	})
+}
+
+// GetJwxtClassroomScheduleQuery godoc
+// @Summary 查询教室课表
+// @Description 查询指定教室的课表
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param semester query string true "学年学期，如 2024-2025-1"
+// @Param department query string false "上课院系编码"
+// @Param campus_id query string true "校区ID"
+// @Param building_id query string false "教学楼ID"
+// @Success 200 {object} response.Response{data=[]application.JwxtScheduleTableItem}
+// @Failure 400 {object} response.Response "查询失败"
+// @Failure 401 {object} response.Response "未登录"
+// @Router /jwxt/classroom-schedule [get]
+func (h *Handler) GetJwxtClassroomScheduleQuery(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+
+	var req application.JwxtClassroomScheduleQueryRequest
+	if !httputil.BindQuery(c, &req) {
+		return
+	}
+	if req.Semester == "" || req.CampusID == "" {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "参数不完整，需要 semester、campus_id"))
+		return
+	}
+
+	h.querySchedule(c, func() ([]application.JwxtScheduleTableItem, error) {
+		return h.svc.GetJwxtClassroomScheduleQuery(c.Request.Context(), userID, req)
+	})
+}
+
+// GetJwxtCourseScheduleQuery godoc
+// @Summary 查询课程课表
+// @Description 查询指定课程的课表
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param semester query string true "学年学期，如 2024-2025-1"
+// @Param course_dept query string false "开课院系编码"
+// @Param course_major query string false "授课院系编码"
+// @Param course_nature query string false "课程性质（必修/限选/任选/公选）"
+// @Param course_name query string true "课程名称"
+// @Success 200 {object} response.Response{data=[]application.JwxtScheduleTableItem}
+// @Failure 400 {object} response.Response "查询失败"
+// @Failure 401 {object} response.Response "未登录"
+// @Router /jwxt/course-schedule [get]
+func (h *Handler) GetJwxtCourseScheduleQuery(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+
+	var req application.JwxtCourseScheduleQueryRequest
+	if !httputil.BindQuery(c, &req) {
+		return
+	}
+	if req.Semester == "" || req.CourseName == "" {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "参数不完整，需要 semester、course_name"))
+		return
+	}
+
+	h.querySchedule(c, func() ([]application.JwxtScheduleTableItem, error) {
+		return h.svc.GetJwxtCourseScheduleQuery(c.Request.Context(), userID, req)
+	})
 }
 
 // GetJwxtAppSchedule godoc

@@ -182,14 +182,14 @@ func TestGetAccountStatusSuccess(t *testing.T) {
 		func(method, path string, q url.Values) ([]byte, error) {
 			require.Equal(t, "GET", method)
 			require.Equal(t, "/Self/dashboard", path)
-			return []byte(`<html><script>window.user = {"useFlow":"12.34MB","useTime":"567分钟"}</script></html>`), nil
+			return []byte(`<html><body><dl><dd>已用时长</dd><dt>13 <small class="unit">分钟</small></dt></dl><dl><dd>已用流量</dd><dt>22 <small class="unit">M</small></dt></dl></body></html>`), nil
 		})
 
 	status, err := svc.GetAccountStatus(context.Background(), "u1")
 
 	require.NoError(t, err)
-	require.Equal(t, "12.34MB", status.UsedTraffic)
-	require.Equal(t, "567分钟", status.UsedMinutes)
+	require.Equal(t, "22", status.UsedTraffic)
+	require.Equal(t, "13", status.UsedMinutes)
 }
 
 func TestGetAccountStatusUpstreamError(t *testing.T) {
@@ -262,7 +262,7 @@ func TestGetOnlineDevicesSuccess(t *testing.T) {
 	svc := newNetworkService(&extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}, nil,
 		func(method, path string, q url.Values) ([]byte, error) {
 			require.Equal(t, "/Self/dashboard/getOnlineList", path)
-			return []byte(`[["2026-08-03 10:00","10.0.0.2","11:22:33:44:55:66",120,"2GB","PC-01","PC"]]`), nil
+			return []byte(`[{"brasid":"2","downFlow":"1000","hostName":"PC-01","ip":"10.0.0.2","loginTime":"2026-08-03 10:00:00","mac":"112233445566","sessionId":"1","terminalType":"#PC","upFlow":"500","useTime":"7200","userId":1}]`), nil
 		})
 
 	devices, err := svc.GetOnlineDevices(context.Background(), "u1")

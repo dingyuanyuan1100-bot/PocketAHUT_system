@@ -108,6 +108,25 @@ func (s *Service) GetBoundDevices(ctx context.Context, userID string) ([]domain.
 	return devices, nil
 }
 
+// ForceOffline 强制离线指定会话
+func (s *Service) ForceOffline(ctx context.Context, userID, sessionID string) (*domain.OfflineResult, error) {
+	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	q := url.Values{}
+	q.Set("sessionid", sessionID)
+	body, err := s.drcom.DrComRequest(ctx, vpnUser, vpnPass, "GET", "/Self/dashboard/tooffline", q)
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "强制离线失败", err)
+	}
+	result, err := parser.ParseOfflineResult(body)
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "解析离线响应失败", err)
+	}
+	return result, nil
+}
+
 // isMyMacPage 判断响应是否为 myMac 页面
 func isMyMacPage(body []byte) bool {
 	return strings.Contains(string(body), "我的设备") || strings.Contains(string(body), "macList")

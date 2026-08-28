@@ -529,7 +529,7 @@ func TestGetJwxtClassSchedule_Success(t *testing.T) {
 	withJwxtBinding(t, repo, "u1", "20260001")
 	h := newJwxtHandler(gateway, repo, &stubJwxtCache{}, nil)
 
-	w, resp := perform(h.GetJwxtClassSchedule, http.MethodGet, "/jwxt/course", nil)
+	w, resp := perform(h.GetJwxtMySchedule, http.MethodGet, "/jwxt/course", nil)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, 200, resp.Code)
 	assert.Contains(t, string(resp.Data), "高等数学")
@@ -544,7 +544,7 @@ func TestGetJwxtClassSchedule_UpstreamError(t *testing.T) {
 	withJwxtBinding(t, repo, "u1", "20260001")
 	h := newJwxtHandler(gateway, repo, &stubJwxtCache{}, nil)
 
-	w, resp := perform(h.GetJwxtClassSchedule, http.MethodGet, "/jwxt/course", nil)
+	w, resp := perform(h.GetJwxtMySchedule, http.MethodGet, "/jwxt/course", nil)
 	require.Equal(t, http.StatusInternalServerError, w.Code)
 	require.Equal(t, "UPSTREAM_ERROR", resp.ErrorCode)
 }
@@ -632,4 +632,120 @@ func withVpnBinding(t *testing.T, repo *stubExtUserRepo, userID, account string)
 	enc, err := credential.EncryptSysPassword("vpnpass")
 	require.NoError(t, err)
 	repo.add(&extSysUserDB.SysUser{UserID: userID, SysCode: extSysUserCache.VpnCasSysCode, Username: account, Password: enc})
+}
+
+// ---------- 实体课表查询（班级/教师/教室/课程） ----------
+
+// scheduleTableHTML 实体课表最小样本（表头2行 + 1数据行，对应 ParseScheduleTable 结构）。
+const scheduleTableHTML = `<html><body><table id="kbtable"><tr><th></th><th colspan="6">星期一</th></tr><tr><td>实体\节次</td><td>0102</td><td>0304</td></tr><tr><td>实体A</td><td><div class="kbcontent1">课程甲实体A<br>李四<br>(1-16周)<br>教1-101</div></td><td></td></tr></table></body></html>`
+
+func TestGetJwxtClassScheduleQuery_Success(t *testing.T) {
+	gateway := &stubJwxtGateway{
+		loginCookies: map[string]string{"JSESSIONID": "s1"},
+		doFunc:       func(map[string]string, string, string, map[string]string) ([]byte, string, error) { return []byte(scheduleTableHTML), "", nil },
+	}
+	repo := newStubExtUserRepo()
+	withJwxtBinding(t, repo, "u1", "20260001")
+	h := newJwxtHandler(gateway, repo, &stubJwxtCache{}, nil)
+
+	w, resp := perform(h.GetJwxtClassScheduleQuery, http.MethodGet,
+		"/jwxt/class-schedule?semester=2024-2025-1&department=10&grade=2024&major=1004&class_name=242", nil)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, 200, resp.Code)
+	assert.Contains(t, string(resp.Data), "课程甲实体A")
+	assert.Contains(t, string(resp.Data), "实体A")
+}
+
+func TestGetJwxtClassScheduleQuery_MissingParam(t *testing.T) {
+	repo := newStubExtUserRepo()
+	withJwxtBinding(t, repo, "u1", "20260001")
+	h := newJwxtHandler(&stubJwxtGateway{}, repo, &stubJwxtCache{}, nil)
+
+	// 缺 class_name → 400 参数不完整
+	w, resp := perform(h.GetJwxtClassScheduleQuery, http.MethodGet,
+		"/jwxt/class-schedule?semester=2024-2025-1&department=10&grade=2024&major=1004", nil)
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.Equal(t, "MISSING_PARAM", resp.ErrorCode)
+}
+
+func TestGetJwxtTeacherScheduleQuery_Success(t *testing.T) {
+	gateway := &stubJwxtGateway{
+		loginCookies: map[string]string{"JSESSIONID": "s1"},
+		doFunc:       func(map[string]string, string, string, map[string]string) ([]byte, string, error) { return []byte(scheduleTableHTML), "", nil },
+	}
+	repo := newStubExtUserRepo()
+	withJwxtBinding(t, repo, "u1", "20260001")
+	h := newJwxtHandler(gateway, repo, &stubJwxtCache{}, nil)
+
+	w, resp := perform(h.GetJwxtTeacherScheduleQuery, http.MethodGet,
+		"/jwxt/teacher-schedule?semester=2024-2025-1&teacher_name=张三", nil)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, 200, resp.Code)
+	assert.Contains(t, string(resp.Data), "课程甲实体A")
+}
+
+func TestGetJwxtTeacherScheduleQuery_MissingParam(t *testing.T) {
+	repo := newStubExtUserRepo()
+	withJwxtBinding(t, repo, "u1", "20260001")
+	h := newJwxtHandler(&stubJwxtGateway{}, repo, &stubJwxtCache{}, nil)
+
+	// 缺 teacher_name → 400
+	w, resp := perform(h.GetJwxtTeacherScheduleQuery, http.MethodGet,
+		"/jwxt/teacher-schedule?semester=2024-2025-1", nil)
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.Equal(t, "MISSING_PARAM", resp.ErrorCode)
+}
+
+func TestGetJwxtClassroomScheduleQuery_Success(t *testing.T) {
+	gateway := &stubJwxtGateway{
+		loginCookies: map[string]string{"JSESSIONID": "s1"},
+		doFunc:       func(map[string]string, string, string, map[string]string) ([]byte, string, error) { return []byte(scheduleTableHTML), "", nil },
+	}
+	repo := newStubExtUserRepo()
+	withJwxtBinding(t, repo, "u1", "20260001")
+	h := newJwxtHandler(gateway, repo, &stubJwxtCache{}, nil)
+
+	w, resp := perform(h.GetJwxtClassroomScheduleQuery, http.MethodGet,
+		"/jwxt/classroom-schedule?semester=2024-2025-1&campus_id=1", nil)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, 200, resp.Code)
+	assert.Contains(t, string(resp.Data), "课程甲实体A")
+}
+
+func TestGetJwxtClassroomScheduleQuery_MissingParam(t *testing.T) {
+	repo := newStubExtUserRepo()
+	withJwxtBinding(t, repo, "u1", "20260001")
+	h := newJwxtHandler(&stubJwxtGateway{}, repo, &stubJwxtCache{}, nil)
+
+	w, resp := perform(h.GetJwxtClassroomScheduleQuery, http.MethodGet,
+		"/jwxt/classroom-schedule?semester=2024-2025-1", nil)
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.Equal(t, "MISSING_PARAM", resp.ErrorCode)
+}
+
+func TestGetJwxtCourseScheduleQuery_Success(t *testing.T) {
+	gateway := &stubJwxtGateway{
+		loginCookies: map[string]string{"JSESSIONID": "s1"},
+		doFunc:       func(map[string]string, string, string, map[string]string) ([]byte, string, error) { return []byte(scheduleTableHTML), "", nil },
+	}
+	repo := newStubExtUserRepo()
+	withJwxtBinding(t, repo, "u1", "20260001")
+	h := newJwxtHandler(gateway, repo, &stubJwxtCache{}, nil)
+
+	w, resp := perform(h.GetJwxtCourseScheduleQuery, http.MethodGet,
+		"/jwxt/course-schedule?semester=2024-2025-1&course_name=高等数学", nil)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, 200, resp.Code)
+	assert.Contains(t, string(resp.Data), "课程甲实体A")
+}
+
+func TestGetJwxtCourseScheduleQuery_MissingParam(t *testing.T) {
+	repo := newStubExtUserRepo()
+	withJwxtBinding(t, repo, "u1", "20260001")
+	h := newJwxtHandler(&stubJwxtGateway{}, repo, &stubJwxtCache{}, nil)
+
+	w, resp := perform(h.GetJwxtCourseScheduleQuery, http.MethodGet,
+		"/jwxt/course-schedule?semester=2024-2025-1", nil)
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.Equal(t, "MISSING_PARAM", resp.ErrorCode)
 }

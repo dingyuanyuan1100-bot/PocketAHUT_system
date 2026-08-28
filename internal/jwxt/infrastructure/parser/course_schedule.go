@@ -9,6 +9,9 @@ import (
 	"github.com/domye/campus/internal/jwxt/domain"
 )
 
+// weekdays 星期中文名（个人课表与实体课表共享）。
+var weekdays = []string{"星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"}
+
 // ParseClassSchedule 解析强智教务课表 HTML bytes
 func ParseClassSchedule(body []byte) ([]domain.JwxtClassScheduleResponse, error) {
 	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
@@ -17,7 +20,6 @@ func ParseClassSchedule(body []byte) ([]domain.JwxtClassScheduleResponse, error)
 	}
 
 	var list []domain.JwxtClassScheduleResponse
-	weekdays := []string{"星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"}
 
 	doc.Find("#kbtable tr").Each(func(rowIdx int, row *goquery.Selection) {
 		if rowIdx == 0 {
@@ -51,7 +53,7 @@ func ParseClassSchedule(body []byte) ([]domain.JwxtClassScheduleResponse, error)
 	return list, nil
 }
 
-// getCourseDivHtml 获取第一个有效的非 sykb 课程 div HTML 内容
+// getCourseDivHtml 获取第一个有效的非 sykb 课程 div HTML 内容（个人课表 .kbcontent）。
 func getCourseDivHtml(td *goquery.Selection) string {
 	var result string
 	td.Find(".kbcontent").EachWithBreak(func(i int, s *goquery.Selection) bool {
@@ -89,7 +91,7 @@ func splitCourseBlocks(html string) []string {
 	return result
 }
 
-// parseCourseBlock 解析单个课程块
+// parseCourseBlock 解析单个课程块（个人课表 <br/> 分隔 + <font title> 标签）。
 func parseCourseBlock(html, weekday, section string) domain.JwxtClassScheduleResponse {
 	html = strings.ReplaceAll(html, "<br>", "<br/>")
 	lines := strings.Split(html, "<br/>")
@@ -154,6 +156,20 @@ func stripTagsAndEntities(s string) string {
 	return strings.TrimSpace(text)
 }
 
+// splitPlainLines 将单元格 HTML 归一为纯文本行：<br>/<br/> → 换行，去标签，去空行。
+func splitPlainLines(html string) []string {
+	plain := strings.ReplaceAll(html, "<br>", "\n")
+	plain = strings.ReplaceAll(plain, "<br/>", "\n")
+
+	var lines []string
+	for _, l := range strings.Split(stripTagsAndEntities(plain), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	return lines
+}
+
 // extractWeekOnly 从周次文本中提取纯周次，如 "1-9,11(周)[09-10-11节]" -> "1-9,11"
 func extractWeekOnly(s string) string {
 	idx := strings.Index(s, "(周)")
@@ -196,4 +212,16 @@ func extractFontInfo(html string) (title, text string) {
 		}
 	}
 	return title, text
+}
+
+// isWeekRangeLine 判断是否为周次行，如 (7-11周)、(14周)、(1-9,11周[双周])。
+// 去首尾括号后应含“周”且不含“节”（排除节次行，如 (周)[01-02节]）。
+func isWeekRangeLine(s string) bool {
+	t := strings.TrimSpace(s)
+	if !strings.HasPrefix(t, "(") {
+		return false
+	}
+	t = strings.TrimSuffix(t, ")")
+	t = strings.TrimPrefix(t, "(")
+	return t != "" && strings.Contains(t, "周") && !strings.Contains(t, "节")
 }

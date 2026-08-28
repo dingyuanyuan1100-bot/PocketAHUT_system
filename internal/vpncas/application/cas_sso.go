@@ -12,6 +12,8 @@ import (
 	"github.com/domye/campus/pkg/apperror"
 )
 
+
+
 // casCoordinator CAS SSO 协议协调器。
 // 收敛"VPN 会话 → CAS 系统 → 会话产物"的通用协议交互：上游会话同步、buildCasLoginURL、
 // CAS 触发（Location/body 两种产物）、ticket 提取、idToken JWT 解析。
@@ -120,14 +122,18 @@ func extractIdToken(ticket string) (string, error) {
 	if len(parts) < 2 {
 		return "", errors.New("ticket 格式非法")
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	resp, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		// RawURLEncoding 不支持 padding，失败时用 URLEncoding 重试
+		resp, err = base64.URLEncoding.DecodeString(parts[1])
+	}
 	if err != nil {
 		return "", err
 	}
 	var claims struct {
 		IDToken string `json:"idToken"`
 	}
-	if err := json.Unmarshal(payload, &claims); err != nil {
+	if err := json.Unmarshal(resp, &claims); err != nil {
 		return "", err
 	}
 	if claims.IDToken == "" {

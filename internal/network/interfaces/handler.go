@@ -6,6 +6,7 @@ import (
 	"github.com/domye/campus/internal/network/application"
 	networkDomain "github.com/domye/campus/internal/network/domain"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -94,6 +95,32 @@ func (h *Handler) GetBoundDevices(c *gin.Context) {
 		return
 	}
 	response.Success(c, devices)
+}
+
+// ForceOffline godoc
+// @Summary 强制离线设备
+// @Description 强制注销指定会话的在线设备
+// @Tags 校园网自助服务
+// @Security BearerAuth
+// @Param session_id body string true "会话 ID"
+// @Success 200 {object} response.Response{data=networkDomain.OfflineResult}
+// @Router /network/offline [post]
+func (h *Handler) ForceOffline(c *gin.Context) {
+	var req struct {
+		SessionID string `json:"session_id" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBadRequest, "session_id 不能为空"))
+		return
+	}
+	sessionID := req.SessionID
+	userID := middleware.GetUserID(c)
+	result, err := h.svc.ForceOffline(c.Request.Context(), userID, sessionID)
+	if err != nil {
+		response.FailUpstream(c, err, "强制离线失败")
+		return
+	}
+	response.Success(c, result)
 }
 
 // Ping 健康检查

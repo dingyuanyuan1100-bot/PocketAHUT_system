@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/domye/campus/config"
@@ -174,6 +175,20 @@ func newGinContext(t *testing.T, target, userID string) (*gin.Context, *httptest
 	return c, rec
 }
 
+// newGinContextPost 构造 POST 请求的 gin 上下文（注入 userID + JSON body）。
+func newGinContextPost(t *testing.T, target, userID string, body string) (*gin.Context, *httptest.ResponseRecorder) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	c.Request = req
+	if userID != "" {
+		c.Set(middleware.ContextKeyUserID, userID)
+	}
+	return c, rec
+}
+
 // decodeResponse 解析统一响应结构。
 func decodeResponse(t *testing.T, rec *httptest.ResponseRecorder) response.Response {
 	t.Helper()
@@ -198,14 +213,14 @@ func TestGetAccountStatus_Success(t *testing.T) {
 	c, rec := newGinContext(t, "/network/account", "u1")
 	newHandler(boundUser(t), nil, func(method, path string, q url.Values) ([]byte, error) {
 		require.Equal(t, "/Self/dashboard", path)
-		return []byte(`<html><script>window.user = {"useFlow":"12.34MB","useTime":"567分钟"}</script></html>`), nil
+		return []byte(`<html><body><dl><dd>已用时长</dd><dt>13 <small class="unit">分钟</small></dt></dl><dl><dd>已用流量</dd><dt>22 <small class="unit">M</small></dt></dl></body></html>`), nil
 	}).GetAccountStatus(c)
 
 	require.Equal(t, http.StatusOK, rec.Code)
 	resp := decodeResponse(t, rec)
 	require.Equal(t, 200, resp.Code)
 	status := dataAs[networkDomain.AccountStatus](t, resp)
-	require.Equal(t, "12.34MB", status.UsedTraffic)
+	require.Equal(t, "22", status.UsedTraffic)
 }
 
 func TestGetAccountStatus_NotBound(t *testing.T) {
@@ -269,7 +284,7 @@ func TestGetOnlineDevices_Success(t *testing.T) {
 	c, rec := newGinContext(t, "/network/online", "u1")
 	newHandler(boundUser(t), nil, func(method, path string, q url.Values) ([]byte, error) {
 		require.Equal(t, "/Self/dashboard/getOnlineList", path)
-		return []byte(`[["2026-08-03 10:00","10.0.0.2","11:22:33:44:55:66",120,"2GB","PC-01","PC"]]`), nil
+		return []byte(`[{"brasid":"2","downFlow":"1000","hostName":"PC-01","ip":"10.0.0.2","loginTime":"2026-08-03 10:00:00","mac":"112233445566","sessionId":"1","terminalType":"#PC","upFlow":"500","useTime":"7200","userId":1}]`), nil
 	}).GetOnlineDevices(c)
 
 	require.Equal(t, http.StatusOK, rec.Code)
@@ -288,6 +303,28 @@ func TestGetOnlineDevices_UpstreamError(t *testing.T) {
 
 	require.Equal(t, http.StatusInternalServerError, rec.Code)
 	require.Equal(t, "UPSTREAM_ERROR", decodeResponse(t, rec).ErrorCode)
+}
+
+// ---------- ForceOffline ----------
+
+func TestForceOffline_Success(t *testing.T) {
+	c, rec := newGinContextPost(t, "/network/offline", "u1", `{"session_id":"123"}`)
+	newHandler(boundUser(t), nil, func(method, path string, q url.Values) ([]byte, error) {
+		require.Equal(t, "/Self/dashboard/tooffline", path)
+		require.Equal(t, "123", q.Get("sessionid"))
+		return []byte(`{"success":true}`), nil
+	}).ForceOffline(c)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	resp := decodeResponse(t, rec)
+	require.Equal(t, 200, resp.Code)
+}
+
+func TestForceOffline_MissingSessionID(t *testing.T) {
+	c, rec := newGinContextPost(t, "/network/offline", "u1", `{}`)
+	newHandler(boundUser(t), nil, nil).ForceOffline(c)
+
+	require.Equal(t, http.StatusBadRequest, rec.Code)
 }
 
 // ---------- GetBoundDevices ----------
@@ -375,7 +412,7 @@ func doRequest(t *testing.T, engine *gin.Engine, method, target, token string) *
 func TestNetworkRoutes_EndToEnd(t *testing.T) {
 	engine := gin.New()
 	RegisterRoutes(newHandler(boundUser(t), nil, func(method, path string, q url.Values) ([]byte, error) {
-		return []byte(`<html><script>window.user = {"useFlow":"12.34MB","useTime":"567分钟"}</script></html>`), nil
+		return []byte(`<html><body><dl><dd>已用时长</dd><dt>13 <small class="unit">分钟</small></dt></dl><dl><dd>已用流量</dd><dt>22 <small class="unit">M</small></dt></dl></body></html>`), nil
 	}))(engine)
 
 	// 未认证 → 401；认证后 → 200。
