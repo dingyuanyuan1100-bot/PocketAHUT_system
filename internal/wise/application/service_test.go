@@ -102,7 +102,7 @@ func TestScanDeviceSuccess(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, nil, nil, cache)
+	svc := NewService(gw, cache)
 
 	result, appErr := svc.ScanDevice(context.Background(), "test-token", "https://88wise.com/am/test?b=123&i=456")
 	require.Nil(t, appErr)
@@ -137,7 +137,7 @@ func TestScanDeviceCachedSession(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, nil, nil, cache)
+	svc := NewService(gw, cache)
 
 	// 预填缓存
 	cache.data[tokenCacheKey("cached-token")] = map[string]string{"userToken": "cached"}
@@ -155,7 +155,7 @@ func TestScanDeviceLoginFailure(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, nil, nil, cache)
+	svc := NewService(gw, cache)
 
 	result, appErr := svc.ScanDevice(context.Background(), "token", "https://88wise.com/am/test")
 	assert.NotNil(t, appErr)
@@ -182,7 +182,7 @@ func TestGetBalanceSuccess(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, nil, nil, cache)
+	svc := NewService(gw, cache)
 
 	result, appErr := svc.GetBalance(context.Background(), "token", "https://88wise.com/am/test", "ykt")
 	require.Nil(t, appErr)
@@ -215,7 +215,7 @@ func TestPaySuccess(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, nil, nil, cache)
+	svc := NewService(gw, cache)
 
 	appErr := svc.Pay(context.Background(), "token", "https://88wise.com/am/test", &PayRequest{PosID: 123, OptionIndex: 0})
 	assert.Nil(t, appErr)
@@ -238,7 +238,7 @@ func TestPayInvalidOption(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, nil, nil, cache)
+	svc := NewService(gw, cache)
 
 	appErr := svc.Pay(context.Background(), "token", "https://88wise.com/am/test", &PayRequest{PosID: 123, OptionIndex: 99})
 	assert.NotNil(t, appErr)
@@ -265,7 +265,7 @@ func TestPayAlipayType(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, nil, nil, cache)
+	svc := NewService(gw, cache)
 
 	appErr := svc.Pay(context.Background(), "token", "https://88wise.com/am/test", &PayRequest{PosID: 123, OptionIndex: 0, PayType: "alipay"})
 	assert.Nil(t, appErr)
@@ -293,7 +293,7 @@ func TestTodayOrdersSuccess(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, nil, nil, cache)
+	svc := NewService(gw, cache)
 
 	result, appErr := svc.TodayOrders(context.Background(), "token", "https://88wise.com/am/test")
 	require.Nil(t, appErr)

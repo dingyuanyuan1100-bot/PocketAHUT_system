@@ -1,6 +1,9 @@
 package interfaces
 
 import (
+	"context"
+
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/wise/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
@@ -8,14 +11,27 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+const casServiceURL = "https://superapp.paas.ahut.edu.cn/pages/tab/index/index"
+
 // Handler 88wise HTTP 处理器
 type Handler struct {
-	svc *application.Service
+	svc          *application.Service
+	casLoginer   application.CASLoginer
+	credResolver *credential.Resolver
 }
 
 // NewHandler 创建 88wise 处理器
-func NewHandler(s *application.Service) *Handler {
-	return &Handler{svc: s}
+func NewHandler(s *application.Service, casLoginer application.CASLoginer, credResolver *credential.Resolver) *Handler {
+	return &Handler{svc: s, casLoginer: casLoginer, credResolver: credResolver}
+}
+
+// login 通过凭证解析 + CAS 登录获取 idToken（纯逻辑，不写响应）。
+func (h *Handler) login(ctx context.Context, userID string) (string, error) {
+	vpnUser, vpnPass, err := h.credResolver.ResolveByUserID(ctx, userID, "vpncas", "未绑定智慧校园账号")
+	if err != nil {
+		return "", err
+	}
+	return h.casLoginer.LoginByCAS(ctx, vpnUser, vpnPass, casServiceURL)
 }
 
 // resolveToken 从请求头或登录凭证获取 idToken。
@@ -29,8 +45,7 @@ func (h *Handler) resolveToken(c *gin.Context) (string, bool) {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "需要提供 X-Id-Token 或登录"))
 		return "", false
 	}
-	var err error
-	token, err = h.svc.Login(c.Request.Context(), userID)
+	token, err := h.login(c.Request.Context(), userID)
 	if err != nil {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUpstreamError, "登录失败: "+err.Error()))
 		return "", false

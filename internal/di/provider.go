@@ -181,7 +181,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 		newsIF.Provide(svcs.vpnCasSvc, newsApp.NewService(r.newsCache, in.ClientFactory.NewNewsClient(), svcs.vpnCasSvc)),
 		networkIF.Provide(svcs.networkSvc),
 		notificationIF.Provide(r.notifDB, r.notifCache),
-		wiseIF.Provide(in.ClientFactory, svcs.vpnCasSvc, svcs.credResolver, r.wiseSessionCache),
+		wiseIF.Provide(in.ClientFactory, in.ClientFactory.NewCasClient("https://cas.paas.ahut.edu.cn/cas/login"), svcs.credResolver, r.wiseSessionCache),
 		statusIF.Provide(in.Shutdown, r.logDB),
 		userIF.Provide(&userIF.ProvideDeps{
 			Recorder:           in.Recorder,

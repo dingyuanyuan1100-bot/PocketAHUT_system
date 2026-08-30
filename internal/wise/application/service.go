@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/domye/campus/internal/credential"
-	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
 	"github.com/domye/campus/pkg/apperror"
 	wiseCache "github.com/domye/campus/storage/redis/wise"
@@ -17,13 +15,16 @@ import (
 const (
 	// sessionTTL 88wise 会话缓存有效期（1 小时）。
 	sessionTTL = 1 * time.Hour
-	// casServiceURL CAS 登录回跳地址（88wise 场景）。
-	casServiceURL = "https://superapp.paas.ahut.edu.cn/pages/tab/index/index"
 	// defaultSiteID 默认站点 ID（安徽工业大学）。
 	defaultSiteID = 267
 	// defaultPurseNum 默认钱包编号（一卡通）。
 	defaultPurseNum = 2843
 )
+
+// CASLoginer CAS 直连登录接口（wise 只需此能力，不依赖整个 vpncas module）。
+type CASLoginer interface {
+	LoginByCAS(ctx context.Context, username, password, serviceURL string) (string, error)
+}
 
 // WiseGateway 88wise API 接口
 // 并发语义：实现须支持并发调用
@@ -40,17 +41,13 @@ type WiseGateway interface {
 // 并发语义：会话缓存支持并发调用
 type Service struct {
 	client       WiseGateway
-	vpnCasSvc    *vpncasApp.Service
-	credResolver *credential.Resolver
 	sessionCache wiseCache.SessionCacheRepoInterface
 }
 
 // NewService 创建 88wise 服务
-func NewService(client WiseGateway, vpnCasSvc *vpncasApp.Service, credResolver *credential.Resolver, sessionCache wiseCache.SessionCacheRepoInterface) *Service {
+func NewService(client WiseGateway, sessionCache wiseCache.SessionCacheRepoInterface) *Service {
 	return &Service{
 		client:       client,
-		vpnCasSvc:    vpnCasSvc,
-		credResolver: credResolver,
 		sessionCache: sessionCache,
 	}
 }
@@ -138,15 +135,6 @@ func (s *Service) ensureSession(ctx context.Context, token, portalURL string) (m
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "缓存会话失败", err)
 	}
 	return cookies, nil
-}
-
-// Login 通过 CAS 登录获取 idToken（从 ext_sys_user 获取凭证）
-func (s *Service) Login(ctx context.Context, userID string) (string, error) {
-	vpnUser, vpnPass, err := s.credResolver.ResolveByUserID(ctx, userID, "vpncas", "未绑定智慧校园账号")
-	if err != nil {
-		return "", err
-	}
-	return s.vpnCasSvc.LoginByCAS(ctx, vpnUser, vpnPass, casServiceURL)
 }
 
 // BalanceVO 钱包余额 VO
