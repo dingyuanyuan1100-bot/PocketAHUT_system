@@ -20,6 +20,7 @@ import (
 	jwxtIF "github.com/domye/campus/internal/jwxt/interfaces"
 	laundryIF "github.com/domye/campus/internal/laundry/interfaces"
 	libIF "github.com/domye/campus/internal/library/interfaces"
+	wiseIF "github.com/domye/campus/internal/wise/interfaces"
 	"github.com/domye/campus/internal/mail"
 	networkApp "github.com/domye/campus/internal/network/application"
 	networkIF "github.com/domye/campus/internal/network/interfaces"
@@ -142,6 +143,7 @@ func initServices(in *Input, r *repos) *services {
 	networkSvc := networkApp.NewService(drcomAdapter, credResolver, r.extSysUserCred)
 
 	return &services{
+		credResolver:   credResolver,
 		vpnCasSvc:      vpnCasSvc,
 		mailSvc:        mailSvc,
 		dormSvc:        dormSvc,
@@ -177,6 +179,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 		newsIF.Provide(svcs.vpnCasSvc, newsApp.NewService(r.newsCache, in.ClientFactory.NewNewsClient(), svcs.vpnCasSvc)),
 		networkIF.Provide(svcs.networkSvc),
 		notificationIF.Provide(r.notifDB, r.notifCache),
+		wiseIF.Provide(in.ClientFactory, svcs.credResolver),
 		statusIF.Provide(in.Shutdown, r.logDB),
 		userIF.Provide(&userIF.ProvideDeps{
 			Recorder:           in.Recorder,
