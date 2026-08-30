@@ -5,31 +5,32 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-
 	"regexp"
+	"strings"
 
-	"github.com/domye/campus/pkg/httputil"
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
-	"github.com/go-resty/resty/v2"
 )
 
 const wiseBaseURL = "https://88wise.com"
 
+var codeStateRe = regexp.MustCompile(`code=(\d+)&state=([0-9a-zA-Z]+)`)
+
 // WiseClient 88wise 社慧通客户端。
-// 并发安全：底层 *resty.Client 支持并发调用。
+// 并发安全：底层 *http.Client 支持并发调用。
 type WiseClient struct {
-	BaseClient
+	httpClient *http.Client
 }
 
 // NewWiseClient 初始化 88wise 客户端
 func NewWiseClient(transport *http.Transport, proxyURL string) WiseClient {
-	httpClient := httputil.NewRestyClient(wiseBaseURL, transport, proxyURL, map[string]string{
-		"Content-Type":     "application/json",
-		"Accept":           "*/*",
-		"User-Agent":       "Mozilla/5.0 (Linux; Android 16; MEIZU 20 Pro) AppleWebKit/537.36",
-		"X-Requested-With": "com.supwisdom.AHUT",
-	})
-	return WiseClient{BaseClient: NewBaseClient(httpClient)}
+	return WiseClient{
+		httpClient: &http.Client{
+			Transport: transport,
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
+	}
 }
 
 // wiseResponse 88wise 通用响应信封
@@ -39,38 +40,48 @@ type wiseResponse struct {
 	Data json.RawMessage `json:"data"`
 }
 
-// doRequest 发起请求并返回原始响应字节
+// doRequest 发起 API 请求，解析响应信封并校验 code。
 func (c WiseClient) doRequest(ctx context.Context, method, path string, body any, cookies map[string]string) (*wiseResponse, error) {
-	opts := []RequestOption{
-		func(req *resty.Request) {
-			req.SetHeader("User-Agent", "Mozilla/5.0 (Linux; Android 16; MEIZU 20 Pro) AppleWebKit/537.36 Mobile Safari/537.36 SuperApp")
-			req.SetHeader("X-Requested-With", "com.supwisdom.AHUT")
-			req.SetHeader("Origin", "https://88wise.com")
-			req.SetHeader("Referer", "https://88wise.com/m/user/")
-		},
-	}
-	if cookies != nil {
-		opts = append(opts, func(req *resty.Request) {
-			for name, value := range cookies {
-				req.SetCookie(&http.Cookie{Name: name, Value: value, Domain: "88wise.com"})
-			}
-		})
-	}
-	req := c.NewRequest(ctx, opts...)
+	var bodyReader *strings.Reader
 	if body != nil {
-		req.SetBody(body)
+		b, err := json.Marshal(body)
+		if err != nil {
+			return nil, fmt.Errorf("序列化请求体失败: %w", err)
+		}
+		bodyReader = strings.NewReader(string(b))
+	} else {
+		bodyReader = strings.NewReader("")
 	}
-	resp, err := req.Execute(method, path)
+
+	fullURL := wiseBaseURL + path
+	req, err := http.NewRequestWithContext(ctx, method, fullURL, bodyReader)
+	if err != nil {
+		return nil, fmt.Errorf("创建请求失败: %w", err)
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "*/*")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Linux; Android 16; MEIZU 20 Pro) AppleWebKit/537.36 Mobile Safari/537.36 SuperApp")
+	req.Header.Set("X-Requested-With", "com.supwisdom.AHUT")
+	req.Header.Set("Origin", "https://88wise.com")
+	req.Header.Set("Referer", "https://88wise.com/m/user/")
+	for name, value := range cookies {
+		req.AddCookie(&http.Cookie{Name: name, Value: value})
+	}
+
+	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("请求失败: %w", err)
 	}
-	if resp.StatusCode() != 200 {
-		return nil, fmt.Errorf("HTTP 状态码: %d", resp.StatusCode())
+	defer resp.Body.Close()
+
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("HTTP 状态码: %d", resp.StatusCode)
 	}
 
 	var envelope wiseResponse
-	if err := json.Unmarshal(resp.Body(), &envelope); err != nil {
-		return nil, fmt.Errorf("解析响应信封失败: %w, body: %s", err, string(resp.Body()))
+	if err := json.NewDecoder(resp.Body).Decode(&envelope); err != nil {
+		return nil, fmt.Errorf("解析响应信封失败: %w", err)
 	}
 	if envelope.Code != 0 {
 		return nil, &wiseDomain.WiseAPIError{Code: envelope.Code, Msg: envelope.Msg}
@@ -80,11 +91,7 @@ func (c WiseClient) doRequest(ctx context.Context, method, path string, body any
 
 // Login 建立 88wise 会话（入口302 + code2SessionH5），返回 cookies
 func (c WiseClient) Login(ctx context.Context, portalURL, token string) (map[string]string, error) {
-	httpClient := &http.Client{
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
+	// 1. 入口302 — 捕获 Location 和 Set-Cookie
 	portalReq, err := http.NewRequestWithContext(ctx, "GET", portalURL+"&token="+token, nil)
 	if err != nil {
 		return nil, fmt.Errorf("创建入口请求失败: %w", err)
@@ -93,7 +100,7 @@ func (c WiseClient) Login(ctx context.Context, portalURL, token string) (map[str
 	portalReq.Header.Set("X-Requested-With", "com.supwisdom.AHUT")
 	portalReq.AddCookie(&http.Cookie{Name: "userToken", Value: token})
 
-	portalResp, err := httpClient.Do(portalReq)
+	portalResp, err := c.httpClient.Do(portalReq)
 	if err != nil {
 		return nil, fmt.Errorf("入口请求失败: %w", err)
 	}
@@ -105,13 +112,13 @@ func (c WiseClient) Login(ctx context.Context, portalURL, token string) (map[str
 	cookies["userToken"] = token
 
 	loc := portalResp.Header.Get("Location")
-	re := regexp.MustCompile(`code=(\d+)&state=([0-9a-zA-Z]+)`)
-	matches := re.FindStringSubmatch(loc)
+	matches := codeStateRe.FindStringSubmatch(loc)
 	if len(matches) < 3 {
-		return nil, fmt.Errorf("入口302无code/state: %s", loc)
+		return nil, fmt.Errorf("入口302无code/state: status=%d, location=%s", portalResp.StatusCode, loc)
 	}
 	code, state := matches[1], matches[2]
 
+	// 2. code2SessionH5
 	env, err := c.doRequest(ctx, http.MethodPost, "/api/userApp/oauth/code2SessionH5",
 		wiseDomain.Code2SessionRequest{Type: 7, Code: code, State: state}, cookies)
 	if err != nil {
@@ -125,8 +132,8 @@ func (c WiseClient) Login(ctx context.Context, portalURL, token string) (map[str
 
 // ScanPos 扫码识别设备
 func (c WiseClient) ScanPos(ctx context.Context, portalURL string, cookies map[string]string) (*wiseDomain.ScanPosResponse, error) {
-	reqBody := wiseDomain.ScanPosRequest{URL: portalURL}
-	envelope, err := c.doRequest(ctx, http.MethodPost, "/api/userApp/portal/scanPos", reqBody, cookies)
+	envelope, err := c.doRequest(ctx, http.MethodPost, "/api/userApp/portal/scanPos",
+		wiseDomain.ScanPosRequest{URL: portalURL}, cookies)
 	if err != nil {
 		return nil, err
 	}
@@ -139,8 +146,8 @@ func (c WiseClient) ScanPos(ctx context.Context, portalURL string, cookies map[s
 
 // GetQuote 获取计费模板
 func (c WiseClient) GetQuote(ctx context.Context, siteID, posMode, num int, cookies map[string]string) (*wiseDomain.QuoteResponse, error) {
-	url := fmt.Sprintf("/api/userApp/site/%d.wise/config/quote/%d/%d.wise", siteID, posMode, num)
-	envelope, err := c.doRequest(ctx, http.MethodGet, url, nil, cookies)
+	path := fmt.Sprintf("/api/userApp/site/%d.wise/config/quote/%d/%d.wise", siteID, posMode, num)
+	envelope, err := c.doRequest(ctx, http.MethodGet, path, nil, cookies)
 	if err != nil {
 		return nil, err
 	}
@@ -153,8 +160,8 @@ func (c WiseClient) GetQuote(ctx context.Context, siteID, posMode, num int, cook
 
 // SelectPurse 选择并查询一卡通钱包（余额）
 func (c WiseClient) SelectPurse(ctx context.Context, siteID, purseNum int, cookies map[string]string) (*wiseDomain.PurseInfo, error) {
-	url := fmt.Sprintf("/api/userApp/site/%d.wise/purse/%d.wise/select", siteID, purseNum)
-	envelope, err := c.doRequest(ctx, http.MethodPost, url, struct{}{}, cookies)
+	path := fmt.Sprintf("/api/userApp/site/%d.wise/purse/%d.wise/select", siteID, purseNum)
+	envelope, err := c.doRequest(ctx, http.MethodPost, path, struct{}{}, cookies)
 	if err != nil {
 		return nil, err
 	}
