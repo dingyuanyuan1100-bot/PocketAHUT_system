@@ -33,6 +33,7 @@ import (
 	newsCache "github.com/domye/campus/storage/redis/news"
 	notifCache "github.com/domye/campus/storage/redis/notification"
 	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
+	wiseCache "github.com/domye/campus/storage/redis/wise"
 	"github.com/go-redis/redis/v8"
 	"gorm.io/gorm"
 )
@@ -67,8 +68,9 @@ type repos struct {
 	jwxtCache      *jwxtCache.JwxtCacheRepo
 	kvCache        *kvCache.KvRepo
 	notifCache     *notifCache.NotificationCacheRepo
-	perfDBRepo     *perfmetricsdb.Repo
-	perfRedisRepo  *perfredis.Repo
+	wiseSessionCache *wiseCache.SessionCacheRepo
+	perfDBRepo       *perfmetricsdb.Repo
+	perfRedisRepo    *perfredis.Repo
 }
 
 // services 聚合跨模块共享的 Service 层依赖。

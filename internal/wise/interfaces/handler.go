@@ -18,15 +18,32 @@ func NewHandler(s *application.Service) *Handler {
 	return &Handler{svc: s}
 }
 
+// resolveToken 从请求头或登录凭证获取 idToken。
+func (h *Handler) resolveToken(c *gin.Context) (string, bool) {
+	token := c.GetHeader("X-Id-Token")
+	if token != "" {
+		return token, true
+	}
+	userID := middleware.GetUserID(c)
+	if userID == "" {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "需要提供 X-Id-Token 或登录"))
+		return "", false
+	}
+	var err error
+	token, err = h.svc.Login(c.Request.Context(), userID)
+	if err != nil {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUpstreamError, "登录失败: "+err.Error()))
+		return "", false
+	}
+	return token, true
+}
+
 // ScanDevice godoc
 // @Summary 扫码识别设备
-// @Description 扫描 88wise 二维码识别设备信息和计费选项
 // @Tags 88wise
 // @Security BearerAuth
 // @Param request body ScanDeviceRequest true "扫码 URL"
 // @Success 200 {object} response.Response{data=application.DeviceInfo}
-// @Failure 400 {object} response.Response "参数错误"
-// @Failure 500 {object} response.Response "识别失败"
 // @Router /wise/scan [post]
 func (h *Handler) ScanDevice(c *gin.Context) {
 	var req ScanDeviceRequest
@@ -34,27 +51,10 @@ func (h *Handler) ScanDevice(c *gin.Context) {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "请求参数错误"))
 		return
 	}
-	if req.URL == "" {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "url 不能为空"))
+	token, ok := h.resolveToken(c)
+	if !ok {
 		return
 	}
-
-	token := c.GetHeader("X-Id-Token")
-	if token == "" {
-		// 从当前登录用户获取凭证自动登录
-		userID := middleware.GetUserID(c)
-		if userID == "" {
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "需要提供 X-Id-Token 或登录"))
-			return
-		}
-		var err error
-		token, err = h.svc.Login(c.Request.Context(), userID)
-		if err != nil {
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUpstreamError, "登录失败: "+err.Error()))
-			return
-		}
-	}
-
 	result, appErr := h.svc.ScanDevice(c.Request.Context(), token, req.URL)
 	if appErr != nil {
 		response.FailWithError(c, appErr)
@@ -63,38 +63,26 @@ func (h *Handler) ScanDevice(c *gin.Context) {
 	response.Success(c, result)
 }
 
-// GetBalance 查询钱包余额
-// @Summary 查询一卡通/支付宝钱包余额
-// @Description 根据支付类型查询对应钱包余额
+// Balance godoc
+// @Summary 查询钱包余额
 // @Tags 88wise
 // @Security BearerAuth
-// @Param payType query string true "支付类型: ykt(一卡通), alipay(支付宝)"
+// @Param portalURL query string true "设备 portal URL"
+// @Param payType query string false "支付类型" default(ykt)
 // @Success 200 {object} response.Response{data=application.BalanceVO}
-// @Failure 400 {object} response.Response "参数错误"
-// @Failure 500 {object} response.Response "查询失败"
 // @Router /wise/balance [get]
 func (h *Handler) Balance(c *gin.Context) {
-	payType := c.Query("payType")
-	if payType == "" {
-		payType = "ykt"
+	portalURL := c.Query("portalURL")
+	if portalURL == "" {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "portalURL 不能为空"))
+		return
 	}
-
-	token := c.GetHeader("X-Id-Token")
-	if token == "" {
-		userID := middleware.GetUserID(c)
-		if userID == "" {
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "需要提供 X-Id-Token 或登录"))
-			return
-		}
-		var err error
-		token, err = h.svc.Login(c.Request.Context(), userID)
-		if err != nil {
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUpstreamError, "登录失败: "+err.Error()))
-			return
-		}
+	token, ok := h.resolveToken(c)
+	if !ok {
+		return
 	}
-
-	result, appErr := h.svc.GetBalance(c.Request.Context(), token, payType)
+	payType := c.DefaultQuery("payType", "ykt")
+	result, appErr := h.svc.GetBalance(c.Request.Context(), token, portalURL, payType)
 	if appErr != nil {
 		response.FailWithError(c, appErr)
 		return
@@ -103,14 +91,11 @@ func (h *Handler) Balance(c *gin.Context) {
 }
 
 // Pay godoc
-// @Summary 发起一卡通支付
-// @Description 选择计费选项后发起一卡通支付
+// @Summary 发起支付
 // @Tags 88wise
 // @Security BearerAuth
 // @Param request body PayRequest true "支付请求"
-// @Success 200 {object} response.Response "支付成功"
-// @Failure 400 {object} response.Response "余额不足等"
-// @Failure 500 {object} response.Response "支付失败"
+// @Success 200 {object} response.Response
 // @Router /wise/pay [post]
 func (h *Handler) Pay(c *gin.Context) {
 	var req PayRequest
@@ -118,27 +103,19 @@ func (h *Handler) Pay(c *gin.Context) {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "请求参数错误"))
 		return
 	}
-	if req.PosID == 0 {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "posID 不能为空"))
+	if req.PortalURL == "" {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "portalURL 不能为空"))
 		return
 	}
-
-	token := c.GetHeader("X-Id-Token")
-	if token == "" {
-		userID := middleware.GetUserID(c)
-		if userID == "" {
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "需要提供 X-Id-Token 或登录"))
-			return
-		}
-		var err error
-		token, err = h.svc.Login(c.Request.Context(), userID)
-		if err != nil {
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUpstreamError, "登录失败: "+err.Error()))
-			return
-		}
+	token, ok := h.resolveToken(c)
+	if !ok {
+		return
 	}
-
-	if appErr := h.svc.Pay(c.Request.Context(), token, &application.PayRequest{PosID: req.PosID, OptionIndex: req.OptionIndex}); appErr != nil {
+	if appErr := h.svc.Pay(c.Request.Context(), token, req.PortalURL, &application.PayRequest{
+		PosID:       req.PosID,
+		OptionIndex: req.OptionIndex,
+		PayType:     req.PayType,
+	}); appErr != nil {
 		response.FailWithError(c, appErr)
 		return
 	}
@@ -147,28 +124,22 @@ func (h *Handler) Pay(c *gin.Context) {
 
 // TodayOrders godoc
 // @Summary 查询当日订单
-// @Description 查询当前用户当日订单列表
 // @Tags 88wise
 // @Security BearerAuth
+// @Param portalURL query string true "设备 portal URL"
 // @Success 200 {object} response.Response{data=[]application.OrderVO}
-// @Failure 500 {object} response.Response "查询失败"
 // @Router /wise/orders [get]
 func (h *Handler) TodayOrders(c *gin.Context) {
-	token := c.GetHeader("X-Id-Token")
-	if token == "" {
-		userID := middleware.GetUserID(c)
-		if userID == "" {
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "需要提供 X-Id-Token 或登录"))
-			return
-		}
-		var err error
-		token, err = h.svc.Login(c.Request.Context(), userID)
-		if err != nil {
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUpstreamError, "登录失败: "+err.Error()))
-			return
-		}
+	portalURL := c.Query("portalURL")
+	if portalURL == "" {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "portalURL 不能为空"))
+		return
 	}
-	result, appErr := h.svc.TodayOrders(c.Request.Context(), token)
+	token, ok := h.resolveToken(c)
+	if !ok {
+		return
+	}
+	result, appErr := h.svc.TodayOrders(c.Request.Context(), token, portalURL)
 	if appErr != nil {
 		response.FailWithError(c, appErr)
 		return
@@ -178,14 +149,13 @@ func (h *Handler) TodayOrders(c *gin.Context) {
 
 // ScanDeviceRequest 扫码请求体
 type ScanDeviceRequest struct {
-	URL      string `json:"url" binding:"required"`
-	Username string `json:"username"`
-	Password string `json:"password"`
+	URL string `json:"url" binding:"required"`
 }
 
 // PayRequest 支付请求体
 type PayRequest struct {
+	PortalURL   string `json:"portalURL" binding:"required"`
 	PosID       int    `json:"posID" binding:"required"`
-	OptionIndex int    `json:"optionIndex"`  // 计费选项索引
-	PayType     string `json:"payType"`      // ykt:一卡通, alipay:支付宝, 默认一卡通
+	OptionIndex int    `json:"optionIndex"`
+	PayType     string `json:"payType"` // ykt:一卡通, alipay:支付宝
 }

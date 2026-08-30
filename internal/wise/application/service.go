@@ -2,43 +2,56 @@ package application
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/domye/campus/internal/credential"
+	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/ttlcache"
+	wiseCache "github.com/domye/campus/storage/redis/wise"
+)
+
+const (
+	// sessionTTL 88wise 会话缓存有效期（1 小时）。
+	sessionTTL = 1 * time.Hour
+	// casServiceURL CAS 登录回跳地址（88wise 场景）。
+	casServiceURL = "https://superapp.paas.ahut.edu.cn/pages/tab/index/index"
+	// defaultSiteID 默认站点 ID（安徽工业大学）。
+	defaultSiteID = 267
+	// defaultPurseNum 默认钱包编号（一卡通）。
+	defaultPurseNum = 2843
 )
 
 // WiseGateway 88wise API 接口
 // 并发语义：实现须支持并发调用
 type WiseGateway interface {
-	LoginByCAS(ctx context.Context, username, password string) (string, error)
 	Login(ctx context.Context, portalURL, token string) (map[string]string, error)
 	ScanPos(ctx context.Context, portalURL string, cookies map[string]string) (*wiseDomain.ScanPosResponse, error)
 	GetQuote(ctx context.Context, siteID, posMode, num int, cookies map[string]string) (*wiseDomain.QuoteResponse, error)
 	SelectPurse(ctx context.Context, siteID, purseNum int, cookies map[string]string) (*wiseDomain.PurseInfo, error)
 	StartOrder(ctx context.Context, req *wiseDomain.StartOrderRequest, cookies map[string]string) error
 	QueryOrderList(ctx context.Context, cookies map[string]string) ([]wiseDomain.OrderListResponse, error)
-	CmdQueryOrderList(ctx context.Context, posID int, cookies map[string]string) error
 }
 
 // Service 88wise 支付服务
 // 并发语义：会话缓存支持并发调用
 type Service struct {
-	client      WiseGateway
-	sessions    *ttlcache.Cache[map[string]string] // token -> 88wise cookies
+	client       WiseGateway
+	vpnCasSvc    *vpncasApp.Service
 	credResolver *credential.Resolver
+	sessionCache wiseCache.SessionCacheRepoInterface
 }
 
 // NewService 创建 88wise 服务
-func NewService(client WiseGateway, credResolver *credential.Resolver) *Service {
+func NewService(client WiseGateway, vpnCasSvc *vpncasApp.Service, credResolver *credential.Resolver, sessionCache wiseCache.SessionCacheRepoInterface) *Service {
 	return &Service{
 		client:       client,
-		sessions:     ttlcache.New[map[string]string](100),
+		vpnCasSvc:    vpnCasSvc,
 		credResolver: credResolver,
+		sessionCache: sessionCache,
 	}
 }
 
@@ -46,15 +59,15 @@ func NewService(client WiseGateway, credResolver *credential.Resolver) *Service 
 
 // DeviceInfo 设备信息 VO
 type DeviceInfo struct {
-	SiteName   string        `json:"siteName"`
-	SiteID     int           `json:"siteID"`
-	PosID      int           `json:"posID"`
-	PosName    string        `json:"posName"`
-	PosNum     int           `json:"posNum"`
-	ModeName   string        `json:"modeName"`
-	Online     bool          `json:"online"`
-	SceneName  string        `json:"sceneName"`
-	Options    []OptionVO    `json:"options"`
+	SiteName  string     `json:"siteName"`
+	SiteID    int        `json:"siteID"`
+	PosID     int        `json:"posID"`
+	PosName   string     `json:"posName"`
+	PosNum    int        `json:"posNum"`
+	ModeName  string     `json:"modeName"`
+	Online    bool       `json:"online"`
+	SceneName string     `json:"sceneName"`
+	Options   []OptionVO `json:"options"`
 }
 
 // OptionVO 计费选项 VO
@@ -77,7 +90,6 @@ func (s *Service) ScanDevice(ctx context.Context, token, portalURL string) (*Dev
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "识别设备失败", err)
 	}
 
-	// 获取计费模板
 	quoteResp, err := s.client.GetQuote(ctx, scanResp.Site.ID, scanResp.Pos.Mode.ID, scanResp.Pos.QuoteNum, cookies)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取计费模板失败", err)
@@ -111,17 +123,20 @@ func (s *Service) ScanDevice(ctx context.Context, token, portalURL string) (*Dev
 }
 
 // ensureSession 确保 88wise 会话有效，返回 cookies。
-// 缓存 50 分钟（User cookie 1 小时过期）。
+// 从 Redis 读取缓存，未命中则重新登录。
 func (s *Service) ensureSession(ctx context.Context, token, portalURL string) (map[string]string, *apperror.AppError) {
-	cacheKey := token[:min(64, len(token))] // JWT 取前64字符作为缓存 key
-	if ck, ok := s.sessions.Get(cacheKey, time.Now(), 50*time.Minute); ok {
-		return ck, nil
+	cacheKey := tokenCacheKey(token)
+	if cookies, err := s.sessionCache.GetSession(ctx, cacheKey); err == nil && cookies != nil {
+		return cookies, nil
 	}
+
 	cookies, err := s.client.Login(ctx, portalURL, token)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "建立88wise会话失败", err)
 	}
-	s.sessions.Set(cacheKey, cookies, time.Now(), 50*time.Minute)
+	if err := s.sessionCache.SetSession(ctx, cacheKey, cookies, sessionTTL); err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "缓存会话失败", err)
+	}
 	return cookies, nil
 }
 
@@ -131,15 +146,7 @@ func (s *Service) Login(ctx context.Context, userID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return s.client.LoginByCAS(ctx, vpnUser, vpnPass)
-}
-
-// min 返回两整数较小值
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
+	return s.vpnCasSvc.LoginByCAS(ctx, vpnUser, vpnPass, casServiceURL)
 }
 
 // BalanceVO 钱包余额 VO
@@ -153,19 +160,13 @@ type BalanceVO struct {
 }
 
 // GetBalance 查询钱包余额
-func (s *Service) GetBalance(ctx context.Context, token, payType string) (*BalanceVO, *apperror.AppError) {
-	portalURL := "https://88wise.com/am/202608282637030?b=1988417104&i=EwxSTAyKwyuaZuGlad454cee"
+func (s *Service) GetBalance(ctx context.Context, token, portalURL, payType string) (*BalanceVO, *apperror.AppError) {
 	cookies, appErr := s.ensureSession(ctx, token, portalURL)
 	if appErr != nil {
 		return nil, appErr
 	}
 
-	// 88wise 只支持一卡通钱包查询
-	// 支付宝支付通过扫码调用支付宝SDK，不通过 purse select
-	siteID := 267
-	purseNum := 2843 // 一卡通
-
-	purse, err := s.client.SelectPurse(ctx, siteID, purseNum, cookies)
+	purse, err := s.client.SelectPurse(ctx, defaultSiteID, defaultPurseNum, cookies)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取余额失败", err)
 	}
@@ -187,24 +188,20 @@ type PayRequest struct {
 }
 
 // Pay 发起一卡通支付
-func (s *Service) Pay(ctx context.Context, token string, req *PayRequest) *apperror.AppError {
-	portalURL := "https://88wise.com/am/202608282637030?b=1988417104&i=EwxSTAyKwyuaZuGlad454cee"
+func (s *Service) Pay(ctx context.Context, token, portalURL string, req *PayRequest) *apperror.AppError {
 	cookies, appErr := s.ensureSession(ctx, token, portalURL)
 	if appErr != nil {
 		return appErr
 	}
 
-	// 先选择钱包
-	if _, err := s.client.SelectPurse(ctx, 267, 2843, cookies); err != nil {
+	if _, err := s.client.SelectPurse(ctx, defaultSiteID, defaultPurseNum, cookies); err != nil {
 		return apperror.WrapAppError(apperror.ErrCodeUpstreamError, "选择钱包失败", err)
 	}
 
-	// 获取最新计费选项
-	quote, err := s.client.GetQuote(ctx, 267, 1001, 1, cookies)
+	quote, err := s.client.GetQuote(ctx, defaultSiteID, 1001, 1, cookies)
 	if err != nil {
 		return apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取计费选项失败", err)
 	}
-	// 找到指定选项
 	var option *wiseDomain.QuoteOption
 	for i := range quote.Options {
 		if quote.Options[i].Index == req.OptionIndex && quote.Options[i].Active {
@@ -216,10 +213,9 @@ func (s *Service) Pay(ctx context.Context, token string, req *PayRequest) *apper
 		return apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的计费选项")
 	}
 
-	// 根据 payType 确定支付类型
-	payTypeCode := 10 // 默认一卡通
+	payTypeCode := 10
 	if req.PayType == "alipay" {
-		payTypeCode = 20 // 支付宝
+		payTypeCode = 20
 	}
 
 	startReq := &wiseDomain.StartOrderRequest{
@@ -227,8 +223,8 @@ func (s *Service) Pay(ctx context.Context, token string, req *PayRequest) *apper
 		Option:      *option,
 		OptionIndex: option.Index,
 		Type:        payTypeCode,
-		NToken:  "",
-		PYPON:   false,
+		NToken:      "",
+		PYPON:       false,
 		WashSelect: wiseDomain.WashSelect{
 			DetOptionIndex: -1,
 			DetOption:      wiseDomain.WashOption{OrderMode: 0},
@@ -259,8 +255,7 @@ type OrderVO struct {
 }
 
 // TodayOrders 查询当日订单
-func (s *Service) TodayOrders(ctx context.Context, token string) ([]OrderVO, *apperror.AppError) {
-	portalURL := "https://88wise.com/am/202608282637030?b=1988417104&i=EwxSTAyKwyuaZuGlad454cee"
+func (s *Service) TodayOrders(ctx context.Context, token, portalURL string) ([]OrderVO, *apperror.AppError) {
 	cookies, appErr := s.ensureSession(ctx, token, portalURL)
 	if appErr != nil {
 		return nil, appErr
@@ -283,4 +278,10 @@ func (s *Service) TodayOrders(ctx context.Context, token string) ([]OrderVO, *ap
 		})
 	}
 	return result, nil
+}
+
+// tokenCacheKey 将 JWT token 转为 SHA-256 哈希作为缓存 key，避免 key 过长。
+func tokenCacheKey(token string) string {
+	h := sha256.Sum256([]byte(token))
+	return fmt.Sprintf("%x", h)
 }

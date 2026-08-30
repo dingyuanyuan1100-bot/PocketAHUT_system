@@ -57,6 +57,7 @@ import (
 	kvCache "github.com/domye/campus/storage/redis/kv"
 	newsCache "github.com/domye/campus/storage/redis/news"
 	notifCache "github.com/domye/campus/storage/redis/notification"
+	wiseCache "github.com/domye/campus/storage/redis/wise"
 )
 
 // Init 执行所有领域层的依赖装配。
@@ -101,6 +102,7 @@ func initRepos(in *Input) *repos {
 		jwxtCache:      jwxtCache.NewJwxtCacheRepo(rc),
 		kvCache:        kvCache.NewKvRepo(rc),
 		notifCache:     notifCache.NewNotificationCacheRepo(rc),
+		wiseSessionCache: wiseCache.NewSessionCacheRepo(rc),
 		perfDBRepo:     in.PerfDBRepo,
 		perfRedisRepo:  in.PerfRedisRepo,
 	}
@@ -115,7 +117,7 @@ func initServices(in *Input, r *repos) *services {
 	// 凭证解析器：封装 extSysUserRepo 依赖，各业务模块通过 seam 依赖此 module。
 	credResolver := credential.NewResolver(r.extSysUserDB)
 
-	vpnCasSvc := vpncasApp.NewService(vpncas.NewVpnCasClient(in.ClientFactory.SharedTransport(), proxyURL), credResolver, r.extSysUserCred)
+	vpnCasSvc := vpncasApp.NewService(vpncas.NewVpnCasClient(in.ClientFactory.SharedTransport(), proxyURL), in.ClientFactory.NewCasClient("https://cas.paas.ahut.edu.cn/cas/login"), credResolver, r.extSysUserCred)
 
 	mailSvc, err := mail.NewService(in.Config, in.ClientFactory.MailClient(), in.Templates.VerificationCode, r.kvCache, r.userDB)
 	if err != nil {
@@ -179,7 +181,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 		newsIF.Provide(svcs.vpnCasSvc, newsApp.NewService(r.newsCache, in.ClientFactory.NewNewsClient(), svcs.vpnCasSvc)),
 		networkIF.Provide(svcs.networkSvc),
 		notificationIF.Provide(r.notifDB, r.notifCache),
-		wiseIF.Provide(in.ClientFactory, svcs.credResolver),
+		wiseIF.Provide(in.ClientFactory, svcs.vpnCasSvc, svcs.credResolver, r.wiseSessionCache),
 		statusIF.Provide(in.Shutdown, r.logDB),
 		userIF.Provide(&userIF.ProvideDeps{
 			Recorder:           in.Recorder,
