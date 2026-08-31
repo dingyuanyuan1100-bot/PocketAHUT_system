@@ -2,7 +2,6 @@ package interfaces
 
 import (
 	"github.com/domye/campus/internal/jwxt/application"
-	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/timeutil"
@@ -203,14 +202,9 @@ func (h *Handler) GetJwxtMySchedule(c *gin.Context) {
 	if !httputil.BindQuery(c, &req) {
 		return
 	}
-	body, err := h.svc.GetJwxtMySchedule(c.Request.Context(), userID, req)
+	allList, err := h.svc.GetJwxtMySchedule(c.Request.Context(), userID, req)
 	if err != nil {
 		response.FailUpstream(c, err, "查询失败: "+err.Error())
-		return
-	}
-	allList, err := parser.ParseClassSchedule(body)
-	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "解析课表数据失败"))
 		return
 	}
 	response.Success(c, allList)

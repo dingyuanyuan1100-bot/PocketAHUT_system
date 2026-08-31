@@ -9,12 +9,12 @@ import (
 )
 
 // GetJwxtMySchedule 查询当前账号整学期课表
-func (s *Service) GetJwxtMySchedule(ctx context.Context, userID string, params JwxtClassScheduleRequest) ([]byte, error) {
+func (s *Service) GetJwxtMySchedule(ctx context.Context, userID string, params JwxtClassScheduleRequest) ([]domain.JwxtClassScheduleResponse, error) {
 	body, err := s.JwxtRequest(ctx, userID, "GET", "xskb/xskb_list.do", map[string]string{"xnxq01id": params.Semester})
 	if err != nil {
 		return nil, err
 	}
-	return body, nil
+	return parser.ParseClassSchedule(body)
 }
 
 // GetJwxtClassScheduleQuery 查询班级课表

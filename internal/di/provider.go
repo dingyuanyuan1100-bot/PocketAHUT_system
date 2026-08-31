@@ -64,14 +64,16 @@ import (
 func Init(in *Input) *Result {
 	r := initRepos(in)
 
-	// 创建 Logger 实例并通过 DI 注入到 Recorder
-	in.Logger = logger.NewLogger(r.logDB)
-	shared.InjectRecorderLogger(in.Recorder, in.Logger)
+	// 创建 Logger 实例
+	log := logger.NewLogger(r.logDB)
 
-	svcs := initServices(in, r)
-	registrants := initModules(in, r, svcs)
+	// 通过构造函数注入 Logger 创建 Recorder
+	recorder := shared.NewRecorder(log)
+
+	svcs := initServices(in, r, recorder)
+	registrants := initModules(in, r, svcs, recorder)
 	registrants = append(registrants, initScheduler(in, r, svcs))
-	return &Result{Registrants: registrants, Logger: in.Logger}
+	return &Result{Registrants: registrants, Recorder: recorder, Logger: log}
 }
 
 // initRepos 初始化所有存储仓库。
@@ -111,7 +113,7 @@ func initRepos(in *Input) *repos {
 }
 
 // initServices 初始化跨模块共享的 Service 层依赖。
-func initServices(in *Input, r *repos) *services {
+func initServices(in *Input, r *repos, recorder shared.Recorder) *services {
 	proxyURL := in.Config.Client.HTTPProxy
 
 	// 凭证解析器：封装 extSysUserRepo 依赖，各业务模块通过 seam 依赖此 module。
@@ -126,7 +128,7 @@ func initServices(in *Input, r *repos) *services {
 		return nil
 	}
 
-	dormSvc := dormApp.NewService(in.Config, in.ClientFactory.NewDormClient(), in.Recorder, r.dormDB, credResolver, r.extSysUserCred)
+	dormSvc := dormApp.NewService(in.Config, in.ClientFactory.NewDormClient(), recorder, r.dormDB, credResolver, r.extSysUserCred)
 	elecClient := client.NewElectricityClient(in.ClientFactory.SharedTransport(), r.extSysUserCred, proxyURL, in.Config.Electricity.Username, in.Config.Electricity.Password)
 	electricitySvc := electricityApp.NewService(&elecClient, r.dormDB)
 
@@ -159,7 +161,7 @@ func initServices(in *Input, r *repos) *services {
 }
 
 // initModules 初始化各模块 Handler 并收集 Registrant。
-func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
+func initModules(in *Input, r *repos, svcs *services, recorder shared.Recorder) []router.Registrant {
 	// perf_metrics 模块注册（返回多个 Registrant）
 	// 使用 main 包传入的 PerfSvc（已在 main.go 中启动 flush loop），避免重复创建和双重 flush。
 	// 传入 middleware.AdminAuth 避免 handler 直接依赖 middleware 造成循环导入
@@ -186,7 +188,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 		wiseIF.Provide(in.ClientFactory, svcs.casClient, svcs.credResolver, r.wiseSessionCache),
 		statusIF.Provide(in.Shutdown, r.logDB),
 		userIF.Provide(&userIF.ProvideDeps{
-			Recorder:           in.Recorder,
+			Recorder:           recorder,
 			MailSvc:            svcs.mailSvc,
 			DormSvc:            svcs.dormSvc,
 			JwxtSvc:            svcs.jwxtSvc,

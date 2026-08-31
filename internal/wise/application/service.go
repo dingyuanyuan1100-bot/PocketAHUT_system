@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/domye/campus/internal/client"
+	"github.com/domye/campus/internal/credential"
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
 	"github.com/domye/campus/pkg/apperror"
+	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	wiseCache "github.com/domye/campus/storage/redis/wise"
 )
 
@@ -36,13 +39,17 @@ type WiseGateway interface {
 type Service struct {
 	client       WiseGateway
 	sessionCache wiseCache.SessionCacheRepoInterface
+	casLoginer   client.CASLoginer
+	credResolver *credential.Resolver
 }
 
 // NewService 创建 88wise 服务
-func NewService(client WiseGateway, sessionCache wiseCache.SessionCacheRepoInterface) *Service {
+func NewService(client WiseGateway, sessionCache wiseCache.SessionCacheRepoInterface, casLoginer client.CASLoginer, credResolver *credential.Resolver) *Service {
 	return &Service{
 		client:       client,
 		sessionCache: sessionCache,
+		casLoginer:   casLoginer,
+		credResolver: credResolver,
 	}
 }
 
@@ -314,6 +321,24 @@ func (s *Service) TodayOrders(ctx context.Context, token string) ([]OrderVO, *ap
 		})
 	}
 	return result, nil
+}
+
+// casServiceURL CAS 回跳地址
+const casServiceURL = "https://superapp.paas.ahut.edu.cn/pages/tab/index/index"
+
+// EnsureAuthToken 获取 idToken：优先使用请求头传入的 token，否则通过凭证解析 + CAS 登录获取。
+func (s *Service) EnsureAuthToken(ctx context.Context, userID, headerToken string) (string, error) {
+	if headerToken != "" {
+		return headerToken, nil
+	}
+	if userID == "" {
+		return "", apperror.NewAppError(apperror.ErrCodeMissingParam, "需要提供 X-Id-Token 或登录")
+	}
+	vpnUser, vpnPass, err := s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.VpnCasSysCode, "未绑定智慧校园账号")
+	if err != nil {
+		return "", err
+	}
+	return s.casLoginer.LoginByCAS(ctx, vpnUser, vpnPass, casServiceURL)
 }
 
 // tokenCacheKey 将 JWT token 转为 SHA-256 哈希作为缓存 key，避免 key 过长。

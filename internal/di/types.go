@@ -90,8 +90,6 @@ type services struct {
 type Input struct {
 	ClientFactory *client.ClientFactory
 	Config        *config.Config
-	Logger        *logger.Logger
-	Recorder      shared.Recorder
 	Shutdown      chan struct{}
 	Templates     Templates
 	DB            *gorm.DB
@@ -104,7 +102,9 @@ type Input struct {
 // Result DI 装配产物。
 type Result struct {
 	Registrants []router.Registrant
-	// Logger 由 DI 创建的独立日志实例（已注入 Recorder），
+	// Recorder 操作/登录日志记录器（DI 创建，已注入 Logger）。
+	Recorder shared.Recorder
+	// Logger 由 DI 创建的独立日志实例，
 	// main 关闭流程负责调用 Stop 完成最终 flush，避免缓冲日志丢失。
 	Logger *logger.Logger
 }

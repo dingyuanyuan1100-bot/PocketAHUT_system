@@ -122,7 +122,7 @@ func TestScanDeviceSuccess(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache)
+	svc := NewService(gw, cache, nil, nil)
 
 	result, appErr := svc.ScanDevice(context.Background(), "test-token", "https://88wise.com/am/test?b=123&i=456")
 	require.Nil(t, appErr)
@@ -158,7 +158,7 @@ func TestScanDeviceReusesCachedSession(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache)
+	svc := NewService(gw, cache, nil, nil)
 
 	// 预填缓存会话，且未调用 login
 	loginCalled := false
@@ -183,7 +183,7 @@ func TestScanDeviceLoginFailure(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache)
+	svc := NewService(gw, cache, nil, nil)
 
 	result, appErr := svc.ScanDevice(context.Background(), "token", "https://88wise.com/am/test")
 	assert.NotNil(t, appErr)
@@ -207,7 +207,7 @@ func TestGetBalanceSuccess(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache)
+	svc := NewService(gw, cache, nil, nil)
 	cache.sessions[tokenCacheKey("token")] = newSession()
 
 	result, appErr := svc.GetBalance(context.Background(), "token")
@@ -220,7 +220,7 @@ func TestGetBalanceSuccess(t *testing.T) {
 func TestGetBalanceWithoutSession(t *testing.T) {
 	gw := &stubWiseGateway{}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache)
+	svc := NewService(gw, cache, nil, nil)
 
 	result, appErr := svc.GetBalance(context.Background(), "token")
 	assert.Nil(t, result)
@@ -241,7 +241,7 @@ func TestGetBalanceAutoReloginWithCachedPortal(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache)
+	svc := NewService(gw, cache, nil, nil)
 
 	// 会话已过期（无 session），仅残留 portal
 	cache.portals[tokenCacheKey("token")] = "https://88wise.com/am/cached?b=9&i=8"
@@ -274,7 +274,7 @@ func TestPaySuccess(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache)
+	svc := NewService(gw, cache, nil, nil)
 	cache.sessions[tokenCacheKey("token")] = newSession()
 
 	result, appErr := svc.Pay(context.Background(), "token", &PayRequest{PosID: 123, OptionIndex: 0})
@@ -297,7 +297,7 @@ func TestPayInvalidOption(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache)
+	svc := NewService(gw, cache, nil, nil)
 	cache.sessions[tokenCacheKey("token")] = newSession()
 
 	result, appErr := svc.Pay(context.Background(), "token", &PayRequest{PosID: 123, OptionIndex: 99})
@@ -323,7 +323,7 @@ func TestPayAlipayType(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache)
+	svc := NewService(gw, cache, nil, nil)
 	cache.sessions[tokenCacheKey("token")] = newSession()
 
 	result, appErr := svc.Pay(context.Background(), "token", &PayRequest{PosID: 123, OptionIndex: 0, PayType: "alipay"})
@@ -350,7 +350,7 @@ func TestTodayOrdersSuccess(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache)
+	svc := NewService(gw, cache, nil, nil)
 	cache.sessions[tokenCacheKey("token")] = newSession()
 
 	result, appErr := svc.TodayOrders(context.Background(), "token")
@@ -366,7 +366,7 @@ func TestTodayOrdersSuccess(t *testing.T) {
 func TestCtrlOrderPortWithoutSession(t *testing.T) {
 	gw := &stubWiseGateway{}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache)
+	svc := NewService(gw, cache, nil, nil)
 
 	appErr := svc.CtrlOrderPort(context.Background(), "token", &wiseDomain.CmdCtrlOrderPortRequest{
 		Serial: "S1", OrderAct: wiseDomain.OrderActStop,
@@ -382,7 +382,7 @@ func TestCtrlOrderPortUpstreamError(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache)
+	svc := NewService(gw, cache, nil, nil)
 	cache.sessions[tokenCacheKey("token")] = newSession()
 
 	appErr := svc.CtrlOrderPort(context.Background(), "token", &wiseDomain.CmdCtrlOrderPortRequest{

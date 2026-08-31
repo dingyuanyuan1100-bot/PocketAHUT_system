@@ -17,7 +17,6 @@ import (
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/di"
 	perfapp "github.com/domye/campus/internal/perf_metrics/application"
-	"github.com/domye/campus/internal/shared"
 	userapp "github.com/domye/campus/internal/user/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/constants"
@@ -104,14 +103,11 @@ func main() {
 		_ = clientFactory.Close(ctx)
 	}()
 
-	recorder := shared.NewRecorder()
-
 	// ---------- DI 装配 ----------
 
 	app := di.Init(&di.Input{
 		ClientFactory: clientFactory,
 		Config:        cfg,
-		Recorder:      recorder,
 		Shutdown:      shutdown,
 		Templates: di.Templates{
 			VerificationCode: assets.VerificationCodeTemplate,

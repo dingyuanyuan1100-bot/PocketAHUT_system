@@ -41,8 +41,7 @@ func TestRecorder_PushesLoggerDTO(t *testing.T) {
 	sink := &fakeSink{}
 	l := logger.NewLogger(sink)
 
-	r := NewRecorder()
-	InjectRecorderLogger(r, l)
+	r := NewRecorder(l)
 
 	r.RecordLogin(&LoginParams{
 		UserID:    "1",
@@ -64,11 +63,11 @@ func TestRecorder_PushesLoggerDTO(t *testing.T) {
 	require.Equal(t, 1, ops, "操作日志应写入 sink")
 }
 
-// TestRecorder_FallbackGlobalPush 验证未注入 Logger 时回退全局 Push（不 panic）。
+// TestRecorder_FallbackGlobalPush 验证 Logger 为 nil 时回退全局 Push（不 panic）。
 func TestRecorder_FallbackGlobalPush(t *testing.T) {
-	r := NewRecorder() // 未注入 logger
+	r := NewRecorder(nil) // nil logger 回退全局 Push
 	require.NotPanics(t, func() {
 		r.RecordLogin(&LoginParams{UserID: "1", Success: 1})
 		r.RecordOp(&OpParams{UserID: "1", Action: "x"})
-	}, "未注入时回退全局 Push 不应 panic")
+	}, "nil logger 回退全局 Push 不应 panic")
 }

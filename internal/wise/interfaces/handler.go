@@ -1,57 +1,27 @@
 package interfaces
 
 import (
-	"context"
-
-	"github.com/domye/campus/internal/client"
-	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/wise/application"
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	"github.com/gin-gonic/gin"
 )
 
-const casServiceURL = "https://superapp.paas.ahut.edu.cn/pages/tab/index/index"
-
 // Handler 88wise HTTP 处理器
 type Handler struct {
-	svc          *application.Service
-	casLoginer   client.CASLoginer
-	credResolver *credential.Resolver
+	svc *application.Service
 }
 
 // NewHandler 创建 88wise 处理器
-func NewHandler(s *application.Service, casLoginer client.CASLoginer, credResolver *credential.Resolver) *Handler {
-	return &Handler{svc: s, casLoginer: casLoginer, credResolver: credResolver}
-}
-
-// login 通过凭证解析 + CAS 登录获取 idToken（纯逻辑，不写响应）。
-func (h *Handler) login(ctx context.Context, userID string) (string, error) {
-	vpnUser, vpnPass, err := h.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.VpnCasSysCode, "未绑定智慧校园账号")
-	if err != nil {
-		return "", err
-	}
-	return h.casLoginer.LoginByCAS(ctx, vpnUser, vpnPass, casServiceURL)
-}
-
-// resolveToken 从请求头或登录凭证获取 idToken（纯函数，不写响应）。
-func (h *Handler) resolveToken(c *gin.Context) (string, error) {
-	if token := c.GetHeader("X-Id-Token"); token != "" {
-		return token, nil
-	}
-	userID := middleware.GetUserID(c)
-	if userID == "" {
-		return "", apperror.NewAppError(apperror.ErrCodeMissingParam, "需要提供 X-Id-Token 或登录")
-	}
-	return h.login(c.Request.Context(), userID)
+func NewHandler(s *application.Service) *Handler {
+	return &Handler{svc: s}
 }
 
 // requireToken 从请求获取 idToken，失败时写响应并返回 false。
 func (h *Handler) requireToken(c *gin.Context) (string, bool) {
-	token, err := h.resolveToken(c)
+	token, err := h.svc.EnsureAuthToken(c.Request.Context(), middleware.GetUserID(c), c.GetHeader("X-Id-Token"))
 	if err != nil {
 		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取token失败", err))
 		return "", false
