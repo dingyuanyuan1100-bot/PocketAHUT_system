@@ -67,6 +67,14 @@ func (f *ClientFactory) NewNewsClient() *resty.Client {
 	return NewNewsClient(f.SharedTransport(), f.proxyURL)
 }
 
+func (f *ClientFactory) NewWiseClient() WiseClient {
+	return NewWiseClient(f.SharedTransport())
+}
+
+func (f *ClientFactory) NewCasClient(loginURL string) *CasClient {
+	return NewCasClient(f.SharedTransport(), loginURL)
+}
+
 func (f *ClientFactory) MailClient() MailGateway {
 	if f == nil {
 		return nil

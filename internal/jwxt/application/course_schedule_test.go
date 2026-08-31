@@ -28,6 +28,15 @@ func newTestService(t *testing.T, g *stubJwxtGateway) *Service {
 }
 
 // TestGetJwxtMySchedule 课表请求透传（BuildJwxtURL 回归：xskb/xskb_list.do 无前导 / 拼出 /jsxsd/xskb/xskb_list.do）。
+// classScheduleHTML 最小有效个人课表 HTML（ParseClassSchedule 专用）。
+const classScheduleHTML = `<table id="kbtable">
+<tr><th></th><th>星期一</th><th>星期二</th></tr>
+<tr><th>第1-2节</th>
+<td><div class="kbcontent">高等数学<br/><font title='老师'>张三</font><font title='周次(节次)'>1-16(周)</font><font title='教室'>教1-101</font></div></td>
+<td></td>
+</tr>
+</table>`
+
 func TestGetJwxtMySchedule(t *testing.T) {
 	g := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
@@ -35,14 +44,16 @@ func TestGetJwxtMySchedule(t *testing.T) {
 			require.Equal(t, "xskb/xskb_list.do", path)
 			require.Equal(t, "2026-2027-1", params["xnxq01id"])
 			require.Equal(t, 1, len(params))
-			return []byte("<table>schedule</table>"), "", nil
+			return []byte(classScheduleHTML), "", nil
 		},
 	}
 	svc := newTestService(t, g)
 
-	body, err := svc.GetJwxtMySchedule(context.Background(), "u1", JwxtClassScheduleRequest{Semester: "2026-2027-1"})
+	items, err := svc.GetJwxtMySchedule(context.Background(), "u1", JwxtClassScheduleRequest{Semester: "2026-2027-1"})
 	require.NoError(t, err)
-	require.Equal(t, "<table>schedule</table>", string(body))
+	require.Len(t, items, 1)
+	require.Equal(t, "高等数学", items[0].CourseName)
+	require.Equal(t, "张三", items[0].Teacher)
 }
 
 // TestGetJwxtClassSchedule_UpstreamError 上游错误透传。

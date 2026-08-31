@@ -2,8 +2,9 @@ package di
 
 import (
 	"github.com/domye/campus/config"
-	chaoxingApp "github.com/domye/campus/internal/chaoxing/application"
 	"github.com/domye/campus/internal/client"
+	chaoxingApp "github.com/domye/campus/internal/chaoxing/application"
+	"github.com/domye/campus/internal/credential"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
@@ -32,6 +33,7 @@ import (
 	newsCache "github.com/domye/campus/storage/redis/news"
 	notifCache "github.com/domye/campus/storage/redis/notification"
 	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
+	wiseCache "github.com/domye/campus/storage/redis/wise"
 	"github.com/go-redis/redis/v8"
 	"gorm.io/gorm"
 )
@@ -66,12 +68,15 @@ type repos struct {
 	jwxtCache      *jwxtCache.JwxtCacheRepo
 	kvCache        *kvCache.KvRepo
 	notifCache     *notifCache.NotificationCacheRepo
-	perfDBRepo     *perfmetricsdb.Repo
-	perfRedisRepo  *perfredis.Repo
+	wiseSessionCache *wiseCache.SessionCacheRepo
+	perfDBRepo       *perfmetricsdb.Repo
+	perfRedisRepo    *perfredis.Repo
 }
 
 // services 聚合跨模块共享的 Service 层依赖。
 type services struct {
+	credResolver   *credential.Resolver
+	casClient      *client.CasClient
 	vpnCasSvc      *vpncasApp.Service
 	mailSvc        *mail.Service
 	dormSvc        *dormApp.Service
@@ -85,8 +90,6 @@ type services struct {
 type Input struct {
 	ClientFactory *client.ClientFactory
 	Config        *config.Config
-	Logger        *logger.Logger
-	Recorder      shared.Recorder
 	Shutdown      chan struct{}
 	Templates     Templates
 	DB            *gorm.DB
@@ -99,7 +102,9 @@ type Input struct {
 // Result DI 装配产物。
 type Result struct {
 	Registrants []router.Registrant
-	// Logger 由 DI 创建的独立日志实例（已注入 Recorder），
+	// Recorder 操作/登录日志记录器（DI 创建，已注入 Logger）。
+	Recorder shared.Recorder
+	// Logger 由 DI 创建的独立日志实例，
 	// main 关闭流程负责调用 Stop 完成最终 flush，避免缓冲日志丢失。
 	Logger *logger.Logger
 }

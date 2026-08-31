@@ -21,6 +21,7 @@ import (
 // 外部系统登录逻辑由各 adapter 封装，Service 不包含任何外部系统语义。
 type Service struct {
 	vpnClient    client.VpnCasGateway
+	casClient    client.CASLoginer
 	loginGroup   singleflight.Group
 	credResolver *credential.Resolver
 
@@ -37,9 +38,10 @@ type Service struct {
 const cookieSyncCacheTTL = 30 * time.Second
 
 // NewService 创建 VPN 网关业务服务
-func NewService(c client.VpnCasGateway, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
+func NewService(c client.VpnCasGateway, casClient client.CASLoginer, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
 	return &Service{
 		vpnClient:    c,
+		casClient:    casClient,
 		credResolver: credResolver,
 		sysCredRepo:  sysCredRepo,
 		syncCache:    ttlcache.New[map[string]string](0),
@@ -72,6 +74,12 @@ func (s *Service) DeleteCredential(ctx context.Context, account, sysCode string)
 }
 
 // ---------- 公开方法 ----------
+
+// LoginByCAS 通过 CAS 直连登录获取 idToken（智慧校园 JWT）。
+// 不经 VPN 代理，直接与 CAS 服务器交互。serviceURL 为 CAS 回跳地址。
+func (s *Service) LoginByCAS(ctx context.Context, username, password, serviceURL string) (string, error) {
+	return s.casClient.LoginByCAS(ctx, username, password, serviceURL)
+}
 
 // Login 执行 VPN CAS 登录并将 cookies 持久化到 Redis
 func (s *Service) Login(ctx context.Context, sysUserAccount, password string) error {

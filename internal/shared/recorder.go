@@ -47,17 +47,9 @@ type recorderImpl struct {
 	logger *logger.Logger
 }
 
-// NewRecorder 创建日志记录器
-func NewRecorder() Recorder {
-	return &recorderImpl{}
-}
-
-// InjectRecorderLogger 向 Recorder 注入 Logger 实例（DI 使用）。
-// 如果 r 不是内部 *recorderImpl 类型，静默忽略。
-func InjectRecorderLogger(r Recorder, l *logger.Logger) {
-	if impl, ok := r.(*recorderImpl); ok {
-		impl.logger = l
-	}
+// NewRecorder 创建日志记录器，必须传入 logger 实例。
+func NewRecorder(l *logger.Logger) Recorder {
+	return &recorderImpl{logger: l}
 }
 
 // LoginParams 登录日志参数
