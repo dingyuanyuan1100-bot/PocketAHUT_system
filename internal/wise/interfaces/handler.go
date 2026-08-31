@@ -10,8 +10,8 @@ import (
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
-	"github.com/gin-gonic/gin"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	"github.com/gin-gonic/gin"
 )
 
 const casServiceURL = "https://superapp.paas.ahut.edu.cn/pages/tab/index/index"
@@ -84,32 +84,18 @@ func (h *Handler) ScanDevice(c *gin.Context) {
 	response.Success(c, result)
 }
 
-// requirePortalURL 从 query 获取 portalURL，为空时写响应并返回 false。
-func (h *Handler) requirePortalURL(c *gin.Context) (string, bool) {
-	portalURL := c.Query("portalURL")
-	if portalURL == "" {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "portalURL 不能为空"))
-		return "", false
-	}
-	return portalURL, true
-}
-
 // Balance godoc
 // @Summary 查询钱包余额
 // @Tags 88wise
 // @Security BearerAuth
-// @Param portalURL query string true "设备 portal URL"
-// @Param payType query string false "支付类型" default(ykt)
 // @Success 200 {object} response.Response{data=application.BalanceVO}
 // @Router /wise/balance [get]
 func (h *Handler) Balance(c *gin.Context) {
-	portalURL := c.Query("portalURL")
 	token, ok := h.requireToken(c)
 	if !ok {
 		return
 	}
-	payType := c.DefaultQuery("payType", "ykt")
-	result, appErr := h.svc.GetBalance(c.Request.Context(), token, portalURL, payType)
+	result, appErr := h.svc.GetBalance(c.Request.Context(), token)
 	if appErr != nil {
 		response.FailWithError(c, appErr)
 		return
@@ -159,7 +145,7 @@ func (h *Handler) CtrlOrderPort(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if appErr := h.svc.CtrlOrderPort(c.Request.Context(), token, req.PortalURL, &wiseDomain.CmdCtrlOrderPortRequest{
+	if appErr := h.svc.CtrlOrderPort(c.Request.Context(), token, &wiseDomain.CmdCtrlOrderPortRequest{
 		Serial:    req.Serial,
 		PortIndex: req.PortIndex,
 		OrderAct:  req.OrderAct,
@@ -174,16 +160,14 @@ func (h *Handler) CtrlOrderPort(c *gin.Context) {
 // @Summary 查询当日订单
 // @Tags 88wise
 // @Security BearerAuth
-// @Param portalURL query string true "设备 portal URL"
 // @Success 200 {object} response.Response{data=[]application.OrderVO}
 // @Router /wise/orders [get]
 func (h *Handler) TodayOrders(c *gin.Context) {
-	portalURL := c.Query("portalURL")
 	token, ok := h.requireToken(c)
 	if !ok {
 		return
 	}
-	result, appErr := h.svc.TodayOrders(c.Request.Context(), token, portalURL)
+	result, appErr := h.svc.TodayOrders(c.Request.Context(), token)
 	if appErr != nil {
 		response.FailWithError(c, appErr)
 		return
@@ -193,10 +177,9 @@ func (h *Handler) TodayOrders(c *gin.Context) {
 
 // CtrlOrderPortRequest 控制端口请求体
 type CtrlOrderPortRequest struct {
-	PortalURL  string `json:"portalURL"`
-	Serial     string `json:"serial" binding:"required"`
-	PortIndex  int    `json:"portIndex"`
-	OrderAct   int    `json:"orderAct" binding:"required"` // 2:开始, 3:暂停, 4:结束
+	Serial    string `json:"serial" binding:"required"`
+	PortIndex int    `json:"portIndex"`
+	OrderAct  int    `json:"orderAct" binding:"required"` // 2:开始, 3:暂停, 4:结束
 }
 
 // ScanDeviceRequest 扫码请求体

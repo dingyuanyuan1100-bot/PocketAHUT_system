@@ -89,8 +89,8 @@ func (c WiseClient) doRequest(ctx context.Context, method, path string, body any
 	return &envelope, nil
 }
 
-// Login 建立 88wise 会话（入口302 + code2SessionH5），返回 cookies
-func (c WiseClient) Login(ctx context.Context, portalURL, token string) (map[string]string, error) {
+// Login 建立 88wise 会话（入口302 + code2SessionH5），返回完整会话（cookies + 站点/钱包号）。
+func (c WiseClient) Login(ctx context.Context, portalURL, token string) (*wiseDomain.Session, error) {
 	// 1. 入口302 — 捕获 Location 和 Set-Cookie
 	portalReq, err := http.NewRequestWithContext(ctx, "GET", portalURL+"&token="+token, nil)
 	if err != nil {
@@ -124,10 +124,16 @@ func (c WiseClient) Login(ctx context.Context, portalURL, token string) (map[str
 	if err != nil {
 		return nil, fmt.Errorf("code2Session失败: %w", err)
 	}
-	if env.Code != 0 {
-		return nil, &wiseDomain.WiseAPIError{Code: env.Code, Msg: env.Msg}
+	var data wiseDomain.Code2SessionResponse
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		return nil, fmt.Errorf("解析 code2Session 数据失败: %w", err)
 	}
-	return cookies, nil
+	return &wiseDomain.Session{
+		PortalURL: data.Portal.URL,
+		SiteID:    data.User.OriginSiteID,
+		PurseNum:  data.User.OriginPurseNum,
+		Cookies:   cookies,
+	}, nil
 }
 
 // ScanPos 扫码识别设备

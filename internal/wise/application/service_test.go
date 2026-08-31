@@ -2,11 +2,13 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
 
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
+	"github.com/domye/campus/pkg/apperror"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -14,16 +16,16 @@ import (
 // ---------- 测试替身 ----------
 
 type stubWiseGateway struct {
-	loginFunc       func(ctx context.Context, portalURL, token string) (map[string]string, error)
-	scanPosFunc     func(ctx context.Context, portalURL string, cookies map[string]string) (*wiseDomain.ScanPosResponse, error)
-	getQuoteFunc    func(ctx context.Context, siteID, posMode, num int, cookies map[string]string) (*wiseDomain.QuoteResponse, error)
-	selectPurseFunc func(ctx context.Context, siteID, purseNum int, cookies map[string]string) (*wiseDomain.PurseInfo, error)
-	startOrderFunc     func(ctx context.Context, req *wiseDomain.StartOrderRequest, cookies map[string]string) (*wiseDomain.StartOrderResponse, error)
+	loginFunc            func(ctx context.Context, portalURL, token string) (*wiseDomain.Session, error)
+	scanPosFunc          func(ctx context.Context, portalURL string, cookies map[string]string) (*wiseDomain.ScanPosResponse, error)
+	getQuoteFunc         func(ctx context.Context, siteID, posMode, num int, cookies map[string]string) (*wiseDomain.QuoteResponse, error)
+	selectPurseFunc      func(ctx context.Context, siteID, purseNum int, cookies map[string]string) (*wiseDomain.PurseInfo, error)
+	startOrderFunc       func(ctx context.Context, req *wiseDomain.StartOrderRequest, cookies map[string]string) (*wiseDomain.StartOrderResponse, error)
 	cmdCtrlOrderPortFunc func(ctx context.Context, req *wiseDomain.CmdCtrlOrderPortRequest, cookies map[string]string) error
-	queryOrderListFunc func(ctx context.Context, cookies map[string]string) ([]wiseDomain.OrderListResponse, error)
+	queryOrderListFunc   func(ctx context.Context, cookies map[string]string) ([]wiseDomain.OrderListResponse, error)
 }
 
-func (g *stubWiseGateway) Login(ctx context.Context, portalURL, token string) (map[string]string, error) {
+func (g *stubWiseGateway) Login(ctx context.Context, portalURL, token string) (*wiseDomain.Session, error) {
 	return g.loginFunc(ctx, portalURL, token)
 }
 func (g *stubWiseGateway) ScanPos(ctx context.Context, portalURL string, cookies map[string]string) (*wiseDomain.ScanPosResponse, error) {
@@ -36,7 +38,8 @@ func (g *stubWiseGateway) SelectPurse(ctx context.Context, siteID, purseNum int,
 	return g.selectPurseFunc(ctx, siteID, purseNum, cookies)
 }
 func (g *stubWiseGateway) StartOrder(ctx context.Context, req *wiseDomain.StartOrderRequest, cookies map[string]string) (*wiseDomain.StartOrderResponse, error) {
-	resp, err := g.startOrderFunc(ctx, req, cookies); return resp, err
+	resp, err := g.startOrderFunc(ctx, req, cookies)
+	return resp, err
 }
 func (g *stubWiseGateway) CmdCtrlOrderPort(ctx context.Context, req *wiseDomain.CmdCtrlOrderPortRequest, cookies map[string]string) error {
 	return g.cmdCtrlOrderPortFunc(ctx, req, cookies)
@@ -48,37 +51,50 @@ func (g *stubWiseGateway) QueryOrderList(ctx context.Context, cookies map[string
 var _ WiseGateway = (*stubWiseGateway)(nil)
 
 type stubSessionCache struct {
-	data map[string]map[string]string
+	sessions map[string]*wiseDomain.Session
+	portals  map[string]string
 }
 
 func newStubSessionCache() *stubSessionCache {
-	return &stubSessionCache{data: make(map[string]map[string]string)}
+	return &stubSessionCache{sessions: make(map[string]*wiseDomain.Session), portals: make(map[string]string)}
 }
 
-func (c *stubSessionCache) GetSession(_ context.Context, key string) (map[string]string, error) {
-	v, ok := c.data[key]
-	if !ok {
-		return nil, nil
-	}
-	return v, nil
+func (c *stubSessionCache) GetSession(_ context.Context, key string) (*wiseDomain.Session, error) {
+	return c.sessions[key], nil
 }
-
-func (c *stubSessionCache) SetSession(_ context.Context, key string, cookies map[string]string, _ time.Duration) error {
-	c.data[key] = cookies
+func (c *stubSessionCache) SetSession(_ context.Context, key string, session *wiseDomain.Session, _ time.Duration) error {
+	c.sessions[key] = session
 	return nil
 }
-
 func (c *stubSessionCache) DelSession(_ context.Context, key string) error {
-	delete(c.data, key)
+	delete(c.sessions, key)
 	return nil
+}
+func (c *stubSessionCache) GetPortal(_ context.Context, key string) (string, error) {
+	return c.portals[key], nil
+}
+func (c *stubSessionCache) SetPortal(_ context.Context, key, portalURL string, _ time.Duration) error {
+	c.portals[key] = portalURL
+	return nil
+}
+
+func newSession() *wiseDomain.Session {
+	return &wiseDomain.Session{
+		PortalURL: "https://88wise.com/am/test?b=123&i=456",
+		SiteID:    267,
+		PurseNum:  2843,
+		Cookies:   map[string]string{"userToken": "mock", "User": "mock-user"},
+	}
 }
 
 // ---------- ScanDevice ----------
 
 func TestScanDeviceSuccess(t *testing.T) {
 	gw := &stubWiseGateway{
-		loginFunc: func(_ context.Context, _, _ string) (map[string]string, error) {
-			return map[string]string{"userToken": "mock"}, nil
+		loginFunc: func(_ context.Context, portalURL, _ string) (*wiseDomain.Session, error) {
+			sess := newSession()
+			sess.PortalURL = portalURL
+			return sess, nil
 		},
 		scanPosFunc: func(_ context.Context, _ string, _ map[string]string) (*wiseDomain.ScanPosResponse, error) {
 			return &wiseDomain.ScanPosResponse{
@@ -124,11 +140,12 @@ func TestScanDeviceSuccess(t *testing.T) {
 	assert.Equal(t, 1.0, result.Options[0].Price)
 	assert.Equal(t, 3.0, result.Options[1].Price)
 
-	// 验证 Redis 缓存
-	assert.Len(t, cache.data, 1)
+	// 验证缓存了会话和 portal
+	require.Len(t, cache.sessions, 1)
+	assert.Equal(t, "https://88wise.com/am/test?b=123&i=456", cache.portals[tokenCacheKey("test-token")])
 }
 
-func TestScanDeviceCachedSession(t *testing.T) {
+func TestScanDeviceReusesCachedSession(t *testing.T) {
 	gw := &stubWiseGateway{
 		scanPosFunc: func(_ context.Context, _ string, _ map[string]string) (*wiseDomain.ScanPosResponse, error) {
 			return &wiseDomain.ScanPosResponse{
@@ -143,18 +160,25 @@ func TestScanDeviceCachedSession(t *testing.T) {
 	cache := newStubSessionCache()
 	svc := NewService(gw, cache)
 
-	// 预填缓存
-	cache.data[tokenCacheKey("cached-token")] = map[string]string{"userToken": "cached"}
+	// 预填缓存会话，且未调用 login
+	loginCalled := false
+	gw.loginFunc = func(_ context.Context, _, _ string) (*wiseDomain.Session, error) {
+		loginCalled = true
+		return newSession(), nil
+	}
+	cache.sessions[tokenCacheKey("cached-token")] = newSession()
 
-	result, appErr := svc.ScanDevice(context.Background(), "cached-token", "https://88wise.com/am/test")
+	result, appErr := svc.ScanDevice(context.Background(), "cached-token", "https://88wise.com/am/new")
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
-	assert.Equal(t, "test", result.SiteName)
+	assert.False(t, loginCalled, "有缓存会话时不应重新登录")
+	// 换了设备，portal 应更新
+	assert.Equal(t, "https://88wise.com/am/new", cache.portals[tokenCacheKey("cached-token")])
 }
 
 func TestScanDeviceLoginFailure(t *testing.T) {
 	gw := &stubWiseGateway{
-		loginFunc: func(_ context.Context, _, _ string) (map[string]string, error) {
+		loginFunc: func(_ context.Context, _, _ string) (*wiseDomain.Session, error) {
 			return nil, fmt.Errorf("CAS login failed")
 		},
 	}
@@ -164,45 +188,75 @@ func TestScanDeviceLoginFailure(t *testing.T) {
 	result, appErr := svc.ScanDevice(context.Background(), "token", "https://88wise.com/am/test")
 	assert.NotNil(t, appErr)
 	assert.Nil(t, result)
-	assert.Nil(t, result)
 }
 
 // ---------- GetBalance ----------
 
 func TestGetBalanceSuccess(t *testing.T) {
 	gw := &stubWiseGateway{
-		loginFunc: func(_ context.Context, _, _ string) (map[string]string, error) {
-			return map[string]string{"userToken": "mock"}, nil
-		},
 		selectPurseFunc: func(_ context.Context, siteID, purseNum int, _ map[string]string) (*wiseDomain.PurseInfo, error) {
 			assert.Equal(t, 267, siteID)
 			assert.Equal(t, 2843, purseNum)
 			return &wiseDomain.PurseInfo{
-				Num:    2843,
-				Name:   "一卡通",
+				Num:     2843,
+				Name:    "一卡通",
 				Balance: 100.5,
-				Subsidy:  50.0,
-				State:    wiseDomain.TypeInfo{Name: "正常"},
+				Subsidy: 50.0,
+				State:   wiseDomain.TypeInfo{Name: "正常"},
 			}, nil
 		},
 	}
 	cache := newStubSessionCache()
 	svc := NewService(gw, cache)
+	cache.sessions[tokenCacheKey("token")] = newSession()
 
-	result, appErr := svc.GetBalance(context.Background(), "token", "https://88wise.com/am/test", "ykt")
+	result, appErr := svc.GetBalance(context.Background(), "token")
 	require.Nil(t, appErr)
 	assert.Equal(t, 2843, result.PurseNum)
 	assert.Equal(t, "一卡通", result.Name)
 	assert.Equal(t, 100.5, result.Balance)
 }
 
+func TestGetBalanceWithoutSession(t *testing.T) {
+	gw := &stubWiseGateway{}
+	cache := newStubSessionCache()
+	svc := NewService(gw, cache)
+
+	result, appErr := svc.GetBalance(context.Background(), "token")
+	assert.Nil(t, result)
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeUnauthorized, appErr.Code)
+	assert.Contains(t, appErr.Message, "请先扫码")
+}
+
+func TestGetBalanceAutoReloginWithCachedPortal(t *testing.T) {
+	gw := &stubWiseGateway{
+		loginFunc: func(_ context.Context, portalURL, _ string) (*wiseDomain.Session, error) {
+			sess := newSession()
+			sess.PortalURL = portalURL
+			return sess, nil
+		},
+		selectPurseFunc: func(_ context.Context, _, _ int, _ map[string]string) (*wiseDomain.PurseInfo, error) {
+			return &wiseDomain.PurseInfo{Num: 2843, Name: "一卡通", Balance: 1}, nil
+		},
+	}
+	cache := newStubSessionCache()
+	svc := NewService(gw, cache)
+
+	// 会话已过期（无 session），仅残留 portal
+	cache.portals[tokenCacheKey("token")] = "https://88wise.com/am/cached?b=9&i=8"
+
+	result, appErr := svc.GetBalance(context.Background(), "token")
+	require.Nil(t, appErr)
+	assert.Equal(t, 1.0, result.Balance)
+	// 重登录后重新缓存了会话
+	assert.NotNil(t, cache.sessions[tokenCacheKey("token")])
+}
+
 // ---------- Pay ----------
 
 func TestPaySuccess(t *testing.T) {
 	gw := &stubWiseGateway{
-		loginFunc: func(_ context.Context, _, _ string) (map[string]string, error) {
-			return map[string]string{"userToken": "mock"}, nil
-		},
 		selectPurseFunc: func(_ context.Context, _, _ int, _ map[string]string) (*wiseDomain.PurseInfo, error) {
 			return &wiseDomain.PurseInfo{}, nil
 		},
@@ -216,21 +270,21 @@ func TestPaySuccess(t *testing.T) {
 		startOrderFunc: func(_ context.Context, req *wiseDomain.StartOrderRequest, _ map[string]string) (*wiseDomain.StartOrderResponse, error) {
 			assert.Equal(t, 10, req.Type)
 			assert.Equal(t, 0, req.OptionIndex)
-			return nil, nil
+			return &wiseDomain.StartOrderResponse{Serial: "S001"}, nil
 		},
 	}
 	cache := newStubSessionCache()
 	svc := NewService(gw, cache)
+	cache.sessions[tokenCacheKey("token")] = newSession()
 
-	result, appErr := svc.Pay(context.Background(), "token", &PayRequest{PortalURL: "https://88wise.com/am/test", PosID: 123, OptionIndex: 0})
+	result, appErr := svc.Pay(context.Background(), "token", &PayRequest{PosID: 123, OptionIndex: 0})
 	assert.Nil(t, appErr)
+	require.NotNil(t, result)
+	assert.Equal(t, "S001", result.Serial)
 }
 
 func TestPayInvalidOption(t *testing.T) {
 	gw := &stubWiseGateway{
-		loginFunc: func(_ context.Context, _, _ string) (map[string]string, error) {
-			return map[string]string{"userToken": "mock"}, nil
-		},
 		selectPurseFunc: func(_ context.Context, _, _ int, _ map[string]string) (*wiseDomain.PurseInfo, error) {
 			return &wiseDomain.PurseInfo{}, nil
 		},
@@ -244,17 +298,15 @@ func TestPayInvalidOption(t *testing.T) {
 	}
 	cache := newStubSessionCache()
 	svc := NewService(gw, cache)
+	cache.sessions[tokenCacheKey("token")] = newSession()
 
-	result, appErr := svc.Pay(context.Background(), "token", &PayRequest{PortalURL: "https://88wise.com/am/test", PosID: 123, OptionIndex: 99})
+	result, appErr := svc.Pay(context.Background(), "token", &PayRequest{PosID: 123, OptionIndex: 99})
 	assert.NotNil(t, appErr)
 	assert.Nil(t, result)
 }
 
 func TestPayAlipayType(t *testing.T) {
 	gw := &stubWiseGateway{
-		loginFunc: func(_ context.Context, _, _ string) (map[string]string, error) {
-			return map[string]string{"userToken": "mock"}, nil
-		},
 		selectPurseFunc: func(_ context.Context, _, _ int, _ map[string]string) (*wiseDomain.PurseInfo, error) {
 			return &wiseDomain.PurseInfo{}, nil
 		},
@@ -267,23 +319,22 @@ func TestPayAlipayType(t *testing.T) {
 		},
 		startOrderFunc: func(_ context.Context, req *wiseDomain.StartOrderRequest, _ map[string]string) (*wiseDomain.StartOrderResponse, error) {
 			assert.Equal(t, 20, req.Type)
-			return nil, nil
+			return &wiseDomain.StartOrderResponse{Serial: "S002"}, nil
 		},
 	}
 	cache := newStubSessionCache()
 	svc := NewService(gw, cache)
+	cache.sessions[tokenCacheKey("token")] = newSession()
 
-	result, appErr := svc.Pay(context.Background(), "token", &PayRequest{PortalURL: "https://88wise.com/am/test", PosID: 123, OptionIndex: 0, PayType: "alipay"})
+	result, appErr := svc.Pay(context.Background(), "token", &PayRequest{PosID: 123, OptionIndex: 0, PayType: "alipay"})
 	assert.Nil(t, appErr)
+	assert.NotNil(t, result)
 }
 
-// ---------- TodayOrders ----------
+// ---------- CtrlOrderPort / TodayOrders ----------
 
 func TestTodayOrdersSuccess(t *testing.T) {
 	gw := &stubWiseGateway{
-		loginFunc: func(_ context.Context, _, _ string) (map[string]string, error) {
-			return map[string]string{"userToken": "mock"}, nil
-		},
 		queryOrderListFunc: func(_ context.Context, _ map[string]string) ([]wiseDomain.OrderListResponse, error) {
 			return []wiseDomain.OrderListResponse{
 				{
@@ -300,8 +351,9 @@ func TestTodayOrdersSuccess(t *testing.T) {
 	}
 	cache := newStubSessionCache()
 	svc := NewService(gw, cache)
+	cache.sessions[tokenCacheKey("token")] = newSession()
 
-	result, appErr := svc.TodayOrders(context.Background(), "token", "https://88wise.com/am/test")
+	result, appErr := svc.TodayOrders(context.Background(), "token")
 	require.Nil(t, appErr)
 	require.Len(t, result, 1)
 	assert.Equal(t, "S001", result[0].Serial)
@@ -309,6 +361,35 @@ func TestTodayOrdersSuccess(t *testing.T) {
 	assert.Equal(t, "1 J1-401", result[0].PosName)
 	assert.Equal(t, 5.0, result[0].Prepay)
 	assert.Equal(t, 4.5, result[0].ActualPay)
+}
+
+func TestCtrlOrderPortWithoutSession(t *testing.T) {
+	gw := &stubWiseGateway{}
+	cache := newStubSessionCache()
+	svc := NewService(gw, cache)
+
+	appErr := svc.CtrlOrderPort(context.Background(), "token", &wiseDomain.CmdCtrlOrderPortRequest{
+		Serial: "S1", OrderAct: wiseDomain.OrderActStop,
+	})
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeUnauthorized, appErr.Code)
+}
+
+func TestCtrlOrderPortUpstreamError(t *testing.T) {
+	gw := &stubWiseGateway{
+		cmdCtrlOrderPortFunc: func(_ context.Context, _ *wiseDomain.CmdCtrlOrderPortRequest, _ map[string]string) error {
+			return errors.New("upstream down")
+		},
+	}
+	cache := newStubSessionCache()
+	svc := NewService(gw, cache)
+	cache.sessions[tokenCacheKey("token")] = newSession()
+
+	appErr := svc.CtrlOrderPort(context.Background(), "token", &wiseDomain.CmdCtrlOrderPortRequest{
+		Serial: "S1", OrderAct: wiseDomain.OrderActStop,
+	})
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
 }
 
 // ---------- tokenCacheKey ----------

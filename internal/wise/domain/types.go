@@ -71,6 +71,15 @@ type UserInfo struct {
 	OriginPurseNum int    `json:"OriginPurseNum"`
 }
 
+// Session 已建立的 88wise 会话（登录产物）。
+// 后续接口只需 Cookies + SiteID/PurseNum，PortalURL 仅用于会话过期后的自动重登录。
+type Session struct {
+	PortalURL string
+	SiteID    int
+	PurseNum  int
+	Cookies   map[string]string
+}
+
 // ---------- scanPos ----------
 
 // ScanPosRequest 扫码识别设备请求
@@ -80,20 +89,20 @@ type ScanPosRequest struct {
 
 // ScanPosResponse 扫码识别设备响应
 type ScanPosResponse struct {
-	Site     SiteInfo     `json:"Site"`
-	Pos      PosInfo      `json:"Pos"`
+	Site     SiteInfo      `json:"Site"`
+	Pos      PosInfo       `json:"Pos"`
 	PosQuote *PosQuoteInfo `json:"PosQuote"`
 }
 
 // SiteInfo 站点信息
 type SiteInfo struct {
-	ID       int        `json:"ID"`
-	Name     string     `json:"Name"`
-	Mode     int        `json:"Mode"`
-	Distance int        `json:"Distance"`
-	GeoCity  GeoCity    `json:"GeoCity"`
-	Channel  Channel    `json:"Channel"`
-	Param    SiteParam  `json:"Param"`
+	ID       int       `json:"ID"`
+	Name     string    `json:"Name"`
+	Mode     int       `json:"Mode"`
+	Distance int       `json:"Distance"`
+	GeoCity  GeoCity   `json:"GeoCity"`
+	Channel  Channel   `json:"Channel"`
+	Param    SiteParam `json:"Param"`
 }
 
 // GeoCity 地理城市
@@ -110,18 +119,18 @@ type Channel struct {
 
 // SiteParam 站点参数
 type SiteParam struct {
-	Wechat  PayChannelParam `json:"Wechat"`
-	Alipay  AlipayParam     `json:"Alipay"`
-	APP     PayChannelParam `json:"APP"`
-	Purse   PurseParam      `json:"Purse"`
-	Ykt     YktParam        `json:"Ykt"`
-	Ykt596  any             `json:"Ykt596"`
-	YktRecharge any         `json:"YktRecharge"`
-	Unionpay any            `json:"Unionpay"`
-	Bankabc any             `json:"Bankabc"`
-	PayeeSignModeID  int    `json:"PayeeSignModeID"`
-	PaySplitSerial   string `json:"PaySplitSerial"`
-	PosQRCodeTypeID  int    `json:"PosQRCodeTypeID"`
+	Wechat          PayChannelParam `json:"Wechat"`
+	Alipay          AlipayParam     `json:"Alipay"`
+	APP             PayChannelParam `json:"APP"`
+	Purse           PurseParam      `json:"Purse"`
+	Ykt             YktParam        `json:"Ykt"`
+	Ykt596          any             `json:"Ykt596"`
+	YktRecharge     any             `json:"YktRecharge"`
+	Unionpay        any             `json:"Unionpay"`
+	Bankabc         any             `json:"Bankabc"`
+	PayeeSignModeID int             `json:"PayeeSignModeID"`
+	PaySplitSerial  string          `json:"PaySplitSerial"`
+	PosQRCodeTypeID int             `json:"PosQRCodeTypeID"`
 }
 
 // PayChannelParam 通用支付渠道参数
@@ -131,18 +140,18 @@ type PayChannelParam struct {
 
 // AlipayParam 支付宝参数（扩展）
 type AlipayParam struct {
-	PaySupport          int  `json:"PaySupport"`
-	LoginOn             bool `json:"LoginOn"`
-	PayOn               bool `json:"PayOn"`
-	ZktPYPMarkeingOn    bool `json:"ZktPYPMarkeingOn"`
-	ZktPYPClosedCircle  int  `json:"ZktPYPClosedCircle"`
-	ImageTextAdOn       bool `json:"ImageTextAdOn"`
-	FeedsAdOn           bool `json:"FeedsAdOn"`
-	ComAdOn             bool `json:"ComAdOn"`
-	InterstitialAdOn    bool `json:"InterstitialAdOn"`
-	RidingRiskSubsidy   int  `json:"RidingRiskSubsidy"`
-	PYPAdOn             bool `json:"PYPAdOn"`
-	PrivateAdOn         bool `json:"PrivateAdOn"`
+	PaySupport         int  `json:"PaySupport"`
+	LoginOn            bool `json:"LoginOn"`
+	PayOn              bool `json:"PayOn"`
+	ZktPYPMarkeingOn   bool `json:"ZktPYPMarkeingOn"`
+	ZktPYPClosedCircle int  `json:"ZktPYPClosedCircle"`
+	ImageTextAdOn      bool `json:"ImageTextAdOn"`
+	FeedsAdOn          bool `json:"FeedsAdOn"`
+	ComAdOn            bool `json:"ComAdOn"`
+	InterstitialAdOn   bool `json:"InterstitialAdOn"`
+	RidingRiskSubsidy  int  `json:"RidingRiskSubsidy"`
+	PYPAdOn            bool `json:"PYPAdOn"`
+	PrivateAdOn        bool `json:"PrivateAdOn"`
 }
 
 // PurseParam 钱包参数
@@ -154,33 +163,33 @@ type PurseParam struct {
 
 // YktParam 一卡通参数
 type YktParam struct {
-	PayOn     bool   `json:"PayOn"`
-	PermitID  string `json:"PermitID"`
+	PayOn    bool   `json:"PayOn"`
+	PermitID string `json:"PermitID"`
 }
 
 // PosInfo 设备信息
 type PosInfo struct {
-	ID          int            `json:"ID"`
-	Num         int            `json:"Num"`
-	Name        string         `json:"Name"`
-	SiteID      int            `json:"SiteID"`
-	Group       PosGroup       `json:"Group"`
-	Mode        PosMode        `json:"Mode"`
-	QuoteNum    int            `json:"QuoteNum"`
-	ParamNum    int            `json:"ParamNum"`
-	Active      bool           `json:"Active"`
-	UnactiveDesc string        `json:"UnactiveDesc"`
-	EmbedVersion string        `json:"EmbedVersion"`
-	Status      PosStatus      `json:"Status"`
-	BValue      string         `json:"BValue"`
-	ReserveON   bool           `json:"ReserveON"`
-	OpenModel   int            `json:"OpenModel"`
-	OrderON     bool           `json:"OrderON"`
-	OrderSerial string         `json:"OrderSerial"`
-	Param       map[string]any `json:"Param"`
-	OperSN      string         `json:"OperSN"`
-	EmbedType   int            `json:"EmbedType"`
-	PypState    PypState       `json:"PypState"`
+	ID           int            `json:"ID"`
+	Num          int            `json:"Num"`
+	Name         string         `json:"Name"`
+	SiteID       int            `json:"SiteID"`
+	Group        PosGroup       `json:"Group"`
+	Mode         PosMode        `json:"Mode"`
+	QuoteNum     int            `json:"QuoteNum"`
+	ParamNum     int            `json:"ParamNum"`
+	Active       bool           `json:"Active"`
+	UnactiveDesc string         `json:"UnactiveDesc"`
+	EmbedVersion string         `json:"EmbedVersion"`
+	Status       PosStatus      `json:"Status"`
+	BValue       string         `json:"BValue"`
+	ReserveON    bool           `json:"ReserveON"`
+	OpenModel    int            `json:"OpenModel"`
+	OrderON      bool           `json:"OrderON"`
+	OrderSerial  string         `json:"OrderSerial"`
+	Param        map[string]any `json:"Param"`
+	OperSN       string         `json:"OperSN"`
+	EmbedType    int            `json:"EmbedType"`
+	PypState     PypState       `json:"PypState"`
 }
 
 // PosGroup 设备组
@@ -197,14 +206,14 @@ type PosMode struct {
 
 // PosStatus 设备状态
 type PosStatus struct {
-	Online       bool        `json:"Online"`
-	OnlineSignal int         `json:"OnlineSignal"`
-	OrderCount   int         `json:"OrderCount"`
-	Errors       []any       `json:"Errors"`
-	NetSupported NetSupport  `json:"NetSupported"`
-	LoginDate    string      `json:"LoginDate"`
-	Value        int         `json:"Value"`
-	PortState    int         `json:"PortState"`
+	Online       bool       `json:"Online"`
+	OnlineSignal int        `json:"OnlineSignal"`
+	OrderCount   int        `json:"OrderCount"`
+	Errors       []any      `json:"Errors"`
+	NetSupported NetSupport `json:"NetSupported"`
+	LoginDate    string     `json:"LoginDate"`
+	Value        int        `json:"Value"`
+	PortState    int        `json:"PortState"`
 }
 
 // NetSupport 网络支持
@@ -228,27 +237,27 @@ type PosQuoteInfo struct {
 
 // QuoteResponse 计费模板响应
 type QuoteResponse struct {
-	Num        int          `json:"Num"`
-	PosMode    int          `json:"PosMode"`
-	Scene      SceneInfo    `json:"Scene"`
-	SubScene   SceneInfo    `json:"SubScene"`
-	SceneAlipay SceneInfo   `json:"SceneAlipay"`
-	Name       string       `json:"Name"`
-	Price      float64      `json:"Price"`
-	Qty        int          `json:"Qty"`
-	Active     bool         `json:"Active"`
-	Notice     string       `json:"Notice"`
-	ImageLib   ImageLib     `json:"ImageLib"`
-	OrderMode  OrderMode    `json:"OrderMode"`
-	PYPON      bool         `json:"PYPON"`
-	ZktSignON  bool         `json:"ZktSignON"`
-	AckPassON  bool         `json:"AckPassON"`
-	CustomAmountON bool    `json:"CustomAmountON"`
-	Options    []QuoteOption `json:"Options"`
-	ShopHours  []any        `json:"ShopHours"`
-	PosCount   int          `json:"PosCount"`
-	OpenModel  int          `json:"OpenModel"`
-	FreeAmount float64      `json:"FreeAmount"`
+	Num            int           `json:"Num"`
+	PosMode        int           `json:"PosMode"`
+	Scene          SceneInfo     `json:"Scene"`
+	SubScene       SceneInfo     `json:"SubScene"`
+	SceneAlipay    SceneInfo     `json:"SceneAlipay"`
+	Name           string        `json:"Name"`
+	Price          float64       `json:"Price"`
+	Qty            int           `json:"Qty"`
+	Active         bool          `json:"Active"`
+	Notice         string        `json:"Notice"`
+	ImageLib       ImageLib      `json:"ImageLib"`
+	OrderMode      OrderMode     `json:"OrderMode"`
+	PYPON          bool          `json:"PYPON"`
+	ZktSignON      bool          `json:"ZktSignON"`
+	AckPassON      bool          `json:"AckPassON"`
+	CustomAmountON bool          `json:"CustomAmountON"`
+	Options        []QuoteOption `json:"Options"`
+	ShopHours      []any         `json:"ShopHours"`
+	PosCount       int           `json:"PosCount"`
+	OpenModel      int           `json:"OpenModel"`
+	FreeAmount     float64       `json:"FreeAmount"`
 }
 
 // SceneInfo 场景信息
@@ -259,9 +268,9 @@ type SceneInfo struct {
 
 // ImageLib 图库
 type ImageLib struct {
-	ID        int    `json:"ID"`
-	Path      string `json:"Path"`
-	ScrollON  bool   `json:"ScrollON"`
+	ID       int    `json:"ID"`
+	Path     string `json:"Path"`
+	ScrollON bool   `json:"ScrollON"`
 }
 
 // OrderMode 订单模式
@@ -272,17 +281,17 @@ type OrderMode struct {
 
 // QuoteOption 计费选项
 type QuoteOption struct {
-	Qty       int        `json:"Qty"`
-	Price     float64    `json:"Price"`
-	Subsidy   float64    `json:"Subsidy"`
-	Name      string     `json:"Name"`
-	Desc      string     `json:"Desc"`
-	Mins      int        `json:"Mins"`
-	UserType  any        `json:"UserType"`
-	Active    bool       `json:"Active"`
-	Index     int        `json:"Index"`
-	BeginTime string     `json:"BeginTime"`
-	EndTime   string     `json:"EndTime"`
+	Qty       int     `json:"Qty"`
+	Price     float64 `json:"Price"`
+	Subsidy   float64 `json:"Subsidy"`
+	Name      string  `json:"Name"`
+	Desc      string  `json:"Desc"`
+	Mins      int     `json:"Mins"`
+	UserType  any     `json:"UserType"`
+	Active    bool    `json:"Active"`
+	Index     int     `json:"Index"`
+	BeginTime string  `json:"BeginTime"`
+	EndTime   string  `json:"EndTime"`
 }
 
 // ---------- purse select (钱包查询) ----------
@@ -302,18 +311,18 @@ type PurseInfo struct {
 
 // StartOrderRequest 发起订单请求
 type StartOrderRequest struct {
-	Pos          StartOrderPos    `json:"Pos"`
-	Option       QuoteOption      `json:"Option"`
-	OptionIndex  int              `json:"OptionIndex"`
-	Type         int              `json:"Type"`
-	NToken       string           `json:"NToken"`
-	ConnStart    ConnStart        `json:"ConnStart"`
-	ReserveON    bool             `json:"ReserveON"`
-	BlePosState  BlePosState      `json:"BlePosState"`
-	UserTicketID string           `json:"UserTicketID"`
-	PYPON        bool             `json:"PYPON"`
-	WashSelect   WashSelect       `json:"WashSelect"`
-	FreeCleanON  bool             `json:"FreeCleanON"`
+	Pos          StartOrderPos `json:"Pos"`
+	Option       QuoteOption   `json:"Option"`
+	OptionIndex  int           `json:"OptionIndex"`
+	Type         int           `json:"Type"`
+	NToken       string        `json:"NToken"`
+	ConnStart    ConnStart     `json:"ConnStart"`
+	ReserveON    bool          `json:"ReserveON"`
+	BlePosState  BlePosState   `json:"BlePosState"`
+	UserTicketID string        `json:"UserTicketID"`
+	PYPON        bool          `json:"PYPON"`
+	WashSelect   WashSelect    `json:"WashSelect"`
+	FreeCleanON  bool          `json:"FreeCleanON"`
 }
 
 // StartOrderPos 发起订单时的设备信息
@@ -335,10 +344,10 @@ type BlePosState struct {
 
 // WashSelect 洗浴选择
 type WashSelect struct {
-	DetOptionIndex int          `json:"DetOptionIndex"`
-	DetOption      WashOption   `json:"DetOption"`
-	DisOptionIndex int          `json:"DisOptionIndex"`
-	DisOption      WashOption   `json:"DisOption"`
+	DetOptionIndex int        `json:"DetOptionIndex"`
+	DetOption      WashOption `json:"DetOption"`
+	DisOptionIndex int        `json:"DisOptionIndex"`
+	DisOption      WashOption `json:"DisOption"`
 }
 
 // WashOption 洗浴选项
@@ -357,43 +366,43 @@ type WashOption struct {
 
 // StartOrderResponse 发起订单响应
 type StartOrderResponse struct {
-	Serial    string   `json:"Serial"`
-	SiteID    int      `json:"SiteID"`
-	Scene     TypeInfo `json:"Scene"`
-	Pos       OrderPos `json:"Pos"`
-	CreateDate string  `json:"CreateDate"`
+	Serial     string   `json:"Serial"`
+	SiteID     int      `json:"SiteID"`
+	Scene      TypeInfo `json:"Scene"`
+	Pos        OrderPos `json:"Pos"`
+	CreateDate string   `json:"CreateDate"`
 }
 
 // ---------- cmdCtrlOrderPort ----------
 
 // CmdCtrlOrderPortRequest 控制设备端口请求
 type CmdCtrlOrderPortRequest struct {
-	Serial   string `json:"Serial"`
-	PortIndex int   `json:"PortIndex"`
-	OrderAct int    `json:"OrderAct"` // 2:开始, 3:暂停, 4:结束
+	Serial    string `json:"Serial"`
+	PortIndex int    `json:"PortIndex"`
+	OrderAct  int    `json:"OrderAct"` // 2:开始, 3:暂停, 4:结束
 }
 
 // ---------- order list ----------
 
 // OrderListResponse 订单列表响应
 type OrderListResponse struct {
-	CreateDate   string      `json:"CreateDate"`
-	Serial       string      `json:"Serial"`
-	Quote        float64     `json:"Quote"`
-	AppType      TypeInfo    `json:"AppType"`
-	TradeType    TypeInfo    `json:"TradeType"`
-	TradeSubsidy float64     `json:"TradeSubsidy"`
-	TradeStatus  TypeInfo    `json:"TradeStatus"`
-	State        TypeInfo    `json:"State"`
-	Mode         int         `json:"Mode"`
-	Pos          OrderPos    `json:"Pos"`
-	Scene        TypeInfo    `json:"Scene"`
-	Prepay       float64     `json:"Prepay"`
-	PrepaySurplus float64    `json:"PrepaySurplus"`
-	ActualPay    float64     `json:"ActualPay"`
-	ActualPayRefund float64  `json:"ActualPayRefund"`
-	Used         OrderUsed   `json:"Used"`
-	TotalDiscount float64    `json:"TotalDiscount"`
+	CreateDate      string    `json:"CreateDate"`
+	Serial          string    `json:"Serial"`
+	Quote           float64   `json:"Quote"`
+	AppType         TypeInfo  `json:"AppType"`
+	TradeType       TypeInfo  `json:"TradeType"`
+	TradeSubsidy    float64   `json:"TradeSubsidy"`
+	TradeStatus     TypeInfo  `json:"TradeStatus"`
+	State           TypeInfo  `json:"State"`
+	Mode            int       `json:"Mode"`
+	Pos             OrderPos  `json:"Pos"`
+	Scene           TypeInfo  `json:"Scene"`
+	Prepay          float64   `json:"Prepay"`
+	PrepaySurplus   float64   `json:"PrepaySurplus"`
+	ActualPay       float64   `json:"ActualPay"`
+	ActualPayRefund float64   `json:"ActualPayRefund"`
+	Used            OrderUsed `json:"Used"`
+	TotalDiscount   float64   `json:"TotalDiscount"`
 }
 
 // TypeInfo 通用类型信息
@@ -410,10 +419,10 @@ type OrderPos struct {
 
 // OrderUsed 使用量
 type OrderUsed struct {
-	HallType    int     `json:"HallType"`
-	UsedUnit    float64 `json:"UsedUnit"`
-	UsedTime    float64 `json:"UsedTime"`
-	UsedEnergy  float64 `json:"UsedEnergy"`
+	HallType   int     `json:"HallType"`
+	UsedUnit   float64 `json:"UsedUnit"`
+	UsedTime   float64 `json:"UsedTime"`
+	UsedEnergy float64 `json:"UsedEnergy"`
 }
 
 // ---------- cmdQueryOrderList ----------

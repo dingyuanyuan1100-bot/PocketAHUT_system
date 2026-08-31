@@ -13,14 +13,16 @@ import (
 )
 
 const (
-	// sessionTTL 88wise 会话缓存有效期（1 小时）。
+	// sessionTTL 88wise 会话缓存有效期，与 88wise 会话 cookie（User）有效期对齐（1 小时）。
 	sessionTTL = 1 * time.Hour
+	// portalTTL 重登录用 portal 的持久化时长，与会话有效期一致（1 小时）。
+	portalTTL = 1 * time.Hour
 )
 
 // WiseGateway 88wise API 接口
 // 并发语义：实现须支持并发调用
 type WiseGateway interface {
-	Login(ctx context.Context, portalURL, token string) (map[string]string, error)
+	Login(ctx context.Context, portalURL, token string) (*wiseDomain.Session, error)
 	ScanPos(ctx context.Context, portalURL string, cookies map[string]string) (*wiseDomain.ScanPosResponse, error)
 	GetQuote(ctx context.Context, siteID, posMode, num int, cookies map[string]string) (*wiseDomain.QuoteResponse, error)
 	SelectPurse(ctx context.Context, siteID, purseNum int, cookies map[string]string) (*wiseDomain.PurseInfo, error)
@@ -42,6 +44,48 @@ func NewService(client WiseGateway, sessionCache wiseCache.SessionCacheRepoInter
 		client:       client,
 		sessionCache: sessionCache,
 	}
+}
+
+// ---------- 会话管理 ----------
+
+// getSession 读取缓存会话，未命中返回 (nil, nil)。
+func (s *Service) getSession(ctx context.Context, token string) (*wiseDomain.Session, error) {
+	return s.sessionCache.GetSession(ctx, tokenCacheKey(token))
+}
+
+// login 建立新会话并写入缓存（含持久化 portal，供后续过期重登录）。
+func (s *Service) login(ctx context.Context, token, portalURL string) (*wiseDomain.Session, *apperror.AppError) {
+	sess, err := s.client.Login(ctx, portalURL, token)
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "建立88wise会话失败", err)
+	}
+	key := tokenCacheKey(token)
+	if err := s.sessionCache.SetSession(ctx, key, sess, sessionTTL); err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "缓存会话失败", err)
+	}
+	if err := s.sessionCache.SetPortal(ctx, key, portalURL, portalTTL); err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "缓存portal失败", err)
+	}
+	return sess, nil
+}
+
+// ensureSession 保证存在有效会话：缓存命中直接用，否则用缓存的 portal 自动重登录；
+// 从未扫码（无缓存 portal）时返回「请先扫码建立会话」错误。
+func (s *Service) ensureSession(ctx context.Context, token string) (*wiseDomain.Session, *apperror.AppError) {
+	if sess, err := s.getSession(ctx, token); err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取会话缓存失败", err)
+	} else if sess != nil {
+		return sess, nil
+	}
+
+	portal, err := s.sessionCache.GetPortal(ctx, tokenCacheKey(token))
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取portal缓存失败", err)
+	}
+	if portal == "" {
+		return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "请先扫码建立会话")
+	}
+	return s.login(ctx, token, portal)
 }
 
 // ---------- 公开接口 ----------
@@ -68,18 +112,30 @@ type OptionVO struct {
 	Desc  string  `json:"desc"`
 }
 
-// ScanDevice 扫码识别设备
+// ScanDevice 扫码识别设备，是唯一需要 portal（扫码 URL）的入口，并负责建立/复用会话。
 func (s *Service) ScanDevice(ctx context.Context, token, portalURL string) (*DeviceInfo, *apperror.AppError) {
-	cookies, appErr := s.ensureSession(ctx, token, portalURL)
-	if appErr != nil {
-		return nil, appErr
+	sess, err := s.getSession(ctx, token)
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取会话缓存失败", err)
 	}
-	scanResp, err := s.client.ScanPos(ctx, portalURL, cookies)
+	if sess == nil {
+		// 无有效会话：用本次扫码的 portal 建立会话
+		var appErr *apperror.AppError
+		sess, appErr = s.login(ctx, token, portalURL)
+		if appErr != nil {
+			return nil, appErr
+		}
+	} else if err := s.sessionCache.SetPortal(ctx, tokenCacheKey(token), portalURL, portalTTL); err != nil {
+		// 会话可用：仅更新重登录 portal（用户可能换了设备）
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "缓存portal失败", err)
+	}
+
+	scanResp, err := s.client.ScanPos(ctx, portalURL, sess.Cookies)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "识别设备失败", err)
 	}
 
-	quoteResp, err := s.client.GetQuote(ctx, scanResp.Site.ID, scanResp.Pos.Mode.ID, scanResp.Pos.QuoteNum, cookies)
+	quoteResp, err := s.client.GetQuote(ctx, scanResp.Site.ID, scanResp.Pos.Mode.ID, scanResp.Pos.QuoteNum, sess.Cookies)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取计费模板失败", err)
 	}
@@ -111,23 +167,6 @@ func (s *Service) ScanDevice(ctx context.Context, token, portalURL string) (*Dev
 	}, nil
 }
 
-// ensureSession 确保 88wise 会话有效，返回 cookies。
-func (s *Service) ensureSession(ctx context.Context, token, portalURL string) (map[string]string, *apperror.AppError) {
-	cacheKey := tokenCacheKey(token)
-	if cookies, err := s.sessionCache.GetSession(ctx, cacheKey); err == nil && cookies != nil {
-		return cookies, nil
-	}
-
-	cookies, err := s.client.Login(ctx, portalURL, token)
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "建立88wise会话失败", err)
-	}
-	if err := s.sessionCache.SetSession(ctx, cacheKey, cookies, sessionTTL); err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "缓存会话失败", err)
-	}
-	return cookies, nil
-}
-
 // BalanceVO 钱包余额 VO
 type BalanceVO struct {
 	PurseNum      int     `json:"purseNum"`
@@ -138,14 +177,14 @@ type BalanceVO struct {
 	StateName     string  `json:"stateName"`
 }
 
-// GetBalance 查询钱包余额
-func (s *Service) GetBalance(ctx context.Context, token, portalURL, payType string) (*BalanceVO, *apperror.AppError) {
-	cookies, appErr := s.ensureSession(ctx, token, portalURL)
+// GetBalance 查询钱包余额，站点/钱包号取自会话（无需 portal）。
+func (s *Service) GetBalance(ctx context.Context, token string) (*BalanceVO, *apperror.AppError) {
+	sess, appErr := s.ensureSession(ctx, token)
 	if appErr != nil {
 		return nil, appErr
 	}
 
-	purse, err := s.client.SelectPurse(ctx, wiseDomain.DefaultSiteID, wiseDomain.DefaultPurseNum, cookies)
+	purse, err := s.client.SelectPurse(ctx, sess.SiteID, sess.PurseNum, sess.Cookies)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取余额失败", err)
 	}
@@ -161,29 +200,28 @@ func (s *Service) GetBalance(ctx context.Context, token, portalURL, payType stri
 
 // PayRequest 发起支付请求
 type PayRequest struct {
-	PortalURL   string `json:"portalURL" binding:"required"`
 	PosID       int    `json:"posID" binding:"required"`
 	OptionIndex int    `json:"optionIndex"`
 	PayType     string `json:"payType"` // ykt:一卡通, alipay:支付宝
 }
 
 // PayResult 支付结果
- type PayResult struct {
+type PayResult struct {
 	Serial string `json:"serial"`
- }
+}
 
-// Pay 发起一卡通支付，返回订单号
+// Pay 发起一卡通支付，返回订单号。
 func (s *Service) Pay(ctx context.Context, token string, req *PayRequest) (*PayResult, *apperror.AppError) {
-	cookies, appErr := s.ensureSession(ctx, token, req.PortalURL)
+	sess, appErr := s.ensureSession(ctx, token)
 	if appErr != nil {
 		return nil, appErr
 	}
 
-	if _, err := s.client.SelectPurse(ctx, wiseDomain.DefaultSiteID, wiseDomain.DefaultPurseNum, cookies); err != nil {
+	if _, err := s.client.SelectPurse(ctx, sess.SiteID, sess.PurseNum, sess.Cookies); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "选择钱包失败", err)
 	}
 
-	quote, err := s.client.GetQuote(ctx, wiseDomain.DefaultSiteID, wiseDomain.SingleRouteWaterMode, 1, cookies)
+	quote, err := s.client.GetQuote(ctx, sess.SiteID, wiseDomain.SingleRouteWaterMode, 1, sess.Cookies)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取计费选项失败", err)
 	}
@@ -218,7 +256,7 @@ func (s *Service) Pay(ctx context.Context, token string, req *PayRequest) (*PayR
 		},
 	}
 
-	resp, err := s.client.StartOrder(ctx, startReq, cookies)
+	resp, err := s.client.StartOrder(ctx, startReq, sess.Cookies)
 	if err != nil {
 		wiseErr := &wiseDomain.WiseAPIError{}
 		if errors.As(err, &wiseErr) {
@@ -241,24 +279,24 @@ type OrderVO struct {
 }
 
 // CtrlOrderPort 控制设备端口（开始/暂停/结束）
-func (s *Service) CtrlOrderPort(ctx context.Context, token, portalURL string, req *wiseDomain.CmdCtrlOrderPortRequest) *apperror.AppError {
-	cookies, appErr := s.ensureSession(ctx, token, portalURL)
+func (s *Service) CtrlOrderPort(ctx context.Context, token string, req *wiseDomain.CmdCtrlOrderPortRequest) *apperror.AppError {
+	sess, appErr := s.ensureSession(ctx, token)
 	if appErr != nil {
 		return appErr
 	}
-	if err := s.client.CmdCtrlOrderPort(ctx, req, cookies); err != nil {
+	if err := s.client.CmdCtrlOrderPort(ctx, req, sess.Cookies); err != nil {
 		return apperror.WrapAppError(apperror.ErrCodeUpstreamError, "控制端口失败", err)
 	}
 	return nil
 }
 
 // TodayOrders 查询当日订单
-func (s *Service) TodayOrders(ctx context.Context, token, portalURL string) ([]OrderVO, *apperror.AppError) {
-	cookies, appErr := s.ensureSession(ctx, token, portalURL)
+func (s *Service) TodayOrders(ctx context.Context, token string) ([]OrderVO, *apperror.AppError) {
+	sess, appErr := s.ensureSession(ctx, token)
 	if appErr != nil {
 		return nil, appErr
 	}
-	orders, err := s.client.QueryOrderList(ctx, cookies)
+	orders, err := s.client.QueryOrderList(ctx, sess.Cookies)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询订单失败", err)
 	}
