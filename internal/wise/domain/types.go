@@ -1,5 +1,29 @@
 package domain
 
+// ---------- 业务常量 ----------
+
+const (
+	// OAuthType H5 OAuth 类型码（code2SessionH5 固定值）。
+	OAuthType = 7
+	// DefaultSiteID 默认站点 ID（安徽工业大学）。
+	DefaultSiteID = 267
+	// DefaultPurseNum 默认钱包编号（一卡通）。
+	DefaultPurseNum = 2843
+	// SingleRouteWaterMode 单路控水计费模式 ID。
+	SingleRouteWaterMode = 1001
+	// PayTypeYKT 一卡通支付类型码。
+	PayTypeYKT = 10
+	// PayTypeAlipay 支付宝支付类型码。
+	PayTypeAlipay = 20
+
+	// OrderActStart 开始/继续
+	OrderActStart = 2
+	// OrderActPause 暂停
+	OrderActPause = 3
+	// OrderActStop 结束
+	OrderActStop = 4
+)
+
 // WiseAPIResponse 88wise 通用 API 响应
 type WiseAPIResponse struct {
 	Code int    `json:"code"`
@@ -289,6 +313,7 @@ type StartOrderRequest struct {
 	UserTicketID string           `json:"UserTicketID"`
 	PYPON        bool             `json:"PYPON"`
 	WashSelect   WashSelect       `json:"WashSelect"`
+	FreeCleanON  bool             `json:"FreeCleanON"`
 }
 
 // StartOrderPos 发起订单时的设备信息
@@ -332,7 +357,20 @@ type WashOption struct {
 
 // StartOrderResponse 发起订单响应
 type StartOrderResponse struct {
-	// 成功时 data 结构按需扩展
+	Serial    string   `json:"Serial"`
+	SiteID    int      `json:"SiteID"`
+	Scene     TypeInfo `json:"Scene"`
+	Pos       OrderPos `json:"Pos"`
+	CreateDate string  `json:"CreateDate"`
+}
+
+// ---------- cmdCtrlOrderPort ----------
+
+// CmdCtrlOrderPortRequest 控制设备端口请求
+type CmdCtrlOrderPortRequest struct {
+	Serial   string `json:"Serial"`
+	PortIndex int   `json:"PortIndex"`
+	OrderAct int    `json:"OrderAct"` // 2:开始, 3:暂停, 4:结束
 }
 
 // ---------- order list ----------

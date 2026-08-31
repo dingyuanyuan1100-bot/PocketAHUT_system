@@ -2,8 +2,8 @@ package di
 
 import (
 	"github.com/domye/campus/config"
-	chaoxingApp "github.com/domye/campus/internal/chaoxing/application"
 	"github.com/domye/campus/internal/client"
+	chaoxingApp "github.com/domye/campus/internal/chaoxing/application"
 	"github.com/domye/campus/internal/credential"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
@@ -76,6 +76,7 @@ type repos struct {
 // services 聚合跨模块共享的 Service 层依赖。
 type services struct {
 	credResolver   *credential.Resolver
+	casClient      *client.CasClient
 	vpnCasSvc      *vpncasApp.Service
 	mailSvc        *mail.Service
 	dormSvc        *dormApp.Service

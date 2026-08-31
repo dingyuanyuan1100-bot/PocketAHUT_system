@@ -22,7 +22,7 @@ type WiseClient struct {
 }
 
 // NewWiseClient 初始化 88wise 客户端
-func NewWiseClient(transport *http.Transport, proxyURL string) WiseClient {
+func NewWiseClient(transport *http.Transport) WiseClient {
 	return WiseClient{
 		httpClient: &http.Client{
 			Transport: transport,
@@ -120,7 +120,7 @@ func (c WiseClient) Login(ctx context.Context, portalURL, token string) (map[str
 
 	// 2. code2SessionH5
 	env, err := c.doRequest(ctx, http.MethodPost, "/api/userApp/oauth/code2SessionH5",
-		wiseDomain.Code2SessionRequest{Type: 7, Code: code, State: state}, cookies)
+		wiseDomain.Code2SessionRequest{Type: wiseDomain.OAuthType, Code: code, State: state}, cookies)
 	if err != nil {
 		return nil, fmt.Errorf("code2Session失败: %w", err)
 	}
@@ -174,9 +174,22 @@ func (c WiseClient) SelectPurse(ctx context.Context, siteID, purseNum int, cooki
 	return &resp.Purse, nil
 }
 
-// StartOrder 发起订单（支付）
-func (c WiseClient) StartOrder(ctx context.Context, req *wiseDomain.StartOrderRequest, cookies map[string]string) error {
-	_, err := c.doRequest(ctx, http.MethodPost, "/api/userApp/purse/selected/startOrder", req, cookies)
+// StartOrder 发起订单（支付），返回订单详情
+func (c WiseClient) StartOrder(ctx context.Context, req *wiseDomain.StartOrderRequest, cookies map[string]string) (*wiseDomain.StartOrderResponse, error) {
+	envelope, err := c.doRequest(ctx, http.MethodPost, "/api/userApp/purse/selected/startOrder", req, cookies)
+	if err != nil {
+		return nil, err
+	}
+	var data wiseDomain.StartOrderResponse
+	if err := json.Unmarshal(envelope.Data, &data); err != nil {
+		return nil, fmt.Errorf("解析 startOrder 数据失败: %w", err)
+	}
+	return &data, nil
+}
+
+// CmdCtrlOrderPort 控制设备端口（开始/暂停/结束）
+func (c WiseClient) CmdCtrlOrderPort(ctx context.Context, req *wiseDomain.CmdCtrlOrderPortRequest, cookies map[string]string) error {
+	_, err := c.doRequest(ctx, http.MethodPost, "/api/userApp/purse/selected/order/cmdCtrlOrderPort", req, cookies)
 	return err
 }
 

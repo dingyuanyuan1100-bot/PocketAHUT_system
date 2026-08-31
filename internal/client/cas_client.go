@@ -32,7 +32,7 @@ type CasClient struct {
 func NewCasClient(transport *http.Transport, loginURL string) *CasClient {
 	return &CasClient{
 		httpClient: &http.Client{
-			Timeout: 30 * time.Second,
+			Timeout:   30 * time.Second,
 			Transport: transport,
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
 				return http.ErrUseLastResponse
@@ -116,22 +116,29 @@ func (c *CasClient) submitLogin(ctx context.Context, loginURL, username, passwor
 	if err != nil {
 		return "", err
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 
 	loc := resp.Header.Get("Location")
-	if !strings.Contains(loc, "ticket=") {
-		if len(loc) > 100 {
-			loc = loc[:100]
+	if strings.Contains(loc, "ticket=") {
+		ticket := loc[strings.Index(loc, "ticket=")+7:]
+		if idx := strings.Index(ticket, "&"); idx > 0 {
+			ticket = ticket[:idx]
 		}
-		return "", fmt.Errorf("无ticket: %s", loc)
+		decoded, _ := url.QueryUnescape(ticket)
+		return decoded, nil
 	}
 
-	ticket := loc[strings.Index(loc, "ticket=")+7:]
-	if idx := strings.Index(ticket, "&"); idx > 0 {
-		ticket = ticket[:idx]
+	// CAS 登录失败：读取响应体检测具体原因
+	bodyBytes, _ := io.ReadAll(resp.Body)
+	body := string(bodyBytes)
+	if strings.Contains(body, "captcha") || strings.Contains(body, "验证码") {
+		return "", fmt.Errorf("CAS登录失败: 需要验证码")
 	}
-	ticket, _ = url.QueryUnescape(ticket)
-	return ticket, nil
+	if msg := parseCASLoginError(body); msg != "" {
+		return "", fmt.Errorf("CAS登录失败: %s", msg)
+	}
+	return "", fmt.Errorf("CAS登录失败: status=%d, location=%s", resp.StatusCode, truncate(loc, 100))
+
 }
 
 // extractIDTokenFromTicket 从 CAS ticket（JWT 三段式）中解码 idToken。
@@ -159,4 +166,25 @@ func extractIDTokenFromTicket(ticket string) (string, error) {
 		return "", errors.New("ticket中无idToken")
 	}
 	return claims.IDToken, nil
+}
+
+// parseCASLoginError 从 CAS 登录失败的 HTML 页面中提取错误消息。
+var casErrorRe = regexp.MustCompile(`id="msg"[^>]*>([^<]+)<|class="errors?"[^>]*>([^<]+)<|<span[^>]*>([^<]*(?:密码|账号|错误|失败)[^<]*)</span>`)
+
+func parseCASLoginError(body string) string {
+	if m := casErrorRe.FindStringSubmatch(body); len(m) > 1 {
+		for _, s := range m[1:] {
+			if s != "" {
+				return strings.TrimSpace(s)
+			}
+		}
+	}
+	return ""
+}
+
+func truncate(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
 }

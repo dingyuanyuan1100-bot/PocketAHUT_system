@@ -117,7 +117,8 @@ func initServices(in *Input, r *repos) *services {
 	// 凭证解析器：封装 extSysUserRepo 依赖，各业务模块通过 seam 依赖此 module。
 	credResolver := credential.NewResolver(r.extSysUserDB)
 
-	vpnCasSvc := vpncasApp.NewService(vpncas.NewVpnCasClient(in.ClientFactory.SharedTransport(), proxyURL), in.ClientFactory.NewCasClient("https://cas.paas.ahut.edu.cn/cas/login"), credResolver, r.extSysUserCred)
+	casClient := in.ClientFactory.NewCasClient("https://cas.paas.ahut.edu.cn/cas/login")
+	vpnCasSvc := vpncasApp.NewService(vpncas.NewVpnCasClient(in.ClientFactory.SharedTransport(), proxyURL), casClient, credResolver, r.extSysUserCred)
 
 	mailSvc, err := mail.NewService(in.Config, in.ClientFactory.MailClient(), in.Templates.VerificationCode, r.kvCache, r.userDB)
 	if err != nil {
@@ -146,6 +147,7 @@ func initServices(in *Input, r *repos) *services {
 
 	return &services{
 		credResolver:   credResolver,
+		casClient:      casClient,
 		vpnCasSvc:      vpnCasSvc,
 		mailSvc:        mailSvc,
 		dormSvc:        dormSvc,
@@ -181,7 +183,7 @@ func initModules(in *Input, r *repos, svcs *services) []router.Registrant {
 		newsIF.Provide(svcs.vpnCasSvc, newsApp.NewService(r.newsCache, in.ClientFactory.NewNewsClient(), svcs.vpnCasSvc)),
 		networkIF.Provide(svcs.networkSvc),
 		notificationIF.Provide(r.notifDB, r.notifCache),
-		wiseIF.Provide(in.ClientFactory, in.ClientFactory.NewCasClient("https://cas.paas.ahut.edu.cn/cas/login"), svcs.credResolver, r.wiseSessionCache),
+		wiseIF.Provide(in.ClientFactory, svcs.casClient, svcs.credResolver, r.wiseSessionCache),
 		statusIF.Provide(in.Shutdown, r.logDB),
 		userIF.Provide(&userIF.ProvideDeps{
 			Recorder:           in.Recorder,

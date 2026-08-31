@@ -68,7 +68,7 @@ func (f *ClientFactory) NewNewsClient() *resty.Client {
 }
 
 func (f *ClientFactory) NewWiseClient() WiseClient {
-	return NewWiseClient(f.SharedTransport(), f.proxyURL)
+	return NewWiseClient(f.SharedTransport())
 }
 
 func (f *ClientFactory) NewCasClient(loginURL string) *CasClient {

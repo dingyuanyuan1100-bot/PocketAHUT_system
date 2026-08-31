@@ -18,7 +18,8 @@ type stubWiseGateway struct {
 	scanPosFunc     func(ctx context.Context, portalURL string, cookies map[string]string) (*wiseDomain.ScanPosResponse, error)
 	getQuoteFunc    func(ctx context.Context, siteID, posMode, num int, cookies map[string]string) (*wiseDomain.QuoteResponse, error)
 	selectPurseFunc func(ctx context.Context, siteID, purseNum int, cookies map[string]string) (*wiseDomain.PurseInfo, error)
-	startOrderFunc  func(ctx context.Context, req *wiseDomain.StartOrderRequest, cookies map[string]string) error
+	startOrderFunc     func(ctx context.Context, req *wiseDomain.StartOrderRequest, cookies map[string]string) (*wiseDomain.StartOrderResponse, error)
+	cmdCtrlOrderPortFunc func(ctx context.Context, req *wiseDomain.CmdCtrlOrderPortRequest, cookies map[string]string) error
 	queryOrderListFunc func(ctx context.Context, cookies map[string]string) ([]wiseDomain.OrderListResponse, error)
 }
 
@@ -34,8 +35,11 @@ func (g *stubWiseGateway) GetQuote(ctx context.Context, siteID, posMode, num int
 func (g *stubWiseGateway) SelectPurse(ctx context.Context, siteID, purseNum int, cookies map[string]string) (*wiseDomain.PurseInfo, error) {
 	return g.selectPurseFunc(ctx, siteID, purseNum, cookies)
 }
-func (g *stubWiseGateway) StartOrder(ctx context.Context, req *wiseDomain.StartOrderRequest, cookies map[string]string) error {
-	return g.startOrderFunc(ctx, req, cookies)
+func (g *stubWiseGateway) StartOrder(ctx context.Context, req *wiseDomain.StartOrderRequest, cookies map[string]string) (*wiseDomain.StartOrderResponse, error) {
+	resp, err := g.startOrderFunc(ctx, req, cookies); return resp, err
+}
+func (g *stubWiseGateway) CmdCtrlOrderPort(ctx context.Context, req *wiseDomain.CmdCtrlOrderPortRequest, cookies map[string]string) error {
+	return g.cmdCtrlOrderPortFunc(ctx, req, cookies)
 }
 func (g *stubWiseGateway) QueryOrderList(ctx context.Context, cookies map[string]string) ([]wiseDomain.OrderListResponse, error) {
 	return g.queryOrderListFunc(ctx, cookies)
@@ -160,6 +164,7 @@ func TestScanDeviceLoginFailure(t *testing.T) {
 	result, appErr := svc.ScanDevice(context.Background(), "token", "https://88wise.com/am/test")
 	assert.NotNil(t, appErr)
 	assert.Nil(t, result)
+	assert.Nil(t, result)
 }
 
 // ---------- GetBalance ----------
@@ -208,16 +213,16 @@ func TestPaySuccess(t *testing.T) {
 				},
 			}, nil
 		},
-		startOrderFunc: func(_ context.Context, req *wiseDomain.StartOrderRequest, _ map[string]string) error {
+		startOrderFunc: func(_ context.Context, req *wiseDomain.StartOrderRequest, _ map[string]string) (*wiseDomain.StartOrderResponse, error) {
 			assert.Equal(t, 10, req.Type)
 			assert.Equal(t, 0, req.OptionIndex)
-			return nil
+			return nil, nil
 		},
 	}
 	cache := newStubSessionCache()
 	svc := NewService(gw, cache)
 
-	appErr := svc.Pay(context.Background(), "token", "https://88wise.com/am/test", &PayRequest{PosID: 123, OptionIndex: 0})
+	result, appErr := svc.Pay(context.Background(), "token", &PayRequest{PortalURL: "https://88wise.com/am/test", PosID: 123, OptionIndex: 0})
 	assert.Nil(t, appErr)
 }
 
@@ -240,8 +245,9 @@ func TestPayInvalidOption(t *testing.T) {
 	cache := newStubSessionCache()
 	svc := NewService(gw, cache)
 
-	appErr := svc.Pay(context.Background(), "token", "https://88wise.com/am/test", &PayRequest{PosID: 123, OptionIndex: 99})
+	result, appErr := svc.Pay(context.Background(), "token", &PayRequest{PortalURL: "https://88wise.com/am/test", PosID: 123, OptionIndex: 99})
 	assert.NotNil(t, appErr)
+	assert.Nil(t, result)
 }
 
 func TestPayAlipayType(t *testing.T) {
@@ -259,15 +265,15 @@ func TestPayAlipayType(t *testing.T) {
 				},
 			}, nil
 		},
-		startOrderFunc: func(_ context.Context, req *wiseDomain.StartOrderRequest, _ map[string]string) error {
+		startOrderFunc: func(_ context.Context, req *wiseDomain.StartOrderRequest, _ map[string]string) (*wiseDomain.StartOrderResponse, error) {
 			assert.Equal(t, 20, req.Type)
-			return nil
+			return nil, nil
 		},
 	}
 	cache := newStubSessionCache()
 	svc := NewService(gw, cache)
 
-	appErr := svc.Pay(context.Background(), "token", "https://88wise.com/am/test", &PayRequest{PosID: 123, OptionIndex: 0, PayType: "alipay"})
+	result, appErr := svc.Pay(context.Background(), "token", &PayRequest{PortalURL: "https://88wise.com/am/test", PosID: 123, OptionIndex: 0, PayType: "alipay"})
 	assert.Nil(t, appErr)
 }
 
