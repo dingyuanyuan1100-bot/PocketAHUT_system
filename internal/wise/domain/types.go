@@ -11,10 +11,10 @@ const (
 	DefaultPurseNum = 2843
 	// SingleRouteWaterMode 单路控水计费模式 ID。
 	SingleRouteWaterMode = 1001
-	// PayTypeYKT 一卡通支付类型码。
+	// PayTypeYKT 一卡通支付类型码（startOrder.Type）。
 	PayTypeYKT = 10
-	// PayTypeAlipay 支付宝支付类型码。
-	PayTypeAlipay = 20
+	// PayTypeAlipay 支付宝支付类型码（startOrder.Type，见 reqable 抓包：支付宝为 3）。
+	PayTypeAlipay = 3
 
 	// OrderActStart 开始/继续
 	OrderActStart = 2

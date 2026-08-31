@@ -7,11 +7,23 @@ import (
 	"testing"
 	"time"
 
+	"github.com/domye/campus/config"
+	"github.com/domye/campus/internal/client"
+	"github.com/domye/campus/internal/credential"
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
 	"github.com/domye/campus/pkg/apperror"
+	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// TestMain 初始化配置：解密/加密子系统密码依赖 config.GetConfig()，未初始化会失败。
+func TestMain(m *testing.M) {
+	config.SetForTesting(config.Config{
+		Database: config.DatabaseConfig{SysPasswordEncryptKey: "test-wise-key"},
+	})
+	m.Run()
+}
 
 // ---------- 测试替身 ----------
 
@@ -38,8 +50,7 @@ func (g *stubWiseGateway) SelectPurse(ctx context.Context, siteID, purseNum int,
 	return g.selectPurseFunc(ctx, siteID, purseNum, cookies)
 }
 func (g *stubWiseGateway) StartOrder(ctx context.Context, req *wiseDomain.StartOrderRequest, cookies map[string]string) (*wiseDomain.StartOrderResponse, error) {
-	resp, err := g.startOrderFunc(ctx, req, cookies)
-	return resp, err
+	return g.startOrderFunc(ctx, req, cookies)
 }
 func (g *stubWiseGateway) CmdCtrlOrderPort(ctx context.Context, req *wiseDomain.CmdCtrlOrderPortRequest, cookies map[string]string) error {
 	return g.cmdCtrlOrderPortFunc(ctx, req, cookies)
@@ -49,6 +60,40 @@ func (g *stubWiseGateway) QueryOrderList(ctx context.Context, cookies map[string
 }
 
 var _ WiseGateway = (*stubWiseGateway)(nil)
+
+// stubCASLoginer CAS 登录替身。
+type stubCASLoginer struct {
+	loginFunc func(ctx context.Context, username, password, serviceURL string) (string, error)
+}
+
+func (c *stubCASLoginer) LoginByCAS(ctx context.Context, username, password, serviceURL string) (string, error) {
+	return c.loginFunc(ctx, username, password, serviceURL)
+}
+
+var _ client.CASLoginer = (*stubCASLoginer)(nil)
+
+// stubExtUserRepo 外部系统用户仓库替身，仅使用 GetSysUserByUserID。
+type stubExtUserRepo struct {
+	user *extSysUserDB.SysUser
+	err  error
+}
+
+func (r *stubExtUserRepo) GetSysUserByUserID(context.Context, string, string) (*extSysUserDB.SysUser, error) {
+	return r.user, r.err
+}
+func (r *stubExtUserRepo) DeleteSysUser(context.Context, string, string) error { return nil }
+func (r *stubExtUserRepo) ListSysUsersByUserID(context.Context, string) ([]extSysUserDB.SysUser, error) {
+	return nil, nil
+}
+func (r *stubExtUserRepo) UpsertSysUser(context.Context, string, string, string, string) error {
+	return nil
+}
+func (r *stubExtUserRepo) GetSysUserByUsername(context.Context, string, string) (*extSysUserDB.SysUser, error) {
+	return nil, nil
+}
+func (r *stubExtUserRepo) UpdateVpnEnabled(context.Context, string, string, *bool) error { return nil }
+
+var _ extSysUserDB.ExtUserRepoInterface = (*stubExtUserRepo)(nil)
 
 type stubSessionCache struct {
 	sessions map[string]*wiseDomain.Session
@@ -87,6 +132,22 @@ func newSession() *wiseDomain.Session {
 	}
 }
 
+// newTestService 构造被测服务，绑定校园账号 acc1，测试默认带请求头 token（跳过 CAS 登录）。
+func newTestService(t *testing.T, gw *stubWiseGateway, cache *stubSessionCache) *Service {
+	t.Helper()
+	enc, err := credential.EncryptSysPassword("pass1")
+	require.NoError(t, err)
+	resolver := credential.NewResolver(&stubExtUserRepo{
+		user: &extSysUserDB.SysUser{Username: "acc1", Password: enc},
+	})
+	cas := &stubCASLoginer{
+		loginFunc: func(_ context.Context, _, _, _ string) (string, error) {
+			return "cas-token", nil
+		},
+	}
+	return NewService(gw, cache, cas, resolver)
+}
+
 // ---------- ScanDevice ----------
 
 func TestScanDeviceSuccess(t *testing.T) {
@@ -108,23 +169,11 @@ func TestScanDeviceSuccess(t *testing.T) {
 				},
 			}, nil
 		},
-		getQuoteFunc: func(_ context.Context, siteID, posMode, num int, _ map[string]string) (*wiseDomain.QuoteResponse, error) {
-			assert.Equal(t, 267, siteID)
-			assert.Equal(t, 1001, posMode)
-			return &wiseDomain.QuoteResponse{
-				Scene: wiseDomain.SceneInfo{ID: 1, Name: "洗浴"},
-				Options: []wiseDomain.QuoteOption{
-					{Index: 0, Qty: 1, Price: 1, Active: true},
-					{Index: 1, Qty: 2, Price: 3, Active: true},
-					{Index: 2, Qty: 3, Price: 5, Active: false},
-				},
-			}, nil
-		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache, nil, nil)
+	svc := newTestService(t, gw, cache)
 
-	result, appErr := svc.ScanDevice(context.Background(), "test-token", "https://88wise.com/am/test?b=123&i=456")
+	result, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", "https://88wise.com/am/test?b=123&i=456")
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
 
@@ -135,14 +184,11 @@ func TestScanDeviceSuccess(t *testing.T) {
 	assert.Equal(t, 17104, result.PosNum)
 	assert.Equal(t, "单路控水", result.ModeName)
 	assert.True(t, result.Online)
-	assert.Equal(t, "洗浴", result.SceneName)
-	require.Len(t, result.Options, 2)
-	assert.Equal(t, 1.0, result.Options[0].Price)
-	assert.Equal(t, 3.0, result.Options[1].Price)
 
-	// 验证缓存了会话和 portal
+	// 会话按校园账号 acc1 缓存
 	require.Len(t, cache.sessions, 1)
-	assert.Equal(t, "https://88wise.com/am/test?b=123&i=456", cache.portals[tokenCacheKey("test-token")])
+	assert.NotNil(t, cache.sessions["acc1"])
+	assert.Equal(t, "https://88wise.com/am/test?b=123&i=456", cache.portals["acc1"])
 }
 
 func TestScanDeviceReusesCachedSession(t *testing.T) {
@@ -153,27 +199,42 @@ func TestScanDeviceReusesCachedSession(t *testing.T) {
 				Pos:  wiseDomain.PosInfo{Mode: wiseDomain.PosMode{ID: 1}},
 			}, nil
 		},
-		getQuoteFunc: func(_ context.Context, _, _, _ int, _ map[string]string) (*wiseDomain.QuoteResponse, error) {
-			return &wiseDomain.QuoteResponse{Scene: wiseDomain.SceneInfo{Name: "test"}}, nil
+	}
+	cache := newStubSessionCache()
+	svc := newTestService(t, gw, cache)
+	gw.loginFunc = func(_ context.Context, _, _ string) (*wiseDomain.Session, error) {
+		t.Fatal("有缓存会话时不应重新登录")
+		return nil, nil
+	}
+	cache.sessions["acc1"] = newSession()
+
+	result, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", "https://88wise.com/am/new")
+	require.Nil(t, appErr)
+	require.NotNil(t, result)
+	// 换了设备，portal 应更新
+	assert.Equal(t, "https://88wise.com/am/new", cache.portals["acc1"])
+}
+
+func TestScanDeviceCASLoginPath(t *testing.T) {
+	// 未带请求头 token：应走 CAS 登录拿到 token 再建会话
+	gw := &stubWiseGateway{
+		loginFunc: func(_ context.Context, _, token string) (*wiseDomain.Session, error) {
+			assert.Equal(t, "cas-token", token, "应使用 CAS 登录得到的 token")
+			return newSession(), nil
+		},
+		scanPosFunc: func(_ context.Context, _ string, _ map[string]string) (*wiseDomain.ScanPosResponse, error) {
+			return &wiseDomain.ScanPosResponse{
+				Site: wiseDomain.SiteInfo{ID: 1, Name: "test"},
+				Pos:  wiseDomain.PosInfo{Mode: wiseDomain.PosMode{ID: 1}},
+			}, nil
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache, nil, nil)
+	svc := newTestService(t, gw, cache)
 
-	// 预填缓存会话，且未调用 login
-	loginCalled := false
-	gw.loginFunc = func(_ context.Context, _, _ string) (*wiseDomain.Session, error) {
-		loginCalled = true
-		return newSession(), nil
-	}
-	cache.sessions[tokenCacheKey("cached-token")] = newSession()
-
-	result, appErr := svc.ScanDevice(context.Background(), "cached-token", "https://88wise.com/am/new")
+	result, appErr := svc.ScanDevice(context.Background(), "u1", "", "https://88wise.com/am/test")
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
-	assert.False(t, loginCalled, "有缓存会话时不应重新登录")
-	// 换了设备，portal 应更新
-	assert.Equal(t, "https://88wise.com/am/new", cache.portals[tokenCacheKey("cached-token")])
 }
 
 func TestScanDeviceLoginFailure(t *testing.T) {
@@ -183,11 +244,22 @@ func TestScanDeviceLoginFailure(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache, nil, nil)
+	svc := newTestService(t, gw, cache)
 
-	result, appErr := svc.ScanDevice(context.Background(), "token", "https://88wise.com/am/test")
+	result, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", "https://88wise.com/am/test")
 	assert.NotNil(t, appErr)
 	assert.Nil(t, result)
+}
+
+func TestScanDeviceUnboundAccount(t *testing.T) {
+	// 用户未绑定智慧校园账号：直接返回 NOT_BOUND
+	resolver := credential.NewResolver(&stubExtUserRepo{err: errors.New("record not found")})
+	svc := NewService(&stubWiseGateway{}, newStubSessionCache(), &stubCASLoginer{}, resolver)
+
+	result, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", "https://88wise.com/am/test")
+	assert.Nil(t, result)
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
 }
 
 // ---------- GetBalance ----------
@@ -207,10 +279,10 @@ func TestGetBalanceSuccess(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache, nil, nil)
-	cache.sessions[tokenCacheKey("token")] = newSession()
+	svc := newTestService(t, gw, cache)
+	cache.sessions["acc1"] = newSession()
 
-	result, appErr := svc.GetBalance(context.Background(), "token")
+	result, appErr := svc.GetBalance(context.Background(), "u1", "header-token")
 	require.Nil(t, appErr)
 	assert.Equal(t, 2843, result.PurseNum)
 	assert.Equal(t, "一卡通", result.Name)
@@ -220,9 +292,9 @@ func TestGetBalanceSuccess(t *testing.T) {
 func TestGetBalanceWithoutSession(t *testing.T) {
 	gw := &stubWiseGateway{}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache, nil, nil)
+	svc := newTestService(t, gw, cache)
 
-	result, appErr := svc.GetBalance(context.Background(), "token")
+	result, appErr := svc.GetBalance(context.Background(), "u1", "header-token")
 	assert.Nil(t, result)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUnauthorized, appErr.Code)
@@ -241,16 +313,16 @@ func TestGetBalanceAutoReloginWithCachedPortal(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache, nil, nil)
+	svc := newTestService(t, gw, cache)
 
 	// 会话已过期（无 session），仅残留 portal
-	cache.portals[tokenCacheKey("token")] = "https://88wise.com/am/cached?b=9&i=8"
+	cache.portals["acc1"] = "https://88wise.com/am/cached?b=9&i=8"
 
-	result, appErr := svc.GetBalance(context.Background(), "token")
+	result, appErr := svc.GetBalance(context.Background(), "u1", "header-token")
 	require.Nil(t, appErr)
 	assert.Equal(t, 1.0, result.Balance)
 	// 重登录后重新缓存了会话
-	assert.NotNil(t, cache.sessions[tokenCacheKey("token")])
+	assert.NotNil(t, cache.sessions["acc1"])
 }
 
 // ---------- Pay ----------
@@ -274,10 +346,10 @@ func TestPaySuccess(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache, nil, nil)
-	cache.sessions[tokenCacheKey("token")] = newSession()
+	svc := newTestService(t, gw, cache)
+	cache.sessions["acc1"] = newSession()
 
-	result, appErr := svc.Pay(context.Background(), "token", &PayRequest{PosID: 123, OptionIndex: 0})
+	result, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 0})
 	assert.Nil(t, appErr)
 	require.NotNil(t, result)
 	assert.Equal(t, "S001", result.Serial)
@@ -297,10 +369,10 @@ func TestPayInvalidOption(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache, nil, nil)
-	cache.sessions[tokenCacheKey("token")] = newSession()
+	svc := newTestService(t, gw, cache)
+	cache.sessions["acc1"] = newSession()
 
-	result, appErr := svc.Pay(context.Background(), "token", &PayRequest{PosID: 123, OptionIndex: 99})
+	result, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 99})
 	assert.NotNil(t, appErr)
 	assert.Nil(t, result)
 }
@@ -318,15 +390,15 @@ func TestPayAlipayType(t *testing.T) {
 			}, nil
 		},
 		startOrderFunc: func(_ context.Context, req *wiseDomain.StartOrderRequest, _ map[string]string) (*wiseDomain.StartOrderResponse, error) {
-			assert.Equal(t, 20, req.Type)
+			assert.Equal(t, 3, req.Type, "支付宝支付类型码应为 3")
 			return &wiseDomain.StartOrderResponse{Serial: "S002"}, nil
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache, nil, nil)
-	cache.sessions[tokenCacheKey("token")] = newSession()
+	svc := newTestService(t, gw, cache)
+	cache.sessions["acc1"] = newSession()
 
-	result, appErr := svc.Pay(context.Background(), "token", &PayRequest{PosID: 123, OptionIndex: 0, PayType: "alipay"})
+	result, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 0, PayType: "alipay"})
 	assert.Nil(t, appErr)
 	assert.NotNil(t, result)
 }
@@ -350,10 +422,10 @@ func TestTodayOrdersSuccess(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache, nil, nil)
-	cache.sessions[tokenCacheKey("token")] = newSession()
+	svc := newTestService(t, gw, cache)
+	cache.sessions["acc1"] = newSession()
 
-	result, appErr := svc.TodayOrders(context.Background(), "token")
+	result, appErr := svc.TodayOrders(context.Background(), "u1", "header-token")
 	require.Nil(t, appErr)
 	require.Len(t, result, 1)
 	assert.Equal(t, "S001", result[0].Serial)
@@ -366,9 +438,9 @@ func TestTodayOrdersSuccess(t *testing.T) {
 func TestCtrlOrderPortWithoutSession(t *testing.T) {
 	gw := &stubWiseGateway{}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache, nil, nil)
+	svc := newTestService(t, gw, cache)
 
-	appErr := svc.CtrlOrderPort(context.Background(), "token", &wiseDomain.CmdCtrlOrderPortRequest{
+	appErr := svc.CtrlOrderPort(context.Background(), "u1", "header-token", &wiseDomain.CmdCtrlOrderPortRequest{
 		Serial: "S1", OrderAct: wiseDomain.OrderActStop,
 	})
 	require.NotNil(t, appErr)
@@ -382,24 +454,12 @@ func TestCtrlOrderPortUpstreamError(t *testing.T) {
 		},
 	}
 	cache := newStubSessionCache()
-	svc := NewService(gw, cache, nil, nil)
-	cache.sessions[tokenCacheKey("token")] = newSession()
+	svc := newTestService(t, gw, cache)
+	cache.sessions["acc1"] = newSession()
 
-	appErr := svc.CtrlOrderPort(context.Background(), "token", &wiseDomain.CmdCtrlOrderPortRequest{
+	appErr := svc.CtrlOrderPort(context.Background(), "u1", "header-token", &wiseDomain.CmdCtrlOrderPortRequest{
 		Serial: "S1", OrderAct: wiseDomain.OrderActStop,
 	})
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
-}
-
-// ---------- tokenCacheKey ----------
-
-func TestTokenCacheKey(t *testing.T) {
-	key1 := tokenCacheKey("token-a")
-	key2 := tokenCacheKey("token-b")
-	key3 := tokenCacheKey("token-a")
-
-	assert.NotEqual(t, key1, key2, "不同 token 应产生不同 key")
-	assert.Equal(t, key1, key3, "相同 token 应产生相同 key")
-	assert.Len(t, key1, 64, "SHA-256 hex 长度应为 64")
 }

@@ -24,9 +24,9 @@ func NewSessionCacheRepo(client *redis.Client) *SessionCacheRepo {
 	return &SessionCacheRepo{rc: client}
 }
 
-func (r *SessionCacheRepo) GetSession(ctx context.Context, tokenKey string) (*wiseDomain.Session, error) {
+func (r *SessionCacheRepo) GetSession(ctx context.Context, sessionKey string) (*wiseDomain.Session, error) {
 	var s *wiseDomain.Session
-	if err := r.rc.GetJSONf(ctx, &s, sessionKeyPrefix, tokenKey); err != nil {
+	if err := r.rc.GetJSONf(ctx, &s, sessionKeyPrefix, sessionKey); err != nil {
 		if r.rc.IsNil(err) {
 			return nil, nil
 		}
@@ -35,16 +35,16 @@ func (r *SessionCacheRepo) GetSession(ctx context.Context, tokenKey string) (*wi
 	return s, nil
 }
 
-func (r *SessionCacheRepo) SetSession(ctx context.Context, tokenKey string, session *wiseDomain.Session, ttl time.Duration) error {
-	return r.rc.SetJSONf(ctx, session, ttl, sessionKeyPrefix, tokenKey)
+func (r *SessionCacheRepo) SetSession(ctx context.Context, sessionKey string, session *wiseDomain.Session, ttl time.Duration) error {
+	return r.rc.SetJSONf(ctx, session, ttl, sessionKeyPrefix, sessionKey)
 }
 
-func (r *SessionCacheRepo) DelSession(ctx context.Context, tokenKey string) error {
-	return r.rc.Del(ctx, fmt.Sprintf(sessionKeyPrefix, tokenKey))
+func (r *SessionCacheRepo) DelSession(ctx context.Context, sessionKey string) error {
+	return r.rc.Del(ctx, fmt.Sprintf(sessionKeyPrefix, sessionKey))
 }
 
-func (r *SessionCacheRepo) GetPortal(ctx context.Context, tokenKey string) (string, error) {
-	portal, err := r.rc.Get(ctx, fmt.Sprintf(portalKeyPrefix, tokenKey))
+func (r *SessionCacheRepo) GetPortal(ctx context.Context, sessionKey string) (string, error) {
+	portal, err := r.rc.Get(ctx, fmt.Sprintf(portalKeyPrefix, sessionKey))
 	if r.rc.IsNil(err) {
 		return "", nil
 	}
@@ -54,6 +54,6 @@ func (r *SessionCacheRepo) GetPortal(ctx context.Context, tokenKey string) (stri
 	return portal, nil
 }
 
-func (r *SessionCacheRepo) SetPortal(ctx context.Context, tokenKey, portalURL string, ttl time.Duration) error {
-	return r.rc.Set(ctx, fmt.Sprintf(portalKeyPrefix, tokenKey), portalURL, ttl)
+func (r *SessionCacheRepo) SetPortal(ctx context.Context, sessionKey, portalURL string, ttl time.Duration) error {
+	return r.rc.Set(ctx, fmt.Sprintf(portalKeyPrefix, sessionKey), portalURL, ttl)
 }

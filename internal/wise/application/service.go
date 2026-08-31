@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"time"
@@ -20,6 +19,8 @@ const (
 	sessionTTL = 1 * time.Hour
 	// portalTTL 重登录用 portal 的持久化时长，与会话有效期一致（1 小时）。
 	portalTTL = 1 * time.Hour
+	// casServiceURL CAS 回跳地址。
+	casServiceURL = "https://superapp.paas.ahut.edu.cn/pages/tab/index/index"
 )
 
 // WiseGateway 88wise API 接口
@@ -53,24 +54,42 @@ func NewService(client WiseGateway, sessionCache wiseCache.SessionCacheRepoInter
 	}
 }
 
-// ---------- 会话管理 ----------
+// ---------- 身份与会话管理 ----------
+// 会话缓存 key 统一使用用户的校园账号（account）：88wise 会话归属于校园账号，而非 app 用户 id。
+// 注意：不能使用 idToken 做 key——客户端未带 X-Id-Token 时每次请求都会 CAS 登录生成全新 token，导致缓存永远查不到。
+
+// authIdentity 解析用户绑定的校园账号与 idToken：
+// account 作为会话缓存 key，token 用于建立 88wise 会话（优先请求头，否则 CAS 登录）。
+func (s *Service) authIdentity(ctx context.Context, userID, headerToken string) (account, token string, appErr *apperror.AppError) {
+	account, password, err := s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.VpnCasSysCode, "未绑定智慧校园账号")
+	if err != nil {
+		return "", "", apperror.AsAppError(err)
+	}
+	if headerToken != "" {
+		return account, headerToken, nil
+	}
+	token, err = s.casLoginer.LoginByCAS(ctx, account, password, casServiceURL)
+	if err != nil {
+		return "", "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取idToken失败", err)
+	}
+	return account, token, nil
+}
 
 // getSession 读取缓存会话，未命中返回 (nil, nil)。
-func (s *Service) getSession(ctx context.Context, token string) (*wiseDomain.Session, error) {
-	return s.sessionCache.GetSession(ctx, tokenCacheKey(token))
+func (s *Service) getSession(ctx context.Context, account string) (*wiseDomain.Session, error) {
+	return s.sessionCache.GetSession(ctx, account)
 }
 
 // login 建立新会话并写入缓存（含持久化 portal，供后续过期重登录）。
-func (s *Service) login(ctx context.Context, token, portalURL string) (*wiseDomain.Session, *apperror.AppError) {
+func (s *Service) login(ctx context.Context, account, token, portalURL string) (*wiseDomain.Session, *apperror.AppError) {
 	sess, err := s.client.Login(ctx, portalURL, token)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "建立88wise会话失败", err)
 	}
-	key := tokenCacheKey(token)
-	if err := s.sessionCache.SetSession(ctx, key, sess, sessionTTL); err != nil {
+	if err := s.sessionCache.SetSession(ctx, account, sess, sessionTTL); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "缓存会话失败", err)
 	}
-	if err := s.sessionCache.SetPortal(ctx, key, portalURL, portalTTL); err != nil {
+	if err := s.sessionCache.SetPortal(ctx, account, portalURL, portalTTL); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "缓存portal失败", err)
 	}
 	return sess, nil
@@ -78,61 +97,54 @@ func (s *Service) login(ctx context.Context, token, portalURL string) (*wiseDoma
 
 // ensureSession 保证存在有效会话：缓存命中直接用，否则用缓存的 portal 自动重登录；
 // 从未扫码（无缓存 portal）时返回「请先扫码建立会话」错误。
-func (s *Service) ensureSession(ctx context.Context, token string) (*wiseDomain.Session, *apperror.AppError) {
-	if sess, err := s.getSession(ctx, token); err != nil {
+func (s *Service) ensureSession(ctx context.Context, account, token string) (*wiseDomain.Session, *apperror.AppError) {
+	if sess, err := s.getSession(ctx, account); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取会话缓存失败", err)
 	} else if sess != nil {
 		return sess, nil
 	}
 
-	portal, err := s.sessionCache.GetPortal(ctx, tokenCacheKey(token))
+	portal, err := s.sessionCache.GetPortal(ctx, account)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取portal缓存失败", err)
 	}
 	if portal == "" {
 		return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "请先扫码建立会话")
 	}
-	return s.login(ctx, token, portal)
+	return s.login(ctx, account, token, portal)
 }
 
 // ---------- 公开接口 ----------
 
 // DeviceInfo 设备信息 VO
+// 仅返回扫码识别的设备信息；计费选项/场景在发起支付时重新获取，避免扫码链路多余的上游调用。
 type DeviceInfo struct {
-	SiteName  string     `json:"siteName"`
-	SiteID    int        `json:"siteID"`
-	PosID     int        `json:"posID"`
-	PosName   string     `json:"posName"`
-	PosNum    int        `json:"posNum"`
-	ModeName  string     `json:"modeName"`
-	Online    bool       `json:"online"`
-	SceneName string     `json:"sceneName"`
-	Options   []OptionVO `json:"options"`
-}
-
-// OptionVO 计费选项 VO
-type OptionVO struct {
-	Index int     `json:"index"`
-	Qty   int     `json:"qty"`
-	Price float64 `json:"price"`
-	Name  string  `json:"name"`
-	Desc  string  `json:"desc"`
+	SiteName string `json:"siteName"`
+	SiteID   int    `json:"siteID"`
+	PosID    int    `json:"posID"`
+	PosName  string `json:"posName"`
+	PosNum   int    `json:"posNum"`
+	ModeName string `json:"modeName"`
+	Online   bool   `json:"online"`
 }
 
 // ScanDevice 扫码识别设备，是唯一需要 portal（扫码 URL）的入口，并负责建立/复用会话。
-func (s *Service) ScanDevice(ctx context.Context, token, portalURL string) (*DeviceInfo, *apperror.AppError) {
-	sess, err := s.getSession(ctx, token)
+func (s *Service) ScanDevice(ctx context.Context, userID, headerToken, portalURL string) (*DeviceInfo, *apperror.AppError) {
+	account, token, appErr := s.authIdentity(ctx, userID, headerToken)
+	if appErr != nil {
+		return nil, appErr
+	}
+	sess, err := s.getSession(ctx, account)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取会话缓存失败", err)
 	}
 	if sess == nil {
 		// 无有效会话：用本次扫码的 portal 建立会话
-		var appErr *apperror.AppError
-		sess, appErr = s.login(ctx, token, portalURL)
+		sess, appErr = s.login(ctx, account, token, portalURL)
 		if appErr != nil {
 			return nil, appErr
 		}
-	} else if err := s.sessionCache.SetPortal(ctx, tokenCacheKey(token), portalURL, portalTTL); err != nil {
+	} else if err := s.sessionCache.SetPortal(ctx, account, portalURL, portalTTL); err != nil {
 		// 会话可用：仅更新重登录 portal（用户可能换了设备）
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "缓存portal失败", err)
 	}
@@ -142,35 +154,14 @@ func (s *Service) ScanDevice(ctx context.Context, token, portalURL string) (*Dev
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "识别设备失败", err)
 	}
 
-	quoteResp, err := s.client.GetQuote(ctx, scanResp.Site.ID, scanResp.Pos.Mode.ID, scanResp.Pos.QuoteNum, sess.Cookies)
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取计费模板失败", err)
-	}
-
-	opts := make([]OptionVO, 0, len(quoteResp.Options))
-	for _, o := range quoteResp.Options {
-		if !o.Active {
-			continue
-		}
-		opts = append(opts, OptionVO{
-			Index: o.Index,
-			Qty:   o.Qty,
-			Price: o.Price,
-			Name:  o.Name,
-			Desc:  o.Desc,
-		})
-	}
-
 	return &DeviceInfo{
-		SiteName:  scanResp.Site.Name,
-		SiteID:    scanResp.Site.ID,
-		PosID:     scanResp.Pos.ID,
-		PosName:   scanResp.Pos.Name,
-		PosNum:    scanResp.Pos.Num,
-		ModeName:  scanResp.Pos.Mode.Name,
-		Online:    scanResp.Pos.Status.Online,
-		SceneName: quoteResp.Scene.Name,
-		Options:   opts,
+		SiteName: scanResp.Site.Name,
+		SiteID:   scanResp.Site.ID,
+		PosID:    scanResp.Pos.ID,
+		PosName:  scanResp.Pos.Name,
+		PosNum:   scanResp.Pos.Num,
+		ModeName: scanResp.Pos.Mode.Name,
+		Online:   scanResp.Pos.Status.Online,
 	}, nil
 }
 
@@ -185,8 +176,12 @@ type BalanceVO struct {
 }
 
 // GetBalance 查询钱包余额，站点/钱包号取自会话（无需 portal）。
-func (s *Service) GetBalance(ctx context.Context, token string) (*BalanceVO, *apperror.AppError) {
-	sess, appErr := s.ensureSession(ctx, token)
+func (s *Service) GetBalance(ctx context.Context, userID, headerToken string) (*BalanceVO, *apperror.AppError) {
+	account, token, appErr := s.authIdentity(ctx, userID, headerToken)
+	if appErr != nil {
+		return nil, appErr
+	}
+	sess, appErr := s.ensureSession(ctx, account, token)
 	if appErr != nil {
 		return nil, appErr
 	}
@@ -218,8 +213,12 @@ type PayResult struct {
 }
 
 // Pay 发起一卡通支付，返回订单号。
-func (s *Service) Pay(ctx context.Context, token string, req *PayRequest) (*PayResult, *apperror.AppError) {
-	sess, appErr := s.ensureSession(ctx, token)
+func (s *Service) Pay(ctx context.Context, userID, headerToken string, req *PayRequest) (*PayResult, *apperror.AppError) {
+	account, token, appErr := s.authIdentity(ctx, userID, headerToken)
+	if appErr != nil {
+		return nil, appErr
+	}
+	sess, appErr := s.ensureSession(ctx, account, token)
 	if appErr != nil {
 		return nil, appErr
 	}
@@ -286,8 +285,12 @@ type OrderVO struct {
 }
 
 // CtrlOrderPort 控制设备端口（开始/暂停/结束）
-func (s *Service) CtrlOrderPort(ctx context.Context, token string, req *wiseDomain.CmdCtrlOrderPortRequest) *apperror.AppError {
-	sess, appErr := s.ensureSession(ctx, token)
+func (s *Service) CtrlOrderPort(ctx context.Context, userID, headerToken string, req *wiseDomain.CmdCtrlOrderPortRequest) *apperror.AppError {
+	account, token, appErr := s.authIdentity(ctx, userID, headerToken)
+	if appErr != nil {
+		return appErr
+	}
+	sess, appErr := s.ensureSession(ctx, account, token)
 	if appErr != nil {
 		return appErr
 	}
@@ -298,8 +301,12 @@ func (s *Service) CtrlOrderPort(ctx context.Context, token string, req *wiseDoma
 }
 
 // TodayOrders 查询当日订单
-func (s *Service) TodayOrders(ctx context.Context, token string) ([]OrderVO, *apperror.AppError) {
-	sess, appErr := s.ensureSession(ctx, token)
+func (s *Service) TodayOrders(ctx context.Context, userID, headerToken string) ([]OrderVO, *apperror.AppError) {
+	account, token, appErr := s.authIdentity(ctx, userID, headerToken)
+	if appErr != nil {
+		return nil, appErr
+	}
+	sess, appErr := s.ensureSession(ctx, account, token)
 	if appErr != nil {
 		return nil, appErr
 	}
@@ -321,28 +328,4 @@ func (s *Service) TodayOrders(ctx context.Context, token string) ([]OrderVO, *ap
 		})
 	}
 	return result, nil
-}
-
-// casServiceURL CAS 回跳地址
-const casServiceURL = "https://superapp.paas.ahut.edu.cn/pages/tab/index/index"
-
-// EnsureAuthToken 获取 idToken：优先使用请求头传入的 token，否则通过凭证解析 + CAS 登录获取。
-func (s *Service) EnsureAuthToken(ctx context.Context, userID, headerToken string) (string, error) {
-	if headerToken != "" {
-		return headerToken, nil
-	}
-	if userID == "" {
-		return "", apperror.NewAppError(apperror.ErrCodeMissingParam, "需要提供 X-Id-Token 或登录")
-	}
-	vpnUser, vpnPass, err := s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.VpnCasSysCode, "未绑定智慧校园账号")
-	if err != nil {
-		return "", err
-	}
-	return s.casLoginer.LoginByCAS(ctx, vpnUser, vpnPass, casServiceURL)
-}
-
-// tokenCacheKey 将 JWT token 转为 SHA-256 哈希作为缓存 key，避免 key 过长。
-func tokenCacheKey(token string) string {
-	h := sha256.Sum256([]byte(token))
-	return fmt.Sprintf("%x", h)
 }

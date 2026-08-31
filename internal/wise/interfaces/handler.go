@@ -19,14 +19,9 @@ func NewHandler(s *application.Service) *Handler {
 	return &Handler{svc: s}
 }
 
-// requireToken 从请求获取 idToken，失败时写响应并返回 false。
-func (h *Handler) requireToken(c *gin.Context) (string, bool) {
-	token, err := h.svc.EnsureAuthToken(c.Request.Context(), middleware.GetUserID(c), c.GetHeader("X-Id-Token"))
-	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取token失败", err))
-		return "", false
-	}
-	return token, true
+// identity 返回用户的 app 用户 ID 与请求头携带的 idToken（可为空，交由服务层解析校园账号/登录）。
+func (h *Handler) identity(c *gin.Context) (userID, headerToken string) {
+	return middleware.GetUserID(c), c.GetHeader("X-Id-Token")
 }
 
 // ScanDevice godoc
@@ -42,11 +37,8 @@ func (h *Handler) ScanDevice(c *gin.Context) {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "请求参数错误"))
 		return
 	}
-	token, ok := h.requireToken(c)
-	if !ok {
-		return
-	}
-	result, appErr := h.svc.ScanDevice(c.Request.Context(), token, req.URL)
+	userID, headerToken := h.identity(c)
+	result, appErr := h.svc.ScanDevice(c.Request.Context(), userID, headerToken, req.URL)
 	if appErr != nil {
 		response.FailWithError(c, appErr)
 		return
@@ -61,11 +53,8 @@ func (h *Handler) ScanDevice(c *gin.Context) {
 // @Success 200 {object} response.Response{data=application.BalanceVO}
 // @Router /wise/balance [get]
 func (h *Handler) Balance(c *gin.Context) {
-	token, ok := h.requireToken(c)
-	if !ok {
-		return
-	}
-	result, appErr := h.svc.GetBalance(c.Request.Context(), token)
+	userID, headerToken := h.identity(c)
+	result, appErr := h.svc.GetBalance(c.Request.Context(), userID, headerToken)
 	if appErr != nil {
 		response.FailWithError(c, appErr)
 		return
@@ -86,11 +75,8 @@ func (h *Handler) Pay(c *gin.Context) {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "请求参数错误"))
 		return
 	}
-	token, ok := h.requireToken(c)
-	if !ok {
-		return
-	}
-	result, appErr := h.svc.Pay(c.Request.Context(), token, &req)
+	userID, headerToken := h.identity(c)
+	result, appErr := h.svc.Pay(c.Request.Context(), userID, headerToken, &req)
 	if appErr != nil {
 		response.FailWithError(c, appErr)
 		return
@@ -111,11 +97,8 @@ func (h *Handler) CtrlOrderPort(c *gin.Context) {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "请求参数错误"))
 		return
 	}
-	token, ok := h.requireToken(c)
-	if !ok {
-		return
-	}
-	if appErr := h.svc.CtrlOrderPort(c.Request.Context(), token, &wiseDomain.CmdCtrlOrderPortRequest{
+	userID, headerToken := h.identity(c)
+	if appErr := h.svc.CtrlOrderPort(c.Request.Context(), userID, headerToken, &wiseDomain.CmdCtrlOrderPortRequest{
 		Serial:    req.Serial,
 		PortIndex: req.PortIndex,
 		OrderAct:  req.OrderAct,
@@ -133,11 +116,8 @@ func (h *Handler) CtrlOrderPort(c *gin.Context) {
 // @Success 200 {object} response.Response{data=[]application.OrderVO}
 // @Router /wise/orders [get]
 func (h *Handler) TodayOrders(c *gin.Context) {
-	token, ok := h.requireToken(c)
-	if !ok {
-		return
-	}
-	result, appErr := h.svc.TodayOrders(c.Request.Context(), token)
+	userID, headerToken := h.identity(c)
+	result, appErr := h.svc.TodayOrders(c.Request.Context(), userID, headerToken)
 	if appErr != nil {
 		response.FailWithError(c, appErr)
 		return
