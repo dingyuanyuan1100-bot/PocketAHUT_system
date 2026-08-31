@@ -8,10 +8,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"regexp"
 	"strings"
 	"time"
+
+	"golang.org/x/net/publicsuffix"
 )
 
 // CASLoginer CAS 登录协议接口，供 vpncas 与 wise 复用。
@@ -21,40 +24,47 @@ type CASLoginer interface {
 }
 
 // CasClient 直连 CAS 的 HTTP 客户端（不经 VPN 代理）。
-// 并发安全：底层 *http.Client 支持并发调用。
+// 并发安全：每个 LoginByCAS flow 使用独立 cookie jar，不同登录互不污染会话 cookie。
 type CasClient struct {
-	httpClient *http.Client
-	loginURL   string
+	transport *http.Transport
+	loginURL  string
 }
 
 // NewCasClient 创建直连 CAS 客户端。
 // loginURL: CAS 登录页地址（如 https://cas.paas.ahut.edu.cn/cas/login）。
 func NewCasClient(transport *http.Transport, loginURL string) *CasClient {
-	return &CasClient{
-		httpClient: &http.Client{
-			Timeout:   30 * time.Second,
-			Transport: transport,
-			CheckRedirect: func(req *http.Request, via []*http.Request) error {
-				return http.ErrUseLastResponse
-			},
+	return &CasClient{transport: transport, loginURL: loginURL}
+}
+
+// newLoginClient 为单个登录 flow 构建独立 HTTP client：共享 transport，独立 cookie jar。
+// CAS flow 要求 GET 登录页与 POST 登录携带同一会话 cookie（JSESSIONID）；
+// 独立 jar 避免并发登录互相覆盖会话 cookie（对应"获取idToken失败"）。
+func newLoginClient(transport *http.Transport) *http.Client {
+	jar, _ := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
+	return &http.Client{
+		Timeout:   30 * time.Second,
+		Transport: transport,
+		Jar:       jar,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
 		},
-		loginURL: loginURL,
 	}
 }
 
 // LoginByCAS 通过 CAS 登录获取 idToken。
 // serviceURL: CAS service 参数（登录成功后的回跳地址，需 URL 编码前传入）。
 func (c *CasClient) LoginByCAS(ctx context.Context, username, password, serviceURL string) (string, error) {
+	httpClient := newLoginClient(c.transport)
 	fullURL := fmt.Sprintf("%s?service=%s", c.loginURL, url.QueryEscape(serviceURL))
 
 	// 1. GET 登录页获取 execution
-	execution, err := c.fetchExecution(ctx, fullURL)
+	execution, err := c.fetchExecution(ctx, httpClient, fullURL)
 	if err != nil {
 		return "", fmt.Errorf("获取CAS登录页失败: %w", err)
 	}
 
 	// 2. POST 登录获取 ticket
-	ticket, err := c.submitLogin(ctx, fullURL, username, password, execution)
+	ticket, err := c.submitLogin(ctx, httpClient, fullURL, username, password, execution)
 	if err != nil {
 		return "", fmt.Errorf("CAS登录失败: %w", err)
 	}
@@ -67,14 +77,14 @@ func (c *CasClient) LoginByCAS(ctx context.Context, username, password, serviceU
 	return idToken, nil
 }
 
-func (c *CasClient) fetchExecution(ctx context.Context, loginURL string) (string, error) {
+func (c *CasClient) fetchExecution(ctx context.Context, httpClient *http.Client, loginURL string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", loginURL, nil)
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return "", err
 	}
@@ -93,7 +103,7 @@ func (c *CasClient) fetchExecution(ctx context.Context, loginURL string) (string
 	return matches[1], nil
 }
 
-func (c *CasClient) submitLogin(ctx context.Context, loginURL, username, password, execution string) (string, error) {
+func (c *CasClient) submitLogin(ctx context.Context, httpClient *http.Client, loginURL, username, password, execution string) (string, error) {
 	form := url.Values{}
 	form.Set("username", username)
 	form.Set("password", password)
@@ -112,24 +122,25 @@ func (c *CasClient) submitLogin(ctx context.Context, loginURL, username, passwor
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return "", err
 	}
 	defer resp.Body.Close()
 
 	loc := resp.Header.Get("Location")
-	if strings.Contains(loc, "ticket=") {
-		ticket := loc[strings.Index(loc, "ticket=")+7:]
-		if idx := strings.Index(ticket, "&"); idx > 0 {
-			ticket = ticket[:idx]
+	// ticket 提取与 vpncas extractTicket 一致（url.Parse），避免手写字符串截取
+	if u, perr := url.Parse(loc); perr == nil {
+		if ticket := u.Query().Get("ticket"); ticket != "" {
+			return ticket, nil
 		}
-		decoded, _ := url.QueryUnescape(ticket)
-		return decoded, nil
 	}
 
 	// CAS 登录失败：读取响应体检测具体原因
-	bodyBytes, _ := io.ReadAll(resp.Body)
+	bodyBytes, rerr := io.ReadAll(resp.Body)
+	if rerr != nil {
+		return "", fmt.Errorf("CAS登录失败: status=%d, 读取响应体失败: %w", resp.StatusCode, rerr)
+	}
 	body := string(bodyBytes)
 	if strings.Contains(body, "captcha") || strings.Contains(body, "验证码") {
 		return "", fmt.Errorf("CAS登录失败: 需要验证码")

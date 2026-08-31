@@ -251,6 +251,103 @@ func TestScanDeviceLoginFailure(t *testing.T) {
 	assert.Nil(t, result)
 }
 
+// ---------- idToken 解析与 CAS 登录频率控制 ----------
+
+// newAuthIdentityService 构造被测服务：绑定校园账号 acc1，CAS 登录行为由 loginFunc 注入；返回共享的会话缓存。
+func newAuthIdentityService(t *testing.T, loginFunc func(ctx context.Context, username, password, serviceURL string) (string, error)) (*Service, *stubSessionCache) {
+	t.Helper()
+	enc, err := credential.EncryptSysPassword("pass1")
+	require.NoError(t, err)
+	resolver := credential.NewResolver(&stubExtUserRepo{
+		user: &extSysUserDB.SysUser{Username: "acc1", Password: enc},
+	})
+	cache := newStubSessionCache()
+	return NewService(&stubWiseGateway{}, cache, &stubCASLoginer{loginFunc: loginFunc}, resolver), cache
+}
+
+func TestResolveTokenRetriesCASLoginOnceOnFailure(t *testing.T) {
+	calls := 0
+	svc, _ := newAuthIdentityService(t, func(_ context.Context, _, _, _ string) (string, error) {
+		calls++
+		if calls == 1 {
+			return "", errors.New("execution 过期")
+		}
+		return "cas-token-2", nil
+	})
+
+	token, appErr := svc.resolveToken(context.Background(), "acc1", "pass1", "")
+	require.Nil(t, appErr)
+	assert.Equal(t, "cas-token-2", token)
+	assert.Equal(t, 2, calls, "CAS 登录失败后应自动重试一次")
+}
+
+func TestResolveTokenReturnsErrorWhenRetryAlsoFails(t *testing.T) {
+	calls := 0
+	svc, _ := newAuthIdentityService(t, func(_ context.Context, _, _, _ string) (string, error) {
+		calls++
+		return "", errors.New("CAS 不可达")
+	})
+
+	_, appErr := svc.resolveToken(context.Background(), "acc1", "pass1", "")
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
+	assert.Contains(t, appErr.Message, "获取idToken失败")
+	assert.Equal(t, 2, calls, "重试也失败时仍应向上返回错误")
+}
+
+func TestResolveTokenUsesHeaderTokenWithoutCASLogin(t *testing.T) {
+	calls := 0
+	svc, _ := newAuthIdentityService(t, func(_ context.Context, _, _, _ string) (string, error) {
+		calls++
+		return "cas-token", nil
+	})
+
+	token, appErr := svc.resolveToken(context.Background(), "acc1", "pass1", "header-token")
+	require.Nil(t, appErr)
+	assert.Equal(t, "header-token", token)
+	assert.Equal(t, 0, calls, "带请求头 token 时不应触发 CAS 登录")
+}
+
+// TestEnsureSessionUsesCachedSessionWithoutCASLogin 回归：会话缓存命中时不应触发 CAS 登录，
+// 避免每个业务请求都 CAS 登录触发上游风控（对应"获取idToken失败"）。
+func TestEnsureSessionUsesCachedSessionWithoutCASLogin(t *testing.T) {
+	calls := 0
+	svc, cache := newAuthIdentityService(t, func(_ context.Context, _, _, _ string) (string, error) {
+		calls++
+		return "cas-token", nil
+	})
+	cache.sessions["acc1"] = newSession()
+
+	_, appErr := svc.ensureSession(context.Background(), "acc1", "pass1", "")
+	require.Nil(t, appErr)
+	assert.Equal(t, 0, calls, "会话缓存命中时不应触发 CAS 登录")
+}
+
+// TestScanDeviceReusesCachedSessionWithoutCASLogin 回归：已建立会话后再次扫码（换设备/重复操作）
+// 不应触发 CAS 登录，只需更新重登录 portal。
+func TestScanDeviceReusesCachedSessionWithoutCASLogin(t *testing.T) {
+	calls := 0
+	svc, cache := newAuthIdentityService(t, func(_ context.Context, _, _, _ string) (string, error) {
+		calls++
+		return "cas-token", nil
+	})
+	svc.client = &stubWiseGateway{
+		scanPosFunc: func(_ context.Context, _ string, _ map[string]string) (*wiseDomain.ScanPosResponse, error) {
+			return &wiseDomain.ScanPosResponse{
+				Site: wiseDomain.SiteInfo{ID: 1, Name: "test"},
+				Pos:  wiseDomain.PosInfo{Mode: wiseDomain.PosMode{ID: 1}},
+			}, nil
+		},
+	}
+	cache.sessions["acc1"] = newSession()
+
+	result, appErr := svc.ScanDevice(context.Background(), "u1", "", "https://88wise.com/am/new")
+	require.Nil(t, appErr)
+	require.NotNil(t, result)
+	assert.Equal(t, 0, calls, "会话缓存命中时再次扫码不应触发 CAS 登录")
+	assert.Equal(t, "https://88wise.com/am/new", cache.portals["acc1"])
+}
+
 func TestScanDeviceUnboundAccount(t *testing.T) {
 	// 用户未绑定智慧校园账号：直接返回 NOT_BOUND
 	resolver := credential.NewResolver(&stubExtUserRepo{err: errors.New("record not found")})

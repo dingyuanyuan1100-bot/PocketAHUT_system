@@ -58,21 +58,37 @@ func NewService(client WiseGateway, sessionCache wiseCache.SessionCacheRepoInter
 // 会话缓存 key 统一使用用户的校园账号（account）：88wise 会话归属于校园账号，而非 app 用户 id。
 // 注意：不能使用 idToken 做 key——客户端未带 X-Id-Token 时每次请求都会 CAS 登录生成全新 token，导致缓存永远查不到。
 
-// authIdentity 解析用户绑定的校园账号与 idToken：
-// account 作为会话缓存 key，token 用于建立 88wise 会话（优先请求头，否则 CAS 登录）。
-func (s *Service) authIdentity(ctx context.Context, userID, headerToken string) (account, token string, appErr *apperror.AppError) {
+// resolveAccount 解析用户绑定的校园账号与密码（会话缓存 key 用 account），不触发 CAS 登录。
+func (s *Service) resolveAccount(ctx context.Context, userID string) (account, password string, appErr *apperror.AppError) {
 	account, password, err := s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.VpnCasSysCode, "未绑定智慧校园账号")
 	if err != nil {
 		return "", "", apperror.AsAppError(err)
 	}
+	return account, password, nil
+}
+
+// resolveToken 解析建立 88wise 会话所需的 idToken：优先请求头，否则 CAS 登录（失败自动重试一次）。
+// 仅在需要建立/重建会话时调用，避免每个业务请求都触发 CAS 登录而触发上游风控（对应"获取idToken失败"）。
+func (s *Service) resolveToken(ctx context.Context, account, password, headerToken string) (string, *apperror.AppError) {
 	if headerToken != "" {
-		return account, headerToken, nil
+		return headerToken, nil
 	}
-	token, err = s.casLoginer.LoginByCAS(ctx, account, password, casServiceURL)
+	token, err := s.loginByCASWithRetry(ctx, account, password)
 	if err != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取idToken失败", err)
+		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取idToken失败", err)
 	}
-	return account, token, nil
+	return token, nil
+}
+
+// loginByCASWithRetry 获取 idToken；失败时自动重试一次。
+// 重试针对偶发性上游失败（execution 过期、网络抖动等），与 DrCom 自动重登重试语义对齐；
+// 最终失败仍向上返回错误，不做静默兜底。并发安全：无共享状态。
+func (s *Service) loginByCASWithRetry(ctx context.Context, account, password string) (string, error) {
+	token, err := s.casLoginer.LoginByCAS(ctx, account, password, casServiceURL)
+	if err == nil {
+		return token, nil
+	}
+	return s.casLoginer.LoginByCAS(ctx, account, password, casServiceURL)
 }
 
 // getSession 读取缓存会话，未命中返回 (nil, nil)。
@@ -95,9 +111,9 @@ func (s *Service) login(ctx context.Context, account, token, portalURL string) (
 	return sess, nil
 }
 
-// ensureSession 保证存在有效会话：缓存命中直接用，否则用缓存的 portal 自动重登录；
-// 从未扫码（无缓存 portal）时返回「请先扫码建立会话」错误。
-func (s *Service) ensureSession(ctx context.Context, account, token string) (*wiseDomain.Session, *apperror.AppError) {
+// ensureSession 保证存在有效会话：缓存命中直接用（不触发 CAS 登录），
+// 否则用缓存的 portal 自动重登录（此时才解析 idToken）；从未扫码（无缓存 portal）时返回「请先扫码建立会话」错误。
+func (s *Service) ensureSession(ctx context.Context, account, password, headerToken string) (*wiseDomain.Session, *apperror.AppError) {
 	if sess, err := s.getSession(ctx, account); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取会话缓存失败", err)
 	} else if sess != nil {
@@ -110,6 +126,10 @@ func (s *Service) ensureSession(ctx context.Context, account, token string) (*wi
 	}
 	if portal == "" {
 		return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "请先扫码建立会话")
+	}
+	token, appErr := s.resolveToken(ctx, account, password, headerToken)
+	if appErr != nil {
+		return nil, appErr
 	}
 	return s.login(ctx, account, token, portal)
 }
@@ -130,7 +150,7 @@ type DeviceInfo struct {
 
 // ScanDevice 扫码识别设备，是唯一需要 portal（扫码 URL）的入口，并负责建立/复用会话。
 func (s *Service) ScanDevice(ctx context.Context, userID, headerToken, portalURL string) (*DeviceInfo, *apperror.AppError) {
-	account, token, appErr := s.authIdentity(ctx, userID, headerToken)
+	account, password, appErr := s.resolveAccount(ctx, userID)
 	if appErr != nil {
 		return nil, appErr
 	}
@@ -139,7 +159,11 @@ func (s *Service) ScanDevice(ctx context.Context, userID, headerToken, portalURL
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取会话缓存失败", err)
 	}
 	if sess == nil {
-		// 无有效会话：用本次扫码的 portal 建立会话
+		// 无有效会话：用本次扫码的 portal 建立会话（此时才解析 idToken）
+		token, appErr := s.resolveToken(ctx, account, password, headerToken)
+		if appErr != nil {
+			return nil, appErr
+		}
 		sess, appErr = s.login(ctx, account, token, portalURL)
 		if appErr != nil {
 			return nil, appErr
@@ -177,11 +201,11 @@ type BalanceVO struct {
 
 // GetBalance 查询钱包余额，站点/钱包号取自会话（无需 portal）。
 func (s *Service) GetBalance(ctx context.Context, userID, headerToken string) (*BalanceVO, *apperror.AppError) {
-	account, token, appErr := s.authIdentity(ctx, userID, headerToken)
+	account, password, appErr := s.resolveAccount(ctx, userID)
 	if appErr != nil {
 		return nil, appErr
 	}
-	sess, appErr := s.ensureSession(ctx, account, token)
+	sess, appErr := s.ensureSession(ctx, account, password, headerToken)
 	if appErr != nil {
 		return nil, appErr
 	}
@@ -214,11 +238,11 @@ type PayResult struct {
 
 // Pay 发起一卡通支付，返回订单号。
 func (s *Service) Pay(ctx context.Context, userID, headerToken string, req *PayRequest) (*PayResult, *apperror.AppError) {
-	account, token, appErr := s.authIdentity(ctx, userID, headerToken)
+	account, password, appErr := s.resolveAccount(ctx, userID)
 	if appErr != nil {
 		return nil, appErr
 	}
-	sess, appErr := s.ensureSession(ctx, account, token)
+	sess, appErr := s.ensureSession(ctx, account, password, headerToken)
 	if appErr != nil {
 		return nil, appErr
 	}
@@ -286,11 +310,11 @@ type OrderVO struct {
 
 // CtrlOrderPort 控制设备端口（开始/暂停/结束）
 func (s *Service) CtrlOrderPort(ctx context.Context, userID, headerToken string, req *wiseDomain.CmdCtrlOrderPortRequest) *apperror.AppError {
-	account, token, appErr := s.authIdentity(ctx, userID, headerToken)
+	account, password, appErr := s.resolveAccount(ctx, userID)
 	if appErr != nil {
 		return appErr
 	}
-	sess, appErr := s.ensureSession(ctx, account, token)
+	sess, appErr := s.ensureSession(ctx, account, password, headerToken)
 	if appErr != nil {
 		return appErr
 	}
@@ -302,11 +326,11 @@ func (s *Service) CtrlOrderPort(ctx context.Context, userID, headerToken string,
 
 // TodayOrders 查询当日订单
 func (s *Service) TodayOrders(ctx context.Context, userID, headerToken string) ([]OrderVO, *apperror.AppError) {
-	account, token, appErr := s.authIdentity(ctx, userID, headerToken)
+	account, password, appErr := s.resolveAccount(ctx, userID)
 	if appErr != nil {
 		return nil, appErr
 	}
-	sess, appErr := s.ensureSession(ctx, account, token)
+	sess, appErr := s.ensureSession(ctx, account, password, headerToken)
 	if appErr != nil {
 		return nil, appErr
 	}
