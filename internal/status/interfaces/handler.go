@@ -2,6 +2,7 @@ package interfaces
 
 import (
 	"github.com/domye/campus/internal/status/application"
+	"github.com/domye/campus/internal/status/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
@@ -34,7 +35,7 @@ func NewHandler(svc *application.Service) *Handler {
 // @Failure 500 {object} response.Response "服务器错误"
 // @Router /admin/stats/login-logs [get]
 func (h *Handler) GetLoginLogs(c *gin.Context) {
-	var q application.LoginLogQuery
+	var q domain.LoginLogQuery
 	q.Page = httputil.GetPage(c)
 	q.Size = httputil.GetSize(c)
 	q.UserID = c.Query("user_id")
@@ -77,7 +78,7 @@ func (h *Handler) GetLoginLogs(c *gin.Context) {
 // @Failure 500 {object} response.Response "服务器错误"
 // @Router /admin/stats/operation-logs [get]
 func (h *Handler) GetOperationLogs(c *gin.Context) {
-	var q application.OperationLogQuery
+	var q domain.OperationLogQuery
 	q.Page = httputil.GetPage(c)
 	q.Size = httputil.GetSize(c)
 	q.UserID = c.Query("user_id")

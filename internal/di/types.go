@@ -29,11 +29,11 @@ import (
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
-	kvCache "github.com/domye/campus/storage/redis/kv"
 	newsCache "github.com/domye/campus/storage/redis/news"
 	notifCache "github.com/domye/campus/storage/redis/notification"
 	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
 	wiseCache "github.com/domye/campus/storage/redis/wise"
+	storageRedis "github.com/domye/campus/storage/redis"
 	"github.com/go-redis/redis/v8"
 	"gorm.io/gorm"
 )
@@ -47,6 +47,7 @@ type Templates struct {
 
 // repos 聚合所有存储仓库依赖。
 type repos struct {
+	rc               *storageRedis.Client
 	calendarDB       *calendarDB.Repo
 	campusMapDB      *campusmapDB.Repo
 	campusMapCache   *campusmapCache.Repo
@@ -66,7 +67,6 @@ type repos struct {
 	extSysUserCred *extSysUserCache.SysCredentialRepo
 	newsCache      *newsCache.NewsCacheRepo
 	jwxtCache      *jwxtCache.JwxtCacheRepo
-	kvCache        *kvCache.KvRepo
 	notifCache     *notifCache.NotificationCacheRepo
 	wiseSessionCache *wiseCache.SessionCacheRepo
 	perfDBRepo       *perfmetricsdb.Repo

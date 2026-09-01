@@ -16,7 +16,7 @@ import (
 	"github.com/domye/campus/pkg/mail"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/storage/database/user"
-	kvCache "github.com/domye/campus/storage/redis/kv"
+	mailStorage "github.com/domye/campus/storage/redis/mail"
 )
 
 const (
@@ -40,25 +40,12 @@ var (
 	ErrVerificationStoreDisabled = errors.New("验证码存储未启用")
 )
 
-// UserEmailRepository 用户邮箱查询接口，用于按用户 ID 获取邮箱地址
-type UserEmailRepository interface {
-	GetUserByID(context.Context, string) (*user.User, error)
-}
-
-// VerificationCodeStore 验证码存储接口
-type VerificationCodeStore interface {
-	Set(context.Context, string, string, time.Duration) error
-	Get(context.Context, string) (string, error)
-	Delete(context.Context, string) error
-}
-
 // Service 邮箱验证码服务
 type Service struct {
 	cfg         *config.Config
 	mailGateway client.MailGateway
-	userRepo    UserEmailRepository
-	codeStore   VerificationCodeStore
-	kvRepo      *kvCache.KvRepo
+	userRepo    user.UserRepo
+	cacheRepo   mailStorage.CacheRepoInterface
 	tmpl        *htmltemplate.Template
 	subject     string
 	codeTTL     time.Duration
@@ -74,36 +61,19 @@ type templateData struct {
 	Year      int
 }
 
-type modelUserEmailRepository struct {
-	repo user.UserRepo
-}
-
-func (r modelUserEmailRepository) GetUserByID(ctx context.Context, userID string) (*user.User, error) {
-	return r.repo.GetUserByID(ctx, userID)
-}
-
-type redisVerificationCodeStore struct {
-	repo *kvCache.KvRepo
-}
-
-func (s redisVerificationCodeStore) Set(ctx context.Context, key, value string, ttl time.Duration) error {
-	return s.repo.Set(ctx, key, value, ttl)
-}
-
-func (s redisVerificationCodeStore) Get(ctx context.Context, key string) (string, error) {
-	value, err := s.repo.Get(ctx, key)
-	if s.repo.IsNil(err) {
+func (s *Service) getVerificationCode(ctx context.Context, key string) (string, error) {
+	value, err := s.cacheRepo.GetVerificationCode(ctx, key)
+	if err != nil {
+		return "", err
+	}
+	if value == "" {
 		return "", ErrVerificationCodeExpired
 	}
-	return value, err
-}
-
-func (s redisVerificationCodeStore) Delete(ctx context.Context, key string) error {
-	return s.repo.Del(ctx, key)
+	return value, nil
 }
 
 // NewService 创建邮箱验证码服务
-func NewService(cfg *config.Config, mailGateway client.MailGateway, verificationCodeTemplate []byte, kvRepo *kvCache.KvRepo, userRepo user.UserRepo) (*Service, error) {
+func NewService(cfg *config.Config, mailGateway client.MailGateway, verificationCodeTemplate []byte, cacheRepo mailStorage.CacheRepoInterface, userRepo user.UserRepo) (*Service, error) {
 	if mailGateway == nil {
 		return nil, fmt.Errorf("mail gateway 未初始化")
 	}
@@ -125,9 +95,8 @@ func NewService(cfg *config.Config, mailGateway client.MailGateway, verification
 	return &Service{
 		cfg:         cfg,
 		mailGateway: mailGateway,
-		userRepo:    modelUserEmailRepository{repo: userRepo},
-		codeStore:   redisVerificationCodeStore{repo: kvRepo},
-		kvRepo:      kvRepo,
+		userRepo:    userRepo,
+		cacheRepo:   cacheRepo,
 		tmpl:        tmpl,
 		subject:     defaultVerificationSubject,
 		codeTTL:     time.Duration(cfg.EmailVerify.CodeTTL) * time.Second,
@@ -174,7 +143,7 @@ func (s *Service) sendVerificationCode(ctx context.Context, codeKey, rateLimitKe
 		s.releaseSendPermission(ctx, rateLimitKey)
 		return err
 	}
-	if err := s.codeStore.Set(ctx, codeKey, code, s.codeTTL); err != nil {
+	if err := s.cacheRepo.SetVerificationCode(ctx, codeKey, code, int64(s.codeTTL/time.Second)); err != nil {
 		s.releaseSendPermission(ctx, rateLimitKey)
 		return fmt.Errorf("保存验证码失败: %w", err)
 	}
@@ -190,14 +159,14 @@ func (s *Service) sendVerificationCode(ctx context.Context, codeKey, rateLimitKe
 		return fmt.Errorf("渲染验证码邮件模板失败: %w", err)
 	}
 
-	_, err = s.mailGateway.Enqueue(ctx, client.MailMessage{
+	err = s.mailGateway.Send(ctx, client.MailMessage{
 		To:          []string{email},
 		Subject:     s.subject,
 		Body:        body,
 		ContentType: mail.ContentTypeHTML,
 	})
 	if err != nil {
-		if delErr := s.codeStore.Delete(ctx, codeKey); delErr != nil {
+		if delErr := s.cacheRepo.DelVerificationCode(ctx, codeKey); delErr != nil {
 			logger.SysError("发送失败清除验证码失败: " + delErr.Error())
 		}
 		s.releaseSendPermission(ctx, rateLimitKey)
@@ -230,7 +199,7 @@ func (s *Service) verifyAndDeleteCode(ctx context.Context, cacheKey, code string
 		return ErrVerificationCodeInvalid
 	}
 
-	storedCode, err := s.codeStore.Get(ctx, cacheKey)
+	storedCode, err := s.getVerificationCode(ctx, cacheKey)
 	if err != nil {
 		return err
 	}
@@ -238,7 +207,7 @@ func (s *Service) verifyAndDeleteCode(ctx context.Context, cacheKey, code string
 		return ErrVerificationCodeInvalid
 	}
 
-	if err := s.codeStore.Delete(ctx, cacheKey); err != nil {
+	if err := s.cacheRepo.DelVerificationCode(ctx, cacheKey); err != nil {
 		logger.SysError("删除已使用验证码失败: " + err.Error())
 	}
 	return nil
@@ -249,7 +218,7 @@ func (s *Service) acquireSendPermission(ctx context.Context, userID string) erro
 		return nil
 	}
 
-	ok, err := s.kvRepo.SetNX(ctx, userID, "1", s.sendGap)
+	ok, err := s.cacheRepo.TryAcquireSendPermission(ctx, userID, int64(s.sendGap/time.Second))
 	if err != nil {
 		return fmt.Errorf("校验验证码发送频率失败: %w", err)
 	}
@@ -261,7 +230,7 @@ func (s *Service) acquireSendPermission(ctx context.Context, userID string) erro
 }
 
 func (s *Service) releaseSendPermission(ctx context.Context, rateLimitKey string) {
-	if err := s.kvRepo.Del(ctx, rateLimitKey); err != nil {
+	if err := s.cacheRepo.ReleaseSendPermission(ctx, rateLimitKey); err != nil {
 		logger.SysError("释放验证码发送频率限制失败: " + err.Error())
 	}
 }

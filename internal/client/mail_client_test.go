@@ -40,14 +40,6 @@ func TestPoolMailGatewaySendClosed(t *testing.T) {
 	assert.Contains(t, err.Error(), "邮件网关已关闭")
 }
 
-// TestPoolMailGatewayEnqueueClosed 关闭后入队报错。
-func TestPoolMailGatewayEnqueueClosed(t *testing.T) {
-	g := &PoolMailGateway{closed: true}
-	_, err := g.Enqueue(context.Background(), MailMessage{To: []string{"a@x.com"}})
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "邮件网关已关闭")
-}
-
 // TestPoolMailGatewayCloseIdempotent 已关闭的网关再次 Close 直接返回 nil。
 func TestPoolMailGatewayCloseIdempotent(t *testing.T) {
 	g := &PoolMailGateway{closed: true}

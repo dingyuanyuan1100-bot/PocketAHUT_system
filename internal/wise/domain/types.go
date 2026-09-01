@@ -4,8 +4,6 @@ package domain
 
 const (
 	OAuthType            = 7
-	DefaultSiteID        = 267
-	DefaultPurseNum      = 2843
 	SingleRouteWaterMode = 1001
 	PayTypeYKT           = 10
 	PayTypeAlipay        = 3

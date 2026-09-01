@@ -26,7 +26,8 @@ import (
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	userDB "github.com/domye/campus/storage/database/user"
 	storageRedis "github.com/domye/campus/storage/redis"
-	kvCache "github.com/domye/campus/storage/redis/kv"
+	mailStorage "github.com/domye/campus/storage/redis/mail"
+
 )
 
 // TestMain 初始化配置：RegisterRoutes 构造 Auth/限流中间件时依赖 config.GetConfig()。
@@ -234,48 +235,45 @@ var _ extSysUserDB.ExtUserRepoInterface = (*stubExtSysUserRepo)(nil)
 // stubMailGateway 不真正发信的邮件网关替身。
 type stubMailGateway struct{}
 
-func (g *stubMailGateway) Enqueue(context.Context, client.MailMessage) (string, error) { return "msg-1", nil }
 func (g *stubMailGateway) Send(context.Context, client.MailMessage) error               { return nil }
 func (g *stubMailGateway) Close(context.Context) error                                  { return nil }
 
 var _ client.MailGateway = (*stubMailGateway)(nil)
 
-// newMailService 构造基于 miniredis 的真实 *mail.Service 与共享 kvRepo。
+// newMailService 构造基于 miniredis 的真实 *mail.Service 与共享 cacheRepo。
 // 说明：mail.Service 的 codeStore 为未导出字段，只能走真实 redis 实现（设计允许 miniredis 承载）。
-func newMailService(t *testing.T) (*mail.Service, *kvCache.KvRepo) {
+func newMailService(t *testing.T) (*mail.Service, mailStorage.CacheRepoInterface) {
 	t.Helper()
 	mr := miniredis.RunT(t)
 	rawClient := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rawClient.Close() })
 
-	kvRepo := kvCache.NewKvRepo(storageRedis.NewClient(rawClient))
+	cacheRepo := mailStorage.NewCacheRepo(storageRedis.NewClient(rawClient))
 	cfg := &config.Config{
 		EmailVerify: config.EmailVerifyConfig{CodeLength: 6, CodeTTL: 600, SendGap: 60},
 	}
-	// userRepo 传零值：mail.Service 内部只用 VerifyEmailCode/SendVerificationCodeToEmail（走 kvRepo），
-	// SendVerificationCode 会触碰 userRepo（具体类型无法注入替身），其分支按降级说明不测。
-	mailSvc, err := mail.NewService(cfg, &stubMailGateway{}, []byte("code: {{.Code}}"), kvRepo, userDB.UserRepo{})
+	mailSvc, err := mail.NewService(cfg, &stubMailGateway{}, []byte("code: {{.Code}}"), cacheRepo, userDB.UserRepo{})
 	require.NoError(t, err)
-	return mailSvc, kvRepo
+	return mailSvc, cacheRepo
 }
 
 // storeEmailCode 预置邮箱验证码，使 VerifyEmailCode(email, code) 通过。
-func storeEmailCode(t *testing.T, kvRepo *kvCache.KvRepo, email, code string) {
+func storeEmailCode(t *testing.T, cacheRepo mailStorage.CacheRepoInterface, email, code string) {
 	t.Helper()
-	require.NoError(t, kvRepo.Set(context.Background(), "verify:email:raw:"+email, code, 10*time.Minute))
+	require.NoError(t, cacheRepo.SetVerificationCode(context.Background(), "verify:email:raw:"+email, code, 600))
 }
 
 // newTestHandler 构造被测 Handler/SysBindHandler 及可编程替身，返回替身供各用例注入行为。
-func newTestHandler(t *testing.T) (*Handler, *SysBindHandler, *stubUserRepo, *stubSessionRepo, *stubExtSysUserRepo, *mail.Service, *kvCache.KvRepo) {
+func newTestHandler(t *testing.T) (*Handler, *SysBindHandler, *stubUserRepo, *stubSessionRepo, *stubExtSysUserRepo, *mail.Service, mailStorage.CacheRepoInterface) {
 	t.Helper()
-	mailSvc, kvRepo := newMailService(t)
+	mailSvc, cacheRepo := newMailService(t)
 	userRepo := &stubUserRepo{}
 	sessionRepo := &stubSessionRepo{}
 	extRepo := &stubExtSysUserRepo{}
 	svc := userApp.NewService(userApp.ServiceDeps{Recorder: &stubRecorder{}, MailSvc: mailSvc, UserRepo: userRepo, UserSessionRepo: sessionRepo, ExtSysUserRepo: extRepo, JWTSecret: "test-secret"})
 	handler := NewHandler(svc, mailSvc)
 	sysBindH := NewSysBindHandler(svc, userApp.NewBindCoordinator(svc, nil))
-	return handler, sysBindH, userRepo, sessionRepo, extRepo, mailSvc, kvRepo
+	return handler, sysBindH, userRepo, sessionRepo, extRepo, mailSvc, cacheRepo
 }
 
 // newHandlerNoMail 构造 mailSvc 为 nil 的 Handler（覆盖 handler 自身空依赖守卫分支）。
@@ -350,8 +348,8 @@ func TestRegisterRoutes_UserPaths(t *testing.T) {
 // ---------- 邮箱验证码登录 ----------
 
 func TestEmailLogin_Success(t *testing.T) {
-	h, _, userRepo, _, _, _, kvRepo := newTestHandler(t)
-	storeEmailCode(t, kvRepo, "a@b.com", "123456")
+	h, _, userRepo, _, _, _, cacheRepo := newTestHandler(t)
+	storeEmailCode(t, cacheRepo, "a@b.com", "123456")
 	userRepo.onGetUserByEmail = func(context.Context, string) (*userDB.User, error) {
 		return &userDB.User{ID: 1, Username: "alice", Email: strPtr("a@b.com")}, nil
 	}
@@ -385,8 +383,8 @@ func TestEmailLogin_InvalidBody(t *testing.T) {
 // ---------- 注册 ----------
 
 func TestRegister_Success(t *testing.T) {
-	h, _, userRepo, _, _, _, kvRepo := newTestHandler(t)
-	storeEmailCode(t, kvRepo, "a@b.com", "123456")
+	h, _, userRepo, _, _, _, cacheRepo := newTestHandler(t)
+	storeEmailCode(t, cacheRepo, "a@b.com", "123456")
 	userRepo.onCreateUser = func(_ context.Context, user *userDB.User) error {
 		user.ID = 1
 		return nil
@@ -498,8 +496,8 @@ func TestLogout_RevokeError(t *testing.T) {
 // ---------- 绑定邮箱 ----------
 
 func TestBindEmail_Success(t *testing.T) {
-	h, _, _, _, _, _, kvRepo := newTestHandler(t)
-	storeEmailCode(t, kvRepo, "a@b.com", "123456")
+	h, _, _, _, _, _, cacheRepo := newTestHandler(t)
+	storeEmailCode(t, cacheRepo, "a@b.com", "123456")
 
 	w, resp := perform(h.BindEmail, http.MethodPost, "/user/email/bind",
 		strings.NewReader(`{"email":"a@b.com","verify_code":"123456"}`))
@@ -614,8 +612,8 @@ func TestForgotPasswordSendCode_RateLimited(t *testing.T) {
 // ---------- 忘记密码-重置 ----------
 
 func TestForgotPasswordReset_Success(t *testing.T) {
-	h, _, userRepo, _, _, _, kvRepo := newTestHandler(t)
-	storeEmailCode(t, kvRepo, "a@b.com", "123456")
+	h, _, userRepo, _, _, _, cacheRepo := newTestHandler(t)
+	storeEmailCode(t, cacheRepo, "a@b.com", "123456")
 	userRepo.onGetUserByEmail = func(context.Context, string) (*userDB.User, error) {
 		return &userDB.User{ID: 1, Username: "alice"}, nil
 	}

@@ -22,6 +22,8 @@ import (
 	libIF "github.com/domye/campus/internal/library/interfaces"
 	wiseIF "github.com/domye/campus/internal/wise/interfaces"
 	"github.com/domye/campus/internal/mail"
+	mailStorage "github.com/domye/campus/storage/redis/mail"
+	scheduleStorage "github.com/domye/campus/storage/redis/schedule"
 	networkApp "github.com/domye/campus/internal/network/application"
 	networkIF "github.com/domye/campus/internal/network/interfaces"
 	newsApp "github.com/domye/campus/internal/news/application"
@@ -54,7 +56,6 @@ import (
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
-	kvCache "github.com/domye/campus/storage/redis/kv"
 	newsCache "github.com/domye/campus/storage/redis/news"
 	notifCache "github.com/domye/campus/storage/redis/notification"
 	wiseCache "github.com/domye/campus/storage/redis/wise"
@@ -83,6 +84,7 @@ func initRepos(in *Input) *repos {
 	rc := redis.NewClient(rdb)
 
 	r := &repos{
+		rc:               rc,
 		calendarDB:       calendarDB.NewRepo(db),
 		campusMapDB:      campusmapDB.NewRepo(db),
 		campusMapCache:   campusmapCache.NewRepo(rc),
@@ -102,7 +104,7 @@ func initRepos(in *Input) *repos {
 		extSysUserCred: extSysUserCache.NewSysCredentialRepo(rc),
 		newsCache:      newsCache.NewNewsCacheRepo(rc),
 		jwxtCache:      jwxtCache.NewJwxtCacheRepo(rc),
-		kvCache:        kvCache.NewKvRepo(rc),
+
 		notifCache:     notifCache.NewNotificationCacheRepo(rc),
 		wiseSessionCache: wiseCache.NewSessionCacheRepo(rc),
 		perfDBRepo:     in.PerfDBRepo,
@@ -122,7 +124,7 @@ func initServices(in *Input, r *repos, recorder shared.Recorder) *services {
 	casClient := in.ClientFactory.NewCasClient("https://cas.paas.ahut.edu.cn/cas/login")
 	vpnCasSvc := vpncasApp.NewService(vpncas.NewVpnCasClient(in.ClientFactory.SharedTransport(), proxyURL), casClient, credResolver, r.extSysUserCred)
 
-	mailSvc, err := mail.NewService(in.Config, in.ClientFactory.MailClient(), in.Templates.VerificationCode, r.kvCache, r.userDB)
+	mailSvc, err := mail.NewService(in.Config, in.ClientFactory.MailClient(), in.Templates.VerificationCode, mailStorage.NewCacheRepo(r.rc), r.userDB)
 	if err != nil {
 		logger.FatalLog("初始化邮箱验证码服务失败: " + err.Error())
 		return nil
@@ -222,7 +224,7 @@ func initScheduler(in *Input, r *repos, svcs *services) router.Registrant {
 			ElectricityService: svcs.electricitySvc,
 			JwxtService:        svcs.jwxtSvc,
 			MailGW:             in.ClientFactory.MailClient(),
-			KvRepo:             r.kvCache,
+			CacheRepo:          scheduleStorage.NewCacheRepo(r.rc),
 			UserRepo:           &r.userDB,
 			UserTaskConfigRepo: &r.userTaskConfigDB,
 			DormRepo:           r.dormDB,

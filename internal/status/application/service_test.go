@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/domye/campus/internal/status/domain"
 	logDB "github.com/domye/campus/storage/database/log"
 	"github.com/stretchr/testify/require"
 )
@@ -57,10 +58,10 @@ func TestGetLoginLogs_Success(t *testing.T) {
 	}
 	svc := newStatusService(repo)
 
-	got, err := svc.GetLoginLogs(context.Background(), &LoginLogQuery{Page: 1, Size: 10})
+	got, err := svc.GetLoginLogs(context.Background(), &domain.LoginLogQuery{Page: 1, Size: 10})
 	require.NoError(t, err)
 	require.Equal(t, int64(2), got.Total)
-	rows, ok := got.Rows.([]LoginLogRow)
+	rows, ok := got.Rows.([]domain.LoginLogRow)
 	require.True(t, ok)
 	require.Len(t, rows, 2)
 	require.Equal(t, "alice", rows[0].Username)
@@ -76,9 +77,9 @@ func TestGetLoginLogs_NilFailReason(t *testing.T) {
 	}
 	svc := newStatusService(repo)
 
-	got, err := svc.GetLoginLogs(context.Background(), &LoginLogQuery{})
+	got, err := svc.GetLoginLogs(context.Background(), &domain.LoginLogQuery{})
 	require.NoError(t, err)
-	rows := got.Rows.([]LoginLogRow)
+	rows := got.Rows.([]domain.LoginLogRow)
 	require.Equal(t, "", rows[0].FailReason, "无失败原因时输出空串")
 }
 
@@ -86,7 +87,7 @@ func TestGetLoginLogs_DBError(t *testing.T) {
 	repo := &stubLogRepo{loginErr: errors.New("db down")}
 	svc := newStatusService(repo)
 
-	_, err := svc.GetLoginLogs(context.Background(), &LoginLogQuery{})
+	_, err := svc.GetLoginLogs(context.Background(), &domain.LoginLogQuery{})
 	require.EqualError(t, err, "db down")
 }
 
@@ -94,9 +95,9 @@ func TestGetLoginLogs_EmptyRows(t *testing.T) {
 	repo := &stubLogRepo{loginN: 0, loginLogs: nil}
 	svc := newStatusService(repo)
 
-	got, err := svc.GetLoginLogs(context.Background(), &LoginLogQuery{})
+	got, err := svc.GetLoginLogs(context.Background(), &domain.LoginLogQuery{})
 	require.NoError(t, err)
-	require.IsType(t, []LoginLogRow{}, got.Rows, "空结果应输出空切片而非 nil")
+	require.IsType(t, []domain.LoginLogRow{}, got.Rows, "空结果应输出空切片而非 nil")
 }
 
 func TestGetOperationLogs_Success(t *testing.T) {
@@ -110,10 +111,10 @@ func TestGetOperationLogs_Success(t *testing.T) {
 	}
 	svc := newStatusService(repo)
 
-	got, err := svc.GetOperationLogs(context.Background(), &OperationLogQuery{})
+	got, err := svc.GetOperationLogs(context.Background(), &domain.OperationLogQuery{})
 	require.NoError(t, err)
 	require.Equal(t, int64(1), got.Total)
-	rows := got.Rows.([]OperationLogRow)
+	rows := got.Rows.([]domain.OperationLogRow)
 	require.Equal(t, "create", rows[0].Action)
 	require.Equal(t, "超时", rows[0].ErrorMessage)
 }
@@ -122,7 +123,7 @@ func TestGetOperationLogs_DBError(t *testing.T) {
 	repo := &stubLogRepo{opErr: errors.New("db down")}
 	svc := newStatusService(repo)
 
-	_, err := svc.GetOperationLogs(context.Background(), &OperationLogQuery{})
+	_, err := svc.GetOperationLogs(context.Background(), &domain.OperationLogQuery{})
 	require.EqualError(t, err, "db down")
 }
 

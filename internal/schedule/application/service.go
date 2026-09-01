@@ -12,7 +12,7 @@ import (
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	userDB "github.com/domye/campus/storage/database/user"
-	kvCache "github.com/domye/campus/storage/redis/kv"
+	scheduleStorage "github.com/domye/campus/storage/redis/schedule"
 )
 
 // SchedulerConfig 调度器配置参数
@@ -118,7 +118,7 @@ type Scheduler struct {
 	sem                chan struct{}
 	electricityTmpl    *htmltemplate.Template
 	gradeTmpl          *htmltemplate.Template
-	kvRepo             *kvCache.KvRepo
+	cacheRepo          scheduleStorage.CacheRepoInterface
 	userRepo           userDB.UserRepoInterface
 	userTaskConfigRepo userDB.UserTaskConfigRepoInterface
 	dormRepo           dormDB.DormRepoInterface
@@ -156,7 +156,7 @@ type SchedulerDeps struct {
 	ElectricityService *electricityApp.Service
 	JwxtService        *jwxtApp.Service
 	MailGW             client.MailGateway
-	KvRepo             *kvCache.KvRepo
+	CacheRepo          scheduleStorage.CacheRepoInterface
 	UserRepo           userDB.UserRepoInterface
 	UserTaskConfigRepo userDB.UserTaskConfigRepoInterface
 	DormRepo           dormDB.DormRepoInterface
@@ -172,7 +172,7 @@ func NewScheduler(cfg SchedulerConfig, deps SchedulerDeps) *Scheduler {
 		airThreshold:       cfg.AirThreshold,
 		roomThreshold:      cfg.RoomThreshold,
 		sem:                make(chan struct{}, semCap),
-		kvRepo:             deps.KvRepo,
+		cacheRepo:          deps.CacheRepo,
 		userRepo:           deps.UserRepo,
 		userTaskConfigRepo: deps.UserTaskConfigRepo,
 		dormRepo:           deps.DormRepo,

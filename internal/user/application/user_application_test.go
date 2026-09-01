@@ -15,7 +15,8 @@ import (
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	userDB "github.com/domye/campus/storage/database/user"
 	storageRedis "github.com/domye/campus/storage/redis"
-	kvCache "github.com/domye/campus/storage/redis/kv"
+	mailStorage "github.com/domye/campus/storage/redis/mail"
+
 )
 
 // ---------- 测试替身 ----------
@@ -236,14 +237,7 @@ var _ extSysUserDB.ExtUserRepoInterface = (*stubExtSysUserRepo)(nil)
 // ---------- 邮件网关替身 ----------
 
 // stubMailGateway 不真正发信的邮件网关替身。
-type stubMailGateway struct {
-	enqueueCalls int
-}
-
-func (g *stubMailGateway) Enqueue(ctx context.Context, message client.MailMessage) (string, error) {
-	g.enqueueCalls++
-	return "msg-1", nil
-}
+type stubMailGateway struct{}
 
 func (g *stubMailGateway) Send(ctx context.Context, message client.MailMessage) error { return nil }
 func (g *stubMailGateway) Close(ctx context.Context) error                            { return nil }
@@ -252,43 +246,41 @@ var _ client.MailGateway = (*stubMailGateway)(nil)
 
 // ---------- 邮件服务构造（miniredis 提供真实验证码存储） ----------
 
-// newMailService 构造基于 miniredis 的真实 *mail.Service 与共享 kvRepo。
+// newMailService 构造基于 miniredis 的真实 *mail.Service 与共享 cacheRepo。
 // 说明：mail.Service 的 codeStore 为未导出字段且由 NewService 内部固定为 redis 实现，
 // 无法从本包注入替身，故走真实实现（设计文档允许 miniredis 承载 redis 相关测试）。
-func newMailService(t *testing.T) (*mail.Service, *kvCache.KvRepo) {
+func newMailService(t *testing.T) (*mail.Service, mailStorage.CacheRepoInterface) {
 	t.Helper()
 	mr := miniredis.RunT(t)
 	rawClient := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rawClient.Close() })
 
-	kvRepo := kvCache.NewKvRepo(storageRedis.NewClient(rawClient))
+	cacheRepo := mailStorage.NewCacheRepo(storageRedis.NewClient(rawClient))
 	cfg := &config.Config{
 		EmailVerify: config.EmailVerifyConfig{CodeLength: 6, CodeTTL: 600, SendGap: 60},
 	}
-	// userRepo 传入零值 UserRepo：用户 Service 仅用到 VerifyEmailCode/SendVerificationCodeToEmail，
-	// 均不经过 mail 的 userRepo，零值安全。
-	mailSvc, err := mail.NewService(cfg, &stubMailGateway{}, []byte("code: {{.Code}}"), kvRepo, userDB.UserRepo{})
+	mailSvc, err := mail.NewService(cfg, &stubMailGateway{}, []byte("code: {{.Code}}"), cacheRepo, userDB.UserRepo{})
 	require.NoError(t, err)
-	return mailSvc, kvRepo
+	return mailSvc, cacheRepo
 }
 
 // storeEmailCode 预置邮箱验证码，使后续 VerifyEmailCode(email, code) 通过。
-func storeEmailCode(t *testing.T, kvRepo *kvCache.KvRepo, email, code string) {
+func storeEmailCode(t *testing.T, cacheRepo mailStorage.CacheRepoInterface, email, code string) {
 	t.Helper()
-	require.NoError(t, kvRepo.Set(context.Background(), "verify:email:raw:"+email, code, 10*time.Minute))
+	require.NoError(t, cacheRepo.SetVerificationCode(context.Background(), "verify:email:raw:"+email, code, 600))
 }
 
 // ---------- Service 构造 ----------
 
 // newTestService 构造被测用户 Service 及可编程替身，返回替身供各用例注入行为。
-func newTestService(t *testing.T) (*Service, *stubRecorder, *stubUserRepo, *stubSessionRepo, *stubExtSysUserRepo, *mail.Service, *kvCache.KvRepo) {
+func newTestService(t *testing.T) (*Service, *stubRecorder, *stubUserRepo, *stubSessionRepo, *stubExtSysUserRepo, *mail.Service, mailStorage.CacheRepoInterface) {
 	t.Helper()
-	mailSvc, kvRepo := newMailService(t)
+	mailSvc, cacheRepo := newMailService(t)
 	recorder := &stubRecorder{}
 	userRepo := &stubUserRepo{}
 	sessionRepo := &stubSessionRepo{}
 	extRepo := &stubExtSysUserRepo{}
 
 	svc := NewService(ServiceDeps{Recorder: recorder, MailSvc: mailSvc, UserRepo: userRepo, UserSessionRepo: sessionRepo, ExtSysUserRepo: extRepo, JWTSecret: "test-secret"})
-	return svc, recorder, userRepo, sessionRepo, extRepo, mailSvc, kvRepo
+	return svc, recorder, userRepo, sessionRepo, extRepo, mailSvc, cacheRepo
 }
