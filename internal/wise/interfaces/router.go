@@ -14,7 +14,6 @@ func RegisterRoutes(h *Handler) router.Registrant {
 			wise.POST("/scan", h.ScanDevice)
 			wise.POST("/pay", h.Pay)
 			wise.POST("/ctrl", h.CtrlOrderPort)
-			wise.GET("/balance", h.Balance)
 			wise.GET("/orders", h.TodayOrders)
 		}
 	}
