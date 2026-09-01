@@ -69,10 +69,8 @@ type JwxtAppIdleClassroom struct {
 
 // JwxtAppIdleClassroomItem jwxtapp 空教室单项
 type JwxtAppIdleClassroomItem struct {
-	ClassroomId     string `json:"classroomId"`
-	Classroomname   string `json:"classroomname"`
-	Classroomnumber string `json:"classroomnumber"`
-	Seatnumber      string `json:"seatnumber"`
+	Classroomname string `json:"classroomname"`
+	Seatnumber    string `json:"seatnumber"`
 }
 
 

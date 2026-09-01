@@ -10,7 +10,7 @@ import (
 func TestQueryJwxtAppIdleClassroom(t *testing.T) {
 	vpn := &stubVpnSessionManager{}
 	adapter := &stubVpnAppAdapter{
-		body: []byte(`{"code":"1","Msg":"success","data":[{"teachingBuildingName":"教一","classroomList":[{"classroomId":"101","classroomname":"101教室","classroomnumber":"101","seatnumber":"50"}]}]}`),
+		body: []byte(`{"code":"1","Msg":"success","data":[{"teachingBuildingName":"教一","classroomList":[{"classroomname":"101教室","seatnumber":"50"}]}]}`),
 	}
 	svc := newJwxtAppService(t, vpn, adapter)
 
@@ -25,4 +25,5 @@ func TestQueryJwxtAppIdleClassroom(t *testing.T) {
 	require.Equal(t, "教一", result[0].TeachingBuildingName)
 	require.Len(t, result[0].ClassroomList, 1)
 	require.Equal(t, "101教室", result[0].ClassroomList[0].Classroomname)
+	require.Equal(t, "50", result[0].ClassroomList[0].Seatnumber)
 }
