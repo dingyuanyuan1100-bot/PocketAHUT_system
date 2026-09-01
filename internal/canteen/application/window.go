@@ -14,7 +14,7 @@ import (
 // ---------- 窗口 ----------
 
 func (s *Service) ListWindows(ctx context.Context, q *WindowQuery) (*httputil.PaginatedRows, error) {
-	paramsHash := s.cacheRepo.WindowsKey(q)
+	paramsHash := s.cacheRepo.ParamsHash(q)
 	var cached httputil.PaginatedRows
 	if err := s.cacheRepo.GetWindows(ctx, paramsHash, &cached); err == nil {
 		return &cached, nil

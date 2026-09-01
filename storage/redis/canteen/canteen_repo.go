@@ -32,10 +32,8 @@ func paramsHash(params any) string {
 	return password.MD5Hash(string(b))
 }
 
-// WindowsKey 生成窗口列表缓存键后缀（纯 MD5，不含类型前缀）
-func (r *CanteenCacheRepo) WindowsKey(params any) string { return paramsHash(params) }
-func (r *CanteenCacheRepo) DishesKey(params any) string  { return paramsHash(params) }
-func (r *CanteenCacheRepo) CompareKey(params any) string { return paramsHash(params) }
+// ParamsHash 生成参数的 MD5 哈希，用作缓存键后缀。
+func (r *CanteenCacheRepo) ParamsHash(params any) string { return paramsHash(params) }
 
 // ---------- Repo ----------
 

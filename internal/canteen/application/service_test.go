@@ -113,9 +113,7 @@ type stubCanteenCache struct {
 	setCalls       atomic.Int64
 }
 
-func (c *stubCanteenCache) WindowsKey(any) string { return "test-hash" }
-func (c *stubCanteenCache) DishesKey(any) string  { return "test-hash" }
-func (c *stubCanteenCache) CompareKey(any) string { return "test-hash" }
+func (c *stubCanteenCache) ParamsHash(any) string { return "test-hash" }
 
 func (c *stubCanteenCache) GetCategories(_ context.Context, dest any) error {
 	if c.getErr != nil {

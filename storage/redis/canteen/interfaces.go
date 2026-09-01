@@ -7,9 +7,7 @@ import (
 
 // CacheRepoInterface 食堂缓存仓库接口。
 type CacheRepoInterface interface {
-	WindowsKey(params any) string
-	DishesKey(params any) string
-	CompareKey(params any) string
+	ParamsHash(params any) string
 
 	SetDishes(ctx context.Context, paramsHash string, dishes any, ttl time.Duration) error
 	GetDishes(ctx context.Context, paramsHash string, dest any) error
