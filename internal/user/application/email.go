@@ -9,7 +9,6 @@ import (
 
 	"github.com/domye/campus/pkg/logger"
 
-	"github.com/domye/campus/internal/shared/dbutil"
 	"gorm.io/gorm"
 )
 
@@ -28,7 +27,7 @@ func (s *Service) BindEmail(ctx context.Context, userID string, email, code stri
 
 	normalizedEmail := strings.TrimSpace(email)
 	if err := s.userRepo.UpdateUserEmail(ctx, uid, &normalizedEmail); err != nil {
-		if dbutil.IsDuplicateKeyError(err) {
+		if isDuplicateKeyError(err) {
 			return errors.New("该邮箱已被其他账号绑定")
 		}
 		return fmt.Errorf("绑定邮箱失败: %w", err)

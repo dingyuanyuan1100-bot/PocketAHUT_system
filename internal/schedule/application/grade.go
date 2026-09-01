@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"time"
 
 	"github.com/domye/campus/internal/client"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
@@ -69,10 +68,10 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskSchedul
 
 	hash := gradeHash(grades)
 	cacheKey := fmt.Sprintf("task:grade:snapshot:%d", cfg.UserID)
-	oldHash, err := s.kvRepo.Get(ctx, cacheKey)
+	oldHash, err := s.cacheRepo.Get(ctx, cacheKey)
 	if err != nil {
-		if s.kvRepo.IsNil(err) {
-			if err := s.kvRepo.Set(ctx, cacheKey, hash, 180*24*time.Hour); err != nil {
+		if s.cacheRepo.IsNil(err) {
+			if err := s.cacheRepo.Set(ctx, cacheKey, hash, 180*24*3600); err != nil {
 				return fmt.Errorf("成绩快照写入失败: %w", err)
 			}
 			return nil
@@ -84,7 +83,7 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskSchedul
 		return nil
 	}
 
-	if err := s.kvRepo.Set(ctx, cacheKey, hash, 180*24*time.Hour); err != nil {
+	if err := s.cacheRepo.Set(ctx, cacheKey, hash, 180*24*3600); err != nil {
 		return fmt.Errorf("成绩快照写入失败: %w", err)
 	}
 

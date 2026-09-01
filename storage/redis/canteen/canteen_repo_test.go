@@ -43,7 +43,7 @@ func TestCanteenRepo_Dishes(t *testing.T) {
 	ctx := context.Background()
 	const ttl = time.Minute
 
-	hash := repo.DishesKey(map[string]string{"canteen": "1", "window": "2"})
+	hash := repo.ParamsHash(map[string]string{"canteen": "1", "window": "2"})
 	require.NotEmpty(t, hash)
 	require.NoError(t, repo.SetDishes(ctx, hash, []testDish{{ID: 1, Name: "红烧肉"}}, ttl))
 	assertKeyWritten(t, mr, fmt.Sprintf(dishesKeyPrefix, hash), ttl)
@@ -65,7 +65,7 @@ func TestCanteenRepo_Windows(t *testing.T) {
 	ctx := context.Background()
 	const ttl = time.Minute
 
-	hash := repo.WindowsKey(map[string]string{"canteen": "2"})
+	hash := repo.ParamsHash(map[string]string{"canteen": "2"})
 	require.NoError(t, repo.SetWindows(ctx, hash, []testDish{{ID: 3, Name: "面食窗口"}}, ttl))
 	assertKeyWritten(t, mr, fmt.Sprintf(windowsKeyPrefix, hash), ttl)
 
@@ -80,7 +80,7 @@ func TestCanteenRepo_Compare(t *testing.T) {
 	ctx := context.Background()
 	const ttl = time.Minute
 
-	hash := repo.CompareKey(map[string]string{"a": "1"})
+	hash := repo.ParamsHash(map[string]string{"a": "1"})
 	require.NoError(t, repo.SetCompare(ctx, hash, map[string]string{"low": "6.5"}, ttl))
 	assertKeyWritten(t, mr, fmt.Sprintf(compareKeyPrefix, hash), ttl)
 

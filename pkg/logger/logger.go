@@ -13,7 +13,8 @@ import (
 
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/gopool"
-	"github.com/domye/campus/pkg/netutil"
+	"net"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -190,8 +191,7 @@ func LogStartupSuccess(startTime time.Time, port string) {
 	duration := time.Since(startTime)
 	durationMs := duration.Milliseconds()
 
-	// Get network IPs
-	networkIps := netutil.GetNetworkIps()
+	networkIps := getNetworkIps()
 
 	LogWriterMu.RLock()
 	defer LogWriterMu.RUnlock()
@@ -200,7 +200,7 @@ func LogStartupSuccess(startTime time.Time, port string) {
 	fmt.Fprintf(gin.DefaultWriter, "  \033[32m%s %s\033[0m  ready in %d ms\n", constants.SYSTEM_NAME, constants.APP_VERSION, durationMs)
 	fmt.Fprintf(gin.DefaultWriter, "\n")
 
-	if !netutil.IsRunningInContainer() {
+	if !isRunningInContainer() {
 		fmt.Fprintf(gin.DefaultWriter, "  ➜  \033[1mLocal:\033[0m   http://localhost:%s/\n", port)
 	}
 
@@ -209,4 +209,34 @@ func LogStartupSuccess(startTime time.Time, port string) {
 	}
 
 	fmt.Fprintf(gin.DefaultWriter, "\n")
+}
+
+func getNetworkIps() []string {
+	var ips []string
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return ips
+	}
+	for _, a := range addrs {
+		if ipNet, ok := a.(*net.IPNet); ok && !ipNet.IP.IsLoopback() {
+			if ipv4 := ipNet.IP.To4(); ipv4 != nil && ipv4.IsPrivate() {
+				ips = append(ips, ipv4.String())
+			}
+		}
+	}
+	return ips
+}
+
+func isRunningInContainer() bool {
+	if _, err := os.Stat("/.dockerenv"); err == nil {
+		return true
+	}
+	if os.Getenv("KUBERNETES_SERVICE_HOST") != "" {
+		return true
+	}
+	if data, err := os.ReadFile("/proc/1/cgroup"); err == nil {
+		content := string(data)
+		return strings.Contains(content, "docker") || strings.Contains(content, "kubepods")
+	}
+	return false
 }

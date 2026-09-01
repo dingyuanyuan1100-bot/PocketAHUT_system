@@ -7,12 +7,20 @@ import (
 	"strings"
 
 	"github.com/domye/campus/internal/shared"
-	"github.com/domye/campus/internal/shared/dbutil"
 	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/password"
+	"gorm.io/gorm"
 	"github.com/domye/campus/pkg/strutil"
 	userDB "github.com/domye/campus/storage/database/user"
 )
+
+func isDuplicateKeyError(err error) bool {
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "duplicate") || strings.Contains(msg, "1062") || strings.Contains(msg, "unique constraint")
+}
 
 // ---------- 用户注册 ----------
 
@@ -35,7 +43,7 @@ func (s *Service) Register(ctx context.Context, req *domain.RegisterRequest, ip,
 	}
 
 	if err := s.userRepo.CreateUser(ctx, user); err != nil {
-		if dbutil.IsDuplicateKeyError(err) {
+		if isDuplicateKeyError(err) {
 			if _, emailErr := s.userRepo.GetUserByEmail(ctx, normalizedEmail); emailErr == nil {
 				return nil, errors.New("邮箱已被注册")
 			}

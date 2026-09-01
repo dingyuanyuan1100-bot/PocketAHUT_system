@@ -128,7 +128,7 @@ func newSession() *wiseDomain.Session {
 		PortalURL: "https://88wise.com/am/test?b=123&i=456",
 		SiteID:    267,
 		PurseNum:  2843,
-		Cookies:   map[string]string{"userToken": "mock", "User": "mock-user"},
+		Cookies: map[string]string{"userToken": "mock", "User": "mock-user"},
 	}
 }
 
@@ -159,12 +159,12 @@ func TestScanDeviceSuccess(t *testing.T) {
 		},
 		scanPosFunc: func(_ context.Context, _ string, _ map[string]string) (*wiseDomain.ScanPosResponse, error) {
 			return &wiseDomain.ScanPosResponse{
-				Site: wiseDomain.SiteInfo{ID: 267, Name: "安徽工业大学"},
-				Pos: wiseDomain.PosInfo{
-					ID:     163315,
-					Name:   "J1-401",
-					Num:    17104,
-					Mode:   wiseDomain.PosMode{ID: 1001, Name: "单路控水"},
+				Site: wiseDomain.ScanSite{ID: 267, Name: "安徽工业大学"},
+				Pos: wiseDomain.ScanPos{
+					ID:   163315,
+					Name: "J1-401",
+					Num:  17104,
+					Mode: wiseDomain.PosMode{ID: 1001, Name: "单路控水"},
 					Status: wiseDomain.PosStatus{Online: true},
 				},
 			}, nil
@@ -195,8 +195,8 @@ func TestScanDeviceReusesCachedSession(t *testing.T) {
 	gw := &stubWiseGateway{
 		scanPosFunc: func(_ context.Context, _ string, _ map[string]string) (*wiseDomain.ScanPosResponse, error) {
 			return &wiseDomain.ScanPosResponse{
-				Site: wiseDomain.SiteInfo{ID: 1, Name: "test"},
-				Pos:  wiseDomain.PosInfo{Mode: wiseDomain.PosMode{ID: 1}},
+				Site: wiseDomain.ScanSite{ID: 1, Name: "test"},
+				Pos:  wiseDomain.ScanPos{Mode: wiseDomain.PosMode{ID: 1}},
 			}, nil
 		},
 	}
@@ -224,8 +224,8 @@ func TestScanDeviceCASLoginPath(t *testing.T) {
 		},
 		scanPosFunc: func(_ context.Context, _ string, _ map[string]string) (*wiseDomain.ScanPosResponse, error) {
 			return &wiseDomain.ScanPosResponse{
-				Site: wiseDomain.SiteInfo{ID: 1, Name: "test"},
-				Pos:  wiseDomain.PosInfo{Mode: wiseDomain.PosMode{ID: 1}},
+				Site: wiseDomain.ScanSite{ID: 1, Name: "test"},
+				Pos:  wiseDomain.ScanPos{Mode: wiseDomain.PosMode{ID: 1}},
 			}, nil
 		},
 	}
@@ -275,7 +275,7 @@ func TestResolveTokenRetriesCASLoginOnceOnFailure(t *testing.T) {
 		return "cas-token-2", nil
 	})
 
-	token, appErr := svc.resolveToken(context.Background(), "acc1", "pass1", "")
+	token, appErr := svc.resolveToken(context.Background(), &identity{account: "acc1", password: "pass1"}, "")
 	require.Nil(t, appErr)
 	assert.Equal(t, "cas-token-2", token)
 	assert.Equal(t, 2, calls, "CAS 登录失败后应自动重试一次")
@@ -288,7 +288,7 @@ func TestResolveTokenReturnsErrorWhenRetryAlsoFails(t *testing.T) {
 		return "", errors.New("CAS 不可达")
 	})
 
-	_, appErr := svc.resolveToken(context.Background(), "acc1", "pass1", "")
+	_, appErr := svc.resolveToken(context.Background(), &identity{account: "acc1", password: "pass1"}, "")
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
 	assert.Contains(t, appErr.Message, "获取idToken失败")
@@ -302,14 +302,13 @@ func TestResolveTokenUsesHeaderTokenWithoutCASLogin(t *testing.T) {
 		return "cas-token", nil
 	})
 
-	token, appErr := svc.resolveToken(context.Background(), "acc1", "pass1", "header-token")
+	token, appErr := svc.resolveToken(context.Background(), &identity{account: "acc1", password: "pass1"}, "header-token")
 	require.Nil(t, appErr)
 	assert.Equal(t, "header-token", token)
 	assert.Equal(t, 0, calls, "带请求头 token 时不应触发 CAS 登录")
 }
 
-// TestEnsureSessionUsesCachedSessionWithoutCASLogin 回归：会话缓存命中时不应触发 CAS 登录，
-// 避免每个业务请求都 CAS 登录触发上游风控（对应"获取idToken失败"）。
+// TestEnsureSessionUsesCachedSessionWithoutCASLogin 回归：会话缓存命中时不应触发 CAS 登录。
 func TestEnsureSessionUsesCachedSessionWithoutCASLogin(t *testing.T) {
 	calls := 0
 	svc, cache := newAuthIdentityService(t, func(_ context.Context, _, _, _ string) (string, error) {
@@ -318,13 +317,12 @@ func TestEnsureSessionUsesCachedSessionWithoutCASLogin(t *testing.T) {
 	})
 	cache.sessions["acc1"] = newSession()
 
-	_, appErr := svc.ensureSession(context.Background(), "acc1", "pass1", "")
+	_, appErr := svc.ensureSession(context.Background(), &identity{account: "acc1", password: "pass1"}, "")
 	require.Nil(t, appErr)
 	assert.Equal(t, 0, calls, "会话缓存命中时不应触发 CAS 登录")
 }
 
-// TestScanDeviceReusesCachedSessionWithoutCASLogin 回归：已建立会话后再次扫码（换设备/重复操作）
-// 不应触发 CAS 登录，只需更新重登录 portal。
+// TestScanDeviceReusesCachedSessionWithoutCASLogin 回归：已建立会话后再次扫码不应触发 CAS 登录。
 func TestScanDeviceReusesCachedSessionWithoutCASLogin(t *testing.T) {
 	calls := 0
 	svc, cache := newAuthIdentityService(t, func(_ context.Context, _, _, _ string) (string, error) {
@@ -334,8 +332,8 @@ func TestScanDeviceReusesCachedSessionWithoutCASLogin(t *testing.T) {
 	svc.client = &stubWiseGateway{
 		scanPosFunc: func(_ context.Context, _ string, _ map[string]string) (*wiseDomain.ScanPosResponse, error) {
 			return &wiseDomain.ScanPosResponse{
-				Site: wiseDomain.SiteInfo{ID: 1, Name: "test"},
-				Pos:  wiseDomain.PosInfo{Mode: wiseDomain.PosMode{ID: 1}},
+				Site: wiseDomain.ScanSite{ID: 1, Name: "test"},
+				Pos:  wiseDomain.ScanPos{Mode: wiseDomain.PosMode{ID: 1}},
 			}, nil
 		},
 	}
@@ -349,7 +347,6 @@ func TestScanDeviceReusesCachedSessionWithoutCASLogin(t *testing.T) {
 }
 
 func TestScanDeviceUnboundAccount(t *testing.T) {
-	// 用户未绑定智慧校园账号：直接返回 NOT_BOUND
 	resolver := credential.NewResolver(&stubExtUserRepo{err: errors.New("record not found")})
 	svc := NewService(&stubWiseGateway{}, newStubSessionCache(), &stubCASLoginer{}, resolver)
 
@@ -357,69 +354,6 @@ func TestScanDeviceUnboundAccount(t *testing.T) {
 	assert.Nil(t, result)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
-}
-
-// ---------- GetBalance ----------
-
-func TestGetBalanceSuccess(t *testing.T) {
-	gw := &stubWiseGateway{
-		selectPurseFunc: func(_ context.Context, siteID, purseNum int, _ map[string]string) (*wiseDomain.PurseInfo, error) {
-			assert.Equal(t, 267, siteID)
-			assert.Equal(t, 2843, purseNum)
-			return &wiseDomain.PurseInfo{
-				Num:     2843,
-				Name:    "一卡通",
-				Balance: 100.5,
-				Subsidy: 50.0,
-				State:   wiseDomain.TypeInfo{Name: "正常"},
-			}, nil
-		},
-	}
-	cache := newStubSessionCache()
-	svc := newTestService(t, gw, cache)
-	cache.sessions["acc1"] = newSession()
-
-	result, appErr := svc.GetBalance(context.Background(), "u1", "header-token")
-	require.Nil(t, appErr)
-	assert.Equal(t, 2843, result.PurseNum)
-	assert.Equal(t, "一卡通", result.Name)
-	assert.Equal(t, 100.5, result.Balance)
-}
-
-func TestGetBalanceWithoutSession(t *testing.T) {
-	gw := &stubWiseGateway{}
-	cache := newStubSessionCache()
-	svc := newTestService(t, gw, cache)
-
-	result, appErr := svc.GetBalance(context.Background(), "u1", "header-token")
-	assert.Nil(t, result)
-	require.NotNil(t, appErr)
-	assert.Equal(t, apperror.ErrCodeUnauthorized, appErr.Code)
-	assert.Contains(t, appErr.Message, "请先扫码")
-}
-
-func TestGetBalanceAutoReloginWithCachedPortal(t *testing.T) {
-	gw := &stubWiseGateway{
-		loginFunc: func(_ context.Context, portalURL, _ string) (*wiseDomain.Session, error) {
-			sess := newSession()
-			sess.PortalURL = portalURL
-			return sess, nil
-		},
-		selectPurseFunc: func(_ context.Context, _, _ int, _ map[string]string) (*wiseDomain.PurseInfo, error) {
-			return &wiseDomain.PurseInfo{Num: 2843, Name: "一卡通", Balance: 1}, nil
-		},
-	}
-	cache := newStubSessionCache()
-	svc := newTestService(t, gw, cache)
-
-	// 会话已过期（无 session），仅残留 portal
-	cache.portals["acc1"] = "https://88wise.com/am/cached?b=9&i=8"
-
-	result, appErr := svc.GetBalance(context.Background(), "u1", "header-token")
-	require.Nil(t, appErr)
-	assert.Equal(t, 1.0, result.Balance)
-	// 重登录后重新缓存了会话
-	assert.NotNil(t, cache.sessions["acc1"])
 }
 
 // ---------- Pay ----------

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"sync"
-	"time"
 
 	"github.com/domye/campus/pkg/gopool"
 	"github.com/domye/campus/pkg/logger"
@@ -28,9 +27,8 @@ type MailTask struct {
 	MaxAttempts int
 }
 
-// MailGateway 邮件网关抽象，负责发送邮件（保持向下兼容）。
+// MailGateway 邮件网关抽象，负责发送邮件。
 type MailGateway interface {
-	Enqueue(ctx context.Context, message MailMessage) (string, error)
 	Send(ctx context.Context, message MailMessage) error
 	Close(ctx context.Context) error
 }
@@ -90,15 +88,6 @@ func (g *PoolMailGateway) ensureOpen() error {
 		return fmt.Errorf("邮件网关已关闭")
 	}
 	return nil
-}
-
-// Enqueue 将邮件提交到池中发送，返回邮件 ID（与 Send 共用投递路径）。
-func (g *PoolMailGateway) Enqueue(ctx context.Context, message MailMessage) (string, error) {
-	if err := g.Send(ctx, message); err != nil {
-		return "", err
-	}
-
-	return fmt.Sprintf("mail-%d", time.Now().UnixNano()), nil
 }
 
 // Send 直接同步发送邮件。

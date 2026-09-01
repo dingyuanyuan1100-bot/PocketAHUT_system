@@ -1,8 +1,8 @@
 package interfaces
 
 import (
-	"github.com/domye/campus/internal/wise/application"
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
+	"github.com/domye/campus/internal/wise/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
@@ -39,22 +39,6 @@ func (h *Handler) ScanDevice(c *gin.Context) {
 	}
 	userID, headerToken := h.identity(c)
 	result, appErr := h.svc.ScanDevice(c.Request.Context(), userID, headerToken, req.URL)
-	if appErr != nil {
-		response.FailWithError(c, appErr)
-		return
-	}
-	response.Success(c, result)
-}
-
-// Balance godoc
-// @Summary 查询钱包余额
-// @Tags 88wise
-// @Security BearerAuth
-// @Success 200 {object} response.Response{data=application.BalanceVO}
-// @Router /wise/balance [get]
-func (h *Handler) Balance(c *gin.Context) {
-	userID, headerToken := h.identity(c)
-	result, appErr := h.svc.GetBalance(c.Request.Context(), userID, headerToken)
 	if appErr != nil {
 		response.FailWithError(c, appErr)
 		return

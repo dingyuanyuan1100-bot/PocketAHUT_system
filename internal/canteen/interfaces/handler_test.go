@@ -155,9 +155,7 @@ var _ canteenDB.RepoInterface = (*stubDBRepo)(nil)
 // stubCacheRepo 缓存穿透替身：Get 恒返回错误（走 DB），Set 成功。
 type stubCacheRepo struct{}
 
-func (r *stubCacheRepo) WindowsKey(params any) string { return "" }
-func (r *stubCacheRepo) DishesKey(params any) string  { return "" }
-func (r *stubCacheRepo) CompareKey(params any) string { return "" }
+func (r *stubCacheRepo) ParamsHash(params any) string { return "" }
 func (r *stubCacheRepo) SetDishes(ctx context.Context, paramsHash string, dishes any, ttl time.Duration) error {
 	return nil
 }

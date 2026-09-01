@@ -24,5 +24,13 @@ func RegisterRoutes(h *Handler) router.Registrant {
 			grp.GET("/textbooks", h.GetJwxtTextbooks)          // 查询教材
 			grp.GET("/ranking", h.GetJwxtRankingProof)         // 查询成绩排名证明
 		}
+
+		// jwxtapp 路由（智慧教务 H5 JSON 通道）
+		appGrp := grp.Group("/app")
+		{
+			appGrp.GET("/grades", h.GetJwxtAppGrades)           // 查询学期成绩
+			appGrp.GET("/course", h.GetJwxtAppSchedule)          // 查询课表
+			appGrp.GET("/idle-classroom", h.GetJwxtAppIdleClassroom) // 查询空教室
+		}
 	}
 }

@@ -17,7 +17,7 @@ import (
 // ---------- 菜品 ----------
 
 func (s *Service) ListDishes(ctx context.Context, q *DishQuery) (*httputil.PaginatedRows, error) {
-	paramsHash := s.cacheRepo.DishesKey(q)
+	paramsHash := s.cacheRepo.ParamsHash(q)
 	var cached httputil.PaginatedRows
 	if err := s.cacheRepo.GetDishes(ctx, paramsHash, &cached); err == nil {
 		return &cached, nil
@@ -124,7 +124,7 @@ func (s *Service) DeleteDish(ctx context.Context, id int) error {
 // ---------- 比价 ----------
 
 func (s *Service) Compare(ctx context.Context, q *CompareQuery) (*domain.CompareResponse, error) {
-	paramsHash := s.cacheRepo.CompareKey(q)
+	paramsHash := s.cacheRepo.ParamsHash(q)
 	var cached domain.CompareResponse
 	if err := s.cacheRepo.GetCompare(ctx, paramsHash, &cached); err == nil {
 		return &cached, nil

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/domye/campus/internal/status/domain"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/logger"
@@ -22,7 +23,7 @@ func NewService(logRepo logDB.LogRepoInterface) *Service {
 }
 
 // GetLoginLogs 查询登录日志
-func (s *Service) GetLoginLogs(ctx context.Context, q *LoginLogQuery) (*httputil.PaginatedRows, error) {
+func (s *Service) GetLoginLogs(ctx context.Context, q *domain.LoginLogQuery) (*httputil.PaginatedRows, error) {
 	filter := logDB.LoginLogFilter{
 		UserID:    q.UserID,
 		Success:   q.Success,
@@ -36,9 +37,9 @@ func (s *Service) GetLoginLogs(ctx context.Context, q *LoginLogQuery) (*httputil
 		return nil, err
 	}
 
-	rows := make([]LoginLogRow, 0, len(logs))
+	rows := make([]domain.LoginLogRow, 0, len(logs))
 	for _, l := range logs {
-		rows = append(rows, LoginLogRow{
+		rows = append(rows, domain.LoginLogRow{
 			ID:         l.ID,
 			UserID:     l.UserID,
 			Username:   l.Username,
@@ -51,13 +52,13 @@ func (s *Service) GetLoginLogs(ctx context.Context, q *LoginLogQuery) (*httputil
 		})
 	}
 	if rows == nil {
-		rows = []LoginLogRow{}
+		rows = []domain.LoginLogRow{}
 	}
 	return &httputil.PaginatedRows{Total: total, Rows: rows}, nil
 }
 
 // GetOperationLogs 查询操作日志
-func (s *Service) GetOperationLogs(ctx context.Context, q *OperationLogQuery) (*httputil.PaginatedRows, error) {
+func (s *Service) GetOperationLogs(ctx context.Context, q *domain.OperationLogQuery) (*httputil.PaginatedRows, error) {
 	filter := logDB.OperationLogFilter{
 		UserID:    q.UserID,
 		Action:    q.Action,
@@ -72,9 +73,9 @@ func (s *Service) GetOperationLogs(ctx context.Context, q *OperationLogQuery) (*
 		return nil, err
 	}
 
-	rows := make([]OperationLogRow, 0, len(logs))
+	rows := make([]domain.OperationLogRow, 0, len(logs))
 	for _, l := range logs {
-		rows = append(rows, OperationLogRow{
+		rows = append(rows, domain.OperationLogRow{
 			ID:           l.ID,
 			UserID:       l.UserID,
 			Username:     l.Username,
@@ -88,7 +89,7 @@ func (s *Service) GetOperationLogs(ctx context.Context, q *OperationLogQuery) (*
 		})
 	}
 	if rows == nil {
-		rows = []OperationLogRow{}
+		rows = []domain.OperationLogRow{}
 	}
 	return &httputil.PaginatedRows{Total: total, Rows: rows}, nil
 }

@@ -61,6 +61,20 @@ type JwxtAppCourse struct {
 	CourseName string `json:"courseName"`
 }
 
+// JwxtAppIdleClassroom jwxtapp 空教室查询结果
+type JwxtAppIdleClassroom struct {
+	TeachingBuildingName string                  `json:"teachingBuildingName"`
+	ClassroomList        []JwxtAppIdleClassroomItem `json:"classroomList"`
+}
+
+// JwxtAppIdleClassroomItem jwxtapp 空教室单项
+type JwxtAppIdleClassroomItem struct {
+	Classroomname string `json:"classroomname"`
+	Seatnumber    string `json:"seatnumber"`
+}
+
+
+
 
 // jwxtAppResponse jwxtapp 统一响应外壳（code 为字符串类型）
 type jwxtAppResponse struct {
@@ -125,6 +139,25 @@ func (s *Service) QueryJwxtAppSchedule(ctx context.Context, userID, semester str
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "解析课表数据失败", err)
 	}
 	return courses, nil
+}
+
+// QueryJwxtAppIdleClassroom 查询空教室
+func (s *Service) QueryJwxtAppIdleClassroom(ctx context.Context, userID string, params map[string]string) ([]JwxtAppIdleClassroom, error) {
+	urlParams := url.Values{}
+	for k, v := range params {
+		if v != "" {
+			urlParams.Set(k, v)
+		}
+	}
+	data, err := s.jwxtAppQuery(ctx, userID, "/student/getIdleClassroom", urlParams, "查询空教室失败: ", "解析空教室数据失败")
+	if err != nil {
+		return nil, err
+	}
+	var classrooms []JwxtAppIdleClassroom
+	if err := json.Unmarshal(data, &classrooms); err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "解析空教室数据失败", err)
+	}
+	return classrooms, nil
 }
 
 // ---------- 内部：token 管理与认证 ----------
