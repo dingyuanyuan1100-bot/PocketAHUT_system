@@ -9,7 +9,6 @@ import (
 	canteenIF "github.com/domye/campus/internal/canteen/interfaces"
 	chaoxingApp "github.com/domye/campus/internal/chaoxing/application"
 	chaoxingIF "github.com/domye/campus/internal/chaoxing/interfaces"
-	classroomIF "github.com/domye/campus/internal/classroom/interfaces"
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
 	dormApp "github.com/domye/campus/internal/dorm/application"
@@ -177,7 +176,6 @@ func initModules(in *Input, r *repos, svcs *services, recorder shared.Recorder) 
 		calendarIF.Provide(r.calendarDB),
 		campusmapIF.Provide(r.campusMapDB, r.campusMapCache),
 		canteenIF.Provide(r.canteenDB, r.canteenCache, r.commentDB, &r.userDB, in.Config.Canteen),
-		classroomIF.Provide(in.ClientFactory),
 		dormIF.Provide(svcs.dormSvc),
 		electricityIF.Provide(svcs.electricitySvc),
 		jwxtIF.Provide(svcs.jwxtSvc),

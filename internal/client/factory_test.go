@@ -17,7 +17,6 @@ func TestClientFactoryConstructors(t *testing.T) {
 	_ = f.NewDormClient()
 	_ = f.NewChaoxingClient(time.Second)
 	_ = f.NewLaundryClient()
-	_ = f.NewClassroomClient()
 	_ = f.NewJwxtClient()
 	_ = f.NewLibraryClient()
 	_ = f.NewNewsClient()

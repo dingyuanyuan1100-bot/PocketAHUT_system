@@ -51,10 +51,6 @@ func (f *ClientFactory) NewQiekjClient() QiekjClient {
 	return NewQiekjClient(f.SharedTransport(), f.proxyURL)
 }
 
-func (f *ClientFactory) NewClassroomClient() ClassroomClient {
-	return NewClassroomClient(f.SharedTransport(), f.proxyURL)
-}
-
 func (f *ClientFactory) NewJwxtClient() *JwxtClient {
 	return NewJwxtClient(f.SharedTransport(), f.proxyURL)
 }

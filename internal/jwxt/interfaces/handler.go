@@ -410,3 +410,37 @@ func (h *Handler) GetJwxtAppSchedule(c *gin.Context) {
 	}
 	response.Success(c, result)
 }
+
+// GetJwxtAppIdleClassroom godoc
+// @Summary 查询空教室(jwxtapp)
+// @Description 通过智慧教务 jwxtapp JSON 通道查询空教室
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param date query string true "日期，如 2026-06-20"
+// @Param nodeId query string true "时间节点ID"
+// @Param buildingId query string true "楼栋ID"
+// @Param campusId query string true "校区ID"
+// @Param jslx query string false "教室类型"
+// @Success 200 {object} response.Response{data=[]application.JwxtAppIdleClassroom}
+// @Failure 400 {object} response.Response "参数错误或查询失败"
+// @Failure 401 {object} response.Response "未登录"
+// @Router /jwxt/app/idle-classroom [get]
+func (h *Handler) GetJwxtAppIdleClassroom(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+
+	params := make(map[string]string)
+	for _, key := range []string{"date", "nodeId", "buildingId", "campusId", "jslx"} {
+		if v := c.Query(key); v != "" {
+			params[key] = v
+		}
+	}
+
+	result, err := h.svc.QueryJwxtAppIdleClassroom(c.Request.Context(), userID, params)
+	if err != nil {
+		response.FailUpstream(c, err, "查询失败: "+err.Error())
+		return
+	}
+	response.Success(c, result)
+}
+
+

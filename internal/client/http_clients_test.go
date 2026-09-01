@@ -9,7 +9,6 @@ import (
 
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/password"
-	classroomDomain "github.com/domye/campus/internal/classroom/domain"
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	laundryDomain "github.com/domye/campus/internal/laundry/domain"
 	"github.com/go-resty/resty/v2"
@@ -18,44 +17,6 @@ import (
 
 func newTestRestyClient(baseURL string) *resty.Client {
 	return resty.New().SetBaseURL(baseURL)
-}
-
-func TestClassroomQueryFreeSendsExpectedQueryAndParsesResponse(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		require.Equal(t, http.MethodGet, r.Method)
-		require.Equal(t, "/prod-api/system/info/free", r.URL.Path)
-		require.Equal(t, "East", r.URL.Query().Get("XQMC"))
-		require.Equal(t, "BuildingA", r.URL.Query().Get("LHMC"))
-		require.Equal(t, "2026-07-06", r.URL.Query().Get("queryDate"))
-		require.Equal(t, "1-2", r.URL.Query().Get("timeSlot"))
-		require.Equal(t, "30", r.URL.Query().Get("ZWS"))
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"total":1,"rows":[{"JSMC":"101","ZWS":"30"}]}`))
-	}))
-	defer server.Close()
-	c := ClassroomClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
-
-	resp, err := c.QueryFree(&classroomDomain.ClassroomFreeRequest{
-		XQMC: "East", LHMC: "BuildingA", QueryDate: "2026-07-06", TimeSlot: "1-2", ZWS: 30,
-	})
-
-	require.NoError(t, err)
-	require.Equal(t, 1, resp.Total)
-	require.Equal(t, "101", resp.Rows[0].JSMC)
-	require.Equal(t, "30", resp.Rows[0].ZWS)
-}
-
-func TestClassroomQueryFreeReturnsErrorForNonOKStatus(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusBadGateway)
-	}))
-	defer server.Close()
-	c := ClassroomClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
-
-	resp, err := c.QueryFree(&classroomDomain.ClassroomFreeRequest{})
-
-	require.Nil(t, resp)
-	require.ErrorContains(t, err, "502")
 }
 
 func TestLaundryQueryDevicesSendsJSONBodyAndParsesResponse(t *testing.T) {
