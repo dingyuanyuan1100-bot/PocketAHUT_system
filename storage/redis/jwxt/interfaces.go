@@ -15,4 +15,7 @@ type JwxtCacheRepoInterface interface {
 	SetTextbook(ctx context.Context, userID, semester string, val any, ttl time.Duration) error
 	GetRankingProof(ctx context.Context, userID string, dest any) error
 	SetRankingProof(ctx context.Context, userID string, val any, ttl time.Duration) error
+	// 教学楼教室课表缓存（12h TTL）
+	GetBuildingSchedule(ctx context.Context, campusID, buildingID, semester string, dest any) error
+	SetBuildingSchedule(ctx context.Context, campusID, buildingID, semester string, val any, ttl time.Duration) error
 }

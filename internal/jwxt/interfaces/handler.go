@@ -443,4 +443,37 @@ func (h *Handler) GetJwxtAppIdleClassroom(c *gin.Context) {
 	response.Success(c, result)
 }
 
+// GetJwxtIdleClassroom godoc
+// @Summary 查询空教室
+// @Description 根据日期和节次，查询指定校区教学楼的空教室
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param campus_id query string true "校区ID"
+// @Param building_id query string true "教学楼ID"
+// @Param date query string true "日期，如 2026-09-01"
+// @Param section query string true "节次，如 0102、0304、0506、0708、091011、12"
+// @Success 200 {object} response.Response{data=[]application.IdleClassroomResponse}
+// @Failure 400 {object} response.Response "参数错误或查询失败"
+// @Failure 401 {object} response.Response "未登录"
+// @Router /jwxt/idle-classroom [get]
+func (h *Handler) GetJwxtIdleClassroom(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+
+	var req application.IdleClassroomRequest
+	if !httputil.BindQuery(c, &req) {
+		return
+	}
+	if req.CampusID == "" || req.BuildingID == "" || req.Date == "" || req.Section == "" {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "参数不完整，需要 campus_id、building_id、date、section"))
+		return
+	}
+
+	result, err := h.svc.GetJwxtIdleClassroom(c.Request.Context(), userID, req)
+	if err != nil {
+		response.FailUpstream(c, err, "查询失败: "+err.Error())
+		return
+	}
+	response.Success(c, result)
+}
+
 

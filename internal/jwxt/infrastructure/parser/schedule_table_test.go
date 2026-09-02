@@ -114,6 +114,77 @@ func TestIsWeekRangeLine_WithBracket(t *testing.T) {
 	require.False(t, isWeekRangeLine("班[251-254]班"))
 }
 
+// TestParseIdleClassrooms 验证空教室解析：周一第1,2节，东教一北101有课、东教一北102空闲。
+func TestParseIdleClassrooms(t *testing.T) {
+	body := []byte(`<html><body><table id="kbtable">
+<tr><th></th><th colspan="6">星期一</th></tr>
+<tr><td>教室\\节次</td><td>0102</td><td>0304</td><td>0506</td><td>0708</td><td>091011</td><td>12</td></tr>
+<tr><td>东教一北101</td><td><div class="kbcontent1">高等数学张三<br>(1-16周)<br>241班<br>东教一北101</div></td><td></td><td></td><td></td><td></td><td></td></tr>
+<tr><td>东教一北102</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+</table></body></html>`)
+
+	rooms, err := ParseIdleClassrooms(body, "星期一", "0102", 0)
+	require.NoError(t, err)
+	require.Len(t, rooms, 1)
+	require.Equal(t, "东教一北102", rooms[0])
+}
+
+// TestParseIdleClassrooms_WeekFilter 周次过滤：课程在1-8周，第10周应视为空闲。
+func TestParseIdleClassrooms_WeekFilter(t *testing.T) {
+	body := []byte(`<html><body><table id="kbtable">
+<tr><th></th><th colspan="6">星期一</th></tr>
+<tr><td>教室\\节次</td><td>0102</td><td>0304</td></tr>
+<tr><td>教室A</td><td><div class="kbcontent1">课程A<br>(1-8周)<br>A班<br>教室A</div></td><td></td></tr>
+</table></body></html>`)
+
+	// 第5周在1-8周范围内，应被占用
+	rooms, err := ParseIdleClassrooms(body, "星期一", "0102", 5)
+	require.NoError(t, err)
+	require.Empty(t, rooms)
+
+	// 第10周不在1-8周范围内，应视为空闲
+	rooms, err = ParseIdleClassrooms(body, "星期一", "0102", 10)
+	require.NoError(t, err)
+	require.Len(t, rooms, 1)
+	require.Equal(t, "教室A", rooms[0])
+}
+
+// TestParseIdleClassrooms_SingleWeek 单周次：(9周) 只在第9周占用。
+func TestParseIdleClassrooms_SingleWeek(t *testing.T) {
+	body := []byte(`<html><body><table id="kbtable">
+<tr><th></th><th colspan="6">星期一</th></tr>
+<tr><td>教室\\节次</td><td>0102</td><td>0304</td></tr>
+<tr><td>教室A</td><td><div class="kbcontent1">课程A<br>(9周)<br>A班<br>教室A</div></td><td></td></tr>
+</table></body></html>`)
+
+	rooms, err := ParseIdleClassrooms(body, "星期一", "0102", 9)
+	require.NoError(t, err)
+	require.Empty(t, rooms)
+
+	rooms, err = ParseIdleClassrooms(body, "星期一", "0102", 8)
+	require.NoError(t, err)
+	require.Len(t, rooms, 1)
+}
+
+// TestParseIdleClassrooms_DoubleWeek 双周次：(1-8周[双周]) 只在偶数周占用。
+func TestParseIdleClassrooms_DoubleWeek(t *testing.T) {
+	body := []byte(`<html><body><table id="kbtable">
+<tr><th></th><th colspan="6">星期一</th></tr>
+<tr><td>教室\\节次</td><td>0102</td><td>0304</td></tr>
+<tr><td>教室A</td><td><div class="kbcontent1">课程A<br>(1-8周[双周])<br>A班<br>教室A</div></td><td></td></tr>
+</table></body></html>`)
+
+	// 第4周（偶数）在范围内，应被占用
+	rooms, err := ParseIdleClassrooms(body, "星期一", "0102", 4)
+	require.NoError(t, err)
+	require.Empty(t, rooms)
+
+	// 第3周（奇数）不在双周范围内，应视为空闲
+	rooms, err = ParseIdleClassrooms(body, "星期一", "0102", 3)
+	require.NoError(t, err)
+	require.Len(t, rooms, 1)
+}
+
 // TestSplitCourseTeacher 教室课表教师拆分：仅当课程名含非中文（级别字母/数字）时才拆分。
 func TestSplitCourseTeacher(t *testing.T) {
 	course, teacher := splitCourseTeacher("高等数学A1刘延年")
@@ -124,4 +195,87 @@ func TestSplitCourseTeacher(t *testing.T) {
 	course, teacher = splitCourseTeacher("大学英语张伟")
 	require.Equal(t, "大学英语张伟", course)
 	require.Equal(t, "", teacher)
+}
+
+// ---------- 周次解析 ----------
+
+// TestParseWeekRange 基本周次范围解析。
+func TestParseWeekRange(t *testing.T) {
+	require.True(t, parseWeekRange("(1-16周)", 5))
+	require.True(t, parseWeekRange("(1-16周)", 1))
+	require.True(t, parseWeekRange("(1-16周)", 16))
+	require.False(t, parseWeekRange("(1-16周)", 0))
+	require.False(t, parseWeekRange("(1-16周)", 17))
+}
+
+// TestParseWeekRange_Single 单周次。(9周)。
+func TestParseWeekRange_Single(t *testing.T) {
+	require.True(t, parseWeekRange("(9周)", 9))
+	require.False(t, parseWeekRange("(9周)", 8))
+}
+
+// TestParseWeekRange_DoubleWeek 双周。(1-8周[双周])。
+func TestParseWeekRange_DoubleWeek(t *testing.T) {
+	require.True(t, parseWeekRange("(1-8周[双周])", 2))
+	require.True(t, parseWeekRange("(1-8周[双周])", 8))
+	require.False(t, parseWeekRange("(1-8周[双周])", 3))
+}
+
+// TestParseWeekRange_SingleWeek 单周。(1-8周[单周])。
+func TestParseWeekRange_SingleWeek(t *testing.T) {
+	require.True(t, parseWeekRange("(1-8周[单周])", 1))
+	require.False(t, parseWeekRange("(1-8周[单周])", 2))
+}
+
+// TestParseWeekRange_Comma 逗号分隔。(1-9,11周)。
+func TestParseWeekRange_Comma(t *testing.T) {
+	require.True(t, parseWeekRange("(1-9,11周)", 5))
+	require.True(t, parseWeekRange("(1-9,11周)", 11))
+	require.False(t, parseWeekRange("(1-9,11周)", 10))
+}
+
+// ---------- 节次范围解析 ----------
+
+// TestParseSectionRange 各种格式的节次范围解析。
+func TestParseSectionRange(t *testing.T) {
+	from, to := parseSectionRange("0102")
+	require.Equal(t, 1, from)
+	require.Equal(t, 2, to)
+
+	from, to = parseSectionRange("01-11")
+	require.Equal(t, 1, from)
+	require.Equal(t, 11, to)
+
+	from, to = parseSectionRange("0104")
+	require.Equal(t, 1, from)
+	require.Equal(t, 4, to)
+
+	from, to = parseSectionRange("12")
+	require.Equal(t, 12, from)
+	require.Equal(t, 12, to)
+
+	from, to = parseSectionRange("091011")
+	require.Equal(t, 9, from)
+	require.Equal(t, 11, to)
+}
+
+// TestParseIdleClassrooms_SectionRange 节次范围查询：0104 = 第1-4节全空才算空。
+func TestParseIdleClassrooms_SectionRange(t *testing.T) {
+	body := []byte(`<html><body><table id="kbtable">
+<tr><th></th><th colspan="6">星期一</th></tr>
+<tr><td>教室\\节次</td><td>0102</td><td>0304</td><td>0506</td><td>0708</td><td>091011</td><td>12</td></tr>
+<tr><td>教室A</td><td></td><td><div class="kbcontent1">课程A<br>(1-16周)<br>A班<br>教室A</div></td><td></td><td></td><td></td><td></td></tr>
+<tr><td>教室B</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+</table></body></html>`)
+
+	// 0104 范围：教室A在0304有课，不算空
+	rooms, err := ParseIdleClassrooms(body, "星期一", "0104", 5)
+	require.NoError(t, err)
+	require.Len(t, rooms, 1)
+	require.Equal(t, "教室B", rooms[0])
+
+	// 仅0102：教室A在0102空闲
+	rooms, err = ParseIdleClassrooms(body, "星期一", "0102", 5)
+	require.NoError(t, err)
+	require.Len(t, rooms, 2) // 教室A和教室B都空
 }

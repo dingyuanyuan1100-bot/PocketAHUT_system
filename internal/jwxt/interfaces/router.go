@@ -20,6 +20,7 @@ func RegisterRoutes(h *Handler) router.Registrant {
 			grp.GET("/teacher-schedule", h.GetJwxtTeacherScheduleQuery) // 查询教师课表
 			grp.GET("/classroom-schedule", h.GetJwxtClassroomScheduleQuery) // 查询教室课表
 			grp.GET("/course-schedule", h.GetJwxtCourseScheduleQuery) // 查询课程课表
+			grp.GET("/idle-classroom", h.GetJwxtIdleClassroom)     // 查询空教室（教室课表）
 			grp.GET("/training-plan", h.GetJwxtTrainingPlan)          // 查询培养方案
 			grp.GET("/textbooks", h.GetJwxtTextbooks)          // 查询教材
 			grp.GET("/ranking", h.GetJwxtRankingProof)         // 查询成绩排名证明

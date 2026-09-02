@@ -3,9 +3,12 @@ package application
 import (
 	"context"
 	"fmt"
+	"time"
 
+	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/internal/jwxt/infrastructure/parser"
+	"github.com/domye/campus/pkg/timeutil"
 )
 
 // GetJwxtMySchedule 查询当前账号整学期课表
@@ -49,4 +52,46 @@ func (s *Service) queryScheduleTable(ctx context.Context, userID, path string, p
 		return nil, fmt.Errorf("解析课表数据失败: %w", err)
 	}
 	return items, nil
+}
+
+// GetJwxtIdleClassroom 查询空教室
+// 根据上游传入的日期和节次，查询教室课表后过滤出空教室。
+// 教学楼课表按 (campusID, buildingID, semester) 缓存 12h，避免重复请求上游。
+func (s *Service) GetJwxtIdleClassroom(ctx context.Context, userID string, req IdleClassroomRequest) ([]IdleClassroomResponse, error) {
+	semester := timeutil.GetCurrentSemester()
+
+	// 优先从缓存读取教学楼课表 HTML
+	var htmlStr string
+	hit := s.jwxtCacheRepo.GetBuildingSchedule(ctx, req.CampusID, req.BuildingID, semester, &htmlStr)
+	if hit != nil || htmlStr == "" {
+		// 缓存未命中，请求上游
+		params := domain.JwxtClassroomScheduleQueryRequest{
+			JwxtScheduleFilter: domain.JwxtScheduleFilter{Semester: semester},
+			CampusID:            req.CampusID,
+			BuildingID:          req.BuildingID,
+		}
+		body, err := s.JwxtRequest(ctx, userID, "POST", "kbcx/kbxx_classroom_ifr", params.ToPostParams())
+		if err != nil {
+			return nil, fmt.Errorf("课表查询失败: %w", err)
+		}
+		htmlStr = string(body)
+		_ = s.jwxtCacheRepo.SetBuildingSchedule(ctx, req.CampusID, req.BuildingID, semester, htmlStr, 12*time.Hour)
+	}
+
+	weekday := timeutil.DateToWeekday(req.Date)
+	if weekday == "" {
+		return nil, fmt.Errorf("日期格式错误: %s，需要 2006-01-02", req.Date)
+	}
+	currentWeek := timeutil.WeekNumberByDate(config.GetConfig().Jwxt.SemesterStartDate, req.Date)
+
+	rooms, err := parser.ParseIdleClassrooms([]byte(htmlStr), weekday, req.Section, currentWeek)
+	if err != nil {
+		return nil, fmt.Errorf("解析空教室数据失败: %w", err)
+	}
+
+	result := make([]IdleClassroomResponse, len(rooms))
+	for i, room := range rooms {
+		result[i] = IdleClassroomResponse{ClassRoom: room}
+	}
+	return result, nil
 }

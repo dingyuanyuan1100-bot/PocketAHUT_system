@@ -151,3 +151,16 @@ const (
 	CExamSchedule ExamScheduleType = iota + 1 // 1-正考安排
 	DExamSchedule                             // 2-补考安排
 )
+
+// IdleClassroomRequest 空教室查询请求
+type IdleClassroomRequest struct {
+	CampusID   string `json:"campus_id" form:"campus_id"`     // 校区ID
+	BuildingID string `json:"building_id" form:"building_id"` // 教学楼ID
+	Date       string `json:"date" form:"date"`               // 日期，格式 2006-01-02
+	Section    string `json:"section" form:"section"`         // 节次，如 0102、0304、0506、0708、091011、12
+}
+
+// IdleClassroomResponse 空教室查询响应
+type IdleClassroomResponse struct {
+	ClassRoom string `json:"class_room"` // 教室名称
+}

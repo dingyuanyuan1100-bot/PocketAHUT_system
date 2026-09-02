@@ -288,6 +288,14 @@ func (c *stubJwxtCache) SetRankingProof(context.Context, string, any, time.Durat
 	return nil
 }
 
+func (c *stubJwxtCache) GetBuildingSchedule(_ context.Context, _, _, _ string, dest any) error {
+	return nil
+}
+
+func (c *stubJwxtCache) SetBuildingSchedule(context.Context, string, string, string, any, time.Duration) error {
+	return nil
+}
+
 var _ jwxtCache.JwxtCacheRepoInterface = (*stubJwxtCache)(nil)
 
 // ---------- 测试辅助 ----------
@@ -749,3 +757,41 @@ func TestGetJwxtCourseScheduleQuery_MissingParam(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	require.Equal(t, "MISSING_PARAM", resp.ErrorCode)
 }
+
+// ---------- 空教室查询 ----------
+
+// idleClassroomHTML 空教室查询最小样本：7天×6节次完整网格，东教一北101周一第1,2节有课，东教一北102全空。
+const idleClassroomHTML = `<html><body><table id="kbtable">
+<tr><th></th><th colspan="6">星期一</th><th colspan="6">星期二</th><th colspan="6">星期三</th><th colspan="6">星期四</th><th colspan="6">星期五</th><th colspan="6">星期六</th><th colspan="6">星期日</th></tr>
+<tr><td>教室\节次</td><td>0102</td><td>0304</td><td>0506</td><td>0708</td><td>091011</td><td>12</td><td>0102</td><td>0304</td><td>0506</td><td>0708</td><td>091011</td><td>12</td><td>0102</td><td>0304</td><td>0506</td><td>0708</td><td>091011</td><td>12</td><td>0102</td><td>0304</td><td>0506</td><td>0708</td><td>091011</td><td>12</td><td>0102</td><td>0304</td><td>0506</td><td>0708</td><td>091011</td><td>12</td><td>0102</td><td>0304</td><td>0506</td><td>0708</td><td>091011</td><td>12</td><td>0102</td><td>0304</td><td>0506</td><td>0708</td><td>091011</td><td>12</td></tr>
+<tr><td>东教一北101</td><td><div class="kbcontent1">高等数学张三<br>(1-16周)<br>241班<br>东教一北101</div></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+<tr><td>东教一北102</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+</table></body></html>`
+
+func TestGetJwxtIdleClassroom_Success(t *testing.T) {
+	gateway := &stubJwxtGateway{
+		loginCookies: map[string]string{"JSESSIONID": "s1"},
+		doFunc:       func(map[string]string, string, string, map[string]string) ([]byte, string, error) { return []byte(idleClassroomHTML), "", nil },
+	}
+	repo := newStubExtUserRepo()
+	withJwxtBinding(t, repo, "u1", "20260001")
+	h := newJwxtHandler(gateway, repo, &stubJwxtCache{}, nil)
+
+	w, resp := perform(h.GetJwxtIdleClassroom, http.MethodGet,
+		"/jwxt/idle-classroom?campus_id=1&building_id=27&date=2026-09-07&section=0102", nil)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, 200, resp.Code)
+	assert.Contains(t, string(resp.Data), "东教一北102")
+}
+
+func TestGetJwxtIdleClassroom_MissingParam(t *testing.T) {
+	repo := newStubExtUserRepo()
+	withJwxtBinding(t, repo, "u1", "20260001")
+	h := newJwxtHandler(&stubJwxtGateway{}, repo, &stubJwxtCache{}, nil)
+
+	w, resp := perform(h.GetJwxtIdleClassroom, http.MethodGet,
+		"/jwxt/idle-classroom?campus_id=1&building_id=27", nil)
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.Equal(t, "MISSING_PARAM", resp.ErrorCode)
+}
+

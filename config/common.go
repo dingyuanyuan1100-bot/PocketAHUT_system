@@ -26,6 +26,7 @@ type Config struct {
 	WeChat      WeChatConfig      `toml:"wechat"`
 	PerfMetrics PerfMetricsConfig `toml:"perf_metrics"`
 	Chaoxing    ChaoxingConfig    `toml:"chaoxing"`
+	Jwxt        JwxtConfig        `toml:"jwxt"`
 }
 
 type AppConfig struct {
@@ -118,6 +119,11 @@ type PerfMetricsConfig struct {
 // ChaoxingConfig 学习通配置
 type ChaoxingConfig struct {
 	Timeout int `toml:"timeout"` // HTTP 请求超时（秒），默认 60
+}
+
+// JwxtConfig 教务系统配置
+type JwxtConfig struct {
+	SemesterStartDate string `toml:"semester_start_date"` // 开学日期，格式 2006-01-02
 }
 
 var (
