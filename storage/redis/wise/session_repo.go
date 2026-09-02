@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	sessionKeyPrefix = "campus:wise:session:%s"
+	sessionKeyPrefix = "campus:sys_cred:wise:token:%s"
 	portalKeyPrefix  = "campus:wise:portal:%s"
 )
 
