@@ -124,23 +124,28 @@ func parseScheduleCell(td *goquery.Selection) (domain.JwxtScheduleTableItem, boo
 	return item, true, nil
 }
 
+// sectionTagRanges 表头节次组标签（首日列序 1-6）与其覆盖的节次范围。
+// 列索引 = 标签下标 + 1，映射是固定的，无需读 DOM。
+var sectionTagRanges = []struct {
+	tag  string
+	from int
+	to   int
+}{
+	{"0102", 1, 2}, {"0304", 3, 4}, {"0506", 5, 6},
+	{"0708", 7, 8}, {"091011", 9, 11}, {"12", 12, 12},
+}
+
 // ParseIdleClassrooms 解析教室课表 HTML，返回指定节次、星期和周次为空的教室名称。
 // section 支持单个节次（如 "0102"）或范围（如 "01-11"、"0104"），
 // 范围时教室在所有相关节次列都空闲才算空。
 // currentWeek 为当前教学周（从开学日期算起），0 表示不检查周次。
+// 复杂度：单次 DOM 遍历 + 每行仅处理目标列，空检测不拼整格文本。
 func ParseIdleClassrooms(body []byte, weekday string, section string, currentWeek int) ([]string, error) {
 	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 
-	// 解析 section 为需要检查的列索引列表
-	targetCols := resolveSectionCols(doc, section)
-	if len(targetCols) == 0 {
-		return nil, nil
-	}
-
-	// 找到 weekday 对应的列偏移（星期一=0 ... 星期日=6）
 	weekdayOffset := -1
 	for i, w := range weekdays {
 		if w == weekday {
@@ -152,113 +157,77 @@ func ParseIdleClassrooms(body []byte, weekday string, section string, currentWee
 		return nil, nil
 	}
 
-	// 计算所有目标单元格列
-	var targetCellCols []int
-	for _, col := range targetCols {
-		targetCellCols = append(targetCellCols, col+weekdayOffset*6)
+	// 目标节次在首日中的列索引（纯计算，无需遍历表头）
+	from, to := parseSectionRange(section)
+	if from <= 0 {
+		return nil, nil
 	}
+	day0Cols := make([]int, 0, len(sectionTagRanges))
+	for i, g := range sectionTagRanges {
+		if g.to >= from && g.from <= to {
+			day0Cols = append(day0Cols, i+1) // 列索引 = 标签下标 + 1
+		}
+	}
+	if len(day0Cols) == 0 {
+		return nil, nil
+	}
+
+	colOffset := weekdayOffset * 6
+	maxCol := day0Cols[len(day0Cols)-1] + colOffset
 
 	var idleRooms []string
 	doc.Find("#kbtable tr").Each(func(rowIdx int, row *goquery.Selection) {
-		if rowIdx < 2 {
+		if rowIdx < 2 { // 表头两行
 			return
 		}
 		tds := row.Find("td")
-		if tds.Length() == 0 {
+		if tds.Length() <= maxCol {
 			return
 		}
-
-		room := strings.TrimSpace(tds.Eq(0).Text())
+		room := strings.TrimSpace(tds.First().Text())
 		if room == "" {
 			return
 		}
-
-		// 教室在所有目标列都空闲才算空
-		isIdle := true
-		for _, cellCol := range targetCellCols {
-			if tds.Length() <= cellCol {
-				isIdle = false
-				break
-			}
-			cell := tds.Eq(cellCol)
-			text := strings.TrimSpace(cell.Text())
-			if text != "" && text != "\u00a0" {
-				// 有课，检查周次
-				if currentWeek > 0 {
-					html, err := cell.Html()
-					if err == nil && htmlWeekRangeContains(html, currentWeek) {
-						isIdle = false
-						break
-					}
-				} else {
-					isIdle = false
-					break
-				}
-			}
-		}
-		if isIdle {
+		if roomIdle(tds, day0Cols, colOffset, currentWeek) {
 			idleRooms = append(idleRooms, room)
 		}
 	})
 	return idleRooms, nil
 }
 
-// resolveSectionCols 解析 section 参数，返回表头第2行中需要检查的列索引列表。
-// 支持格式："0102"（单个）、"01-11"（范围）、"0104"（01到04的简写）。
-func resolveSectionCols(doc *goquery.Document, section string) []int {
-	// 收集表头第2行的列映射，但只取第一天的6列（colIdx 1-6）
-	colMap := make(map[int]string)
-	doc.Find("#kbtable tr").Each(func(rowIdx int, row *goquery.Selection) {
-		if rowIdx != 1 {
-			return
-		}
-		row.Find("td").Each(func(colIdx int, td *goquery.Selection) {
-			if colIdx >= 1 && colIdx <= 6 {
-				colMap[colIdx] = strings.TrimSpace(td.Text())
-			}
-		})
-	})
-	if len(colMap) == 0 {
-		return nil
-	}
-
-	// 节次组 → 覆盖的节次范围
-	sectionGroupRanges := []struct {
-		tag  string
-		from int
-		to   int
-	}{
-		{"0102", 1, 2}, {"0304", 3, 4}, {"0506", 5, 6},
-		{"0708", 7, 8}, {"091011", 9, 11}, {"12", 12, 12},
-	}
-
-	// 解析用户输入的节次范围
-	from, to := parseSectionRange(section)
-	if from <= 0 {
-		return nil
-	}
-
-	// 找出与用户范围有交集的列
-	var cols []int
-	for _, g := range sectionGroupRanges {
-		if g.to < from || g.from > to {
-			continue
-		}
-		for colIdx, tag := range colMap {
-			if tag == g.tag {
-				cols = append(cols, colIdx)
-			}
+// roomIdle 教室在目标列全部空闲才算空。day0Cols 为首日列索引（1-6）。
+func roomIdle(tds *goquery.Selection, day0Cols []int, colOffset, currentWeek int) bool {
+	for _, col := range day0Cols {
+		if !cellIdle(tds.Eq(col+colOffset), currentWeek) {
+			return false
 		}
 	}
-	return cols
+	return true
+}
+
+// cellIdle 单元格空闲判定：无课程块为空；有课但不在当前周也算空。
+// 空检测只查是否存在 .kbcontent1 块，避免拼接整格文本。
+func cellIdle(cell *goquery.Selection, currentWeek int) bool {
+	div := cell.Find(".kbcontent1").First()
+	if div.Length() == 0 {
+		return true
+	}
+	if currentWeek <= 0 {
+		return false
+	}
+	html, err := div.Html()
+	if err != nil {
+		return false // 无法解析课程块，保守视为占用
+	}
+	return !htmlWeekRangeContains(html, currentWeek)
 }
 
 // parseSectionRange 解析节次范围字符串。
 // "0102" → (1,2)  "01-11" → (1,11)  "0104" → (1,4)  "12" → (12,12)  "091011" → (9,11)
 func parseSectionRange(s string) (from, to int) {
-	if i := strings.Index(s, "-"); i >= 0 {
-		from = parseSectionNum(s[:i])
-		to = parseSectionNum(s[i+1:])
+	if before, after, ok := strings.Cut(s, "-"); ok {
+		from = parseSectionNum(before)
+		to = parseSectionNum(after)
 		return
 	}
 
