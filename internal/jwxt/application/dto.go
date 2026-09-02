@@ -59,6 +59,12 @@ type JwxtCourseScheduleQueryRequest = domain.JwxtCourseScheduleQueryRequest
 // JwxtScheduleTableItem 实体课表单条记录（application 层别名）
 type JwxtScheduleTableItem = domain.JwxtScheduleTableItem
 
+// IdleClassroomRequest 空教室查询请求（application 层别名）
+type IdleClassroomRequest = domain.IdleClassroomRequest
+
+// IdleClassroomResponse 空教室查询响应（application 层别名）
+type IdleClassroomResponse = domain.IdleClassroomResponse
+
 // ---------- 对外暴露别名 ----------
 // （方便 interfaces 层引用领域类型，无需跨层 import domain）
 
