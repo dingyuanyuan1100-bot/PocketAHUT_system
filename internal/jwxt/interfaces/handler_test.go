@@ -288,6 +288,14 @@ func (c *stubJwxtCache) SetRankingProof(context.Context, string, any, time.Durat
 	return nil
 }
 
+func (c *stubJwxtCache) GetBuildingSchedule(_ context.Context, _, _, _ string, dest any) error {
+	return nil
+}
+
+func (c *stubJwxtCache) SetBuildingSchedule(context.Context, string, string, string, any, time.Duration) error {
+	return nil
+}
+
 var _ jwxtCache.JwxtCacheRepoInterface = (*stubJwxtCache)(nil)
 
 // ---------- 测试辅助 ----------

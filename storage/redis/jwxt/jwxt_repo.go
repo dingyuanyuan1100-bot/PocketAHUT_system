@@ -55,3 +55,13 @@ func (r *JwxtCacheRepo) GetRankingProof(ctx context.Context, userID string, dest
 func (r *JwxtCacheRepo) SetRankingProof(ctx context.Context, userID string, val any, ttl time.Duration) error {
 	return r.rc.SetJSONf(ctx, val, ttl, rankingProofKeyPrefix, userID)
 }
+
+const buildingScheduleKeyPrefix = "cache:jwxt:building_schedule:%s:%s:%s"
+
+func (r *JwxtCacheRepo) GetBuildingSchedule(ctx context.Context, campusID, buildingID, semester string, dest any) error {
+	return r.rc.GetJSONf(ctx, dest, buildingScheduleKeyPrefix, campusID, buildingID, semester)
+}
+
+func (r *JwxtCacheRepo) SetBuildingSchedule(ctx context.Context, campusID, buildingID, semester string, val any, ttl time.Duration) error {
+	return r.rc.SetJSONf(ctx, val, ttl, buildingScheduleKeyPrefix, campusID, buildingID, semester)
+}

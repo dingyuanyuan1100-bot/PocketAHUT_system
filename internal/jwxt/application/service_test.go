@@ -357,6 +357,19 @@ func (c *stubJwxtCache) SetRankingProof(context.Context, string, any, time.Durat
 	return c.setErr
 }
 
+func (c *stubJwxtCache) GetBuildingSchedule(_ context.Context, _, _, _ string, dest any) error {
+	c.getCalls.Add(1)
+	if c.getErr != nil {
+		return c.getErr
+	}
+	return nil
+}
+
+func (c *stubJwxtCache) SetBuildingSchedule(context.Context, string, string, string, any, time.Duration) error {
+	c.setCalls.Add(1)
+	return c.setErr
+}
+
 var _ jwxtCache.JwxtCacheRepoInterface = (*stubJwxtCache)(nil)
 
 // newDirectService 构造直连模式 Service（vpnSession=nil）。
