@@ -213,10 +213,10 @@ func TestScanDeviceSuccess(t *testing.T) {
 	assert.Equal(t, "单路控水", result.ModeName)
 	assert.True(t, result.Online)
 
-	// 会话按校园账号 acc1 缓存
+	// 会话按后端 userID 缓存
 	require.Len(t, cache.sessions, 1)
-	assert.NotNil(t, cache.sessions["acc1"])
-	assert.Equal(t, "https://88wise.com/am/test?b=123&i=456", cache.portals["acc1"])
+	assert.NotNil(t, cache.sessions["u1"])
+	assert.Equal(t, "https://88wise.com/am/test?b=123&i=456", cache.portals["u1"])
 }
 
 func TestScanDeviceReusesCachedSession(t *testing.T) {
@@ -234,13 +234,13 @@ func TestScanDeviceReusesCachedSession(t *testing.T) {
 		t.Fatal("有缓存会话时不应重新登录")
 		return nil, nil
 	}
-	cache.sessions["acc1"] = newSession()
+	cache.sessions["u1"] = newSession()
 
 	result, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", "https://88wise.com/am/new")
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
 	// 换了设备，portal 应更新
-	assert.Equal(t, "https://88wise.com/am/new", cache.portals["acc1"])
+	assert.Equal(t, "https://88wise.com/am/new", cache.portals["u1"])
 }
 
 func TestScanDeviceCASLoginPath(t *testing.T) {
@@ -359,7 +359,7 @@ func TestEnsureSessionUsesCachedSessionWithoutCASLogin(t *testing.T) {
 		calls++
 		return "cas-token", nil
 	})
-	cache.sessions["acc1"] = newSession()
+	cache.sessions["u1"] = newSession()
 
 	_, appErr := svc.ensureSession(context.Background(), &identity{account: "acc1", password: "pass1"}, "u1", "")
 	require.Nil(t, appErr)
@@ -381,13 +381,13 @@ func TestScanDeviceReusesCachedSessionWithoutCASLogin(t *testing.T) {
 			}, nil
 		},
 	}
-	cache.sessions["acc1"] = newSession()
+	cache.sessions["u1"] = newSession()
 
 	result, appErr := svc.ScanDevice(context.Background(), "u1", "", "https://88wise.com/am/new")
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
 	assert.Equal(t, 0, calls, "会话缓存命中时再次扫码不应触发 CAS 登录")
-	assert.Equal(t, "https://88wise.com/am/new", cache.portals["acc1"])
+	assert.Equal(t, "https://88wise.com/am/new", cache.portals["u1"])
 }
 
 func TestScanDeviceUnboundAccount(t *testing.T) {
@@ -422,7 +422,7 @@ func TestPaySuccess(t *testing.T) {
 	}
 	cache := newStubSessionCache()
 	svc := newTestService(t, gw, cache)
-	cache.sessions["acc1"] = newSession()
+	cache.sessions["u1"] = newSession()
 
 	result, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 0})
 	assert.Nil(t, appErr)
@@ -445,7 +445,7 @@ func TestPayInvalidOption(t *testing.T) {
 	}
 	cache := newStubSessionCache()
 	svc := newTestService(t, gw, cache)
-	cache.sessions["acc1"] = newSession()
+	cache.sessions["u1"] = newSession()
 
 	result, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 99})
 	assert.NotNil(t, appErr)
@@ -471,7 +471,7 @@ func TestPayAlipayType(t *testing.T) {
 	}
 	cache := newStubSessionCache()
 	svc := newTestService(t, gw, cache)
-	cache.sessions["acc1"] = newSession()
+	cache.sessions["u1"] = newSession()
 
 	result, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 0, PayType: "alipay"})
 	assert.Nil(t, appErr)
@@ -498,7 +498,7 @@ func TestTodayOrdersSuccess(t *testing.T) {
 	}
 	cache := newStubSessionCache()
 	svc := newTestService(t, gw, cache)
-	cache.sessions["acc1"] = newSession()
+	cache.sessions["u1"] = newSession()
 
 	result, appErr := svc.TodayOrders(context.Background(), "u1", "header-token")
 	require.Nil(t, appErr)
@@ -530,7 +530,7 @@ func TestCtrlOrderPortUpstreamError(t *testing.T) {
 	}
 	cache := newStubSessionCache()
 	svc := newTestService(t, gw, cache)
-	cache.sessions["acc1"] = newSession()
+	cache.sessions["u1"] = newSession()
 
 	appErr := svc.CtrlOrderPort(context.Background(), "u1", "header-token", &wiseDomain.CmdCtrlOrderPortRequest{
 		Serial: "S1", OrderAct: wiseDomain.OrderActStop,

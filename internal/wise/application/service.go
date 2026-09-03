@@ -58,7 +58,7 @@ func NewService(client WiseGateway, sessionCache wiseCache.SessionCacheRepoInter
 
 // ---------- 身份与会话管理 ----------
 
-// identity 用户身份上下文：校园账号 + 密码，作为会话缓存 key 和 CAS 登录凭证。
+// identity 用户身份上下文：校园账号 + 密码，作为 CAS 登录凭证。
 type identity struct {
 	account  string
 	password string
@@ -107,20 +107,20 @@ func (s *Service) loginByCASWithRetry(ctx context.Context, account, password str
 }
 
 // getSession 读取缓存会话，未命中返回 (nil, nil)。
-func (s *Service) getSession(ctx context.Context, account string) (*wiseDomain.Session, error) {
-	return s.sessionCache.GetSession(ctx, account)
+func (s *Service) getSession(ctx context.Context, userID string) (*wiseDomain.Session, error) {
+	return s.sessionCache.GetSession(ctx, userID)
 }
 
 // login 建立新会话并写入缓存（含持久化 portal，供后续过期重登录）。
-func (s *Service) login(ctx context.Context, account, token, portalURL string) (*wiseDomain.Session, *apperror.AppError) {
+func (s *Service) login(ctx context.Context, userID, token, portalURL string) (*wiseDomain.Session, *apperror.AppError) {
 	sess, err := s.client.Login(ctx, portalURL, token)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "建立88wise会话失败", err)
 	}
-	if err := s.sessionCache.SetSession(ctx, account, sess, sessionTTL); err != nil {
+	if err := s.sessionCache.SetSession(ctx, userID, sess, sessionTTL); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "缓存会话失败", err)
 	}
-	if err := s.sessionCache.SetPortal(ctx, account, portalURL, portalTTL); err != nil {
+	if err := s.sessionCache.SetPortal(ctx, userID, portalURL, portalTTL); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "缓存portal失败", err)
 	}
 	return sess, nil
@@ -129,13 +129,13 @@ func (s *Service) login(ctx context.Context, account, token, portalURL string) (
 // ensureSession 保证存在有效会话：缓存命中直接用，否则用缓存的 portal 自动重登录；
 // 从未扫码（无缓存 portal）时返回「请先扫码建立会话」错误。
 func (s *Service) ensureSession(ctx context.Context, id *identity, userID, headerToken string) (*wiseDomain.Session, *apperror.AppError) {
-	if sess, err := s.getSession(ctx, id.account); err != nil {
+	if sess, err := s.getSession(ctx, userID); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取会话缓存失败", err)
 	} else if sess != nil {
 		return sess, nil
 	}
 
-	portal, err := s.sessionCache.GetPortal(ctx, id.account)
+	portal, err := s.sessionCache.GetPortal(ctx, userID)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取portal缓存失败", err)
 	}
@@ -146,7 +146,7 @@ func (s *Service) ensureSession(ctx context.Context, id *identity, userID, heade
 	if appErr != nil {
 		return nil, appErr
 	}
-	return s.login(ctx, id.account, token, portal)
+	return s.login(ctx, userID, token, portal)
 }
 
 // ---------- 公开接口 ----------
@@ -168,7 +168,7 @@ func (s *Service) ScanDevice(ctx context.Context, userID, headerToken, portalURL
 	if appErr != nil {
 		return nil, appErr
 	}
-	sess, err := s.getSession(ctx, id.account)
+	sess, err := s.getSession(ctx, userID)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取会话缓存失败", err)
 	}
@@ -177,11 +177,11 @@ func (s *Service) ScanDevice(ctx context.Context, userID, headerToken, portalURL
 		if appErr != nil {
 			return nil, appErr
 		}
-		sess, appErr = s.login(ctx, id.account, token, portalURL)
+		sess, appErr = s.login(ctx, userID, token, portalURL)
 		if appErr != nil {
 			return nil, appErr
 		}
-	} else if err := s.sessionCache.SetPortal(ctx, id.account, portalURL, portalTTL); err != nil {
+	} else if err := s.sessionCache.SetPortal(ctx, userID, portalURL, portalTTL); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "缓存portal失败", err)
 	}
 
