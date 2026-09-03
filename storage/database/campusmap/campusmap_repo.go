@@ -10,9 +10,9 @@ import (
 
 // PlaceFilter 地点的查询过滤条件
 type PlaceFilter struct {
-	CampusID, CategoryID int    // 按校区 / 分类筛选
-	Keyword, Status      string // 关键词模糊搜索 / 状态筛选
-	Page, Size           int    // 分页
+	CampusID, CategoryID int     // 按校区 / 分类筛选
+	Keyword, Status      string  // 关键词模糊搜索 / 状态筛选
+	Page, Size           int     // 分页
 	MinLat, MaxLat       float64 // 纬度范围
 	MinLng, MaxLng       float64 // 经度范围
 }
@@ -72,7 +72,20 @@ func (r *Repo) placeScope(f PlaceFilter) func(db *gorm.DB) *gorm.DB {
 		}
 		if keyword := strings.TrimSpace(f.Keyword); keyword != "" {
 			pattern := "%" + keyword + "%"
-			tx = tx.Where("map_places.name ILIKE ? OR map_places.description ILIKE ?", pattern, pattern)
+			tx = tx.Where(`(
+				map_places.name ILIKE ?
+				OR EXISTS (
+					SELECT 1
+					FROM jsonb_array_elements_text(
+						CASE
+							WHEN jsonb_typeof(map_places.aliases) = 'array' THEN map_places.aliases
+							ELSE '[]'::jsonb
+						END
+					) AS place_alias(value)
+					WHERE place_alias.value ILIKE ?
+				)
+				OR map_places.description ILIKE ?
+			)`, pattern, pattern, pattern)
 		}
 		if f.MinLat != 0 || f.MaxLat != 0 || f.MinLng != 0 || f.MaxLng != 0 {
 			tx = tx.Where("map_places.latitude BETWEEN ? AND ? AND map_places.longitude BETWEEN ? AND ?", f.MinLat, f.MaxLat, f.MinLng, f.MaxLng)

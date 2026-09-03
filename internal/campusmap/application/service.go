@@ -72,10 +72,14 @@ func (s *Service) Bootstrap(ctx context.Context) (*BootstrapVO, error) {
 
 // toPlaceSummary 将 Place 模型转换为前端使用的摘要 VO
 func toPlaceSummary(p campusmapDB.Place) PlaceSummaryVO {
+	aliases := p.Aliases
+	if aliases == nil {
+		aliases = []string{}
+	}
 	return PlaceSummaryVO{
 		ID: p.ID, CampusID: p.CampusID, CategoryID: p.CategoryID,
 		CategoryName: p.Category.Name, CategoryIcon: p.Category.Icon,
-		CategoryColor: p.Category.Color, Name: p.Name, Aliases: p.Aliases,
+		CategoryColor: p.Category.Color, Name: p.Name, Aliases: aliases,
 		Description: p.Description, Latitude: p.Latitude, Longitude: p.Longitude,
 		CoverURL: p.ImageURL,
 	}
