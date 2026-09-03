@@ -371,3 +371,19 @@ func TestGetCourseWorks(t *testing.T) {
 		assertAppError(t, err, apperror.ErrCodeBadRequest)
 	})
 }
+
+// TestGetCoursesCacheHitSkipsCredResolve 回归：缓存命中时不应查表解析子系统凭证（延迟解析）。
+func TestGetCoursesCacheHitSkipsCredResolve(t *testing.T) {
+	// 若缓存命中路径触发 resolve，会因 DB 不可用而失败；能成功即证明未查表。
+	userRepo := &stubExtUserRepo{userErr: errors.New("db down")}
+	credRepo := newStubSysCredRepo()
+	credRepo.store["u1|chaoxing"] = &extSysUserCache.SysCredential{Token: cookiesJSON(t, map[string]string{"cx_cookie": "v1"})}
+	gw := &stubChaoxingGateway{
+		fetchCourses: []byte(`<html><ul><li courseId="1001" clazzId="2001" personId="3001"><span class="course-name" title="高数">高数</span></li></ul></html>`),
+	}
+	svc := newChaoxingService(gw, userRepo, credRepo)
+
+	resp, err := svc.GetCourses(context.Background(), "u1")
+	require.NoError(t, err)
+	require.Len(t, resp.Courses, 1)
+}

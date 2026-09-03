@@ -375,7 +375,7 @@ func TestEnsureSessionUsesCachedSessionWithoutCASLogin(t *testing.T) {
 	})
 	cache.sessions["u1"] = newSession()
 
-	_, appErr := svc.ensureSession(context.Background(), &identity{account: "acc1", password: "pass1"}, "u1", "")
+	_, appErr := svc.ensureSession(context.Background(), "u1", "")
 	require.Nil(t, appErr)
 	assert.Equal(t, 0, calls, "会话缓存命中时不应触发 CAS 登录")
 }
@@ -551,4 +551,21 @@ func TestCtrlOrderPortUpstreamError(t *testing.T) {
 	})
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
+}
+
+// TestCtrlOrderPortCachedSessionSkipsCredResolve 回归：会话缓存命中时不应查表解析子系统账号。
+func TestCtrlOrderPortCachedSessionSkipsCredResolve(t *testing.T) {
+	// 若缓存命中仍触发 resolve，会因 DB 不可用（未绑定）而失败；能成功即证明未查表。
+	resolver := credential.NewResolver(&stubExtUserRepo{err: errors.New("record not found")})
+	cache := newStubSessionCache()
+	cache.sessions["u1"] = newSession()
+	gw := &stubWiseGateway{
+		cmdCtrlOrderPortFunc: func(_ context.Context, _ *wiseDomain.CmdCtrlOrderPortRequest, _ map[string]string) error { return nil },
+	}
+	svc := NewService(gw, cache, newStubSysCredRepo(), &stubCASLoginer{}, resolver)
+
+	appErr := svc.CtrlOrderPort(context.Background(), "u1", "header-token", &wiseDomain.CmdCtrlOrderPortRequest{
+		Serial: "S1", OrderAct: wiseDomain.OrderActStop,
+	})
+	require.Nil(t, appErr)
 }

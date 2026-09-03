@@ -132,7 +132,7 @@ func (s *Service) login(ctx context.Context, userID, token, portalURL string) (*
 
 // ensureSession 保证存在有效会话：缓存命中直接用，否则用缓存的 portal 自动重登录；
 // 从未扫码（无缓存 portal）时返回「请先扫码建立会话」错误。
-func (s *Service) ensureSession(ctx context.Context, id *identity, userID, headerToken string) (*wiseDomain.Session, *apperror.AppError) {
+func (s *Service) ensureSession(ctx context.Context, userID, headerToken string) (*wiseDomain.Session, *apperror.AppError) {
 	if sess, err := s.getSession(ctx, userID); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取会话缓存失败", err)
 	} else if sess != nil {
@@ -145,6 +145,10 @@ func (s *Service) ensureSession(ctx context.Context, id *identity, userID, heade
 	}
 	if portal == "" {
 		return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "请先扫码建立会话")
+	}
+	id, appErr := s.resolveIdentity(ctx, userID)
+	if appErr != nil {
+		return nil, appErr
 	}
 	token, appErr := s.resolveToken(ctx, id, userID, headerToken)
 	if appErr != nil {
@@ -168,15 +172,15 @@ type DeviceInfo struct {
 
 // ScanDevice 扫码识别设备，是唯一需要 portal（扫码 URL）的入口，并负责建立/复用会话。
 func (s *Service) ScanDevice(ctx context.Context, userID, headerToken, portalURL string) (*DeviceInfo, *apperror.AppError) {
-	id, appErr := s.resolveIdentity(ctx, userID)
-	if appErr != nil {
-		return nil, appErr
-	}
 	sess, err := s.getSession(ctx, userID)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取会话缓存失败", err)
 	}
 	if sess == nil {
+		id, appErr := s.resolveIdentity(ctx, userID)
+		if appErr != nil {
+			return nil, appErr
+		}
 		token, appErr := s.resolveToken(ctx, id, userID, headerToken)
 		if appErr != nil {
 			return nil, appErr
@@ -219,11 +223,7 @@ type PayResult struct {
 
 // Pay 发起一卡通支付，返回订单号。
 func (s *Service) Pay(ctx context.Context, userID, headerToken string, req *PayRequest) (*PayResult, *apperror.AppError) {
-	id, appErr := s.resolveIdentity(ctx, userID)
-	if appErr != nil {
-		return nil, appErr
-	}
-	sess, appErr := s.ensureSession(ctx, id, userID, headerToken)
+	sess, appErr := s.ensureSession(ctx, userID, headerToken)
 	if appErr != nil {
 		return nil, appErr
 	}
@@ -291,11 +291,7 @@ type OrderVO struct {
 
 // CtrlOrderPort 控制设备端口（开始/暂停/结束）
 func (s *Service) CtrlOrderPort(ctx context.Context, userID, headerToken string, req *wiseDomain.CmdCtrlOrderPortRequest) *apperror.AppError {
-	id, appErr := s.resolveIdentity(ctx, userID)
-	if appErr != nil {
-		return appErr
-	}
-	sess, appErr := s.ensureSession(ctx, id, userID, headerToken)
+	sess, appErr := s.ensureSession(ctx, userID, headerToken)
 	if appErr != nil {
 		return appErr
 	}
@@ -307,11 +303,7 @@ func (s *Service) CtrlOrderPort(ctx context.Context, userID, headerToken string,
 
 // TodayOrders 查询当日订单
 func (s *Service) TodayOrders(ctx context.Context, userID, headerToken string) ([]OrderVO, *apperror.AppError) {
-	id, appErr := s.resolveIdentity(ctx, userID)
-	if appErr != nil {
-		return nil, appErr
-	}
-	sess, appErr := s.ensureSession(ctx, id, userID, headerToken)
+	sess, appErr := s.ensureSession(ctx, userID, headerToken)
 	if appErr != nil {
 		return nil, appErr
 	}
