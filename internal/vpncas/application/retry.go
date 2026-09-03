@@ -29,7 +29,7 @@ func (s *Service) Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error
 		vpnCookies := cookies
 		if vpnCookies == nil {
 			var err error
-			vpnCookies, err = s.EnsureSession(ctx, req.VpnUser, req.VpnPass)
+			vpnCookies, err = s.EnsureSession(ctx, req.UserID, req.VpnUser, req.VpnPass)
 			if err != nil {
 				return nil, err
 			}
@@ -42,7 +42,7 @@ func (s *Service) Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error
 
 		// VPN 会话失效：丢弃调用方 cookies，清凭证后下轮 EnsureSession 自动重登
 		if vpncasParser.IsVpnLoginPage(body) {
-			if err := s.sysCredRepo.Delete(ctx, req.VpnUser, extSysUserCache.VpnCasSysCode); err != nil {
+			if err := s.sysCredRepo.Delete(ctx, req.UserID, extSysUserCache.VpnCasSysCode); err != nil {
 				logger.SysError("清除过期 VPN 凭证失败: " + err.Error())
 			}
 			cookies = nil
@@ -58,10 +58,10 @@ func (s *Service) Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error
 			if err != nil {
 				return nil, err
 			}
-			// ReLogin 返回含业务会话的合并 cookies。显式持久化到 VPN 账号条目，
+			// ReLogin 返回含业务会话的合并 cookies。显式持久化到用户条目，
 			// 下一轮用合并后的 cookies 继续；不依赖 ReLogin 内部的隐式持久化副作用。
 			if len(freshCookies) > 0 {
-				if err := s.SaveCookiesWithCode(ctx, req.VpnUser, extSysUserCache.VpnCasSysCode, freshCookies); err != nil {
+				if err := s.SaveCookiesWithCode(ctx, req.UserID, extSysUserCache.VpnCasSysCode, freshCookies); err != nil {
 					return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "保存重登会话失败", err)
 				}
 				maps.Copy(vpnCookies, freshCookies)

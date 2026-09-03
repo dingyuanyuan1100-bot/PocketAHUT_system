@@ -29,7 +29,7 @@ func TestCasCoordinatorJwxtSSOBody(t *testing.T) {
 	svc, _ := newTestService(stub, repo)
 	coord := newCasCoordinator(svc)
 
-	body, err := coord.jwxtSSOBody(context.Background(), "vpnU", "vpnP", validVPNCookies())
+	body, err := coord.jwxtSSOBody(context.Background(), "vpnU", "vpnU", "vpnP", validVPNCookies())
 	if err != nil {
 		t.Fatalf("jwxtSSOBody err: %v", err)
 	}
@@ -57,7 +57,7 @@ func TestCasCoordinatorJwxtAppSSOBody(t *testing.T) {
 	svc, _ := newTestService(stub, repo)
 	coord := newCasCoordinator(svc)
 
-	body, err := coord.jwxtAppSSOBody(context.Background(), "vpnU", "vpnP")
+	body, err := coord.jwxtAppSSOBody(context.Background(), "vpnU", "vpnU", "vpnP")
 	if err != nil {
 		t.Fatalf("jwxtAppSSOBody err: %v", err)
 	}
@@ -88,7 +88,7 @@ func TestLoginAndSyncPersists(t *testing.T) {
 	}}
 	svc, _ := newTestService(stub, repo)
 
-	got, err := svc.LoginAndSync(context.Background(), LoginSyncRequest{VpnUser: "vpnU", VpnPass: "vpnP", SysCode: extSysUserCache.DrComSysCode})
+	got, err := svc.LoginAndSync(context.Background(), LoginSyncRequest{UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", SysCode: extSysUserCache.DrComSysCode})
 	if err != nil {
 		t.Fatalf("LoginAndSync err: %v", err)
 	}
@@ -108,7 +108,7 @@ func TestLoginAndSyncPersists(t *testing.T) {
 // TestLoginAndSyncUnknownSysCode 未知 sysCode 应显式返回错误。
 func TestLoginAndSyncUnknownSysCode(t *testing.T) {
 	svc, _ := newTestService(&flowGatewayStub{}, newMemSysCredRepo())
-	if _, err := svc.LoginAndSync(context.Background(), LoginSyncRequest{VpnUser: "u", VpnPass: "p", SysCode: "no-such-sys"}); err == nil {
+	if _, err := svc.LoginAndSync(context.Background(), LoginSyncRequest{UserID: "u", VpnUser: "u", VpnPass: "p", SysCode: "no-such-sys"}); err == nil {
 		t.Fatal("未知 sysCode 应返回错误")
 	}
 }

@@ -11,6 +11,6 @@ import (
 
 // Provide 注册 88wise 模块路由
 func Provide(cf *client.ClientFactory, casClient *client.CasClient, credResolver *credential.Resolver, sessionCache wiseCache.SessionCacheRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface) router.Registrant {
-	svc := wiseApp.NewService(cf.NewWiseClient(), sessionCache, casClient, credResolver, sysCredRepo)
+	svc := wiseApp.NewService(cf.NewWiseClient(), sessionCache, sysCredRepo, casClient, credResolver)
 	return RegisterRoutes(NewHandler(svc))
 }

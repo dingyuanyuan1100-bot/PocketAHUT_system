@@ -14,7 +14,7 @@ import (
 
 // DrComGateway Dr.COM 代理能力（由 vpncas 包的 DrComAdapter 实现）。
 type DrComGateway interface {
-	DrComRequest(ctx context.Context, vpnUser, vpnPass, method, path string, queryParams url.Values) ([]byte, error)
+	DrComRequest(ctx context.Context, userID, vpnUser, vpnPass, method, path string, queryParams url.Values) ([]byte, error)
 }
 
 // Service 校园网自助服务业务层
@@ -40,7 +40,7 @@ func (s *Service) GetAccountStatus(ctx context.Context, userID string) (*domain.
 	if err != nil {
 		return nil, err
 	}
-	body, err := s.drcom.DrComRequest(ctx, vpnUser, vpnPass, "GET", "/Self/dashboard", nil)
+	body, err := s.drcom.DrComRequest(ctx, userID, vpnUser, vpnPass, "GET", "/Self/dashboard", nil)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询账户状态失败", err)
 	}
@@ -60,7 +60,7 @@ func (s *Service) GetLoginHistory(ctx context.Context, userID string) ([]domain.
 	q := url.Values{}
 	q.Set("order", "asc")
 	q.Set("t", "0.1")
-	body, err := s.drcom.DrComRequest(ctx, vpnUser, vpnPass, "GET", "/Self/dashboard/getLoginHistory", q)
+	body, err := s.drcom.DrComRequest(ctx, userID, vpnUser, vpnPass, "GET", "/Self/dashboard/getLoginHistory", q)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询上网记录失败", err)
 	}
@@ -80,7 +80,7 @@ func (s *Service) GetOnlineDevices(ctx context.Context, userID string) ([]domain
 	q := url.Values{}
 	q.Set("order", "asc")
 	q.Set("t", "0.1")
-	body, err := s.drcom.DrComRequest(ctx, vpnUser, vpnPass, "GET", "/Self/dashboard/getOnlineList", q)
+	body, err := s.drcom.DrComRequest(ctx, userID, vpnUser, vpnPass, "GET", "/Self/dashboard/getOnlineList", q)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询在线设备失败", err)
 	}
@@ -97,7 +97,7 @@ func (s *Service) GetBoundDevices(ctx context.Context, userID string) ([]domain.
 	if err != nil {
 		return nil, err
 	}
-	body, err := s.drcom.DrComRequest(ctx, vpnUser, vpnPass, "GET", "/Self/service/myMac", nil)
+	body, err := s.drcom.DrComRequest(ctx, userID, vpnUser, vpnPass, "GET", "/Self/service/myMac", nil)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询绑定设备失败", err)
 	}
@@ -116,7 +116,7 @@ func (s *Service) ForceOffline(ctx context.Context, userID, sessionID string) (*
 	}
 	q := url.Values{}
 	q.Set("sessionid", sessionID)
-	body, err := s.drcom.DrComRequest(ctx, vpnUser, vpnPass, "GET", "/Self/dashboard/tooffline", q)
+	body, err := s.drcom.DrComRequest(ctx, userID, vpnUser, vpnPass, "GET", "/Self/dashboard/tooffline", q)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "强制离线失败", err)
 	}

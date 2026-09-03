@@ -19,7 +19,7 @@ func (s *Service) finalizeBind(ctx context.Context, userID, sysUserAccount, pass
 	if appErr := s.credResolver.Save(ctx, userID, extSysUserCache.JwxtSysCode, sysUserAccount, password); appErr != nil {
 		return nil, appErr
 	}
-	if err := s.credMgr.Save(ctx, sysUserAccount, &client.CachedCredential{Cookies: cookies}); err != nil {
+	if err := s.credMgr.Save(ctx, userID, &client.CachedCredential{Cookies: cookies}); err != nil {
 		logger.SysError("存储凭证失败: " + err.Error())
 	}
 
@@ -39,7 +39,7 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 
 	// 全局强制 VPN：只走 VPN 登录，未绑定 VPN 时明确报错，不直连兜底
 	if s.forceVpn {
-		cookies, err := s.vpnLogin(ctx, sysUserAccount, password)
+		cookies, err := s.vpnLogin(ctx, userID, sysUserAccount, password)
 		if err != nil {
 			return nil, err
 		}
@@ -47,14 +47,14 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 	}
 
 	// 如果已有 VPN 绑定，优先通过 VPN 登录；智慧校园未绑定或失败时兜底直连
-	vpnAccount, _, vpnCredErr := s.credResolver.ResolveByUsername(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
+	_, _, vpnCredErr := s.credResolver.ResolveByUsername(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if vpnCredErr == nil {
-		cookies, loginErr := s.vpnLogin(ctx, sysUserAccount, password)
+		cookies, loginErr := s.vpnLogin(ctx, userID, sysUserAccount, password)
 		if loginErr == nil {
 			return s.finalizeBind(ctx, userID, sysUserAccount, password, cookies)
 		}
 		// VPN 登录失败（如密码过期/凭据无效），清除残留 VPN 凭据，避免下次优先重试
-		if err := s.sysCredRepo.Delete(ctx, vpnAccount, extSysUserCache.VpnCasSysCode); err != nil {
+		if err := s.sysCredRepo.Delete(ctx, userID, extSysUserCache.VpnCasSysCode); err != nil {
 			logger.SysError("清除残留 VPN 凭据失败: " + err.Error())
 		}
 	}
@@ -67,7 +67,7 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 }
 
 // vpnLogin 通过 VPN adapter 完成登录（SSO 优先，表单回退）
-func (s *Service) vpnLogin(ctx context.Context, sysUserAccount, password string) (map[string]string, error) {
+func (s *Service) vpnLogin(ctx context.Context, userID, sysUserAccount, password string) (map[string]string, error) {
 	if s.vpnAdapter == nil {
 		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "智慧校园服务未初始化")
 	}
@@ -75,5 +75,5 @@ func (s *Service) vpnLogin(ctx context.Context, sysUserAccount, password string)
 	if err != nil {
 		return nil, err
 	}
-	return s.vpnAdapter.LoginVPN(ctx, sysUserAccount, password, vpnUser, vpnPass)
+	return s.vpnAdapter.LoginVPN(ctx, userID, sysUserAccount, password, vpnUser, vpnPass)
 }

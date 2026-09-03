@@ -218,7 +218,7 @@ func TestLoginPersistsCookies(t *testing.T) {
 	svc, _ := newTestService(stub, repo)
 	_ = NewJwxtAppAdapter(svc)
 
-	if err := svc.Login(context.Background(), "u", "p"); err != nil {
+	if err := svc.Login(context.Background(), "u", "u", "p"); err != nil {
 		t.Fatalf("Login err: %v", err)
 	}
 	cred, err := repo.Get(context.Background(), "u", extSysUserCache.VpnCasSysCode)
@@ -232,7 +232,7 @@ func TestLoginFlowErrorPropagates(t *testing.T) {
 		return nil, errors.New("upstream down")
 	}}
 	svc, _ := newTestService(stub, newMemSysCredRepo())
-	if err := svc.Login(context.Background(), "u", "p"); err == nil {
+	if err := svc.Login(context.Background(), "u", "u", "p"); err == nil {
 		t.Fatal("上游失败应向上返回错误")
 	}
 }
@@ -243,7 +243,7 @@ func TestSyncCookies(t *testing.T) {
 	}}
 	svc, _ := newTestService(stub, newMemSysCredRepo())
 
-	got := svc.SyncCookies(context.Background(), "u", "p", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/")
+	got := svc.SyncCookies(context.Background(), "u", "u", "p", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/")
 	if got["JSESSIONID"] != "abc" {
 		t.Errorf("SyncCookies 应返回同步后的 cookie, got %v", got)
 	}
@@ -263,7 +263,7 @@ func TestEnsureSessionUsesCachedCookies(t *testing.T) {
 	svc, _ := newTestService(stub, repo)
 	_ = NewJwxtAppAdapter(svc)
 
-	cookies, err := svc.EnsureSession(context.Background(), "u", "p")
+	cookies, err := svc.EnsureSession(context.Background(), "u", "u", "p")
 	if err != nil {
 		t.Fatalf("EnsureSession err: %v", err)
 	}
@@ -296,7 +296,7 @@ func TestEnsureSessionReturnsIndependentCopy(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			<-start
-			c, err := svc.EnsureSession(context.Background(), "u", "p")
+			c, err := svc.EnsureSession(context.Background(), "u", "u", "p")
 			if err == nil {
 				results[i] = c
 			}
@@ -336,7 +336,7 @@ func TestEnsureSessionConcurrentWriters(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			cookies, err := svc.EnsureSession(context.Background(), "u", "p")
+			cookies, err := svc.EnsureSession(context.Background(), "u", "u", "p")
 			if err != nil {
 				return
 			}
@@ -355,7 +355,7 @@ func TestEnsureSessionNoCredTriggersLogin(t *testing.T) {
 	}}
 	svc, _ := newTestService(stub, newMemSysCredRepo())
 
-	cookies, err := svc.EnsureSession(context.Background(), "u", "p")
+	cookies, err := svc.EnsureSession(context.Background(), "u", "u", "p")
 	if err != nil {
 		t.Fatalf("EnsureSession err: %v", err)
 	}
@@ -379,7 +379,7 @@ func TestEnsureSessionExpiredTriggersLogin(t *testing.T) {
 	svc, _ := newTestService(stub, repo)
 	_ = NewJwxtAppAdapter(svc)
 
-	if _, err := svc.EnsureSession(context.Background(), "u", "p"); err != nil {
+	if _, err := svc.EnsureSession(context.Background(), "u", "u", "p"); err != nil {
 		t.Fatalf("EnsureSession err: %v", err)
 	}
 	if stub.loginCount != 1 {
@@ -399,7 +399,7 @@ func TestEnsureSessionParseErrorTriggersLogin(t *testing.T) {
 	svc, _ := newTestService(stub, repo)
 	_ = NewJwxtAppAdapter(svc)
 
-	if _, err := svc.EnsureSession(context.Background(), "u", "p"); err != nil {
+	if _, err := svc.EnsureSession(context.Background(), "u", "u", "p"); err != nil {
 		t.Fatalf("EnsureSession err: %v", err)
 	}
 	if stub.loginCount != 1 {
@@ -413,7 +413,7 @@ func TestEnsureSessionLoginFailure(t *testing.T) {
 	}}
 	svc, _ := newTestService(stub, newMemSysCredRepo())
 
-	if _, err := svc.EnsureSession(context.Background(), "u", "p"); err == nil {
+	if _, err := svc.EnsureSession(context.Background(), "u", "u", "p"); err == nil {
 		t.Fatal("登录失败应向上返回错误")
 	}
 }
@@ -426,7 +426,7 @@ func TestReLogin(t *testing.T) {
 	svc, _ := newTestService(stub, repo)
 	_ = NewJwxtAppAdapter(svc)
 
-	if err := svc.reLogin(context.Background(), "u", "p"); err != nil {
+	if err := svc.reLogin(context.Background(), "u", "u", "p"); err != nil {
 		t.Fatalf("reLogin err: %v", err)
 	}
 	if stub.loginCount != 1 {
@@ -443,7 +443,7 @@ func TestReLoginErrorPropagates(t *testing.T) {
 		return nil, errors.New("login failed")
 	}}
 	svc, _ := newTestService(stub, newMemSysCredRepo())
-	if err := svc.reLogin(context.Background(), "u", "p"); err == nil {
+	if err := svc.reLogin(context.Background(), "u", "u", "p"); err == nil {
 		t.Fatal("reLogin 失败应向上返回错误")
 	}
 }
@@ -455,7 +455,7 @@ func TestRefreshCookiesMergesFresh(t *testing.T) {
 	svc, _ := newTestService(stub, newMemSysCredRepo())
 
 	cookies := map[string]string{"old": "1"}
-	if err := svc.refreshCookies(context.Background(), "u", "p", cookies); err != nil {
+	if err := svc.refreshCookies(context.Background(), "u", "u", "p", cookies); err != nil {
 		t.Fatalf("refreshCookies err: %v", err)
 	}
 	if cookies[testVpnCookieKey] != "ticket-abc" {
@@ -482,7 +482,7 @@ func TestLoginViaSSOSuccess(t *testing.T) {
 	}
 	_, adapter := newTestService(stub, repo)
 
-	got, err := adapter.loginViaSSO(context.Background(), "vpnU", "vpnP", validVPNCookies())
+	got, err := adapter.loginViaSSO(context.Background(), "vpnU", "vpnU", "vpnP", validVPNCookies())
 	if err != nil {
 		t.Fatalf("loginViaSSO err: %v", err)
 	}
@@ -507,7 +507,7 @@ func TestLoginViaSSOFailsOnLoginPage(t *testing.T) {
 	}
 	_, adapter := newTestService(stub, repo)
 
-	if _, err := adapter.loginViaSSO(context.Background(), "vpnU", "vpnP", validVPNCookies()); err == nil {
+	if _, err := adapter.loginViaSSO(context.Background(), "vpnU", "vpnU", "vpnP", validVPNCookies()); err == nil {
 		t.Fatal("SSO 未生效应返回错误")
 	}
 }
@@ -525,7 +525,7 @@ func TestLoginViaSSOProxyError(t *testing.T) {
 	}
 	_, adapter := newTestService(stub, repo)
 
-	if _, err := adapter.loginViaSSO(context.Background(), "vpnU", "vpnP", validVPNCookies()); err == nil {
+	if _, err := adapter.loginViaSSO(context.Background(), "vpnU", "vpnU", "vpnP", validVPNCookies()); err == nil {
 		t.Fatal("SSO 触发请求失败应向上返回错误")
 	}
 }
@@ -546,7 +546,7 @@ func TestLoginVPNWithCredsSSOPriority(t *testing.T) {
 	}
 	_, adapter := newTestService(stub, repo)
 
-	got, err := adapter.LoginVPN(context.Background(), "account", "pass", "vpnU", "vpnP")
+	got, err := adapter.LoginVPN(context.Background(), "vpnU", "account", "pass", "vpnU", "vpnP")
 	if err != nil {
 		t.Fatalf("loginVPNWithCreds err: %v", err)
 	}
@@ -575,7 +575,7 @@ func TestLoginVPNWithCredsFormFallback(t *testing.T) {
 	}
 	_, adapter := newTestService(stub, repo)
 
-	got, err := adapter.LoginVPN(context.Background(), "account", "pass", "vpnU", "vpnP")
+	got, err := adapter.LoginVPN(context.Background(), "vpnU", "account", "pass", "vpnU", "vpnP")
 	if err != nil {
 		t.Fatalf("loginVPNWithCreds err: %v", err)
 	}
@@ -600,7 +600,7 @@ func TestLoginVPNWithCredsNoPasswordNoFormFallback(t *testing.T) {
 	}
 	_, adapter := newTestService(stub, repo)
 
-	got, err := adapter.LoginVPN(context.Background(), "account", "", "vpnU", "vpnP")
+	got, err := adapter.LoginVPN(context.Background(), "vpnU", "account", "", "vpnU", "vpnP")
 	if err == nil {
 		t.Fatal("password 为空且 SSO 失败应直接报错")
 	}
@@ -630,7 +630,7 @@ func TestLoginViaFormLoginFailed(t *testing.T) {
 	}
 	_, adapter := newTestService(stub, repo)
 
-	if _, err := adapter.loginViaForm(context.Background(), "account", "pass", "vpnU", "vpnP", validVPNCookies()); err == nil {
+	if _, err := adapter.loginViaForm(context.Background(), "vpnU", "account", "pass", "vpnU", "vpnP", validVPNCookies()); err == nil {
 		t.Fatal("登录页响应应返回 ErrCodeLoginFailed")
 	}
 }
@@ -656,7 +656,7 @@ func TestLoginViaFormVPNLoginPageRetry(t *testing.T) {
 	}
 	_, adapter := newTestService(stub, repo)
 
-	got, err := adapter.loginViaForm(context.Background(), "account", "pass", "vpnU", "vpnP", validVPNCookies())
+	got, err := adapter.loginViaForm(context.Background(), "vpnU", "account", "pass", "vpnU", "vpnP", validVPNCookies())
 	if err != nil {
 		t.Fatalf("loginViaForm err: %v", err)
 	}
@@ -686,7 +686,7 @@ func TestProxyDirectHit(t *testing.T) {
 	_ = NewJwxtAppAdapter(svc)
 
 	body, err := svc.Proxy(context.Background(), VpnProxyRequest{
-		VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/xx/a.do",
+		UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/xx/a.do",
 		IsExpired: IsJwxtSessionExpired,
 	})
 	if err != nil {
@@ -722,7 +722,7 @@ func TestProxyVpnLoginPageClearsCredsAndRetries(t *testing.T) {
 	_ = NewJwxtAppAdapter(svc)
 
 	body, err := svc.Proxy(context.Background(), VpnProxyRequest{
-		VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/xx/a.do",
+		UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/xx/a.do",
 	})
 	if err != nil {
 		t.Fatalf("Proxy err: %v", err)
@@ -763,10 +763,10 @@ func TestProxyJwxtExpiredSSORelogin(t *testing.T) {
 	svc, adapter := newTestService(stub, repo)
 
 	body, err := svc.Proxy(context.Background(), VpnProxyRequest{
-		VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/xx/a.do",
+		UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/xx/a.do",
 		IsExpired: IsJwxtSessionExpired,
 		ReLogin: func(ctx context.Context) (map[string]string, error) {
-			return adapter.LoginVPN(ctx, "account", "pass", "vpnU", "vpnP")
+			return adapter.LoginVPN(ctx, "vpnU", "account", "pass", "vpnU", "vpnP")
 		},
 	})
 	if err != nil {
@@ -798,7 +798,7 @@ func TestProxyExhaustsRetries(t *testing.T) {
 	_ = NewJwxtAppAdapter(svc)
 
 	_, err := svc.Proxy(context.Background(), VpnProxyRequest{
-		VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/xx/a.do",
+		UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/xx/a.do",
 	})
 	if err == nil {
 		t.Fatal("持续过期应返回 Unauthorized")
@@ -827,7 +827,7 @@ func TestLoginJwxtAppSuccess(t *testing.T) {
 	svc, _ := newTestService(stub, repo)
 	appAdapter := NewJwxtAppAdapter(svc)
 
-	token, err := appAdapter.LoginJwxtApp(context.Background(), "vpnU", "vpnP")
+	token, err := appAdapter.LoginJwxtApp(context.Background(), "vpnU", "vpnU", "vpnP")
 	if err != nil {
 		t.Fatalf("LoginJwxtApp err: %v", err)
 	}
@@ -857,7 +857,7 @@ func TestLoginJwxtAppRetryAfterReLogin(t *testing.T) {
 	svc, _ := newTestService(stub, repo)
 	appAdapter := NewJwxtAppAdapter(svc)
 
-	token, err := appAdapter.LoginJwxtApp(context.Background(), "vpnU", "vpnP")
+	token, err := appAdapter.LoginJwxtApp(context.Background(), "vpnU", "vpnU", "vpnP")
 	if err != nil {
 		t.Fatalf("LoginJwxtApp err: %v", err)
 	}
@@ -886,7 +886,7 @@ func TestLoginJwxtAppRetryFails(t *testing.T) {
 	svc, _ := newTestService(stub, repo)
 	appAdapter := NewJwxtAppAdapter(svc)
 
-	if _, err := appAdapter.LoginJwxtApp(context.Background(), "vpnU", "vpnP"); err == nil {
+	if _, err := appAdapter.LoginJwxtApp(context.Background(), "vpnU", "vpnU", "vpnP"); err == nil {
 		t.Fatal("重试后仍无 token 应返回错误")
 	}
 }
@@ -903,7 +903,7 @@ func TestJwxtAppRequest(t *testing.T) {
 	svc, _ := newTestService(stub, repo)
 	appAdapter := NewJwxtAppAdapter(svc)
 
-	body, err := appAdapter.JwxtAppRequest(context.Background(), "vpnU", "vpnP", "/student/termGPA", nil, "JWT-TOKEN")
+	body, err := appAdapter.JwxtAppRequest(context.Background(), "vpnU", "vpnU", "vpnP", "/student/termGPA", nil, "JWT-TOKEN")
 	if err != nil {
 		t.Fatalf("JwxtAppRequest err: %v", err)
 	}
@@ -936,7 +936,7 @@ func TestJwxtAppRequestUnauthorizedRetry(t *testing.T) {
 	svc, _ := newTestService(stub, repo)
 	appAdapter := NewJwxtAppAdapter(svc)
 
-	body, err := appAdapter.JwxtAppRequest(context.Background(), "vpnU", "vpnP", "/student/termGPA", nil, "stale-token")
+	body, err := appAdapter.JwxtAppRequest(context.Background(), "vpnU", "vpnU", "vpnP", "/student/termGPA", nil, "stale-token")
 	if err != nil {
 		t.Fatalf("JwxtAppRequest err: %v", err)
 	}
@@ -954,10 +954,10 @@ func TestCookieSyncEmptyResultNotCached(t *testing.T) {
 	stub := &flowGatewayStub{} // CookieSyncRequest 返回空体
 	svc, _ := newTestService(stub, newMemSysCredRepo())
 
-	if out := svc.cookieSync(context.Background(), "u", "p", map[string]string{}, "h", "http", "/", false); out != nil {
+	if out := svc.cookieSync(context.Background(), "u", "u", "p", map[string]string{}, "h", "http", "/", false); out != nil {
 		t.Fatalf("空同步结果应返回 nil, got %v", out)
 	}
-	svc.cookieSync(context.Background(), "u", "p", map[string]string{}, "h", "http", "/", false)
+	svc.cookieSync(context.Background(), "u", "u", "p", map[string]string{}, "h", "http", "/", false)
 	if stub.syncCount != 2 {
 		t.Errorf("空结果不应缓存, 应再次请求上游, syncCount=%d", stub.syncCount)
 	}
@@ -969,10 +969,10 @@ func TestCookieSyncRequestErrorNotCached(t *testing.T) {
 	}}
 	svc, _ := newTestService(stub, newMemSysCredRepo())
 
-	if out := svc.cookieSync(context.Background(), "u", "p", map[string]string{}, "h", "http", "/", false); out != nil {
+	if out := svc.cookieSync(context.Background(), "u", "u", "p", map[string]string{}, "h", "http", "/", false); out != nil {
 		t.Fatalf("同步请求失败应返回 nil, got %v", out)
 	}
-	svc.cookieSync(context.Background(), "u", "p", map[string]string{}, "h", "http", "/", false)
+	svc.cookieSync(context.Background(), "u", "u", "p", map[string]string{}, "h", "http", "/", false)
 	if stub.syncCount != 2 {
 		t.Errorf("请求失败不应缓存, 应再次请求上游, syncCount=%d", stub.syncCount)
 	}
@@ -989,7 +989,7 @@ func TestCookieSyncLoginPageRefresh(t *testing.T) {
 	svc, _ := newTestService(stub, repo)
 	_ = NewJwxtAppAdapter(svc)
 
-	out := svc.cookieSync(context.Background(), "u", "p", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/", false)
+	out := svc.cookieSync(context.Background(), "u", "u", "p", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/", false)
 	if out["JSESSIONID"] != "new" {
 		t.Fatalf("登录页应重登后重新同步, got %v", out)
 	}
@@ -1008,9 +1008,9 @@ func TestCookieSyncCacheExpiry(t *testing.T) {
 	svc, _ := newTestService(stub, newMemSysCredRepo())
 	svc.syncTTL = 50 * time.Millisecond
 
-	svc.cookieSync(context.Background(), "u", "p", map[string]string{}, "h", "http", "/", false)
+	svc.cookieSync(context.Background(), "u", "u", "p", map[string]string{}, "h", "http", "/", false)
 	time.Sleep(60 * time.Millisecond)
-	svc.cookieSync(context.Background(), "u", "p", map[string]string{}, "h", "http", "/", false)
+	svc.cookieSync(context.Background(), "u", "u", "p", map[string]string{}, "h", "http", "/", false)
 
 	if stub.syncCount != 2 {
 		t.Errorf("缓存过期应重新同步, syncCount=%d", stub.syncCount)

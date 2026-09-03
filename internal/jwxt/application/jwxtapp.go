@@ -92,7 +92,7 @@ func (s *Service) jwxtAppQuery(ctx context.Context, userID, path string, params 
 	if err != nil {
 		return nil, err
 	}
-	body, err := s.vpnAppAdapter.JwxtAppRequest(ctx, vpnUser, vpnPass, path, params, token)
+	body, err := s.vpnAppAdapter.JwxtAppRequest(ctx, userID, vpnUser, vpnPass, path, params, token)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +178,7 @@ func (s *Service) jwxtAppAuth(ctx context.Context, userID string) (token, vpnUse
 		return "", "", "", err
 	}
 
-	token, err = s.jwxtAppToken(ctx, vpnUser, vpnPass)
+	token, err = s.jwxtAppToken(ctx, userID, vpnUser, vpnPass)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -186,22 +186,22 @@ func (s *Service) jwxtAppAuth(ctx context.Context, userID string) (token, vpnUse
 }
 
 // jwxtAppToken 返回 jwxtapp token：优先内存缓存，miss 时 singleflight 合并登录。
-// 支持并发调用：同 vpnUser 并发 miss 只触发一次 LoginJwxtApp。
-func (s *Service) jwxtAppToken(ctx context.Context, vpnUser, vpnPass string) (string, error) {
-	if t, ok := s.tokenCacheGet(vpnUser); ok {
+// 支持并发调用：同 userID 并发 miss 只触发一次 LoginJwxtApp。
+func (s *Service) jwxtAppToken(ctx context.Context, userID, vpnUser, vpnPass string) (string, error) {
+	if t, ok := s.tokenCacheGet(userID); ok {
 		return t, nil
 	}
 
-	v, err, _ := s.tokenGroup.Do(vpnUser, func() (any, error) {
+	v, err, _ := s.tokenGroup.Do(userID, func() (any, error) {
 		// singleflight 只合并并发窗口；等待者可能已由其他请求写入缓存，二次检查避免重复登录。
-		if t, ok := s.tokenCacheGet(vpnUser); ok {
+		if t, ok := s.tokenCacheGet(userID); ok {
 			return t, nil
 		}
-		token, err := s.vpnAppAdapter.LoginJwxtApp(ctx, vpnUser, vpnPass)
+		token, err := s.vpnAppAdapter.LoginJwxtApp(ctx, userID, vpnUser, vpnPass)
 		if err != nil {
 			return "", err
 		}
-		s.tokenCacheSet(vpnUser, token)
+		s.tokenCacheSet(userID, token)
 		return token, nil
 	})
 	if err != nil {
@@ -211,12 +211,12 @@ func (s *Service) jwxtAppToken(ctx context.Context, vpnUser, vpnPass string) (st
 }
 
 // tokenCacheGet 读取未过期的缓存 token；缺失或过期返回 ok=false（TTL 由 ttlCache 处理）。
-func (s *Service) tokenCacheGet(vpnUser string) (string, bool) {
-	t, ok := s.tokenCache.Get(vpnUser, time.Now(), jwxtAppTokenTTL)
+func (s *Service) tokenCacheGet(key string) (string, bool) {
+	t, ok := s.tokenCache.Get(key, time.Now(), jwxtAppTokenTTL)
 	return t, ok && t != ""
 }
 
 // tokenCacheSet 写入缓存（上限清理由 ttlCache 处理）。
-func (s *Service) tokenCacheSet(vpnUser, token string) {
-	s.tokenCache.Set(vpnUser, token, time.Now(), jwxtAppTokenTTL)
+func (s *Service) tokenCacheSet(key, token string) {
+	s.tokenCache.Set(key, token, time.Now(), jwxtAppTokenTTL)
 }

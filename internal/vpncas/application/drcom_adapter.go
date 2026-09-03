@@ -22,13 +22,13 @@ func NewDrComAdapter(vpn VpnSessionManager) *DrComAdapter {
 }
 
 // LoginDrCom 自动认证登录 Dr.COM 校园网自助系统
-func (a *DrComAdapter) LoginDrCom(ctx context.Context, vpnUser, vpnPass string) (map[string]string, error) {
-	vpnCookies, err := a.vpn.EnsureSession(ctx, vpnUser, vpnPass)
+func (a *DrComAdapter) LoginDrCom(ctx context.Context, userID, vpnUser, vpnPass string) (map[string]string, error) {
+	vpnCookies, err := a.vpn.EnsureSession(ctx, userID, vpnUser, vpnPass)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园登录失败", err)
 	}
 
-	idToken, freshCookies, err := a.fetchIdTokenWithRelogin(ctx, vpnUser, vpnPass, vpnCookies)
+	idToken, freshCookies, err := a.fetchIdTokenWithRelogin(ctx, userID, vpnUser, vpnPass, vpnCookies)
 	if err != nil {
 		return nil, err
 	}
@@ -38,6 +38,7 @@ func (a *DrComAdapter) LoginDrCom(ctx context.Context, vpnUser, vpnPass string) 
 
 	loginURL := vpncasDomain.BuildVpnURL(vpncasDomain.DrComHost, vpncasDomain.DrComVTokenLoginPath, vpncasDomain.DrComScheme) + "?token=" + idToken
 	body, err := a.vpn.Proxy(ctx, VpnProxyRequest{
+		UserID:  userID,
 		VpnUser: vpnUser,
 		VpnPass: vpnPass,
 		Method:  "GET",
@@ -51,7 +52,7 @@ func (a *DrComAdapter) LoginDrCom(ctx context.Context, vpnUser, vpnPass string) 
 	}
 
 	// 深操作：确保 VPN 会话 + 同步 Dr.COM cookie + 按 DrComSysCode 持久化。
-	merged, err := a.vpn.LoginAndSync(ctx, LoginSyncRequest{VpnUser: vpnUser, VpnPass: vpnPass, SysCode: extSysUserCache.DrComSysCode})
+	merged, err := a.vpn.LoginAndSync(ctx, LoginSyncRequest{UserID: userID, VpnUser: vpnUser, VpnPass: vpnPass, SysCode: extSysUserCache.DrComSysCode})
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "保存 Dr.COM 会话失败", err)
 	}
@@ -60,16 +61,16 @@ func (a *DrComAdapter) LoginDrCom(ctx context.Context, vpnUser, vpnPass string) 
 
 // fetchIdTokenWithRelogin 获取 idToken；失败时强制重登 VPN 后重试一次。
 // 返回重登后的新 cookies（重登发生时），供调用方替换 vpnCookies。
-func (a *DrComAdapter) fetchIdTokenWithRelogin(ctx context.Context, vpnUser, vpnPass string, vpnCookies map[string]string) (string, map[string]string, error) {
-	idToken, err := a.cas.fetchIdToken(ctx, vpnUser, vpnPass, vpnCookies)
+func (a *DrComAdapter) fetchIdTokenWithRelogin(ctx context.Context, userID, vpnUser, vpnPass string, vpnCookies map[string]string) (string, map[string]string, error) {
+	idToken, err := a.cas.fetchIdToken(ctx, userID, vpnUser, vpnPass, vpnCookies)
 	if err == nil {
 		return idToken, nil, nil
 	}
-	freshCookies, rerr := a.vpn.FreshCookies(ctx, vpnUser, vpnPass)
+	freshCookies, rerr := a.vpn.FreshCookies(ctx, userID, vpnUser, vpnPass)
 	if rerr != nil {
 		return "", nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "Dr.COM 自动登录失败", rerr)
 	}
-	idToken, err = a.cas.fetchIdToken(ctx, vpnUser, vpnPass, freshCookies)
+	idToken, err = a.cas.fetchIdToken(ctx, userID, vpnUser, vpnPass, freshCookies)
 	if err != nil {
 		return "", nil, err
 	}
@@ -77,12 +78,13 @@ func (a *DrComAdapter) fetchIdTokenWithRelogin(ctx context.Context, vpnUser, vpn
 }
 
 // DrComRequest 通过 VPN 代理访问 Dr.COM 业务 API，Dr.COM 会话过期自动重登重试（编排在 Proxy 内）。
-func (a *DrComAdapter) DrComRequest(ctx context.Context, vpnUser, vpnPass, method, path string, queryParams url.Values) ([]byte, error) {
+func (a *DrComAdapter) DrComRequest(ctx context.Context, userID, vpnUser, vpnPass, method, path string, queryParams url.Values) ([]byte, error) {
 	vpnURL := vpncasDomain.BuildVpnURL(vpncasDomain.DrComHost, path, vpncasDomain.DrComScheme)
 	if len(queryParams) > 0 {
 		vpnURL += "?" + queryParams.Encode()
 	}
 	body, err := a.vpn.Proxy(ctx, VpnProxyRequest{
+		UserID:   userID,
 		VpnUser:   vpnUser,
 		VpnPass:   vpnPass,
 		Method:    method,
@@ -90,7 +92,7 @@ func (a *DrComAdapter) DrComRequest(ctx context.Context, vpnUser, vpnPass, metho
 		Headers:   map[string]string{"X-Requested-With": "XMLHttpRequest", "Accept": "application/json, text/javascript, */*; q=0.01"},
 		IsExpired: isDrComLoginPage,
 		ReLogin: func(ctx context.Context) (map[string]string, error) {
-			return a.LoginDrCom(ctx, vpnUser, vpnPass)
+			return a.LoginDrCom(ctx, userID, vpnUser, vpnPass)
 		},
 	})
 	if err != nil {

@@ -96,54 +96,32 @@ func (r *stubExtUserRepo) UpdateVpnEnabled(context.Context, string, string, *boo
 
 var _ extSysUserDB.ExtUserRepoInterface = (*stubExtUserRepo)(nil)
 
-type stubSysCredentialRepo struct {
-	creds map[string]extSysUserCache.SysCredentials
-	err   error
+// stubSysCredRepo 凭证缓存仓库替身。
+type stubSysCredRepo struct {
+	store map[string]*extSysUserCache.SysCredential
 }
 
-func newStubSysCredentialRepo() *stubSysCredentialRepo {
-	return &stubSysCredentialRepo{creds: make(map[string]extSysUserCache.SysCredentials)}
+func newStubSysCredRepo() *stubSysCredRepo {
+	return &stubSysCredRepo{store: make(map[string]*extSysUserCache.SysCredential)}
 }
 
-func (r *stubSysCredentialRepo) Get(_ context.Context, userID, sysCode string) (*extSysUserCache.SysCredential, error) {
-	if r.err != nil {
-		return nil, r.err
-	}
-	return r.creds[userID][sysCode], nil
+func (s *stubSysCredRepo) Get(_ context.Context, userID, sysCode string) (*extSysUserCache.SysCredential, error) {
+	return s.store[userID+"|"+sysCode], nil
 }
-
-func (r *stubSysCredentialRepo) All(_ context.Context, userID string) (extSysUserCache.SysCredentials, error) {
-	if r.err != nil {
-		return nil, r.err
-	}
-	return r.creds[userID], nil
+func (s *stubSysCredRepo) All(_ context.Context, userID string) (extSysUserCache.SysCredentials, error) {
+	return make(extSysUserCache.SysCredentials), nil
 }
-
-func (r *stubSysCredentialRepo) Set(_ context.Context, userID, sysCode, token string) error {
-	if r.err != nil {
-		return r.err
-	}
-	if r.creds[userID] == nil {
-		r.creds[userID] = make(extSysUserCache.SysCredentials)
-	}
-	r.creds[userID][sysCode] = &extSysUserCache.SysCredential{Token: token}
+func (s *stubSysCredRepo) Set(_ context.Context, userID, sysCode, token string) error {
+	s.store[userID+"|"+sysCode] = &extSysUserCache.SysCredential{Token: token, UpdatedAt: time.Now().Unix()}
 	return nil
 }
-
-func (r *stubSysCredentialRepo) Delete(_ context.Context, userID, sysCode string) error {
-	delete(r.creds[userID], sysCode)
-	return nil
-}
-
-func (r *stubSysCredentialRepo) GetElectricityCredential(context.Context) (map[string]string, error) {
+func (s *stubSysCredRepo) Delete(_ context.Context, _, _ string) error { return nil }
+func (s *stubSysCredRepo) GetElectricityCredential(_ context.Context) (map[string]string, error) {
 	return nil, nil
 }
+func (s *stubSysCredRepo) SetElectricityCredential(_ context.Context, _ map[string]string) error { return nil }
 
-func (r *stubSysCredentialRepo) SetElectricityCredential(context.Context, map[string]string) error {
-	return nil
-}
-
-var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredentialRepo)(nil)
+var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 
 type stubSessionCache struct {
 	sessions map[string]*wiseDomain.Session
@@ -195,7 +173,7 @@ func newTestService(t *testing.T, gw *stubWiseGateway, cache *stubSessionCache) 
 			return "cas-token", nil
 		},
 	}
-	return NewService(gw, cache, cas, resolver, newStubSysCredentialRepo())
+	return NewService(gw, cache, newStubSysCredRepo(), cas, resolver)
 }
 
 // ---------- ScanDevice ----------
@@ -235,10 +213,10 @@ func TestScanDeviceSuccess(t *testing.T) {
 	assert.Equal(t, "单路控水", result.ModeName)
 	assert.True(t, result.Online)
 
-	// 会话按校园账号 acc1 缓存
+	// 会话按后端 userID 缓存
 	require.Len(t, cache.sessions, 1)
-	assert.NotNil(t, cache.sessions["acc1"])
-	assert.Equal(t, "https://88wise.com/am/test?b=123&i=456", cache.portals["acc1"])
+	assert.NotNil(t, cache.sessions["u1"])
+	assert.Equal(t, "https://88wise.com/am/test?b=123&i=456", cache.portals["u1"])
 }
 
 func TestScanDeviceReusesCachedSession(t *testing.T) {
@@ -256,13 +234,13 @@ func TestScanDeviceReusesCachedSession(t *testing.T) {
 		t.Fatal("有缓存会话时不应重新登录")
 		return nil, nil
 	}
-	cache.sessions["acc1"] = newSession()
+	cache.sessions["u1"] = newSession()
 
 	result, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", "https://88wise.com/am/new")
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
 	// 换了设备，portal 应更新
-	assert.Equal(t, "https://88wise.com/am/new", cache.portals["acc1"])
+	assert.Equal(t, "https://88wise.com/am/new", cache.portals["u1"])
 }
 
 func TestScanDeviceCASLoginPath(t *testing.T) {
@@ -303,8 +281,8 @@ func TestScanDeviceLoginFailure(t *testing.T) {
 
 // ---------- idToken 解析与 CAS 登录频率控制 ----------
 
-// newAuthIdentityService 构造被测服务：绑定校园账号 acc1，CAS 登录行为由 loginFunc 注入；返回共享的会话缓存。
-func newAuthIdentityService(t *testing.T, loginFunc func(ctx context.Context, username, password, serviceURL string) (string, error)) (*Service, *stubSessionCache) {
+// newAuthIdentityService 构造被测服务：绑定校园账号 acc1，CAS 登录行为由 loginFunc 注入；返回共享的会话缓存和凭证缓存。
+func newAuthIdentityService(t *testing.T, loginFunc func(ctx context.Context, username, password, serviceURL string) (string, error)) (*Service, *stubSessionCache, *stubSysCredRepo) {
 	t.Helper()
 	enc, err := credential.EncryptSysPassword("pass1")
 	require.NoError(t, err)
@@ -312,12 +290,13 @@ func newAuthIdentityService(t *testing.T, loginFunc func(ctx context.Context, us
 		user: &extSysUserDB.SysUser{Username: "acc1", Password: enc},
 	})
 	cache := newStubSessionCache()
-	return NewService(&stubWiseGateway{}, cache, &stubCASLoginer{loginFunc: loginFunc}, resolver, newStubSysCredentialRepo()), cache
+	sysCred := newStubSysCredRepo()
+	return NewService(&stubWiseGateway{}, cache, sysCred, &stubCASLoginer{loginFunc: loginFunc}, resolver), cache, sysCred
 }
 
 func TestResolveTokenRetriesCASLoginOnceOnFailure(t *testing.T) {
 	calls := 0
-	svc, _ := newAuthIdentityService(t, func(_ context.Context, _, _, _ string) (string, error) {
+	svc, _, _ := newAuthIdentityService(t, func(_ context.Context, _, _, _ string) (string, error) {
 		calls++
 		if calls == 1 {
 			return "", errors.New("execution 过期")
@@ -325,7 +304,7 @@ func TestResolveTokenRetriesCASLoginOnceOnFailure(t *testing.T) {
 		return "cas-token-2", nil
 	})
 
-	token, appErr := svc.resolveToken(context.Background(), &identity{account: "acc1", password: "pass1"}, "")
+	token, appErr := svc.resolveToken(context.Background(), &identity{account: "acc1", password: "pass1"}, "u1", "")
 	require.Nil(t, appErr)
 	assert.Equal(t, "cas-token-2", token)
 	assert.Equal(t, 2, calls, "CAS 登录失败后应自动重试一次")
@@ -333,12 +312,12 @@ func TestResolveTokenRetriesCASLoginOnceOnFailure(t *testing.T) {
 
 func TestResolveTokenReturnsErrorWhenRetryAlsoFails(t *testing.T) {
 	calls := 0
-	svc, _ := newAuthIdentityService(t, func(_ context.Context, _, _, _ string) (string, error) {
+	svc, _, _ := newAuthIdentityService(t, func(_ context.Context, _, _, _ string) (string, error) {
 		calls++
 		return "", errors.New("CAS 不可达")
 	})
 
-	_, appErr := svc.resolveToken(context.Background(), &identity{account: "acc1", password: "pass1"}, "")
+	_, appErr := svc.resolveToken(context.Background(), &identity{account: "acc1", password: "pass1"}, "u1", "")
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
 	assert.Contains(t, appErr.Message, "获取idToken失败")
@@ -347,70 +326,56 @@ func TestResolveTokenReturnsErrorWhenRetryAlsoFails(t *testing.T) {
 
 func TestResolveTokenUsesHeaderTokenWithoutCASLogin(t *testing.T) {
 	calls := 0
-	svc, _ := newAuthIdentityService(t, func(_ context.Context, _, _, _ string) (string, error) {
+	svc, _, _ := newAuthIdentityService(t, func(_ context.Context, _, _, _ string) (string, error) {
 		calls++
 		return "cas-token", nil
 	})
 
-	token, appErr := svc.resolveToken(context.Background(), &identity{account: "acc1", password: "pass1"}, "header-token")
+	token, appErr := svc.resolveToken(context.Background(), &identity{account: "acc1", password: "pass1"}, "u1", "header-token")
 	require.Nil(t, appErr)
 	assert.Equal(t, "header-token", token)
 	assert.Equal(t, 0, calls, "带请求头 token 时不应触发 CAS 登录")
 }
 
-func TestResolveTokenStoresHeaderTokenInSysCredential(t *testing.T) {
-	svc, _ := newAuthIdentityService(t, func(context.Context, string, string, string) (string, error) {
+// TestResolveTokenStoresHeaderTokenInSysCredRepo 请求头 token 应持久化，供后续无请求头请求复用。
+func TestResolveTokenStoresHeaderTokenInSysCredRepo(t *testing.T) {
+	svc, _, sysCred := newAuthIdentityService(t, func(context.Context, string, string, string) (string, error) {
 		t.Fatal("带请求头 token 时不应触发 CAS 登录")
 		return "", nil
 	})
-	creds := newStubSysCredentialRepo()
-	svc.sysCredRepo = creds
 
-	token, appErr := svc.resolveToken(context.Background(), &identity{account: "acc1", password: "pass1"}, "header-token")
+	token, appErr := svc.resolveToken(context.Background(), &identity{account: "acc1", password: "pass1"}, "u1", "header-token")
 	require.Nil(t, appErr)
 	assert.Equal(t, "header-token", token)
-	assert.Equal(t, "header-token", creds.creds["acc1"][extSysUserCache.WiseSysCode].Token)
+	require.NotNil(t, sysCred.store["u1|wise"], "请求头 token 应写入凭证缓存")
+	assert.Equal(t, "header-token", sysCred.store["u1|wise"].Token)
 }
 
-func TestResolveTokenUsesSysCredentialBeforeCASLogin(t *testing.T) {
+func TestResolveTokenUsesCachedTokenFromSysCredRepo(t *testing.T) {
 	calls := 0
-	svc, _ := newAuthIdentityService(t, func(context.Context, string, string, string) (string, error) {
+	svc, _, sysCred := newAuthIdentityService(t, func(_ context.Context, _, _, _ string) (string, error) {
 		calls++
-		return "cas-token", nil
+		return "new-cas-token", nil
 	})
-	creds := newStubSysCredentialRepo()
-	require.NoError(t, creds.Set(context.Background(), "acc1", extSysUserCache.WiseSysCode, "cached-token"))
-	svc.sysCredRepo = creds
+	// 预置缓存 token
+	sysCred.store["u1|wise"] = &extSysUserCache.SysCredential{Token: "cached-token"}
 
-	token, appErr := svc.resolveToken(context.Background(), &identity{account: "acc1", password: "pass1"}, "")
+	token, appErr := svc.resolveToken(context.Background(), &identity{account: "acc1", password: "pass1"}, "u1", "")
 	require.Nil(t, appErr)
 	assert.Equal(t, "cached-token", token)
-	assert.Zero(t, calls, "sys_cred 命中时不应触发 CAS 登录")
-}
-
-func TestResolveTokenStoresCASResultInSysCredential(t *testing.T) {
-	svc, _ := newAuthIdentityService(t, func(context.Context, string, string, string) (string, error) {
-		return "cas-token", nil
-	})
-	creds := newStubSysCredentialRepo()
-	svc.sysCredRepo = creds
-
-	token, appErr := svc.resolveToken(context.Background(), &identity{account: "acc1", password: "pass1"}, "")
-	require.Nil(t, appErr)
-	assert.Equal(t, "cas-token", token)
-	assert.Equal(t, "cas-token", creds.creds["acc1"][extSysUserCache.WiseSysCode].Token)
+	assert.Equal(t, 0, calls, "凭证缓存命中时不应触发 CAS 登录")
 }
 
 // TestEnsureSessionUsesCachedSessionWithoutCASLogin 回归：会话缓存命中时不应触发 CAS 登录。
 func TestEnsureSessionUsesCachedSessionWithoutCASLogin(t *testing.T) {
 	calls := 0
-	svc, cache := newAuthIdentityService(t, func(_ context.Context, _, _, _ string) (string, error) {
+	svc, cache, _ := newAuthIdentityService(t, func(_ context.Context, _, _, _ string) (string, error) {
 		calls++
 		return "cas-token", nil
 	})
-	cache.sessions["acc1"] = newSession()
+	cache.sessions["u1"] = newSession()
 
-	_, appErr := svc.ensureSession(context.Background(), &identity{account: "acc1", password: "pass1"}, "")
+	_, appErr := svc.ensureSession(context.Background(), "u1", "")
 	require.Nil(t, appErr)
 	assert.Equal(t, 0, calls, "会话缓存命中时不应触发 CAS 登录")
 }
@@ -418,7 +383,7 @@ func TestEnsureSessionUsesCachedSessionWithoutCASLogin(t *testing.T) {
 // TestScanDeviceReusesCachedSessionWithoutCASLogin 回归：已建立会话后再次扫码不应触发 CAS 登录。
 func TestScanDeviceReusesCachedSessionWithoutCASLogin(t *testing.T) {
 	calls := 0
-	svc, cache := newAuthIdentityService(t, func(_ context.Context, _, _, _ string) (string, error) {
+	svc, cache, _ := newAuthIdentityService(t, func(_ context.Context, _, _, _ string) (string, error) {
 		calls++
 		return "cas-token", nil
 	})
@@ -430,18 +395,18 @@ func TestScanDeviceReusesCachedSessionWithoutCASLogin(t *testing.T) {
 			}, nil
 		},
 	}
-	cache.sessions["acc1"] = newSession()
+	cache.sessions["u1"] = newSession()
 
 	result, appErr := svc.ScanDevice(context.Background(), "u1", "", "https://88wise.com/am/new")
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
 	assert.Equal(t, 0, calls, "会话缓存命中时再次扫码不应触发 CAS 登录")
-	assert.Equal(t, "https://88wise.com/am/new", cache.portals["acc1"])
+	assert.Equal(t, "https://88wise.com/am/new", cache.portals["u1"])
 }
 
 func TestScanDeviceUnboundAccount(t *testing.T) {
 	resolver := credential.NewResolver(&stubExtUserRepo{err: errors.New("record not found")})
-	svc := NewService(&stubWiseGateway{}, newStubSessionCache(), &stubCASLoginer{}, resolver, newStubSysCredentialRepo())
+	svc := NewService(&stubWiseGateway{}, newStubSessionCache(), newStubSysCredRepo(), &stubCASLoginer{}, resolver)
 
 	result, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", "https://88wise.com/am/test")
 	assert.Nil(t, result)
@@ -471,7 +436,7 @@ func TestPaySuccess(t *testing.T) {
 	}
 	cache := newStubSessionCache()
 	svc := newTestService(t, gw, cache)
-	cache.sessions["acc1"] = newSession()
+	cache.sessions["u1"] = newSession()
 
 	result, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 0})
 	assert.Nil(t, appErr)
@@ -494,7 +459,7 @@ func TestPayInvalidOption(t *testing.T) {
 	}
 	cache := newStubSessionCache()
 	svc := newTestService(t, gw, cache)
-	cache.sessions["acc1"] = newSession()
+	cache.sessions["u1"] = newSession()
 
 	result, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 99})
 	assert.NotNil(t, appErr)
@@ -520,7 +485,7 @@ func TestPayAlipayType(t *testing.T) {
 	}
 	cache := newStubSessionCache()
 	svc := newTestService(t, gw, cache)
-	cache.sessions["acc1"] = newSession()
+	cache.sessions["u1"] = newSession()
 
 	result, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 0, PayType: "alipay"})
 	assert.Nil(t, appErr)
@@ -547,7 +512,7 @@ func TestTodayOrdersSuccess(t *testing.T) {
 	}
 	cache := newStubSessionCache()
 	svc := newTestService(t, gw, cache)
-	cache.sessions["acc1"] = newSession()
+	cache.sessions["u1"] = newSession()
 
 	result, appErr := svc.TodayOrders(context.Background(), "u1", "header-token")
 	require.Nil(t, appErr)
@@ -579,11 +544,28 @@ func TestCtrlOrderPortUpstreamError(t *testing.T) {
 	}
 	cache := newStubSessionCache()
 	svc := newTestService(t, gw, cache)
-	cache.sessions["acc1"] = newSession()
+	cache.sessions["u1"] = newSession()
 
 	appErr := svc.CtrlOrderPort(context.Background(), "u1", "header-token", &wiseDomain.CmdCtrlOrderPortRequest{
 		Serial: "S1", OrderAct: wiseDomain.OrderActStop,
 	})
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
+}
+
+// TestCtrlOrderPortCachedSessionSkipsCredResolve 回归：会话缓存命中时不应查表解析子系统账号。
+func TestCtrlOrderPortCachedSessionSkipsCredResolve(t *testing.T) {
+	// 若缓存命中仍触发 resolve，会因 DB 不可用（未绑定）而失败；能成功即证明未查表。
+	resolver := credential.NewResolver(&stubExtUserRepo{err: errors.New("record not found")})
+	cache := newStubSessionCache()
+	cache.sessions["u1"] = newSession()
+	gw := &stubWiseGateway{
+		cmdCtrlOrderPortFunc: func(_ context.Context, _ *wiseDomain.CmdCtrlOrderPortRequest, _ map[string]string) error { return nil },
+	}
+	svc := NewService(gw, cache, newStubSysCredRepo(), &stubCASLoginer{}, resolver)
+
+	appErr := svc.CtrlOrderPort(context.Background(), "u1", "header-token", &wiseDomain.CmdCtrlOrderPortRequest{
+		Serial: "S1", OrderAct: wiseDomain.OrderActStop,
+	})
+	require.Nil(t, appErr)
 }

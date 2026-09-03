@@ -66,12 +66,11 @@ func (s *Service) loginAndCache(ctx context.Context, username, password, userID 
 // ---------- 凭证管理 ----------
 
 func (s *Service) ensureCookies(ctx context.Context, userID string, force bool) (map[string]string, error) {
-	username, password, err := s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.ChaoxingSysCode, "请先绑定学习通账号")
-	if err != nil {
-		return nil, err
-	}
-
-	cred, err := s.credMgr.Ensure(ctx, username, force, func(ctx context.Context) (*client.CachedCredential, error) {
+	cred, err := s.credMgr.Ensure(ctx, userID, force, func(ctx context.Context) (*client.CachedCredential, error) {
+		username, password, err := s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.ChaoxingSysCode, "请先绑定学习通账号")
+		if err != nil {
+			return nil, err
+		}
 		return s.loginAndCache(ctx, username, password, userID)
 	})
 	if err != nil {
@@ -107,7 +106,7 @@ func (s *Service) BindChaoxing(ctx context.Context, userID, username, password s
 		return appErr
 	}
 
-	if err := s.credMgr.Save(ctx, username, &client.CachedCredential{Cookies: cookies}); err != nil {
+	if err := s.credMgr.Save(ctx, userID, &client.CachedCredential{Cookies: cookies}); err != nil {
 		logger.SysError("存储学习通凭证失败: " + err.Error())
 	}
 

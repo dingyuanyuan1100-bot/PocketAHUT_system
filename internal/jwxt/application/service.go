@@ -24,14 +24,14 @@ type JwxtGateway interface {
 // VpnAdapter 教务系统 VPN 能力（由 vpncas 包的 JwxtAdapter 实现）。
 // 封装 jwxt 特有的登录与业务请求编排，jwxt 模块不感知 VPN 细节。
 type VpnAdapter interface {
-	LoginVPN(ctx context.Context, sysUserAccount, password, vpnUser, vpnPass string) (map[string]string, error)
+	LoginVPN(ctx context.Context, userID, sysUserAccount, password, vpnUser, vpnPass string) (map[string]string, error)
 	JwxtRequest(ctx context.Context, req vpncasApp.JwxtProxyRequest) ([]byte, error)
 }
 
 // VpnAppAdapter VPN jwxtapp 代理能力（由 vpncas 包的 adapter 实现）。
 type VpnAppAdapter interface {
-	LoginJwxtApp(ctx context.Context, vpnUser, vpnPass string) (string, error)
-	JwxtAppRequest(ctx context.Context, vpnUser, vpnPass, path string, params url.Values, token string) ([]byte, error)
+	LoginJwxtApp(ctx context.Context, userID, vpnUser, vpnPass string) (string, error)
+	JwxtAppRequest(ctx context.Context, userID, vpnUser, vpnPass, path string, params url.Values, token string) ([]byte, error)
 }
 
 // Service 教务系统业务层，负责会话管理和请求编排

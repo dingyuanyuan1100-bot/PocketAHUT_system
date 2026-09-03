@@ -44,14 +44,14 @@ type stubVpnSessMgr struct {
 	drcomFunc func(method, path string, q url.Values) ([]byte, error)
 }
 
-func (s *stubVpnSessMgr) EnsureSession(context.Context, string, string) (map[string]string, error) {
+func (s *stubVpnSessMgr) EnsureSession(context.Context, string, string, string) (map[string]string, error) {
 	return nil, nil
 }
-func (s *stubVpnSessMgr) SyncCookies(context.Context, string, string, map[string]string, string, string, string) map[string]string {
+func (s *stubVpnSessMgr) SyncCookies(context.Context, string, string, string, map[string]string, string, string, string) map[string]string {
 	return nil
 }
 
-func (s *stubVpnSessMgr) ForceSyncCookies(context.Context, string, string, map[string]string, string, string, string) map[string]string {
+func (s *stubVpnSessMgr) ForceSyncCookies(context.Context, string, string, string, map[string]string, string, string, string) map[string]string {
 	return nil
 }
 
@@ -81,11 +81,11 @@ func (s *stubVpnSessMgr) JwxtAppRequest(context.Context, string, string, string,
 func (s *stubVpnSessMgr) LoginDrCom(context.Context, string, string) (map[string]string, error) {
 	return nil, nil
 }
-func (s *stubVpnSessMgr) DrComRequest(_ context.Context, _, _, method, path string, q url.Values) ([]byte, error) {
+func (s *stubVpnSessMgr) DrComRequest(_ context.Context, _, _, _, method, path string, q url.Values) ([]byte, error) {
 	return s.drcomFunc(method, path, q)
 }
 
-func (s *stubVpnSessMgr) FreshCookies(context.Context, string, string) (map[string]string, error) {
+func (s *stubVpnSessMgr) FreshCookies(context.Context, string, string, string) (map[string]string, error) {
 	return nil, nil
 }
 

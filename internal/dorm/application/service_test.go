@@ -461,7 +461,8 @@ func TestDoDormSignSignFail(t *testing.T) {
 
 // TestDormRequest401Retry 缓存 token 生效；401 时重新登录并使用新 token 重试一次。
 func TestDormRequest401Retry(t *testing.T) {
-	svc, gateway, _, _, _, sysCred := newTestService(t)
+	svc, gateway, _, _, extRepo, sysCred := newTestService(t)
+	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
 	sysCred.getFunc = func(ctx context.Context, userID, sysCode string) (*extSysUserCache.SysCredential, error) {
 		return &extSysUserCache.SysCredential{Token: "cached"}, nil
 	}
@@ -477,7 +478,7 @@ func TestDormRequest401Retry(t *testing.T) {
 		return 200, nil
 	}
 
-	err := svc.dormRequest(context.Background(), "stu1", "pwd", "GET", "/path", nil, nil, nil)
+	err := svc.dormRequest(context.Background(), "u1", "GET", "/path", nil, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), gateway.loginCalls.Load())
 	assert.Equal(t, int64(2), gateway.doCalls.Load())
@@ -486,10 +487,11 @@ func TestDormRequest401Retry(t *testing.T) {
 
 // TestEnsureDormTokenLoginFail 无缓存凭证且登录失败时返回绑定错误。
 func TestEnsureDormTokenLoginFail(t *testing.T) {
-	svc, gateway, _, _, _, _ := newTestService(t)
+	svc, gateway, _, _, extRepo, _ := newTestService(t)
+	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
 	gateway.loginErr = errors.New("bad creds")
 
-	token, err := svc.ensureDormToken(context.Background(), "stu1", "bad")
+	token, err := svc.ensureDormToken(context.Background(), "u1")
 	require.Empty(t, token)
 	require.Error(t, err)
 	appErr, ok := err.(*apperror.AppError)
@@ -499,11 +501,12 @@ func TestEnsureDormTokenLoginFail(t *testing.T) {
 
 // TestDormRequestTokenSetFail 写凭证缓存失败返回内部错误。
 func TestDormRequestTokenSetFail(t *testing.T) {
-	svc, gateway, _, _, _, sysCred := newTestService(t)
+	svc, gateway, _, _, extRepo, sysCred := newTestService(t)
+	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
 	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "rt"}
 	sysCred.setErr = errors.New("redis down")
 
-	err := svc.dormRequest(context.Background(), "stu1", "pwd", "GET", "/path", nil, nil, nil)
+	err := svc.dormRequest(context.Background(), "u1", "GET", "/path", nil, nil, nil)
 	require.Error(t, err)
 	appErr, ok := err.(*apperror.AppError)
 	require.True(t, ok)
@@ -516,4 +519,26 @@ func TestGetTsMD5(t *testing.T) {
 	require.Len(t, hash, 32)
 	_, err := hex.DecodeString(hash)
 	require.NoError(t, err)
+}
+
+// TestGetDormTaskInfoCacheHitSkipsCredResolve 回归：token 缓存命中时不应查表解析子系统账号。
+func TestGetDormTaskInfoCacheHitSkipsCredResolve(t *testing.T) {
+	svc, gateway, _, _, extRepo, sysCred := newTestService(t)
+	extRepo.getErr = errors.New("db down") // 若缓存命中仍触发 resolve 会因此失败
+	sysCred.getFunc = func(ctx context.Context, userID, sysCode string) (*extSysUserCache.SysCredential, error) {
+		return &extSysUserCache.SysCredential{Token: "cached"}, nil
+	}
+	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
+		assert.Equal(t, "cached", token)
+		if r, ok := result.(*dormTaskResponse); ok {
+			r.Data.DormitoryRegisterVO = DormTaskInfo{RoomId: "room1", LocationLat: "31.0", LocationLng: "118.0"}
+		}
+		return 200, nil
+	}
+
+	info, appErr := svc.GetDormTaskInfo(context.Background(), "u1")
+	require.Nil(t, appErr)
+	require.NotNil(t, info)
+	assert.Equal(t, "room1", info.RoomId)
+	assert.Zero(t, gateway.loginCalls.Load(), "缓存命中不应登录")
 }

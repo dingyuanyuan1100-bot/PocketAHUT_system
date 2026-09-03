@@ -15,24 +15,25 @@ import (
 
 // VpnSessionManager VPN 核心会话管理接口，仅包含 VPN 系统自身逻辑。
 // 外部系统登录（SSO/form/token）由各 adapter 封装，不在此接口中。
+// userID 为后端缓存 key（与其余 sys_cred 一致）；vpnUser/vpnPass 仅用于上游登录。
 type VpnSessionManager interface {
 	// EnsureSession 确保有效 VPN 会话，返回 cookies（singleflight 防并发）
-	EnsureSession(ctx context.Context, vpnUser, vpnPass string) (map[string]string, error)
+	EnsureSession(ctx context.Context, userID, vpnUser, vpnPass string) (map[string]string, error)
 	// FreshCookies 强制重登后返回新 cookies（供 adapter 内部重试使用）
-	FreshCookies(ctx context.Context, vpnUser, vpnPass string) (map[string]string, error)
+	FreshCookies(ctx context.Context, userID, vpnUser, vpnPass string) (map[string]string, error)
 	// SyncCookies 同步目标系统 cookie，自动处理 VPN 会话过期重登
-	SyncCookies(ctx context.Context, vpnUser, vpnPass string, cookies map[string]string, host, scheme, path string) map[string]string
+	SyncCookies(ctx context.Context, userID, vpnUser, vpnPass string, cookies map[string]string, host, scheme, path string) map[string]string
 	// ForceSyncCookies 强制同步（跳过缓存），用于登录后 post-auth 场景
-	ForceSyncCookies(ctx context.Context, vpnUser, vpnPass string, cookies map[string]string, host, scheme, path string) map[string]string
+	ForceSyncCookies(ctx context.Context, userID, vpnUser, vpnPass string, cookies map[string]string, host, scheme, path string) map[string]string
 	// GetLocation 执行一次不跟随重定向的 GET，返回 Location header（供 adapter 提取 CAS ticket）
 	GetLocation(ctx context.Context, cookies map[string]string, url string) (string, error)
 	// LoginAndSync 深操作：确保 VPN 会话 + 同步目标系统 cookie + 按 sysCode 持久化。
 	// 供 adapter 登录目标系统后单次调用，替代 EnsureSession→SyncCookies→SaveCookiesWithCode 三段编排。
 	LoginAndSync(ctx context.Context, req LoginSyncRequest) (map[string]string, error)
 	// DeleteCredential 清除指定系统的凭证缓存（VPN 会话过期时调用，下次 EnsureSession 自动重登）
-	DeleteCredential(ctx context.Context, account, sysCode string) error
+	DeleteCredential(ctx context.Context, userID, sysCode string) error
 	// SaveCookiesWithCode 按 sysCode 持久化 cookies（供 adapter 保存子系统会话）
-	SaveCookiesWithCode(ctx context.Context, account, sysCode string, cookies map[string]string) error
+	SaveCookiesWithCode(ctx context.Context, userID, sysCode string, cookies map[string]string) error
 	// Proxy 通过 VPN 代理请求，遇登录页/session 过期自动重登重试（重试编排在 vpncas 内部）
 	Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error)
 	// ProxyRaw 发送一次原始 VPN 代理请求（不含重试/会话管理），供 adapter 内部流程使用
@@ -40,7 +41,9 @@ type VpnSessionManager interface {
 }
 
 // LoginSyncRequest 深操作参数：目标系统登录所需凭证与持久化 sysCode。
+// UserID 为后端缓存 key，VpnUser/VpnPass 用于上游登录。
 type LoginSyncRequest struct {
+	UserID  string
 	VpnUser string
 	VpnPass string
 	SysCode string
@@ -48,6 +51,7 @@ type LoginSyncRequest struct {
 
 // VpnProxyRequest VPN 代理请求参数（含重登参数与业务侧过期判定）
 type VpnProxyRequest struct {
+	UserID   string
 	VpnUser  string
 	VpnPass  string
 	Method   string
@@ -71,9 +75,9 @@ const sessionTTL = 4 * time.Hour
 // ---------- 内部：Redis 凭证管理 ----------
 
 // loadCookiesWithCode 读取指定系统（sysCode）的凭证 cookies，含 TTL 过期校验。
-// label 仅用于错误文案；供 VpnCasSysCode/DrComSysCode 等凭证共用。
-func (s *Service) loadCookiesWithCode(ctx context.Context, account, sysCode, label string) (map[string]string, error) {
-	cred, err := s.sysCredRepo.Get(ctx, account, sysCode)
+// userID 为后端缓存 key；label 仅用于错误文案；供 VpnCasSysCode/DrComSysCode 等凭证共用。
+func (s *Service) loadCookiesWithCode(ctx context.Context, userID, sysCode, label string) (map[string]string, error) {
+	cred, err := s.sysCredRepo.Get(ctx, userID, sysCode)
 	if err != nil {
 		return nil, err
 	}
@@ -92,36 +96,36 @@ func (s *Service) loadCookiesWithCode(ctx context.Context, account, sysCode, lab
 }
 
 // SaveCookiesWithCode 按 sysCode 持久化 cookies（公开方法，供 adapter 保存子系统会话）。
-func (s *Service) SaveCookiesWithCode(ctx context.Context, account, sysCode string, cookies map[string]string) error {
+func (s *Service) SaveCookiesWithCode(ctx context.Context, userID, sysCode string, cookies map[string]string) error {
 	data, err := json.Marshal(cookies)
 	if err != nil {
 		return err
 	}
-	return s.sysCredRepo.Set(ctx, account, sysCode, string(data))
+	return s.sysCredRepo.Set(ctx, userID, sysCode, string(data))
 }
 
-func (s *Service) loadCookies(ctx context.Context, account string) (map[string]string, error) {
-	return s.loadCookiesWithCode(ctx, account, extSysUserCache.VpnCasSysCode, "智慧校园")
+func (s *Service) loadCookies(ctx context.Context, userID string) (map[string]string, error) {
+	return s.loadCookiesWithCode(ctx, userID, extSysUserCache.VpnCasSysCode, "智慧校园")
 }
 
-func (s *Service) saveCookies(ctx context.Context, account string, cookies map[string]string) error {
-	return s.SaveCookiesWithCode(ctx, account, extSysUserCache.VpnCasSysCode, cookies)
+func (s *Service) saveCookies(ctx context.Context, userID string, cookies map[string]string) error {
+	return s.SaveCookiesWithCode(ctx, userID, extSysUserCache.VpnCasSysCode, cookies)
 }
 
 // ---------- 内部：会话管理 ----------
 
 // EnsureSession 确保有效会话（singleflight 防并发），返回当前 cookies
 // 供 VpnSessionManager 接口及包内各流程共用。
-func (s *Service) EnsureSession(ctx context.Context, account, password string) (map[string]string, error) {
-	v, err, _ := s.loginGroup.Do("login:"+account, func() (any, error) {
-		cookies, err := s.loadCookies(ctx, account)
+func (s *Service) EnsureSession(ctx context.Context, userID, account, password string) (map[string]string, error) {
+	v, err, _ := s.loginGroup.Do("login:"+userID, func() (any, error) {
+		cookies, err := s.loadCookies(ctx, userID)
 		if err == nil && vpncasParser.HasVpnTicket(cookies) {
 			return cookies, nil
 		}
-		if err := s.Login(ctx, account, password); err != nil {
+		if err := s.Login(ctx, userID, account, password); err != nil {
 			return nil, fmt.Errorf("智慧校园登录失败: %w", err)
 		}
-		return s.loadCookies(ctx, account)
+		return s.loadCookies(ctx, userID)
 	})
 	if err != nil {
 		return nil, err
@@ -130,25 +134,25 @@ func (s *Service) EnsureSession(ctx context.Context, account, password string) (
 }
 
 // reLogin 强制重新登录（singleflight 防并发）
-func (s *Service) reLogin(ctx context.Context, account, password string) error {
-	_, err, _ := s.loginGroup.Do("relogin:"+account, func() (any, error) {
-		return nil, s.Login(ctx, account, password)
+func (s *Service) reLogin(ctx context.Context, userID, account, password string) error {
+	_, err, _ := s.loginGroup.Do("relogin:"+userID, func() (any, error) {
+		return nil, s.Login(ctx, userID, account, password)
 	})
 	return err
 }
 
 // FreshCookies 强制重登后返回新 cookies（reLogin + 重读）。
 // 支持并发调用（reLogin 经 singleflight 防并发）。
-func (s *Service) FreshCookies(ctx context.Context, account, password string) (map[string]string, error) {
-	if err := s.reLogin(ctx, account, password); err != nil {
+func (s *Service) FreshCookies(ctx context.Context, userID, account, password string) (map[string]string, error) {
+	if err := s.reLogin(ctx, userID, account, password); err != nil {
 		return nil, err
 	}
-	return s.loadCookies(ctx, account)
+	return s.loadCookies(ctx, userID)
 }
 
 // refreshCookies 重新登录后更新本地 cookies map
-func (s *Service) refreshCookies(ctx context.Context, account, password string, cookies map[string]string) error {
-	fresh, err := s.FreshCookies(ctx, account, password)
+func (s *Service) refreshCookies(ctx context.Context, userID, account, password string, cookies map[string]string) error {
+	fresh, err := s.FreshCookies(ctx, userID, account, password)
 	if err != nil {
 		return err
 	}
@@ -178,14 +182,14 @@ func (s *Service) LoginAndSync(ctx context.Context, req LoginSyncRequest) (map[s
 	if !ok {
 		return nil, fmt.Errorf("未知的系统标识: %s", req.SysCode)
 	}
-	vpnCookies, err := s.EnsureSession(ctx, req.VpnUser, req.VpnPass)
+	vpnCookies, err := s.EnsureSession(ctx, req.UserID, req.VpnUser, req.VpnPass)
 	if err != nil {
 		return nil, err
 	}
-	if synced := s.cookieSync(ctx, req.VpnUser, req.VpnPass, vpnCookies, target.host, target.scheme, target.path, false); synced != nil {
+	if synced := s.cookieSync(ctx, req.UserID, req.VpnUser, req.VpnPass, vpnCookies, target.host, target.scheme, target.path, false); synced != nil {
 		maps.Copy(vpnCookies, synced)
 	}
-	if err := s.SaveCookiesWithCode(ctx, req.VpnUser, req.SysCode, vpnCookies); err != nil {
+	if err := s.SaveCookiesWithCode(ctx, req.UserID, req.SysCode, vpnCookies); err != nil {
 		return nil, err
 	}
 	return vpnCookies, nil

@@ -45,11 +45,11 @@ func newTokenTestService() (*Service, *fakeVpnSessionManager, *stubVpnAppAdapter
 func TestJwxtAppToken_CacheHit(t *testing.T) {
 	svc, _, adapter := newTokenTestService()
 
-	token1, err := svc.jwxtAppToken(context.Background(), "20260001", "pwd")
+	token1, err := svc.jwxtAppToken(context.Background(), "20260001", "20260001", "pwd")
 	require.NoError(t, err)
 	require.Equal(t, "token-20260001", token1)
 
-	token2, err := svc.jwxtAppToken(context.Background(), "20260001", "pwd")
+	token2, err := svc.jwxtAppToken(context.Background(), "20260001", "20260001", "pwd")
 	require.NoError(t, err)
 	require.Equal(t, token1, token2)
 	require.Equal(t, int64(1), adapter.loginCalls.Load(), "缓存命中不应重复登录")
@@ -66,7 +66,7 @@ func TestJwxtAppToken_ConcurrentSingleLogin(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			t, err := svc.jwxtAppToken(context.Background(), "20260001", "pwd")
+			t, err := svc.jwxtAppToken(context.Background(), "20260001", "20260001", "pwd")
 			if err == nil {
 				tokens[i] = t
 			}
@@ -84,14 +84,14 @@ func TestJwxtAppToken_ConcurrentSingleLogin(t *testing.T) {
 func TestJwxtAppToken_ExpiredRefreshed(t *testing.T) {
 	svc, _, adapter := newTokenTestService()
 
-	_, err := svc.jwxtAppToken(context.Background(), "20260001", "pwd")
+	_, err := svc.jwxtAppToken(context.Background(), "20260001", "20260001", "pwd")
 	require.NoError(t, err)
 	require.Equal(t, int64(1), adapter.loginCalls.Load())
 
 	// 手动注入已过期条目（at 早于 now-TTL）
 	svc.tokenCache.Set("20260001", "stale", time.Now().Add(-2*jwxtAppTokenTTL), jwxtAppTokenTTL)
 
-	token, err := svc.jwxtAppToken(context.Background(), "20260001", "pwd")
+	token, err := svc.jwxtAppToken(context.Background(), "20260001", "20260001", "pwd")
 	require.NoError(t, err)
 	require.Equal(t, "token-20260001", token, "过期缓存应触发重新登录")
 	require.Equal(t, int64(2), adapter.loginCalls.Load())
@@ -108,7 +108,7 @@ func TestJwxtAppToken_CacheMaxEvicts(t *testing.T) {
 	}
 
 	// 触发一次写入，应触发清理并收缩
-	_, err := svc.jwxtAppToken(context.Background(), "20260001", "pwd")
+	_, err := svc.jwxtAppToken(context.Background(), "20260001", "20260001", "pwd")
 	require.NoError(t, err)
 
 	size := svc.tokenCache.Len()
@@ -119,9 +119,9 @@ func TestJwxtAppToken_CacheMaxEvicts(t *testing.T) {
 func TestJwxtAppToken_DifferentUsersIsolated(t *testing.T) {
 	svc, _, adapter := newTokenTestService()
 
-	t1, err := svc.jwxtAppToken(context.Background(), "userA", "pwd")
+	t1, err := svc.jwxtAppToken(context.Background(), "userA", "userA", "pwd")
 	require.NoError(t, err)
-	t2, err := svc.jwxtAppToken(context.Background(), "userB", "pwd")
+	t2, err := svc.jwxtAppToken(context.Background(), "userB", "userB", "pwd")
 	require.NoError(t, err)
 
 	require.NotEqual(t, t1, t2)

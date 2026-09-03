@@ -72,7 +72,7 @@ type stubVpnLoginAdapter struct {
 	requestErr  error
 }
 
-func (a *stubVpnLoginAdapter) LoginVPN(_ context.Context, _, _, _, _ string) (map[string]string, error) {
+func (a *stubVpnLoginAdapter) LoginVPN(_ context.Context, _, _, _, _, _ string) (map[string]string, error) {
 	return a.cookies, a.err
 }
 
@@ -90,7 +90,7 @@ type stubVpnAppAdapter struct {
 	loginCalls atomic.Int64
 }
 
-func (a *stubVpnAppAdapter) LoginJwxtApp(ctx context.Context, vpnUser, vpnPass string) (string, error) {
+func (a *stubVpnAppAdapter) LoginJwxtApp(ctx context.Context, userID, vpnUser, vpnPass string) (string, error) {
 	a.loginCalls.Add(1)
 	if a.tokenFn != nil {
 		return a.tokenFn(ctx, vpnUser, vpnPass)
@@ -98,7 +98,7 @@ func (a *stubVpnAppAdapter) LoginJwxtApp(ctx context.Context, vpnUser, vpnPass s
 	return a.token, a.tokenErr
 }
 
-func (a *stubVpnAppAdapter) JwxtAppRequest(_ context.Context, _, _, _ string, _ url.Values, _ string) ([]byte, error) {
+func (a *stubVpnAppAdapter) JwxtAppRequest(_ context.Context, _, _, _, _ string, _ url.Values, _ string) ([]byte, error) {
 	return a.body, a.bodyErr
 }
 
@@ -119,15 +119,15 @@ type stubVpnSessionManager struct {
 	proxyCalls        atomic.Int64
 }
 
-func (v *stubVpnSessionManager) EnsureSession(context.Context, string, string) (map[string]string, error) {
+func (v *stubVpnSessionManager) EnsureSession(context.Context, string, string, string) (map[string]string, error) {
 	return v.ensureCookies, v.ensureErr
 }
 
-func (v *stubVpnSessionManager) SyncCookies(context.Context, string, string, map[string]string, string, string, string) map[string]string {
+func (v *stubVpnSessionManager) SyncCookies(context.Context, string, string, string, map[string]string, string, string, string) map[string]string {
 	return v.ensureCookies
 }
 
-func (v *stubVpnSessionManager) ForceSyncCookies(context.Context, string, string, map[string]string, string, string, string) map[string]string {
+func (v *stubVpnSessionManager) ForceSyncCookies(context.Context, string, string, string, map[string]string, string, string, string) map[string]string {
 	return v.ensureCookies
 }
 
@@ -168,7 +168,7 @@ func (v *stubVpnSessionManager) DrComRequest(context.Context, string, string, st
 	return nil, nil
 }
 
-func (v *stubVpnSessionManager) FreshCookies(context.Context, string, string) (map[string]string, error) {
+func (v *stubVpnSessionManager) FreshCookies(context.Context, string, string, string) (map[string]string, error) {
 	return v.ensureCookies, v.ensureErr
 }
 
@@ -465,10 +465,10 @@ func TestUpdateSession_PersistsSessionID(t *testing.T) {
 	cred := newStubSysCredRepo()
 	svc := newDirectService(&stubJwxtGateway{}, newStubExtUserRepo(), cred, &stubJwxtCache{})
 
-	err := svc.updateSession(context.Background(), "20260001", "new-session", map[string]string{"SERVERID": "x"})
+	err := svc.updateSession(context.Background(), "u1", "new-session", map[string]string{"SERVERID": "x"})
 	require.NoError(t, err)
 
-	stored, err := cred.Get(context.Background(), "20260001", extSysUserCache.JwxtSysCode)
+	stored, err := cred.Get(context.Background(), "u1", extSysUserCache.JwxtSysCode)
 	require.NoError(t, err)
 	require.NotNil(t, stored)
 	require.Contains(t, stored.Token, "new-session")
@@ -509,13 +509,13 @@ func TestEnsureSession_LoginThenCache(t *testing.T) {
 	cred := newStubSysCredRepo()
 	svc := newDirectService(g, newStubExtUserRepo(), cred, &stubJwxtCache{})
 
-	sid, cookies, err := svc.ensureSession(context.Background(), "20260001", "pass", false)
+	sid, cookies, err := svc.ensureSession(context.Background(), "u1", "20260001", "pass", false)
 	require.NoError(t, err)
 	require.Equal(t, "s1", sid)
 	require.Equal(t, "s1", cookies["JSESSIONID"])
 
 	// 二次调用命中缓存，不再登录
-	_, _, err = svc.ensureSession(context.Background(), "20260001", "pass", false)
+	_, _, err = svc.ensureSession(context.Background(), "u1", "20260001", "pass", false)
 	require.NoError(t, err)
 	require.Equal(t, int64(1), g.loginCalls.Load())
 }
@@ -527,9 +527,9 @@ func TestEnsureSession_ForceRelogin(t *testing.T) {
 	svc := newDirectService(g, newStubExtUserRepo(), cred, &stubJwxtCache{})
 
 	// 预置脏缓存
-	_ = cred.Set(context.Background(), "20260001", extSysUserCache.JwxtSysCode, `{"JSESSIONID":"old"}`)
+	_ = cred.Set(context.Background(), "u1", extSysUserCache.JwxtSysCode, `{"JSESSIONID":"old"}`)
 
-	sid, _, err := svc.ensureSession(context.Background(), "20260001", "pass", true)
+	sid, _, err := svc.ensureSession(context.Background(), "u1", "20260001", "pass", true)
 	require.NoError(t, err)
 	require.Equal(t, "s2", sid)
 	require.Equal(t, int64(1), g.loginCalls.Load())
@@ -542,9 +542,9 @@ func TestEnsureSession_DirtyCacheRelogin(t *testing.T) {
 	svc := newDirectService(g, newStubExtUserRepo(), cred, &stubJwxtCache{})
 
 	// 预置空 cookies 的脏缓存
-	_ = cred.Set(context.Background(), "20260001", extSysUserCache.JwxtSysCode, `{}`)
+	_ = cred.Set(context.Background(), "u1", extSysUserCache.JwxtSysCode, `{}`)
 
-	sid, cookies, err := svc.ensureSession(context.Background(), "20260001", "pass", false)
+	sid, cookies, err := svc.ensureSession(context.Background(), "u1", "20260001", "pass", false)
 	require.NoError(t, err)
 	require.Equal(t, "fresh", sid)
 	require.Equal(t, "fresh", cookies["JSESSIONID"])
@@ -617,7 +617,7 @@ func TestJwxtDirectWithRetry_NewSessionIDWritten(t *testing.T) {
 	_, err := svc.JwxtRequest(context.Background(), "u1", "GET", "/kscj/cjcx_list", nil)
 	require.NoError(t, err)
 
-	stored, err := cred.Get(context.Background(), "20260001", extSysUserCache.JwxtSysCode)
+	stored, err := cred.Get(context.Background(), "u1", extSysUserCache.JwxtSysCode)
 	require.NoError(t, err)
 	require.Contains(t, stored.Token, "brand-new-session")
 }

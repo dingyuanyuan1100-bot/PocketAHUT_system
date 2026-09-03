@@ -16,8 +16,10 @@ import (
 )
 
 // JwxtProxyRequest jwxt 业务代理请求参数。
+// UserID 为后端缓存 key；VpnUser/VpnPass 用于上游 VPN 登录；
 // LoginAccount/LoginPassword 为 jwxt session 过期时的重登凭证（forceVpn 模式等于 VPN 凭证）。
 type JwxtProxyRequest struct {
+	UserID        string
 	VpnUser       string
 	VpnPass       string
 	Method        string
@@ -43,27 +45,28 @@ func NewJwxtAdapter(vpn VpnSessionManager) *JwxtAdapter {
 func (a *JwxtAdapter) JwxtRequest(ctx context.Context, req JwxtProxyRequest) ([]byte, error) {
 	vpnURL := vpncasDomain.BuildJwxtURL(req.Path, req.Params)
 	return a.vpn.Proxy(ctx, VpnProxyRequest{
+		UserID:   req.UserID,
 		VpnUser:   req.VpnUser,
 		VpnPass:   req.VpnPass,
 		Method:    req.Method,
 		URL:       vpnURL,
 		IsExpired: IsJwxtSessionExpired,
 		ReLogin: func(ctx context.Context) (map[string]string, error) {
-			return a.LoginVPN(ctx, req.LoginAccount, req.LoginPassword, req.VpnUser, req.VpnPass)
+			return a.LoginVPN(ctx, req.UserID, req.LoginAccount, req.LoginPassword, req.VpnUser, req.VpnPass)
 		},
 	})
 }
 
 // LoginVPN 完成 VPN 侧登录（SSO 优先，表单回退），返回合并 cookies。
 // password 为空时仅走 SSO，失败不回退表单。
-func (a *JwxtAdapter) LoginVPN(ctx context.Context, sysUserAccount, password, vpnUser, vpnPass string) (map[string]string, error) {
-	vpnCookies, err := a.vpn.EnsureSession(ctx, vpnUser, vpnPass)
+func (a *JwxtAdapter) LoginVPN(ctx context.Context, userID, sysUserAccount, password, vpnUser, vpnPass string) (map[string]string, error) {
+	vpnCookies, err := a.vpn.EnsureSession(ctx, userID, vpnUser, vpnPass)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园登录失败", err)
 	}
 
 	// 优先走 SSO 自动登录（cas.ahut.edu.cn），免 jwxt 密码
-	if ssoCookies, ssoErr := a.loginViaSSO(ctx, vpnUser, vpnPass, vpnCookies); ssoErr == nil {
+	if ssoCookies, ssoErr := a.loginViaSSO(ctx, userID, vpnUser, vpnPass, vpnCookies); ssoErr == nil {
 		return ssoCookies, nil
 	} else {
 		logger.SysLog(fmt.Sprintf("[VPN] SSO 自动登录失败: %v", ssoErr))
@@ -74,14 +77,14 @@ func (a *JwxtAdapter) LoginVPN(ctx context.Context, sysUserAccount, password, vp
 		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "SSO 自动登录失败")
 	}
 
-	return a.loginViaForm(ctx, sysUserAccount, password, vpnUser, vpnPass, vpnCookies)
+	return a.loginViaForm(ctx, userID, sysUserAccount, password, vpnUser, vpnPass, vpnCookies)
 }
 
 // ---------- SSO 登录 ----------
 
-func (a *JwxtAdapter) loginViaSSO(ctx context.Context, vpnUser, vpnPass string, vpnCookies map[string]string) (map[string]string, error) {
+func (a *JwxtAdapter) loginViaSSO(ctx context.Context, userID, vpnUser, vpnPass string, vpnCookies map[string]string) (map[string]string, error) {
 	// 1. 协调器触发 CAS→jwxt SSO：同步上游 + buildCasLoginURL(casSSO) + 取 body
-	body, err := a.cas.jwxtSSOBody(ctx, vpnUser, vpnPass, vpnCookies)
+	body, err := a.cas.jwxtSSOBody(ctx, userID, vpnUser, vpnPass, vpnCookies)
 	if err != nil {
 		return nil, err
 	}
@@ -92,14 +95,14 @@ func (a *JwxtAdapter) loginViaSSO(ctx context.Context, vpnUser, vpnPass string, 
 	}
 
 	// 3. 强制同步 post-auth cookies（跳过 pre-auth 缓存）
-	postAuthCookies := a.vpn.ForceSyncCookies(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
+	postAuthCookies := a.vpn.ForceSyncCookies(ctx, userID, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
 	return mergeCookieMaps(vpnCookies, postAuthCookies), nil
 }
 
 // ---------- 表单登录 ----------
 
-func (a *JwxtAdapter) loginViaForm(ctx context.Context, sysUserAccount, password, vpnUser, vpnPass string, vpnCookies map[string]string) (map[string]string, error) {
-	preAuthCookies := a.vpn.SyncCookies(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
+func (a *JwxtAdapter) loginViaForm(ctx context.Context, userID, sysUserAccount, password, vpnUser, vpnPass string, vpnCookies map[string]string) (map[string]string, error) {
+	preAuthCookies := a.vpn.SyncCookies(ctx, userID, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
 
 	loginForm := map[string]string{
 		"userAccount": sysUserAccount, "userPassword": "",
@@ -115,8 +118,8 @@ func (a *JwxtAdapter) loginViaForm(ctx context.Context, sysUserAccount, password
 
 	// VPN 会话过期时清凭证后重试
 	if vpncasParser.IsVpnLoginPage(loginBody) {
-		_ = a.vpn.DeleteCredential(ctx, vpnUser, extSysUserCache.VpnCasSysCode)
-		if vpnCookies, err = a.vpn.EnsureSession(ctx, vpnUser, vpnPass); err != nil {
+		_ = a.vpn.DeleteCredential(ctx, userID, extSysUserCache.VpnCasSysCode)
+		if vpnCookies, err = a.vpn.EnsureSession(ctx, userID, vpnUser, vpnPass); err != nil {
 			return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园重新登录失败", err)
 		}
 		loginBody, err = a.vpn.ProxyRaw(ctx, "POST",
@@ -131,7 +134,7 @@ func (a *JwxtAdapter) loginViaForm(ctx context.Context, sysUserAccount, password
 		return nil, apperror.NewAppError(apperror.ErrCodeLoginFailed, "教务系统登录失败，请检查密码")
 	}
 
-	postAuthCookies := a.vpn.ForceSyncCookies(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
+	postAuthCookies := a.vpn.ForceSyncCookies(ctx, userID, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
 	return mergeCookieMaps(vpnCookies, preAuthCookies, postAuthCookies), nil
 }
 

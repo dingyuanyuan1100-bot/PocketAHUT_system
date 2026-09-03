@@ -69,8 +69,8 @@ func (s *Service) GetLocation(ctx context.Context, cookies map[string]string, ur
 }
 
 // DeleteCredential 清除指定系统的凭证缓存。
-func (s *Service) DeleteCredential(ctx context.Context, account, sysCode string) error {
-	return s.sysCredRepo.Delete(ctx, account, sysCode)
+func (s *Service) DeleteCredential(ctx context.Context, userID, sysCode string) error {
+	return s.sysCredRepo.Delete(ctx, userID, sysCode)
 }
 
 // ---------- 公开方法 ----------
@@ -82,27 +82,28 @@ func (s *Service) LoginByCAS(ctx context.Context, username, password, serviceURL
 }
 
 // Login 执行 VPN CAS 登录并将 cookies 持久化到 Redis
-func (s *Service) Login(ctx context.Context, sysUserAccount, password string) error {
+// userID 为后端缓存 key；sysUserAccount/password 用于上游登录。
+func (s *Service) Login(ctx context.Context, userID, sysUserAccount, password string) error {
 	cookies, err := s.vpnClient.LoginFlow(ctx, sysUserAccount, password)
 	if err != nil {
 		return err
 	}
-	return s.saveCookies(ctx, sysUserAccount, cookies)
+	return s.saveCookies(ctx, userID, cookies)
 }
 
 // SyncCookies 针对目标系统执行 Cookie 同步，自动处理 VPN 会话过期并重试
-func (s *Service) SyncCookies(ctx context.Context, sysUserAccount, password string, cookies map[string]string, host, scheme, path string) map[string]string {
-	return s.cookieSync(ctx, sysUserAccount, password, cookies, host, scheme, path, false)
+func (s *Service) SyncCookies(ctx context.Context, userID, sysUserAccount, password string, cookies map[string]string, host, scheme, path string) map[string]string {
+	return s.cookieSync(ctx, userID, sysUserAccount, password, cookies, host, scheme, path, false)
 }
 
 // ForceSyncCookies 强制同步（跳过缓存），用于登录后 post-auth 场景
-func (s *Service) ForceSyncCookies(ctx context.Context, sysUserAccount, password string, cookies map[string]string, host, scheme, path string) map[string]string {
-	return s.cookieSync(ctx, sysUserAccount, password, cookies, host, scheme, path, true)
+func (s *Service) ForceSyncCookies(ctx context.Context, userID, sysUserAccount, password string, cookies map[string]string, host, scheme, path string) map[string]string {
+	return s.cookieSync(ctx, userID, sysUserAccount, password, cookies, host, scheme, path, true)
 }
 
 // Bind 绑定 VPN CAS 账号（登录验证 + 保存凭证）
 func (s *Service) Bind(ctx context.Context, userID, sysUserAccount, password string) (*vpncasDomain.VpnCasLoginResponse, *apperror.AppError) {
-	if err := s.Login(ctx, sysUserAccount, password); err != nil {
+	if err := s.Login(ctx, userID, sysUserAccount, password); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeBindFailed, "智慧校园登录失败", err)
 	}
 	if appErr := s.credResolver.Save(ctx, userID, extSysUserCache.VpnCasSysCode, sysUserAccount, password); appErr != nil {
@@ -121,16 +122,17 @@ func (s *Service) ProxyRequest(ctx context.Context, system, userID, method, path
 	if err != nil {
 		return nil, err
 	}
-	cookies, err := s.EnsureSession(ctx, account, password)
+	cookies, err := s.EnsureSession(ctx, userID, account, password)
 	if err != nil {
 		return nil, fmt.Errorf("智慧校园未登录: %w", err)
 	}
 	// 同步目标系统 cookie（news 消费方需要），合并结果显式传给 Proxy 首轮使用。
-	if syncCookies := s.cookieSync(ctx, account, password, cookies, info.Host, info.Protocol, "/", false); syncCookies != nil {
+	if syncCookies := s.cookieSync(ctx, userID, account, password, cookies, info.Host, info.Protocol, "/", false); syncCookies != nil {
 		maps.Copy(cookies, syncCookies)
 	}
 	vpnURL := vpncasDomain.BuildVpnURLWithParams(info.Host, path, info.Protocol, queryParams)
 	return s.Proxy(ctx, VpnProxyRequest{
+		UserID:   userID,
 		VpnUser:  account,
 		VpnPass:  password,
 		Method:   method,
@@ -149,6 +151,7 @@ func (s *Service) DownloadFile(ctx context.Context, fileURL, userID string) ([]b
 	}
 	// DownloadFile 不引入 cookieSync（与改造前一致），会话由 Proxy 循环内部 EnsureSession 保障。
 	return s.Proxy(ctx, VpnProxyRequest{
+		UserID:  userID,
 		VpnUser: account,
 		VpnPass: password,
 		Method:  "GET",
@@ -161,7 +164,7 @@ func (s *Service) DownloadFile(ctx context.Context, fileURL, userID string) ([]b
 // cookieSync 针对目标系统执行 Cookie 同步：带短 TTL 缓存并按 key 合并并发（singleflight）。
 // force=true 时跳过缓存读（登录流程 post-auth 必须拿到登录后的新 cookie，不能命中 pre-auth 缓存），
 // 同步结果仍会更新普通缓存，供后续业务请求复用。
-func (s *Service) cookieSync(ctx context.Context, account, password string, cookies map[string]string, host, scheme, path string, force bool) map[string]string {
+func (s *Service) cookieSync(ctx context.Context, userID, account, password string, cookies map[string]string, host, scheme, path string, force bool) map[string]string {
 	cacheKey := cookieSyncCacheKey(account, host, scheme, path)
 	if !force {
 		if synced := s.cachedCookieSync(cacheKey); synced != nil {
@@ -183,7 +186,7 @@ func (s *Service) cookieSync(ctx context.Context, account, password string, cook
 				return synced, nil
 			}
 		}
-		synced := s.doCookieSync(ctx, account, password, cookies, host, scheme, path)
+		synced := s.doCookieSync(ctx, userID, account, password, cookies, host, scheme, path)
 		if len(synced) == 0 {
 			// 空结果视为异常，不缓存，下次调用继续尝试。
 			return nil, nil
@@ -214,7 +217,7 @@ func (s *Service) storeCookieSync(key string, synced map[string]string) {
 }
 
 // doCookieSync 实际执行一次 Cookie 同步（不含缓存与并发合并）。
-func (s *Service) doCookieSync(ctx context.Context, account, password string, cookies map[string]string, host, scheme, path string) map[string]string {
+func (s *Service) doCookieSync(ctx context.Context, userID, account, password string, cookies map[string]string, host, scheme, path string) map[string]string {
 	if _, ok := cookies["wrdvpn_upstream_ip"]; !ok {
 		cookies["wrdvpn_upstream_ip"] = client.VpnUpstreamIPDefault
 	}
@@ -228,7 +231,7 @@ func (s *Service) doCookieSync(ctx context.Context, account, password string, co
 
 	if vpncasParser.IsVpnLoginPage(body) {
 		logger.SysLog("[VPN] CookieSync 检测到登录页，重新登录")
-		if err := s.refreshCookies(ctx, account, password, cookies); err != nil {
+		if err := s.refreshCookies(ctx, userID, account, password, cookies); err != nil {
 			logger.SysLog(fmt.Sprintf("[VPN] 重新登录失败: %v", err))
 			return nil
 		}
@@ -241,7 +244,7 @@ func (s *Service) doCookieSync(ctx context.Context, account, password string, co
 	result := vpncasParser.ParseCookieSyncResponse(body)
 	if len(result) > 0 {
 		maps.Copy(cookies, result)
-		_ = s.saveCookies(ctx, account, cookies)
+		_ = s.saveCookies(ctx, userID, cookies)
 	}
 	return result
 }
