@@ -156,7 +156,7 @@ func newSession() *wiseDomain.Session {
 		PortalURL: "https://88wise.com/am/test?b=123&i=456",
 		SiteID:    267,
 		PurseNum:  2843,
-		Cookies: map[string]string{"userToken": "mock", "User": "mock-user"},
+		Cookies:   map[string]string{"userToken": "mock", "User": "mock-user"},
 	}
 }
 
@@ -189,10 +189,10 @@ func TestScanDeviceSuccess(t *testing.T) {
 			return &wiseDomain.ScanPosResponse{
 				Site: wiseDomain.ScanSite{ID: 267, Name: "安徽工业大学"},
 				Pos: wiseDomain.ScanPos{
-					ID:   163315,
-					Name: "J1-401",
-					Num:  17104,
-					Mode: wiseDomain.PosMode{ID: 1001, Name: "单路控水"},
+					ID:     163315,
+					Name:   "J1-401",
+					Num:    17104,
+					Mode:   wiseDomain.PosMode{ID: 1001, Name: "单路控水"},
 					Status: wiseDomain.PosStatus{Online: true},
 				},
 			}, nil
@@ -335,6 +335,20 @@ func TestResolveTokenUsesHeaderTokenWithoutCASLogin(t *testing.T) {
 	require.Nil(t, appErr)
 	assert.Equal(t, "header-token", token)
 	assert.Equal(t, 0, calls, "带请求头 token 时不应触发 CAS 登录")
+}
+
+// TestResolveTokenStoresHeaderTokenInSysCredRepo 请求头 token 应持久化，供后续无请求头请求复用。
+func TestResolveTokenStoresHeaderTokenInSysCredRepo(t *testing.T) {
+	svc, _, sysCred := newAuthIdentityService(t, func(context.Context, string, string, string) (string, error) {
+		t.Fatal("带请求头 token 时不应触发 CAS 登录")
+		return "", nil
+	})
+
+	token, appErr := svc.resolveToken(context.Background(), &identity{account: "acc1", password: "pass1"}, "u1", "header-token")
+	require.Nil(t, appErr)
+	assert.Equal(t, "header-token", token)
+	require.NotNil(t, sysCred.store["u1|wise"], "请求头 token 应写入凭证缓存")
+	assert.Equal(t, "header-token", sysCred.store["u1|wise"].Token)
 }
 
 func TestResolveTokenUsesCachedTokenFromSysCredRepo(t *testing.T) {

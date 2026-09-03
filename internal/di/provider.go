@@ -19,10 +19,7 @@ import (
 	jwxtIF "github.com/domye/campus/internal/jwxt/interfaces"
 	laundryIF "github.com/domye/campus/internal/laundry/interfaces"
 	libIF "github.com/domye/campus/internal/library/interfaces"
-	wiseIF "github.com/domye/campus/internal/wise/interfaces"
 	"github.com/domye/campus/internal/mail"
-	mailStorage "github.com/domye/campus/storage/redis/mail"
-	scheduleStorage "github.com/domye/campus/storage/redis/schedule"
 	networkApp "github.com/domye/campus/internal/network/application"
 	networkIF "github.com/domye/campus/internal/network/interfaces"
 	newsApp "github.com/domye/campus/internal/news/application"
@@ -37,6 +34,7 @@ import (
 	userIF "github.com/domye/campus/internal/user/interfaces"
 	"github.com/domye/campus/internal/vpncas"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
+	wiseIF "github.com/domye/campus/internal/wise/interfaces"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/gopool"
 	"github.com/domye/campus/pkg/logger"
@@ -55,8 +53,10 @@ import (
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
+	mailStorage "github.com/domye/campus/storage/redis/mail"
 	newsCache "github.com/domye/campus/storage/redis/news"
 	notifCache "github.com/domye/campus/storage/redis/notification"
+	scheduleStorage "github.com/domye/campus/storage/redis/schedule"
 	wiseCache "github.com/domye/campus/storage/redis/wise"
 )
 
@@ -104,10 +104,10 @@ func initRepos(in *Input) *repos {
 		newsCache:      newsCache.NewNewsCacheRepo(rc),
 		jwxtCache:      jwxtCache.NewJwxtCacheRepo(rc),
 
-		notifCache:     notifCache.NewNotificationCacheRepo(rc),
+		notifCache:       notifCache.NewNotificationCacheRepo(rc),
 		wiseSessionCache: wiseCache.NewSessionCacheRepo(rc),
-		perfDBRepo:     in.PerfDBRepo,
-		perfRedisRepo:  in.PerfRedisRepo,
+		perfDBRepo:       in.PerfDBRepo,
+		perfRedisRepo:    in.PerfRedisRepo,
 	}
 
 	return r

@@ -73,10 +73,14 @@ func (s *Service) resolveIdentity(ctx context.Context, userID string) (*identity
 	return &identity{account: account, password: password}, nil
 }
 
-// resolveToken 解析建立 88wise 会话所需的 idToken：优先请求头 → 缓存 → CAS 登录（失败自动重试一次）。
+// resolveToken 解析建立 88wise 会话所需的 idToken：优先请求头，其次缓存，最后 CAS 登录（失败自动重试一次）。
 // 仅在需要建立/重建会话时调用，避免每个业务请求都触发 CAS 登录而触发上游风控。
 func (s *Service) resolveToken(ctx context.Context, id *identity, userID, headerToken string) (string, *apperror.AppError) {
 	if headerToken != "" {
+		// 持久化请求头 idToken，供后续无请求头请求复用，降低 CAS 登录频率
+		if err := s.sysCredRepo.Set(ctx, userID, extSysUserCache.WiseSysCode, headerToken); err != nil {
+			return "", apperror.WrapAppError(apperror.ErrCodeInternal, "缓存88wise idToken失败", err)
+		}
 		return headerToken, nil
 	}
 	// 尝试从 SysCredentialRepo 读取缓存 token
