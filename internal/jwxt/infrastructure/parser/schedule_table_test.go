@@ -1,30 +1,43 @@
 package parser
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
 
-// fixturePath 返回真实响应样本文件的绝对路径。
-// 样本位于仓库根 testdata/ 下，抓自教务系统真实响应。
-func fixturePath(name string) string {
-	return filepath.Join("..", "..", "..", "..", "testdata", name)
-}
-
-func readFixture(t *testing.T, name string) []byte {
-	t.Helper()
-	b, err := os.ReadFile(fixturePath(name))
-	require.NoError(t, err)
-	return b
+// scheduleGridHTML 构造「实体 × 节次」课表网格 HTML（与教务 kbtable 结构一致）。
+// 表头两行 + 一行数据；cells 的 key 为节次格索引（weekdayIdx*6+groupIdx，0..41），
+// value 为 .kbcontent1 内以 <br> 分隔的单元格内容。
+func scheduleGridHTML(entity string, cells map[int]string) string {
+	var sb strings.Builder
+	sb.WriteString(`<table id="kbtable"><tr><th></th>`)
+	for i := 0; i < 7; i++ {
+		sb.WriteString(`<th colspan="6">` + weekdays[i] + `</th>`)
+	}
+	sb.WriteString(`</tr><tr><td>实体\节次</td>`)
+	for i := 0; i < 42; i++ {
+		sb.WriteString("<td></td>")
+	}
+	sb.WriteString(`</tr><tr><td>` + entity + `</td>`)
+	for c := 0; c < 42; c++ {
+		if content, ok := cells[c]; ok {
+			sb.WriteString(`<td><div class="kbcontent1">` + content + `</div></td>`)
+		} else {
+			sb.WriteString("<td></td>")
+		}
+	}
+	sb.WriteString("</tr></table>")
+	return sb.String()
 }
 
 // TestParseScheduleTable_Class 班级课表：行表头=班级名，4行单元格（课程名班级/教师/周次/教室）。
 func TestParseScheduleTable_Class(t *testing.T) {
-	items, err := ParseScheduleTable(readFixture(t, "fixture-class.html"))
+	body := scheduleGridHTML("贸242", map[int]string{
+		4: "财政学贸242<br>马为彪<br>(1-11周)<br>东教D302", // 星期一 · 第9,10,11节
+	})
+	items, err := ParseScheduleTable([]byte(body))
 	require.NoError(t, err)
 	require.NotEmpty(t, items)
 
@@ -40,7 +53,11 @@ func TestParseScheduleTable_Class(t *testing.T) {
 
 // TestParseScheduleTable_Teacher 教师课表：行表头=教师名。
 func TestParseScheduleTable_Teacher(t *testing.T) {
-	items, err := ParseScheduleTable(readFixture(t, "fixture-teacher.html"))
+	body := scheduleGridHTML("俞超", map[int]string{
+		0: "大学英语A1<br>俞超<br>(1-16周)<br>教三南301", // 星期一 · 第1,2节
+		1: "大学英语A2<br>俞超<br>(3-8周)<br>教三南302", // 星期一 · 第3,4节
+	})
+	items, err := ParseScheduleTable([]byte(body))
 	require.NoError(t, err)
 	require.NotEmpty(t, items)
 
@@ -54,7 +71,10 @@ func TestParseScheduleTable_Teacher(t *testing.T) {
 
 // TestParseScheduleTable_Course 课程课表：5行单元格（课程名/班级名/教师/周次/教室）。
 func TestParseScheduleTable_Course(t *testing.T) {
-	items, err := ParseScheduleTable(readFixture(t, "fixture-kc.html"))
+	body := scheduleGridHTML("人格心理学", map[int]string{
+		38: "人格心理学<br>242班<br>俞超<br>(7-11周)<br>教三南405", // 星期日 · 第5,6节
+	})
+	items, err := ParseScheduleTable([]byte(body))
 	require.NoError(t, err)
 	require.NotEmpty(t, items)
 
@@ -70,7 +90,10 @@ func TestParseScheduleTable_Course(t *testing.T) {
 
 // TestParseScheduleTable_Classroom 教室课表：4行单元格（课程名教师/周次/班级列表/教室）。
 func TestParseScheduleTable_Classroom(t *testing.T) {
-	items, err := ParseScheduleTable(readFixture(t, "fixture-classroom.html"))
+	body := scheduleGridHTML("教三南102", map[int]string{
+		0: "概率论与数理统计C许武玲<br>(1-16周)<br>能[251-254]班<br>教三南102", // 星期一 · 第1,2节
+	})
+	items, err := ParseScheduleTable([]byte(body))
 	require.NoError(t, err)
 	require.NotEmpty(t, items)
 
