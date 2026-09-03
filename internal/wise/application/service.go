@@ -42,15 +42,17 @@ type Service struct {
 	sessionCache wiseCache.SessionCacheRepoInterface
 	casLoginer   client.CASLoginer
 	credResolver *credential.Resolver
+	sysCredRepo  extSysUserCache.SysCredentialRepoInterface
 }
 
 // NewService 创建 88wise 服务
-func NewService(client WiseGateway, sessionCache wiseCache.SessionCacheRepoInterface, casLoginer client.CASLoginer, credResolver *credential.Resolver) *Service {
+func NewService(client WiseGateway, sessionCache wiseCache.SessionCacheRepoInterface, casLoginer client.CASLoginer, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
 	return &Service{
 		client:       client,
 		sessionCache: sessionCache,
 		casLoginer:   casLoginer,
 		credResolver: credResolver,
+		sysCredRepo:  sysCredRepo,
 	}
 }
 
@@ -71,15 +73,28 @@ func (s *Service) resolveIdentity(ctx context.Context, userID string) (*identity
 	return &identity{account: account, password: password}, nil
 }
 
-// resolveToken 解析建立 88wise 会话所需的 idToken：优先请求头，否则 CAS 登录（失败自动重试一次）。
+// resolveToken 解析建立 88wise 会话所需的 idToken：优先请求头，其次缓存，最后 CAS 登录
 // 仅在需要建立/重建会话时调用，避免每个业务请求都触发 CAS 登录而触发上游风控。
 func (s *Service) resolveToken(ctx context.Context, id *identity, headerToken string) (string, *apperror.AppError) {
 	if headerToken != "" {
+		if err := s.sysCredRepo.Set(ctx, id.account, extSysUserCache.WiseSysCode, headerToken); err != nil {
+			return "", apperror.WrapAppError(apperror.ErrCodeInternal, "缓存88wise idToken失败", err)
+		}
 		return headerToken, nil
+	}
+	cred, err := s.sysCredRepo.Get(ctx, id.account, extSysUserCache.WiseSysCode)
+	if err != nil {
+		return "", apperror.WrapAppError(apperror.ErrCodeInternal, "读取88wise idToken缓存失败", err)
+	}
+	if cred != nil && cred.Token != "" {
+		return cred.Token, nil
 	}
 	token, err := s.loginByCASWithRetry(ctx, id.account, id.password)
 	if err != nil {
 		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取idToken失败", err)
+	}
+	if err := s.sysCredRepo.Set(ctx, id.account, extSysUserCache.WiseSysCode, token); err != nil {
+		return "", apperror.WrapAppError(apperror.ErrCodeInternal, "缓存88wise idToken失败", err)
 	}
 	return token, nil
 }

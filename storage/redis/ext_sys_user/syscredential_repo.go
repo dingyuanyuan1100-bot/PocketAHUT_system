@@ -31,6 +31,7 @@ const (
 	VpnCasSysCode   = "vpncas"
 	ChaoxingSysCode = "chaoxing"
 	DrComSysCode    = "drcom"
+	WiseSysCode     = "wise"
 )
 
 // ---------- Repo ----------
