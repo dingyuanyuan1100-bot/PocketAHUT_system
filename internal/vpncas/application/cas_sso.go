@@ -39,12 +39,12 @@ func casSystem(key string) (vpncasDomain.VpnSystemInfo, error) {
 
 // fetchIdToken 通过 CAS(cas) 换取 idToken（drcom 场景）。
 // 编排：SyncCookies(cas) 初始化上游 → buildCasLoginURL → GetLocation 取 Location → ticket → idToken JWT 解析。
-func (c *casCoordinator) fetchIdToken(ctx context.Context, vpnUser, vpnPass string, vpnCookies map[string]string) (string, error) {
+func (c *casCoordinator) fetchIdToken(ctx context.Context, userID, vpnUser, vpnPass string, vpnCookies map[string]string) (string, error) {
 	casInfo, err := casSystem("cas")
 	if err != nil {
 		return "", err
 	}
-	c.vpn.SyncCookies(ctx, vpnUser, vpnPass, vpnCookies, casInfo.Host, casInfo.Protocol, "/cas/login")
+	c.vpn.SyncCookies(ctx, userID, vpnUser, vpnPass, vpnCookies, casInfo.Host, casInfo.Protocol, "/cas/login")
 
 	service := url.QueryEscape(vpncasDomain.SuperAppService)
 	casURL := buildCasLoginURL(casInfo, service)
@@ -66,8 +66,8 @@ func (c *casCoordinator) fetchIdToken(ctx context.Context, vpnUser, vpnPass stri
 
 // jwxtSSOBody 触发 CAS(casSSO) → jwxt SSO，返回响应 body（jwxt 场景）。
 // 编排：SyncCookies(jwxt) 初始化上游 → buildCasLoginURL(casSSO) → ProxyRaw 取 body。
-func (c *casCoordinator) jwxtSSOBody(ctx context.Context, vpnUser, vpnPass string, vpnCookies map[string]string) ([]byte, error) {
-	c.vpn.SyncCookies(ctx, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
+func (c *casCoordinator) jwxtSSOBody(ctx context.Context, userID, vpnUser, vpnPass string, vpnCookies map[string]string) ([]byte, error) {
+	c.vpn.SyncCookies(ctx, userID, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
 
 	casInfo, err := casSystem("casSSO")
 	if err != nil {
@@ -85,7 +85,7 @@ func (c *casCoordinator) jwxtSSOBody(ctx context.Context, vpnUser, vpnPass strin
 
 // jwxtAppSSOBody 触发 CAS(cas) → jwxtapp SSO，返回响应 body（jwxtapp 场景）。
 // 编排：buildCasLoginURL(cas) → Proxy 取 body（走 VPN 会话重登循环）。
-func (c *casCoordinator) jwxtAppSSOBody(ctx context.Context, vpnUser, vpnPass string) ([]byte, error) {
+func (c *casCoordinator) jwxtAppSSOBody(ctx context.Context, userID, vpnUser, vpnPass string) ([]byte, error) {
 	casInfo, err := casSystem("cas")
 	if err != nil {
 		return nil, err
@@ -94,6 +94,7 @@ func (c *casCoordinator) jwxtAppSSOBody(ctx context.Context, vpnUser, vpnPass st
 	casURL := buildCasLoginURL(casInfo, service)
 
 	body, err := c.vpn.Proxy(ctx, VpnProxyRequest{
+		UserID:  userID,
 		VpnUser: vpnUser,
 		VpnPass: vpnPass,
 		Method:  "GET",

@@ -37,8 +37,8 @@ func (s *Service) BindDorm(ctx context.Context, userID, sysUserAccount, password
 		return nil, appErr
 	}
 
-	// 登录成功后同步保存 token
-	if err := s.sysCredRepo.Set(ctx, sysUserAccount, extSysUserCache.DormSysCode, loginResp.RefreshToken); err != nil {
+	// 登录成功后同步保存 token（key 用后端 userID）
+	if err := s.sysCredRepo.Set(ctx, userID, extSysUserCache.DormSysCode, loginResp.RefreshToken); err != nil {
 		logger.SysError("存储晚寝 token 失败: " + err.Error())
 	}
 

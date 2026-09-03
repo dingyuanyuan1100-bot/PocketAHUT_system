@@ -172,7 +172,7 @@ func boundChaoxingUser(t *testing.T) *extSysUserDB.SysUser {
 func setupBoundUser(t *testing.T) (*Service, *stubChaoxingGateway, *stubSysCredRepo) {
 	t.Helper()
 	credRepo := newStubSysCredRepo()
-	credRepo.store["stu|chaoxing"] = &extSysUserCache.SysCredential{Token: cookiesJSON(t, map[string]string{"cx_cookie": "v1"})}
+	credRepo.store["u1|chaoxing"] = &extSysUserCache.SysCredential{Token: cookiesJSON(t, map[string]string{"cx_cookie": "v1"})}
 	userRepo := &stubExtUserRepo{user: boundChaoxingUser(t)}
 	gw := &stubChaoxingGateway{}
 	svc := newChaoxingService(gw, userRepo, credRepo)
@@ -196,7 +196,7 @@ func TestBindChaoxing(t *testing.T) {
 		plain, derr := credential.DecryptSysCredPassword(userRepo.upserted.Password)
 		require.Nil(t, derr)
 		require.Equal(t, "secret", plain)
-		cred, err := credRepo.Get(context.Background(), "stu", extSysUserCache.ChaoxingSysCode)
+		cred, err := credRepo.Get(context.Background(), "u1", extSysUserCache.ChaoxingSysCode)
 		require.NoError(t, err)
 		require.Equal(t, cookiesJSON(t, map[string]string{"cx_cookie": "v1"}), cred.Token)
 	})
@@ -275,7 +275,7 @@ func TestGetCourses(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, resp.Courses, 1)
 		require.Equal(t, 1, gw.loginCalls)
-		cred, _ := credRepo.Get(context.Background(), "stu", extSysUserCache.ChaoxingSysCode)
+		cred, _ := credRepo.Get(context.Background(), "u1", extSysUserCache.ChaoxingSysCode)
 		require.Equal(t, cookiesJSON(t, map[string]string{"cx_cookie": "fresh"}), cred.Token)
 	})
 

@@ -19,7 +19,7 @@ type stubVpnAdapter struct {
 	err     error
 }
 
-func (a *stubVpnAdapter) LoginVPN(_ context.Context, _, _, _, _ string) (map[string]string, error) {
+func (a *stubVpnAdapter) LoginVPN(_ context.Context, _, _, _, _, _ string) (map[string]string, error) {
 	return a.cookies, a.err
 }
 
@@ -153,7 +153,7 @@ func TestFinalizeBind_PersistError(t *testing.T) {
 // TestVpnLogin_NoManager 直连模式下 vpnLogin 报错。
 func TestVpnLogin_NoManager(t *testing.T) {
 	svc := newDirectService(&stubJwxtGateway{}, newStubExtUserRepo(), newStubSysCredRepo(), &stubJwxtCache{})
-	_, err := svc.vpnLogin(context.Background(), "20260001", "pass")
+	_, err := svc.vpnLogin(context.Background(), "u1", "20260001", "pass")
 	require.Error(t, err)
 }
 
@@ -163,7 +163,7 @@ func TestVpnLogin_Success(t *testing.T) {
 	repo.add(&extSysUserDB.SysUser{UserID: "20260001", SysCode: extSysUserCache.VpnCasSysCode, Username: "20260001"})
 	adapter := &stubVpnAdapter{cookies: map[string]string{"JSESSIONID": "s"}}
 	svc := &Service{credResolver: credential.NewResolver(repo), vpnAdapter: adapter}
-	cookies, err := svc.vpnLogin(context.Background(), "20260001", "pass")
+	cookies, err := svc.vpnLogin(context.Background(), "u1", "20260001", "pass")
 	require.NoError(t, err)
 	require.Equal(t, "s", cookies["JSESSIONID"])
 }

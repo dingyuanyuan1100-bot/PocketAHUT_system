@@ -477,7 +477,7 @@ func TestDormRequest401Retry(t *testing.T) {
 		return 200, nil
 	}
 
-	err := svc.dormRequest(context.Background(), "stu1", "pwd", "GET", "/path", nil, nil, nil)
+	err := svc.dormRequest(context.Background(), "u1", "stu1", "pwd", "GET", "/path", nil, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), gateway.loginCalls.Load())
 	assert.Equal(t, int64(2), gateway.doCalls.Load())
@@ -489,7 +489,7 @@ func TestEnsureDormTokenLoginFail(t *testing.T) {
 	svc, gateway, _, _, _, _ := newTestService(t)
 	gateway.loginErr = errors.New("bad creds")
 
-	token, err := svc.ensureDormToken(context.Background(), "stu1", "bad")
+	token, err := svc.ensureDormToken(context.Background(), "u1", "stu1", "bad")
 	require.Empty(t, token)
 	require.Error(t, err)
 	appErr, ok := err.(*apperror.AppError)
@@ -503,7 +503,7 @@ func TestDormRequestTokenSetFail(t *testing.T) {
 	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "rt"}
 	sysCred.setErr = errors.New("redis down")
 
-	err := svc.dormRequest(context.Background(), "stu1", "pwd", "GET", "/path", nil, nil, nil)
+	err := svc.dormRequest(context.Background(), "u1", "stu1", "pwd", "GET", "/path", nil, nil, nil)
 	require.Error(t, err)
 	appErr, ok := err.(*apperror.AppError)
 	require.True(t, ok)

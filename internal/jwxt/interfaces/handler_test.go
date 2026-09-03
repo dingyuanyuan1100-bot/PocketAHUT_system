@@ -38,7 +38,7 @@ func TestMain(m *testing.M) {
 // stubVpnLoginAdapter VPN 登录 adapter 替身。
 type stubVpnLoginAdapter struct{}
 
-func (a *stubVpnLoginAdapter) LoginVPN(_ context.Context, _, _, _, _ string) (map[string]string, error) {
+func (a *stubVpnLoginAdapter) LoginVPN(_ context.Context, _, _, _, _, _ string) (map[string]string, error) {
 	return nil, nil
 }
 
@@ -54,11 +54,11 @@ type stubVpnAppAdapter struct {
 	bodyErr  error
 }
 
-func (a *stubVpnAppAdapter) LoginJwxtApp(_ context.Context, _, _ string) (string, error) {
+func (a *stubVpnAppAdapter) LoginJwxtApp(_ context.Context, _, _, _ string) (string, error) {
 	return a.token, a.tokenErr
 }
 
-func (a *stubVpnAppAdapter) JwxtAppRequest(_ context.Context, _, _, _ string, _ url.Values, _ string) ([]byte, error) {
+func (a *stubVpnAppAdapter) JwxtAppRequest(_ context.Context, _, _, _, _ string, _ url.Values, _ string) ([]byte, error) {
 	return a.body, a.bodyErr
 }
 
@@ -90,15 +90,15 @@ type stubVpnSessionManager struct {
 	appErr            error
 }
 
-func (v *stubVpnSessionManager) EnsureSession(context.Context, string, string) (map[string]string, error) {
+func (v *stubVpnSessionManager) EnsureSession(context.Context, string, string, string) (map[string]string, error) {
 	return nil, nil
 }
 
-func (v *stubVpnSessionManager) SyncCookies(context.Context, string, string, map[string]string, string, string, string) map[string]string {
+func (v *stubVpnSessionManager) SyncCookies(context.Context, string, string, string, map[string]string, string, string, string) map[string]string {
 	return nil
 }
 
-func (v *stubVpnSessionManager) ForceSyncCookies(context.Context, string, string, map[string]string, string, string, string) map[string]string {
+func (v *stubVpnSessionManager) ForceSyncCookies(context.Context, string, string, string, map[string]string, string, string, string) map[string]string {
 	return nil
 }
 
@@ -134,7 +134,7 @@ func (v *stubVpnSessionManager) DrComRequest(context.Context, string, string, st
 	return nil, nil
 }
 
-func (v *stubVpnSessionManager) FreshCookies(context.Context, string, string) (map[string]string, error) {
+func (v *stubVpnSessionManager) FreshCookies(context.Context, string, string, string) (map[string]string, error) {
 	return nil, nil
 }
 

@@ -18,13 +18,13 @@ import (
 // ---------- 会话管理（直连模式） ----------
 
 // updateSession 更新 cookies 中的 JSESSIONID 并持久化。
-// cookies 由调用方传入，避免重复 Redis 读取。
-func (s *Service) updateSession(ctx context.Context, sysUserAccount, sessionID string, cookies map[string]string) error {
+// userID 为后端缓存 key（与其余 sys_cred 一致），cookies 由调用方传入避免重复 Redis 读取。
+func (s *Service) updateSession(ctx context.Context, userID, sessionID string, cookies map[string]string) error {
 	if cookies == nil {
 		cookies = map[string]string{}
 	}
 	cookies["JSESSIONID"] = sessionID
-	return s.credMgr.Save(ctx, sysUserAccount, &client.CachedCredential{Cookies: cookies})
+	return s.credMgr.Save(ctx, userID, &client.CachedCredential{Cookies: cookies})
 }
 
 // loginWithLog 教务系统登录并记录登录日志，返回凭证。
@@ -55,18 +55,18 @@ func (s *Service) loginWithLog(ctx context.Context, sysUserAccount, password str
 }
 
 // ensureSession 确保用户有有效的 session，返回 sessionID 和完整 cookies。
-// 支持并发调用：内部通过 CredentialManager 合并同用户登录。
-func (s *Service) ensureSession(ctx context.Context, sysUserAccount, password string, forceRelogin bool) (string, map[string]string, error) {
+// userID 为后端缓存 key；sysUserAccount/password 仅用于上游登录。支持并发调用（CredentialManager 合并同用户登录）。
+func (s *Service) ensureSession(ctx context.Context, userID, sysUserAccount, password string, forceRelogin bool) (string, map[string]string, error) {
 	loginFn := func(ctx context.Context) (*client.CachedCredential, error) {
 		return s.loginWithLog(ctx, sysUserAccount, password)
 	}
-	cred, err := s.credMgr.Ensure(ctx, sysUserAccount, forceRelogin, loginFn)
+	cred, err := s.credMgr.Ensure(ctx, userID, forceRelogin, loginFn)
 	if err != nil {
 		return "", nil, err
 	}
 	if !forceRelogin && cred.Cookies["JSESSIONID"] == "" {
 		// 缓存无有效 JSESSIONID（历史脏数据）：强制重登一次，避免请求必失败。
-		cred, err = s.credMgr.Ensure(ctx, sysUserAccount, true, loginFn)
+		cred, err = s.credMgr.Ensure(ctx, userID, true, loginFn)
 		if err != nil {
 			return "", nil, err
 		}
@@ -86,15 +86,15 @@ func (s *Service) jwxtRequestDirectWithUser(ctx context.Context, sysUser *extSys
 	var doFn doDirectFn = func(cookies map[string]string) ([]byte, string, error) {
 		return s.jwxtClient.DoRequest(ctx, cookies, method, path, params)
 	}
-	return s.jwxtDirectWithRetry(ctx, sysUserAccount, password, doFn)
+	return s.jwxtDirectWithRetry(ctx, sysUser.UserID, sysUserAccount, password, doFn)
 }
 
 // doDirectFn 执行一次直连请求，返回 body、新 sessionID 和错误。
 type doDirectFn func(cookies map[string]string) ([]byte, string, error)
 
 // jwxtDirectWithRetry 直连请求通用重试逻辑：session 确保 → 请求 → session 过期重试
-func (s *Service) jwxtDirectWithRetry(ctx context.Context, sysUserAccount, password string, doFn doDirectFn) ([]byte, error) {
-	currentSessionID, cookies, err := s.ensureSession(ctx, sysUserAccount, password, false)
+func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, sysUserAccount, password string, doFn doDirectFn) ([]byte, error) {
+	currentSessionID, cookies, err := s.ensureSession(ctx, userID, sysUserAccount, password, false)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +107,7 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, sysUserAccount, passw
 	for i := 0; i < 5 && vpncasApp.IsJwxtSessionExpired(body); i++ {
 		// 指数退避: 200ms → 400ms → 800ms → 1.6s → 3.2s，减轻上游压力
 		time.Sleep(time.Duration(200<<i) * time.Millisecond)
-		currentSessionID, cookies, err = s.ensureSession(ctx, sysUserAccount, password, true)
+		currentSessionID, cookies, err = s.ensureSession(ctx, userID, sysUserAccount, password, true)
 		if err != nil {
 			return nil, err
 		}
@@ -123,7 +123,7 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, sysUserAccount, passw
 
 	if newSessionID != "" && newSessionID != currentSessionID {
 		// cookies 已在内存中，传入避免重复 Redis 读取
-		if err := s.updateSession(ctx, sysUserAccount, newSessionID, cookies); err != nil {
+		if err := s.updateSession(ctx, userID, newSessionID, cookies); err != nil {
 			logger.SysError("更新教务系统 session 失败: " + err.Error())
 		}
 	}
@@ -139,7 +139,7 @@ func (s *Service) jwxtRequestViaVPN(ctx context.Context, userID, method, path st
 	}
 	// ponytail: forceVpn 模式下 jwxt 凭证 = VPN 凭证
 	return s.jwxtProxy(ctx, vpncasApp.JwxtProxyRequest{
-		VpnUser: vpnUser, VpnPass: vpnPass,
+		UserID: userID, VpnUser: vpnUser, VpnPass: vpnPass,
 		Method: method, Path: path, Params: params,
 		LoginAccount: vpnUser, LoginPassword: vpnPass,
 	})
@@ -156,7 +156,7 @@ func (s *Service) jwxtRequestViaVPNWithUser(ctx context.Context, sysUser *extSys
 		return nil, err
 	}
 	return s.jwxtProxy(ctx, vpncasApp.JwxtProxyRequest{
-		VpnUser: vpnUser, VpnPass: vpnPass,
+		UserID: sysUser.UserID, VpnUser: vpnUser, VpnPass: vpnPass,
 		Method: method, Path: path, Params: params,
 		LoginAccount: sysUserAccount, LoginPassword: password,
 	})

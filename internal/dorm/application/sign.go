@@ -19,9 +19,10 @@ import (
 
 // ---------- 晚寝系统业务编排 ----------
 
-// ensureDormToken 确保子系统账号有有效的 token，优先从 Redis 获取，失败则重新登录
-func (s *Service) ensureDormToken(ctx context.Context, sysUserAccount, password string) (string, error) {
-	token, err := s.sysCredRepo.Get(ctx, sysUserAccount, extSysUserCache.DormSysCode)
+// ensureDormToken 确保子系统账号有有效的 token，优先从 Redis 获取，失败则重新登录。
+// userID 为后端缓存 key（与其余 sys_cred 一致），sysUserAccount 仅用于上游登录。
+func (s *Service) ensureDormToken(ctx context.Context, userID, sysUserAccount, password string) (string, error) {
+	token, err := s.sysCredRepo.Get(ctx, userID, extSysUserCache.DormSysCode)
 	if err == nil && token != nil && token.Token != "" {
 		return token.Token, nil
 	}
@@ -29,15 +30,15 @@ func (s *Service) ensureDormToken(ctx context.Context, sysUserAccount, password 
 	if err != nil {
 		return "", apperror.WrapAppError(apperror.ErrCodeBindFailed, "登录失败", err)
 	}
-	if err := s.sysCredRepo.Set(ctx, sysUserAccount, extSysUserCache.DormSysCode, loginResp.RefreshToken); err != nil {
+	if err := s.sysCredRepo.Set(ctx, userID, extSysUserCache.DormSysCode, loginResp.RefreshToken); err != nil {
 		return "", apperror.WrapAppError(apperror.ErrCodeInternal, "存储凭证失败", err)
 	}
 	return loginResp.RefreshToken, nil
 }
 
 // dormRequest 通用请求（自动 Token 管理 + 401 重试）
-func (s *Service) dormRequest(ctx context.Context, sysUserAccount, password, method, path string, params map[string]string, body any, result any) error {
-	token, err := s.ensureDormToken(ctx, sysUserAccount, password)
+func (s *Service) dormRequest(ctx context.Context, userID, sysUserAccount, password, method, path string, params map[string]string, body any, result any) error {
+	token, err := s.ensureDormToken(ctx, userID, sysUserAccount, password)
 	if err != nil {
 		return err
 	}
@@ -53,7 +54,7 @@ func (s *Service) dormRequest(ctx context.Context, sysUserAccount, password, met
 		if err != nil {
 			return apperror.WrapAppError(apperror.ErrCodeBindFailed, "重新登录失败", err)
 		}
-		if err := s.sysCredRepo.Set(ctx, sysUserAccount, extSysUserCache.DormSysCode, loginResp.RefreshToken); err != nil {
+		if err := s.sysCredRepo.Set(ctx, userID, extSysUserCache.DormSysCode, loginResp.RefreshToken); err != nil {
 			return apperror.WrapAppError(apperror.ErrCodeInternal, "存储凭证失败", err)
 		}
 		_, err = s.dormGateway.DoSignedRequest(ctx, loginResp.RefreshToken, method, path, params, body, result)
@@ -65,26 +66,26 @@ func (s *Service) dormRequest(ctx context.Context, sysUserAccount, password, met
 }
 
 // sendDormApiLog 发送API日志
-func (s *Service) sendDormApiLog(ctx context.Context, sysUserAccount, password string) error {
-	return s.dormRequest(ctx, sysUserAccount, password, "POST", constants.DormApiLogURL, nil, nil, nil)
+func (s *Service) sendDormApiLog(ctx context.Context, userID, sysUserAccount, password string) error {
+	return s.dormRequest(ctx, userID, sysUserAccount, password, "POST", constants.DormApiLogURL, nil, nil, nil)
 }
 
 // getDormWechatConfig 获取微信签名配置
-func (s *Service) getDormWechatConfig(ctx context.Context, sysUserAccount, password string) error {
+func (s *Service) getDormWechatConfig(ctx context.Context, userID, sysUserAccount, password string) error {
 	pageURL := fmt.Sprintf("https://xskq.ahut.edu.cn/wise/pages/ssgl/dormsign?taskId=%s&autoSign=1&scanSign=0&userId=%s", s.cfg.Dorm.TaskID, sysUserAccount)
 	doubleEncodedURL := url.QueryEscape(url.QueryEscape(pageURL))
 	wechatAPIURL := fmt.Sprintf("%s?configUrl=%s", DormWechatConfigURL, doubleEncodedURL)
 
 	var result dormWechatConfigResponse
-	return s.dormRequest(ctx, sysUserAccount, password, "GET", wechatAPIURL, nil, nil, &result)
+	return s.dormRequest(ctx, userID, sysUserAccount, password, "GET", wechatAPIURL, nil, nil, &result)
 }
 
 // getDormTaskInfoRaw 获取宿舍任务原始信息
-func (s *Service) getDormTaskInfoRaw(ctx context.Context, sysUserAccount, password string) (*DormTaskInfo, *apperror.AppError) {
+func (s *Service) getDormTaskInfoRaw(ctx context.Context, userID, sysUserAccount, password string) (*DormTaskInfo, *apperror.AppError) {
 	signDate := time.Now().Format("2006-01-02")
 
 	var rawResp dormTaskResponse
-	err := s.dormRequest(ctx, sysUserAccount, password, "GET", "/api/flySource-yxgl/dormSignTask/getTaskByIdForApp", map[string]string{
+	err := s.dormRequest(ctx, userID, sysUserAccount, password, "GET", "/api/flySource-yxgl/dormSignTask/getTaskByIdForApp", map[string]string{
 		"taskId":   s.cfg.Dorm.TaskID,
 		"signDate": signDate,
 	}, nil, &rawResp)
@@ -107,7 +108,7 @@ func (s *Service) GetDormTaskInfo(ctx context.Context, userID string) (*DormTask
 		return nil, apperror.AsAppError(err)
 	}
 
-	rawVO, appErr := s.getDormTaskInfoRaw(ctx, username, plainPwd)
+	rawVO, appErr := s.getDormTaskInfoRaw(ctx, userID, username, plainPwd)
 	if appErr != nil {
 		return nil, appErr
 	}
@@ -125,18 +126,18 @@ func (s *Service) DoDormSign(ctx context.Context, userID string) (*DormSignResul
 	signDate := time.Now().Format("2006-01-02")
 
 	// 1. 获取任务信息（直接复用已解析凭证，避免重复查询与解密）
-	taskInfo, appErr := s.getDormTaskInfoRaw(ctx, username, plainPwd)
+	taskInfo, appErr := s.getDormTaskInfoRaw(ctx, userID, username, plainPwd)
 	if appErr != nil {
 		return nil, appErr
 	}
 
 	// 2. 发送API日志（签到前，失败不影响签到）
-	if err := s.sendDormApiLog(ctx, username, plainPwd); err != nil {
+	if err := s.sendDormApiLog(ctx, userID, username, plainPwd); err != nil {
 		logger.SysError("发送签到API日志失败: " + err.Error())
 	}
 
 	// 3. 获取微信签名配置
-	if err := s.getDormWechatConfig(ctx, username, plainPwd); err != nil {
+	if err := s.getDormWechatConfig(ctx, userID, username, plainPwd); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取微信签名配置失败", err)
 	}
 
@@ -163,7 +164,7 @@ func (s *Service) DoDormSign(ctx context.Context, userID string) (*DormSignResul
 
 	// 5. 执行签到
 	var result dormSignResponse
-	err = s.dormRequest(ctx, username, plainPwd, "POST", DormSignURL, nil, &signData, &result)
+	err = s.dormRequest(ctx, userID, username, plainPwd, "POST", DormSignURL, nil, &signData, &result)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "签到失败", err)
 	}
