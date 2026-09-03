@@ -36,19 +36,21 @@ type WiseGateway interface {
 }
 
 // Service 88wise 支付服务
-// 并发语义：会话缓存支持并发调用
+// 并发语义：会话缓存和凭证缓存支持并发调用
 type Service struct {
 	client       WiseGateway
 	sessionCache wiseCache.SessionCacheRepoInterface
+	sysCredRepo  extSysUserCache.SysCredentialRepoInterface
 	casLoginer   client.CASLoginer
 	credResolver *credential.Resolver
 }
 
 // NewService 创建 88wise 服务
-func NewService(client WiseGateway, sessionCache wiseCache.SessionCacheRepoInterface, casLoginer client.CASLoginer, credResolver *credential.Resolver) *Service {
+func NewService(client WiseGateway, sessionCache wiseCache.SessionCacheRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface, casLoginer client.CASLoginer, credResolver *credential.Resolver) *Service {
 	return &Service{
 		client:       client,
 		sessionCache: sessionCache,
+		sysCredRepo:  sysCredRepo,
 		casLoginer:   casLoginer,
 		credResolver: credResolver,
 	}
@@ -71,15 +73,25 @@ func (s *Service) resolveIdentity(ctx context.Context, userID string) (*identity
 	return &identity{account: account, password: password}, nil
 }
 
-// resolveToken 解析建立 88wise 会话所需的 idToken：优先请求头，否则 CAS 登录（失败自动重试一次）。
+// resolveToken 解析建立 88wise 会话所需的 idToken：优先请求头 → 缓存 → CAS 登录（失败自动重试一次）。
 // 仅在需要建立/重建会话时调用，避免每个业务请求都触发 CAS 登录而触发上游风控。
-func (s *Service) resolveToken(ctx context.Context, id *identity, headerToken string) (string, *apperror.AppError) {
+func (s *Service) resolveToken(ctx context.Context, id *identity, userID, headerToken string) (string, *apperror.AppError) {
 	if headerToken != "" {
 		return headerToken, nil
+	}
+	// 尝试从 SysCredentialRepo 读取缓存 token
+	if cred, err := s.sysCredRepo.Get(ctx, userID, extSysUserCache.WiseSysCode); err != nil {
+		return "", apperror.WrapAppError(apperror.ErrCodeInternal, "读取凭证缓存失败", err)
+	} else if cred != nil && cred.Token != "" {
+		return cred.Token, nil
 	}
 	token, err := s.loginByCASWithRetry(ctx, id.account, id.password)
 	if err != nil {
 		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取idToken失败", err)
+	}
+	// 缓存 token 到 SysCredentialRepo
+	if err := s.sysCredRepo.Set(ctx, userID, extSysUserCache.WiseSysCode, token); err != nil {
+		return "", apperror.WrapAppError(apperror.ErrCodeInternal, "缓存凭证失败", err)
 	}
 	return token, nil
 }
@@ -116,7 +128,7 @@ func (s *Service) login(ctx context.Context, account, token, portalURL string) (
 
 // ensureSession 保证存在有效会话：缓存命中直接用，否则用缓存的 portal 自动重登录；
 // 从未扫码（无缓存 portal）时返回「请先扫码建立会话」错误。
-func (s *Service) ensureSession(ctx context.Context, id *identity, headerToken string) (*wiseDomain.Session, *apperror.AppError) {
+func (s *Service) ensureSession(ctx context.Context, id *identity, userID, headerToken string) (*wiseDomain.Session, *apperror.AppError) {
 	if sess, err := s.getSession(ctx, id.account); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取会话缓存失败", err)
 	} else if sess != nil {
@@ -130,7 +142,7 @@ func (s *Service) ensureSession(ctx context.Context, id *identity, headerToken s
 	if portal == "" {
 		return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "请先扫码建立会话")
 	}
-	token, appErr := s.resolveToken(ctx, id, headerToken)
+	token, appErr := s.resolveToken(ctx, id, userID, headerToken)
 	if appErr != nil {
 		return nil, appErr
 	}
@@ -161,7 +173,7 @@ func (s *Service) ScanDevice(ctx context.Context, userID, headerToken, portalURL
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取会话缓存失败", err)
 	}
 	if sess == nil {
-		token, appErr := s.resolveToken(ctx, id, headerToken)
+		token, appErr := s.resolveToken(ctx, id, userID, headerToken)
 		if appErr != nil {
 			return nil, appErr
 		}
@@ -207,7 +219,7 @@ func (s *Service) Pay(ctx context.Context, userID, headerToken string, req *PayR
 	if appErr != nil {
 		return nil, appErr
 	}
-	sess, appErr := s.ensureSession(ctx, id, headerToken)
+	sess, appErr := s.ensureSession(ctx, id, userID, headerToken)
 	if appErr != nil {
 		return nil, appErr
 	}
@@ -279,7 +291,7 @@ func (s *Service) CtrlOrderPort(ctx context.Context, userID, headerToken string,
 	if appErr != nil {
 		return appErr
 	}
-	sess, appErr := s.ensureSession(ctx, id, headerToken)
+	sess, appErr := s.ensureSession(ctx, id, userID, headerToken)
 	if appErr != nil {
 		return appErr
 	}
@@ -295,7 +307,7 @@ func (s *Service) TodayOrders(ctx context.Context, userID, headerToken string) (
 	if appErr != nil {
 		return nil, appErr
 	}
-	sess, appErr := s.ensureSession(ctx, id, headerToken)
+	sess, appErr := s.ensureSession(ctx, id, userID, headerToken)
 	if appErr != nil {
 		return nil, appErr
 	}

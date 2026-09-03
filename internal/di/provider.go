@@ -185,7 +185,7 @@ func initModules(in *Input, r *repos, svcs *services, recorder shared.Recorder) 
 		newsIF.Provide(svcs.vpnCasSvc, newsApp.NewService(r.newsCache, in.ClientFactory.NewNewsClient(), svcs.vpnCasSvc)),
 		networkIF.Provide(svcs.networkSvc),
 		notificationIF.Provide(r.notifDB, r.notifCache),
-		wiseIF.Provide(in.ClientFactory, svcs.casClient, svcs.credResolver, r.wiseSessionCache),
+		wiseIF.Provide(in.ClientFactory, svcs.casClient, svcs.credResolver, r.wiseSessionCache, r.extSysUserCred),
 		statusIF.Provide(in.Shutdown, r.logDB),
 		userIF.Provide(&userIF.ProvideDeps{
 			Recorder:           recorder,
