@@ -5,10 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/domye/campus/internal/client"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
+	"github.com/domye/campus/internal/vpncas/cas"
 	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
@@ -33,12 +35,12 @@ type JwxtProxyRequest struct {
 // 封装 jwxt 特有的 SSO/表单登录与业务请求编排，VPN Core 不再包含教务系统语义。
 type JwxtAdapter struct {
 	vpn VpnSessionManager
-	cas *casCoordinator
+	cas *cas.Coordinator
 }
 
 // NewJwxtAdapter 创建教务系统 VPN 适配器。
 func NewJwxtAdapter(vpn VpnSessionManager) *JwxtAdapter {
-	return &JwxtAdapter{vpn: vpn, cas: newCasCoordinator(vpn)}
+	return &JwxtAdapter{vpn: vpn, cas: cas.NewCoordinator(vpn)}
 }
 
 // JwxtRequest 通过 VPN 代理请求 jwxt 业务接口，session 过期自动 SSO/表单重登。
@@ -83,8 +85,8 @@ func (a *JwxtAdapter) LoginVPN(ctx context.Context, userID, sysUserAccount, pass
 // ---------- SSO 登录 ----------
 
 func (a *JwxtAdapter) loginViaSSO(ctx context.Context, userID, vpnUser, vpnPass string, vpnCookies map[string]string) (map[string]string, error) {
-	// 1. 协调器触发 CAS→jwxt SSO：同步上游 + buildCasLoginURL(casSSO) + 取 body
-	body, err := a.cas.jwxtSSOBody(ctx, userID, vpnUser, vpnPass, vpnCookies)
+	// 1. 协调器触发 CAS→jwxt SSO：同步上游 + BuildCasLoginURL(casSSO) + 取 body
+	body, err := a.cas.JwxtSSOBody(ctx, userID, vpnUser, vpnPass, vpnCookies)
 	if err != nil {
 		return nil, err
 	}
@@ -152,4 +154,17 @@ func IsJwxtSessionExpired(body []byte) bool {
 	return bytes.Contains(body, []byte("<title>登录</title>")) ||
 		bytes.Contains(body, []byte("LoginToXk")) ||
 		bytes.Contains(body, []byte("请先登录系统"))
+}
+
+// mergeCookieMaps 合并多个 cookie map（后者覆盖前者）
+func mergeCookieMaps(srcMaps ...map[string]string) map[string]string {
+	total := 0
+	for _, m := range srcMaps {
+		total += len(m)
+	}
+	r := make(map[string]string, total)
+	for _, m := range srcMaps {
+		maps.Copy(r, m)
+	}
+	return r
 }

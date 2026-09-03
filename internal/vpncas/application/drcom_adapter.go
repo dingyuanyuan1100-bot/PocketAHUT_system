@@ -6,6 +6,7 @@ import (
 	"net/url"
 
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
+	"github.com/domye/campus/internal/vpncas/cas"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
@@ -13,12 +14,12 @@ import (
 // DrComAdapter Dr.COM 校园网自助系统适配器。
 type DrComAdapter struct {
 	vpn VpnSessionManager
-	cas *casCoordinator
+	cas *cas.Coordinator
 }
 
 // NewDrComAdapter 创建 Dr.COM 适配器。
 func NewDrComAdapter(vpn VpnSessionManager) *DrComAdapter {
-	return &DrComAdapter{vpn: vpn, cas: newCasCoordinator(vpn)}
+	return &DrComAdapter{vpn: vpn, cas: cas.NewCoordinator(vpn)}
 }
 
 // LoginDrCom 自动认证登录 Dr.COM 校园网自助系统
@@ -62,7 +63,7 @@ func (a *DrComAdapter) LoginDrCom(ctx context.Context, userID, vpnUser, vpnPass 
 // fetchIdTokenWithRelogin 获取 idToken；失败时强制重登 VPN 后重试一次。
 // 返回重登后的新 cookies（重登发生时），供调用方替换 vpnCookies。
 func (a *DrComAdapter) fetchIdTokenWithRelogin(ctx context.Context, userID, vpnUser, vpnPass string, vpnCookies map[string]string) (string, map[string]string, error) {
-	idToken, err := a.cas.fetchIdToken(ctx, userID, vpnUser, vpnPass, vpnCookies)
+	idToken, err := a.cas.FetchIdToken(ctx, a, userID, vpnUser, vpnPass, vpnCookies)
 	if err == nil {
 		return idToken, nil, nil
 	}
@@ -70,7 +71,7 @@ func (a *DrComAdapter) fetchIdTokenWithRelogin(ctx context.Context, userID, vpnU
 	if rerr != nil {
 		return "", nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "Dr.COM 自动登录失败", rerr)
 	}
-	idToken, err = a.cas.fetchIdToken(ctx, userID, vpnUser, vpnPass, freshCookies)
+	idToken, err = a.cas.FetchIdToken(ctx, a, userID, vpnUser, vpnPass, freshCookies)
 	if err != nil {
 		return "", nil, err
 	}
@@ -99,6 +100,17 @@ func (a *DrComAdapter) DrComRequest(ctx context.Context, userID, vpnUser, vpnPas
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "Dr.COM 请求失败", err)
 	}
 	return body, nil
+}
+
+// Proxy implements cas.ProxyCaller for DrComAdapter.
+func (a *DrComAdapter) Proxy(ctx context.Context, req cas.ProxyRequest) ([]byte, error) {
+	return a.vpn.Proxy(ctx, VpnProxyRequest{
+		UserID:  req.UserID,
+		VpnUser: req.VpnUser,
+		VpnPass: req.VpnPass,
+		Method:  req.Method,
+		URL:     req.URL,
+	})
 }
 
 // ---------- 工具函数 ----------

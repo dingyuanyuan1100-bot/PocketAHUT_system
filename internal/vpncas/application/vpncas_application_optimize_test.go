@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/domye/campus/internal/vpncas/cas"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 )
 
@@ -16,8 +17,8 @@ func TestBuildCasLoginURL(t *testing.T) {
 	service := url.QueryEscape(vpncasDomain.SsoServicePath)
 	want := vpncasDomain.VpnCasBaseURL + "/" + casSSO.Protocol + "/" + casSSO.Hash +
 		vpncasDomain.SsoLoginPath + "?service=" + service
-	if got := buildCasLoginURL(casSSO, service); got != want {
-		t.Errorf("buildCasLoginURL() = %q, want %q", got, want)
+	if got := cas.BuildCasLoginURL(casSSO, service); got != want {
+		t.Errorf("BuildCasLoginURL() = %q, want %q", got, want)
 	}
 }
 

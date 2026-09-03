@@ -7,6 +7,7 @@ import (
 	"regexp"
 
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
+	"github.com/domye/campus/internal/vpncas/cas"
 	"github.com/domye/campus/pkg/apperror"
 )
 
@@ -16,12 +17,12 @@ var jwxtAppTokenRe = regexp.MustCompile(`casLogin\?token=([^&'"\s]+)`)
 // JwxtAppAdapter jwxtapp（本科生教务系统 H5）适配器。
 type JwxtAppAdapter struct {
 	vpn VpnSessionManager
-	cas *casCoordinator
+	cas *cas.Coordinator
 }
 
 // NewJwxtAppAdapter 创建 jwxtapp 适配器。
 func NewJwxtAppAdapter(vpn VpnSessionManager) *JwxtAppAdapter {
-	return &JwxtAppAdapter{vpn: vpn, cas: newCasCoordinator(vpn)}
+	return &JwxtAppAdapter{vpn: vpn, cas: cas.NewCoordinator(vpn)}
 }
 
 // LoginJwxtApp 通过 CAS SSO 自动登录 jwxtapp，返回 HS512 JWT token
@@ -61,8 +62,8 @@ func (a *JwxtAppAdapter) JwxtAppRequest(ctx context.Context, userID, vpnUser, vp
 }
 
 func (a *JwxtAppAdapter) loginViaSSO(ctx context.Context, userID, vpnUser, vpnPass string) (string, error) {
-	// 协调器触发 CAS→jwxtapp SSO：buildCasLoginURL(cas) + Proxy 取 body（凭证经 Proxy 循环 EnsureSession）
-	body, err := a.cas.jwxtAppSSOBody(ctx, userID, vpnUser, vpnPass)
+	// 协调器触发 CAS→jwxtapp SSO：BuildCasLoginURL(cas) + Proxy 取 body（凭证经 Proxy 循环 EnsureSession）
+	body, err := a.cas.JwxtAppSSOBody(ctx, a, userID, vpnUser, vpnPass)
 	if err != nil {
 		return "", err
 	}
@@ -95,6 +96,16 @@ func (a *JwxtAppAdapter) jwxtAppPost(ctx context.Context, userID, vpnUser, vpnPa
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp 请求失败", err)
 	}
 	return body, nil
+}
+
+func (a *JwxtAppAdapter) Proxy(ctx context.Context, req cas.ProxyRequest) ([]byte, error) {
+	return a.vpn.Proxy(ctx, VpnProxyRequest{
+		UserID:  req.UserID,
+		VpnUser: req.VpnUser,
+		VpnPass: req.VpnPass,
+		Method:  req.Method,
+		URL:     req.URL,
+	})
 }
 
 func isJwxtAppUnauthorized(body []byte) bool {

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/pkg/password"
 
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
@@ -22,34 +23,33 @@ import (
 
 // loginDorm 惰性解析子系统账号密码并登录，将新 token 写入缓存。
 // 仅在缓存 miss 或 401 重试（确需登录）时调用，避免 cache hit 时的无用查表。
-func (s *Service) loginDorm(ctx context.Context, userID string) (string, error) {
+func (s *Service) loginDorm(ctx context.Context, userID string) (*client.CachedCredential, error) {
 	username, pwd, err := s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.DormSysCode, "未绑定晚寝系统")
 	if err != nil {
-		return "", apperror.AsAppError(err)
+		return nil, apperror.AsAppError(err)
 	}
 	loginResp, err := s.dormGateway.DormLogin(ctx, username, pwd)
 	if err != nil {
-		return "", apperror.WrapAppError(apperror.ErrCodeBindFailed, "登录失败", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeBindFailed, "登录失败", err)
 	}
-	if err := s.sysCredRepo.Set(ctx, userID, extSysUserCache.DormSysCode, loginResp.RefreshToken); err != nil {
-		return "", apperror.WrapAppError(apperror.ErrCodeInternal, "存储凭证失败", err)
-	}
-	return loginResp.RefreshToken, nil
+	return &client.CachedCredential{Cookies: map[string]string{"refresh_token": loginResp.RefreshToken}}, nil
 }
 
 // ensureDormToken 确保子系统账号有有效的 token，优先从 Redis 获取，miss 时惰性登录。
 // userID 为后端缓存 key（与其余 sys_cred 一致）。
-func (s *Service) ensureDormToken(ctx context.Context, userID string) (string, error) {
-	token, err := s.sysCredRepo.Get(ctx, userID, extSysUserCache.DormSysCode)
-	if err == nil && token != nil && token.Token != "" {
-		return token.Token, nil
+func (s *Service) ensureDormToken(ctx context.Context, userID string, force bool) (string, error) {
+	cred, err := s.credMgr.Ensure(ctx, userID, force, func(ctx context.Context) (*client.CachedCredential, error) {
+		return s.loginDorm(ctx, userID)
+	})
+	if err != nil {
+		return "", err
 	}
-	return s.loginDorm(ctx, userID)
+	return cred.Cookies["refresh_token"], nil
 }
 
 // dormRequest 通用请求（自动 Token 管理 + 401 重试）
 func (s *Service) dormRequest(ctx context.Context, userID, method, path string, params map[string]string, body any, result any) error {
-	token, err := s.ensureDormToken(ctx, userID)
+	token, err := s.ensureDormToken(ctx, userID, false)
 	if err != nil {
 		return err
 	}
@@ -61,7 +61,7 @@ func (s *Service) dormRequest(ctx context.Context, userID, method, path string, 
 
 	// 401 则刷新 token 重试
 	if statusCode == 401 {
-		freshToken, err := s.loginDorm(ctx, userID)
+		freshToken, err := s.ensureDormToken(ctx, userID, true)
 		if err != nil {
 			return err
 		}

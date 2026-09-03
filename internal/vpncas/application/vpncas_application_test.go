@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/client"
+	"github.com/domye/campus/internal/vpncas/cas"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/ttlcache"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
@@ -187,7 +188,7 @@ func TestExtractIdToken(t *testing.T) {
 	encodedPayload := base64.RawURLEncoding.EncodeToString([]byte(payload))
 	ticket := header + "." + encodedPayload + ".sig"
 
-	idToken, err := extractIdToken(ticket)
+	idToken, err := cas.ExtractIdToken(ticket)
 	if err != nil {
 		t.Fatalf("extractIdToken err: %v", err)
 	}
@@ -199,7 +200,7 @@ func TestExtractIdToken(t *testing.T) {
 func TestExtractIdTokenMissing(t *testing.T) {
 	payload := `{"other":"value"}`
 	ticket := "h." + base64.RawURLEncoding.EncodeToString([]byte(payload)) + ".s"
-	if _, err := extractIdToken(ticket); err == nil {
+	if _, err := cas.ExtractIdToken(ticket); err == nil {
 		t.Error("expected error for missing idToken")
 	}
 }
@@ -341,13 +342,13 @@ func TestCookieSyncForceSkipsCache(t *testing.T) {
 
 func TestExtractTicket(t *testing.T) {
 	loc := "https://vpncas.ahut.edu.cn/https/xxx/page/index/index?redirect=true&ticket=eyJhbGciOiJIUzI1NiJ9.abc.def"
-	if got := extractTicket(loc); got != "eyJhbGciOiJIUzI1NiJ9.abc.def" {
+	if got := cas.ExtractTicket(loc); got != "eyJhbGciOiJIUzI1NiJ9.abc.def" {
 		t.Errorf("extractTicket = %q", got)
 	}
-	if got := extractTicket("https://example.com/no-ticket"); got != "" {
+	if got := cas.ExtractTicket("https://example.com/no-ticket"); got != "" {
 		t.Errorf("extractTicket empty = %q", got)
 	}
-	if got := extractTicket("not a url"); got != "" {
+	if got := cas.ExtractTicket("not a url"); got != "" {
 		t.Errorf("extractTicket invalid = %q", got)
 	}
 }

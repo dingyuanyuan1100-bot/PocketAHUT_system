@@ -464,7 +464,7 @@ func TestDormRequest401Retry(t *testing.T) {
 	svc, gateway, _, _, extRepo, sysCred := newTestService(t)
 	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
 	sysCred.getFunc = func(ctx context.Context, userID, sysCode string) (*extSysUserCache.SysCredential, error) {
-		return &extSysUserCache.SysCredential{Token: "cached"}, nil
+		return &extSysUserCache.SysCredential{Token: `{"refresh_token":"cached"}`}, nil
 	}
 	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "new-token"}
 	first := true
@@ -491,7 +491,7 @@ func TestEnsureDormTokenLoginFail(t *testing.T) {
 	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
 	gateway.loginErr = errors.New("bad creds")
 
-	token, err := svc.ensureDormToken(context.Background(), "u1")
+	token, err := svc.ensureDormToken(context.Background(), "u1", false)
 	require.Empty(t, token)
 	require.Error(t, err)
 	appErr, ok := err.(*apperror.AppError)
@@ -499,18 +499,20 @@ func TestEnsureDormTokenLoginFail(t *testing.T) {
 	assert.Equal(t, apperror.ErrCodeBindFailed, appErr.Code)
 }
 
-// TestDormRequestTokenSetFail 写凭证缓存失败返回内部错误。
+// TestDormRequestTokenSetFail 写凭证缓存失败不影响请求（凭证仍从登录获取）。
+// CredentialManager 设计为缓存写入失败不阻塞请求，与 jwxt/chaoxing/electricity 一致。
 func TestDormRequestTokenSetFail(t *testing.T) {
 	svc, gateway, _, _, extRepo, sysCred := newTestService(t)
 	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
 	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "rt"}
+	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
+		return 200, nil
+	}
 	sysCred.setErr = errors.New("redis down")
 
 	err := svc.dormRequest(context.Background(), "u1", "GET", "/path", nil, nil, nil)
-	require.Error(t, err)
-	appErr, ok := err.(*apperror.AppError)
-	require.True(t, ok)
-	assert.Equal(t, apperror.ErrCodeInternal, appErr.Code)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), gateway.doCalls.Load())
 }
 
 // TestGetTsMD5 校验签到验证码为标准 32 位十六进制 MD5。
@@ -526,7 +528,7 @@ func TestGetDormTaskInfoCacheHitSkipsCredResolve(t *testing.T) {
 	svc, gateway, _, _, extRepo, sysCred := newTestService(t)
 	extRepo.getErr = errors.New("db down") // 若缓存命中仍触发 resolve 会因此失败
 	sysCred.getFunc = func(ctx context.Context, userID, sysCode string) (*extSysUserCache.SysCredential, error) {
-		return &extSysUserCache.SysCredential{Token: "cached"}, nil
+		return &extSysUserCache.SysCredential{Token: `{"refresh_token":"cached"}`}, nil
 	}
 	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
 		assert.Equal(t, "cached", token)

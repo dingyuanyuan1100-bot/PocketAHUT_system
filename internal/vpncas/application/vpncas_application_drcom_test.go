@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/domye/campus/internal/vpncas/cas"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
@@ -74,9 +75,9 @@ func TestFetchIdTokenSuccess(t *testing.T) {
 		return "https://superapp.paas.ahut.edu.cn/page/index/index?ticket=" + ticket, nil
 	}}
 	svc, _ := newTestService(stub, repo)
-	coord := newCasCoordinator(svc)
+	coord := cas.NewCoordinator(svc)
 
-	got, err := coord.fetchIdToken(context.Background(), "vpnU", "vpnU", "vpnP", validVPNCookies())
+	got, err := coord.FetchIdToken(context.Background(), nil, "vpnU", "vpnU", "vpnP", validVPNCookies())
 	if err != nil {
 		t.Fatalf("fetchIdToken err: %v", err)
 	}
@@ -95,9 +96,9 @@ func TestFetchIdTokenMissingTicket(t *testing.T) {
 		return "https://superapp.paas.ahut.edu.cn/page/index/index", nil
 	}}
 	svc, _ := newTestService(stub, repo)
-	coord := newCasCoordinator(svc)
+	coord := cas.NewCoordinator(svc)
 
-	if _, err := coord.fetchIdToken(context.Background(), "vpnU", "vpnU", "vpnP", validVPNCookies()); err == nil {
+	if _, err := coord.FetchIdToken(context.Background(), nil, "vpnU", "vpnU", "vpnP", validVPNCookies()); err == nil {
 		t.Fatal("无 ticket 应返回错误")
 	}
 }
@@ -112,9 +113,9 @@ func TestFetchIdTokenGetLocationError(t *testing.T) {
 		return "", errors.New("upstream down")
 	}}
 	svc, _ := newTestService(stub, repo)
-	coord := newCasCoordinator(svc)
+	coord := cas.NewCoordinator(svc)
 
-	if _, err := coord.fetchIdToken(context.Background(), "vpnU", "vpnU", "vpnP", validVPNCookies()); err == nil {
+	if _, err := coord.FetchIdToken(context.Background(), nil, "vpnU", "vpnU", "vpnP", validVPNCookies()); err == nil {
 		t.Fatal("GetLocation 失败应向上返回错误")
 	}
 }

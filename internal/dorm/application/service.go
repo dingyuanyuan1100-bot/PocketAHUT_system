@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/shared"
 	sharedDomain "github.com/domye/campus/internal/shared/domain"
@@ -22,23 +23,24 @@ type DormGateway interface {
 
 // Service 宿舍领域服务
 type Service struct {
-	cfg            *config.Config
-	dormGateway    DormGateway
-	recorder       shared.Recorder
-	dormRepo       dormDB.DormRepoInterface
-	credResolver   *credential.Resolver
-	sysCredRepo    extSysUserCache.SysCredentialRepoInterface
+	cfg          *config.Config
+	dormGateway  DormGateway
+	recorder     shared.Recorder
+	dormRepo     dormDB.DormRepoInterface
+	credResolver *credential.Resolver
+	credMgr      *client.CredentialManager
 }
 
 // NewService 创建宿舍领域服务
 func NewService(cfg *config.Config, gateway DormGateway, recorder shared.Recorder, dormRepo dormDB.DormRepoInterface, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
+	credMgr := client.NewSysCredentialManager(extSysUserCache.DormSysCode, extSysUserCache.TokenRepo{Inner: sysCredRepo})
 	return &Service{
 		cfg:          cfg,
 		dormGateway:  gateway,
 		recorder:     recorder,
 		dormRepo:     dormRepo,
 		credResolver: credResolver,
-		sysCredRepo:  sysCredRepo,
+		credMgr:      credMgr,
 	}
 }
 
