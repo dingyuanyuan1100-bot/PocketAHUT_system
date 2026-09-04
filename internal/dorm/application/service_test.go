@@ -8,15 +8,16 @@ import (
 	"testing"
 
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/internal/credential"
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
 	"github.com/domye/campus/internal/shared"
-	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/pkg/apperror"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 // TestMain 初始化配置：加解密子系统密码依赖 config.GetConfig()，未初始化会 os.Exit(1)。
@@ -110,7 +111,9 @@ type stubExtSysUserRepo struct {
 func (s *stubExtSysUserRepo) GetSysUserByUserID(ctx context.Context, userID, sysCode string) (*extSysUserDB.SysUser, error) {
 	return s.sysUser, s.getErr
 }
-func (s *stubExtSysUserRepo) DeleteSysUser(ctx context.Context, userID, sysCode string) error { return nil }
+func (s *stubExtSysUserRepo) DeleteSysUser(ctx context.Context, userID, sysCode string) error {
+	return nil
+}
 func (s *stubExtSysUserRepo) ListSysUsersByUserID(ctx context.Context, userID string) ([]extSysUserDB.SysUser, error) {
 	return nil, nil
 }
@@ -523,24 +526,17 @@ func TestGetTsMD5(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// TestGetDormTaskInfoCacheHitSkipsCredResolve 回归：token 缓存命中时不应查表解析子系统账号。
-func TestGetDormTaskInfoCacheHitSkipsCredResolve(t *testing.T) {
+// TestGetDormTaskInfoCachedTokenDoesNotOutliveBinding 回归：解绑后旧 token 缓存不能继续授权新请求。
+func TestGetDormTaskInfoCachedTokenDoesNotOutliveBinding(t *testing.T) {
 	svc, gateway, _, _, extRepo, sysCred := newTestService(t)
-	extRepo.getErr = errors.New("db down") // 若缓存命中仍触发 resolve 会因此失败
+	extRepo.getErr = gorm.ErrRecordNotFound
 	sysCred.getFunc = func(ctx context.Context, userID, sysCode string) (*extSysUserCache.SysCredential, error) {
 		return &extSysUserCache.SysCredential{Token: `{"refresh_token":"cached"}`}, nil
 	}
-	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
-		assert.Equal(t, "cached", token)
-		if r, ok := result.(*dormTaskResponse); ok {
-			r.Data.DormitoryRegisterVO = DormTaskInfo{RoomId: "room1", LocationLat: "31.0", LocationLng: "118.0"}
-		}
-		return 200, nil
-	}
 
 	info, appErr := svc.GetDormTaskInfo(context.Background(), "u1")
-	require.Nil(t, appErr)
-	require.NotNil(t, info)
-	assert.Equal(t, "room1", info.RoomId)
-	assert.Zero(t, gateway.loginCalls.Load(), "缓存命中不应登录")
+	require.Nil(t, info)
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
+	assert.Zero(t, gateway.doCalls.Load(), "绑定已删除时不应使用旧 token 请求上游")
 }

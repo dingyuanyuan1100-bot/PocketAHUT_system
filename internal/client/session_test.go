@@ -56,6 +56,39 @@ func TestEnsureCacheHit(t *testing.T) {
 	assert.Equal(t, int64(0), login.Load())
 }
 
+// TestEnsureCacheGuardRejectsCachedCredential 缓存存在但 authority 已失效时不得返回旧凭证。
+func TestEnsureCacheGuardRejectsCachedCredential(t *testing.T) {
+	mgr := newMemManager()
+	require.NoError(t, mgr.Save(context.Background(), "k", &CachedCredential{Cookies: map[string]string{"SID": "cached"}}))
+	guardErr := errors.New("binding removed")
+	var login atomic.Int64
+
+	cred, err := mgr.EnsureWithCacheGuard(context.Background(), "k", false, func(context.Context) error {
+		return guardErr
+	}, countingLogin(&login))
+
+	require.ErrorIs(t, err, guardErr)
+	assert.Nil(t, cred)
+	assert.Equal(t, int64(0), login.Load(), "guard 失败时不得退回登录并掩盖解绑状态")
+}
+
+// TestEnsureCacheGuardSkipsOnMiss cache miss 已由 loginFn 校验 authority，不重复执行 guard。
+func TestEnsureCacheGuardSkipsOnMiss(t *testing.T) {
+	mgr := newMemManager()
+	var login atomic.Int64
+	var guard atomic.Int64
+
+	cred, err := mgr.EnsureWithCacheGuard(context.Background(), "k", false, func(context.Context) error {
+		guard.Add(1)
+		return nil
+	}, countingLogin(&login))
+
+	require.NoError(t, err)
+	require.NotNil(t, cred)
+	assert.Equal(t, int64(0), guard.Load())
+	assert.Equal(t, int64(1), login.Load())
+}
+
 // TestEnsureConcurrentLogin 缓存缺失时并发调用只触发一次登录（singleflight 合并）。
 func TestEnsureConcurrentLogin(t *testing.T) {
 	mgr := newMemManager()

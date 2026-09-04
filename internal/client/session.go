@@ -47,6 +47,19 @@ func NewCredentialManager(namespace string,
 // 支持并发调用：同 key 并发只触发一次登录（singleflight）。
 // force=true 时跳过缓存强制登录（供会话过期重试），登录后覆盖写回缓存。
 func (m *CredentialManager) Ensure(ctx context.Context, key string, force bool, loginFn func(ctx context.Context) (*CachedCredential, error)) (*CachedCredential, error) {
+	return m.EnsureWithCacheGuard(ctx, key, force, nil, loginFn)
+}
+
+// EnsureWithCacheGuard 与 Ensure 相同，但仅在准备复用已有缓存时执行 cacheGuard。
+// 适用于“缓存只是性能层、外部 authority 仍需确认”的场景；cache miss/force-login
+// 由 loginFn 自身完成 authority 校验，避免重复查询。
+func (m *CredentialManager) EnsureWithCacheGuard(
+	ctx context.Context,
+	key string,
+	force bool,
+	cacheGuard func(context.Context) error,
+	loginFn func(ctx context.Context) (*CachedCredential, error),
+) (*CachedCredential, error) {
 	// group key 带命名空间：隔离不同系统（学号可能相同）；force 用独立 key 避免复用正常路径的旧缓存。
 	groupKey := m.namespace + ":" + key
 	if force {
@@ -56,6 +69,11 @@ func (m *CredentialManager) Ensure(ctx context.Context, key string, force bool, 
 	}
 	return m.doOnce(groupKey, func() (*CachedCredential, error) {
 		if cred, err := m.load(ctx, key); err == nil && cred != nil {
+			if cacheGuard != nil {
+				if err := cacheGuard(ctx); err != nil {
+					return nil, err
+				}
+			}
 			return cred, nil
 		}
 		return m.loginAndSave(ctx, key, loginFn)

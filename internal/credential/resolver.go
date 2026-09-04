@@ -2,9 +2,11 @@ package credential
 
 import (
 	"context"
+	"errors"
 
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
+	"gorm.io/gorm"
 )
 
 // Resolver 凭证解析器：封装 extSysUserRepo 依赖，提供统一的凭证解析接口。
@@ -38,4 +40,14 @@ func (r *Resolver) GetBinding(ctx context.Context, userID, sysCode string) (*ext
 	return r.repo.GetSysUserByUserID(ctx, userID, sysCode)
 }
 
-
+// RequireBinding 验证用户仍绑定指定系统，不解密凭证。
+// 缓存/session 只能在该 authority check 通过后复用。
+func (r *Resolver) RequireBinding(ctx context.Context, userID, sysCode, notBoundMsg string) error {
+	if _, err := r.repo.GetSysUserByUserID(ctx, userID, sysCode); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return apperror.WrapAppError(apperror.ErrCodeNotBound, notBoundMsg, err)
+		}
+		return apperror.WrapAppError(apperror.ErrCodeDBError, "查询绑定状态失败", err)
+	}
+	return nil
+}

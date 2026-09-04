@@ -136,6 +136,9 @@ func (s *Service) ensureSession(ctx context.Context, userID, headerToken string)
 	if sess, err := s.getSession(ctx, userID); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取会话缓存失败", err)
 	} else if sess != nil {
+		if err := s.credResolver.RequireBinding(ctx, userID, extSysUserCache.VpnCasSysCode, "未绑定智慧校园账号"); err != nil {
+			return nil, apperror.AsAppError(err)
+		}
 		return sess, nil
 	}
 
@@ -189,8 +192,13 @@ func (s *Service) ScanDevice(ctx context.Context, userID, headerToken, portalURL
 		if appErr != nil {
 			return nil, appErr
 		}
-	} else if err := s.sessionCache.SetPortal(ctx, userID, portalURL, portalTTL); err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "缓存portal失败", err)
+	} else {
+		if err := s.credResolver.RequireBinding(ctx, userID, extSysUserCache.VpnCasSysCode, "未绑定智慧校园账号"); err != nil {
+			return nil, apperror.AsAppError(err)
+		}
+		if err := s.sessionCache.SetPortal(ctx, userID, portalURL, portalTTL); err != nil {
+			return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "缓存portal失败", err)
+		}
 	}
 
 	scanResp, err := s.client.ScanPos(ctx, portalURL, sess.Cookies)

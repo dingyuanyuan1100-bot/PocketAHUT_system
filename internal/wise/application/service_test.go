@@ -16,6 +16,7 @@ import (
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 // TestMain 初始化配置：解密/加密子系统密码依赖 config.GetConfig()，未初始化会失败。
@@ -119,7 +120,9 @@ func (s *stubSysCredRepo) Delete(_ context.Context, _, _ string) error { return 
 func (s *stubSysCredRepo) GetElectricityCredential(_ context.Context) (map[string]string, error) {
 	return nil, nil
 }
-func (s *stubSysCredRepo) SetElectricityCredential(_ context.Context, _ map[string]string) error { return nil }
+func (s *stubSysCredRepo) SetElectricityCredential(_ context.Context, _ map[string]string) error {
+	return nil
+}
 
 var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 
@@ -414,6 +417,24 @@ func TestScanDeviceUnboundAccount(t *testing.T) {
 	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
 }
 
+func TestScanDeviceCachedSessionDoesNotOutliveBinding(t *testing.T) {
+	resolver := credential.NewResolver(&stubExtUserRepo{err: gorm.ErrRecordNotFound})
+	cache := newStubSessionCache()
+	cache.sessions["u1"] = newSession()
+	called := false
+	gw := &stubWiseGateway{scanPosFunc: func(_ context.Context, _ string, _ map[string]string) (*wiseDomain.ScanPosResponse, error) {
+		called = true
+		return nil, nil
+	}}
+	svc := NewService(gw, cache, newStubSysCredRepo(), &stubCASLoginer{}, resolver)
+
+	result, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", "https://88wise.com/am/test")
+	assert.Nil(t, result)
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
+	assert.False(t, called, "绑定已删除时不应复用旧 session 扫码")
+}
+
 // ---------- Pay ----------
 
 func TestPaySuccess(t *testing.T) {
@@ -553,19 +574,24 @@ func TestCtrlOrderPortUpstreamError(t *testing.T) {
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
 }
 
-// TestCtrlOrderPortCachedSessionSkipsCredResolve 回归：会话缓存命中时不应查表解析子系统账号。
-func TestCtrlOrderPortCachedSessionSkipsCredResolve(t *testing.T) {
-	// 若缓存命中仍触发 resolve，会因 DB 不可用（未绑定）而失败；能成功即证明未查表。
-	resolver := credential.NewResolver(&stubExtUserRepo{err: errors.New("record not found")})
+// TestCtrlOrderPortCachedSessionDoesNotOutliveBinding 回归：解绑智慧校园后旧 88wise session 不能继续控制设备。
+func TestCtrlOrderPortCachedSessionDoesNotOutliveBinding(t *testing.T) {
+	resolver := credential.NewResolver(&stubExtUserRepo{err: gorm.ErrRecordNotFound})
 	cache := newStubSessionCache()
 	cache.sessions["u1"] = newSession()
+	called := false
 	gw := &stubWiseGateway{
-		cmdCtrlOrderPortFunc: func(_ context.Context, _ *wiseDomain.CmdCtrlOrderPortRequest, _ map[string]string) error { return nil },
+		cmdCtrlOrderPortFunc: func(_ context.Context, _ *wiseDomain.CmdCtrlOrderPortRequest, _ map[string]string) error {
+			called = true
+			return nil
+		},
 	}
 	svc := NewService(gw, cache, newStubSysCredRepo(), &stubCASLoginer{}, resolver)
 
 	appErr := svc.CtrlOrderPort(context.Background(), "u1", "header-token", &wiseDomain.CmdCtrlOrderPortRequest{
 		Serial: "S1", OrderAct: wiseDomain.OrderActStop,
 	})
-	require.Nil(t, appErr)
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
+	assert.False(t, called, "绑定已删除时不应复用旧 session 控制设备")
 }
