@@ -13,6 +13,7 @@ import (
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 // TestMain 初始化配置：解密/加密子系统密码依赖 config.GetConfig()，未初始化会失败。
@@ -239,7 +240,7 @@ func TestGetCourses(t *testing.T) {
 	})
 
 	t.Run("not bound", func(t *testing.T) {
-		userRepo := &stubExtUserRepo{userErr: errors.New("not found")}
+		userRepo := &stubExtUserRepo{userErr: gorm.ErrRecordNotFound}
 		svc := newChaoxingService(&stubChaoxingGateway{}, userRepo, newStubSysCredRepo())
 
 		_, err := svc.GetCourses(context.Background(), "u1")
@@ -372,18 +373,18 @@ func TestGetCourseWorks(t *testing.T) {
 	})
 }
 
-// TestGetCoursesCacheHitSkipsCredResolve 回归：缓存命中时不应查表解析子系统凭证（延迟解析）。
-func TestGetCoursesCacheHitSkipsCredResolve(t *testing.T) {
-	// 若缓存命中路径触发 resolve，会因 DB 不可用而失败；能成功即证明未查表。
-	userRepo := &stubExtUserRepo{userErr: errors.New("db down")}
+// TestGetCoursesCachedCookiesDoNotOutliveBinding 回归：解绑后旧 cookies 缓存不能继续授权新请求。
+func TestGetCoursesCachedCookiesDoNotOutliveBinding(t *testing.T) {
+	userRepo := &stubExtUserRepo{userErr: gorm.ErrRecordNotFound}
 	credRepo := newStubSysCredRepo()
 	credRepo.store["u1|chaoxing"] = &extSysUserCache.SysCredential{Token: cookiesJSON(t, map[string]string{"cx_cookie": "v1"})}
-	gw := &stubChaoxingGateway{
-		fetchCourses: []byte(`<html><ul><li courseId="1001" clazzId="2001" personId="3001"><span class="course-name" title="高数">高数</span></li></ul></html>`),
-	}
+	gw := &stubChaoxingGateway{fetchCoursesFn: func(map[string]string) ([]byte, error) {
+		t.Fatal("绑定已删除时不应使用旧 cookies 请求上游")
+		return nil, nil
+	}}
 	svc := newChaoxingService(gw, userRepo, credRepo)
 
 	resp, err := svc.GetCourses(context.Background(), "u1")
-	require.NoError(t, err)
-	require.Len(t, resp.Courses, 1)
+	require.Nil(t, resp)
+	assertAppError(t, err, apperror.ErrCodeNotBound)
 }

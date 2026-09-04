@@ -38,7 +38,9 @@ func (s *Service) loginDorm(ctx context.Context, userID string) (*client.CachedC
 // ensureDormToken 确保子系统账号有有效的 token，优先从 Redis 获取，miss 时惰性登录。
 // userID 为后端缓存 key（与其余 sys_cred 一致）。
 func (s *Service) ensureDormToken(ctx context.Context, userID string, force bool) (string, error) {
-	cred, err := s.credMgr.Ensure(ctx, userID, force, func(ctx context.Context) (*client.CachedCredential, error) {
+	cred, err := s.credMgr.EnsureWithCacheGuard(ctx, userID, force, func(ctx context.Context) error {
+		return s.credResolver.RequireBinding(ctx, userID, extSysUserCache.DormSysCode, "未绑定晚寝系统")
+	}, func(ctx context.Context) (*client.CachedCredential, error) {
 		return s.loginDorm(ctx, userID)
 	})
 	if err != nil {

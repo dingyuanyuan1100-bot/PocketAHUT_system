@@ -25,9 +25,9 @@ type Gateway interface {
 
 // Service 学习通业务编排服务。
 type Service struct {
-	client         Gateway
-	credMgr        *client.CredentialManager
-	credResolver   *credential.Resolver
+	client       Gateway
+	credMgr      *client.CredentialManager
+	credResolver *credential.Resolver
 }
 
 // NewService 创建学习通服务。
@@ -66,7 +66,9 @@ func (s *Service) loginAndCache(ctx context.Context, username, password, userID 
 // ---------- 凭证管理 ----------
 
 func (s *Service) ensureCookies(ctx context.Context, userID string, force bool) (map[string]string, error) {
-	cred, err := s.credMgr.Ensure(ctx, userID, force, func(ctx context.Context) (*client.CachedCredential, error) {
+	cred, err := s.credMgr.EnsureWithCacheGuard(ctx, userID, force, func(ctx context.Context) error {
+		return s.credResolver.RequireBinding(ctx, userID, extSysUserCache.ChaoxingSysCode, "请先绑定学习通账号")
+	}, func(ctx context.Context) (*client.CachedCredential, error) {
 		username, password, err := s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.ChaoxingSysCode, "请先绑定学习通账号")
 		if err != nil {
 			return nil, err
