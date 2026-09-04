@@ -118,6 +118,17 @@ func (r *fakeTaskConfigRepo) UpdateTaskRuntimeAfterRun(ctx context.Context, inpu
 	return r.updateRuntimeErr
 }
 
+type canceledContextRejectingTaskConfigRepo struct {
+	*fakeTaskConfigRepo
+}
+
+func (r *canceledContextRejectingTaskConfigRepo) UpdateTaskRuntimeAfterRun(ctx context.Context, input userDB.TaskRuntimeUpdate) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return r.fakeTaskConfigRepo.UpdateTaskRuntimeAfterRun(ctx, input)
+}
+
 type fakeElectricityTaskRepo struct {
 	last userDB.UserElectricityTaskUpdate
 	err  error
@@ -437,6 +448,63 @@ func TestSchedulerFinishTaskDropsStaleVersion(t *testing.T) {
 
 	require.Zero(t, repo.runtimeUpdate.TaskConfigID)
 	require.Empty(t, s.queue)
+}
+
+func TestSchedulerFinishTaskPersistsRuntimeAfterSchedulerCancellation(t *testing.T) {
+	baseRepo := &fakeTaskConfigRepo{}
+	repo := &canceledContextRejectingTaskConfigRepo{fakeTaskConfigRepo: baseRepo}
+	s := NewScheduler(SchedulerConfig{}, SchedulerDeps{UserTaskConfigRepo: repo})
+	task := &schedulerTask{schedule: userDB.UserTaskSchedule{
+		TaskConfigID: 9, UserID: 90, TaskType: userDB.TaskTypeGrade,
+		WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 15,
+	}, index: -1}
+	s.mu.Lock()
+	s.pushOrReplaceLocked(task)
+	s.mu.Unlock()
+	heapTask := s.popDue(time.Now().Add(time.Hour))
+	require.NotNil(t, heapTask)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // mirrors initScheduler closing Shutdown before Start drains in-flight tasks
+	s.finishTask(ctx, heapTask, true, nil)
+
+	require.Equal(t, 9, baseRepo.runtimeUpdate.TaskConfigID, "graceful shutdown must still persist the completed task runtime")
+}
+
+func TestSchedulerFinishTaskDoesNotDisableOnShutdownCancellation(t *testing.T) {
+	repo := &fakeTaskConfigRepo{}
+	s := NewScheduler(SchedulerConfig{}, SchedulerDeps{UserTaskConfigRepo: repo})
+	task := &schedulerTask{schedule: userDB.UserTaskSchedule{
+		TaskConfigID: 10, UserID: 100, TaskType: userDB.TaskTypeGrade,
+		WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 15, FailCount: 2,
+	}, index: -1}
+	s.mu.Lock()
+	s.pushOrReplaceLocked(task)
+	s.mu.Unlock()
+	heapTask := s.popDue(time.Now().Add(time.Hour))
+	require.NotNil(t, heapTask)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	s.finishTask(ctx, heapTask, false, context.Canceled)
+
+	require.Zero(t, repo.disableCalls, "scheduler shutdown must not consume the task failure budget")
+	require.Zero(t, repo.runtimeUpdate.TaskConfigID, "shutdown cancellation is not a completed task outcome")
+}
+
+func TestSchedulerDoneClosesAfterCancellation(t *testing.T) {
+	repo := &fakeTaskConfigRepo{}
+	s := NewScheduler(SchedulerConfig{}, SchedulerDeps{UserTaskConfigRepo: repo})
+	ctx, cancel := context.WithCancel(context.Background())
+
+	go s.Start(ctx)
+	cancel()
+
+	select {
+	case <-s.Done():
+	case <-time.After(time.Second):
+		t.Fatal("scheduler did not signal shutdown completion")
+	}
 }
 
 func ptrString(s string) *string { return &s }

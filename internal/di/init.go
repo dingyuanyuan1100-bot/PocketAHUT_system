@@ -59,8 +59,9 @@ func Init(in *Input) *Result {
 	}
 
 	return &Result{
-		Registrants: registrants,
-		Recorder:    recorder,
-		Logger:      log,
+		Registrants:   registrants,
+		Recorder:      recorder,
+		Logger:        log,
+		SchedulerDone: ctx.SchedulerDone,
 	}
 }
