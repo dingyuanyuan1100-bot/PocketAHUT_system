@@ -111,7 +111,15 @@ func (s *stubTaskCfgRepo) UpdateTaskRuntimeAfterRun(_ context.Context, _ userDB.
 }
 
 // stubElecRepo 电费任务配置仓储替身。
-type stubElecRepo struct{ err error }
+type stubElecRepo struct {
+	detail *userDB.UserElectricityTaskConfig
+	getErr error
+	err    error
+}
+
+func (s *stubElecRepo) GetElectricityTaskConfig(_ context.Context, _ int) (*userDB.UserElectricityTaskConfig, error) {
+	return s.detail, s.getErr
+}
 
 func (s *stubElecRepo) UpsertElectricityTask(_ context.Context, _ userDB.UserElectricityTaskUpdate) error {
 	return s.err
@@ -205,12 +213,18 @@ func TestScheduleRegisterRoutes(t *testing.T) {
 }
 
 func TestScheduleListTasks(t *testing.T) {
-	t.Run("成功返回任务列表", func(t *testing.T) {
-		taskRepo := &stubTaskCfgRepo{list: []userDB.UserTaskConfig{{TaskType: userDB.TaskTypeElectricity, Enabled: true}}}
-		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(nil, taskRepo, nil, nil)), http.MethodGet, "/user/tasks", nil, "42")
+	t.Run("成功返回任务列表并保留电费阈值", func(t *testing.T) {
+		air := 12.5
+		room := 20.0
+		taskRepo := &stubTaskCfgRepo{list: []userDB.UserTaskConfig{{ID: 7, TaskType: userDB.TaskTypeElectricity, Enabled: true}}}
+		elecRepo := &stubElecRepo{detail: &userDB.UserElectricityTaskConfig{TaskConfigID: 7, AirRemindThreshold: &air, RoomRemindThreshold: &room}}
+		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(nil, taskRepo, elecRepo, nil)), http.MethodGet, "/user/tasks", nil, "42")
 		resp := scheduleDecode(t, w)
 		require.Equal(t, 200, resp.Code)
-		require.NotNil(t, resp.Data)
+		raw, err := json.Marshal(resp.Data)
+		require.NoError(t, err)
+		require.Contains(t, string(raw), `"air_remind_threshold":12.5`)
+		require.Contains(t, string(raw), `"room_remind_threshold":20`)
 	})
 
 	t.Run("用户ID格式错误返回 400", func(t *testing.T) {

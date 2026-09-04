@@ -46,6 +46,7 @@ type UserTaskConfigRepoInterface interface {
 
 // UserElectricityTaskConfigRepoInterface 用户电费任务配置仓库接口
 type UserElectricityTaskConfigRepoInterface interface {
+	GetElectricityTaskConfig(ctx context.Context, taskConfigID int) (*UserElectricityTaskConfig, error)
 	UpsertElectricityTask(ctx context.Context, input UserElectricityTaskUpdate) error
 }
 

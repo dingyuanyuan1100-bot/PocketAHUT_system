@@ -119,8 +119,14 @@ func (r *fakeTaskConfigRepo) UpdateTaskRuntimeAfterRun(ctx context.Context, inpu
 }
 
 type fakeElectricityTaskRepo struct {
-	last userDB.UserElectricityTaskUpdate
-	err  error
+	last   userDB.UserElectricityTaskUpdate
+	detail *userDB.UserElectricityTaskConfig
+	getErr error
+	err    error
+}
+
+func (r *fakeElectricityTaskRepo) GetElectricityTaskConfig(ctx context.Context, taskConfigID int) (*userDB.UserElectricityTaskConfig, error) {
+	return r.detail, r.getErr
 }
 
 func (r *fakeElectricityTaskRepo) UpsertElectricityTask(ctx context.Context, input userDB.UserElectricityTaskUpdate) error {
@@ -176,19 +182,35 @@ func TestTaskConfigServiceHasBoundEmailPropagatesError(t *testing.T) {
 }
 
 func TestTaskConfigServiceListTasksMapsRepositoryModels(t *testing.T) {
+	air := 12.5
+	room := 20.0
 	repo := &fakeTaskConfigRepo{configs: []userDB.UserTaskConfig{
-		{TaskType: userDB.TaskTypeElectricity, Enabled: true, WindowStartMinute: 480, WindowEndMinute: 720, CheckIntervalMinutes: 30},
-		{TaskType: userDB.TaskTypeGrade, Enabled: false, WindowStartMinute: 60, WindowEndMinute: 120, CheckIntervalMinutes: 1440},
+		{ID: 7, TaskType: userDB.TaskTypeElectricity, Enabled: true, WindowStartMinute: 480, WindowEndMinute: 720, CheckIntervalMinutes: 30},
+		{ID: 8, TaskType: userDB.TaskTypeGrade, Enabled: false, WindowStartMinute: 60, WindowEndMinute: 120, CheckIntervalMinutes: 1440},
 	}}
-	svc := NewTaskConfigService(nil, repo, nil, nil)
+	elecRepo := &fakeElectricityTaskRepo{detail: &userDB.UserElectricityTaskConfig{
+		TaskConfigID: 7, AirRemindThreshold: &air, RoomRemindThreshold: &room,
+	}}
+	svc := NewTaskConfigService(nil, repo, elecRepo, nil)
 
 	got, err := svc.ListTasks(context.Background(), 42)
 
 	require.NoError(t, err)
 	require.Equal(t, []TaskConfigResponse{
-		{TaskType: userDB.TaskTypeElectricity, Enabled: true, WindowStartMinute: 480, WindowEndMinute: 720, CheckIntervalMinutes: 30},
+		{TaskType: userDB.TaskTypeElectricity, Enabled: true, WindowStartMinute: 480, WindowEndMinute: 720, CheckIntervalMinutes: 30, AirRemindThreshold: &air, RoomRemindThreshold: &room},
 		{TaskType: userDB.TaskTypeGrade, Enabled: false, WindowStartMinute: 60, WindowEndMinute: 120, CheckIntervalMinutes: 1440},
 	}, got.Tasks)
+}
+
+func TestTaskConfigServiceListTasksPropagatesElectricityDetailError(t *testing.T) {
+	wantErr := errors.New("electricity detail down")
+	repo := &fakeTaskConfigRepo{configs: []userDB.UserTaskConfig{{ID: 7, TaskType: userDB.TaskTypeElectricity}}}
+	svc := NewTaskConfigService(nil, repo, &fakeElectricityTaskRepo{getErr: wantErr}, nil)
+
+	got, err := svc.ListTasks(context.Background(), 42)
+
+	require.Nil(t, got)
+	require.ErrorIs(t, err, wantErr)
 }
 
 func TestTaskConfigServiceUpsertsAndDeletes(t *testing.T) {
