@@ -838,15 +838,13 @@ func TestSysList_DBError(t *testing.T) {
 
 // ---------- 系统状态 ----------
 
-// 注：CheckBindStatusRequest 无 form 标签，gin 查询绑定按字段名 SysCode 匹配（json 标签不参与查询绑定）。
-
 func TestSysStatus_Bound(t *testing.T) {
 	_, sysBindH, _, _, extRepo, _, _ := newTestHandler(t)
 	extRepo.onGetByUserID = func(context.Context, string, string) (*extSysUserDB.SysUser, error) {
 		return &extSysUserDB.SysUser{UserID: "1", SysCode: "jwxt"}, nil
 	}
 
-	w, resp := perform(sysBindH.SysStatus, http.MethodGet, "/user/sys/status?SysCode=jwxt", nil)
+	w, resp := perform(sysBindH.SysStatus, http.MethodGet, "/user/sys/status?sys_code=jwxt", nil)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, 200, resp.Code)
 }
@@ -854,7 +852,7 @@ func TestSysStatus_Bound(t *testing.T) {
 func TestSysStatus_NotBound(t *testing.T) {
 	_, sysBindH, _, _, _, _, _ := newTestHandler(t)
 
-	w, resp := perform(sysBindH.SysStatus, http.MethodGet, "/user/sys/status?SysCode=jwxt", nil)
+	w, resp := perform(sysBindH.SysStatus, http.MethodGet, "/user/sys/status?sys_code=jwxt", nil)
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	require.Equal(t, "NOT_BOUND", resp.ErrorCode)
 }
@@ -862,7 +860,7 @@ func TestSysStatus_NotBound(t *testing.T) {
 func TestSysStatus_Unauthorized(t *testing.T) {
 	_, sysBindH, _, _, _, _, _ := newTestHandler(t)
 
-	w, resp := performNoAuth(sysBindH.SysStatus, http.MethodGet, "/user/sys/status?SysCode=jwxt", nil)
+	w, resp := performNoAuth(sysBindH.SysStatus, http.MethodGet, "/user/sys/status?sys_code=jwxt", nil)
 	require.Equal(t, http.StatusUnauthorized, w.Code)
 	require.Equal(t, "UNAUTHORIZED", resp.ErrorCode)
 }
