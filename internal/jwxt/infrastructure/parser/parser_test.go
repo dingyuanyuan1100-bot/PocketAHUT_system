@@ -232,3 +232,19 @@ func TestParseRankingProof_Unrecognized(t *testing.T) {
 	_, err := ParseRankingProof("这是一份没有排名字段的文本")
 	require.Error(t, err)
 }
+
+// TestParserJwxtGradesBytes_MissingTableRejectsUnexpectedPage prevents an
+// upstream login/error page from being misreported as a successful empty grade list.
+func TestParserJwxtGradesBytes_MissingTableRejectsUnexpectedPage(t *testing.T) {
+	_, err := ParserJwxtGradesBytes([]byte(`<html><body><div class="error">系统繁忙，请稍后再试</div></body></html>`))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "未找到成绩列表")
+}
+
+// TestParserJwxtGradesBytes_HeaderOnlyIsValidEmpty preserves a legitimate
+// empty result when the expected grade table is present but has no data rows.
+func TestParserJwxtGradesBytes_HeaderOnlyIsValidEmpty(t *testing.T) {
+	got, err := ParserJwxtGradesBytes([]byte(`<table id="dataList"><tr><th>序号</th><th>学期</th></tr></table>`))
+	require.NoError(t, err)
+	require.Empty(t, got)
+}

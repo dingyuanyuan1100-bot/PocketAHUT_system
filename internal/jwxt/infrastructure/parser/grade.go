@@ -15,8 +15,13 @@ func ParserJwxtGradesBytes(body []byte) ([]domain.JwxtGradeResponse, error) {
 		return nil, err
 	}
 
+	table := doc.Find("#dataList").First()
+	if table.Length() == 0 {
+		return nil, fmt.Errorf("未找到成绩列表")
+	}
+
 	var scoreList []domain.JwxtGradeResponse
-	doc.Find("#dataList tr:not(:first-child)").Each(func(i int, s *goquery.Selection) {
+	table.Find("tr:not(:first-child)").Each(func(i int, s *goquery.Selection) {
 		td := s.Find("td")
 		scoreTag := td.Eq(5).Find("a")
 		score := domain.JwxtGradeResponse{
