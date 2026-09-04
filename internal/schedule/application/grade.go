@@ -83,10 +83,6 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskSchedul
 		return nil
 	}
 
-	if err := s.cacheRepo.Set(ctx, cacheKey, hash, 180*24*3600); err != nil {
-		return fmt.Errorf("成绩快照写入失败: %w", err)
-	}
-
 	user, err := s.userRepo.GetUserByID(ctx, uid)
 	if err != nil || user.Email == nil || *user.Email == "" {
 		return fmt.Errorf("用户无邮箱")
@@ -99,6 +95,11 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskSchedul
 		ContentType: "text/html",
 	}); err != nil {
 		return fmt.Errorf("邮件发送失败: %w", err)
+	}
+
+	// 只有通知成功后才提交新快照；投递失败时保留旧 hash，让下一次调度继续重试。
+	if err := s.cacheRepo.Set(ctx, cacheKey, hash, 180*24*3600); err != nil {
+		return fmt.Errorf("成绩快照写入失败: %w", err)
 	}
 
 	return nil
