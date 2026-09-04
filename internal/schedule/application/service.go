@@ -61,13 +61,22 @@ func (s *TaskConfigService) ListTasks(ctx context.Context, userID int) (*ListTas
 
 	tasks := make([]TaskConfigResponse, 0, len(configs))
 	for _, cfg := range configs {
-		tasks = append(tasks, TaskConfigResponse{
+		item := TaskConfigResponse{
 			TaskType:             cfg.TaskType,
 			Enabled:              cfg.Enabled,
 			WindowStartMinute:    cfg.WindowStartMinute,
 			WindowEndMinute:      cfg.WindowEndMinute,
 			CheckIntervalMinutes: cfg.CheckIntervalMinutes,
-		})
+		}
+		if cfg.TaskType == userDB.TaskTypeElectricity {
+			detail, err := s.userElecTaskRepo.GetElectricityTaskConfig(ctx, cfg.ID)
+			if err != nil {
+				return nil, err
+			}
+			item.AirRemindThreshold = detail.AirRemindThreshold
+			item.RoomRemindThreshold = detail.RoomRemindThreshold
+		}
+		tasks = append(tasks, item)
 	}
 
 	return &ListTasksResponse{Tasks: tasks}, nil

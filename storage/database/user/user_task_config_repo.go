@@ -189,6 +189,15 @@ func (r UserTaskConfigRepo) UpdateTaskRuntimeAfterRun(ctx context.Context, input
 		Create(&runtime).Error
 }
 
+// GetElectricityTaskConfig 获取电费任务详情配置。
+func (r UserElectricityTaskConfigRepo) GetElectricityTaskConfig(ctx context.Context, taskConfigID int) (*UserElectricityTaskConfig, error) {
+	var cfg UserElectricityTaskConfig
+	if err := r.db.WithContext(ctx).Where("task_config_id = ?", taskConfigID).First(&cfg).Error; err != nil {
+		return nil, err
+	}
+	return &cfg, nil
+}
+
 // UpsertElectricityTask 创建或更新电费任务配置。
 func (r UserElectricityTaskConfigRepo) UpsertElectricityTask(ctx context.Context, input UserElectricityTaskUpdate) error {
 	return r.upsertElectricityTaskConfig(ctx, &UserTaskConfig{
