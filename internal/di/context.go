@@ -17,6 +17,7 @@ type Context struct {
 	Redis         *redis.Client
 	Config        *config.Config
 	Shutdown      chan struct{}
+	SchedulerDone <-chan struct{}
 	ClientFactory *client.ClientFactory
 	Templates     Templates
 	Logger        *logger.Logger
@@ -56,9 +57,10 @@ type Input struct {
 
 // Result of DI initialization.
 type Result struct {
-	Registrants []router.Registrant
-	Recorder    shared.Recorder
-	Logger      *logger.Logger
+	Registrants   []router.Registrant
+	Recorder      shared.Recorder
+	Logger        *logger.Logger
+	SchedulerDone <-chan struct{}
 }
 
 // Module is the interface each business module implements to self-register.

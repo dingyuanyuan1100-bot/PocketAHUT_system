@@ -131,6 +131,7 @@ type Scheduler struct {
 	queue    schedulerTaskHeap
 	tasks    map[int]*schedulerTask
 	wakeCh   chan struct{}
+	done     chan struct{}
 	versions map[int]int64
 	wg       sync.WaitGroup // 在途任务计数,优雅关闭时等待 finishTask 落库
 }
@@ -183,6 +184,12 @@ func NewScheduler(cfg SchedulerConfig, deps SchedulerDeps) *Scheduler {
 		queue:              schedulerTaskHeap{},
 		tasks:              make(map[int]*schedulerTask),
 		wakeCh:             make(chan struct{}, 1),
+		done:               make(chan struct{}),
 		versions:           make(map[int]int64),
 	}
+}
+
+// Done 在调度器完成停止与在途任务回收后关闭。
+func (s *Scheduler) Done() <-chan struct{} {
+	return s.done
 }

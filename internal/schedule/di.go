@@ -44,6 +44,7 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 			gopool.Go(func() { _ = err })
 		}
 		taskHandler = schedulerIF.NewHandler(sch, taskConfigSvc)
+		ctx.SchedulerDone = sch.Done()
 		schedCtx, schedCancel := context.WithCancel(context.Background())
 		gopool.Go(func() {
 			<-ctx.Shutdown

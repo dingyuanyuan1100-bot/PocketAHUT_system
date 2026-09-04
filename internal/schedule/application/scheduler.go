@@ -14,6 +14,7 @@ import (
 // Start 启动调度器，初始化内存任务队列后按队首任务时间驱动 timer。
 // 启动加载失败时指数退避重试，避免 DB 瞬时故障导致调度器空转丢任务。
 func (s *Scheduler) Start(ctx context.Context) {
+	defer close(s.done)
 	logger.SysLog("定时任务调度器已启动")
 	if err := s.loadSchedulesWithRetry(ctx); err != nil {
 		logger.SysError("定时调度器初始化任务队列失败: " + err.Error())

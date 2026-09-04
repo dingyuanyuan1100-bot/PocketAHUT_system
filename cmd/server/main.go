@@ -181,6 +181,15 @@ func main() {
 		// 防御性兜底：DB/Redis 挂起时避免优雅关闭永久阻塞
 		logger.SysError("等待 perf_metrics flush 超时(15s)，继续关闭")
 	}
+	if app.SchedulerDone != nil {
+		select {
+		case <-app.SchedulerDone:
+			logger.SysLog("定时调度器已完成关闭")
+		case <-time.After(35 * time.Second):
+			// Scheduler 内部最多等待在途任务 30 秒，额外留出 finalization 余量。
+			logger.SysError("等待定时调度器关闭超时(35s)，继续关闭")
+		}
+	}
 
 	// Logger flush 剩余日志后关闭（clientFactory 由 defer 兜底关闭，Close 幂等）
 	logger.Stop()

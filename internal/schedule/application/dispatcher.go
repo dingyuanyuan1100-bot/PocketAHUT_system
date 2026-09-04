@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -57,6 +58,7 @@ func (s *Scheduler) maybeAutoDisable(ctx context.Context, task *schedulerTask) b
 		nextFailCount, task.schedule.TaskConfigID, task.schedule.UserID, task.schedule.TaskType))
 	return true
 }
+
 // executeTask 根据任务类型匹配具体执行器并执行任务。
 func (s *Scheduler) executeTask(ctx context.Context, schedule userDB.UserTaskSchedule) error {
 	switch schedule.TaskType {
@@ -71,6 +73,17 @@ func (s *Scheduler) executeTask(ctx context.Context, schedule userDB.UserTaskSch
 
 // finishTask 负责落库任务执行结果，并根据最新调度窗口计算下一次执行时间。
 func (s *Scheduler) finishTask(ctx context.Context, task *schedulerTask, success bool, runErr error) {
+	// Scheduler 生命周期取消只表示进程正在关闭，不应计入任务自身失败次数。
+	if ctx.Err() != nil && (errors.Is(runErr, context.Canceled) || errors.Is(runErr, context.DeadlineExceeded)) {
+		logger.SysLog(fmt.Sprintf("定时调度器: 关闭期间取消任务，不计入失败次数 task_config_id=%d", task.schedule.TaskConfigID))
+		return
+	}
+
+	// 任务已经产生业务结果后，finalization 不再继承 Scheduler 的取消信号；
+	// 仍使用短超时，避免数据库异常让优雅关闭无限阻塞。
+	finalCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+
 	now := time.Now()
 	// 以计划执行时间(而非实际完成时间)为基准计算下一次,避免执行延迟累积漂移/跳周期
 	nextRun := s.calculateNextRunAt(task.schedule, task.nextRun)
@@ -79,7 +92,7 @@ func (s *Scheduler) finishTask(ctx context.Context, task *schedulerTask, success
 		lastError = truncateString(runErr.Error(), 512)
 		logger.SysLog(fmt.Sprintf("定时调度器: task_config_id=%d user=%d type=%s: %v", task.schedule.TaskConfigID, task.schedule.UserID, task.schedule.TaskType, runErr))
 		// 连续失败达阈值后自动禁用任务，避免对已失效配置(解绑/系统故障)无限重试。
-		if s.maybeAutoDisable(ctx, task) {
+		if s.maybeAutoDisable(finalCtx, task) {
 			return
 		}
 	}
@@ -103,12 +116,12 @@ func (s *Scheduler) finishTask(ctx context.Context, task *schedulerTask, success
 		return
 	}
 
-	if err := s.userTaskConfigRepo.UpdateTaskRuntimeAfterRun(ctx, update); err != nil {
+	if err := s.userTaskConfigRepo.UpdateTaskRuntimeAfterRun(finalCtx, update); err != nil {
 		// 瞬时抖动自愈:短间隔重试 2 次;仍失败则内存下次循环重试,DB 旧值由重启后 loadSchedules 兜底
 		logger.SysError(fmt.Sprintf("定时调度器: 持久化任务运行状态失败 task_config_id=%d: %v", task.schedule.TaskConfigID, err))
 		for retry := range 2 {
 			time.Sleep(100 * time.Millisecond)
-			if retryErr := s.userTaskConfigRepo.UpdateTaskRuntimeAfterRun(ctx, update); retryErr != nil {
+			if retryErr := s.userTaskConfigRepo.UpdateTaskRuntimeAfterRun(finalCtx, update); retryErr != nil {
 				logger.SysError(fmt.Sprintf("定时调度器: 重试(%d)持久化任务运行状态仍失败 task_config_id=%d: %v", retry+1, task.schedule.TaskConfigID, retryErr))
 			} else {
 				break
