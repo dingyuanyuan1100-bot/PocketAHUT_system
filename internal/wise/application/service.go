@@ -175,30 +175,13 @@ type DeviceInfo struct {
 
 // ScanDevice 扫码识别设备，是唯一需要 portal（扫码 URL）的入口，并负责建立/复用会话。
 func (s *Service) ScanDevice(ctx context.Context, userID, headerToken, portalURL string) (*DeviceInfo, *apperror.AppError) {
-	sess, err := s.getSession(ctx, userID)
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取会话缓存失败", err)
+	// 先更新 portal 缓存，ensureSession 在 cache miss 时需要用它来登录。
+	if err := s.sessionCache.SetPortal(ctx, userID, portalURL, portalTTL); err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "缓存portal失败", err)
 	}
-	if sess == nil {
-		id, appErr := s.resolveIdentity(ctx, userID)
-		if appErr != nil {
-			return nil, appErr
-		}
-		token, appErr := s.resolveToken(ctx, id, userID, headerToken)
-		if appErr != nil {
-			return nil, appErr
-		}
-		sess, appErr = s.login(ctx, userID, token, portalURL)
-		if appErr != nil {
-			return nil, appErr
-		}
-	} else {
-		if err := s.credResolver.RequireBinding(ctx, userID, extSysUserCache.VpnCasSysCode, "未绑定智慧校园账号"); err != nil {
-			return nil, apperror.AsAppError(err)
-		}
-		if err := s.sessionCache.SetPortal(ctx, userID, portalURL, portalTTL); err != nil {
-			return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "缓存portal失败", err)
-		}
+	sess, appErr := s.ensureSession(ctx, userID, headerToken)
+	if appErr != nil {
+		return nil, appErr
 	}
 
 	scanResp, err := s.client.ScanPos(ctx, portalURL, sess.Cookies)

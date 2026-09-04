@@ -12,7 +12,7 @@ import (
 
 var availRe = regexp.MustCompile(`馆藏\((\d+)\)\s*/\s*可借\((\d+)\)`)
 var totalRe = regexp.MustCompile(`共(\d+)条结果`)
-var callNoRe = regexp.MustCompile(`^[A-Z]+\d+(?:\.\d+)?(?:/[A-Z]+\d+(?:\.\d+)?)*(?:/[A-Z]+)?`)
+var callNoRe = regexp.MustCompile(`^[A-Z]{1,3}\d+(?:\.\d+)?(?:/[A-Z]{1,3}\d+(?:\.\d+)?)*(?:/[A-Z]{1,3})?`)
 
 // ParseSearchResults 解析图书检索结果 HTML。
 func ParseSearchResults(html string, page int) (*domain.SearchResponse, error) {
