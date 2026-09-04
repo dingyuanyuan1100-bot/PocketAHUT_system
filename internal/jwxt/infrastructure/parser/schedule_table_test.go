@@ -302,3 +302,50 @@ func TestParseIdleClassrooms_SectionRange(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, rooms, 2) // 教室A和教室B都空
 }
+
+// TestParseIdleClassrooms_MalformedCourseBlockFailsClosed verifies that a
+// truncated upstream course block is never reported as an idle room. The
+// presence of .kbcontent1 proves the slot is occupied, while a missing week
+// range means the parser cannot safely prove that it is outside currentWeek.
+func TestParseIdleClassrooms_MalformedCourseBlockFailsClosed(t *testing.T) {
+	body := []byte(`<html><body><table id="kbtable">
+<tr><th></th><th colspan="6">星期一</th></tr>
+<tr><td>教室\\节次</td><td>0102</td><td>0304</td></tr>
+<tr><td>教室A</td><td><div class="kbcontent1">课程A<br>A班<br>教室A</div></td><td></td></tr>
+</table></body></html>`)
+
+	rooms, err := ParseIdleClassrooms(body, "星期一", "0102", 5)
+	require.NoError(t, err)
+	require.Empty(t, rooms, "malformed occupied cell must fail closed instead of being reported idle")
+}
+
+// TestParseIdleClassrooms_FullWidthCommaWeekList keeps Chinese punctuation
+// from turning a known occupied week into a false idle result.
+func TestParseIdleClassrooms_FullWidthCommaWeekList(t *testing.T) {
+	body := []byte(`<html><body><table id="kbtable">
+<tr><th></th><th colspan="6">星期一</th></tr>
+<tr><td>教室\\节次</td><td>0102</td><td>0304</td></tr>
+<tr><td>教室A</td><td><div class="kbcontent1">课程A<br>(1，3，5周)<br>A班<br>教室A</div></td><td></td></tr>
+</table></body></html>`)
+
+	rooms, err := ParseIdleClassrooms(body, "星期一", "0102", 3)
+	require.NoError(t, err)
+	require.Empty(t, rooms, "full-width comma week list must keep week 3 occupied")
+}
+
+// TestParseScheduleTable_ExtraTrailingColumnDoesNotPanic verifies that an
+// upstream table extension after the fixed 7x6 grid cannot index past weekdays.
+func TestParseScheduleTable_ExtraTrailingColumnDoesNotPanic(t *testing.T) {
+	body := strings.Replace(
+		scheduleGridHTML("教室A", nil),
+		"</tr></table>",
+		`<td><div class="kbcontent1">课程A<br>(1-16周)<br>A班<br>教室A</div></td></tr></table>`,
+		1,
+	)
+
+	require.NotPanics(t, func() {
+		items, err := ParseScheduleTable([]byte(body))
+		require.NoError(t, err)
+		require.Empty(t, items, "unsupported trailing column should be ignored")
+	})
+}

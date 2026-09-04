@@ -41,7 +41,9 @@ func ParseScheduleTable(body []byte) ([]domain.JwxtScheduleTableItem, error) {
 		}
 
 		row.Find("td").Each(func(colIdx int, td *goquery.Selection) {
-			if colIdx == 0 { // 首列为行表头（实体名）
+			// 首列为行表头；固定网格仅定义 7 天 × 6 节次组。
+			// 上游若追加扩展列，跳过而不是用固定 weekday 映射越界。
+			if colIdx == 0 || colIdx > len(weekdays)*len(jieciGroup) {
 				return
 			}
 			text := strings.TrimSpace(td.Text())
@@ -219,7 +221,11 @@ func cellIdle(cell *goquery.Selection, currentWeek int) bool {
 	if err != nil {
 		return false // 无法解析课程块，保守视为占用
 	}
-	return !htmlWeekRangeContains(html, currentWeek)
+	foundWeekRange, occupiedThisWeek := htmlWeekRangeStatus(html, currentWeek)
+	if !foundWeekRange {
+		return false // 有课程块但周次缺失/无法识别，无法证明空闲时保守视为占用
+	}
+	return !occupiedThisWeek
 }
 
 // parseSectionRange 解析节次范围字符串。
@@ -266,9 +272,10 @@ func parseSectionNum(s string) int {
 	return n
 }
 
-// htmlWeekRangeContains 检查单元格 HTML 中的周次范围是否包含指定周数。
+// htmlWeekRangeStatus 检查单元格 HTML 是否包含可识别的周次范围，以及该范围是否包含指定周数。
 // HTML 内容如 "课程A<br/>(1-8周)<br/>A班<br/>教室A"，按 <br> 分割后逐行判断。
-func htmlWeekRangeContains(html string, week int) bool {
+// found=false 表示上游课程块缺失/改变了周次结构，调用方应 fail closed，不能据此判定空闲。
+func htmlWeekRangeStatus(html string, week int) (found, contains bool) {
 	// 统一 <br> / <br/> / <br /> 分隔
 	html = strings.ReplaceAll(html, "<br/>", "<br>")
 	html = strings.ReplaceAll(html, "<br />", "<br>")
@@ -279,11 +286,11 @@ func htmlWeekRangeContains(html string, week int) bool {
 			line = strings.TrimSpace(line)
 			line = stripTags(line)
 			if isWeekRangeLine(line) {
-				return parseWeekRange(line, week)
+				return true, parseWeekRange(line, week)
 			}
 		}
 	}
-	return false
+	return false, false
 }
 
 // stripTags 去掉 HTML 标签（粗略版，足以处理课程单元格）。
@@ -306,6 +313,7 @@ func stripTags(s string) string {
 // parseWeekRange 解析周次范围字符串，判断是否包含指定周数。
 // 支持格式：(1-16周)、(9周)、(1-9,11周[双周])、(1-9,11,13周[单周])
 func parseWeekRange(s string, week int) bool {
+	s = strings.NewReplacer("，", ",", "、", ",").Replace(s)
 	s = strings.Trim(s, "()")
 	s = strings.TrimSuffix(s, "周")
 
