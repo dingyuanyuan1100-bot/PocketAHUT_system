@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func ptrInt(v int) *int { return &v }
+
 type fakeUserRepo struct {
 	users map[string]*userDB.User
 	err   error
@@ -201,7 +203,7 @@ func TestTaskConfigServiceUpsertsAndDeletes(t *testing.T) {
 	ctx := context.Background()
 
 	err := svc.UpsertElectricityTask(ctx, 7, UpsertElectricityRequest{
-		Enabled: true, WindowStartMinute: 10, WindowEndMinute: 20, CheckIntervalMinutes: 5,
+		Enabled: true, WindowStartMinute: ptrInt(10), WindowEndMinute: 20, CheckIntervalMinutes: 5,
 		AirRemindThreshold: &air, RoomRemindThreshold: &room,
 	})
 	require.NoError(t, err)
@@ -210,7 +212,7 @@ func TestTaskConfigServiceUpsertsAndDeletes(t *testing.T) {
 		AirRemindThreshold: &air, RoomRemindThreshold: &room,
 	}, elecRepo.last)
 
-	err = svc.UpsertGradeTask(ctx, 8, UpsertGradeRequest{Enabled: true, WindowStartMinute: 30, WindowEndMinute: 40, CheckIntervalMinutes: 15})
+	err = svc.UpsertGradeTask(ctx, 8, UpsertGradeRequest{Enabled: true, WindowStartMinute: ptrInt(30), WindowEndMinute: 40, CheckIntervalMinutes: 15})
 	require.NoError(t, err)
 	require.Equal(t, userDB.UserGradeTaskUpdate{UserID: 8, Enabled: true, WindowStartMinute: 30, WindowEndMinute: 40, CheckIntervalMinutes: 15}, gradeRepo.last)
 
