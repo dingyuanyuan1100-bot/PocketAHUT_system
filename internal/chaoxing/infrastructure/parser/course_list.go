@@ -24,7 +24,11 @@ func ParseCourseList(html []byte) ([]domain.ChaoxingCourse, error) {
 		if courseID == "" || clazzID == "" || personID == "" {
 			return
 		}
-		name := strings.TrimSpace(sel.Find(`span[class*="course-name"]`).AttrOr("title", ""))
+		nameSel := sel.Find(`span[class*="course-name"]`).First()
+		name := strings.TrimSpace(nameSel.AttrOr("title", ""))
+		if name == "" {
+			name = strings.TrimSpace(nameSel.Text())
+		}
 		courses = append(courses, domain.ChaoxingCourse{
 			CourseID: courseID,
 			ClazzID:  clazzID,
