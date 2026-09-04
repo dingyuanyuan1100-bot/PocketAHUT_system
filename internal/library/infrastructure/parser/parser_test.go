@@ -7,7 +7,6 @@ import (
 )
 
 // TestParseSearchResults 解析检索结果：总数、索书号/作者/出版社/年份拆分、馆藏可借数。
-// 注意：callNoRe 仅匹配单字母前缀索书号（如 T312），多字母前缀（如 TP312）属生产解析局限，不在本测试断言内。
 func TestParseSearchResults(t *testing.T) {
 	html := `<div class="weui_panel_hd">共128条结果</div>
 <div class="weui_media_box weui_media_appmsg" href="/opac/item?id=abc123">
@@ -105,4 +104,19 @@ func TestParseBookDetail_NoHoldings(t *testing.T) {
 	require.Empty(t, got.Authors)
 	require.NotNil(t, got.Holdings)
 	require.Empty(t, got.Holdings)
+}
+
+// TestParseSearchResults_MultiLetterCallNo 回归：中图法常见多字母前缀索书号不应泄漏进作者字段。
+func TestParseSearchResults_MultiLetterCallNo(t *testing.T) {
+	html := `<div class="weui_media_box weui_media_appmsg">
+  <div class="weui_media_title">计算机网络</div>
+  <div class="weui_media_desc">TP393 王五 / 电子工业出版社 / 2023</div>
+</div>`
+
+	got, err := ParseSearchResults(html, 1)
+
+	require.NoError(t, err)
+	require.Len(t, got.Results, 1)
+	require.Equal(t, "TP393", got.Results[0].CallNo)
+	require.Equal(t, "王五", got.Results[0].Author)
 }
