@@ -108,3 +108,47 @@ func TestParseTaskListReturnsEmptyWhenNoTasks(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, works)
 }
+
+// TestParseTaskListAcceptsEquivalentOnclickWithoutSemicolon 回归：onclick 末尾分号不是作业项语义的一部分。
+func TestParseTaskListAcceptsEquivalentOnclickWithoutSemicolon(t *testing.T) {
+	html := []byte(`<html><body><ul>
+		<li onclick="goTask(this)" data1="53952991">
+			<div role="text"><p>第六章 客观选择题</p><span>未交</span></div>
+		</li>
+	</ul></body></html>`)
+
+	works, err := ParseTaskList(html)
+
+	require.NoError(t, err)
+	require.Len(t, works, 1)
+	require.Equal(t, "53952991", works[0].TaskRefID)
+}
+
+// TestParseMyWorkAcceptsEquivalentOnclickWhitespace 回归：等价 onclick 的首尾空白/分号变化不应使真实作业静默消失。
+func TestParseMyWorkAcceptsEquivalentOnclickWhitespace(t *testing.T) {
+	html := []byte(`<html><body><ul>
+		<li onclick=" goTask(this) " data="d1">
+			<a aria-label="作业名称第一章习题作业状态未提交所属课程高等数学">第一章习题</a>
+		</li>
+	</ul></body></html>`)
+
+	result := ParseMyWork(html, true)
+
+	require.Len(t, result, 1)
+	require.Equal(t, "高等数学", result[0].Name)
+	require.Len(t, result[0].Works, 1)
+}
+
+// TestParseTaskListRejectsDifferentOnclickHandler 确保兼容性放宽不会把其他 onclick 项误当作作业。
+func TestParseTaskListRejectsDifferentOnclickHandler(t *testing.T) {
+	html := []byte(`<html><body><ul>
+		<li onclick="goTask(other)" data1="wrong"><p>不应被解析</p><span>未交</span></li>
+		<li onclick="goTask(this);" data1="right"><p>应被解析</p><span>未交</span></li>
+	</ul></body></html>`)
+
+	works, err := ParseTaskList(html)
+
+	require.NoError(t, err)
+	require.Len(t, works, 1)
+	require.Equal(t, "right", works[0].TaskRefID)
+}

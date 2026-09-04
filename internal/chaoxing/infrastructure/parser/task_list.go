@@ -17,7 +17,6 @@ import (
 //	        <span>未交</span>
 //	    </div>
 //	</li>
-//
 func ParseTaskList(html []byte) ([]domain.ChaoxingWork, error) {
 	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(html))
 	if err != nil {
@@ -30,7 +29,10 @@ func ParseTaskList(html []byte) ([]domain.ChaoxingWork, error) {
 	}
 
 	works := make([]domain.ChaoxingWork, 0)
-	doc.Find(`li[onclick="goTask(this);"]`).Each(func(_ int, sel *goquery.Selection) {
+	doc.Find(`li[onclick]`).Each(func(_ int, sel *goquery.Selection) {
+		if !isGoTaskItem(sel) {
+			return
+		}
 		taskRefID, _ := sel.Attr("data1")
 
 		work := domain.ChaoxingWork{TaskRefID: taskRefID}
@@ -45,4 +47,12 @@ func ParseTaskList(html []byte) ([]domain.ChaoxingWork, error) {
 	})
 
 	return works, nil
+}
+
+// isGoTaskItem 判断 li 的 onclick 是否为等价的 goTask(this) 调用。
+// JavaScript 末尾分号和属性首尾空白不影响调用语义，不应成为 HTML parser 的结构契约。
+func isGoTaskItem(sel *goquery.Selection) bool {
+	onclick := strings.TrimSpace(sel.AttrOr("onclick", ""))
+	onclick = strings.TrimSpace(strings.TrimSuffix(onclick, ";"))
+	return onclick == "goTask(this)"
 }
