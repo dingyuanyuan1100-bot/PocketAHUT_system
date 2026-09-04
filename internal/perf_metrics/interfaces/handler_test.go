@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/perf_metrics/application"
 	"github.com/domye/campus/pkg/response"
@@ -18,19 +19,20 @@ import (
 	"gorm.io/gorm"
 )
 
-// 降级声明（R3.1）：
-// perf_metrics 的 Service 依赖具体 *perfdb.Repo / *perfredis.Repo。perfdb.Repo 需真实 DB，
-// perfredis.Repo 需真实 Redis，均无法从 interfaces 包以替身替代（非接口注入）。
-// 测试策略：用 gorm postgres 驱动 + 不可达 DSN 构造 Service（驱动连接惰性，查询返回错误而非 panic），
-// 仅覆盖可独立测的【参数校验(400)】与【上游错误映射(500)】分支；成功(200)分支需真实 DB/Redis，不覆盖。
+// perf_metrics 的 Service 仍依赖具体 *perfdb.Repo / *perfredis.Repo，interfaces 测试不构造真实 DB/Redis。
+// 使用 sqlmock-backed GORM 让未声明 SQL 立即、确定性返回错误，从而覆盖参数校验(400)与
+// DB 错误映射(500)，同时保证 Service 构造和请求处理都不会发起真实网络连接。
 
-// newPerfSvc 构造一个 DB 查询必然失败的 Service（无真实 DB）。
+// newPerfSvc 构造一个 DB 查询必然立即失败的 Service（无真实 DB、无网络拨号）。
 func newPerfSvc(t *testing.T) *application.Service {
 	t.Helper()
-	// 惰性连接：禁用自动 ping，构造不触网；首次查询时才返回连接错误（→ 500）。
-	db, err := gorm.Open(gormpostgres.New(gormpostgres.Config{
-		DSN: "postgres://postgres:test@127.0.0.1:1/perftest?sslmode=disable",
-	}), &gorm.Config{DisableAutomaticPing: true})
+	sqlDB, _, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+
+	db, err := gorm.Open(gormpostgres.New(gormpostgres.Config{Conn: sqlDB}), &gorm.Config{
+		DisableAutomaticPing: true,
+	})
 	require.NoError(t, err)
 	return application.NewService(perfdb.NewRepo(db), nil, config.PerfMetricsConfig{BucketMinutes: 5})
 }
