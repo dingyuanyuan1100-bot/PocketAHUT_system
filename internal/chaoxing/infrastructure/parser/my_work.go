@@ -23,7 +23,10 @@ func ParseMyWork(html []byte, unfiltered bool) []domain.CourseWork {
 	}
 
 	courseMap := make(map[string]*domain.CourseWork)
-	doc.Find(`li[onclick="goTask(this);"]`).Each(func(_ int, sel *goquery.Selection) {
+	doc.Find(`li[onclick]`).Each(func(_ int, sel *goquery.Selection) {
+		if !isGoTaskItem(sel) {
+			return
+		}
 		// 从 aria-label 提取结构化数据（原正则在 li 内部任意元素上搜索，故用 Find 而非 Attr）
 		ariaLabel := sel.Find("[aria-label]").First().AttrOr("aria-label", "")
 		workName, workStatus, courseName := parseAriaLabel(ariaLabel)
