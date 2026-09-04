@@ -78,7 +78,7 @@ func (s *TaskConfigService) UpsertElectricityTask(ctx context.Context, userID in
 	return s.userElecTaskRepo.UpsertElectricityTask(ctx, userDB.UserElectricityTaskUpdate{
 		UserID:               userID,
 		Enabled:              req.Enabled,
-		WindowStartMinute:    req.WindowStartMinute,
+		WindowStartMinute:    *req.WindowStartMinute,
 		WindowEndMinute:      req.WindowEndMinute,
 		CheckIntervalMinutes: req.CheckIntervalMinutes,
 		AirRemindThreshold:   req.AirRemindThreshold,
@@ -91,7 +91,7 @@ func (s *TaskConfigService) UpsertGradeTask(ctx context.Context, userID int, req
 	return s.userGradeTaskRepo.UpsertGradeTask(ctx, userDB.UserGradeTaskUpdate{
 		UserID:               userID,
 		Enabled:              req.Enabled,
-		WindowStartMinute:    req.WindowStartMinute,
+		WindowStartMinute:    *req.WindowStartMinute,
 		WindowEndMinute:      req.WindowEndMinute,
 		CheckIntervalMinutes: req.CheckIntervalMinutes,
 	})

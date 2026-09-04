@@ -259,6 +259,22 @@ func TestScheduleUpsertElectricityTask(t *testing.T) {
 		require.Equal(t, 200, resp.Code)
 	})
 
+	t.Run("午夜 00:00 作为显式开始时间合法", func(t *testing.T) {
+		email := "a@b.com"
+		body := []byte(`{"enabled":true,"window_start_minute":0,"window_end_minute":60,"check_interval_minutes":30}`)
+		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(&stubUserRepo{email: &email}, nil, &stubElecRepo{}, nil)), http.MethodPut, "/user/tasks/electricity", body, "42")
+		resp := scheduleDecode(t, w)
+		require.Equal(t, 200, resp.Code)
+	})
+
+	t.Run("缺少开始时间仍返回 400", func(t *testing.T) {
+		email := "a@b.com"
+		body := []byte(`{"enabled":true,"window_end_minute":60,"check_interval_minutes":30}`)
+		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(&stubUserRepo{email: &email}, nil, &stubElecRepo{}, nil)), http.MethodPut, "/user/tasks/electricity", body, "42")
+		resp := scheduleDecode(t, w)
+		require.Equal(t, 400, resp.Code)
+	})
+
 	t.Run("保存失败返回 500", func(t *testing.T) {
 		email := "a@b.com"
 		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(&stubUserRepo{email: &email}, nil, &stubElecRepo{err: errors.New("db down")}, nil)), http.MethodPut, "/user/tasks/electricity", electricityBody, "42")
@@ -281,6 +297,14 @@ func TestScheduleUpsertGradeTask(t *testing.T) {
 		email := "a@b.com"
 		userRepo := &stubUserRepo{email: &email}
 		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(userRepo, nil, nil, &stubGradeRepo{})), http.MethodPut, "/user/tasks/grade", gradeBody, "42")
+		resp := scheduleDecode(t, w)
+		require.Equal(t, 200, resp.Code)
+	})
+
+	t.Run("午夜 00:00 作为显式开始时间合法", func(t *testing.T) {
+		email := "a@b.com"
+		body := []byte(`{"enabled":true,"window_start_minute":0,"window_end_minute":60,"check_interval_minutes":30}`)
+		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(&stubUserRepo{email: &email}, nil, nil, &stubGradeRepo{})), http.MethodPut, "/user/tasks/grade", body, "42")
 		resp := scheduleDecode(t, w)
 		require.Equal(t, 200, resp.Code)
 	})
