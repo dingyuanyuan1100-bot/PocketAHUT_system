@@ -21,6 +21,10 @@ type SchedulerConfig struct {
 	RoomThreshold float64
 }
 
+type jwxtGradeService interface {
+	GetJwxtGradesWithPlan(ctx context.Context, userID string, req jwxtApp.JwxtGradeQueryRequest) ([]jwxtApp.JwxtGradeResponse, error)
+}
+
 // TaskConfigService 处理用户定时任务配置用例。
 type TaskConfigService struct {
 	userRepo           userDB.UserRepoInterface
@@ -111,7 +115,7 @@ func (s *TaskConfigService) GetTaskConfigID(ctx context.Context, userID int, tas
 // Scheduler 定时任务调度器
 type Scheduler struct {
 	electricityService *electricityApp.Service
-	jwxtService        *jwxtApp.Service
+	jwxtService        jwxtGradeService
 	mailGW             client.MailGateway
 	airThreshold       float64
 	roomThreshold      float64
