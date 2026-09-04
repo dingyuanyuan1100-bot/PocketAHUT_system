@@ -19,5 +19,5 @@ type UnbindRequest struct {
 
 // CheckBindStatusRequest 检查绑定状态请求
 type CheckBindStatusRequest struct {
-	SysCode string `json:"sys_code" binding:"required"`
+	SysCode string `json:"sys_code" form:"sys_code" binding:"required"`
 }
