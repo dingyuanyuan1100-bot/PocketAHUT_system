@@ -29,7 +29,12 @@ func ParseSearchResults(html string, page int) (*domain.SearchResponse, error) {
 		result.Total, _ = strconv.Atoi(totalMatch[1])
 	}
 
-	doc.Find(".weui_media_box.weui_media_appmsg").Each(func(i int, s *goquery.Selection) {
+	items := doc.Find(".weui_media_box.weui_media_appmsg")
+	if items.Length() == 0 && len(totalMatch) < 2 {
+		return nil, fmt.Errorf("未找到图书检索结果结构")
+	}
+
+	items.Each(func(i int, s *goquery.Selection) {
 		item := domain.SearchResult{}
 		if href, exists := s.Attr("href"); exists {
 			if idIdx := strings.Index(href, "id="); idIdx >= 0 {
@@ -92,6 +97,9 @@ func ParseBookDetail(html, id string) (*domain.BookDetail, error) {
 	}
 
 	detail.Title = strings.TrimSpace(doc.Find(".weui_media_title").First().Text())
+	if detail.Title == "" {
+		return nil, fmt.Errorf("未找到图书详情")
+	}
 
 	doc.Find(".weui_media_desc a").Each(func(i int, s *goquery.Selection) {
 		if author := strings.TrimSpace(s.Text()); author != "" {
