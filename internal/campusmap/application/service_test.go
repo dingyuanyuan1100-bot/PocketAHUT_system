@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	campusmapCache "github.com/domye/campus/storage/redis/campusmap"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // ---------- mock DB repo ----------
@@ -57,14 +57,14 @@ func (m *mockDBRepo) Trending(ctx context.Context, campusID, limit int) ([]campu
 type mockCacheRepo struct {
 	campusmapCache.CacheRepoInterface
 
-	getBootstrapFn    func(ctx context.Context, dest any) error
-	setBootstrapFn    func(ctx context.Context, data any, ttl time.Duration) error
-	getPlacesFn       func(ctx context.Context, paramsHash string, dest any) error
-	setPlacesFn       func(ctx context.Context, paramsHash string, data any, ttl time.Duration) error
-	getPlaceFn        func(ctx context.Context, id int, dest any) error
-	setPlaceFn        func(ctx context.Context, id int, data any, ttl time.Duration) error
-	getTrendingFn     func(ctx context.Context, campusID int, dest any) error
-	setTrendingFn     func(ctx context.Context, campusID int, data any, ttl time.Duration) error
+	getBootstrapFn       func(ctx context.Context, dest any) error
+	setBootstrapFn       func(ctx context.Context, data any, ttl time.Duration) error
+	getPlacesFn          func(ctx context.Context, paramsHash string, dest any) error
+	setPlacesFn          func(ctx context.Context, paramsHash string, data any, ttl time.Duration) error
+	getPlaceFn           func(ctx context.Context, id int, dest any) error
+	setPlaceFn           func(ctx context.Context, id int, data any, ttl time.Duration) error
+	getTrendingFn        func(ctx context.Context, campusID int, dest any) error
+	setTrendingFn        func(ctx context.Context, campusID int, data any, ttl time.Duration) error
 	invalidateByPrefixFn func(ctx context.Context, prefix string) error
 }
 
@@ -120,6 +120,13 @@ func TestValidCoordinate(t *testing.T) {
 	require.False(t, validCoordinate(campusmapDB.GeoPoint{Latitude: 0, Longitude: 0}))
 	require.False(t, validCoordinate(campusmapDB.GeoPoint{Latitude: 91, Longitude: 0}))
 	require.False(t, validCoordinate(campusmapDB.GeoPoint{Latitude: 0, Longitude: 181}))
+}
+
+func TestToPlaceSummaryNormalizesNilAliases(t *testing.T) {
+	vo := toPlaceSummary(testPlace(1, "Engineering Building"))
+
+	require.NotNil(t, vo.Aliases)
+	require.Empty(t, vo.Aliases)
 }
 
 func TestBootstrap_CacheHit(t *testing.T) {
