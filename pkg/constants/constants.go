@@ -33,7 +33,7 @@ const (
 	LogTypeRateLimitError  = 14 // 限流/频率限制（RATE_LIMITED, SEND_TOO_FREQUENT）
 	LogTypeBindError       = 15 // 绑定相关错误（NOT_BOUND, BIND_FAILED, ALREADY_BOUND）
 	LogTypeVerifyCodeError = 16 // 验证码错误（VERIFY_CODE_INVALID, VERIFY_CODE_EXPIRED）
-	LogTypeUpstreamError   = 17 // 上游服务错误（UPSTREAM_ERROR, UPSTREAM_TIMEOUT）
+	LogTypeUpstreamError   = 17 // 上游服务错误（UPSTREAM_ERROR, UPSTREAM_TIMEOUT, UPSTREAM_EFFECT_UNKNOWN, UPSTREAM_PARTIAL_RESULT）
 	LogTypeInternalError   = 18 // 内部/DB错误（INTERNAL_ERROR, DB_ERROR, DUPLICATE_KEY）
 )
 

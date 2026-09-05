@@ -186,15 +186,22 @@ func (s *Service) CreateChargeOrder(ctx context.Context, userID int, amt float64
 
 	orderNo, err := s.client.CreateIMSOrder(ctx, amt, binding.Xiaoqu, roomInfo.RoomID)
 	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "创建订单失败", err)
+		return nil, apperror.WrapUpstreamOutcome("创建订单失败", err)
 	}
 
+	// From this point the upstream order is confirmed and its reconciliation
+	// handle is known. Do not discard it if the secondary pay-URL lookup fails.
+	partial := &elecDomain.CreateChargeOrderResult{OrderNo: orderNo, Amount: amt}
 	payURL, err := s.client.GetWeChatPayURL(ctx, orderNo)
 	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取微信支付链接失败", err)
+		return partial, apperror.WrapAppError(
+			apperror.ErrCodeUpstreamPartialResult,
+			"订单已创建，但支付链接获取失败；请保留订单号并查询订单状态，勿重新创建订单",
+			err,
+		)
 	}
-
-	return &elecDomain.CreateChargeOrderResult{OrderNo: orderNo, WeChatPayURL: payURL, Amount: amt}, nil
+	partial.WeChatPayURL = payURL
+	return partial, nil
 }
 
 // GetChargeOrderStatus 查询充值订单支付状态。

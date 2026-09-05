@@ -3,7 +3,11 @@
 // 贯穿 Service → Controller 层，携带机器可读 Code 和用户可读 Message。
 package apperror
 
-import "net/http"
+import (
+	"net/http"
+
+	"github.com/domye/campus/pkg/operationoutcome"
+)
 
 // ErrorCode 业务错误码（字符串枚举，前端按此做精确分支）
 type ErrorCode string
@@ -33,8 +37,10 @@ const (
 	ErrCodeAlreadyBound ErrorCode = "ALREADY_BOUND"
 
 	// ---- 上游服务 ----
-	ErrCodeUpstreamError   ErrorCode = "UPSTREAM_ERROR"
-	ErrCodeUpstreamTimeout ErrorCode = "UPSTREAM_TIMEOUT"
+	ErrCodeUpstreamError         ErrorCode = "UPSTREAM_ERROR"
+	ErrCodeUpstreamTimeout       ErrorCode = "UPSTREAM_TIMEOUT"
+	ErrCodeUpstreamEffectUnknown ErrorCode = "UPSTREAM_EFFECT_UNKNOWN"
+	ErrCodeUpstreamPartialResult ErrorCode = "UPSTREAM_PARTIAL_RESULT"
 
 	// ---- 邮箱验证 ----
 	ErrCodeVerifyCodeInvalid ErrorCode = "VERIFY_CODE_INVALID"
@@ -75,29 +81,31 @@ type ErrorSemantics struct {
 }
 
 var errorCatalog = map[ErrorCode]ErrorSemantics{
-	ErrCodeBadRequest:        {HTTPStatus: http.StatusBadRequest, Class: ErrorClassParam},
-	ErrCodeUnauthorized:      {HTTPStatus: http.StatusUnauthorized, Class: ErrorClassAuth},
-	ErrCodeForbidden:         {HTTPStatus: http.StatusForbidden, Class: ErrorClassAuth},
-	ErrCodeNotFound:          {HTTPStatus: http.StatusNotFound, Class: ErrorClassNotFound},
-	ErrCodeRateLimited:       {HTTPStatus: http.StatusTooManyRequests, Class: ErrorClassRateLimit},
-	ErrCodeInternal:          {HTTPStatus: http.StatusInternalServerError, Class: ErrorClassInternal},
-	ErrCodeInvalidParam:      {HTTPStatus: http.StatusBadRequest, Class: ErrorClassParam},
-	ErrCodeMissingParam:      {HTTPStatus: http.StatusBadRequest, Class: ErrorClassParam},
-	ErrCodeInvalidUserID:     {HTTPStatus: http.StatusBadRequest, Class: ErrorClassParam},
-	ErrCodeTokenExpired:      {HTTPStatus: http.StatusUnauthorized, Class: ErrorClassAuth},
-	ErrCodeTokenInvalid:      {HTTPStatus: http.StatusUnauthorized, Class: ErrorClassAuth},
-	ErrCodeLoginFailed:       {HTTPStatus: http.StatusBadRequest, Class: ErrorClassAuth},
-	ErrCodeNotBound:          {HTTPStatus: http.StatusBadRequest, Class: ErrorClassBind},
-	ErrCodeBindFailed:        {HTTPStatus: http.StatusBadRequest, Class: ErrorClassBind},
-	ErrCodeAlreadyBound:      {HTTPStatus: http.StatusBadRequest, Class: ErrorClassBind},
-	ErrCodeUpstreamError:     {HTTPStatus: http.StatusInternalServerError, Class: ErrorClassUpstream},
-	ErrCodeUpstreamTimeout:   {HTTPStatus: http.StatusInternalServerError, Class: ErrorClassUpstream},
-	ErrCodeVerifyCodeInvalid: {HTTPStatus: http.StatusBadRequest, Class: ErrorClassVerifyCode},
-	ErrCodeVerifyCodeExpired: {HTTPStatus: http.StatusBadRequest, Class: ErrorClassVerifyCode},
-	ErrCodeSendTooFrequent:   {HTTPStatus: http.StatusTooManyRequests, Class: ErrorClassRateLimit},
-	ErrCodeCaptchaRequired:   {HTTPStatus: http.StatusBadRequest, Class: ErrorClassMonitor},
-	ErrCodeDBError:           {HTTPStatus: http.StatusInternalServerError, Class: ErrorClassInternal},
-	ErrCodeDuplicateKey:      {HTTPStatus: http.StatusBadRequest, Class: ErrorClassInternal},
+	ErrCodeBadRequest:            {HTTPStatus: http.StatusBadRequest, Class: ErrorClassParam},
+	ErrCodeUnauthorized:          {HTTPStatus: http.StatusUnauthorized, Class: ErrorClassAuth},
+	ErrCodeForbidden:             {HTTPStatus: http.StatusForbidden, Class: ErrorClassAuth},
+	ErrCodeNotFound:              {HTTPStatus: http.StatusNotFound, Class: ErrorClassNotFound},
+	ErrCodeRateLimited:           {HTTPStatus: http.StatusTooManyRequests, Class: ErrorClassRateLimit},
+	ErrCodeInternal:              {HTTPStatus: http.StatusInternalServerError, Class: ErrorClassInternal},
+	ErrCodeInvalidParam:          {HTTPStatus: http.StatusBadRequest, Class: ErrorClassParam},
+	ErrCodeMissingParam:          {HTTPStatus: http.StatusBadRequest, Class: ErrorClassParam},
+	ErrCodeInvalidUserID:         {HTTPStatus: http.StatusBadRequest, Class: ErrorClassParam},
+	ErrCodeTokenExpired:          {HTTPStatus: http.StatusUnauthorized, Class: ErrorClassAuth},
+	ErrCodeTokenInvalid:          {HTTPStatus: http.StatusUnauthorized, Class: ErrorClassAuth},
+	ErrCodeLoginFailed:           {HTTPStatus: http.StatusBadRequest, Class: ErrorClassAuth},
+	ErrCodeNotBound:              {HTTPStatus: http.StatusBadRequest, Class: ErrorClassBind},
+	ErrCodeBindFailed:            {HTTPStatus: http.StatusBadRequest, Class: ErrorClassBind},
+	ErrCodeAlreadyBound:          {HTTPStatus: http.StatusBadRequest, Class: ErrorClassBind},
+	ErrCodeUpstreamError:         {HTTPStatus: http.StatusInternalServerError, Class: ErrorClassUpstream},
+	ErrCodeUpstreamTimeout:       {HTTPStatus: http.StatusInternalServerError, Class: ErrorClassUpstream},
+	ErrCodeUpstreamEffectUnknown: {HTTPStatus: http.StatusBadGateway, Class: ErrorClassUpstream},
+	ErrCodeUpstreamPartialResult: {HTTPStatus: http.StatusBadGateway, Class: ErrorClassUpstream},
+	ErrCodeVerifyCodeInvalid:     {HTTPStatus: http.StatusBadRequest, Class: ErrorClassVerifyCode},
+	ErrCodeVerifyCodeExpired:     {HTTPStatus: http.StatusBadRequest, Class: ErrorClassVerifyCode},
+	ErrCodeSendTooFrequent:       {HTTPStatus: http.StatusTooManyRequests, Class: ErrorClassRateLimit},
+	ErrCodeCaptchaRequired:       {HTTPStatus: http.StatusBadRequest, Class: ErrorClassMonitor},
+	ErrCodeDBError:               {HTTPStatus: http.StatusInternalServerError, Class: ErrorClassInternal},
+	ErrCodeDuplicateKey:          {HTTPStatus: http.StatusBadRequest, Class: ErrorClassInternal},
 }
 
 // AllErrorCodes is the exhaustive declared ErrorCode set. Tests compare it to
@@ -121,6 +129,8 @@ func AllErrorCodes() []ErrorCode {
 		ErrCodeAlreadyBound,
 		ErrCodeUpstreamError,
 		ErrCodeUpstreamTimeout,
+		ErrCodeUpstreamEffectUnknown,
+		ErrCodeUpstreamPartialResult,
 		ErrCodeVerifyCodeInvalid,
 		ErrCodeVerifyCodeExpired,
 		ErrCodeSendTooFrequent,
@@ -177,6 +187,20 @@ func NewAppError(code ErrorCode, message string) *AppError {
 // WrapAppError 创建 AppError，同时保留原始错误用于诊断
 func WrapAppError(code ErrorCode, message string, cause error) *AppError {
 	return &AppError{Code: code, Message: message, HttpStatus: CodeToHttpStatus(code), Cause: cause}
+}
+
+// WrapUpstreamOutcome preserves ordinary upstream failures while promoting a
+// typed effect-unknown outcome to a distinct machine-readable error. The fixed
+// suffix tells clients not to blindly repeat a potentially applied mutation.
+func WrapUpstreamOutcome(message string, cause error) *AppError {
+	if operationoutcome.IsEffectUnknown(cause) {
+		return WrapAppError(
+			ErrCodeUpstreamEffectUnknown,
+			message+"；上游可能已处理该操作，请先确认实际状态，勿直接重复提交",
+			cause,
+		)
+	}
+	return WrapAppError(ErrCodeUpstreamError, message, cause)
 }
 
 // AsAppError 将 error 转为 *AppError；非 AppError 统一包装为 Internal（供强类型返回处安全转换）。

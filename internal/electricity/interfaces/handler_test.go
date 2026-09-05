@@ -14,6 +14,7 @@ import (
 	"github.com/domye/campus/internal/electricity/application"
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/operationoutcome"
 	"github.com/domye/campus/pkg/response"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	"github.com/gin-gonic/gin"
@@ -80,8 +81,10 @@ type stubDormRepo struct {
 func (s *stubDormRepo) GetDormBindingByUserID(ctx context.Context, userID int) (*dormDB.DormBinding, error) {
 	return s.binding, s.err
 }
-func (s *stubDormRepo) UpsertDormBinding(ctx context.Context, b *dormDB.DormBinding) error { return nil }
-func (s *stubDormRepo) DeleteDormBinding(ctx context.Context, userID int) error            { return nil }
+func (s *stubDormRepo) UpsertDormBinding(ctx context.Context, b *dormDB.DormBinding) error {
+	return nil
+}
+func (s *stubDormRepo) DeleteDormBinding(ctx context.Context, userID int) error { return nil }
 
 var _ dormDB.DormRepoInterface = (*stubDormRepo)(nil)
 
@@ -272,6 +275,49 @@ func TestCreateChargeOrderUpstreamError(t *testing.T) {
 	require.Equal(t, http.StatusInternalServerError, w.Code)
 	resp := decodeResp(t, w)
 	assert.Equal(t, "UPSTREAM_ERROR", resp.ErrorCode)
+}
+
+// TestCreateChargeOrderEffectUnknown dispatch 后结果不可判定时返回 502 + machine code。
+func TestCreateChargeOrderEffectUnknown(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	gw := &stubGateway{
+		roomInfo:  &elecDomain.ElectricityRoomInfo{RoomID: "room1"},
+		createErr: operationoutcome.MarkEffectUnknown(errors.New("response lost")),
+	}
+	h := newTestHandler(gw, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}})
+
+	c, w := newGin(t, http.MethodPost, "/electricity/charge/orders", `{"amount":100}`, nil)
+	setUserID(c, "42")
+	h.CreateChargeOrder(c)
+
+	require.Equal(t, http.StatusBadGateway, w.Code)
+	resp := decodeResp(t, w)
+	assert.Equal(t, "UPSTREAM_EFFECT_UNKNOWN", resp.ErrorCode)
+	assert.Contains(t, resp.Message, "勿直接重复提交")
+}
+
+// TestCreateChargeOrderPartialResult 已建单但支付链接失败时保留 orderNo 供 reconciliation。
+func TestCreateChargeOrderPartialResult(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	gw := &stubGateway{
+		roomInfo: &elecDomain.ElectricityRoomInfo{RoomID: "room1"},
+		orderNo:  "ORD-PARTIAL",
+		payErr:   errors.New("pay url unavailable"),
+	}
+	h := newTestHandler(gw, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}})
+
+	c, w := newGin(t, http.MethodPost, "/electricity/charge/orders", `{"amount":88}`, nil)
+	setUserID(c, "42")
+	h.CreateChargeOrder(c)
+
+	require.Equal(t, http.StatusBadGateway, w.Code)
+	resp := decodeResp(t, w)
+	assert.Equal(t, "UPSTREAM_PARTIAL_RESULT", resp.ErrorCode)
+	data, ok := resp.Data.(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "ORD-PARTIAL", data["order_no"])
+	assert.Equal(t, float64(88), data["amount"])
+	assert.Contains(t, resp.Message, "勿重新创建订单")
 }
 
 // ---------- GetChargeOrderStatus ----------

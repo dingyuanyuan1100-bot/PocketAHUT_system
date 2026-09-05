@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
+	"github.com/domye/campus/pkg/operationoutcome"
 )
 
 const wiseBaseURL = "https://88wise.com"
@@ -40,8 +41,9 @@ type wiseResponse struct {
 	Data json.RawMessage `json:"data"`
 }
 
-// doRequest 发起 API 请求，解析响应信封并校验 code。
-func (c WiseClient) doRequest(ctx context.Context, method, path string, body any, cookies map[string]string) (*wiseResponse, error) {
+// doRequestWithOutcome 发起 API 请求，解析响应信封并校验 code。
+// mutation=true 时，只有越过 http.Client.Do dispatch 后无法判定结果的错误才标 UNKNOWN。
+func (c WiseClient) doRequestWithOutcome(ctx context.Context, method, path string, body any, cookies map[string]string, mutation bool) (*wiseResponse, error) {
 	var bodyReader *strings.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -71,7 +73,11 @@ func (c WiseClient) doRequest(ctx context.Context, method, path string, body any
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("请求失败: %w", err)
+		dispatchErr := fmt.Errorf("请求失败: %w", err)
+		if mutation {
+			return nil, operationoutcome.MarkEffectUnknown(dispatchErr)
+		}
+		return nil, dispatchErr
 	}
 	defer resp.Body.Close()
 
@@ -81,12 +87,20 @@ func (c WiseClient) doRequest(ctx context.Context, method, path string, body any
 
 	var envelope wiseResponse
 	if err := json.NewDecoder(resp.Body).Decode(&envelope); err != nil {
-		return nil, fmt.Errorf("解析响应信封失败: %w", err)
+		decodeErr := fmt.Errorf("解析响应信封失败: %w", err)
+		if mutation {
+			return nil, operationoutcome.MarkEffectUnknown(decodeErr)
+		}
+		return nil, decodeErr
 	}
 	if envelope.Code != 0 {
 		return nil, &wiseDomain.WiseAPIError{Code: envelope.Code, Msg: envelope.Msg}
 	}
 	return &envelope, nil
+}
+
+func (c WiseClient) doRequest(ctx context.Context, method, path string, body any, cookies map[string]string) (*wiseResponse, error) {
+	return c.doRequestWithOutcome(ctx, method, path, body, cookies, false)
 }
 
 // Login 建立 88wise 会话（入口302 + code2SessionH5），返回完整会话（cookies + 站点/钱包号）。
@@ -182,20 +196,23 @@ func (c WiseClient) SelectPurse(ctx context.Context, siteID, purseNum int, cooki
 
 // StartOrder 发起订单（支付），返回订单详情
 func (c WiseClient) StartOrder(ctx context.Context, req *wiseDomain.StartOrderRequest, cookies map[string]string) (*wiseDomain.StartOrderResponse, error) {
-	envelope, err := c.doRequest(ctx, http.MethodPost, "/api/userApp/purse/selected/startOrder", req, cookies)
+	envelope, err := c.doRequestWithOutcome(ctx, http.MethodPost, "/api/userApp/purse/selected/startOrder", req, cookies, true)
 	if err != nil {
 		return nil, err
 	}
 	var data wiseDomain.StartOrderResponse
 	if err := json.Unmarshal(envelope.Data, &data); err != nil {
-		return nil, fmt.Errorf("解析 startOrder 数据失败: %w", err)
+		return nil, operationoutcome.MarkEffectUnknown(fmt.Errorf("解析 startOrder 数据失败: %w", err))
+	}
+	if data.Serial == "" {
+		return nil, operationoutcome.MarkEffectUnknown(fmt.Errorf("startOrder 成功响应缺少订单号"))
 	}
 	return &data, nil
 }
 
 // CmdCtrlOrderPort 控制设备端口（开始/暂停/结束）
 func (c WiseClient) CmdCtrlOrderPort(ctx context.Context, req *wiseDomain.CmdCtrlOrderPortRequest, cookies map[string]string) error {
-	_, err := c.doRequest(ctx, http.MethodPost, "/api/userApp/purse/selected/order/cmdCtrlOrderPort", req, cookies)
+	_, err := c.doRequestWithOutcome(ctx, http.MethodPost, "/api/userApp/purse/selected/order/cmdCtrlOrderPort", req, cookies, true)
 	return err
 }
 

@@ -16,6 +16,7 @@ import (
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/operationoutcome"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
@@ -49,30 +50,42 @@ func (s *Service) ensureDormToken(ctx context.Context, userID string, force bool
 	return cred.Cookies["refresh_token"], nil
 }
 
-// dormRequest 通用请求（自动 Token 管理 + 401 重试）
-func (s *Service) dormRequest(ctx context.Context, userID, method, path string, params map[string]string, body any, result any) error {
+// dormRequestWithOutcome handles token management and one explicit 401 retry.
+// mutation=true marks only failures returned after DoSignedRequest dispatch;
+// token acquisition/refresh errors happen before dispatch and remain ordinary.
+func (s *Service) dormRequestWithOutcome(ctx context.Context, userID, method, path string, params map[string]string, body any, result any, mutation bool) error {
 	token, err := s.ensureDormToken(ctx, userID, false)
 	if err != nil {
 		return err
 	}
 
-	statusCode, err := s.dormGateway.DoSignedRequest(ctx, token, method, path, params, body, result)
+	dispatch := func(token string) (int, error) {
+		statusCode, err := s.dormGateway.DoSignedRequest(ctx, token, method, path, params, body, result)
+		if err != nil && mutation {
+			return statusCode, operationoutcome.MarkEffectUnknown(err)
+		}
+		return statusCode, err
+	}
+
+	statusCode, err := dispatch(token)
 	if err != nil {
 		return err
 	}
-
-	// 401 则刷新 token 重试
 	if statusCode == 401 {
 		freshToken, err := s.ensureDormToken(ctx, userID, true)
 		if err != nil {
 			return err
 		}
-		_, err = s.dormGateway.DoSignedRequest(ctx, freshToken, method, path, params, body, result)
+		_, err = dispatch(freshToken)
 		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (s *Service) dormRequest(ctx context.Context, userID, method, path string, params map[string]string, body any, result any) error {
+	return s.dormRequestWithOutcome(ctx, userID, method, path, params, body, result, false)
 }
 
 // sendDormApiLog 发送API日志
@@ -115,7 +128,7 @@ func dormErr(err error, msg string) *apperror.AppError {
 	if ae, ok := errors.AsType[*apperror.AppError](err); ok {
 		return ae
 	}
-	return apperror.WrapAppError(apperror.ErrCodeUpstreamError, msg, err)
+	return apperror.WrapUpstreamOutcome(msg, err)
 }
 func (s *Service) resolveDormCreds(ctx context.Context, userID string) (username, password string, err error) {
 	return s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.DormSysCode, "未绑定晚寝系统")
@@ -175,7 +188,7 @@ func (s *Service) DoDormSign(ctx context.Context, userID string) (*DormSignResul
 
 	// 5. 执行签到
 	var result dormSignResponse
-	err := s.dormRequest(ctx, userID, "POST", DormSignURL, nil, &signData, &result)
+	err := s.dormRequestWithOutcome(ctx, userID, "POST", DormSignURL, nil, &signData, &result, true)
 	if err != nil {
 		return nil, dormErr(err, "签到失败")
 	}

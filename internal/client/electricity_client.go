@@ -19,6 +19,7 @@ import (
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/httputil"
+	"github.com/domye/campus/pkg/operationoutcome"
 )
 
 // ElectricityCredStore 电费系统公共凭证存储接口，用于避免依赖全局变量。
@@ -196,32 +197,43 @@ func checkUnauthorized(result any) bool {
 	return false
 }
 
-// ElectricityRequest 电费系统通用请求（自动登录、自动重试）
-// 支持并发调用：内部通过 CredentialManager 合并登录与重登。
-func (c *ElectricityClient) ElectricityRequest(ctx context.Context, method, path string, body map[string]string, result any) error {
+// electricityRequest executes an upstream request and optionally marks dispatch
+// failures as effect-unknown. Login/relogin failures occur before a mutation is
+// dispatched and therefore remain ordinary errors.
+func (c *ElectricityClient) electricityRequest(ctx context.Context, method, path string, body map[string]string, result any, mutation bool) error {
 	cookies, err := c.ensureLogin(ctx)
 	if err != nil {
 		return err
 	}
 
-	// 第一次请求
-	if err := c.doRequest(ctx, method, path, body, result, cookies); err != nil {
+	dispatch := func(cookies map[string]string) error {
+		err := c.doRequest(ctx, method, path, body, result, cookies)
+		if err != nil && mutation {
+			return operationoutcome.MarkEffectUnknown(err)
+		}
 		return err
 	}
 
-	// 检查是否未授权
+	if err := dispatch(cookies); err != nil {
+		return err
+	}
+
+	// A concrete unauthorized response proves this attempt did not succeed;
+	// refresh credentials before a second dispatch.
 	if checkUnauthorized(result) {
-		// 重新登录
-		cookies, err := c.reloginAndStore(ctx)
+		cookies, err = c.reloginAndStore(ctx)
 		if err != nil {
 			return err
 		}
-
-		// 重试请求
-		return c.doRequest(ctx, method, path, body, result, cookies)
+		return dispatch(cookies)
 	}
 
 	return nil
+}
+
+// ElectricityRequest is the generic non-mutating/request-shaped entry point.
+func (c *ElectricityClient) ElectricityRequest(ctx context.Context, method, path string, body map[string]string, result any) error {
+	return c.electricityRequest(ctx, method, path, body, result, false)
 }
 
 // GetRoomChargeInfo 查询房间充值信息（含 room_id），房间无效返回上游错误。
@@ -247,9 +259,9 @@ func (c *ElectricityClient) GetRoomChargeInfo(ctx context.Context, xiaoqu, ldId,
 // 支持并发调用：内部通过 ElectricityRequest 自动登录与重登。
 func (c *ElectricityClient) CreateIMSOrder(ctx context.Context, amt float64, xiaoqu, roomID string) (string, error) {
 	result := &elecDomain.CreateIMSOrderResponse{}
-	err := c.ElectricityRequest(ctx, "POST", "/Charge/CreateIMSOrder", map[string]string{
+	err := c.electricityRequest(ctx, "POST", "/Charge/CreateIMSOrder", map[string]string{
 		"amt": strconv.FormatFloat(amt, 'f', 2, 64), "xiaoqu": xiaoqu, "room_id": roomID,
-	}, result)
+	}, result, true)
 	if err != nil {
 		return "", err
 	}
@@ -257,7 +269,7 @@ func (c *ElectricityClient) CreateIMSOrder(ctx context.Context, amt float64, xia
 		return "", fmt.Errorf("创建订单失败: %s", result.Msg)
 	}
 	if result.Data == nil || result.Data.OrderNo == "" {
-		return "", errors.New("创建订单失败: 未返回订单号")
+		return "", operationoutcome.MarkEffectUnknown(errors.New("创建订单成功响应缺少订单号"))
 	}
 	return result.Data.OrderNo, nil
 }

@@ -12,6 +12,7 @@ import (
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/operationoutcome"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
@@ -439,7 +440,7 @@ func TestDoDormSignWechatConfigFail(t *testing.T) {
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
 }
 
-// TestDoDormSignSignFail 签到请求失败返回上游错误。
+// TestDoDormSignSignFail 签到 mutation dispatch 后失败返回 effect-unknown。
 func TestDoDormSignSignFail(t *testing.T) {
 	svc, gateway, _, _, extRepo, _ := newTestService(t)
 	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
@@ -457,7 +458,26 @@ func TestDoDormSignSignFail(t *testing.T) {
 	result, appErr := svc.DoDormSign(context.Background(), "u1")
 	require.Nil(t, result)
 	require.NotNil(t, appErr)
-	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
+	assert.Contains(t, appErr.Message, "勿直接重复提交")
+	assert.Equal(t, apperror.ErrCodeUpstreamEffectUnknown, appErr.Code)
+}
+
+func TestDormMutation401ThenReloginFailureIsNotEffectUnknown(t *testing.T) {
+	svc, gateway, _, _, extRepo, sysCred := newTestService(t)
+	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
+	sysCred.getFunc = func(context.Context, string, string) (*extSysUserCache.SysCredential, error) {
+		return &extSysUserCache.SysCredential{Token: `{"refresh_token":"cached"}`}, nil
+	}
+	gateway.doFunc = func(context.Context, string, string, string, map[string]string, any, any) (int, error) {
+		return 401, nil
+	}
+	gateway.loginErr = errors.New("relogin unavailable")
+
+	err := svc.dormRequestWithOutcome(context.Background(), "u1", "POST", DormSignURL, nil, struct{}{}, &dormSignResponse{}, true)
+
+	require.Error(t, err)
+	assert.False(t, operationoutcome.IsEffectUnknown(err), "401 proves first dispatch rejected; relogin fails before second dispatch")
+	assert.Equal(t, int64(1), gateway.doCalls.Load())
 }
 
 // ---------- Token 管理与重试 ----------

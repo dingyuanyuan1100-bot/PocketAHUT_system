@@ -1,6 +1,7 @@
 package apperror
 
 import (
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -9,6 +10,8 @@ import (
 	"runtime"
 	"strconv"
 	"testing"
+
+	"github.com/domye/campus/pkg/operationoutcome"
 
 	"github.com/stretchr/testify/require"
 )
@@ -92,4 +95,29 @@ func TestEveryDeclaredErrorCodeIsInExhaustiveSet(t *testing.T) {
 func TestOperationalFallbackCompatibility(t *testing.T) {
 	require.Equal(t, ErrorClassMonitor, Classify(ErrCodeCaptchaRequired))
 	require.Equal(t, ErrorClassMonitor, Classify(ErrorCode("FUTURE_UNKNOWN_CODE")))
+}
+
+func TestUpstreamEffectUnknownSemantics(t *testing.T) {
+	sem, ok := Semantics(ErrCodeUpstreamEffectUnknown)
+	require.True(t, ok)
+	require.Equal(t, http.StatusBadGateway, sem.HTTPStatus)
+	require.Equal(t, ErrorClassUpstream, sem.Class)
+
+	cause := operationoutcome.MarkEffectUnknown(errors.New("response lost"))
+	appErr := WrapUpstreamOutcome("提交失败", cause)
+	require.Equal(t, ErrCodeUpstreamEffectUnknown, appErr.Code)
+	require.Equal(t, http.StatusBadGateway, appErr.HttpStatus)
+	require.Contains(t, appErr.Message, "勿直接重复提交")
+}
+
+func TestWrapUpstreamOutcomeKeepsOrdinaryFailureOrdinary(t *testing.T) {
+	appErr := WrapUpstreamOutcome("查询失败", errors.New("provider rejected"))
+	require.Equal(t, ErrCodeUpstreamError, appErr.Code)
+}
+
+func TestUpstreamPartialResultSemantics(t *testing.T) {
+	sem, ok := Semantics(ErrCodeUpstreamPartialResult)
+	require.True(t, ok)
+	require.Equal(t, http.StatusBadGateway, sem.HTTPStatus)
+	require.Equal(t, ErrorClassUpstream, sem.Class)
 }

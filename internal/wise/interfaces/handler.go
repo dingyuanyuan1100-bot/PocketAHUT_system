@@ -1,8 +1,8 @@
 package interfaces
 
 import (
-	wiseDomain "github.com/domye/campus/internal/wise/domain"
 	"github.com/domye/campus/internal/wise/application"
+	wiseDomain "github.com/domye/campus/internal/wise/domain"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
@@ -52,6 +52,7 @@ func (h *Handler) ScanDevice(c *gin.Context) {
 // @Security BearerAuth
 // @Param request body application.PayRequest true "支付请求"
 // @Success 200 {object} response.Response
+// @Failure 502 {object} response.Response "上游操作结果未知，请确认实际状态后再重试"
 // @Router /wise/pay [post]
 func (h *Handler) Pay(c *gin.Context) {
 	var req application.PayRequest
@@ -74,6 +75,7 @@ func (h *Handler) Pay(c *gin.Context) {
 // @Security BearerAuth
 // @Param request body CtrlOrderPortRequest true "控制请求"
 // @Success 200 {object} response.Response
+// @Failure 502 {object} response.Response "上游操作结果未知，请确认实际状态后再重试"
 // @Router /wise/ctrl [post]
 func (h *Handler) CtrlOrderPort(c *gin.Context) {
 	var req CtrlOrderPortRequest
