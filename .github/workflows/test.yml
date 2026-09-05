@@ -1,25 +1,35 @@
 name: test
 
-# 后端仓库（campus-backend）的测试与覆盖率门禁。
-# 复用 build-tool（go run ./build test）：自动处理前端 embed 占位（干净 checkout 无 dist）、
-# 全量 -race 测试与覆盖率门禁（全量 <50% 或 P0 四包 <60% 时阻断合并）。
+# Backend correctness and vulnerability gates.
+# The application test job reuses the repository build tool for race detection and
+# coverage admission. The vulnerability job is independent so scanner failures do
+# not hide ordinary test evidence.
 on:
   push:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@v5
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: '1.26'
 
-      # dist 被 gitignore，干净 checkout 缺失会导致 //go:embed 编译失败；
-      # 显式创建占位目录（embed 相对 assets/ 包目录，实际路径为 assets/web/*/dist）。
+      # dist is gitignored; a clean checkout otherwise cannot compile //go:embed.
       - name: Ensure frontend embed placeholders
         run: |
           mkdir -p assets/web/admin/dist assets/web/status/dist
@@ -30,7 +40,29 @@ jobs:
         run: go run ./build test
 
       - name: Upload coverage artifact
-        uses: actions/upload-artifact@v4
+        if: always() && hashFiles('cover.out') != ''
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: cover.out
           path: cover.out
+
+  vulnerability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.26'
+
+      - name: Ensure frontend embed placeholders
+        run: |
+          mkdir -p assets/web/admin/dist assets/web/status/dist
+          test -f assets/web/admin/dist/index.html || echo '<html></html>' > assets/web/admin/dist/index.html
+          test -f assets/web/status/dist/index.html || echo '<html></html>' > assets/web/status/dist/index.html
+
+      - name: Scan reachable Go vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
