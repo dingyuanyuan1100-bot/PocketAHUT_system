@@ -7,7 +7,7 @@ import (
 
 	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/pkg/apperror"
-	vpncasApp "github.com/domye/campus/internal/vpncas/application"
+	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	"github.com/stretchr/testify/require"
@@ -23,7 +23,7 @@ func (a *stubVpnAdapter) LoginVPN(_ context.Context, _, _, _, _, _ string) (map[
 	return a.cookies, a.err
 }
 
-func (a *stubVpnAdapter) JwxtRequest(_ context.Context, _ vpncasApp.JwxtProxyRequest) ([]byte, error) {
+func (a *stubVpnAdapter) JwxtRequest(_ context.Context, _ jwxtDomain.JwxtProxyRequest) ([]byte, error) {
 	return nil, nil
 }
 

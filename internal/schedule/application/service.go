@@ -29,9 +29,7 @@ type jwxtGradeService interface {
 // electricityBalanceService 电费余额查询能力（由 electricity 模块实现）。
 type electricityBalanceService interface {
 	GetBalanceByUser(ctx context.Context, userID int) (*electricityApp.BalanceResult, *apperror.AppError)
-}
-
-// TaskConfigService 处理用户定时任务配置用例。
+}// TaskConfigService 处理用户定时任务配置用例。
 type TaskConfigService struct {
 	userRepo           userDB.UserRepoInterface
 	userTaskConfigRepo userDB.UserTaskConfigRepoInterface
@@ -127,6 +125,27 @@ func (s *TaskConfigService) GetTaskConfigID(ctx context.Context, userID int, tas
 	return s.userTaskConfigRepo.GetTaskConfigID(ctx, userID, taskType)
 }
 
+// schedulerUserRepo Scheduler 消费的用户查询窄接口：只暴露调度器实际使用的方法，
+// 避免测试被迫实现全量 UserRepoInterface。
+type schedulerUserRepo interface {
+	GetUserByID(ctx context.Context, id string) (*userDB.User, error)
+}
+
+// schedulerTaskRepo Scheduler 消费的任务仓储窄接口（同上，只含 UseCase 路径方法）。
+type schedulerTaskRepo interface {
+	ListEnabledTaskSchedules(ctx context.Context) ([]userDB.UserTaskSchedule, error)
+	GetTaskScheduleByID(ctx context.Context, taskConfigID int) (*userDB.UserTaskSchedule, error)
+	EnsureTaskRuntimes(ctx context.Context, seeds []userDB.TaskRuntimeSeed) error
+	UpdateTaskRuntimeNextRunAt(ctx context.Context, taskConfigID int, nextRunAt int64) error
+	UpdateTaskRuntimeAfterRun(ctx context.Context, input userDB.TaskRuntimeUpdate) error
+	DisableTaskConfig(ctx context.Context, taskConfigID int) error
+}
+
+// schedulerDormRepo Scheduler 消费的寝室绑定窄接口。
+type schedulerDormRepo interface {
+	GetDormBindingByUserID(ctx context.Context, userID int) (*dormDB.DormBinding, error)
+}
+
 // Scheduler 定时任务调度器
 type Scheduler struct {
 	electricityService electricityBalanceService
@@ -138,9 +157,9 @@ type Scheduler struct {
 	electricityTmpl    *htmltemplate.Template
 	gradeTmpl          *htmltemplate.Template
 	cacheRepo          scheduleStorage.CacheRepoInterface
-	userRepo           userDB.UserRepoInterface
-	userTaskConfigRepo userDB.UserTaskConfigRepoInterface
-	dormRepo           dormDB.DormRepoInterface
+	userRepo           schedulerUserRepo
+	userTaskConfigRepo schedulerTaskRepo
+	dormRepo           schedulerDormRepo
 
 	mu       sync.Mutex
 	queue    schedulerTaskHeap
@@ -177,9 +196,9 @@ type SchedulerDeps struct {
 	JwxtService        jwxtGradeService
 	MailGW             client.MailGateway
 	CacheRepo          scheduleStorage.CacheRepoInterface
-	UserRepo           userDB.UserRepoInterface
-	UserTaskConfigRepo userDB.UserTaskConfigRepoInterface
-	DormRepo           dormDB.DormRepoInterface
+	UserRepo           schedulerUserRepo
+	UserTaskConfigRepo schedulerTaskRepo
+	DormRepo           schedulerDormRepo
 }
 
 // NewScheduler 创建调度器

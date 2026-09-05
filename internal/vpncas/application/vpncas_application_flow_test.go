@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/client"
+	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/ttlcache"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
@@ -687,7 +688,7 @@ func TestProxyDirectHit(t *testing.T) {
 
 	body, err := svc.Proxy(context.Background(), VpnProxyRequest{
 		UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/xx/a.do",
-		IsExpired: IsJwxtSessionExpired,
+		IsExpired: jwxtDomain.IsJwxtSessionExpired,
 	})
 	if err != nil {
 		t.Fatalf("Proxy err: %v", err)
@@ -764,7 +765,7 @@ func TestProxyJwxtExpiredSSORelogin(t *testing.T) {
 
 	body, err := svc.Proxy(context.Background(), VpnProxyRequest{
 		UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/xx/a.do",
-		IsExpired: IsJwxtSessionExpired,
+		IsExpired: jwxtDomain.IsJwxtSessionExpired,
 		ReLogin: func(ctx context.Context) (map[string]string, error) {
 			return adapter.LoginVPN(ctx, "vpnU", "account", "pass", "vpnU", "vpnP")
 		},

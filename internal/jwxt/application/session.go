@@ -6,7 +6,7 @@ import (
 
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
-	vpncasApp "github.com/domye/campus/internal/vpncas/application"
+	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/strutil"
@@ -104,7 +104,7 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, sysUserAccoun
 		return nil, err
 	}
 
-	for i := 0; i < 5 && vpncasApp.IsJwxtSessionExpired(body); i++ {
+	for i := 0; i < 5 && jwxtDomain.IsJwxtSessionExpired(body); i++ {
 		// 指数退避: 200ms → 400ms → 800ms → 1.6s → 3.2s，减轻上游压力
 		time.Sleep(time.Duration(200<<i) * time.Millisecond)
 		currentSessionID, cookies, err = s.ensureSession(ctx, userID, sysUserAccount, password, true)
@@ -117,7 +117,7 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, sysUserAccoun
 		}
 	}
 
-	if vpncasApp.IsJwxtSessionExpired(body) {
+	if jwxtDomain.IsJwxtSessionExpired(body) {
 		return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "登录凭证异常，请重新绑定教务系统")
 	}
 
@@ -138,7 +138,7 @@ func (s *Service) jwxtRequestViaVPN(ctx context.Context, userID, method, path st
 		return nil, err
 	}
 	// ponytail: forceVpn 模式下 jwxt 凭证 = VPN 凭证
-	return s.jwxtProxy(ctx, vpncasApp.JwxtProxyRequest{
+	return s.jwxtProxy(ctx, jwxtDomain.JwxtProxyRequest{
 		UserID: userID, VpnUser: vpnUser, VpnPass: vpnPass,
 		Method: method, Path: path, Params: params,
 		LoginAccount: vpnUser, LoginPassword: vpnPass,
@@ -155,7 +155,7 @@ func (s *Service) jwxtRequestViaVPNWithUser(ctx context.Context, sysUser *extSys
 	if err != nil {
 		return nil, err
 	}
-	return s.jwxtProxy(ctx, vpncasApp.JwxtProxyRequest{
+	return s.jwxtProxy(ctx, jwxtDomain.JwxtProxyRequest{
 		UserID: sysUser.UserID, VpnUser: vpnUser, VpnPass: vpnPass,
 		Method: method, Path: path, Params: params,
 		LoginAccount: sysUserAccount, LoginPassword: password,
@@ -163,7 +163,7 @@ func (s *Service) jwxtRequestViaVPNWithUser(ctx context.Context, sysUser *extSys
 }
 
 // jwxtProxy 通过 jwxt adapter 发起业务请求（URL 构建、session 过期判定、重登编排均在 adapter 内）。
-func (s *Service) jwxtProxy(ctx context.Context, req vpncasApp.JwxtProxyRequest) ([]byte, error) {
+func (s *Service) jwxtProxy(ctx context.Context, req jwxtDomain.JwxtProxyRequest) ([]byte, error) {
 	if s.vpnAdapter == nil {
 		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "智慧校园服务未初始化")
 	}

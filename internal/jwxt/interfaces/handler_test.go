@@ -13,6 +13,7 @@ import (
 
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/jwxt/application"
+	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/internal/credential"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/middleware"
@@ -42,7 +43,7 @@ func (a *stubVpnLoginAdapter) LoginVPN(_ context.Context, _, _, _, _, _ string) 
 	return nil, nil
 }
 
-func (a *stubVpnLoginAdapter) JwxtRequest(_ context.Context, _ vpncasApp.JwxtProxyRequest) ([]byte, error) {
+func (a *stubVpnLoginAdapter) JwxtRequest(_ context.Context, _ jwxtDomain.JwxtProxyRequest) ([]byte, error) {
 	return nil, nil
 }
 

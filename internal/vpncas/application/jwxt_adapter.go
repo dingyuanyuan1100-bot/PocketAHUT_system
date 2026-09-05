@@ -1,7 +1,6 @@
 package application
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/domye/campus/internal/client"
+	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/internal/vpncas/cas"
 	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
@@ -16,20 +16,6 @@ import (
 	"github.com/domye/campus/pkg/logger"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
-
-// JwxtProxyRequest jwxt 业务代理请求参数。
-// UserID 为后端缓存 key；VpnUser/VpnPass 用于上游 VPN 登录；
-// LoginAccount/LoginPassword 为 jwxt session 过期时的重登凭证（forceVpn 模式等于 VPN 凭证）。
-type JwxtProxyRequest struct {
-	UserID        string
-	VpnUser       string
-	VpnPass       string
-	Method        string
-	Path          string
-	Params        map[string]string
-	LoginAccount  string
-	LoginPassword string
-}
 
 // JwxtAdapter 教务系统 VPN 适配器。
 // 封装 jwxt 特有的 SSO/表单登录与业务请求编排，VPN Core 不再包含教务系统语义。
@@ -44,7 +30,7 @@ func NewJwxtAdapter(vpn VpnSessionManager) *JwxtAdapter {
 }
 
 // JwxtRequest 通过 VPN 代理请求 jwxt 业务接口，session 过期自动 SSO/表单重登。
-func (a *JwxtAdapter) JwxtRequest(ctx context.Context, req JwxtProxyRequest) ([]byte, error) {
+func (a *JwxtAdapter) JwxtRequest(ctx context.Context, req jwxtDomain.JwxtProxyRequest) ([]byte, error) {
 	vpnURL := vpncasDomain.BuildJwxtURL(req.Path, req.Params)
 	return a.vpn.Proxy(ctx, VpnProxyRequest{
 		UserID:   req.UserID,
@@ -52,7 +38,7 @@ func (a *JwxtAdapter) JwxtRequest(ctx context.Context, req JwxtProxyRequest) ([]
 		VpnPass:   req.VpnPass,
 		Method:    req.Method,
 		URL:       vpnURL,
-		IsExpired: IsJwxtSessionExpired,
+		IsExpired: jwxtDomain.IsJwxtSessionExpired,
 		ReLogin: func(ctx context.Context) (map[string]string, error) {
 			return a.LoginVPN(ctx, req.UserID, req.LoginAccount, req.LoginPassword, req.VpnUser, req.VpnPass)
 		},
@@ -147,13 +133,6 @@ func isJwxtLoggedInBody(body []byte) bool {
 	return (strings.Contains(s, "xsMain.jsp") || strings.Contains(s, "xsMain_new.jsp") ||
 		strings.Contains(s, "教学一体化服务平台")) &&
 		!strings.Contains(s, "<title>登录</title>")
-}
-
-// IsJwxtSessionExpired 检查 jwxt 响应是否表示 session 过期（供 jwxt 模块与 Proxy.IsExpired 使用）。
-func IsJwxtSessionExpired(body []byte) bool {
-	return bytes.Contains(body, []byte("<title>登录</title>")) ||
-		bytes.Contains(body, []byte("LoginToXk")) ||
-		bytes.Contains(body, []byte("请先登录系统"))
 }
 
 // mergeCookieMaps 合并多个 cookie map（后者覆盖前者）

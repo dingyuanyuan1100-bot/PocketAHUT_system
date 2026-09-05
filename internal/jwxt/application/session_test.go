@@ -3,7 +3,7 @@ package application
 import (
 	"testing"
 
-	vpncasApp "github.com/domye/campus/internal/vpncas/application"
+	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 )
 
@@ -41,7 +41,7 @@ func TestClientIsSessionExpired(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := vpncasApp.IsJwxtSessionExpired([]byte(tt.body)); got != tt.want {
+			if got := jwxtDomain.IsJwxtSessionExpired([]byte(tt.body)); got != tt.want {
 				t.Errorf("IsJwxtSessionExpired() = %v, want %v", got, tt.want)
 			}
 		})

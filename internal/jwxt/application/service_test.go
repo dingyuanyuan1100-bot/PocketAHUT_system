@@ -14,6 +14,7 @@ import (
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
+	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
@@ -67,7 +68,7 @@ var _ JwxtGateway = (*stubJwxtGateway)(nil)
 type stubVpnLoginAdapter struct {
 	cookies     map[string]string
 	err         error
-	lastRequest vpncasApp.JwxtProxyRequest
+	lastRequest jwxtDomain.JwxtProxyRequest
 	requestBody []byte
 	requestErr  error
 }
@@ -76,7 +77,7 @@ func (a *stubVpnLoginAdapter) LoginVPN(_ context.Context, _, _, _, _, _ string) 
 	return a.cookies, a.err
 }
 
-func (a *stubVpnLoginAdapter) JwxtRequest(_ context.Context, req vpncasApp.JwxtProxyRequest) ([]byte, error) {
+func (a *stubVpnLoginAdapter) JwxtRequest(_ context.Context, req jwxtDomain.JwxtProxyRequest) ([]byte, error) {
 	a.lastRequest = req
 	return a.requestBody, a.requestErr
 }

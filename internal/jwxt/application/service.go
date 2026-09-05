@@ -6,6 +6,7 @@ import (
 
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
+	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/ttlcache"
@@ -25,7 +26,7 @@ type JwxtGateway interface {
 // 封装 jwxt 特有的登录与业务请求编排，jwxt 模块不感知 VPN 细节。
 type VpnAdapter interface {
 	LoginVPN(ctx context.Context, userID, sysUserAccount, password, vpnUser, vpnPass string) (map[string]string, error)
-	JwxtRequest(ctx context.Context, req vpncasApp.JwxtProxyRequest) ([]byte, error)
+	JwxtRequest(ctx context.Context, req jwxtDomain.JwxtProxyRequest) ([]byte, error)
 }
 
 // VpnAppAdapter VPN jwxtapp 代理能力（由 vpncas 包的 adapter 实现）。
