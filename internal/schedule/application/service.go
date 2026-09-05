@@ -10,6 +10,7 @@ import (
 	"github.com/domye/campus/internal/client"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
+	"github.com/domye/campus/pkg/apperror"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	userDB "github.com/domye/campus/storage/database/user"
 	scheduleStorage "github.com/domye/campus/storage/redis/schedule"
@@ -23,6 +24,11 @@ type SchedulerConfig struct {
 
 type jwxtGradeService interface {
 	GetJwxtGradesWithPlan(ctx context.Context, userID string, req jwxtApp.JwxtGradeQueryRequest) ([]jwxtApp.JwxtGradeResponse, error)
+}
+
+// electricityBalanceService 电费余额查询能力（由 electricity 模块实现）。
+type electricityBalanceService interface {
+	GetBalanceByUser(ctx context.Context, userID int) (*electricityApp.BalanceResult, *apperror.AppError)
 }
 
 // TaskConfigService 处理用户定时任务配置用例。
@@ -123,7 +129,7 @@ func (s *TaskConfigService) GetTaskConfigID(ctx context.Context, userID int, tas
 
 // Scheduler 定时任务调度器
 type Scheduler struct {
-	electricityService *electricityApp.Service
+	electricityService electricityBalanceService
 	jwxtService        jwxtGradeService
 	mailGW             client.MailGateway
 	airThreshold       float64
@@ -167,8 +173,8 @@ func (s *Scheduler) SetGradeTemplate(tmplBytes []byte) error {
 
 // SchedulerDeps 调度器依赖注入参数，避免 NewScheduler 参数过多。
 type SchedulerDeps struct {
-	ElectricityService *electricityApp.Service
-	JwxtService        *jwxtApp.Service
+	ElectricityService electricityBalanceService
+	JwxtService        jwxtGradeService
 	MailGW             client.MailGateway
 	CacheRepo          scheduleStorage.CacheRepoInterface
 	UserRepo           userDB.UserRepoInterface

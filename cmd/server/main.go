@@ -117,8 +117,6 @@ func main() {
 		},
 		DB:            db,
 		Redis:         redisClient,
-		PerfDBRepo:    perfDBRepo,
-		PerfRedisRepo: perfRedisRepo,
 		PerfSvc:       perfSvc,
 	}, composition.Modules()...)
 	if app == nil {

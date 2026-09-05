@@ -44,8 +44,6 @@ func Init(in *Input, modules ...Module) *Result {
 		Recorder:      recorder,
 		Repos:         repos,
 		Services:      services,
-		PerfDBRepo:    in.PerfDBRepo,
-		PerfRedisRepo: in.PerfRedisRepo,
 		PerfSvc:       in.PerfSvc,
 	}
 

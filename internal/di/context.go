@@ -4,6 +4,7 @@ package di
 import (
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/client"
+	perfapp "github.com/domye/campus/internal/perf_metrics/application"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/router"
@@ -29,10 +30,8 @@ type Context struct {
 	// Shared services (constructed once, consumed by modules)
 	Services *SharedServices
 
-	// PerfMetrics-specific (passed through from main)
-	PerfDBRepo    any
-	PerfRedisRepo any
-	PerfSvc       any
+	// PerfSvc 性能监控服务（main 统一构造并启动 flush loop）
+	PerfSvc *perfapp.Service
 }
 
 // Templates holds embedded template bytes passed from main.
@@ -50,9 +49,7 @@ type Input struct {
 	Templates     Templates
 	DB            *gorm.DB
 	Redis         *redis.Client
-	PerfDBRepo    any
-	PerfRedisRepo any
-	PerfSvc       any
+	PerfSvc       *perfapp.Service
 }
 
 // Result of DI initialization.

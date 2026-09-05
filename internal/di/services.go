@@ -21,12 +21,9 @@ import (
 // SharedServices holds cross-module services constructed once.
 type SharedServices struct {
 	// Protocol-level services
-	CredResolver   *credential.Resolver
-	CasClient      *client.CasClient
-	VpnCasSvc      *vpncasApp.Service
-	JwxtAdapter    any // vpncasApp.JwxtAdapter
-	JwxtAppAdapter any // vpncasApp.JwxtAppAdapter
-	DrComAdapter   any // vpncasApp.DrComAdapter
+	CredResolver *credential.Resolver
+	CasClient    *client.CasClient
+	VpnCasSvc    *vpncasApp.Service
 
 	// Business-level services (shared across modules)
 	MailSvc        *mail.Service
@@ -96,13 +93,10 @@ func BuildSharedServices(
 	networkSvc := networkApp.NewService(drComAdapter, credResolver, sysCredRepo)
 
 	return &SharedServices{
-		CredResolver:   credResolver,
-		CasClient:      casClient,
-		VpnCasSvc:      vpnCasSvc,
-		JwxtAdapter:    jwxtAdapter,
-		JwxtAppAdapter: jwxtAppAdapter,
-		DrComAdapter:   drComAdapter,
-		MailSvc:        mailSvc,
+		CredResolver: credResolver,
+		CasClient:    casClient,
+		VpnCasSvc:    vpnCasSvc,
+		MailSvc:      mailSvc,
 		DormSvc:        dormSvc,
 		ElectricitySvc: electricitySvc,
 		JwxtSvc:        jwxtSvc,
