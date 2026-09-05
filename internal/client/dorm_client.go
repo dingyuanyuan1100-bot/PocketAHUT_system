@@ -18,15 +18,16 @@ import (
 
 type DormClient struct {
 	BaseClient
+	basicAuth string
 }
 
 // NewDormClient 初始化 dorm 客户端
-func NewDormClient(transport *http.Transport, proxyURL string) DormClient {
+func NewDormClient(transport *http.Transport, proxyURL, basicAuth string) DormClient {
 	httpClient := httputil.NewRestyClient(constants.DormBaseURL, transport, proxyURL, map[string]string{
 		"User-Agent": constants.UA,
 	}).OnBeforeRequest(httputil.InjectForgedIpHeaders)
 
-	return DormClient{BaseClient: NewBaseClient(httpClient)}
+	return DormClient{BaseClient: NewBaseClient(httpClient), basicAuth: basicAuth}
 }
 
 // ---------- HTTP 协议交互 ----------
@@ -38,7 +39,7 @@ func (c DormClient) DormLogin(ctx context.Context, sysUserAccount, pwd string) (
 
 	resp, err := c.NewRequest(ctx,
 		WithHeaders(map[string]string{
-			"Authorization": "Basic Zmx5c291cmNlX3dpc2VfYXBwOkRBNzg4YXNkVURqbmFzZF9mbHlzb3VyY2VfZHNkYWREQUlVaXV3cWU=",
+			"Authorization": c.basicAuth,
 			"Content-Type":  "application/x-www-form-urlencoded",
 		}),
 		WithForm(map[string]string{

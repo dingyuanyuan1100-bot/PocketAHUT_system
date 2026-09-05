@@ -12,9 +12,10 @@ type ClientFactory struct {
 	sharedTransport *http.Transport
 	mailGateway     MailGateway
 	proxyURL        string
+	dormBasicAuth   string
 }
 
-func NewClientFactory(sharedTransport *http.Transport, proxyURL string) (*ClientFactory, error) {
+func NewClientFactory(sharedTransport *http.Transport, proxyURL, dormBasicAuth string) (*ClientFactory, error) {
 	mailGateway, err := NewMailClient()
 	if err != nil {
 		return nil, err
@@ -24,6 +25,7 @@ func NewClientFactory(sharedTransport *http.Transport, proxyURL string) (*Client
 		sharedTransport: sharedTransport,
 		mailGateway:     mailGateway,
 		proxyURL:        proxyURL,
+		dormBasicAuth:   dormBasicAuth,
 	}, nil
 }
 
@@ -36,7 +38,7 @@ func (f *ClientFactory) SharedTransport() *http.Transport {
 }
 
 func (f *ClientFactory) NewDormClient() DormClient {
-	return NewDormClient(f.SharedTransport(), f.proxyURL)
+	return NewDormClient(f.SharedTransport(), f.proxyURL, f.dormBasicAuth)
 }
 
 func (f *ClientFactory) NewChaoxingClient(timeout time.Duration) *ChaoxingClient {

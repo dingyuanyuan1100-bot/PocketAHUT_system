@@ -44,6 +44,7 @@ func applyDefaults(cfg *Config) {
 	cfg.App.ConfigVersion = strings.TrimSpace(cfg.App.ConfigVersion)
 	cfg.Auth.JWTSecret = strings.TrimSpace(cfg.Auth.JWTSecret)
 	cfg.Dorm.TaskID = strings.TrimSpace(cfg.Dorm.TaskID)
+	cfg.Dorm.BasicAuth = strings.TrimSpace(cfg.Dorm.BasicAuth)
 	cfg.Database.DSN = strings.TrimSpace(cfg.Database.DSN)
 	cfg.Electricity.Username = strings.TrimSpace(cfg.Electricity.Username)
 	cfg.Electricity.Password = strings.TrimSpace(cfg.Electricity.Password)

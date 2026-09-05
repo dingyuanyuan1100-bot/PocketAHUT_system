@@ -22,7 +22,7 @@ func fullTestConfig() Config {
 			JWTSecret:   "jwt-secret",
 			AdminSecret: "admin-secret",
 		},
-		Dorm: DormConfig{TaskID: "dorm-task"},
+		Dorm: DormConfig{TaskID: "dorm-task", BasicAuth: "Basic test-provider-client"},
 		Database: DatabaseConfig{
 			DSN:                   "postgres://user:pass@localhost:5432/campus_test",
 			MaxIdleConns:          3,
@@ -67,6 +67,7 @@ func TestSetForTestingExposesAppAndAuthGetters(t *testing.T) {
 	require.True(t, cfg.App.Debug)
 	require.Equal(t, "UTC", cfg.App.Timezone)
 	require.Equal(t, "dorm-task", cfg.Dorm.TaskID)
+	require.Equal(t, "Basic test-provider-client", cfg.Dorm.BasicAuth)
 	require.Equal(t, "jwt-secret", cfg.Auth.JWTSecret)
 	require.Equal(t, "admin-secret", cfg.Auth.AdminSecret)
 }
@@ -131,7 +132,7 @@ func TestSetForTestingAppliesDefaultsAndTrimsValues(t *testing.T) {
 			JWTSecret:   "  jwt-secret  ",
 			AdminSecret: "  admin-secret  ",
 		},
-		Dorm: DormConfig{TaskID: "  dorm-task  "},
+		Dorm: DormConfig{TaskID: "  dorm-task  ", BasicAuth: "  Basic test-provider-client  "},
 		Database: DatabaseConfig{
 			DSN:                   "  dsn  ",
 			SysPasswordEncryptKey: "  sys-key  ",
@@ -160,6 +161,7 @@ func TestSetForTestingAppliesDefaultsAndTrimsValues(t *testing.T) {
 	require.Equal(t, "jwt-secret", cfg.Auth.JWTSecret)
 	require.Equal(t, "admin-secret", cfg.Auth.AdminSecret)
 	require.Equal(t, "dorm-task", cfg.Dorm.TaskID)
+	require.Equal(t, "Basic test-provider-client", cfg.Dorm.BasicAuth)
 	require.Equal(t, "dsn", cfg.Database.DSN)
 	require.Equal(t, 10, cfg.Database.MaxIdleConns)
 	require.Equal(t, 50, cfg.Database.MaxOpenConns)
@@ -187,4 +189,14 @@ func TestSetForTestingAppliesDefaultsAndTrimsValues(t *testing.T) {
 	require.Equal(t, 40, rl.Public.Burst)
 	require.Equal(t, "wx-app-id", cfg.WeChat.AppID)
 	require.Equal(t, "wx-secret", cfg.WeChat.AppSecret)
+}
+
+func TestValidateConfigRequiresDormBasicAuth(t *testing.T) {
+	cfg := fullTestConfig()
+	cfg.Dorm.BasicAuth = ""
+
+	err := validateConfig(cfg)
+
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "dorm.basic_auth")
 }
