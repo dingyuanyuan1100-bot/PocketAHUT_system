@@ -102,13 +102,48 @@ func SetCookies(req *resty.Request, cookies map[string]string) {
 	}
 }
 
-// NewRestyClient 创建统一配置的 resty 客户端：超时、重试、transport、代理。
+// automaticTransportRetryCondition restricts implicit transport retries to
+// read-only HTTP methods. Resty v2 retries operation errors by default whenever
+// RetryCount > 0, regardless of method; without this condition an already
+// applied POST can be replayed after the connection drops before its response is
+// observed. Mutating or semantically ambiguous requests must opt in explicitly.
+func automaticTransportRetryCondition(resp *resty.Response, err error) bool {
+	if err == nil || resp == nil || resp.Request == nil {
+		return false
+	}
+	switch strings.ToUpper(resp.Request.Method) {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return true
+	default:
+		return false
+	}
+}
+
+// ConfigureSafeTransportRetries enables bounded automatic retry while replacing
+// Resty's method-agnostic operation-error retry with a read-only policy.
+func ConfigureSafeTransportRetries(client *resty.Client) *resty.Client {
+	return client.
+		SetRetryCount(DefaultRetryCount).
+		SetRetryWaitTime(DefaultRetryWaitTime).
+		AddRetryCondition(automaticTransportRetryCondition)
+}
+
+// AllowExplicitTransportRetry marks one request as safe to repeat even when its
+// HTTP verb is not read-only (for example, a provider's POST-shaped query). The
+// caller owns the semantic proof that repeating the request cannot duplicate an
+// external effect.
+func AllowExplicitTransportRetry(req *resty.Request) *resty.Request {
+	return req.AddRetryCondition(func(_ *resty.Response, err error) bool {
+		return err != nil
+	})
+}
+
+// NewRestyClient 创建统一配置的 resty 客户端：超时、受限重试、transport、代理。
 func NewRestyClient(baseURL string, transport *http.Transport, proxyURL string, headers map[string]string) *resty.Client {
 	client := resty.New().
 		SetBaseURL(baseURL).
-		SetTimeout(DefaultHTTPTimeout).
-		SetRetryCount(DefaultRetryCount).
-		SetRetryWaitTime(DefaultRetryWaitTime)
+		SetTimeout(DefaultHTTPTimeout)
+	ConfigureSafeTransportRetries(client)
 	if transport != nil {
 		client.SetTransport(transport)
 	}

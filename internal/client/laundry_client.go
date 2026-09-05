@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/domye/campus/pkg/httputil"
 	laundryDomain "github.com/domye/campus/internal/laundry/domain"
+	"github.com/domye/campus/pkg/httputil"
 )
 
 const LaundryBaseURL = "https://yshz-user.haier-ioc.com"
@@ -40,11 +40,13 @@ func (c LaundryClient) QueryLaundryDevices(positionId string, page, pageSize int
 	}
 
 	var result laundryDomain.LaundryDeviceQueryResponse
-	resp, err := c.NewRequest(context.Background(),
+	req := c.NewRequest(context.Background(),
 		WithHeaders(map[string]string{"Content-Type": "application/json"}),
 		WithBody(&reqBody),
 		WithResult(&result),
-	).Post("/position/deviceDetailPage")
+	)
+	httputil.AllowExplicitTransportRetry(req)
+	resp, err := req.Post("/position/deviceDetailPage")
 
 	if err != nil {
 		return nil, fmt.Errorf("请求洗衣机列表失败: %w", err)

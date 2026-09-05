@@ -29,6 +29,9 @@ jobs:
       - name: Verify provider credential boundaries
         run: python3 scripts/check_provider_secret_boundaries.py
 
+      - name: Verify HTTP retry safety ownership
+        run: python3 scripts/check_http_retry_safety.py
+
       - name: Setup Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:

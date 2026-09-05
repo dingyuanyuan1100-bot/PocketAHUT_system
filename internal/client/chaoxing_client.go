@@ -51,10 +51,9 @@ func NewChaoxingClient(transport *http.Transport, proxyURL string, timeout time.
 
 	apiClient := resty.New().
 		SetTimeout(timeout).
-		SetRetryCount(2).
-		SetRetryWaitTime(500 * time.Millisecond).
 		SetTransport(transport).
 		SetHeaders(headers)
+	httputil.ConfigureSafeTransportRetries(apiClient)
 	httputil.SetProxyFromEnv(apiClient, proxyURL)
 
 	// 登录客户端：独立，无 cookie jar，手动提取 cookies
@@ -168,7 +167,7 @@ func (c *ChaoxingClient) Login(ctx context.Context, username, password string) (
 func (c *ChaoxingClient) FetchAllCourses(ctx context.Context, cookies map[string]string) ([]byte, error) {
 	req := c.NewRequest(ctx,
 		WithHeaders(map[string]string{
-			"Content-Type":   "application/x-www-form-urlencoded; charset=UTF-8",
+			"Content-Type":     "application/x-www-form-urlencoded; charset=UTF-8",
 			"X-Requested-With": "XMLHttpRequest",
 		}),
 		WithForm(map[string]string{
@@ -181,6 +180,7 @@ func (c *ChaoxingClient) FetchAllCourses(ctx context.Context, cookies map[string
 		WithCookies(cookies),
 	)
 
+	httputil.AllowExplicitTransportRetry(req)
 	resp, err := req.Post(chaoxingMoocURL + "/mooc-ans/visit/courselistdata")
 	if err != nil {
 		return nil, fmt.Errorf("获取课程列表失败: %w", err)
