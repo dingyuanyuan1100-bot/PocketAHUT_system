@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	htmltemplate "html/template"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	userDB "github.com/domye/campus/storage/database/user"
 	scheduleStorage "github.com/domye/campus/storage/redis/schedule"
+	"gorm.io/gorm"
 )
 
 // SchedulerConfig 调度器配置参数
@@ -74,11 +76,14 @@ func (s *TaskConfigService) ListTasks(ctx context.Context, userID int) (*ListTas
 		}
 		if cfg.TaskType == userDB.TaskTypeElectricity {
 			detail, err := s.userElecTaskRepo.GetElectricityTaskConfig(ctx, cfg.ID)
-			if err != nil {
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 				return nil, err
 			}
-			item.AirRemindThreshold = detail.AirRemindThreshold
-			item.RoomRemindThreshold = detail.RoomRemindThreshold
+			// 详情行缺失(如从未设置阈值)时视为未配置,保留空阈值返回,不使整个列表查询失败。
+			if detail != nil {
+				item.AirRemindThreshold = detail.AirRemindThreshold
+				item.RoomRemindThreshold = detail.RoomRemindThreshold
+			}
 		}
 		tasks = append(tasks, item)
 	}

@@ -10,6 +10,7 @@ import (
 
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func ptrInt(v int) *int { return &v }
@@ -224,6 +225,18 @@ func TestTaskConfigServiceListTasksPropagatesElectricityDetailError(t *testing.T
 
 	require.Nil(t, got)
 	require.ErrorIs(t, err, wantErr)
+}
+
+func TestTaskConfigServiceListTasksIgnoresMissingElectricityDetail(t *testing.T) {
+	repo := &fakeTaskConfigRepo{configs: []userDB.UserTaskConfig{{ID: 7, TaskType: userDB.TaskTypeElectricity, Enabled: true, WindowStartMinute: 480, WindowEndMinute: 720, CheckIntervalMinutes: 30}}}
+	svc := NewTaskConfigService(nil, repo, &fakeElectricityTaskRepo{getErr: gorm.ErrRecordNotFound}, nil)
+
+	got, err := svc.ListTasks(context.Background(), 42)
+
+	require.NoError(t, err)
+	require.Equal(t, []TaskConfigResponse{
+		{TaskType: userDB.TaskTypeElectricity, Enabled: true, WindowStartMinute: 480, WindowEndMinute: 720, CheckIntervalMinutes: 30},
+	}, got.Tasks)
 }
 
 func TestTaskConfigServiceUpsertsAndDeletes(t *testing.T) {
