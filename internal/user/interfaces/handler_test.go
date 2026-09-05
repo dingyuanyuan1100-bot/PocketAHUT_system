@@ -366,8 +366,8 @@ func TestEmailLogin_BadCode(t *testing.T) {
 
 	w, resp := perform(h.EmailLogin, http.MethodPost, "/user/email/login",
 		strings.NewReader(`{"email":"a@b.com","verify_code":"000000"}`))
-	// ErrCodeLoginFailed 未在 CodeToHttpStatus 中显式映射，走 default → HTTP 500。
-	require.Equal(t, http.StatusInternalServerError, w.Code)
+	// 登录失败是请求提供的登录凭据/验证码未通过，不是服务端内部故障。
+	require.Equal(t, http.StatusBadRequest, w.Code)
 	require.Equal(t, "LOGIN_FAILED", resp.ErrorCode)
 }
 
@@ -433,8 +433,8 @@ func TestLogin_WrongPassword(t *testing.T) {
 
 	w, resp := perform(h.Login, http.MethodPost, "/user/login",
 		strings.NewReader(`{"username":"alice","password":"wrong"}`))
-	// ErrCodeLoginFailed 未在 CodeToHttpStatus 中显式映射，走 default → HTTP 500。
-	require.Equal(t, http.StatusInternalServerError, w.Code)
+	// 登录失败是请求提供的登录凭据/验证码未通过，不是服务端内部故障。
+	require.Equal(t, http.StatusBadRequest, w.Code)
 	require.Equal(t, "LOGIN_FAILED", resp.ErrorCode)
 }
 

@@ -228,25 +228,28 @@ func extractErrorCode(c *gin.Context, statusCode int) string {
 	return string(apperror.HTTPStatusToErrorCode(statusCode))
 }
 
-// mapErrorCodeToLogType 将业务错误码映射为操作日志 type 分类
+// mapErrorCodeToLogType projects the single apperror catalog classification
+// into the existing operation-log numeric namespace.
 func mapErrorCodeToLogType(code string) int {
-	switch code {
-	case "UNAUTHORIZED", "TOKEN_EXPIRED", "TOKEN_INVALID", "LOGIN_FAILED", "FORBIDDEN":
+	switch apperror.Classify(apperror.ErrorCode(code)) {
+	case apperror.ErrorClassAuth:
 		return constants.LogTypeAuthError
-	case "INVALID_PARAM", "MISSING_PARAM", "BAD_REQUEST", "INVALID_USER_ID":
+	case apperror.ErrorClassParam:
 		return constants.LogTypeParamError
-	case "NOT_FOUND":
+	case apperror.ErrorClassNotFound:
 		return constants.LogTypeNotFoundError
-	case "RATE_LIMITED", "SEND_TOO_FREQUENT":
+	case apperror.ErrorClassRateLimit:
 		return constants.LogTypeRateLimitError
-	case "NOT_BOUND", "BIND_FAILED", "ALREADY_BOUND":
+	case apperror.ErrorClassBind:
 		return constants.LogTypeBindError
-	case "VERIFY_CODE_INVALID", "VERIFY_CODE_EXPIRED":
+	case apperror.ErrorClassVerifyCode:
 		return constants.LogTypeVerifyCodeError
-	case "UPSTREAM_ERROR", "UPSTREAM_TIMEOUT":
+	case apperror.ErrorClassUpstream:
 		return constants.LogTypeUpstreamError
-	case "INTERNAL_ERROR", "DB_ERROR", "DUPLICATE_KEY":
+	case apperror.ErrorClassInternal:
 		return constants.LogTypeInternalError
+	case apperror.ErrorClassMonitor:
+		return constants.LogTypeMonitorError
 	default:
 		return constants.LogTypeMonitorError
 	}
