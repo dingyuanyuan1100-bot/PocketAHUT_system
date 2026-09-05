@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 
+	"github.com/domye/campus/pkg/apperror"
 	userDB "github.com/domye/campus/storage/database/user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	"gorm.io/gorm"
 )
 
 // ---------- 系统绑定 ----------
@@ -32,14 +34,20 @@ func (s *Service) ListSysBinds(ctx context.Context, userID string) ([]userDB.Sys
 
 // DeleteSysBind removes a system binding.
 func (s *Service) DeleteSysBind(ctx context.Context, userID string, sysCode string) error {
-	return s.extSysUserRepo.DeleteSysUser(ctx, userID, sysCode)
+	if err := s.extSysUserRepo.DeleteSysUser(ctx, userID, sysCode); err != nil {
+		return apperror.WrapAppError(apperror.ErrCodeDBError, "解绑失败", err)
+	}
+	return nil
 }
 
 // CheckBindStatus returns an error if the user is not bound to the given system.
 func (s *Service) CheckBindStatus(ctx context.Context, userID, sysCode string) error {
 	_, err := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, sysCode)
 	if err != nil {
-		return errors.New("未绑定")
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return apperror.NewAppError(apperror.ErrCodeNotBound, "未绑定")
+		}
+		return apperror.WrapAppError(apperror.ErrCodeDBError, "获取绑定状态失败", err)
 	}
 	return nil
 }
@@ -47,5 +55,8 @@ func (s *Service) CheckBindStatus(ctx context.Context, userID, sysCode string) e
 // ToggleVpnEnabled 切换教务系统 VPN 开关
 func (s *Service) ToggleVpnEnabled(ctx context.Context, userID string, enabled bool) error {
 	v := enabled
-	return s.extSysUserRepo.UpdateVpnEnabled(ctx, userID, extSysUserCache.JwxtSysCode, &v)
+	if err := s.extSysUserRepo.UpdateVpnEnabled(ctx, userID, extSysUserCache.JwxtSysCode, &v); err != nil {
+		return apperror.WrapAppError(apperror.ErrCodeDBError, "切换失败", err)
+	}
+	return nil
 }

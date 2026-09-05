@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
-
 	"gorm.io/gorm"
 )
 
@@ -17,20 +17,20 @@ import (
 // BindEmail verifies the email code and binds the email to the user.
 func (s *Service) BindEmail(ctx context.Context, userID string, email, code string) error {
 	if err := s.mailSvc.VerifyEmailCode(ctx, email, code); err != nil {
-		return err
+		return verificationFailure(err, apperror.ErrCodeBadRequest)
 	}
 
 	uid, err := strconv.Atoi(userID)
 	if err != nil {
-		return errors.New("用户ID无效")
+		return apperror.NewAppError(apperror.ErrCodeBadRequest, "用户ID无效")
 	}
 
 	normalizedEmail := strings.TrimSpace(email)
 	if err := s.userRepo.UpdateUserEmail(ctx, uid, &normalizedEmail); err != nil {
 		if isDuplicateKeyError(err) {
-			return errors.New("该邮箱已被其他账号绑定")
+			return apperror.NewAppError(apperror.ErrCodeBadRequest, "该邮箱已被其他账号绑定")
 		}
-		return fmt.Errorf("绑定邮箱失败: %w", err)
+		return apperror.WrapAppError(apperror.ErrCodeDBError, "绑定邮箱失败", err)
 	}
 
 	return nil

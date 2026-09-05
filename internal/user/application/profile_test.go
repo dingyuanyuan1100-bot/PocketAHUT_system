@@ -77,7 +77,7 @@ func TestUpdateProfileEmptyUsernameKeepsOnlyQQ(t *testing.T) {
 func TestUpdateProfileInvalidUserID(t *testing.T) {
 	svc, _, _, _, _, _, _ := newTestService(t)
 	_, err := svc.UpdateProfile(context.Background(), "abc", &domain.UpdateProfileRequest{})
-	require.EqualError(t, err, "用户ID无效")
+	require.ErrorContains(t, err, "用户ID无效")
 }
 
 func TestUpdateProfileDuplicateUsername(t *testing.T) {
@@ -87,7 +87,7 @@ func TestUpdateProfileDuplicateUsername(t *testing.T) {
 	}
 
 	_, err := svc.UpdateProfile(context.Background(), "5", &domain.UpdateProfileRequest{Username: "taken"})
-	require.EqualError(t, err, "用户名已存在")
+	require.ErrorContains(t, err, "用户名已存在")
 }
 
 func TestUpdateProfileOtherError(t *testing.T) {

@@ -115,7 +115,7 @@ func (h *Handler) UpdateProfile(c *gin.Context) {
 
 	user, err := h.svc.UpdateProfile(c.Request.Context(), userID, &req)
 	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBadRequest, err.Error()))
+		response.FailWithError(c, apperror.AsAppError(err))
 		return
 	}
 

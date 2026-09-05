@@ -7,10 +7,11 @@ import (
 
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/internal/user/domain"
+	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/password"
-	"github.com/stretchr/testify/require"
 	"github.com/domye/campus/storage/database/user"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
 
@@ -74,13 +75,13 @@ func TestRegisterDuplicateUsername(t *testing.T) {
 
 	userRepo.onCreateUser = func(ctx context.Context, u *user.User) error { return gorm.ErrDuplicatedKey }
 	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*user.User, error) {
-		return nil, errors.New("not found") // 邮箱未占用 → 判定为用户名冲突
+		return nil, gorm.ErrRecordNotFound // 邮箱未占用 → 判定为用户名冲突
 	}
 
 	_, err := svc.Register(context.Background(), &domain.RegisterRequest{
 		Username: "dupuser", Password: "pass123", Email: "dup@example.com", VerifyCode: "123456",
 	}, "", "")
-	require.EqualError(t, err, "用户名已存在")
+	require.ErrorContains(t, err, "用户名已存在")
 }
 
 func TestRegisterDuplicateEmail(t *testing.T) {
@@ -95,7 +96,7 @@ func TestRegisterDuplicateEmail(t *testing.T) {
 	_, err := svc.Register(context.Background(), &domain.RegisterRequest{
 		Username: "dupuser", Password: "pass123", Email: "dup@example.com", VerifyCode: "123456",
 	}, "", "")
-	require.EqualError(t, err, "邮箱已被注册")
+	require.ErrorContains(t, err, "邮箱已被注册")
 }
 
 func TestRegisterCreateOtherError(t *testing.T) {
@@ -109,7 +110,7 @@ func TestRegisterCreateOtherError(t *testing.T) {
 	_, err := svc.Register(context.Background(), &domain.RegisterRequest{
 		Username: "erruser", Password: "pass123", Email: "err@example.com", VerifyCode: "123456",
 	}, "", "")
-	require.EqualError(t, err, "db down")
+	require.Equal(t, apperror.ErrCodeDBError, apperror.AsAppError(err).Code)
 }
 
 func TestEmailLoginSuccess(t *testing.T) {
@@ -157,13 +158,13 @@ func TestEmailLoginUnregistered(t *testing.T) {
 	svc, recorder, userRepo, _, _, _, kvRepo := newTestService(t)
 	storeEmailCode(t, kvRepo, "ghost@example.com", "123456")
 	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*user.User, error) {
-		return nil, errors.New("not found")
+		return nil, gorm.ErrRecordNotFound
 	}
 
 	_, err := svc.EmailLogin(context.Background(), &domain.EmailLoginRequest{
 		Email: "ghost@example.com", VerifyCode: "123456",
 	}, "", "")
-	require.EqualError(t, err, "该邮箱未注册")
+	require.ErrorContains(t, err, "该邮箱未注册")
 
 	lg := recorder.lastLogin()
 	require.NotNil(t, lg)
@@ -193,11 +194,11 @@ func TestLoginSuccess(t *testing.T) {
 func TestLoginUserNotFound(t *testing.T) {
 	svc, recorder, userRepo, _, _, _, _ := newTestService(t)
 	userRepo.onGetUserByUsername = func(ctx context.Context, username string) (*user.User, error) {
-		return nil, errors.New("not found")
+		return nil, gorm.ErrRecordNotFound
 	}
 
 	_, err := svc.Login(context.Background(), &domain.LoginRequest{Username: "ghost", Password: "x"}, "", "")
-	require.EqualError(t, err, "用户名或密码错误")
+	require.ErrorContains(t, err, "用户名或密码错误")
 
 	lg := recorder.lastLogin()
 	require.NotNil(t, lg)
@@ -212,7 +213,7 @@ func TestLoginWrongPassword(t *testing.T) {
 	}
 
 	_, err := svc.Login(context.Background(), &domain.LoginRequest{Username: "alice", Password: "wrong"}, "", "")
-	require.EqualError(t, err, "用户名或密码错误")
+	require.ErrorContains(t, err, "用户名或密码错误")
 
 	lg := recorder.lastLogin()
 	require.NotNil(t, lg)
@@ -227,7 +228,7 @@ func TestLoginEmptyPasswordAccount(t *testing.T) {
 	}
 
 	_, err := svc.Login(context.Background(), &domain.LoginRequest{Username: "wx_user", Password: "x"}, "", "")
-	require.EqualError(t, err, "不可登录空密码账号")
+	require.ErrorContains(t, err, "不可登录空密码账号")
 }
 
 // TestLoginIssuesValidJWT 验证登录签发的 access token 可用相同 jwtSecret 解析。

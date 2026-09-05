@@ -37,7 +37,7 @@ func (h *Handler) BindEmail(c *gin.Context) {
 	}
 
 	if err := h.svc.BindEmail(c.Request.Context(), userID, req.Email, req.VerifyCode); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBadRequest, err.Error()))
+		response.FailWithError(c, apperror.AsAppError(err))
 		return
 	}
 
