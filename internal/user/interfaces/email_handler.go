@@ -75,9 +75,9 @@ func (h *Handler) SendCode(c *gin.Context) {
 		case errors.Is(err, mail.ErrVerificationCodeRateLimit):
 			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeSendTooFrequent, err.Error()))
 		case errors.Is(err, mail.ErrVerificationStoreDisabled):
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, err.Error()))
+			response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "内部错误", err))
 		default:
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, err.Error()))
+			response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "内部错误", err))
 		}
 		return
 	}
@@ -114,9 +114,9 @@ func (h *Handler) SendCodeToEmail(c *gin.Context) {
 		case errors.Is(err, mail.ErrVerificationCodeRateLimit):
 			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeSendTooFrequent, err.Error()))
 		case errors.Is(err, mail.ErrVerificationStoreDisabled):
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, err.Error()))
+			response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "内部错误", err))
 		default:
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, err.Error()))
+			response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "内部错误", err))
 		}
 		return
 	}

@@ -20,7 +20,7 @@ import (
 func (h *Handler) ListCategories(c *gin.Context) {
 	list, err := h.svc.ListCategories(c.Request.Context())
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, list)
@@ -42,7 +42,7 @@ func (h *Handler) CreateCategory(c *gin.Context) {
 	}
 	cat, err := h.svc.CreateCategory(c.Request.Context(), &req)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, cat)
@@ -69,7 +69,7 @@ func (h *Handler) UpdateCategory(c *gin.Context) {
 		return
 	}
 	if err := h.svc.UpdateCategory(c.Request.Context(), id, data); err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, nil)
@@ -91,7 +91,7 @@ func (h *Handler) DeleteCategory(c *gin.Context) {
 		return
 	}
 	if err := h.svc.DeleteCategory(c.Request.Context(), id); err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, nil)

@@ -55,7 +55,7 @@ func (h *Handler) GetLoginLogs(c *gin.Context) {
 
 	resp, err := h.svc.GetLoginLogs(c.Request.Context(), &q)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "内部错误", err))
 		return
 	}
 	response.Success(c, resp)
@@ -99,7 +99,7 @@ func (h *Handler) GetOperationLogs(c *gin.Context) {
 
 	resp, err := h.svc.GetOperationLogs(c.Request.Context(), &q)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "内部错误", err))
 		return
 	}
 	response.Success(c, resp)

@@ -44,7 +44,7 @@ func (h *Handler) GetLatest(c *gin.Context) {
 	since := c.Query("since")
 	n, err := h.svc.GetLatest(c.Request.Context(), since)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, n)
@@ -69,7 +69,7 @@ func (h *Handler) List(c *gin.Context) {
 
 	resp, err := h.svc.List(c.Request.Context(), q)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, resp)
@@ -94,7 +94,7 @@ func (h *Handler) Create(c *gin.Context) {
 	}
 	n, err := h.svc.Create(c.Request.Context(), &req)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, n)
@@ -134,7 +134,7 @@ func (h *Handler) Update(c *gin.Context) {
 	}
 	n, err := h.svc.Update(c.Request.Context(), id, &req)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, n)
@@ -155,7 +155,7 @@ func (h *Handler) Delete(c *gin.Context) {
 		return
 	}
 	if err := h.svc.Delete(c.Request.Context(), id); err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, nil)

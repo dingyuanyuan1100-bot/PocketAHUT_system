@@ -133,7 +133,7 @@ func (h *Handler) AdminSaveCategory(c *gin.Context) {
 	}
 	vo, err := h.svc.SaveCategory(c.Request.Context(), &req)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, vo)
@@ -213,7 +213,7 @@ func (h *Handler) AdminSavePlace(c *gin.Context) {
 	}
 	row, err := h.svc.SavePlace(c.Request.Context(), &req)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, row)

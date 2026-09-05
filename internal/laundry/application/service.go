@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/domye/campus/internal/laundry/domain"
-	dormDB "github.com/domye/campus/storage/database/dorm"
 	"github.com/domye/campus/pkg/apperror"
+	dormDB "github.com/domye/campus/storage/database/dorm"
 )
 
 // Gateway 海尔洗衣机查询接口
@@ -111,11 +111,11 @@ func (s *Service) QueryByUser(ctx context.Context, userID int) (*DeviceResult, *
 	// 海尔平台无此楼栋（如山上6/7号楼）时，若 qiekj 可覆盖则跳过海尔，否则报错
 	positionId, err := domain.GetMapVal(xiaoqu, ldId+"/p")
 	if err != nil && len(qiekjShops) == 0 {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, err.Error(), err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "洗衣机服务暂不可用", err)
 	}
 	buildingCode, err := domain.GetMapVal(xiaoqu, ldId)
 	if err != nil && len(qiekjShops) == 0 {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, err.Error(), err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "洗衣机服务暂不可用", err)
 	}
 
 	seen := make(map[string]bool)
