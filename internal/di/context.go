@@ -55,16 +55,12 @@ type Input struct {
 // Result of DI initialization.
 type Result struct {
 	Registrants   []router.Registrant
-	Capabilities  []ModuleMetadata
 	Recorder      shared.Recorder
 	Logger        *logger.Logger
 	SchedulerDone <-chan struct{}
 }
 
-// Module is one explicitly composed production capability. Metadata is part of
-// the interface so a newly added module cannot compile without declaring its
-// ownership/scope/effect boundary.
+// Module is one explicitly composed production capability.
 type Module interface {
-	Metadata() ModuleMetadata
 	Register(ctx *Context) []router.Registrant
 }

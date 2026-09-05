@@ -46,8 +46,3 @@ func Modules() []di.Module {
 		wise.Module{},
 	}
 }
-
-// Metadata returns the validated machine-readable production capability set.
-func Metadata() ([]di.ModuleMetadata, error) {
-	return di.ValidateModuleSet(Modules())
-}

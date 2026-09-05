@@ -78,26 +78,16 @@ var migrateModels = []any{
 }
 
 func migrateDB(db *gorm.DB) error {
-	return runMigrationSteps(
-		func() error { return db.AutoMigrate(migrateModels...) },
-		func() error { return syncSequences(db, migrateModels) },
-		func() { ensureTrgmIndexes(db) },
-	)
-}
-
-// runMigrationSteps keeps correctness-critical migration work ordered and synchronous.
-// The database must not be returned to callers until sequence state is reconciled;
-// otherwise the first post-startup insert can race with setval and collide with an
-// existing primary key. Optional index creation remains best-effort after correctness
-// state is established.
-func runMigrationSteps(autoMigrate func() error, syncSequenceState func() error, ensureIndexes func()) error {
-	if err := autoMigrate(); err != nil {
+	if err := db.AutoMigrate(migrateModels...); err != nil {
 		return fmt.Errorf("auto migrate schema: %w", err)
 	}
-	if err := syncSequenceState(); err != nil {
+	// Sequence state must be reconciled before startup proceeds; otherwise the
+	// first post-startup insert can race with setval and collide with an
+	// existing primary key. Index creation stays best-effort afterwards.
+	if err := syncSequences(db, migrateModels); err != nil {
 		return fmt.Errorf("synchronize database sequences: %w", err)
 	}
-	ensureIndexes()
+	ensureTrgmIndexes(db)
 	return nil
 }
 

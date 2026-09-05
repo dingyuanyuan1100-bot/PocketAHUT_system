@@ -108,38 +108,6 @@ var errorCatalog = map[ErrorCode]ErrorSemantics{
 	ErrCodeDuplicateKey:          {HTTPStatus: http.StatusBadRequest, Class: ErrorClassInternal},
 }
 
-// AllErrorCodes is the exhaustive declared ErrorCode set. Tests compare it to
-// the catalog so new codes cannot silently fall through to a default semantic.
-func AllErrorCodes() []ErrorCode {
-	return []ErrorCode{
-		ErrCodeBadRequest,
-		ErrCodeUnauthorized,
-		ErrCodeForbidden,
-		ErrCodeNotFound,
-		ErrCodeRateLimited,
-		ErrCodeInternal,
-		ErrCodeInvalidParam,
-		ErrCodeMissingParam,
-		ErrCodeInvalidUserID,
-		ErrCodeTokenExpired,
-		ErrCodeTokenInvalid,
-		ErrCodeLoginFailed,
-		ErrCodeNotBound,
-		ErrCodeBindFailed,
-		ErrCodeAlreadyBound,
-		ErrCodeUpstreamError,
-		ErrCodeUpstreamTimeout,
-		ErrCodeUpstreamEffectUnknown,
-		ErrCodeUpstreamPartialResult,
-		ErrCodeVerifyCodeInvalid,
-		ErrCodeVerifyCodeExpired,
-		ErrCodeSendTooFrequent,
-		ErrCodeCaptchaRequired,
-		ErrCodeDBError,
-		ErrCodeDuplicateKey,
-	}
-}
-
 // Semantics returns the catalog entry for a known ErrorCode. Unknown codes fail
 // closed to INTERNAL_ERROR semantics and ok=false so callers/tests can detect
 // the missing declaration rather than treating it as a valid business code.

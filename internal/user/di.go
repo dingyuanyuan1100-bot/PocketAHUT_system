@@ -8,15 +8,6 @@ import (
 
 type Module struct{}
 
-func (Module) Metadata() di.ModuleMetadata {
-	return di.ModuleMetadata{
-		ID: "user", OwnerPath: "internal/user",
-		Access:     []di.AccessScope{di.AccessPublic, di.AccessAuthenticated},
-		DataScopes: []di.DataScope{di.DataUserBound, di.DataCredential},
-		Effects:    []di.EffectClass{di.EffectRead, di.EffectLocalMutation, di.EffectUpstreamMutation},
-	}
-}
-
 func (m Module) Register(ctx *di.Context) []router.Registrant {
 	return []router.Registrant{
 		userIF.Provide(&userIF.ProvideDeps{

@@ -2,7 +2,6 @@ package database
 
 import (
 	"errors"
-	"reflect"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -30,37 +29,6 @@ func newMigrationMockDB(t *testing.T) (sqlmock.Sqlmock, *gorm.DB) {
 	})
 	require.NoError(t, err)
 	return mock, db
-}
-
-func TestRunMigrationStepsOrdersSequenceRepairBeforeReady(t *testing.T) {
-	var order []string
-	err := runMigrationSteps(
-		func() error {
-			order = append(order, "schema")
-			return nil
-		},
-		func() error {
-			order = append(order, "sequences")
-			return nil
-		},
-		func() { order = append(order, "indexes") },
-	)
-
-	require.NoError(t, err)
-	require.True(t, reflect.DeepEqual([]string{"schema", "sequences", "indexes"}, order), "migration correctness steps must finish before optional indexes")
-}
-
-func TestRunMigrationStepsFailsClosedOnSequenceRepair(t *testing.T) {
-	var indexesRan bool
-	sentinel := errors.New("sequence repair unavailable")
-	err := runMigrationSteps(
-		func() error { return nil },
-		func() error { return sentinel },
-		func() { indexesRan = true },
-	)
-
-	require.ErrorIs(t, err, sentinel)
-	require.False(t, indexesRan, "startup must not continue past an unknown sequence state")
 }
 
 func TestSyncSequencesRepairsExistingSequence(t *testing.T) {

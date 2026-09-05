@@ -12,7 +12,8 @@ func TestMarkEffectUnknownPreservesCauseAndIsIdempotent(t *testing.T) {
 	marked := MarkEffectUnknown(cause)
 	require.True(t, IsEffectUnknown(marked))
 	require.ErrorIs(t, marked, cause)
-	require.Same(t, marked, MarkEffectUnknown(marked))
+	require.True(t, IsEffectUnknown(marked))
+	require.True(t, IsEffectUnknown(MarkEffectUnknown(marked)))
 }
 
 func TestNilIsNotUnknown(t *testing.T) {

@@ -16,22 +16,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestErrorCatalogIsExhaustiveAndUnique(t *testing.T) {
-	codes := AllErrorCodes()
-	require.NotEmpty(t, codes)
-	seen := make(map[ErrorCode]struct{}, len(codes))
-	for _, code := range codes {
-		_, duplicate := seen[code]
-		require.Falsef(t, duplicate, "duplicate declared error code: %s", code)
-		seen[code] = struct{}{}
-
-		sem, ok := Semantics(code)
-		require.Truef(t, ok, "declared error code missing catalog semantics: %s", code)
+func TestErrorCatalogEntriesAreValid(t *testing.T) {
+	require.NotEmpty(t, errorCatalog)
+	seen := make(map[ErrorCode]bool, len(errorCatalog))
+	for code, sem := range errorCatalog {
+		require.Falsef(t, seen[code], "duplicate catalog key: %s", code)
+		seen[code] = true
 		require.GreaterOrEqual(t, sem.HTTPStatus, 400)
 		require.Less(t, sem.HTTPStatus, 600)
 		require.NotEmpty(t, sem.Class)
 	}
-	require.Len(t, errorCatalog, len(codes), "catalog contains undeclared or duplicate semantic entries")
 }
 
 func TestUnknownErrorCodeFailsClosed(t *testing.T) {
@@ -86,10 +80,10 @@ func TestEveryDeclaredErrorCodeIsInExhaustiveSet(t *testing.T) {
 	})
 
 	exhaustive := map[ErrorCode]struct{}{}
-	for _, code := range AllErrorCodes() {
+	for code := range errorCatalog {
 		exhaustive[code] = struct{}{}
 	}
-	require.Equal(t, declared, exhaustive, "every ErrorCode constant declared in error.go must be admitted to AllErrorCodes/catalog")
+	require.Equal(t, declared, exhaustive, "every ErrorCode constant declared in error.go must be admitted to the catalog")
 }
 
 func TestOperationalFallbackCompatibility(t *testing.T) {
