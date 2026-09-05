@@ -1,0 +1,27 @@
+name: OSV-Scanner PR delta
+
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  scan-pr:
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@8deb546fdb875b9996d27d4950be7312dac076a1 # v2.5.0
+    with:
+      scan-args: |-
+        --recursive
+        ./
+      fail-on-vuln: true
+      # This private repository does not have GitHub Advanced Security/code scanning.
+      # Keep PR-delta vulnerability admission, but do not turn a SARIF upload capability
+      # mismatch into a false vulnerability failure.
+      upload-sarif: false
+    permissions:
+      actions: read
+      contents: read

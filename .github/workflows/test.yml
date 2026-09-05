@@ -1,9 +1,6 @@
 name: test
 
-# Backend correctness and vulnerability gates.
-# The application test job reuses the repository build tool for race detection and
-# coverage admission. The vulnerability job is independent so scanner failures do
-# not hide ordinary test evidence.
+# Backend correctness, embedded-web, and reachable-vulnerability gates.
 on:
   push:
     branches: [main]
@@ -19,15 +16,49 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify workflow action pinning
+        run: python3 scripts/check_workflow_security.py
 
       - name: Setup Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: '1.26'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+        with:
+          version: 11.17.0
+          run_install: false
+
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: |
+            web/admin/pnpm-lock.yaml
+            web/status/pnpm-lock.yaml
+
+      - name: Verify embedded web dependency admission
+        run: python3 scripts/check_embedded_web_security.py
+
+      - name: Validate embedded admin UI
+        run: |
+          pnpm --dir web/admin install --frozen-lockfile
+          pnpm --dir web/admin lint
+          pnpm --dir web/admin build
+
+      - name: Validate embedded status UI
+        run: |
+          pnpm --dir web/status install --frozen-lockfile
+          pnpm --dir web/status build
 
       # dist is gitignored; a clean checkout otherwise cannot compile //go:embed.
       - name: Ensure frontend embed placeholders
@@ -52,6 +83,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
