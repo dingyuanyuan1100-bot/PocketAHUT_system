@@ -5,8 +5,8 @@ import (
 	"context"
 	"net/url"
 
-	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/internal/vpncas/cas"
+	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
@@ -78,28 +78,44 @@ func (a *DrComAdapter) fetchIdTokenWithRelogin(ctx context.Context, userID, vpnU
 	return idToken, freshCookies, nil
 }
 
-// DrComRequest 通过 VPN 代理访问 Dr.COM 业务 API，Dr.COM 会话过期自动重登重试（编排在 Proxy 内）。
-func (a *DrComAdapter) DrComRequest(ctx context.Context, userID, vpnUser, vpnPass, method, path string, queryParams url.Values) ([]byte, error) {
+// drComRequest 通过 VPN 代理访问 Dr.COM 业务 API。mutation 由调用方按
+// 业务语义声明，不能从 HTTP method 推断（Dr.COM 的离线 mutation 使用 GET）。
+func (a *DrComAdapter) drComRequest(ctx context.Context, userID, vpnUser, vpnPass, method, path string, queryParams url.Values, mutation bool) ([]byte, error) {
 	vpnURL := vpncasDomain.BuildVpnURL(vpncasDomain.DrComHost, path, vpncasDomain.DrComScheme)
 	if len(queryParams) > 0 {
 		vpnURL += "?" + queryParams.Encode()
 	}
 	body, err := a.vpn.Proxy(ctx, VpnProxyRequest{
-		UserID:   userID,
+		UserID:    userID,
 		VpnUser:   vpnUser,
 		VpnPass:   vpnPass,
 		Method:    method,
 		URL:       vpnURL,
 		Headers:   map[string]string{"X-Requested-With": "XMLHttpRequest", "Accept": "application/json, text/javascript, */*; q=0.01"},
+		Mutation:  mutation,
 		IsExpired: isDrComLoginPage,
 		ReLogin: func(ctx context.Context) (map[string]string, error) {
 			return a.LoginDrCom(ctx, userID, vpnUser, vpnPass)
 		},
 	})
 	if err != nil {
+		if mutation {
+			return nil, apperror.WrapUpstreamOutcome("Dr.COM 请求失败", err)
+		}
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "Dr.COM 请求失败", err)
 	}
 	return body, nil
+}
+
+// DrComRequest performs a read/non-mutating Dr.COM request.
+func (a *DrComAdapter) DrComRequest(ctx context.Context, userID, vpnUser, vpnPass, method, path string, queryParams url.Values) ([]byte, error) {
+	return a.drComRequest(ctx, userID, vpnUser, vpnPass, method, path, queryParams, false)
+}
+
+// DrComMutationRequest performs a semantically mutating Dr.COM request. The
+// upstream may still use GET; mutation intent is explicit rather than inferred.
+func (a *DrComAdapter) DrComMutationRequest(ctx context.Context, userID, vpnUser, vpnPass, method, path string, queryParams url.Values) ([]byte, error) {
+	return a.drComRequest(ctx, userID, vpnUser, vpnPass, method, path, queryParams, true)
 }
 
 // Proxy implements cas.ProxyCaller for DrComAdapter.

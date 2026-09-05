@@ -11,6 +11,7 @@ import (
 	"github.com/domye/campus/internal/client"
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/operationoutcome"
 	"github.com/domye/campus/pkg/ttlcache"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
@@ -1015,5 +1016,92 @@ func TestCookieSyncCacheExpiry(t *testing.T) {
 
 	if stub.syncCount != 2 {
 		t.Errorf("缓存过期应重新同步, syncCount=%d", stub.syncCount)
+	}
+}
+
+func TestProxyMutationTransportFailureMarksEffectUnknown(t *testing.T) {
+	repo := newMemSysCredRepo()
+	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{Token: testVPNSessionCookie, UpdatedAt: time.Now().Unix()})
+	stub := &flowGatewayStub{proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
+		return nil, errors.New("response lost")
+	}}
+	svc, _ := newTestService(stub, repo)
+
+	_, err := svc.Proxy(context.Background(), VpnProxyRequest{
+		UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/mutation", Mutation: true,
+	})
+
+	if !operationoutcome.IsEffectUnknown(err) {
+		t.Fatalf("post-dispatch mutation transport failure must be effect-unknown, got %v", err)
+	}
+	if stub.proxyCount != 1 {
+		t.Fatalf("transport failure must not be replayed, proxyCount=%d", stub.proxyCount)
+	}
+}
+
+func TestProxyReadTransportFailureRemainsOrdinary(t *testing.T) {
+	repo := newMemSysCredRepo()
+	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{Token: testVPNSessionCookie, UpdatedAt: time.Now().Unix()})
+	stub := &flowGatewayStub{proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
+		return nil, errors.New("response lost")
+	}}
+	svc, _ := newTestService(stub, repo)
+
+	_, err := svc.Proxy(context.Background(), VpnProxyRequest{
+		UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/read",
+	})
+
+	if err == nil || operationoutcome.IsEffectUnknown(err) {
+		t.Fatalf("read transport failure must remain ordinary, got %v", err)
+	}
+	if stub.proxyCount != 1 {
+		t.Fatalf("transport failure must not be replayed, proxyCount=%d", stub.proxyCount)
+	}
+}
+
+func TestProxyMutationPreparationFailureIsNotEffectUnknown(t *testing.T) {
+	stub := &flowGatewayStub{loginFunc: func(ctx context.Context, account, password string) (map[string]string, error) {
+		return nil, errors.New("login rejected before business dispatch")
+	}}
+	svc, _ := newTestService(stub, newMemSysCredRepo())
+
+	_, err := svc.Proxy(context.Background(), VpnProxyRequest{
+		UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/mutation", Mutation: true,
+	})
+
+	if err == nil || operationoutcome.IsEffectUnknown(err) {
+		t.Fatalf("pre-dispatch preparation failure must remain known-not-dispatched, got %v", err)
+	}
+	if stub.proxyCount != 0 {
+		t.Fatalf("pre-dispatch failure must perform zero business dispatches, proxyCount=%d", stub.proxyCount)
+	}
+}
+
+func TestProxyMutationExplicitLoginPageCanRetry(t *testing.T) {
+	repo := newMemSysCredRepo()
+	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{Token: testVPNSessionCookie, UpdatedAt: time.Now().Unix()})
+	var stub *flowGatewayStub
+	stub = &flowGatewayStub{
+		loginFunc: func(ctx context.Context, account, password string) (map[string]string, error) {
+			return validVPNCookies(), nil
+		},
+		proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
+			if stub.proxyCount == 1 {
+				return vpnLoginPageBody(), nil
+			}
+			return []byte("ok"), nil
+		},
+	}
+	svc, _ := newTestService(stub, repo)
+
+	body, err := svc.Proxy(context.Background(), VpnProxyRequest{
+		UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/mutation", Mutation: true,
+	})
+
+	if err != nil || string(body) != "ok" {
+		t.Fatalf("explicit login page proves rejection and permits retry, body=%q err=%v", body, err)
+	}
+	if stub.proxyCount != 2 {
+		t.Fatalf("expected exactly one safe replay after explicit login page, proxyCount=%d", stub.proxyCount)
 	}
 }

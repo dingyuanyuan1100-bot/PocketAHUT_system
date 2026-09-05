@@ -12,9 +12,9 @@ import (
 	"testing"
 
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/network/application"
 	networkDomain "github.com/domye/campus/internal/network/domain"
-	"github.com/domye/campus/internal/credential"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/jwt"
@@ -85,6 +85,10 @@ func (s *stubVpnSessMgr) DrComRequest(_ context.Context, _, _, _, method, path s
 	return s.drcomFunc(method, path, q)
 }
 
+func (s *stubVpnSessMgr) DrComMutationRequest(_ context.Context, _, _, _, method, path string, q url.Values) ([]byte, error) {
+	return s.drcomFunc(method, path, q)
+}
+
 func (s *stubVpnSessMgr) FreshCookies(context.Context, string, string, string) (map[string]string, error) {
 	return nil, nil
 }
@@ -132,7 +136,7 @@ func (f *stubSysCredRepo) All(context.Context, string) (extSysUserCache.SysCrede
 	return nil, nil
 }
 func (f *stubSysCredRepo) Set(context.Context, string, string, string) error { return nil }
-func (f *stubSysCredRepo) Delete(context.Context, string, string) error     { return nil }
+func (f *stubSysCredRepo) Delete(context.Context, string, string) error      { return nil }
 func (f *stubSysCredRepo) GetElectricityCredential(context.Context) (map[string]string, error) {
 	return nil, nil
 }
@@ -325,6 +329,18 @@ func TestForceOffline_MissingSessionID(t *testing.T) {
 	newHandler(boundUser(t), nil, nil).ForceOffline(c)
 
 	require.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+func TestForceOffline_MalformedOutcomeReturnsEffectUnknown(t *testing.T) {
+	c, rec := newGinContextPost(t, "/network/offline", "u1", `{"session_id":"123"}`)
+	newHandler(boundUser(t), nil, func(method, path string, q url.Values) ([]byte, error) {
+		return []byte(`<html>ambiguous result</html>`), nil
+	}).ForceOffline(c)
+
+	require.Equal(t, http.StatusBadGateway, rec.Code)
+	resp := decodeResponse(t, rec)
+	require.Equal(t, "UPSTREAM_EFFECT_UNKNOWN", resp.ErrorCode)
+	require.Contains(t, resp.Message, "勿直接重复提交")
 }
 
 // ---------- GetBoundDevices ----------

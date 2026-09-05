@@ -9,12 +9,14 @@ import (
 	"github.com/domye/campus/internal/network/domain"
 	"github.com/domye/campus/internal/network/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/operationoutcome"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
 // DrComGateway Dr.COM 代理能力（由 vpncas 包的 DrComAdapter 实现）。
 type DrComGateway interface {
 	DrComRequest(ctx context.Context, userID, vpnUser, vpnPass, method, path string, queryParams url.Values) ([]byte, error)
+	DrComMutationRequest(ctx context.Context, userID, vpnUser, vpnPass, method, path string, queryParams url.Values) ([]byte, error)
 }
 
 // Service 校园网自助服务业务层
@@ -116,13 +118,13 @@ func (s *Service) ForceOffline(ctx context.Context, userID, sessionID string) (*
 	}
 	q := url.Values{}
 	q.Set("sessionid", sessionID)
-	body, err := s.drcom.DrComRequest(ctx, userID, vpnUser, vpnPass, "GET", "/Self/dashboard/tooffline", q)
+	body, err := s.drcom.DrComMutationRequest(ctx, userID, vpnUser, vpnPass, "GET", "/Self/dashboard/tooffline", q)
 	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "强制离线失败", err)
+		return nil, apperror.WrapUpstreamOutcome("强制离线失败", err)
 	}
 	result, err := parser.ParseOfflineResult(body)
 	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "解析离线响应失败", err)
+		return nil, apperror.WrapUpstreamOutcome("无法确认设备是否已离线", operationoutcome.MarkEffectUnknown(err))
 	}
 	return result, nil
 }

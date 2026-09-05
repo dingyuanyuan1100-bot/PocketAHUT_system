@@ -10,6 +10,7 @@ import (
 	"github.com/domye/campus/internal/credential"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/operationoutcome"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	"github.com/stretchr/testify/require"
@@ -92,6 +93,10 @@ func (s *stubVpnSessMgr) DrComRequest(_ context.Context, _, _, _, method, path s
 	return s.drcomFunc(method, path, q)
 }
 
+func (s *stubVpnSessMgr) DrComMutationRequest(_ context.Context, _, _, _, method, path string, q url.Values) ([]byte, error) {
+	return s.drcomFunc(method, path, q)
+}
+
 func (s *stubVpnSessMgr) FreshCookies(context.Context, string, string, string) (map[string]string, error) {
 	return nil, nil
 }
@@ -120,7 +125,9 @@ func (r *stubExtUserRepo) DeleteSysUser(context.Context, string, string) error {
 func (r *stubExtUserRepo) ListSysUsersByUserID(context.Context, string) ([]extSysUserDB.SysUser, error) {
 	return nil, nil
 }
-func (r *stubExtUserRepo) UpsertSysUser(context.Context, string, string, string, string) error { return nil }
+func (r *stubExtUserRepo) UpsertSysUser(context.Context, string, string, string, string) error {
+	return nil
+}
 func (r *stubExtUserRepo) GetSysUserByUsername(context.Context, string, string) (*extSysUserDB.SysUser, error) {
 	return nil, nil
 }
@@ -140,7 +147,7 @@ func (f *stubSysCredRepo) All(context.Context, string) (extSysUserCache.SysCrede
 }
 
 func (f *stubSysCredRepo) Set(context.Context, string, string, string) error { return nil }
-func (f *stubSysCredRepo) Delete(context.Context, string, string) error     { return nil }
+func (f *stubSysCredRepo) Delete(context.Context, string, string) error      { return nil }
 func (f *stubSysCredRepo) GetElectricityCredential(context.Context) (map[string]string, error) {
 	return nil, nil
 }
@@ -328,4 +335,45 @@ func TestIsMyMacPage(t *testing.T) {
 	require.True(t, isMyMacPage([]byte(`var macList = []`)))
 	require.False(t, isMyMacPage([]byte(`<html>普通页面</html>`)))
 	require.False(t, isMyMacPage(nil))
+}
+
+// ---------- ForceOffline outcome certainty ----------
+
+func TestForceOfflineTransportFailureIsEffectUnknown(t *testing.T) {
+	svc := newNetworkService(&extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}, nil,
+		func(method, path string, q url.Values) ([]byte, error) {
+			require.Equal(t, "GET", method)
+			require.Equal(t, "/Self/dashboard/tooffline", path)
+			return nil, operationoutcome.MarkEffectUnknown(errors.New("response lost after dispatch"))
+		})
+
+	_, err := svc.ForceOffline(context.Background(), "u1", "session-1")
+
+	assertAppError(t, err, apperror.ErrCodeUpstreamEffectUnknown)
+	require.True(t, operationoutcome.IsEffectUnknown(err))
+}
+
+func TestForceOfflineMalformedResponseIsEffectUnknown(t *testing.T) {
+	svc := newNetworkService(&extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}, nil,
+		func(method, path string, q url.Values) ([]byte, error) {
+			return []byte(`<html>unexpected response after mutation dispatch</html>`), nil
+		})
+
+	_, err := svc.ForceOffline(context.Background(), "u1", "session-1")
+
+	assertAppError(t, err, apperror.ErrCodeUpstreamEffectUnknown)
+	require.True(t, operationoutcome.IsEffectUnknown(err))
+}
+
+func TestForceOfflineExplicitFalseIsKnownOutcome(t *testing.T) {
+	svc := newNetworkService(&extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}, nil,
+		func(method, path string, q url.Values) ([]byte, error) {
+			return []byte(`{"success":false}`), nil
+		})
+
+	result, err := svc.ForceOffline(context.Background(), "u1", "session-1")
+
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.False(t, result.Success)
 }
