@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const testSecret = "test-secret-key-0123456789"
+const testSecret = "test-secret-key-0123456789" // gitleaks:allow -- synthetic unit-test signing key
 
 // TestGenerateAndParseToken 验证正常签发与解析闭环。
 func TestGenerateAndParseToken(t *testing.T) {
