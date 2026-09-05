@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
+
 import {
   deleteCalendar,
   fetchCalendars,
@@ -63,7 +64,9 @@ export default function Calendars() {
   };
 
   const handleSave = async () => {
-    if (!form.title.trim() || !form.start_date || !form.end_date) return;
+    if (!form.title.trim() || !form.start_date || !form.end_date) {
+      return;
+    }
     if (form.end_date < form.start_date) {
       alert("结束日期不能早于开始日期");
       return;
@@ -74,7 +77,9 @@ export default function Calendars() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm("确定删除该活动？")) return;
+    if (!confirm("确定删除该活动？")) {
+      return;
+    }
     await deleteCalendar(id);
     load();
   };

@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+
 import {
   createNotification,
   deleteNotification,
@@ -22,7 +23,7 @@ export default function Notifications() {
   const [form, setForm] = useState({ title: "", content: "", status: "draft" });
   const pageSize = 20;
 
-  const load = () => {
+  const load = useCallback(() => {
     setLoading(true);
     fetchNotifications(page, pageSize, statusFilter || undefined)
       .then((res) => {
@@ -30,11 +31,11 @@ export default function Notifications() {
         setTotal(res.total);
       })
       .finally(() => setLoading(false));
-  };
+  }, [page, statusFilter]);
 
   useEffect(() => {
     load();
-  }, [page, statusFilter]);
+  }, [load]);
 
   const openCreate = () => {
     setEditItem(null);
@@ -49,7 +50,9 @@ export default function Notifications() {
   };
 
   const handleSave = async () => {
-    if (!form.title.trim() || !form.content.trim()) return;
+    if (!form.title.trim() || !form.content.trim()) {
+      return;
+    }
     if (editItem) {
       await updateNotification(editItem.id, form);
     } else {
@@ -60,7 +63,9 @@ export default function Notifications() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm("确定删除？")) return;
+    if (!confirm("确定删除？")) {
+      return;
+    }
     await deleteNotification(id);
     load();
   };

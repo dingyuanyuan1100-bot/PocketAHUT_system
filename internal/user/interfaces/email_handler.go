@@ -172,7 +172,7 @@ func (h *Handler) ForgotPasswordReset(c *gin.Context) {
 	}
 
 	if err := h.svc.ForgotPasswordReset(c.Request.Context(), &req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBadRequest, err.Error()))
+		response.FailWithError(c, apperror.AsAppError(err))
 		return
 	}
 

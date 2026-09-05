@@ -96,22 +96,30 @@ func TestIsJwxtSessionExpired(t *testing.T) {
 	}
 }
 
-// TestJwxtAppTokenRe 验证 loginSso 返回 HTML 中 token 提取逻辑
+func syntheticJWTFixture() string {
+	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"HS512","typ":"JWT"}`))
+	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"aud":"synthetic-test","exp":4102444800}`))
+	signature := base64.RawURLEncoding.EncodeToString([]byte("synthetic-signature-not-a-secret"))
+	return header + "." + payload + "." + signature
+}
+
+// TestJwxtAppTokenRe 验证 loginSso 返回 HTML 中 token 提取逻辑。
+// 使用运行时生成的 synthetic JWT，避免把抓取到的真实形态 credential fixture 固化进仓库。
 func TestJwxtAppTokenRe(t *testing.T) {
-	const realSample = `<script>
+	want := syntheticJWTFixture()
+	sample := `<script>
 var __vpn_hostname_data = "vpncas.ahut.edu.cn";
 </script>
-<script src="/wengine-vpn/js/main.js?ver=20230223-14" charset="utf-8"></script> <script language='javascript'>vpn_eval((function(){
-window.location.href='//jwxtapp.ahut.edu.cn/sjd/#/casLogin?token=eyJhbGciOiJIUzUxMiJ9.eyJhdWQiOiIyNDkwNzQ1MDYiLCJleHAiOjE3ODU2NTU1ODQyMTksImlhdCI6MTc4NTY0MTE4NDIxOX0.aWIvc53tiPYC87SnrLDvYBGRP-flBkta4KwlTBqeMhTEvAwyMqsS1U3wHk8OyF3w3woBCUdEXvzbo8eHr0nM5Q&userType=2&toMenu=null&ywid=null&toParamId=null'
+<script src="/wengine-vpn/js/main.js?ver=synthetic" charset="utf-8"></script> <script language='javascript'>vpn_eval((function(){
+window.location.href='//jwxtapp.ahut.edu.cn/sjd/#/casLogin?token=` + want + `&userType=2&toMenu=null&ywid=null&toParamId=null'
 
 }
 ).toString().slice(12, -2),"");</script>`
 
-	m := jwxtAppTokenRe.FindStringSubmatch(realSample)
+	m := jwxtAppTokenRe.FindStringSubmatch(sample)
 	if len(m) < 2 {
 		t.Fatal("未提取到 token")
 	}
-	want := "eyJhbGciOiJIUzUxMiJ9.eyJhdWQiOiIyNDkwNzQ1MDYiLCJleHAiOjE3ODU2NTU1ODQyMTksImlhdCI6MTc4NTY0MTE4NDIxOX0.aWIvc53tiPYC87SnrLDvYBGRP-flBkta4KwlTBqeMhTEvAwyMqsS1U3wHk8OyF3w3woBCUdEXvzbo8eHr0nM5Q"
 	if m[1] != want {
 		t.Errorf("token 提取错误\ngot  %s\nwant %s", m[1], want)
 	}
@@ -183,16 +191,17 @@ func TestBuildJwxtVPNURL(t *testing.T) {
 }
 
 func TestExtractIdToken(t *testing.T) {
-	payload := `{"idToken":"eyJhbGciOiJSUzUxMiJ9.abc.def"}`
-	header := "eyJhbGciOiJIUzUxMiJ9"
+	want := syntheticJWTFixture()
+	payload := `{"idToken":"` + want + `"}`
+	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"HS512"}`))
 	encodedPayload := base64.RawURLEncoding.EncodeToString([]byte(payload))
-	ticket := header + "." + encodedPayload + ".sig"
+	ticket := header + "." + encodedPayload + ".synthetic-signature"
 
 	idToken, err := cas.ExtractIdToken(ticket)
 	if err != nil {
 		t.Fatalf("extractIdToken err: %v", err)
 	}
-	if idToken != "eyJhbGciOiJSUzUxMiJ9.abc.def" {
+	if idToken != want {
 		t.Errorf("idToken = %q", idToken)
 	}
 }

@@ -63,7 +63,9 @@ export default function Comments() {
   }
 
   const handleDelete = async (windowId: number, id: number) => {
-    if (!confirm('确定删除该评论？')) return
+    if (!confirm('确定删除该评论？')) {
+      return
+    }
     setOperating(id)
     try {
       await deleteComment(windowId, id)
@@ -112,8 +114,12 @@ export default function Comments() {
       label: '状态',
       className: 'w-20',
       render: (row) => {
-        if (row.status === 0) return <StatusBadge variant="warning">待审核</StatusBadge>
-        if (row.status === 1) return <StatusBadge variant="success">已通过</StatusBadge>
+        if (row.status === 0) {
+          return <StatusBadge variant="warning">待审核</StatusBadge>
+        }
+        if (row.status === 1) {
+          return <StatusBadge variant="success">已通过</StatusBadge>
+        }
         return <StatusBadge variant="danger">已拒绝</StatusBadge>
       },
     },

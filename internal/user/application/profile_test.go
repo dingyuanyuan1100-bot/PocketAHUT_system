@@ -7,8 +7,9 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/user/domain"
-	"github.com/stretchr/testify/require"
+	"github.com/domye/campus/pkg/apperror"
 	userDB "github.com/domye/campus/storage/database/user"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
 
@@ -124,17 +125,17 @@ func TestChangePasswordSuccess(t *testing.T) {
 func TestChangePasswordInvalidUserID(t *testing.T) {
 	svc, _, _, _, _, _, _ := newTestService(t)
 	err := svc.ChangePassword(context.Background(), "abc", &domain.ChangePasswordRequest{})
-	require.EqualError(t, err, "用户ID无效")
+	assertAppError(t, err, apperror.ErrCodeInvalidUserID, "用户ID无效")
 }
 
 func TestChangePasswordUserNotFound(t *testing.T) {
 	svc, _, userRepo, _, _, _, _ := newTestService(t)
 	userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
-		return nil, errors.New("not found")
+		return nil, gorm.ErrRecordNotFound
 	}
 
 	err := svc.ChangePassword(context.Background(), "9", &domain.ChangePasswordRequest{NewPassword: "newpass123"})
-	require.EqualError(t, err, "用户不存在")
+	assertAppError(t, err, apperror.ErrCodeNotFound, "用户不存在")
 }
 
 func TestChangePasswordOldPasswordRequired(t *testing.T) {
@@ -144,7 +145,7 @@ func TestChangePasswordOldPasswordRequired(t *testing.T) {
 	}
 
 	err := svc.ChangePassword(context.Background(), "5", &domain.ChangePasswordRequest{NewPassword: "newpass123"})
-	require.EqualError(t, err, "请输入旧密码")
+	assertAppError(t, err, apperror.ErrCodeMissingParam, "请输入旧密码")
 }
 
 func TestChangePasswordWrongOldPassword(t *testing.T) {
@@ -154,7 +155,34 @@ func TestChangePasswordWrongOldPassword(t *testing.T) {
 	}
 
 	err := svc.ChangePassword(context.Background(), "5", &domain.ChangePasswordRequest{OldPassword: "wrong", NewPassword: "newpass123"})
-	require.EqualError(t, err, "旧密码错误")
+	assertAppError(t, err, apperror.ErrCodeInvalidParam, "旧密码错误")
+}
+
+func TestChangePasswordUserLookupDBErrorPreservesCause(t *testing.T) {
+	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	cause := errors.New("db down")
+	userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
+		return nil, cause
+	}
+
+	err := svc.ChangePassword(context.Background(), "5", &domain.ChangePasswordRequest{NewPassword: "newpass123"})
+	appErr := assertAppError(t, err, apperror.ErrCodeDBError, "读取用户失败")
+	require.ErrorIs(t, appErr, cause)
+}
+
+func TestChangePasswordUpdateDBErrorPreservesCause(t *testing.T) {
+	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
+		return &userDB.User{ID: 5, Password: nil}, nil
+	}
+	cause := errors.New("db down")
+	userRepo.onUpdatePassword = func(ctx context.Context, userID int, hashedPassword string) error {
+		return cause
+	}
+
+	err := svc.ChangePassword(context.Background(), "5", &domain.ChangePasswordRequest{NewPassword: "newpass123"})
+	appErr := assertAppError(t, err, apperror.ErrCodeDBError, "更新密码失败")
+	require.ErrorIs(t, appErr, cause)
 }
 
 func TestChangePasswordFirstTimeWeChatUserNoOldPassword(t *testing.T) {
@@ -189,22 +217,31 @@ func TestForgotPasswordResetSuccess(t *testing.T) {
 
 func TestForgotPasswordResetVerifyCodeFailed(t *testing.T) {
 	svc, _, _, _, _, _, _ := newTestService(t)
-	// 未预置验证码
+	// 未预置验证码 → 已过期/不存在，而不是内部故障。
 	err := svc.ForgotPasswordReset(context.Background(), &domain.ForgotPasswordResetRequest{
 		Email: "user@example.com", VerifyCode: "000000", NewPassword: "newpass123",
 	})
-	require.Error(t, err)
+	assertAppError(t, err, apperror.ErrCodeVerifyCodeExpired, "验证码已过期")
 }
 
 func TestForgotPasswordResetUnregistered(t *testing.T) {
 	svc, _, userRepo, _, _, _, kvRepo := newTestService(t)
 	storeEmailCode(t, kvRepo, "ghost@example.com", "123456")
 	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*userDB.User, error) {
-		return nil, errors.New("not found")
+		return nil, gorm.ErrRecordNotFound
 	}
 
 	err := svc.ForgotPasswordReset(context.Background(), &domain.ForgotPasswordResetRequest{
 		Email: "ghost@example.com", VerifyCode: "123456", NewPassword: "newpass123",
 	})
-	require.EqualError(t, err, "该邮箱未注册")
+	assertAppError(t, err, apperror.ErrCodeNotFound, "该邮箱未注册")
+}
+
+func assertAppError(t *testing.T, err error, code apperror.ErrorCode, message string) *apperror.AppError {
+	t.Helper()
+	var appErr *apperror.AppError
+	require.ErrorAs(t, err, &appErr)
+	require.Equal(t, code, appErr.Code)
+	require.Equal(t, message, appErr.Message)
+	return appErr
 }

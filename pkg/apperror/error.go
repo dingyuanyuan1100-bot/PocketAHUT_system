@@ -106,7 +106,7 @@ func HTTPStatusToErrorCode(status int) ErrorCode {
 // CodeToHttpStatus 将业务错误码映射为 HTTP 状态码
 func CodeToHttpStatus(code ErrorCode) int {
 	switch code {
-	case ErrCodeBadRequest, ErrCodeInvalidParam, ErrCodeMissingParam, ErrCodeInvalidUserID:
+	case ErrCodeBadRequest, ErrCodeInvalidParam, ErrCodeMissingParam, ErrCodeInvalidUserID, ErrCodeVerifyCodeInvalid, ErrCodeVerifyCodeExpired:
 		return http.StatusBadRequest
 	case ErrCodeUnauthorized, ErrCodeTokenExpired, ErrCodeTokenInvalid:
 		return http.StatusUnauthorized

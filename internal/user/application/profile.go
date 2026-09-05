@@ -7,9 +7,12 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/domye/campus/internal/mail"
 	"github.com/domye/campus/internal/user/domain"
+	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/password"
 	"github.com/domye/campus/pkg/strutil"
+	"gorm.io/gorm"
 )
 
 // ---------- 用户查询 ----------
@@ -60,10 +63,10 @@ func (s *Service) UpdateProfile(ctx context.Context, userID string, req *domain.
 func (s *Service) updatePasswordAndRevoke(ctx context.Context, userID int, newPassword, errMsg string) error {
 	hashedPassword, err := password.HashPassword(newPassword)
 	if err != nil {
-		return fmt.Errorf("密码加密失败: %w", err)
+		return apperror.WrapAppError(apperror.ErrCodeInternal, "密码处理失败", err)
 	}
 	if err := s.userRepo.UpdateUserPassword(ctx, userID, hashedPassword); err != nil {
-		return fmt.Errorf("%s: %w", errMsg, err)
+		return apperror.WrapAppError(apperror.ErrCodeDBError, errMsg, err)
 	}
 	s.revokeUserSessionsAfterPasswordChange(ctx, userID)
 	return nil
@@ -73,20 +76,23 @@ func (s *Service) updatePasswordAndRevoke(ctx context.Context, userID int, newPa
 func (s *Service) ChangePassword(ctx context.Context, userID string, req *domain.ChangePasswordRequest) error {
 	uid, err := strconv.Atoi(userID)
 	if err != nil {
-		return errors.New("用户ID无效")
+		return apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID无效")
 	}
 
 	user, err := s.userRepo.GetUserByID(ctx, userID)
 	if err != nil {
-		return errors.New("用户不存在")
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return apperror.NewAppError(apperror.ErrCodeNotFound, "用户不存在")
+		}
+		return apperror.WrapAppError(apperror.ErrCodeDBError, "读取用户失败", err)
 	}
 
 	if user.Password != nil {
 		if req.OldPassword == "" {
-			return errors.New("请输入旧密码")
+			return apperror.NewAppError(apperror.ErrCodeMissingParam, "请输入旧密码")
 		}
 		if !password.CheckPassword(req.OldPassword, *user.Password) {
-			return errors.New("旧密码错误")
+			return apperror.NewAppError(apperror.ErrCodeInvalidParam, "旧密码错误")
 		}
 	}
 
@@ -99,12 +105,22 @@ func (s *Service) ChangePassword(ctx context.Context, userID string, req *domain
 // ForgotPasswordReset resets the password after verifying the email code.
 func (s *Service) ForgotPasswordReset(ctx context.Context, req *domain.ForgotPasswordResetRequest) error {
 	if err := s.mailSvc.VerifyEmailCode(ctx, req.Email, req.VerifyCode); err != nil {
-		return err
+		switch {
+		case errors.Is(err, mail.ErrVerificationCodeInvalid):
+			return apperror.NewAppError(apperror.ErrCodeVerifyCodeInvalid, err.Error())
+		case errors.Is(err, mail.ErrVerificationCodeExpired):
+			return apperror.NewAppError(apperror.ErrCodeVerifyCodeExpired, err.Error())
+		default:
+			return apperror.WrapAppError(apperror.ErrCodeInternal, "验证码验证失败", err)
+		}
 	}
 
 	user, err := s.userRepo.GetUserByEmail(ctx, req.Email)
 	if err != nil {
-		return errors.New("该邮箱未注册")
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return apperror.NewAppError(apperror.ErrCodeNotFound, "该邮箱未注册")
+		}
+		return apperror.WrapAppError(apperror.ErrCodeDBError, "读取用户失败", err)
 	}
 
 	if err := s.updatePasswordAndRevoke(ctx, user.ID, req.NewPassword, "重置密码失败"); err != nil {
