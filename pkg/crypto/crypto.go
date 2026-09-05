@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"io"
 )
 
@@ -32,13 +33,13 @@ func EncryptSecret(plaintext string, key []byte) (string, error) {
 	return base64.StdEncoding.EncodeToString(ciphertext), nil
 }
 
-// DecryptSecret 使用 AES-256-GCM 解密数据
-// 输入为 base64(nonce + ciphertext)，若解密失败则原样返回（兼容已有明文数据）
+// DecryptSecret 使用 AES-256-GCM 严格解密数据。
+// 输入必须是 EncryptSecret 生成的 base64(nonce + ciphertext)；格式错误或
+// GCM authentication 失败均返回 error，不得把攻击者/损坏数据静默当作明文。
 func DecryptSecret(encrypted string, key []byte) (string, error) {
 	ciphertext, err := base64.StdEncoding.DecodeString(encrypted)
 	if err != nil {
-		// 非 base64 编码，视为未加密的明文（兼容迁移期）
-		return encrypted, nil
+		return "", err
 	}
 
 	block, err := aes.NewCipher(key)
@@ -53,15 +54,13 @@ func DecryptSecret(encrypted string, key []byte) (string, error) {
 
 	nonceSize := gcm.NonceSize()
 	if len(ciphertext) < nonceSize {
-		// 太短，不是有效的密文，视为明文（兼容迁移期）
-		return encrypted, nil
+		return "", fmt.Errorf("ciphertext shorter than nonce: %d < %d", len(ciphertext), nonceSize)
 	}
 
 	nonce, ciphertext := ciphertext[:nonceSize], ciphertext[nonceSize:]
 	plaintext, err := gcm.Open(nil, nonce, ciphertext, nil)
 	if err != nil {
-		// GCM 认证失败，视为未加密的明文（兼容迁移期）
-		return encrypted, nil
+		return "", err
 	}
 
 	return string(plaintext), nil
