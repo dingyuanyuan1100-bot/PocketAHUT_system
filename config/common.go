@@ -44,7 +44,8 @@ type AuthConfig struct {
 }
 
 type DormConfig struct {
-	TaskID string `toml:"task_id"`
+	TaskID    string `toml:"task_id"`
+	BasicAuth string `toml:"basic_auth"`
 }
 
 type DatabaseConfig struct {
@@ -182,6 +183,9 @@ func validateConfig(cfg Config) error {
 	}
 	if cfg.Dorm.TaskID == "" {
 		missing = append(missing, "dorm.task_id")
+	}
+	if cfg.Dorm.BasicAuth == "" {
+		missing = append(missing, "dorm.basic_auth")
 	}
 	if cfg.Database.DSN == "" {
 		missing = append(missing, "database.dsn")

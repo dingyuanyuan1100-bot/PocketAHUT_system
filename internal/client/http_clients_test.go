@@ -7,10 +7,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/domye/campus/pkg/constants"
-	"github.com/domye/campus/pkg/password"
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	laundryDomain "github.com/domye/campus/internal/laundry/domain"
+	"github.com/domye/campus/pkg/password"
 	"github.com/go-resty/resty/v2"
 	"github.com/stretchr/testify/require"
 )
@@ -108,7 +107,7 @@ func TestDormLoginSendsFormDataAndRequiresRefreshToken(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, http.MethodPost, r.Method)
 		require.Equal(t, "/api/flySource-auth/oauth/token", r.URL.Path)
-		require.Equal(t, constants.DormBasicAuth, r.Header.Get("Authorization"))
+		require.Equal(t, "Basic test-provider-client", r.Header.Get("Authorization"))
 		require.NoError(t, r.ParseForm())
 		require.Equal(t, "student", r.Form.Get("username"))
 		require.Equal(t, password.MD5Hash("secret"), r.Form.Get("password"))
@@ -118,7 +117,7 @@ func TestDormLoginSendsFormDataAndRequiresRefreshToken(t *testing.T) {
 		_, _ = w.Write([]byte(`{"refresh_token":"refresh-token","username":"student","nick_name":"tester","expires_in":3600}`))
 	}))
 	defer server.Close()
-	c := DormClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
+	c := DormClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL)), basicAuth: "Basic test-provider-client"}
 
 	resp, err := c.DormLogin(context.Background(), "student", "secret")
 
@@ -135,7 +134,7 @@ func TestDormLoginUsesErrorMessageFromErrorResponse(t *testing.T) {
 		_, _ = w.Write([]byte(`{"msg":"bad credentials"}`))
 	}))
 	defer server.Close()
-	c := DormClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
+	c := DormClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL)), basicAuth: "Basic test-provider-client"}
 
 	resp, err := c.DormLogin(context.Background(), "student", "wrong")
 
@@ -154,7 +153,7 @@ func TestDormDoSignedRequestAddsAuthSignQueryAndDecodesResult(t *testing.T) {
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	}))
 	defer server.Close()
-	c := DormClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
+	c := DormClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL)), basicAuth: "Basic test-provider-client"}
 	var result map[string]bool
 
 	status, err := c.DoSignedRequest(context.Background(), "token-1", "GET", "/api/task", map[string]string{"page": "1"}, nil, &result)

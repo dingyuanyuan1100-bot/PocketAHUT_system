@@ -44,8 +44,6 @@ const (
 	DormBaseURL = "https://xskq.ahut.edu.cn"
 	// DormLoginURL 晚寝系统登录地址
 	DormLoginURL = DormBaseURL + "/api/flySource-auth/oauth/token"
-	// DormBasicAuth 固定 Basic 认证头
-	DormBasicAuth = "Basic Zmx5c291cmNlX3dpc2VfYXBwOkRBNzg4YXNkVURqbmFzZF9mbHlzb3VyY2VfZHNkYWREQUlVaXV3cWU="
 	// DormApiLogURL API日志地址
 	DormApiLogURL = DormBaseURL + "/api/flySource-base/apiLog/save?menuTitle=%E6%99%9A%E5%AE%BF%E7%AD%BE%E5%88%B0"
 )

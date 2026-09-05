@@ -137,6 +137,17 @@ func TestGetArticleContent_Direct(t *testing.T) {
 }
 
 // TestGetArticleContent_DirectError 直连上游失败时错误向上返回。
+func TestGetArticleContentRejectsDisallowedURLBeforeFetch(t *testing.T) {
+	client := resty.New().SetTransport(testutil.ErrRoundTripper{}).SetTimeout(5 * time.Second)
+	s := &Service{client: client, cacheRepo: &fakeNewsCache{}}
+
+	content, err := s.GetArticleContent(context.Background(), "http://127.0.0.1:8080/internal", "u1")
+
+	require.Error(t, err)
+	require.Nil(t, content)
+	require.Contains(t, err.Error(), "文章URL")
+}
+
 func TestGetArticleContent_DirectError(t *testing.T) {
 	client := resty.New().SetTransport(testutil.ErrRoundTripper{}).SetTimeout(5 * time.Second)
 	s := &Service{client: client, cacheRepo: &fakeNewsCache{}}

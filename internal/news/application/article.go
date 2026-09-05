@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/url"
-	"strings"
 
 	newsdomain "github.com/domye/campus/internal/news/domain"
 	"github.com/domye/campus/internal/news/infrastructure/parser"
@@ -18,7 +17,12 @@ import (
 // GetArticleContent 获取文章正文，缓存区分 VPN 和直连来源
 // userID 为空或未绑定 VPN 时走直连；已绑定 VPN 的 jwc 文章走 VPN 代理
 func (s *Service) GetArticleContent(ctx context.Context, articleURL string, userID string) (*ArticleContent, error) {
-	viaVPN := s.vpnClient != nil && strings.Contains(articleURL, "jwc.ahut.edu.cn/new-article.jsp") && userID != ""
+	parsedArticleURL, parseErr := newsdomain.ParseAllowedArticleURL(articleURL)
+	if parseErr != nil {
+		return nil, parseErr
+	}
+	articleURL = parsedArticleURL.String()
+	viaVPN := s.vpnClient != nil && parsedArticleURL.Hostname() == "jwc.ahut.edu.cn" && parsedArticleURL.Path == "/new-article.jsp" && userID != ""
 
 	urlHash := password.MD5Hash(articleURL)
 

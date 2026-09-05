@@ -92,7 +92,7 @@ func main() {
 		IdleConnTimeout:     90 * time.Second,
 	}
 
-	clientFactory, err := client.NewClientFactory(sharedTransport, cfg.Client.HTTPProxy)
+	clientFactory, err := client.NewClientFactory(sharedTransport, cfg.Client.HTTPProxy, cfg.Dorm.BasicAuth)
 	if err != nil {
 		logger.FatalLog("初始化客户端工厂失败: " + err.Error())
 		return

@@ -12,6 +12,8 @@ admin_secret = "replace-with-a-secure-admin-secret"
 
 [dorm]
 task_id = ""
+# Provider OAuth client Authorization header. Keep the real value only in deployment config/secrets.
+basic_auth = ""
 
 [database]
 dsn = "root:password@tcp(127.0.0.1:5432)"
