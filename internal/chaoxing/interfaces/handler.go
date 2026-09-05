@@ -36,7 +36,7 @@ func (h *Handler) GetCourses(c *gin.Context) {
 
 	result, err := h.svc.GetCourses(c.Request.Context(), userID)
 	if err != nil {
-		response.FailUpstream(c, err, "获取课程列表失败: "+err.Error())
+		response.FailUpstream(c, err, "获取课程列表失败")
 		return
 	}
 	response.Success(c, result)
@@ -60,7 +60,7 @@ func (h *Handler) GetWorks(c *gin.Context) {
 
 	result, err := h.svc.GetWorks(c.Request.Context(), userID)
 	if err != nil {
-		response.FailUpstream(c, err, "获取作业列表失败: "+err.Error())
+		response.FailUpstream(c, err, "获取作业列表失败")
 		return
 	}
 	response.Success(c, result)
@@ -84,7 +84,7 @@ func (h *Handler) GetUnfinished(c *gin.Context) {
 
 	result, err := h.svc.GetUnfinishedWorks(c.Request.Context(), userID)
 	if err != nil {
-		response.FailUpstream(c, err, "获取未完成作业失败: "+err.Error())
+		response.FailUpstream(c, err, "获取未完成作业失败")
 		return
 	}
 	response.Success(c, result)
@@ -112,7 +112,7 @@ func (h *Handler) GetCourseWorks(c *gin.Context) {
 	result, err := h.svc.GetCourseWorks(c.Request.Context(), userID,
 		c.Query("courseId"), c.Query("classId"), c.Query("cpi"))
 	if err != nil {
-		response.FailUpstream(c, err, "获取课程作业失败: "+err.Error())
+		response.FailUpstream(c, err, "获取课程作业失败")
 		return
 	}
 	response.Success(c, result)

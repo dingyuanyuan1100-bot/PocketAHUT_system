@@ -39,7 +39,7 @@ func (h *Handler) GetArticle(c *gin.Context) {
 
 	content, err := h.svc.GetArticleContent(c.Request.Context(), articleURL, userID)
 	if err != nil {
-		response.FailUpstream(c, err, err.Error())
+		response.FailUpstream(c, err, "获取文章失败")
 		return
 	}
 
@@ -67,7 +67,7 @@ func (h *Handler) GetNews(c *gin.Context) {
 	}
 
 	if err != nil {
-		response.FailUpstream(c, err, err.Error())
+		response.FailUpstream(c, err, "获取新闻失败")
 		return
 	}
 

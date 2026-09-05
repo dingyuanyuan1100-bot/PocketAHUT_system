@@ -40,7 +40,7 @@ func (h *Handler) GetAccountStatus(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	status, err := h.svc.GetAccountStatus(c.Request.Context(), userID)
 	if err != nil {
-		response.FailUpstream(c, err, "查询失败: "+err.Error())
+		response.FailUpstream(c, err, "查询失败")
 		return
 	}
 	response.Success(c, status)
@@ -57,7 +57,7 @@ func (h *Handler) GetLoginHistory(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	items, err := h.svc.GetLoginHistory(c.Request.Context(), userID)
 	if err != nil {
-		response.FailUpstream(c, err, "查询失败: "+err.Error())
+		response.FailUpstream(c, err, "查询失败")
 		return
 	}
 	response.Success(c, items)
@@ -74,7 +74,7 @@ func (h *Handler) GetOnlineDevices(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	devices, err := h.svc.GetOnlineDevices(c.Request.Context(), userID)
 	if err != nil {
-		response.FailUpstream(c, err, "查询失败: "+err.Error())
+		response.FailUpstream(c, err, "查询失败")
 		return
 	}
 	response.Success(c, devices)
@@ -91,7 +91,7 @@ func (h *Handler) GetBoundDevices(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	devices, err := h.svc.GetBoundDevices(c.Request.Context(), userID)
 	if err != nil {
-		response.FailUpstream(c, err, "查询失败: "+err.Error())
+		response.FailUpstream(c, err, "查询失败")
 		return
 	}
 	response.Success(c, devices)

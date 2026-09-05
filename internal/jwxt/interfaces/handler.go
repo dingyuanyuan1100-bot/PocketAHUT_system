@@ -21,12 +21,11 @@ func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 
-
 // querySchedule 公共实体课表查询响应：调用 service 并返回结构化结果。
 func (h *Handler) querySchedule(c *gin.Context, fn func() ([]application.JwxtScheduleTableItem, error)) {
 	items, err := fn()
 	if err != nil {
-		response.FailUpstream(c, err, "查询失败: "+err.Error())
+		response.FailUpstream(c, err, "查询失败")
 		return
 	}
 	response.Success(c, items)
@@ -55,7 +54,7 @@ func (h *Handler) GetJwxtTextbooks(c *gin.Context) {
 
 	items, err := h.svc.GetJwxtTextbooks(c.Request.Context(), userID, req)
 	if err != nil {
-		response.FailUpstream(c, err, "查询失败: "+err.Error())
+		response.FailUpstream(c, err, "查询失败")
 		return
 	}
 
@@ -85,7 +84,7 @@ func (h *Handler) GetJwxtGrades(c *gin.Context) {
 
 	grades, err := h.svc.GetJwxtGradesWithPlan(c.Request.Context(), userID, req)
 	if err != nil {
-		response.FailUpstream(c, err, "查询失败: "+err.Error())
+		response.FailUpstream(c, err, "查询失败")
 		return
 	}
 
@@ -118,7 +117,7 @@ func (h *Handler) GetJwxtGradeDetail(c *gin.Context) {
 
 	detail, err := h.svc.GetJwxtGradeDetail(c.Request.Context(), userID, req)
 	if err != nil {
-		response.FailUpstream(c, err, "查询失败: "+err.Error())
+		response.FailUpstream(c, err, "查询失败")
 		return
 	}
 
@@ -144,7 +143,7 @@ func (h *Handler) GetJwxtExamSchedule(c *gin.Context) {
 	}
 	grade, err := h.svc.GetJwxtExamSchedule(c.Request.Context(), userID, req)
 	if err != nil {
-		response.FailUpstream(c, err, "查询失败: "+err.Error())
+		response.FailUpstream(c, err, "查询失败")
 		return
 	}
 	response.Success(c, grade)
@@ -175,7 +174,7 @@ func (h *Handler) GetJwxtTrainingPlan(c *gin.Context) {
 
 	all, err := h.svc.GetJwxtTrainingPlan(c.Request.Context(), userID, filter)
 	if err != nil {
-		response.FailUpstream(c, err, "查询失败: "+err.Error())
+		response.FailUpstream(c, err, "查询失败")
 		return
 	}
 
@@ -204,7 +203,7 @@ func (h *Handler) GetJwxtMySchedule(c *gin.Context) {
 	}
 	allList, err := h.svc.GetJwxtMySchedule(c.Request.Context(), userID, req)
 	if err != nil {
-		response.FailUpstream(c, err, "查询失败: "+err.Error())
+		response.FailUpstream(c, err, "查询失败")
 		return
 	}
 	response.Success(c, allList)
@@ -227,7 +226,7 @@ func (h *Handler) GetJwxtRankingProof(c *gin.Context) {
 
 	result, err := h.svc.GetJwxtRankingProof(c.Request.Context(), userID, dyz)
 	if err != nil {
-		response.FailUpstream(c, err, "查询失败: "+err.Error())
+		response.FailUpstream(c, err, "查询失败")
 		return
 	}
 
@@ -252,7 +251,7 @@ func (h *Handler) GetJwxtAppGrades(c *gin.Context) {
 	}
 	result, err := h.svc.QueryJwxtAppGrade(c.Request.Context(), userID, semester)
 	if err != nil {
-		response.FailUpstream(c, err, "查询失败: "+err.Error())
+		response.FailUpstream(c, err, "查询失败")
 		return
 	}
 	response.Success(c, result)
@@ -405,7 +404,7 @@ func (h *Handler) GetJwxtAppSchedule(c *gin.Context) {
 	}
 	result, err := h.svc.QueryJwxtAppSchedule(c.Request.Context(), userID, semester)
 	if err != nil {
-		response.FailUpstream(c, err, "查询失败: "+err.Error())
+		response.FailUpstream(c, err, "查询失败")
 		return
 	}
 	response.Success(c, result)
@@ -437,7 +436,7 @@ func (h *Handler) GetJwxtAppIdleClassroom(c *gin.Context) {
 
 	result, err := h.svc.QueryJwxtAppIdleClassroom(c.Request.Context(), userID, params)
 	if err != nil {
-		response.FailUpstream(c, err, "查询失败: "+err.Error())
+		response.FailUpstream(c, err, "查询失败")
 		return
 	}
 	response.Success(c, result)
@@ -470,10 +469,8 @@ func (h *Handler) GetJwxtIdleClassroom(c *gin.Context) {
 
 	result, err := h.svc.GetJwxtIdleClassroom(c.Request.Context(), userID, req)
 	if err != nil {
-		response.FailUpstream(c, err, "查询失败: "+err.Error())
+		response.FailUpstream(c, err, "查询失败")
 		return
 	}
 	response.Success(c, result)
 }
-
-
