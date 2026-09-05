@@ -37,7 +37,9 @@ export default function MonitoredPaths() {
   }, [editingId])
 
   const handleAdd = async () => {
-    if (!newPath.trim()) return
+    if (!newPath.trim()) {
+      return
+    }
     setSaving(true)
     try {
       await createMonitoredPath({ path: newPath.trim(), note: newNote.trim() })
@@ -73,8 +75,12 @@ export default function MonitoredPaths() {
   const saveNote = async (id: number, path: string) => {
     setEditingId(null)
     const item = paths.find(p => p.id === id)
-    if (!item) return
-    if (editNote === (item.note ?? '')) return  // 无变化
+    if (!item) {
+      return
+    }
+    if (editNote === (item.note ?? '')) {
+      return
+    } // 无变化
     try {
       await updateMonitoredPath(id, { path, note: editNote })
       load()
@@ -152,8 +158,12 @@ export default function MonitoredPaths() {
                     onChange={(e) => setEditNote(e.target.value)}
                     onBlur={() => saveNote(item.id, item.path)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') saveNote(item.id, item.path)
-                      if (e.key === 'Escape') cancelEditNote()
+                      if (e.key === 'Enter') {
+                        saveNote(item.id, item.path)
+                      }
+                      if (e.key === 'Escape') {
+                        cancelEditNote()
+                      }
                     }}
                     className="w-36 px-2 py-0.5 bg-white border border-[#e9ecef] rounded text-xs text-[#212529] outline-none focus:border-[#FF7FAC]"
                     onClick={(e) => e.stopPropagation()}

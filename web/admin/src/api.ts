@@ -286,7 +286,7 @@ export interface CommentRow {
 }
 
 export async function fetchComments(page = 1, size = 20, status?: number): Promise<Paginated<CommentRow>> {
-  const params: Record<string, any> = { page, size }
+  const params: Record<string, unknown> = { page, size }
   if (status !== undefined) {params.status = status}
   const { data } = await api.get('/comments', { params })
   return data.data
@@ -316,11 +316,17 @@ export async function fetchNotifications(page = 1, size = 20, status?: string): 
   return data.data
 }
 
-export async function createNotification(body: Record<string, any>): Promise<void> {
+export interface NotificationPayload {
+  title: string
+  content: string
+  status: string
+}
+
+export async function createNotification(body: NotificationPayload): Promise<void> {
   await api.post('/notification', body)
 }
 
-export async function updateNotification(id: number, body: Record<string, any>): Promise<void> {
+export async function updateNotification(id: number, body: NotificationPayload): Promise<void> {
   await api.put(`/notification/${id}`, body)
 }
 
