@@ -8,10 +8,15 @@ import (
 
 type Module struct{}
 
-func (m Module) Register(ctx *di.Context) []router.Registrant {
-	return []router.Registrant{jwxtIF.Provide(ctx.Services.JwxtSvc)}
+func (Module) Metadata() di.ModuleMetadata {
+	return di.ModuleMetadata{
+		ID: "jwxt", OwnerPath: "internal/jwxt",
+		Access:     []di.AccessScope{di.AccessAuthenticated},
+		DataScopes: []di.DataScope{di.DataUserBound, di.DataCredential},
+		Effects:    []di.EffectClass{di.EffectRead},
+	}
 }
 
-func init() {
-	di.Register(Module{})
+func (m Module) Register(ctx *di.Context) []router.Registrant {
+	return []router.Registrant{jwxtIF.Provide(ctx.Services.JwxtSvc)}
 }

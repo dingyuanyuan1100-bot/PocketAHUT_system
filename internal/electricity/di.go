@@ -8,10 +8,15 @@ import (
 
 type Module struct{}
 
-func (m Module) Register(ctx *di.Context) []router.Registrant {
-	return []router.Registrant{electricityIF.Provide(ctx.Services.ElectricitySvc)}
+func (Module) Metadata() di.ModuleMetadata {
+	return di.ModuleMetadata{
+		ID: "electricity", OwnerPath: "internal/electricity",
+		Access:     []di.AccessScope{di.AccessAuthenticated},
+		DataScopes: []di.DataScope{di.DataUserBound},
+		Effects:    []di.EffectClass{di.EffectRead, di.EffectUpstreamMutation},
+	}
 }
 
-func init() {
-	di.Register(Module{})
+func (m Module) Register(ctx *di.Context) []router.Registrant {
+	return []router.Registrant{electricityIF.Provide(ctx.Services.ElectricitySvc)}
 }

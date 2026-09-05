@@ -8,6 +8,15 @@ import (
 
 type Module struct{}
 
+func (Module) Metadata() di.ModuleMetadata {
+	return di.ModuleMetadata{
+		ID: "wise", OwnerPath: "internal/wise",
+		Access:     []di.AccessScope{di.AccessAuthenticated},
+		DataScopes: []di.DataScope{di.DataUserBound, di.DataCredential},
+		Effects:    []di.EffectClass{di.EffectRead, di.EffectUpstreamMutation},
+	}
+}
+
 func (m Module) Register(ctx *di.Context) []router.Registrant {
 	return []router.Registrant{
 		wiseIF.Provide(
@@ -18,8 +27,4 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 			ctx.Repos.ExtSysUserCred,
 		),
 	}
-}
-
-func init() {
-	di.Register(Module{})
 }
