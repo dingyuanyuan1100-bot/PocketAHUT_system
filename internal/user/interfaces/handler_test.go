@@ -19,15 +19,15 @@ import (
 	userApp "github.com/domye/campus/internal/user/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/password"
-	"github.com/go-redis/redis/v8"
-	"github.com/gin-gonic/gin"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	userDB "github.com/domye/campus/storage/database/user"
 	storageRedis "github.com/domye/campus/storage/redis"
 	mailStorage "github.com/domye/campus/storage/redis/mail"
-
+	"github.com/gin-gonic/gin"
+	"github.com/go-redis/redis/v8"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 // TestMain 初始化配置：RegisterRoutes 构造 Auth/限流中间件时依赖 config.GetConfig()。
@@ -235,8 +235,8 @@ var _ extSysUserDB.ExtUserRepoInterface = (*stubExtSysUserRepo)(nil)
 // stubMailGateway 不真正发信的邮件网关替身。
 type stubMailGateway struct{}
 
-func (g *stubMailGateway) Send(context.Context, client.MailMessage) error               { return nil }
-func (g *stubMailGateway) Close(context.Context) error                                  { return nil }
+func (g *stubMailGateway) Send(context.Context, client.MailMessage) error { return nil }
+func (g *stubMailGateway) Close(context.Context) error                    { return nil }
 
 var _ client.MailGateway = (*stubMailGateway)(nil)
 
@@ -630,7 +630,7 @@ func TestForgotPasswordReset_BadCode(t *testing.T) {
 	w, resp := perform(h.ForgotPasswordReset, http.MethodPost, "/auth/password/reset",
 		strings.NewReader(`{"email":"a@b.com","verify_code":"000000","new_password":"newpass123"}`))
 	require.Equal(t, http.StatusBadRequest, w.Code)
-	require.Equal(t, "BAD_REQUEST", resp.ErrorCode)
+	require.Equal(t, "VERIFY_CODE_EXPIRED", resp.ErrorCode)
 }
 
 // ---------- 微信登录/绑定 ----------
@@ -759,7 +759,50 @@ func TestChangePassword_WrongOldPassword(t *testing.T) {
 	w, resp := perform(h.ChangePassword, http.MethodPut, "/user/password",
 		strings.NewReader(`{"old_password":"wrong","new_password":"newpass123"}`))
 	require.Equal(t, http.StatusBadRequest, w.Code)
-	require.Equal(t, "BAD_REQUEST", resp.ErrorCode)
+	require.Equal(t, "INVALID_PARAM", resp.ErrorCode)
+}
+
+func TestChangePassword_MissingOldPassword(t *testing.T) {
+	h, _, userRepo, _, _, _, _ := newTestHandler(t)
+	hash, err := password.HashPassword("oldpass123")
+	require.NoError(t, err)
+	userRepo.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
+		return &userDB.User{ID: 1, Username: "alice", Password: &hash}, nil
+	}
+
+	w, resp := perform(h.ChangePassword, http.MethodPut, "/user/password",
+		strings.NewReader(`{"new_password":"newpass123"}`))
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.Equal(t, "MISSING_PARAM", resp.ErrorCode)
+}
+
+func TestChangePassword_UserNotFound(t *testing.T) {
+	h, _, userRepo, _, _, _, _ := newTestHandler(t)
+	userRepo.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
+		return nil, gorm.ErrRecordNotFound
+	}
+
+	w, resp := perform(h.ChangePassword, http.MethodPut, "/user/password",
+		strings.NewReader(`{"new_password":"newpass123"}`))
+	require.Equal(t, http.StatusNotFound, w.Code)
+	require.Equal(t, "NOT_FOUND", resp.ErrorCode)
+}
+
+func TestChangePassword_DBErrorDoesNotLeakCause(t *testing.T) {
+	h, _, userRepo, _, _, _, _ := newTestHandler(t)
+	userRepo.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
+		return &userDB.User{ID: 1, Username: "alice", Password: nil}, nil
+	}
+	userRepo.onUpdatePassword = func(context.Context, int, string) error {
+		return errors.New("db down: internal-dsn-detail")
+	}
+
+	w, resp := perform(h.ChangePassword, http.MethodPut, "/user/password",
+		strings.NewReader(`{"new_password":"newpass123"}`))
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+	require.Equal(t, "DB_ERROR", resp.ErrorCode)
+	require.Equal(t, "更新密码失败", resp.Message)
+	require.NotContains(t, resp.Message, "internal-dsn-detail")
 }
 
 func TestChangePassword_Unauthorized(t *testing.T) {

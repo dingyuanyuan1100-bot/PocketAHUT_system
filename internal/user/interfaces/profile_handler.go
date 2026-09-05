@@ -145,7 +145,7 @@ func (h *Handler) ChangePassword(c *gin.Context) {
 	}
 
 	if err := h.svc.ChangePassword(c.Request.Context(), userID, &req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBadRequest, err.Error()))
+		response.FailWithError(c, apperror.AsAppError(err))
 		return
 	}
 
