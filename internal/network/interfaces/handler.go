@@ -104,6 +104,7 @@ func (h *Handler) GetBoundDevices(c *gin.Context) {
 // @Security BearerAuth
 // @Param session_id body string true "会话 ID"
 // @Success 200 {object} response.Response{data=networkDomain.OfflineResult}
+// @Failure 502 {object} response.Response "上游离线操作结果未知，请刷新在线设备状态后再操作"
 // @Router /network/offline [post]
 func (h *Handler) ForceOffline(c *gin.Context) {
 	var req struct {

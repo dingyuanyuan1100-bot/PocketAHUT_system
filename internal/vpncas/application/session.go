@@ -58,6 +58,10 @@ type VpnProxyRequest struct {
 	URL      string
 	FormBody map[string]string
 	Headers  map[string]string
+	// Mutation declares semantic external effect. It is independent of HTTP method:
+	// some upstream systems encode mutations as GET endpoints. When true, only a
+	// transport failure returned after ProxyRequest dispatch is marked effect-unknown.
+	Mutation bool
 	// Cookies 调用方已持有的 VPN 会话 cookies（含目标系统同步结果）；nil 时 Proxy 内部 EnsureSession 获取。
 	// VPN 会话失效后自动丢弃并重登，不残留过期 cookies。
 	Cookies map[string]string

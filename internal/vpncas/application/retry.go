@@ -8,6 +8,7 @@ import (
 	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/operationoutcome"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
@@ -37,6 +38,9 @@ func (s *Service) Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error
 
 		body, err := s.vpnClient.ProxyRequest(ctx, req.Method, req.URL, vpnCookies, req.FormBody, req.Headers)
 		if err != nil {
+			if req.Mutation {
+				return nil, operationoutcome.MarkEffectUnknown(err)
+			}
 			return nil, err
 		}
 
