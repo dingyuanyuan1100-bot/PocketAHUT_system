@@ -5,8 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/stretchr/testify/require"
+	"github.com/domye/campus/pkg/apperror"
 	userDB "github.com/domye/campus/storage/database/user"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
 
@@ -37,7 +38,7 @@ func TestBindEmailInvalidUserID(t *testing.T) {
 	storeEmailCode(t, kvRepo, "new@example.com", "123456")
 
 	err := svc.BindEmail(context.Background(), "abc", "new@example.com", "123456")
-	require.EqualError(t, err, "用户ID无效")
+	require.ErrorContains(t, err, "用户ID无效")
 }
 
 func TestBindEmailDuplicateEmail(t *testing.T) {
@@ -48,7 +49,7 @@ func TestBindEmailDuplicateEmail(t *testing.T) {
 	}
 
 	err := svc.BindEmail(context.Background(), "5", "new@example.com", "123456")
-	require.EqualError(t, err, "该邮箱已被其他账号绑定")
+	require.ErrorContains(t, err, "该邮箱已被其他账号绑定")
 }
 
 func TestBindEmailOtherError(t *testing.T) {
@@ -59,7 +60,7 @@ func TestBindEmailOtherError(t *testing.T) {
 	}
 
 	err := svc.BindEmail(context.Background(), "5", "new@example.com", "123456")
-	require.ErrorContains(t, err, "绑定邮箱失败")
+	require.Equal(t, apperror.ErrCodeDBError, apperror.AsAppError(err).Code)
 }
 
 func TestRequestPasswordResetUserFound(t *testing.T) {

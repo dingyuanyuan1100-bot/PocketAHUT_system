@@ -5,9 +5,11 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/stretchr/testify/require"
+	"github.com/domye/campus/pkg/apperror"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func boolPtr(b bool) *bool { return &b }
@@ -66,11 +68,11 @@ func TestCheckBindStatusBound(t *testing.T) {
 func TestCheckBindStatusNotBound(t *testing.T) {
 	svc, _, _, _, extRepo, _, _ := newTestService(t)
 	extRepo.onGetByUserID = func(ctx context.Context, userID, sysCode string) (*extSysUserDB.SysUser, error) {
-		return nil, errors.New("not found")
+		return nil, gorm.ErrRecordNotFound
 	}
 
 	err := svc.CheckBindStatus(context.Background(), "5", "jwxt")
-	require.EqualError(t, err, "未绑定")
+	require.Equal(t, apperror.ErrCodeNotBound, apperror.AsAppError(err).Code)
 }
 
 func TestToggleVpnEnabled(t *testing.T) {

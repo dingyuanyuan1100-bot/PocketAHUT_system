@@ -7,8 +7,10 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/user/domain"
-	"github.com/stretchr/testify/require"
+	"github.com/domye/campus/pkg/apperror"
 	userDB "github.com/domye/campus/storage/database/user"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 // newSession 构造有效的刷新会话。
@@ -49,7 +51,7 @@ func TestRefreshToken(t *testing.T) {
 	t.Run("session not found", func(t *testing.T) {
 		svc, _, _, sessionRepo, _, _, _ := newTestService(t)
 		sessionRepo.onGetSessionByHash = func(ctx context.Context, hash string) (*userDB.UserSession, error) {
-			return nil, errors.New("not found")
+			return nil, gorm.ErrRecordNotFound
 		}
 
 		_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "abc"})
@@ -85,11 +87,11 @@ func TestRefreshToken(t *testing.T) {
 			return newSession(1, 5, time.Hour), nil
 		}
 		userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
-			return nil, errors.New("not found")
+			return nil, gorm.ErrRecordNotFound
 		}
 
 		_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "abc"})
-		require.EqualError(t, err, "用户不存在")
+		require.ErrorIs(t, err, ErrInvalidRefreshToken)
 	})
 
 	t.Run("rotation failed", func(t *testing.T) {
@@ -105,7 +107,9 @@ func TestRefreshToken(t *testing.T) {
 		}
 
 		_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "abc"})
-		require.ErrorIs(t, err, ErrInvalidRefreshToken)
+		appErr := apperror.AsAppError(err)
+		require.Equal(t, apperror.ErrCodeDBError, appErr.Code)
+		require.Equal(t, "更新登录会话失败", appErr.Message)
 	})
 }
 
