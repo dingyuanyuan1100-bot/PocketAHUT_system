@@ -1,0 +1,95 @@
+package apperror
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"net/http"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestErrorCatalogIsExhaustiveAndUnique(t *testing.T) {
+	codes := AllErrorCodes()
+	require.NotEmpty(t, codes)
+	seen := make(map[ErrorCode]struct{}, len(codes))
+	for _, code := range codes {
+		_, duplicate := seen[code]
+		require.Falsef(t, duplicate, "duplicate declared error code: %s", code)
+		seen[code] = struct{}{}
+
+		sem, ok := Semantics(code)
+		require.Truef(t, ok, "declared error code missing catalog semantics: %s", code)
+		require.GreaterOrEqual(t, sem.HTTPStatus, 400)
+		require.Less(t, sem.HTTPStatus, 600)
+		require.NotEmpty(t, sem.Class)
+	}
+	require.Len(t, errorCatalog, len(codes), "catalog contains undeclared or duplicate semantic entries")
+}
+
+func TestUnknownErrorCodeFailsClosed(t *testing.T) {
+	sem, ok := Semantics(ErrorCode("NOT_REGISTERED"))
+	require.False(t, ok)
+	require.Equal(t, http.StatusInternalServerError, sem.HTTPStatus)
+	require.Equal(t, ErrorClassInternal, sem.Class)
+	require.Equal(t, http.StatusInternalServerError, CodeToHttpStatus(ErrorCode("NOT_REGISTERED")))
+}
+
+func TestLoginFailedTransportContract(t *testing.T) {
+	sem, ok := Semantics(ErrCodeLoginFailed)
+	require.True(t, ok)
+	require.Equal(t, http.StatusBadRequest, sem.HTTPStatus)
+	require.Equal(t, ErrorClassAuth, sem.Class)
+}
+
+func TestHTTPStatusFallbacksRemainGeneric(t *testing.T) {
+	require.Equal(t, ErrCodeBadRequest, HTTPStatusToErrorCode(http.StatusBadRequest))
+	require.Equal(t, ErrCodeUnauthorized, HTTPStatusToErrorCode(http.StatusUnauthorized))
+	require.Equal(t, ErrCodeForbidden, HTTPStatusToErrorCode(http.StatusForbidden))
+	require.Equal(t, ErrCodeNotFound, HTTPStatusToErrorCode(http.StatusNotFound))
+	require.Equal(t, ErrCodeRateLimited, HTTPStatusToErrorCode(http.StatusTooManyRequests))
+	require.Equal(t, ErrCodeInternal, HTTPStatusToErrorCode(http.StatusBadGateway))
+}
+
+func TestEveryDeclaredErrorCodeIsInExhaustiveSet(t *testing.T) {
+	_, file, _, ok := runtime.Caller(0)
+	require.True(t, ok)
+	fset := token.NewFileSet()
+	parsed, err := parser.ParseFile(fset, filepath.Join(filepath.Dir(file), "error.go"), nil, 0)
+	require.NoError(t, err)
+
+	declared := map[ErrorCode]struct{}{}
+	ast.Inspect(parsed, func(node ast.Node) bool {
+		spec, ok := node.(*ast.ValueSpec)
+		if !ok || spec.Type == nil || len(spec.Values) != 1 || len(spec.Names) != 1 {
+			return true
+		}
+		ident, ok := spec.Type.(*ast.Ident)
+		if !ok || ident.Name != "ErrorCode" {
+			return true
+		}
+		lit, ok := spec.Values[0].(*ast.BasicLit)
+		if !ok || lit.Kind != token.STRING {
+			return true
+		}
+		value, err := strconv.Unquote(lit.Value)
+		require.NoError(t, err)
+		declared[ErrorCode(value)] = struct{}{}
+		return true
+	})
+
+	exhaustive := map[ErrorCode]struct{}{}
+	for _, code := range AllErrorCodes() {
+		exhaustive[code] = struct{}{}
+	}
+	require.Equal(t, declared, exhaustive, "every ErrorCode constant declared in error.go must be admitted to AllErrorCodes/catalog")
+}
+
+func TestOperationalFallbackCompatibility(t *testing.T) {
+	require.Equal(t, ErrorClassMonitor, Classify(ErrCodeCaptchaRequired))
+	require.Equal(t, ErrorClassMonitor, Classify(ErrorCode("FUTURE_UNKNOWN_CODE")))
+}

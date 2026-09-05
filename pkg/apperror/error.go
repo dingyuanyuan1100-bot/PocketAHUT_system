@@ -49,6 +49,109 @@ const (
 	ErrCodeDuplicateKey ErrorCode = "DUPLICATE_KEY"
 )
 
+// ErrorClass is the stable operational classification for an ErrorCode.
+// It deliberately does not encode retryability or external-effect certainty:
+// those depend on the concrete operation and transport outcome, not only on a
+// response code.
+type ErrorClass string
+
+const (
+	ErrorClassAuth       ErrorClass = "auth"
+	ErrorClassParam      ErrorClass = "param"
+	ErrorClassNotFound   ErrorClass = "not_found"
+	ErrorClassRateLimit  ErrorClass = "rate_limit"
+	ErrorClassBind       ErrorClass = "bind"
+	ErrorClassVerifyCode ErrorClass = "verify_code"
+	ErrorClassUpstream   ErrorClass = "upstream"
+	ErrorClassInternal   ErrorClass = "internal"
+	ErrorClassMonitor    ErrorClass = "monitor"
+)
+
+// ErrorSemantics is the single machine-readable transport/operational contract
+// for one ErrorCode. Keep operation-dependent retry/effect semantics elsewhere.
+type ErrorSemantics struct {
+	HTTPStatus int
+	Class      ErrorClass
+}
+
+var errorCatalog = map[ErrorCode]ErrorSemantics{
+	ErrCodeBadRequest:        {HTTPStatus: http.StatusBadRequest, Class: ErrorClassParam},
+	ErrCodeUnauthorized:      {HTTPStatus: http.StatusUnauthorized, Class: ErrorClassAuth},
+	ErrCodeForbidden:         {HTTPStatus: http.StatusForbidden, Class: ErrorClassAuth},
+	ErrCodeNotFound:          {HTTPStatus: http.StatusNotFound, Class: ErrorClassNotFound},
+	ErrCodeRateLimited:       {HTTPStatus: http.StatusTooManyRequests, Class: ErrorClassRateLimit},
+	ErrCodeInternal:          {HTTPStatus: http.StatusInternalServerError, Class: ErrorClassInternal},
+	ErrCodeInvalidParam:      {HTTPStatus: http.StatusBadRequest, Class: ErrorClassParam},
+	ErrCodeMissingParam:      {HTTPStatus: http.StatusBadRequest, Class: ErrorClassParam},
+	ErrCodeInvalidUserID:     {HTTPStatus: http.StatusBadRequest, Class: ErrorClassParam},
+	ErrCodeTokenExpired:      {HTTPStatus: http.StatusUnauthorized, Class: ErrorClassAuth},
+	ErrCodeTokenInvalid:      {HTTPStatus: http.StatusUnauthorized, Class: ErrorClassAuth},
+	ErrCodeLoginFailed:       {HTTPStatus: http.StatusBadRequest, Class: ErrorClassAuth},
+	ErrCodeNotBound:          {HTTPStatus: http.StatusBadRequest, Class: ErrorClassBind},
+	ErrCodeBindFailed:        {HTTPStatus: http.StatusBadRequest, Class: ErrorClassBind},
+	ErrCodeAlreadyBound:      {HTTPStatus: http.StatusBadRequest, Class: ErrorClassBind},
+	ErrCodeUpstreamError:     {HTTPStatus: http.StatusInternalServerError, Class: ErrorClassUpstream},
+	ErrCodeUpstreamTimeout:   {HTTPStatus: http.StatusInternalServerError, Class: ErrorClassUpstream},
+	ErrCodeVerifyCodeInvalid: {HTTPStatus: http.StatusBadRequest, Class: ErrorClassVerifyCode},
+	ErrCodeVerifyCodeExpired: {HTTPStatus: http.StatusBadRequest, Class: ErrorClassVerifyCode},
+	ErrCodeSendTooFrequent:   {HTTPStatus: http.StatusTooManyRequests, Class: ErrorClassRateLimit},
+	ErrCodeCaptchaRequired:   {HTTPStatus: http.StatusBadRequest, Class: ErrorClassMonitor},
+	ErrCodeDBError:           {HTTPStatus: http.StatusInternalServerError, Class: ErrorClassInternal},
+	ErrCodeDuplicateKey:      {HTTPStatus: http.StatusBadRequest, Class: ErrorClassInternal},
+}
+
+// AllErrorCodes is the exhaustive declared ErrorCode set. Tests compare it to
+// the catalog so new codes cannot silently fall through to a default semantic.
+func AllErrorCodes() []ErrorCode {
+	return []ErrorCode{
+		ErrCodeBadRequest,
+		ErrCodeUnauthorized,
+		ErrCodeForbidden,
+		ErrCodeNotFound,
+		ErrCodeRateLimited,
+		ErrCodeInternal,
+		ErrCodeInvalidParam,
+		ErrCodeMissingParam,
+		ErrCodeInvalidUserID,
+		ErrCodeTokenExpired,
+		ErrCodeTokenInvalid,
+		ErrCodeLoginFailed,
+		ErrCodeNotBound,
+		ErrCodeBindFailed,
+		ErrCodeAlreadyBound,
+		ErrCodeUpstreamError,
+		ErrCodeUpstreamTimeout,
+		ErrCodeVerifyCodeInvalid,
+		ErrCodeVerifyCodeExpired,
+		ErrCodeSendTooFrequent,
+		ErrCodeCaptchaRequired,
+		ErrCodeDBError,
+		ErrCodeDuplicateKey,
+	}
+}
+
+// Semantics returns the catalog entry for a known ErrorCode. Unknown codes fail
+// closed to INTERNAL_ERROR semantics and ok=false so callers/tests can detect
+// the missing declaration rather than treating it as a valid business code.
+func Semantics(code ErrorCode) (sem ErrorSemantics, ok bool) {
+	sem, ok = errorCatalog[code]
+	if ok {
+		return sem, true
+	}
+	return errorCatalog[ErrCodeInternal], false
+}
+
+// Classify returns the operational class for a known code. Unknown values map
+// to internal, preserving the previous monitoring fallback without duplicating
+// code lists in middleware.
+func Classify(code ErrorCode) ErrorClass {
+	sem, ok := Semantics(code)
+	if !ok {
+		return ErrorClassMonitor
+	}
+	return sem.Class
+}
+
 // AppError 强类型应用程序错误
 type AppError struct {
 	Code       ErrorCode `json:"errorCode"`
@@ -85,7 +188,7 @@ func AsAppError(err error) *AppError {
 }
 
 // HTTPStatusToErrorCode 将 HTTP 状态码回退映射为通用业务错误码。
-// 供 response 包与 middleware 在缺少显式业务错误码时共享使用，避免重复实现。
+// 供 response 包与 middleware 在缺少显式业务错误码时共享使用。
 func HTTPStatusToErrorCode(status int) ErrorCode {
 	switch status {
 	case http.StatusBadRequest:
@@ -103,26 +206,8 @@ func HTTPStatusToErrorCode(status int) ErrorCode {
 	}
 }
 
-// CodeToHttpStatus 将业务错误码映射为 HTTP 状态码
+// CodeToHttpStatus 将业务错误码映射为 HTTP 状态码。
 func CodeToHttpStatus(code ErrorCode) int {
-	switch code {
-	case ErrCodeBadRequest, ErrCodeInvalidParam, ErrCodeMissingParam, ErrCodeInvalidUserID, ErrCodeVerifyCodeInvalid, ErrCodeVerifyCodeExpired:
-		return http.StatusBadRequest
-	case ErrCodeUnauthorized, ErrCodeTokenExpired, ErrCodeTokenInvalid:
-		return http.StatusUnauthorized
-	case ErrCodeForbidden:
-		return http.StatusForbidden
-	case ErrCodeNotFound:
-		return http.StatusNotFound
-	case ErrCodeRateLimited, ErrCodeSendTooFrequent:
-		return http.StatusTooManyRequests
-	case ErrCodeCaptchaRequired:
-		return http.StatusBadRequest
-	case ErrCodeNotBound, ErrCodeAlreadyBound, ErrCodeBindFailed, ErrCodeDuplicateKey:
-		return http.StatusBadRequest
-	case ErrCodeUpstreamError, ErrCodeUpstreamTimeout, ErrCodeDBError, ErrCodeInternal:
-		return http.StatusInternalServerError
-	default:
-		return http.StatusInternalServerError
-	}
+	sem, _ := Semantics(code)
+	return sem.HTTPStatus
 }
