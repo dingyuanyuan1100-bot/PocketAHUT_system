@@ -22,7 +22,7 @@ func Init(in *Input, modules ...Module) *Result {
 	credResolver := credential.NewResolver(repos.ExtSysUser)
 
 	// Build cross-module services (VPN, CAS, adapters, business services)
-	services, err := BuildSharedServices(in.ClientFactory, credResolver, repos.ExtSysUserCred, repos, in.Config, in.Templates.VerificationCode)
+	services, err := BuildSharedServices(in.ClientFactory, credResolver, repos.ExtSysUserCred, repos, in.Config, in.Templates.VerificationCode, recorder)
 	if err != nil {
 		logger.FatalLog("初始化共享服务失败: " + err.Error())
 		return nil

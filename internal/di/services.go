@@ -5,6 +5,7 @@ import (
 
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
+	"github.com/domye/campus/internal/shared"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/internal/vpncas"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
@@ -42,6 +43,7 @@ func BuildSharedServices(
 	repos *Repositories,
 	cfg *config.Config,
 	verificationCodeTemplate []byte,
+	recorder shared.Recorder,
 ) (*SharedServices, error) {
 	proxyURL := cfg.Client.HTTPProxy
 
@@ -64,7 +66,7 @@ func BuildSharedServices(
 	}
 
 	// Dorm service
-	dormSvc := dormApp.NewService(cfg, clientFactory.NewDormClient(), nil, repos.Dorm, credResolver, sysCredRepo)
+	dormSvc := dormApp.NewService(cfg, clientFactory.NewDormClient(), recorder, repos.Dorm, credResolver, sysCredRepo)
 
 	// Electricity service
 	elecClient := client.NewElectricityClient(clientFactory.SharedTransport(), sysCredRepo, proxyURL, cfg.Electricity.Username, cfg.Electricity.Password)
