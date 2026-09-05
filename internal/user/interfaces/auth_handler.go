@@ -26,7 +26,7 @@ func (h *Handler) EmailLogin(c *gin.Context) {
 
 	resp, err := h.svc.EmailLogin(c.Request.Context(), &req, c.ClientIP(), c.Request.UserAgent())
 	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeLoginFailed, err.Error()))
+		response.FailWithError(c, apperror.AsAppError(err))
 		return
 	}
 
@@ -49,7 +49,7 @@ func (h *Handler) Register(c *gin.Context) {
 
 	user, err := h.svc.Register(c.Request.Context(), &req, c.ClientIP(), c.Request.UserAgent())
 	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBadRequest, err.Error()))
+		response.FailWithError(c, apperror.AsAppError(err))
 		return
 	}
 
@@ -72,7 +72,7 @@ func (h *Handler) Login(c *gin.Context) {
 
 	resp, err := h.svc.Login(c.Request.Context(), &req, c.ClientIP(), c.Request.UserAgent())
 	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeLoginFailed, err.Error()))
+		response.FailWithError(c, apperror.AsAppError(err))
 		return
 	}
 
@@ -96,7 +96,7 @@ func (h *Handler) RefreshToken(c *gin.Context) {
 
 	resp, err := h.svc.RefreshToken(c.Request.Context(), &req)
 	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeTokenInvalid, err.Error()))
+		response.FailWithError(c, apperror.AsAppError(err))
 		return
 	}
 
@@ -119,7 +119,7 @@ func (h *Handler) Logout(c *gin.Context) {
 		}
 	}
 	if err := h.svc.Logout(c.Request.Context(), req.RefreshToken); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBadRequest, err.Error()))
+		response.FailWithError(c, apperror.AsAppError(err))
 		return
 	}
 	response.Success(c, "退出成功")

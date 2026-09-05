@@ -10,9 +10,11 @@ import (
 
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/internal/user/domain"
+	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/logger"
 	userDB "github.com/domye/campus/storage/database/user"
+	"gorm.io/gorm"
 )
 
 // ---------- 身份令牌基础设施 ----------
@@ -69,17 +71,21 @@ func (s modelAuthTokenStore) GetUserByID(ctx context.Context, id string) (*userD
 	return s.userRepo.GetUserByID(ctx, id)
 }
 
+func invalidRefreshTokenError() *apperror.AppError {
+	return apperror.WrapAppError(apperror.ErrCodeTokenInvalid, ErrInvalidRefreshToken.Error(), ErrInvalidRefreshToken)
+}
+
 // ---------- 身份令牌管理 ----------
 
 func (s *Service) issueAuthTokens(ctx context.Context, user *userDB.User) (*authTokenPair, error) {
 	accessToken, err := jwt.GenerateToken(strconv.Itoa(user.ID), user.Username, s.jwtSecret)
 	if err != nil {
-		return nil, err
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "签发访问令牌失败", err)
 	}
 
 	refreshToken, err := jwt.GenerateRefreshToken()
 	if err != nil {
-		return nil, err
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "生成刷新令牌失败", err)
 	}
 
 	now := time.Now()
@@ -89,7 +95,7 @@ func (s *Service) issueAuthTokens(ctx context.Context, user *userDB.User) (*auth
 		ExpiresAt:        now.Add(jwt.RefreshTokenTTL),
 	}
 	if err := s.authTokenStore.CreateUserSession(ctx, session); err != nil {
-		return nil, err
+		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "保存登录会话失败", err)
 	}
 
 	return &authTokenPair{
@@ -110,38 +116,50 @@ func (s *Service) revokeUserSessionsAfterPasswordChange(ctx context.Context, use
 // RefreshToken rotates the refresh token and returns a new token pair.
 func (s *Service) RefreshToken(ctx context.Context, req *domain.RefreshTokenRequest) (*domain.RefreshTokenResponse, error) {
 	if req == nil || strings.TrimSpace(req.RefreshToken) == "" {
-		return nil, errors.New("refresh token 不能为空")
+		return nil, invalidRefreshTokenError()
 	}
 
 	oldRefreshToken := strings.TrimSpace(req.RefreshToken)
 	oldHash := jwt.HashRefreshToken(oldRefreshToken)
 	session, err := s.authTokenStore.GetUserSessionByRefreshTokenHash(ctx, oldHash)
 	if err != nil {
-		return nil, ErrInvalidRefreshToken
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, invalidRefreshTokenError()
+		}
+		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "读取登录会话失败", err)
+	}
+	if session == nil {
+		return nil, invalidRefreshTokenError()
 	}
 
 	now := time.Now()
 	if session.RevokedAt != nil || !session.ExpiresAt.After(now) {
-		return nil, ErrInvalidRefreshToken
+		return nil, invalidRefreshTokenError()
 	}
 
 	user, err := s.authTokenStore.GetUserByID(ctx, strconv.Itoa(session.UserID))
 	if err != nil {
-		return nil, errors.New("用户不存在")
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, invalidRefreshTokenError()
+		}
+		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "读取用户失败", err)
+	}
+	if user == nil {
+		return nil, invalidRefreshTokenError()
 	}
 
 	accessToken, err := jwt.GenerateToken(strconv.Itoa(user.ID), user.Username, s.jwtSecret)
 	if err != nil {
-		return nil, err
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "签发访问令牌失败", err)
 	}
 	newRefreshToken, err := jwt.GenerateRefreshToken()
 	if err != nil {
-		return nil, err
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "生成刷新令牌失败", err)
 	}
 	newHash := jwt.HashRefreshToken(newRefreshToken)
 
 	if err := s.authTokenStore.RotateUserSession(ctx, session.ID, oldHash, newHash, now.Add(jwt.RefreshTokenTTL), now); err != nil {
-		return nil, ErrInvalidRefreshToken
+		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "更新登录会话失败", err)
 	}
 
 	return &domain.RefreshTokenResponse{
@@ -156,7 +174,10 @@ func (s *Service) Logout(ctx context.Context, refreshToken string) error {
 	if refreshToken == "" {
 		return nil
 	}
-	return s.authTokenStore.RevokeUserSessionByRefreshTokenHash(ctx, jwt.HashRefreshToken(refreshToken), time.Now())
+	if err := s.authTokenStore.RevokeUserSessionByRefreshTokenHash(ctx, jwt.HashRefreshToken(refreshToken), time.Now()); err != nil {
+		return apperror.WrapAppError(apperror.ErrCodeDBError, "撤销登录会话失败", err)
+	}
+	return nil
 }
 
 // finalizeLogin 更新登录时间、签发令牌、记录日志，返回统一的 LoginResponse。

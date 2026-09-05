@@ -3,7 +3,6 @@ package application
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -32,7 +31,7 @@ func (s *Service) GetUserByID(ctx context.Context, userID string) (*domain.UserV
 func (s *Service) UpdateProfile(ctx context.Context, userID string, req *domain.UpdateProfileRequest) (*domain.UserVO, error) {
 	uid, err := strconv.Atoi(userID)
 	if err != nil {
-		return nil, errors.New("用户ID无效")
+		return nil, apperror.NewAppError(apperror.ErrCodeBadRequest, "用户ID无效")
 	}
 
 	// 合并 QQ 号与用户名为一次 UPDATE，减少写表次数；用户名未变更时不写入
@@ -44,14 +43,14 @@ func (s *Service) UpdateProfile(ctx context.Context, userID string, req *domain.
 	}
 	if err := s.userRepo.UpdateUserProfile(ctx, uid, updates); err != nil {
 		if isDuplicateKeyError(err) {
-			return nil, errors.New("用户名已存在")
+			return nil, apperror.NewAppError(apperror.ErrCodeBadRequest, "用户名已存在")
 		}
-		return nil, fmt.Errorf("更新资料失败: %w", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "更新资料失败", err)
 	}
 
 	user, err := s.userRepo.GetUserByID(ctx, userID)
 	if err != nil {
-		return nil, err
+		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "读取用户失败", err)
 	}
 	return toUserVO(user), nil
 }

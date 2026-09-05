@@ -103,7 +103,7 @@ func (h *SysBindHandler) SysStatus(c *gin.Context) {
 	}
 	err := h.svc.CheckBindStatus(c.Request.Context(), userID, req.SysCode)
 	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeNotBound, "获取绑定状态失败: "+err.Error()))
+		response.FailWithError(c, apperror.AsAppError(err))
 		return
 	}
 	response.Success(c, "绑定成功")
@@ -132,7 +132,7 @@ func (h *SysBindHandler) SysUnbind(c *gin.Context) {
 	}
 
 	if err := h.svc.DeleteSysBind(c.Request.Context(), userID, req.SysCode); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBadRequest, "解绑失败: "+err.Error()))
+		response.FailWithError(c, apperror.AsAppError(err))
 		return
 	}
 
@@ -162,7 +162,7 @@ func (h *SysBindHandler) SysVpnToggle(c *gin.Context) {
 	}
 
 	if err := h.svc.ToggleVpnEnabled(c.Request.Context(), userID, req.Enabled); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBadRequest, "切换失败: "+err.Error()))
+		response.FailWithError(c, apperror.AsAppError(err))
 		return
 	}
 

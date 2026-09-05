@@ -198,7 +198,7 @@ func (s *stubExtSysUserRepo) GetSysUserByUserID(ctx context.Context, userID, sys
 	if s.onGetByUserID != nil {
 		return s.onGetByUserID(ctx, userID, sysCode)
 	}
-	return nil, errors.New("not found")
+	return nil, gorm.ErrRecordNotFound
 }
 
 func (s *stubExtSysUserRepo) DeleteSysUser(ctx context.Context, userID, sysCode string) error {
@@ -462,7 +462,7 @@ func TestRefreshToken_Success(t *testing.T) {
 func TestRefreshToken_InvalidToken(t *testing.T) {
 	h, _, _, sessionRepo, _, _, _ := newTestHandler(t)
 	sessionRepo.onGetSessionByHash = func(context.Context, string) (*userDB.UserSession, error) {
-		return nil, errors.New("not found")
+		return nil, gorm.ErrRecordNotFound
 	}
 
 	w, resp := perform(h.RefreshToken, http.MethodPost, "/user/token/refresh",
@@ -489,8 +489,8 @@ func TestLogout_RevokeError(t *testing.T) {
 
 	w, resp := perform(h.Logout, http.MethodPost, "/user/logout",
 		strings.NewReader(`{"refresh_token":"tok"}`))
-	require.Equal(t, http.StatusBadRequest, w.Code)
-	require.Equal(t, "BAD_REQUEST", resp.ErrorCode)
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+	require.Equal(t, "DB_ERROR", resp.ErrorCode)
 }
 
 // ---------- 绑定邮箱 ----------
@@ -927,8 +927,8 @@ func TestSysUnbind_DeleteError(t *testing.T) {
 
 	w, resp := perform(sysBindH.SysUnbind, http.MethodPost, "/user/sys/unbind",
 		strings.NewReader(`{"sys_code":"jwxt"}`))
-	require.Equal(t, http.StatusBadRequest, w.Code)
-	require.Equal(t, "BAD_REQUEST", resp.ErrorCode)
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+	require.Equal(t, "DB_ERROR", resp.ErrorCode)
 }
 
 func TestSysUnbind_Unauthorized(t *testing.T) {
@@ -960,8 +960,8 @@ func TestSysVpnToggle_UpdateError(t *testing.T) {
 
 	w, resp := perform(sysBindH.SysVpnToggle, http.MethodPut, "/user/sys/vpn",
 		strings.NewReader(`{"enabled":true}`))
-	require.Equal(t, http.StatusBadRequest, w.Code)
-	require.Equal(t, "BAD_REQUEST", resp.ErrorCode)
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+	require.Equal(t, "DB_ERROR", resp.ErrorCode)
 }
 
 func TestSysVpnToggle_Unauthorized(t *testing.T) {
