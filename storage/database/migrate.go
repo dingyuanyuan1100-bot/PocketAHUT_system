@@ -1,6 +1,7 @@
 package database
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/domye/campus/pkg/logger"
@@ -77,14 +78,26 @@ var migrateModels = []any{
 }
 
 func migrateDB(db *gorm.DB) error {
-	if err := db.AutoMigrate(migrateModels...); err != nil {
-		return err
+	return runMigrationSteps(
+		func() error { return db.AutoMigrate(migrateModels...) },
+		func() error { return syncSequences(db, migrateModels) },
+		func() { ensureTrgmIndexes(db) },
+	)
+}
+
+// runMigrationSteps keeps correctness-critical migration work ordered and synchronous.
+// The database must not be returned to callers until sequence state is reconciled;
+// otherwise the first post-startup insert can race with setval and collide with an
+// existing primary key. Optional index creation remains best-effort after correctness
+// state is established.
+func runMigrationSteps(autoMigrate func() error, syncSequenceState func() error, ensureIndexes func()) error {
+	if err := autoMigrate(); err != nil {
+		return fmt.Errorf("auto migrate schema: %w", err)
 	}
-	// 异步同步序列，不阻塞启动；首次写入前通常已完成
-	go syncSequences(db)
-	// 创建 pg_trgm GIN 索引以加速 ILIKE/LIKE 模糊搜索
-	// 前提：PostgreSQL 已安装 pg_trgm 扩展
-	ensureTrgmIndexes(db)
+	if err := syncSequenceState(); err != nil {
+		return fmt.Errorf("synchronize database sequences: %w", err)
+	}
+	ensureIndexes()
 	return nil
 }
 
@@ -111,23 +124,34 @@ func ensureTrgmIndexes(db *gorm.DB) {
 	}
 }
 
-func syncSequences(db *gorm.DB) {
-	for _, m := range migrateModels {
+func syncSequences(db *gorm.DB, models []any) error {
+	for _, m := range models {
 		stmt := &gorm.Statement{DB: db}
-		_ = stmt.Parse(m)
+		if err := stmt.Parse(m); err != nil {
+			return fmt.Errorf("parse migration model %T: %w", m, err)
+		}
 		t := stmt.Table
 		if t == "" {
 			continue
 		}
 
+		seqName := t + "_id_seq"
 		var seqExists bool
-		db.Raw("SELECT to_regclass($1) IS NOT NULL", t+"_id_seq").Scan(&seqExists)
+		if err := db.Raw("SELECT to_regclass($1) IS NOT NULL", seqName).Scan(&seqExists).Error; err != nil {
+			return fmt.Errorf("check sequence %s: %w", seqName, err)
+		}
 		if !seqExists {
 			continue
 		}
+
 		var maxID int64
-		db.Table(t).Select("COALESCE(MAX(id), 0)").Scan(&maxID)
+		if err := db.Table(t).Select("COALESCE(MAX(id), 0)").Scan(&maxID).Error; err != nil {
+			return fmt.Errorf("read max id for %s: %w", t, err)
+		}
 		nextVal := maxID + 1
-		db.Exec("SELECT setval($1, $2, false)", t+"_id_seq", nextVal)
+		if err := db.Exec("SELECT setval($1, $2, false)", seqName, nextVal).Error; err != nil {
+			return fmt.Errorf("set sequence %s: %w", seqName, err)
+		}
 	}
+	return nil
 }
