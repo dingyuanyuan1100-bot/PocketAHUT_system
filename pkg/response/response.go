@@ -73,5 +73,5 @@ func FailUpstream(c *gin.Context, err error, fallbackMsg string) {
 		FailWithError(c, appErr)
 		return
 	}
-	FailWithError(c, apperror.WrapAppError(apperror.ErrCodeUpstreamError, fallbackMsg, err))
+	FailWithError(c, apperror.WrapUpstreamOutcome(fallbackMsg, err))
 }
