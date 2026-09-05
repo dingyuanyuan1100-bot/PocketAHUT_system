@@ -59,7 +59,7 @@ func (h *Handler) ListDishes(c *gin.Context) {
 
 	resp, err := h.svc.ListDishes(c.Request.Context(), q)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, resp)
@@ -81,7 +81,7 @@ func (h *Handler) CreateDish(c *gin.Context) {
 	}
 	dish, err := h.svc.CreateDish(c.Request.Context(), &req)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, dish)
@@ -108,7 +108,7 @@ func (h *Handler) UpdateDish(c *gin.Context) {
 		return
 	}
 	if err := h.svc.UpdateDish(c.Request.Context(), id, data); err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, nil)
@@ -130,7 +130,7 @@ func (h *Handler) DeleteDish(c *gin.Context) {
 		return
 	}
 	if err := h.svc.DeleteDish(c.Request.Context(), id); err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, nil)
@@ -156,7 +156,7 @@ func (h *Handler) BatchCreateDishes(c *gin.Context) {
 	}
 	count, err := h.svc.BatchCreateDishes(c.Request.Context(), &req)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, map[string]int{"imported": count})
@@ -193,7 +193,7 @@ func (h *Handler) Compare(c *gin.Context) {
 
 	resp, err := h.svc.Compare(c.Request.Context(), q)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, resp)

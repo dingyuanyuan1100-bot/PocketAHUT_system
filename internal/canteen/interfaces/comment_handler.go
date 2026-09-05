@@ -95,7 +95,7 @@ func (h *CommentHandler) ListComments(c *gin.Context) {
 
 	total, list, err := h.svc.ListByWindow(c.Request.Context(), windowID, page, size, currentUserID)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, map[string]any{"total": total, "rows": list})
@@ -195,7 +195,7 @@ func (h *CommentHandler) AdminListComments(c *gin.Context) {
 
 	total, rows, err := h.svc.AdminList(c.Request.Context(), page, size, status)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, map[string]any{"total": total, "rows": rows})
@@ -212,7 +212,7 @@ func (h *CommentHandler) RandomComments(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "5"))
 	list, err := h.svc.Random(c.Request.Context(), limit)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, list)

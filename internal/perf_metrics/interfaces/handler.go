@@ -32,7 +32,7 @@ func NewHandler(svc *application.Service) *Handler {
 func (h *Handler) GetSummary(c *gin.Context) {
 	resp, err := h.svc.QuerySummary(c.Request.Context())
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "内部错误", err))
 		return
 	}
 	response.Success(c, resp)
@@ -68,7 +68,7 @@ func (h *Handler) GetDetail(c *gin.Context) {
 
 	resp, err := h.svc.QueryDetail(c.Request.Context(), name, dimension, hours)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "内部错误", err))
 		return
 	}
 	response.Success(c, resp)
@@ -83,7 +83,7 @@ func (h *Handler) GetDetail(c *gin.Context) {
 func (h *Handler) GetHourlySummary(c *gin.Context) {
 	result, err := h.svc.QueryHourlySummary(c.Request.Context())
 	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, err.Error()))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "内部错误", err))
 		return
 	}
 	response.Success(c, result)
@@ -103,7 +103,7 @@ type MonitoredPathInput struct {
 func (h *Handler) ListPaths(c *gin.Context) {
 	items, err := h.svc.ListMonitoredPaths()
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "内部错误", err))
 		return
 	}
 	response.Success(c, items)
@@ -127,7 +127,7 @@ func (h *Handler) CreatePath(c *gin.Context) {
 
 	item, err := h.svc.CreateMonitoredPath(input.Path, enabled, visible, input.Note)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "内部错误", err))
 		return
 	}
 	response.Success(c, item)
@@ -149,7 +149,7 @@ func (h *Handler) UpdatePath(c *gin.Context) {
 
 	item, err := h.svc.UpdateMonitoredPath(id, input.Path, input.Enabled, input.Visible, input.Note)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "内部错误", err))
 		return
 	}
 	response.Success(c, item)
@@ -164,7 +164,7 @@ func (h *Handler) DeletePath(c *gin.Context) {
 		return
 	}
 	if err := h.svc.DeleteMonitoredPath(id); err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "内部错误", err))
 		return
 	}
 	response.Success(c, nil)
