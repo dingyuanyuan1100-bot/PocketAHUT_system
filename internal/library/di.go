@@ -8,10 +8,15 @@ import (
 
 type Module struct{}
 
-func (m Module) Register(ctx *di.Context) []router.Registrant {
-	return []router.Registrant{libIF.Provide(ctx.ClientFactory)}
+func (Module) Metadata() di.ModuleMetadata {
+	return di.ModuleMetadata{
+		ID: "library", OwnerPath: "internal/library",
+		Access:     []di.AccessScope{di.AccessPublic},
+		DataScopes: []di.DataScope{di.DataPublic},
+		Effects:    []di.EffectClass{di.EffectRead},
+	}
 }
 
-func init() {
-	di.Register(Module{})
+func (m Module) Register(ctx *di.Context) []router.Registrant {
+	return []router.Registrant{libIF.Provide(ctx.ClientFactory)}
 }

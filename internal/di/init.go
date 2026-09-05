@@ -8,16 +8,13 @@ import (
 	"github.com/domye/campus/storage/redis"
 )
 
-// modules holds all registered business modules.
-var modules []Module
-
-// Register adds a module to the DI container.
-func Register(m Module) {
-	modules = append(modules, m)
-}
-
-// Init initializes the DI container and builds all modules.
-func Init(in *Input) *Result {
+// Init initializes the DI container from an explicit production module set.
+func Init(in *Input, modules ...Module) *Result {
+	capabilities, err := ValidateModuleSet(modules)
+	if err != nil {
+		logger.FatalLog("模块组合无效: " + err.Error())
+		return nil
+	}
 	// Build repos
 	rc := redis.NewClient(in.Redis)
 	repos := BuildRepositories(in.DB, rc)
@@ -60,6 +57,7 @@ func Init(in *Input) *Result {
 
 	return &Result{
 		Registrants:   registrants,
+		Capabilities:  capabilities,
 		Recorder:      recorder,
 		Logger:        log,
 		SchedulerDone: ctx.SchedulerDone,

@@ -1,17 +1,22 @@
 package chaoxing
 
 import (
-	"github.com/domye/campus/internal/di"
 	chaoxingIF "github.com/domye/campus/internal/chaoxing/interfaces"
+	"github.com/domye/campus/internal/di"
 	"github.com/domye/campus/router"
 )
 
 type Module struct{}
 
-func (m Module) Register(ctx *di.Context) []router.Registrant {
-	return []router.Registrant{chaoxingIF.Provide(ctx.Services.ChaoxingSvc)}
+func (Module) Metadata() di.ModuleMetadata {
+	return di.ModuleMetadata{
+		ID: "chaoxing", OwnerPath: "internal/chaoxing",
+		Access:     []di.AccessScope{di.AccessAuthenticated},
+		DataScopes: []di.DataScope{di.DataUserBound, di.DataCredential},
+		Effects:    []di.EffectClass{di.EffectRead},
+	}
 }
 
-func init() {
-	di.Register(Module{})
+func (m Module) Register(ctx *di.Context) []router.Registrant {
+	return []router.Registrant{chaoxingIF.Provide(ctx.Services.ChaoxingSvc)}
 }

@@ -14,6 +14,15 @@ import (
 
 type Module struct{}
 
+func (Module) Metadata() di.ModuleMetadata {
+	return di.ModuleMetadata{
+		ID: "schedule", OwnerPath: "internal/schedule",
+		Access:     []di.AccessScope{di.AccessAuthenticated, di.AccessSystem},
+		DataScopes: []di.DataScope{di.DataUserBound, di.DataOperational},
+		Effects:    []di.EffectClass{di.EffectRead, di.EffectLocalMutation, di.EffectUpstreamMutation, di.EffectBackground},
+	}
+}
+
 func (m Module) Register(ctx *di.Context) []router.Registrant {
 	taskConfigSvc := application.NewTaskConfigService(
 		&ctx.Repos.User,
@@ -54,8 +63,4 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 	}
 
 	return []router.Registrant{schedulerIF.RegisterRoutes(taskHandler)}
-}
-
-func init() {
-	di.Register(Module{})
 }

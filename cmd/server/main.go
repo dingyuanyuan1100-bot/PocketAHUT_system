@@ -15,6 +15,7 @@ import (
 	"github.com/domye/campus/assets"
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/client"
+	"github.com/domye/campus/internal/composition"
 	"github.com/domye/campus/internal/di"
 	perfapp "github.com/domye/campus/internal/perf_metrics/application"
 	userapp "github.com/domye/campus/internal/user/application"
@@ -119,7 +120,7 @@ func main() {
 		PerfDBRepo:    perfDBRepo,
 		PerfRedisRepo: perfRedisRepo,
 		PerfSvc:       perfSvc,
-	})
+	}, composition.Modules()...)
 	if app == nil {
 		return // Init 内部已打 FatalLog
 	}

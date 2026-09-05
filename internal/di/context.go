@@ -58,13 +58,16 @@ type Input struct {
 // Result of DI initialization.
 type Result struct {
 	Registrants   []router.Registrant
+	Capabilities  []ModuleMetadata
 	Recorder      shared.Recorder
 	Logger        *logger.Logger
 	SchedulerDone <-chan struct{}
 }
 
-// Module is the interface each business module implements to self-register.
-// Returns one or more registrants (some modules have multiple route groups).
+// Module is one explicitly composed production capability. Metadata is part of
+// the interface so a newly added module cannot compile without declaring its
+// ownership/scope/effect boundary.
 type Module interface {
+	Metadata() ModuleMetadata
 	Register(ctx *Context) []router.Registrant
 }
