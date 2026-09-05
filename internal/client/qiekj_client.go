@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/domye/campus/pkg/httputil"
 	laundryDomain "github.com/domye/campus/internal/laundry/domain"
+	"github.com/domye/campus/pkg/httputil"
 )
 
 // QiekjBaseURL qiekj 洗衣机平台地址
@@ -41,7 +41,7 @@ func (c QiekjClient) QueryMachines(shopId string, page, pageSize int) (*laundryD
 	}
 
 	var result laundryDomain.QiekjMachineQueryResponse
-	resp, err := c.NewRequest(context.Background(),
+	req := c.NewRequest(context.Background(),
 		WithHeaders(map[string]string{"Content-Type": "application/x-www-form-urlencoded"}),
 		WithForm(map[string]string{
 			"shopId":        reqBody.ShopId,
@@ -50,7 +50,9 @@ func (c QiekjClient) QueryMachines(shopId string, page, pageSize int) (*laundryD
 			"page":          fmt.Sprintf("%d", reqBody.Page),
 		}),
 		WithResult(&result),
-	).Post(QiekjMachinePath)
+	)
+	httputil.AllowExplicitTransportRetry(req)
+	resp, err := req.Post(QiekjMachinePath)
 
 	if err != nil {
 		return nil, fmt.Errorf("请求 qiekj 机器列表失败: %w", err)
