@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/domye/campus/pkg/logger"
 	notificationDB "github.com/domye/campus/storage/database/notification"
 	notificationCache "github.com/domye/campus/storage/redis/notification"
+	"gorm.io/gorm"
 )
 
 const cacheTTL = 5 * time.Minute
@@ -137,6 +139,10 @@ func (s *Service) GetLatest(ctx context.Context, since string) (*LatestVO, error
 		n, err = s.dbRepo.GetLatestPublished(ctx)
 	}
 	if err != nil {
+		// 无已发布通知是正常状态，返回空视图而非错误。
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return &LatestVO{}, nil
+		}
 		return nil, err
 	}
 

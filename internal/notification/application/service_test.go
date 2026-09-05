@@ -11,6 +11,7 @@ import (
 	notificationDB "github.com/domye/campus/storage/database/notification"
 	notificationCache "github.com/domye/campus/storage/redis/notification"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 // ---------- 通知 DB 仓库 stub ----------
@@ -252,6 +253,16 @@ func TestGetLatest_InvalidSinceFallsBack(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(1), db.plainCalls.Load())
 	require.Equal(t, int64(0), db.sinceCalls.Load())
+}
+
+func TestGetLatest_NoNotification(t *testing.T) {
+	// 无已发布通知时不应报错，返回空结果（记录不存在是正常状态）。
+	db := &stubNotifDB{latestErr: gorm.ErrRecordNotFound}
+	svc := newNotifService(db, &stubNotifCache{getErr: errors.New("miss")})
+
+	got, err := svc.GetLatest(context.Background(), "")
+	require.NoError(t, err)
+	require.Equal(t, &LatestVO{}, got, "无通知应返回空视图而非错误")
 }
 
 func TestGetLatest_DBError(t *testing.T) {
