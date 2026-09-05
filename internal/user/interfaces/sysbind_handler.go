@@ -73,7 +73,7 @@ func (h *SysBindHandler) SysList(c *gin.Context) {
 
 	data, err := h.svc.ListSysBinds(c.Request.Context(), userID)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "获取系统列表失败: "+err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "获取系统列表失败", err))
 		return
 	}
 

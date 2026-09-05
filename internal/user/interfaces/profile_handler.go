@@ -84,7 +84,7 @@ func (h *Handler) GetUserInfo(c *gin.Context) {
 
 	user, err := h.svc.GetUserByID(c.Request.Context(), userID)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "获取用户失败: "+err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "获取用户失败", err))
 		return
 	}
 

@@ -32,7 +32,7 @@ func (h *Handler) ListWindows(c *gin.Context) {
 	}
 	resp, err := h.svc.ListWindows(c.Request.Context(), q)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, resp)
@@ -54,7 +54,7 @@ func (h *Handler) CreateWindow(c *gin.Context) {
 	}
 	win, err := h.svc.CreateWindow(c.Request.Context(), &req)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, win)
@@ -81,7 +81,7 @@ func (h *Handler) UpdateWindow(c *gin.Context) {
 		return
 	}
 	if err := h.svc.UpdateWindow(c.Request.Context(), id, data); err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, nil)
@@ -103,7 +103,7 @@ func (h *Handler) DeleteWindow(c *gin.Context) {
 		return
 	}
 	if err := h.svc.DeleteWindow(c.Request.Context(), id); err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, err.Error(), err))
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "数据操作失败", err))
 		return
 	}
 	response.Success(c, nil)
