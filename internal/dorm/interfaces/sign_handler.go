@@ -42,6 +42,7 @@ func (h *Handler) GetDormTaskInfo(c *gin.Context) {
 // @Security BearerAuth
 // @Success 200 {object} response.Response{data=string}
 // @Failure 401 {object} response.Response "未登录"
+// @Failure 502 {object} response.Response "上游操作结果未知，请确认实际状态后再重试"
 // @Router /dorm/sign [post]
 func (h *Handler) DoDormSign(c *gin.Context) {
 	userID := middleware.GetUserID(c)

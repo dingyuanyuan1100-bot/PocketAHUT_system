@@ -61,6 +61,7 @@ type CreateChargeOrderRequest struct {
 // @Success 200 {object} response.Response{data=elecDomain.CreateChargeOrderResult}
 // @Failure 400 {object} response.Response "参数错误"
 // @Failure 401 {object} response.Response "未登录"
+// @Failure 502 {object} response.Response "上游操作结果未知，请确认实际状态后再重试"
 // @Router /electricity/charge/orders [post]
 func (h *Handler) CreateChargeOrder(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
@@ -80,7 +81,11 @@ func (h *Handler) CreateChargeOrder(c *gin.Context) {
 
 	result, appErr := h.svc.CreateChargeOrder(c.Request.Context(), userID, req.Amount, chargeType)
 	if appErr != nil {
-		response.FailWithError(c, appErr)
+		if result != nil {
+			response.FailWithErrorData(c, appErr, result)
+		} else {
+			response.FailWithError(c, appErr)
+		}
 		return
 	}
 	response.Success(c, result)

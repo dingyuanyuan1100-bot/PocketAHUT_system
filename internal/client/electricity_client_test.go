@@ -9,6 +9,7 @@ import (
 	"time"
 
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
+	"github.com/domye/campus/pkg/operationoutcome"
 	"github.com/go-resty/resty/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -139,7 +140,56 @@ func TestElectricityCreateIMSOrderEmptyOrderNo(t *testing.T) {
 	_, err := c.CreateIMSOrder(context.Background(), 10, "东区", "301")
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "未返回订单号")
+	assert.Contains(t, err.Error(), "缺少订单号")
+	assert.True(t, operationoutcome.IsEffectUnknown(err), "上游声称成功但丢失订单号时无法证明是否已建单")
+}
+
+func TestElectricityCreateIMSOrderDispatchFailureIsEffectUnknown(t *testing.T) {
+	var orderHits atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/Charge/CreateIMSOrder" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		orderHits.Add(1)
+		hijacker, ok := w.(http.Hijacker)
+		require.True(t, ok)
+		conn, _, err := hijacker.Hijack()
+		require.NoError(t, err)
+		_ = conn.Close()
+	}))
+	t.Cleanup(srv.Close)
+	mgr := newMemManager()
+	presaveElectricityCreds(t, mgr)
+	c := newElectricityClient(t, srv, mgr)
+
+	_, err := c.CreateIMSOrder(context.Background(), 10, "东区", "301")
+
+	require.Error(t, err)
+	assert.True(t, operationoutcome.IsEffectUnknown(err))
+	assert.Equal(t, int64(1), orderHits.Load(), "mutation must not be replayed")
+}
+
+func TestElectricityCreateIMSOrderLoginFailureIsNotEffectUnknown(t *testing.T) {
+	var orderHits atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/Account/LoginService":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"Code":1,"Msg":"login rejected"}`))
+		case "/Charge/CreateIMSOrder":
+			orderHits.Add(1)
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	c := newElectricityClient(t, srv, newMemManager())
+
+	_, err := c.CreateIMSOrder(context.Background(), 10, "东区", "301")
+
+	require.Error(t, err)
+	assert.False(t, operationoutcome.IsEffectUnknown(err), "login rejection occurs before order dispatch")
+	assert.Zero(t, orderHits.Load())
 }
 
 // TestElectricityGetChargeOrderStatus 查询订单状态返回 TradeState。

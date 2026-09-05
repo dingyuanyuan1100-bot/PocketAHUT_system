@@ -8,6 +8,7 @@ import (
 
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/operationoutcome"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -64,7 +65,9 @@ func (g *stubBalanceGateway) GetRoomChargeInfo(ctx context.Context, xiaoqu, ldId
 func (g *stubBalanceGateway) CreateIMSOrder(ctx context.Context, amt float64, xiaoqu, roomID string) (string, error) {
 	return "", nil
 }
-func (g *stubBalanceGateway) GetWeChatPayURL(ctx context.Context, orderNo string) (string, error) { return "", nil }
+func (g *stubBalanceGateway) GetWeChatPayURL(ctx context.Context, orderNo string) (string, error) {
+	return "", nil
+}
 func (g *stubBalanceGateway) GetChargeOrderStatus(ctx context.Context, orderNo string) (string, error) {
 	return "", nil
 }
@@ -92,9 +95,9 @@ func TestMapChargeType(t *testing.T) {
 		want string
 		ok   bool
 	}{
-		"room": {in: "room", want: "", ok: true},
-		"empty": {in: "", want: "", ok: true},
-		"air":  {in: "air", want: "K", ok: true},
+		"room":    {in: "room", want: "", ok: true},
+		"empty":   {in: "", want: "", ok: true},
+		"air":     {in: "air", want: "K", ok: true},
 		"unknown": {in: "xxx", want: "", ok: false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -202,6 +205,23 @@ func TestCreateChargeOrderCreateFail(t *testing.T) {
 }
 
 // TestCreateChargeOrderPayURLError 获取支付链接失败返回上游错误。
+func TestCreateChargeOrderEffectUnknown(t *testing.T) {
+	gateway := &stubChargeGateway{
+		roomInfo: &elecDomain.ElectricityRoomInfo{RoomID: "room-1"},
+		orderErr: operationoutcome.MarkEffectUnknown(errors.New("response lost after dispatch")),
+	}
+	svc := newChargeService(gateway)
+	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}}
+
+	result, appErr := svc.CreateChargeOrder(context.Background(), 1, 100, "room")
+
+	require.Nil(t, result)
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeUpstreamEffectUnknown, appErr.Code)
+	assert.Equal(t, 502, appErr.HttpStatus)
+	assert.Contains(t, appErr.Message, "勿直接重复提交")
+}
+
 func TestCreateChargeOrderPayURLError(t *testing.T) {
 	gateway := &stubChargeGateway{
 		roomInfo:  &elecDomain.ElectricityRoomInfo{RoomID: "room-1"},
@@ -212,9 +232,14 @@ func TestCreateChargeOrderPayURLError(t *testing.T) {
 	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}}
 
 	result, appErr := svc.CreateChargeOrder(context.Background(), 1, 100, "room")
-	require.Nil(t, result)
+	require.NotNil(t, result)
 	require.NotNil(t, appErr)
-	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
+	assert.Equal(t, "ORD-001", result.OrderNo)
+	assert.Equal(t, 100.0, result.Amount)
+	assert.Empty(t, result.WeChatPayURL)
+	assert.Equal(t, apperror.ErrCodeUpstreamPartialResult, appErr.Code)
+	assert.Equal(t, 502, appErr.HttpStatus)
+	assert.Contains(t, appErr.Message, "勿重新创建订单")
 }
 
 // ---------- GetChargeOrderStatus ----------

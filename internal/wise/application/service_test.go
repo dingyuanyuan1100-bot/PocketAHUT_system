@@ -12,6 +12,7 @@ import (
 	"github.com/domye/campus/internal/credential"
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/operationoutcome"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	"github.com/stretchr/testify/assert"
@@ -513,6 +514,30 @@ func TestPayAlipayType(t *testing.T) {
 	assert.NotNil(t, result)
 }
 
+func TestPayEffectUnknown(t *testing.T) {
+	gw := &stubWiseGateway{
+		selectPurseFunc: func(context.Context, int, int, map[string]string) (*wiseDomain.PurseInfo, error) {
+			return &wiseDomain.PurseInfo{}, nil
+		},
+		getQuoteFunc: func(context.Context, int, int, int, map[string]string) (*wiseDomain.QuoteResponse, error) {
+			return &wiseDomain.QuoteResponse{Options: []wiseDomain.QuoteOption{{Index: 0, Qty: 1, Price: 1, Active: true}}}, nil
+		},
+		startOrderFunc: func(context.Context, *wiseDomain.StartOrderRequest, map[string]string) (*wiseDomain.StartOrderResponse, error) {
+			return nil, operationoutcome.MarkEffectUnknown(errors.New("response lost"))
+		},
+	}
+	cache := newStubSessionCache()
+	cache.sessions["u1"] = newSession()
+	svc := newTestService(t, gw, cache)
+
+	result, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 0})
+
+	require.Nil(t, result)
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeUpstreamEffectUnknown, appErr.Code)
+	assert.Contains(t, appErr.Message, "勿直接重复提交")
+}
+
 // ---------- CtrlOrderPort / TodayOrders ----------
 
 func TestTodayOrdersSuccess(t *testing.T) {
@@ -572,6 +597,20 @@ func TestCtrlOrderPortUpstreamError(t *testing.T) {
 	})
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
+}
+
+func TestCtrlOrderPortEffectUnknown(t *testing.T) {
+	gw := &stubWiseGateway{cmdCtrlOrderPortFunc: func(context.Context, *wiseDomain.CmdCtrlOrderPortRequest, map[string]string) error {
+		return operationoutcome.MarkEffectUnknown(errors.New("response lost"))
+	}}
+	cache := newStubSessionCache()
+	cache.sessions["u1"] = newSession()
+	svc := newTestService(t, gw, cache)
+
+	appErr := svc.CtrlOrderPort(context.Background(), "u1", "header-token", &wiseDomain.CmdCtrlOrderPortRequest{Serial: "S1", OrderAct: wiseDomain.OrderActStop})
+
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeUpstreamEffectUnknown, appErr.Code)
 }
 
 // TestCtrlOrderPortCachedSessionDoesNotOutliveBinding 回归：解绑智慧校园后旧 88wise session 不能继续控制设备。

@@ -264,7 +264,7 @@ func (s *Service) Pay(ctx context.Context, userID, headerToken string, req *PayR
 		if errors.As(err, &wiseErr) {
 			return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, wiseErr.Msg)
 		}
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "发起支付失败", err)
+		return nil, apperror.WrapUpstreamOutcome("发起支付失败", err)
 	}
 	return &PayResult{Serial: resp.Serial}, nil
 }
@@ -287,7 +287,7 @@ func (s *Service) CtrlOrderPort(ctx context.Context, userID, headerToken string,
 		return appErr
 	}
 	if err := s.client.CmdCtrlOrderPort(ctx, req, sess.Cookies); err != nil {
-		return apperror.WrapAppError(apperror.ErrCodeUpstreamError, "控制端口失败", err)
+		return apperror.WrapUpstreamOutcome("控制端口失败", err)
 	}
 	return nil
 }
