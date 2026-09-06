@@ -9,6 +9,7 @@ import (
 
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/credential"
+	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
@@ -161,7 +162,7 @@ var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 // ---------- Helpers ----------
 
 func newChaoxingService(gw Gateway, userRepo *stubExtUserRepo, credRepo *stubSysCredRepo) *Service {
-	return NewService(gw, credRepo, credential.NewResolver(userRepo))
+	return NewService(gw, credRepo, credential.NewResolver(userRepo), shared.NewRecorder(nil))
 }
 
 func boundChaoxingUser(t *testing.T) *extSysUserDB.SysUser {

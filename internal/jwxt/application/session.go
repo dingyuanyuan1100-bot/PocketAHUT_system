@@ -6,13 +6,12 @@ import (
 
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
+	"github.com/domye/campus/internal/shared"
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
-	"github.com/domye/campus/pkg/strutil"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
-	logDB "github.com/domye/campus/storage/database/log"
 )
 
 // ---------- 会话管理（直连模式） ----------
@@ -31,21 +30,21 @@ func (s *Service) updateSession(ctx context.Context, userID, sessionID string, c
 func (s *Service) loginWithLog(ctx context.Context, sysUserAccount, password string) (*client.CachedCredential, error) {
 	newCookies, err := s.jwxtClient.JwxtLogin(ctx, sysUserAccount, password)
 	if err != nil {
-		logger.Push(logger.LoginLogEntry{
+		s.recorder.RecordLogin(&shared.LoginParams{
 			UserID:     sysUserAccount,
 			Username:   sysUserAccount,
-			Type:       logDB.LoginTypeJwxt,
+			LoginType:  shared.LoginTypeJwxt,
 			Success:    0,
-			FailReason: strutil.StringPtr(err.Error()),
+			FailReason: err.Error(),
 		})
 		return nil, err
 	}
 
-	logger.Push(logger.LoginLogEntry{
-		UserID:   sysUserAccount,
-		Username: sysUserAccount,
-		Type:     logDB.LoginTypeJwxt,
-		Success:  1,
+	s.recorder.RecordLogin(&shared.LoginParams{
+		UserID:    sysUserAccount,
+		Username:  sysUserAccount,
+		LoginType: shared.LoginTypeJwxt,
+		Success:   1,
 	})
 
 	if newCookies["JSESSIONID"] == "" {
@@ -94,41 +93,38 @@ type doDirectFn func(cookies map[string]string) ([]byte, string, error)
 
 // jwxtDirectWithRetry 直连请求通用重试逻辑：session 确保 → 请求 → session 过期重试
 func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, sysUserAccount, password string, doFn doDirectFn) ([]byte, error) {
-	currentSessionID, cookies, err := s.ensureSession(ctx, userID, sysUserAccount, password, false)
+	policy := client.SessionRetryPolicy{MaxAttempts: 6, Backoff: 200 * time.Millisecond}
+	var currentSessionID string
+	var currentCookies map[string]string
+
+	result, err := client.RetryWithSession(ctx, policy,
+		func(ctx context.Context, force bool) (map[string]string, error) {
+			sid, cookies, err := s.ensureSession(ctx, userID, sysUserAccount, password, force)
+			if err != nil {
+				return nil, err
+			}
+			currentSessionID, currentCookies = sid, cookies
+			return cookies, nil
+		},
+		func(ctx context.Context, cookies map[string]string) (client.SessionResult, error) {
+			body, newSessionID, err := doFn(cookies)
+			return client.SessionResult{Body: body, SessionID: newSessionID}, err
+		},
+		func(r client.SessionResult) bool { return jwxtDomain.IsJwxtSessionExpired(r.Body) },
+		apperror.SessionExhausted(),
+	)
 	if err != nil {
 		return nil, err
 	}
 
-	body, newSessionID, err := doFn(cookies)
-	if err != nil {
-		return nil, err
-	}
-
-	for i := 0; i < 5 && jwxtDomain.IsJwxtSessionExpired(body); i++ {
-		// 指数退避: 200ms → 400ms → 800ms → 1.6s → 3.2s，减轻上游压力
-		time.Sleep(time.Duration(200<<i) * time.Millisecond)
-		currentSessionID, cookies, err = s.ensureSession(ctx, userID, sysUserAccount, password, true)
-		if err != nil {
-			return nil, err
-		}
-		body, newSessionID, err = doFn(cookies)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	if jwxtDomain.IsJwxtSessionExpired(body) {
-		return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "登录凭证异常，请重新绑定教务系统")
-	}
-
-	if newSessionID != "" && newSessionID != currentSessionID {
+	if result.SessionID != "" && result.SessionID != currentSessionID {
 		// cookies 已在内存中，传入避免重复 Redis 读取
-		if err := s.updateSession(ctx, userID, newSessionID, cookies); err != nil {
+		if err := s.updateSession(ctx, userID, result.SessionID, currentCookies); err != nil {
 			logger.SysError("更新教务系统 session 失败: " + err.Error())
 		}
 	}
 
-	return body, nil
+	return result.Body, nil
 }
 
 // jwxtRequestViaVPN forceVpn 模式通过 VPN 代理请求教务系统（仅 VPN 绑定，SSO 自动登录）。

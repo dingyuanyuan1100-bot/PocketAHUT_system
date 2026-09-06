@@ -5,6 +5,7 @@ import (
 	"maps"
 	"time"
 
+	"github.com/domye/campus/internal/client"
 	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
@@ -18,6 +19,9 @@ func (s *Service) ProxyRaw(ctx context.Context, method, url string, cookies map[
 }
 
 // Proxy 通过 VPN 代理请求，遇登录页/session 过期自动重登重试（首次不等待，重试指数退避）
+// 保留本地循环而非套用 client.RetryWithSession：本编排有两个恢复通道（登录页清凭证重登、
+// 业务 session 过期合并重登 cookies），且 cookies 生命周期由调用方显式传入管理，二者差异
+// 真实存在，强行统一会造出带状态机的浅抽象。
 func (s *Service) Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error) {
 	// cookies 首轮取自调用方显式传入（含目标系统同步结果）；nil 时走 EnsureSession。
 	// 会话失效/重登后置 nil，下一轮 EnsureSession 读取新凭证，不残留过期 cookies。
@@ -25,7 +29,7 @@ func (s *Service) Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error
 	for i := range 5 {
 		if i > 0 {
 			// 重试退避: 200ms → 400ms → 800ms → 1.6s，首次请求不等待
-			time.Sleep(time.Duration(200<<(i-1)) * time.Millisecond)
+			time.Sleep(client.BackoffDelay(i, 200*time.Millisecond))
 		}
 		vpnCookies := cookies
 		if vpnCookies == nil {
@@ -38,10 +42,7 @@ func (s *Service) Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error
 
 		body, err := s.vpnClient.ProxyRequest(ctx, req.Method, req.URL, vpnCookies, req.FormBody, req.Headers)
 		if err != nil {
-			if req.Mutation {
-				return nil, operationoutcome.MarkEffectUnknown(err)
-			}
-			return nil, err
+			return nil, operationoutcome.MarkIfMutation(err, req.Mutation)
 		}
 
 		// VPN 会话失效：丢弃调用方 cookies，清凭证后下轮 EnsureSession 自动重登

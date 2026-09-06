@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/internal/status/domain"
 	logDB "github.com/domye/campus/storage/database/log"
 	"github.com/stretchr/testify/require"
@@ -52,8 +53,8 @@ func TestGetLoginLogs_Success(t *testing.T) {
 	repo := &stubLogRepo{
 		loginN: 2,
 		loginLogs: []logDB.LoginLog{
-			{ID: 1, UserID: "u1", Username: "alice", IP: "1.2.3.4", UserAgent: "UA", Type: logDB.LoginTypePassword, Success: 1, CreatedAt: now},
-			{ID: 2, UserID: "u2", Username: "bob", Type: logDB.LoginTypeWeChat, Success: 0, FailReason: &reason, CreatedAt: now},
+			{ID: 1, UserID: "u1", Username: "alice", IP: "1.2.3.4", UserAgent: "UA", Type: shared.LoginTypePassword, Success: 1, CreatedAt: now},
+			{ID: 2, UserID: "u2", Username: "bob", Type: shared.LoginTypeWeChat, Success: 0, FailReason: &reason, CreatedAt: now},
 		},
 	}
 	svc := newStatusService(repo)

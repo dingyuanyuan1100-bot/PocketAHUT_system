@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/credential"
+	"github.com/domye/campus/internal/shared"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/ttlcache"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
@@ -135,7 +136,7 @@ func newJwxtAppService(t *testing.T, vpn *stubVpnSessionManager, adapter *stubVp
 		UserID: "u1", SysCode: extSysUserCache.VpnCasSysCode,
 		Username: "vpn1", Password: encryptPwd(t, "vpnpass"),
 	})
-	return NewService(&stubJwxtGateway{}, vpn, nil, adapter, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, false)
+	return NewService(&stubJwxtGateway{}, vpn, nil, adapter, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, false, shared.NewRecorder(nil))
 }
 
 // TestQueryJwxtAppGrade 学期成绩 JSON 直取。

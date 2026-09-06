@@ -9,9 +9,9 @@ import (
 	"github.com/domye/campus/internal/chaoxing/infrastructure/parser"
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
+	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
-	logDB "github.com/domye/campus/storage/database/log"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
@@ -28,16 +28,18 @@ type Service struct {
 	client       Gateway
 	credMgr      *client.CredentialManager
 	credResolver *credential.Resolver
+	recorder     shared.Recorder
 }
 
 // NewService 创建学习通服务。
-func NewService(gw Gateway, sysCredRepo extSysUserCache.SysCredentialRepoInterface, credResolver *credential.Resolver) *Service {
+func NewService(gw Gateway, sysCredRepo extSysUserCache.SysCredentialRepoInterface, credResolver *credential.Resolver, recorder shared.Recorder) *Service {
 	// 凭证管理：token 为 JSON 序列化的 cookies map（与既有存储格式一致）。
 	credMgr := client.NewSysCredentialManager(extSysUserCache.ChaoxingSysCode, extSysUserCache.TokenRepo{Inner: sysCredRepo})
 	return &Service{
 		client:       gw,
 		credMgr:      credMgr,
 		credResolver: credResolver,
+		recorder:     recorder,
 	}
 }
 
@@ -45,21 +47,22 @@ func NewService(gw Gateway, sysCredRepo extSysUserCache.SysCredentialRepoInterfa
 
 func (s *Service) loginAndCache(ctx context.Context, username, password, userID string) (*client.CachedCredential, error) {
 	cookies, err := s.client.Login(ctx, username, password)
-
-	loginLog := logger.LoginLogEntry{
-		UserID:   userID,
-		Username: username,
-		Type:     logDB.LoginTypeChaoxing,
-	}
 	if err != nil {
-		loginLog.Success = 0
-		r := err.Error()
-		loginLog.FailReason = &r
-		logger.Push(loginLog)
+		s.recorder.RecordLogin(&shared.LoginParams{
+			UserID:    userID,
+			Username:  username,
+			LoginType: shared.LoginTypeChaoxing,
+			Success:   0,
+			FailReason: err.Error(),
+		})
 		return nil, err
 	}
-	loginLog.Success = 1
-	logger.Push(loginLog)
+	s.recorder.RecordLogin(&shared.LoginParams{
+		UserID:    userID,
+		Username:  username,
+		LoginType: shared.LoginTypeChaoxing,
+		Success:   1,
+	})
 	return &client.CachedCredential{Cookies: cookies}, nil
 }
 
@@ -93,13 +96,12 @@ func clientIsSessionExpired(body []byte) bool {
 func (s *Service) BindChaoxing(ctx context.Context, userID, username, password string) error {
 	cookies, err := s.client.Login(ctx, username, password)
 	if err != nil {
-		r := err.Error()
-		logger.Push(logger.LoginLogEntry{
+		s.recorder.RecordLogin(&shared.LoginParams{
 			UserID:     userID,
 			Username:   username,
-			Type:       logDB.LoginTypeChaoxing,
+			LoginType:  shared.LoginTypeChaoxing,
 			Success:    0,
-			FailReason: &r,
+			FailReason: err.Error(),
 		})
 		return fmt.Errorf("学习通登录验证失败: %w", err)
 	}
@@ -112,11 +114,11 @@ func (s *Service) BindChaoxing(ctx context.Context, userID, username, password s
 		logger.SysError("存储学习通凭证失败: " + err.Error())
 	}
 
-	logger.Push(logger.LoginLogEntry{
-		UserID:   userID,
-		Username: username,
-		Type:     logDB.LoginTypeChaoxing,
-		Success:  1,
+	s.recorder.RecordLogin(&shared.LoginParams{
+		UserID:    userID,
+		Username:  username,
+		LoginType: shared.LoginTypeChaoxing,
+		Success:   1,
 	})
 	return nil
 }
@@ -124,31 +126,22 @@ func (s *Service) BindChaoxing(ctx context.Context, userID, username, password s
 // ---------- 业务接口 ----------
 
 func (s *Service) doRequestWithRetry(ctx context.Context, userID string, fetchFn func(cookies map[string]string) ([]byte, error)) ([]byte, error) {
-	cookies, err := s.ensureCookies(ctx, userID, false)
+	policy := client.SessionRetryPolicy{MaxAttempts: 2, Backoff: 0}
+	result, err := client.RetryWithSession(ctx, policy,
+		func(ctx context.Context, force bool) (map[string]string, error) {
+			return s.ensureCookies(ctx, userID, force)
+		},
+		func(ctx context.Context, cookies map[string]string) (client.SessionResult, error) {
+			body, err := fetchFn(cookies)
+			return client.SessionResult{Body: body}, err
+		},
+		func(r client.SessionResult) bool { return clientIsSessionExpired(r.Body) },
+		apperror.NewAppError(apperror.ErrCodeUpstreamError, "学习通凭证已过期，请重新绑定"),
+	)
 	if err != nil {
 		return nil, err
 	}
-
-	body, err := fetchFn(cookies)
-	if err != nil {
-		return nil, err
-	}
-
-	if clientIsSessionExpired(body) {
-		// 凭证失效：清除缓存后强制重登并重试一次。
-		cookies, err = s.ensureCookies(ctx, userID, true)
-		if err != nil {
-			return nil, err
-		}
-		body, err = fetchFn(cookies)
-		if err != nil {
-			return nil, err
-		}
-		if clientIsSessionExpired(body) {
-			return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "学习通凭证已过期，请重新绑定")
-		}
-	}
-	return body, nil
+	return result.Body, nil
 }
 
 func (s *Service) GetCourses(ctx context.Context, userID string) (*domain.CoursesResponse, error) {

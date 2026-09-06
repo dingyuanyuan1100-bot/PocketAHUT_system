@@ -54,34 +54,19 @@ func (s *Service) ensureDormToken(ctx context.Context, userID string, force bool
 // mutation=true marks only failures returned after DoSignedRequest dispatch;
 // token acquisition/refresh errors happen before dispatch and remain ordinary.
 func (s *Service) dormRequestWithOutcome(ctx context.Context, userID, method, path string, params map[string]string, body any, result any, mutation bool) error {
-	token, err := s.ensureDormToken(ctx, userID, false)
-	if err != nil {
-		return err
-	}
-
-	dispatch := func(token string) (int, error) {
-		statusCode, err := s.dormGateway.DoSignedRequest(ctx, token, method, path, params, body, result)
-		if err != nil && mutation {
-			return statusCode, operationoutcome.MarkEffectUnknown(err)
-		}
-		return statusCode, err
-	}
-
-	statusCode, err := dispatch(token)
-	if err != nil {
-		return err
-	}
-	if statusCode == 401 {
-		freshToken, err := s.ensureDormToken(ctx, userID, true)
-		if err != nil {
-			return err
-		}
-		_, err = dispatch(freshToken)
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+	policy := client.SessionRetryPolicy{MaxAttempts: 2, Backoff: 0}
+	_, err := client.RetryWithSession(ctx, policy,
+		func(ctx context.Context, force bool) (string, error) {
+			return s.ensureDormToken(ctx, userID, force)
+		},
+		func(ctx context.Context, token string) (client.SessionResult, error) {
+			statusCode, err := s.dormGateway.DoSignedRequest(ctx, token, method, path, params, body, result)
+			return client.SessionResult{StatusCode: statusCode}, operationoutcome.MarkIfMutation(err, mutation)
+		},
+		func(r client.SessionResult) bool { return r.StatusCode == 401 },
+		apperror.SessionExhausted(),
+	)
+	return err
 }
 
 func (s *Service) dormRequest(ctx context.Context, userID, method, path string, params map[string]string, body any, result any) error {

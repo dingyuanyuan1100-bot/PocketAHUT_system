@@ -171,6 +171,11 @@ func WrapUpstreamOutcome(message string, cause error) *AppError {
 	return WrapAppError(ErrCodeUpstreamError, message, cause)
 }
 
+// SessionExhausted 会话过期重试耗尽后的统一错误产物（jwxt/vpncas 会话重试共用）。
+func SessionExhausted() *AppError {
+	return NewAppError(ErrCodeUnauthorized, "登录凭证异常，请重新绑定教务系统")
+}
+
 // AsAppError 将 error 转为 *AppError；非 AppError 统一包装为 Internal（供强类型返回处安全转换）。
 func AsAppError(err error) *AppError {
 	if appErr, ok := err.(*AppError); ok {

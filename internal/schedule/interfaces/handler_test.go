@@ -32,8 +32,8 @@ func TestMain(m *testing.M) {
 	m.Run()
 }
 
-// 说明：schedule Handler 使用遗留的 response.Fail(code, msg) 返回，HTTP 状态恒为 200，
-// 业务码写进响应体 code 字段。因此本文件断言体 code 而非 HTTP 状态（auth 中间件除外）。
+// 说明：schedule Handler 已迁移到 response.FailWithError，响应体 code=HTTP 状态、errorCode 机器可读。
+// 本文件断言响应体 code/errorCode（auth 中间件除外）。
 
 // ---------- 依赖替身 ----------
 

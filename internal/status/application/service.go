@@ -45,7 +45,7 @@ func (s *Service) GetLoginLogs(ctx context.Context, q *domain.LoginLogQuery) (*h
 			Username:   l.Username,
 			IP:         l.IP,
 			UserAgent:  l.UserAgent,
-			Type:       l.Type,
+			Type:       int(l.Type),
 			Success:    l.Success,
 			FailReason: strutil.StringValue(l.FailReason),
 			CreatedAt:  l.CreatedAt.Format(time.RFC3339),

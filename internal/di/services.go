@@ -69,7 +69,7 @@ func BuildSharedServices(
 	dormSvc := dormApp.NewService(cfg, clientFactory.NewDormClient(), recorder, repos.Dorm, credResolver, sysCredRepo)
 
 	// Electricity service
-	elecClient := client.NewElectricityClient(clientFactory.SharedTransport(), sysCredRepo, proxyURL, cfg.Electricity.Username, cfg.Electricity.Password)
+	elecClient := clientFactory.NewElectricityClient(sysCredRepo, cfg.Electricity.Username, cfg.Electricity.Password)
 	electricitySvc := electricityApp.NewService(&elecClient, repos.Dorm)
 
 	// JWXT service
@@ -82,6 +82,7 @@ func BuildSharedServices(
 		sysCredRepo,
 		repos.JwxtCache,
 		cfg.Client.JwxtVpnEnabled,
+		recorder,
 	)
 
 	// Chaoxing service
@@ -89,6 +90,7 @@ func BuildSharedServices(
 		clientFactory.NewChaoxingClient(time.Duration(cfg.Chaoxing.Timeout)*time.Second),
 		sysCredRepo,
 		credResolver,
+		recorder,
 	)
 
 	// Network service

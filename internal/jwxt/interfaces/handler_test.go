@@ -15,6 +15,7 @@ import (
 	"github.com/domye/campus/internal/jwxt/application"
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/internal/credential"
+	"github.com/domye/campus/internal/shared"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/middleware"
 	"github.com/gin-gonic/gin"
@@ -330,7 +331,7 @@ func newJwxtHandler(gateway *stubJwxtGateway, repo *stubExtUserRepo, cache *stub
 	if len(opts) > 0 {
 		appAdapter = opts[0]
 	}
-	svc := application.NewService(gateway, vpn, &stubVpnLoginAdapter{}, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), cache, false)
+	svc := application.NewService(gateway, vpn, &stubVpnLoginAdapter{}, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), cache, false, shared.NewRecorder(nil))
 	return NewHandler(svc)
 }
 

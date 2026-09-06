@@ -21,6 +21,16 @@ func MarkEffectUnknown(err error) error {
 	return fmt.Errorf("%w: %w", ErrEffectUnknown, err)
 }
 
+// MarkIfMutation records a dispatched mutation's uncertain effect only when the
+// operation is a mutation. Keeps the "change => effect-unknown" rule in one
+// place so callers only declare whether the operation mutates remote state.
+func MarkIfMutation(err error, mutation bool) error {
+	if err == nil || !mutation {
+		return err
+	}
+	return MarkEffectUnknown(err)
+}
+
 // IsEffectUnknown reports whether any wrapped error marks the effect as
 // unknown.
 func IsEffectUnknown(err error) bool {

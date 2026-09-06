@@ -6,6 +6,7 @@ import (
 
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
+	"github.com/domye/campus/internal/shared"
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
@@ -40,12 +41,13 @@ type Service struct {
 	jwxtClient    JwxtGateway
 	vpnSession    vpncasApp.VpnSessionManager // nil 表示直连模式
 	vpnAdapter    VpnAdapter                   // 教务系统 VPN 登录 adapter
-	vpnAppAdapter VpnAppAdapter                 // jwxtapp 代理 adapter
+	vpnAppAdapter VpnAppAdapter                // jwxtapp 代理 adapter
 	credResolver  *credential.Resolver
 	sysCredRepo   extSysUserCache.SysCredentialRepoInterface
 	jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface
 	credMgr       *client.CredentialManager
 	forceVpn      bool
+	recorder      shared.Recorder
 
 	tokenCache *ttlcache.Cache[string]
 	tokenGroup singleflight.Group
@@ -53,7 +55,7 @@ type Service struct {
 
 // NewService 新建教务系统服务
 // vpnSession 为 nil 时走直连，非 nil 时走 VPN 代理。
-func NewService(jwxtClient JwxtGateway, vpnSession vpncasApp.VpnSessionManager, vpnAdapter VpnAdapter, vpnAppAdapter VpnAppAdapter, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface, jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface, forceVpn bool) *Service {
+func NewService(jwxtClient JwxtGateway, vpnSession vpncasApp.VpnSessionManager, vpnAdapter VpnAdapter, vpnAppAdapter VpnAppAdapter, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface, jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface, forceVpn bool, recorder shared.Recorder) *Service {
 	credMgr := client.NewSysCredentialManager(extSysUserCache.JwxtSysCode, extSysUserCache.TokenRepo{Inner: sysCredRepo})
 	return &Service{
 		jwxtClient:    jwxtClient,
@@ -65,6 +67,7 @@ func NewService(jwxtClient JwxtGateway, vpnSession vpncasApp.VpnSessionManager, 
 		jwxtCacheRepo: jwxtCacheRepo,
 		credMgr:       credMgr,
 		forceVpn:      forceVpn,
+		recorder:      recorder,
 		tokenCache:    ttlcache.New[string](jwxtAppTokenCacheMax),
 	}
 }

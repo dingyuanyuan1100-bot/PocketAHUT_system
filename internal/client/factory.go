@@ -73,6 +73,10 @@ func (f *ClientFactory) NewCasClient(loginURL string) *CasClient {
 	return NewCasClient(f.SharedTransport(), loginURL)
 }
 
+func (f *ClientFactory) NewElectricityClient(credStore ElectricityCredStore, username, password string) ElectricityClient {
+	return NewElectricityClient(f.SharedTransport(), credStore, f.proxyURL, username, password)
+}
+
 func (f *ClientFactory) MailClient() MailGateway {
 	if f == nil {
 		return nil

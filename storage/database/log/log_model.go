@@ -1,19 +1,12 @@
+// Package log 定义登录/操作日志的持久化模型。
+// 登录类型枚举的唯一数据源在 internal/shared（Recorder），此处不重复定义，
+// 避免与 shared.LoginType 数值漂移（曾出现 type=8 同时表示邮箱登录与学习通登录）。
 package log
 
-import "time"
+import (
+	"time"
 
-// ---------- 登录日志 ----------
-
-// LoginTypeSub 子系统登录类型（用于 Type 字段）
-const (
-	LoginTypePassword    = 1 // 密码登录
-	LoginTypeWeChat      = 2 // 微信登录
-	LoginTypeRegister    = 3 // 注册
-	LoginTypeVpnCas      = 4 // VPN 网关登录
-	LoginTypeJwxt        = 5 // 教务系统登录
-	LoginTypeDorm        = 6 // 晚寝系统登录
-	LoginTypeElectricity = 7 // 电费系统登录
-	LoginTypeChaoxing    = 8 // 学习通登录
+	"github.com/domye/campus/internal/shared"
 )
 
 type LoginLog struct {
@@ -22,7 +15,7 @@ type LoginLog struct {
 	Username   string    `gorm:"size:64;not null"`
 	IP         string    `gorm:"size:45;not null"`
 	UserAgent  string    `gorm:"size:512;not null;default:''"`
-	Type       int       `gorm:"index;not null;default:0"` // 登录类型
+	Type       shared.LoginType `gorm:"index;not null;default:0"` // 登录类型
 	Success    int       `gorm:"index;not null"`           // 1-成功 0-失败（不用 default）
 	FailReason *string   `gorm:"size:128"`
 	CreatedAt  time.Time `gorm:"index:idx_login_created;not null;autoCreateTime"`

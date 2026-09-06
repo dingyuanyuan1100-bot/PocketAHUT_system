@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/domye/campus/internal/credential"
+	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
@@ -322,7 +323,7 @@ func TestGetJwxtGradesWithPlan_AppScoreFill(t *testing.T) {
 		Username: "vpn1", Password: encryptPwd(t, "vpnpass"),
 	})
 	appAdapter := &stubVpnAppAdapter{body: []byte(appJSON)}
-	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, false)
+	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, false, shared.NewRecorder(nil))
 
 	grades, err := svc.GetJwxtGradesWithPlan(context.Background(), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1"})
 	require.NoError(t, err)
@@ -356,7 +357,7 @@ func TestGetJwxtGradesWithPlan_PlanFallback(t *testing.T) {
 		{CourseName: "高等数学", Completion: "已修(88)"},
 	}}
 	appAdapter := &stubVpnAppAdapter{body: []byte(appJSON)}
-	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), cache, false)
+	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), cache, false, shared.NewRecorder(nil))
 
 	grades, err := svc.GetJwxtGradesWithPlan(context.Background(), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1"})
 	require.NoError(t, err)
@@ -387,7 +388,7 @@ func TestGetJwxtGradesWithPlan_NoScoreSource(t *testing.T) {
 	// 培养方案缓存 miss
 	cache := &stubJwxtCache{getErr: errors.New("miss")}
 	appAdapter := &stubVpnAppAdapter{bodyErr: errors.New("app down")}
-	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), cache, false)
+	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), cache, false, shared.NewRecorder(nil))
 
 	grades, err := svc.GetJwxtGradesWithPlan(context.Background(), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1"})
 	require.NoError(t, err)

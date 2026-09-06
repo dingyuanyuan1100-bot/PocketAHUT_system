@@ -1,6 +1,7 @@
 package log
 
 import (
+	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/pkg/logger"
 )
 
@@ -57,7 +58,7 @@ func (r *LogRepo) BatchCreateLoginLogs(entries []logger.LoginLogEntry) error {
 			Username:   e.Username,
 			IP:         e.IP,
 			UserAgent:  e.UserAgent,
-			Type:       e.Type,
+			Type:       shared.LoginType(e.Type),
 			Success:    e.Success,
 			FailReason: truncateFailReason(e.FailReason),
 			CreatedAt:  e.CreatedAt,
