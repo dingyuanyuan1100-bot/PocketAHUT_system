@@ -84,15 +84,17 @@ func RandomIPAddrV4() string {
 	}
 }
 
-// InjectForgedIpHeaders 注入伪造的 IP 头
-func InjectForgedIpHeaders(c *resty.Client, req *resty.Request) error {
-	ip := RandomIPAddrV4()
-	req.SetHeaders(map[string]string{
-		"X-Forwarded-For": ip,
-		"X-Real-IP":       ip,
-		"Remote-Addr":     ip,
-	})
-	return nil
+// InjectForgedIpHeaders 返回注入伪造 IP 头的 resty 请求钩子。
+func InjectForgedIpHeaders() resty.RequestMiddleware {
+	return func(_ *resty.Client, req *resty.Request) error {
+		ip := RandomIPAddrV4()
+		req.SetHeaders(map[string]string{
+			"X-Forwarded-For": ip,
+			"X-Real-IP":       ip,
+			"Remote-Addr":     ip,
+		})
+		return nil
+	}
 }
 
 // SetCookies 将 cookie map 批量设置到 resty.Request 上

@@ -38,7 +38,7 @@ func (f *fakeSink) counts() (int, int) {
 // 回归：此前业务侧推送 gorm model（logDB.OperationLog）导致 type switch 不匹配被静默丢弃。
 func TestLoggerWorker_ConsumesOperationLog(t *testing.T) {
 	sink := &fakeSink{}
-	l := NewLogger(sink)
+	l := newLogger(sink)
 
 	for i := 0; i < 10; i++ {
 		l.Push(OperationLogEntry{UserID: "u1", Action: "test"})
@@ -53,7 +53,7 @@ func TestLoggerWorker_ConsumesOperationLog(t *testing.T) {
 // TestLoggerWorker_ConsumesLoginLog 验证 worker 消费 LoginLogEntry 并写入 sink。
 func TestLoggerWorker_ConsumesLoginLog(t *testing.T) {
 	sink := &fakeSink{}
-	l := NewLogger(sink)
+	l := newLogger(sink)
 
 	for i := 0; i < 10; i++ {
 		l.Push(LoginLogEntry{UserID: "u1", Username: "alice"})
@@ -68,7 +68,7 @@ func TestLoggerWorker_ConsumesLoginLog(t *testing.T) {
 // TestLoggerWorker_IgnoresUnknownType 验证未知类型被忽略且不 panic、不影响已知类型。
 func TestLoggerWorker_IgnoresUnknownType(t *testing.T) {
 	sink := &fakeSink{}
-	l := NewLogger(sink)
+	l := newLogger(sink)
 
 	l.Push("unknown-type")                  // 非 DTO 类型
 	l.Push(OperationLogEntry{Action: "ok"}) // 已知类型
@@ -81,7 +81,7 @@ func TestLoggerWorker_IgnoresUnknownType(t *testing.T) {
 }
 
 func TestLoggerStopIsIdempotent(t *testing.T) {
-	log := NewLogger(nil)
+	log := newLogger(nil)
 
 	log.Stop()
 	log.Stop()

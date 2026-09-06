@@ -162,7 +162,7 @@ var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 // ---------- Helpers ----------
 
 func newChaoxingService(gw Gateway, userRepo *stubExtUserRepo, credRepo *stubSysCredRepo) *Service {
-	return NewService(gw, credRepo, credential.NewResolver(userRepo), shared.NewRecorder(nil))
+	return NewService(gw, credRepo, credential.NewResolver(userRepo), shared.NewRecorder())
 }
 
 func boundChaoxingUser(t *testing.T) *extSysUserDB.SysUser {
@@ -195,8 +195,8 @@ func TestBindChaoxing(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, userRepo.upserted)
 		require.Equal(t, "stu", userRepo.upserted.Username)
-		plain, derr := credential.DecryptSysCredPassword(userRepo.upserted.Password)
-		require.Nil(t, derr)
+		plain, derr := credential.DecryptSysPassword(userRepo.upserted.Password)
+		require.NoError(t, derr)
 		require.Equal(t, "secret", plain)
 		cred, err := credRepo.Get(context.Background(), "u1", extSysUserCache.ChaoxingSysCode)
 		require.NoError(t, err)

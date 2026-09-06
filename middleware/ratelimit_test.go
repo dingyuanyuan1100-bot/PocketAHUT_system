@@ -69,10 +69,10 @@ func TestIPRateLimiterMiddlewareRejectsExceededRequests(t *testing.T) {
 	req2.RemoteAddr = "127.0.0.1:12345"
 	w2 := httptest.NewRecorder()
 	r.ServeHTTP(w2, req2)
-	require.Equal(t, http.StatusOK, w2.Code)
+	require.Equal(t, http.StatusTooManyRequests, w2.Code)
 
 	var resp response.Response
 	require.NoError(t, json.Unmarshal(w2.Body.Bytes(), &resp))
-	require.Equal(t, 429, resp.Code)
+	require.Equal(t, http.StatusTooManyRequests, resp.Code)
 	require.Equal(t, "请求过于频繁，请稍后再试", resp.Message)
 }

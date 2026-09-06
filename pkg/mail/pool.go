@@ -104,32 +104,6 @@ func (p *Pool) Send(ctx context.Context, msg *Message) error {
 	return fmt.Errorf("%w: %v", ErrAllAccountsFailed, lastErr)
 }
 
-// SendFrom 使用指定名称的账号发送邮件。
-func (p *Pool) SendFrom(ctx context.Context, msg *Message, accountName string) error {
-	if err := msg.Normalize(); err != nil {
-		return err
-	}
-
-	p.mu.Lock()
-	entries := make([]*accountEntry, len(p.accounts))
-	copy(entries, p.accounts)
-	p.mu.Unlock()
-
-	for _, entry := range entries {
-		if entry.name == accountName {
-			return sendWithEntry(ctx, entry, msg)
-		}
-	}
-
-	return fmt.Errorf("mail pool: 未找到账号 %q", accountName)
-}
-
-// Close 释放池中所有资源。
-func (p *Pool) Close() error {
-	logger.SysLog("mail pool closed")
-	return nil
-}
-
 // AccountNames 返回池中所有账号名称。
 func (p *Pool) AccountNames() []string {
 	p.mu.Lock()

@@ -25,7 +25,7 @@ type DormClient struct {
 func NewDormClient(transport *http.Transport, proxyURL, basicAuth string) DormClient {
 	httpClient := httputil.NewRestyClient(constants.DormBaseURL, transport, proxyURL, map[string]string{
 		"User-Agent": constants.UA,
-	}).OnBeforeRequest(httputil.InjectForgedIpHeaders)
+	}).OnBeforeRequest(httputil.InjectForgedIpHeaders())
 
 	return DormClient{BaseClient: NewBaseClient(httpClient), basicAuth: basicAuth}
 }

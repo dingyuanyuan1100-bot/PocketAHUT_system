@@ -15,8 +15,8 @@ func Init(in *Input, modules ...Module) *Result {
 	repos := BuildRepositories(in.DB, rc)
 
 	// Build shared logger & recorder
-	log := logger.NewLogger(repos.Log)
-	recorder := shared.NewRecorder(log)
+	logger.NewLogger(repos.Log)
+	recorder := shared.NewRecorder()
 
 	// Build shared credential resolver
 	credResolver := credential.NewResolver(repos.ExtSysUser)
@@ -35,7 +35,6 @@ func Init(in *Input, modules ...Module) *Result {
 		Shutdown:      in.Shutdown,
 		ClientFactory: in.ClientFactory,
 		Templates:     in.Templates,
-		Logger:        log,
 		Recorder:      recorder,
 		Repos:         repos,
 		Services:      services,
@@ -51,7 +50,6 @@ func Init(in *Input, modules ...Module) *Result {
 	return &Result{
 		Registrants:   registrants,
 		Recorder:      recorder,
-		Logger:        log,
 		SchedulerDone: ctx.SchedulerDone,
 	}
 }

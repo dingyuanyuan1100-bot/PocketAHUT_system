@@ -6,7 +6,6 @@ import (
 	"github.com/domye/campus/internal/client"
 	perfapp "github.com/domye/campus/internal/perf_metrics/application"
 	"github.com/domye/campus/internal/shared"
-	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/router"
 	"github.com/go-redis/redis/v8"
 	"gorm.io/gorm"
@@ -21,7 +20,6 @@ type Context struct {
 	SchedulerDone <-chan struct{}
 	ClientFactory *client.ClientFactory
 	Templates     Templates
-	Logger        *logger.Logger
 	Recorder      shared.Recorder
 
 	// Shared repos (constructed once, consumed by modules)
@@ -56,7 +54,6 @@ type Input struct {
 type Result struct {
 	Registrants   []router.Registrant
 	Recorder      shared.Recorder
-	Logger        *logger.Logger
 	SchedulerDone <-chan struct{}
 }
 

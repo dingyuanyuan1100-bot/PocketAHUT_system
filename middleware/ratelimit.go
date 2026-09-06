@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/gopool"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
@@ -86,7 +87,7 @@ func (l *IPRateLimiter) Allow(ip string) bool {
 func (l *IPRateLimiter) Middleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !l.Allow(c.ClientIP()) {
-			response.Fail(c, 429, "请求过于频繁，请稍后再试")
+			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeRateLimited, "请求过于频繁，请稍后再试"))
 			c.Abort()
 			return
 		}

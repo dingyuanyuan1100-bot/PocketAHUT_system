@@ -136,7 +136,7 @@ func newJwxtAppService(t *testing.T, vpn *stubVpnSessionManager, adapter *stubVp
 		UserID: "u1", SysCode: extSysUserCache.VpnCasSysCode,
 		Username: "vpn1", Password: encryptPwd(t, "vpnpass"),
 	})
-	return NewService(&stubJwxtGateway{}, vpn, nil, adapter, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, false, shared.NewRecorder(nil))
+	return NewService(&stubJwxtGateway{}, vpn, nil, adapter, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, false, shared.NewRecorder())
 }
 
 // TestQueryJwxtAppGrade 学期成绩 JSON 直取。

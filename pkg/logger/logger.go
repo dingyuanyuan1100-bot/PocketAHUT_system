@@ -19,16 +19,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const (
-	loggerINFO  = "INFO"
-	loggerWarn  = "WARN"
-	loggerError = "ERR"
-	loggerDebug = "DEBUG"
-
-	// logTypeSystem 系统日志在 operation_logs 表中的 Type 值（与 service.OpType 共用命名空间）
-	logTypeSystem = 9
-)
-
 const maxLogCount = 1000000
 
 var logCount atomic.Int64
@@ -94,63 +84,29 @@ func SetupLogger(logDir string, debug bool) {
 	}
 }
 
-func LogInfo(ctx context.Context, msg string) {
-	logHelper(ctx, loggerINFO, msg)
-}
+// ---- 以下从 common/sys_log.go 迁入（日志基础设施） ----
 
-func LogWarn(ctx context.Context, msg string) {
-	logHelper(ctx, loggerWarn, msg)
-}
-
-func LogError(ctx context.Context, msg string) {
-	logHelper(ctx, loggerError, msg)
-}
-
-func LogDebug(ctx context.Context, msg string, args ...any) {
-	if globalDebug {
-		if len(args) > 0 {
-			msg = fmt.Sprintf(msg, args...)
-		}
-		logHelper(ctx, loggerDebug, msg)
-	}
-}
-
-func logHelper(ctx context.Context, level string, msg string) {
-	var id any = "SYSTEM"
-	if ctx != nil {
-		if requestID := ctx.Value(constants.RequestIdContextKey); requestID != nil {
-			id = requestID
-		}
-	}
-	now := time.Now()
+// SysLog 输出系统信息日志（写入 stdout 与日志文件）。
+func SysLog(s string) {
+	t := time.Now()
 	LogWriterMu.RLock()
-	writer := gin.DefaultErrorWriter
-	if level == loggerINFO {
-		writer = gin.DefaultWriter
-	}
-	_, _ = fmt.Fprintf(writer, "[%s] %v | %s | %s \n", level, now.Format("2006/01/02 - 15:04:05"), id, msg)
+	_, _ = fmt.Fprintf(gin.DefaultWriter, "[SYS] %v | %s \n", t.Format("2006/01/02 - 15:04:05"), s)
 	LogWriterMu.RUnlock()
+	maybeRotate()
+}
 
-	// WARN 和 ERROR 级别日志异步写入数据库（复用现有缓冲通道，不阻塞调用方）
-	if level == loggerWarn || level == loggerError {
-		success := 1
-		var errMsg *string
-		if level == loggerError {
-			success = 0
-			errMsg = &msg
-		}
-		Push(OperationLogEntry{
-			UserID:       "system",
-			Type:         logTypeSystem,
-			Action:       level,
-			Detail:       msg,
-			Success:      success,
-			ErrorMessage: errMsg,
-		})
-	}
+// SysError 输出系统错误日志（写入 stderr 与日志文件）。
+func SysError(s string) {
+	t := time.Now()
+	LogWriterMu.RLock()
+	_, _ = fmt.Fprintf(gin.DefaultErrorWriter, "[SYS] %v | %s \n", t.Format("2006/01/02 - 15:04:05"), s)
+	LogWriterMu.RUnlock()
+	maybeRotate()
+}
 
-	// 日志行数达到阈值后轮转日志文件
-	// 将加锁和轮转都放在 goroutine 内部，避免调用方持有锁跨 goroutine 阻塞。
+// maybeRotate 日志行数达到阈值后轮转日志文件。
+// 将加锁和轮转都放在 goroutine 内部，避免调用方持有锁跨 goroutine 阻塞。
+func maybeRotate() {
 	if cnt := logCount.Add(1); cnt > maxLogCount {
 		gopool.Go(func() {
 			if setupLogLock.TryLock() {
@@ -160,22 +116,6 @@ func logHelper(ctx context.Context, level string, msg string) {
 			}
 		})
 	}
-}
-
-// ---- 以下从 common/sys_log.go 迁入（日志基础设施） ----
-
-func SysLog(s string) {
-	t := time.Now()
-	LogWriterMu.RLock()
-	_, _ = fmt.Fprintf(gin.DefaultWriter, "[SYS] %v | %s \n", t.Format("2006/01/02 - 15:04:05"), s)
-	LogWriterMu.RUnlock()
-}
-
-func SysError(s string) {
-	t := time.Now()
-	LogWriterMu.RLock()
-	_, _ = fmt.Fprintf(gin.DefaultErrorWriter, "[SYS] %v | %s \n", t.Format("2006/01/02 - 15:04:05"), s)
-	LogWriterMu.RUnlock()
 }
 
 func FatalLog(v ...any) {

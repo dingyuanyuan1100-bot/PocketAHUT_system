@@ -190,11 +190,9 @@ func main() {
 		}
 	}
 
-	// Logger flush 剩余日志后关闭（clientFactory 由 defer 兜底关闭，Close 幂等）
+	// Logger flush 剩余日志后关闭（clientFactory 由 defer 兜底关闭，Close 幂等；
+	// app.Logger 与全局 logger 是同一实例，只需一次 Stop）
 	logger.Stop()
-	if app.Logger != nil {
-		app.Logger.Stop()
-	}
 	storageRedis.CloseRedis(redisClient)
 
 	logger.SysLog("HTTP 服务器已安全关闭")

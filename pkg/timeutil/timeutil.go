@@ -47,17 +47,6 @@ func AddRandomTimeShift(min, max time.Duration) time.Duration {
 	return min + time.Duration(rand.Int63n(int64(max-min)))
 }
 
-// CurrentWeekNumber 根据开学日期计算当前是第几周（从第1周开始）。
-// 开学日期当天为第1周周一。返回0表示当前日期在开学之前。
-func CurrentWeekNumber(startDate string) int {
-	start, err := time.ParseInLocation("2006-01-02", startDate, time.Local)
-	if err != nil || start.After(time.Now()) {
-		return 0
-	}
-	days := int(time.Since(start).Hours() / 24)
-	return days/7 + 1
-}
-
 // WeekNumberByDate 根据开学日期和指定日期计算教学周（从第1周开始）。
 // 返回0表示日期在开学之前。
 func WeekNumberByDate(startDate, dateStr string) int {

@@ -22,17 +22,17 @@ func NewResolver(repo extSysUserDB.ExtUserRepoInterface) *Resolver {
 
 // ResolveByUserID 按 userID 查询绑定凭证并解密。
 func (r *Resolver) ResolveByUserID(ctx context.Context, userID, sysCode, notBoundMsg string) (account, password string, err error) {
-	return ResolveCredsByUserID(ctx, r.repo, userID, sysCode, notBoundMsg)
+	return resolveCredsByUserID(ctx, r.repo, userID, sysCode, notBoundMsg)
 }
 
 // ResolveByUsername 按 username 查询绑定凭证并解密。
 func (r *Resolver) ResolveByUsername(ctx context.Context, username, sysCode, notBoundMsg string) (account, password string, err error) {
-	return ResolveCredsByUsername(ctx, r.repo, username, sysCode, notBoundMsg)
+	return resolveCredsByUsername(ctx, r.repo, username, sysCode, notBoundMsg)
 }
 
 // Save 加密并保存子系统绑定。
 func (r *Resolver) Save(ctx context.Context, userID, sysCode, account, password string) *apperror.AppError {
-	return SaveSysCredPassword(ctx, r.repo, userID, sysCode, account, password)
+	return saveSysCredPassword(ctx, r.repo, userID, sysCode, account, password)
 }
 
 // GetBinding 按 userID 查询子系统绑定记录（不解密，用于读取 vpnEnabled 等配置状态）。

@@ -43,14 +43,12 @@ type Recorder interface {
 	RecordOp(p *OpParams)
 }
 
-// recorderImpl Recorder 的默认实现
-type recorderImpl struct {
-	logger *logger.Logger
-}
+// recorderImpl Recorder 的默认实现。
+type recorderImpl struct{}
 
-// NewRecorder 创建日志记录器，必须传入 logger 实例。
-func NewRecorder(l *logger.Logger) Recorder {
-	return &recorderImpl{logger: l}
+// NewRecorder 创建日志记录器。
+func NewRecorder() Recorder {
+	return &recorderImpl{}
 }
 
 // LoginParams 登录日志参数
@@ -76,12 +74,8 @@ type OpParams struct {
 	ErrorMessage string // 错误信息（失败时记录）
 }
 
-// pushToLogger 推送日志条目到 Logger，优先使用注入实例，后备全局 Push。
+// pushToLogger 推送日志条目到全局日志缓冲器。
 func (r *recorderImpl) pushToLogger(v any) {
-	if r.logger != nil {
-		r.logger.Push(v)
-		return
-	}
 	logger.Push(v)
 }
 

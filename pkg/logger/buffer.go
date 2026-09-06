@@ -9,7 +9,7 @@ import (
 )
 
 // Logger 日志缓冲器，封装批量写入与优雅关闭逻辑。
-// 通过 DI 注入以替代包级全局变量。
+// 通过 DI 注入 sink：单实例（defaultLogger）承载全局 Push 与注入路径。
 type Logger struct {
 	logRepo  PersistSink
 	ch       chan any
@@ -18,7 +18,7 @@ type Logger struct {
 	wg       sync.WaitGroup
 }
 
-// defaultLogger 是包级默认实例，保证全局 Push/Stop/SetLogRepo 向后兼容。
+// defaultLogger 是包级唯一实例，同时服务全局 Push/Stop 与注入路径。
 var defaultLogger = &Logger{
 	ch:      make(chan any, 2048),
 	closeCh: make(chan struct{}),
@@ -29,9 +29,15 @@ func init() {
 	gopool.Go(defaultLogger.worker)
 }
 
-// NewLogger 创建并启动一个独立的 Logger 实例。
-// sink 参数为日志持久化实现，可为 nil（nil 时仅缓冲丢弃，不持久化）。
+// NewLogger 返回全局唯一日志实例并注入持久化 sink。
+// sink 可为 nil（nil 时仅缓冲丢弃，不持久化）。
 func NewLogger(sink PersistSink) *Logger {
+	SetLogRepo(sink)
+	return defaultLogger
+}
+
+// newLogger 创建独立 Logger 实例（测试用，不参与全局轨）。
+func newLogger(sink PersistSink) *Logger {
 	l := &Logger{
 		logRepo: sink,
 		ch:      make(chan any, 2048),
@@ -42,8 +48,7 @@ func NewLogger(sink PersistSink) *Logger {
 	return l
 }
 
-// SetLogRepo 设置默认日志仓库实例（由 migrate.go 在初始化时注入）。
-// 向后兼容保留，新代码应通过 DI 注入 Logger。
+// SetLogRepo 设置全局日志实例的持久化仓库（由初始化流程注入）。
 func SetLogRepo(r PersistSink) {
 	defaultLogger.logRepo = r
 }

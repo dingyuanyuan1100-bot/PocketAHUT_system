@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/domye/campus/pkg/gopool"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/mail"
 )
@@ -100,8 +99,8 @@ func (g *PoolMailGateway) Send(ctx context.Context, message MailMessage) error {
 	return g.pool.Send(ctx, mailMsg)
 }
 
-// Close 关闭邮件网关。
-func (g *PoolMailGateway) Close(ctx context.Context) error {
+// Close 关闭邮件网关（gomail dialer 无连接池资源，仅标记关闭拦截后续发送）。
+func (g *PoolMailGateway) Close(_ context.Context) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
@@ -109,18 +108,6 @@ func (g *PoolMailGateway) Close(ctx context.Context) error {
 		return nil
 	}
 	g.closed = true
-
-	done := make(chan struct{})
-	gopool.Go(func() {
-		_ = g.pool.Close()
-		close(done)
-	})
-
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-done:
-		logger.SysLog("mail gateway stopped")
-		return nil
-	}
+	logger.SysLog("mail gateway stopped")
+	return nil
 }

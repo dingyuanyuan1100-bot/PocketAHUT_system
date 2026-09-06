@@ -7,8 +7,8 @@ import (
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 )
 
-// DecryptSysCredPassword 解密子系统绑定密码并统一错误包装。
-func DecryptSysCredPassword(encrypted string) (string, *apperror.AppError) {
+// decryptSysCredPassword 解密子系统绑定密码并统一错误包装。
+func decryptSysCredPassword(encrypted string) (string, *apperror.AppError) {
 	plain, err := DecryptSysPassword(encrypted)
 	if err != nil {
 		return "", apperror.WrapAppError(apperror.ErrCodeInternal, "解密子系统密码失败", err)
@@ -16,8 +16,8 @@ func DecryptSysCredPassword(encrypted string) (string, *apperror.AppError) {
 	return plain, nil
 }
 
-// SaveSysCredPassword 加密并保存子系统绑定。
-func SaveSysCredPassword(ctx context.Context, repo extSysUserDB.ExtUserRepoInterface, userID, sysCode, account, password string) *apperror.AppError {
+// saveSysCredPassword 加密并保存子系统绑定。
+func saveSysCredPassword(ctx context.Context, repo extSysUserDB.ExtUserRepoInterface, userID, sysCode, account, password string) *apperror.AppError {
 	encrypted, err := EncryptSysPassword(password)
 	if err != nil {
 		return apperror.WrapAppError(apperror.ErrCodeInternal, "密码加密失败", err)
@@ -28,14 +28,14 @@ func SaveSysCredPassword(ctx context.Context, repo extSysUserDB.ExtUserRepoInter
 	return nil
 }
 
-// ResolveCredsByUserID 按 userID 查询绑定凭证并解密。
+// resolveCredsByUserID 按 userID 查询绑定凭证并解密。
 // notBoundMsg 为未绑定时的完整错误文案。
-func ResolveCredsByUserID(ctx context.Context, repo extSysUserDB.ExtUserRepoInterface, userID, sysCode, notBoundMsg string) (account, password string, err error) {
+func resolveCredsByUserID(ctx context.Context, repo extSysUserDB.ExtUserRepoInterface, userID, sysCode, notBoundMsg string) (account, password string, err error) {
 	return resolveCreds(ctx, repo.GetSysUserByUserID, userID, sysCode, notBoundMsg)
 }
 
-// ResolveCredsByUsername 按 username 查询绑定凭证并解密。
-func ResolveCredsByUsername(ctx context.Context, repo extSysUserDB.ExtUserRepoInterface, username, sysCode, notBoundMsg string) (account, password string, err error) {
+// resolveCredsByUsername 按 username 查询绑定凭证并解密。
+func resolveCredsByUsername(ctx context.Context, repo extSysUserDB.ExtUserRepoInterface, username, sysCode, notBoundMsg string) (account, password string, err error) {
 	return resolveCreds(ctx, repo.GetSysUserByUsername, username, sysCode, notBoundMsg)
 }
 
@@ -52,7 +52,7 @@ func resolveCreds(ctx context.Context, finder sysUserFinder, identifier, sysCode
 
 // ResolveSysUserCreds 从已查询的绑定记录解密账号密码。
 func ResolveSysUserCreds(rec *extSysUserDB.SysUser) (account, password string, err error) {
-	plain, derr := DecryptSysCredPassword(rec.Password)
+	plain, derr := decryptSysCredPassword(rec.Password)
 	if derr != nil {
 		return "", "", derr
 	}

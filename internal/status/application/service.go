@@ -116,15 +116,15 @@ func (s *Service) doCleanup() {
 	ctx := context.Background()
 	cutoff := time.Now().AddDate(0, 0, -30)
 	if err := s.logRepo.BatchDeleteTable(ctx, "login_logs", cutoff); err != nil {
-		logger.LogWarn(ctx, "清理登录日志失败: "+err.Error())
+		logger.SysError("清理登录日志失败: "+err.Error())
 	}
 	if err := s.logRepo.BatchDeleteTable(ctx, "operation_logs", cutoff); err != nil {
-		logger.LogWarn(ctx, "清理操作日志失败: "+err.Error())
+		logger.SysError("清理操作日志失败: "+err.Error())
 	}
 
 	// 监控错误保留 7 天
 	monitorCutoff := time.Now().AddDate(0, 0, -7)
 	if err := s.logRepo.BatchDeleteByType(ctx, "operation_logs", constants.LogTypeMonitorError, monitorCutoff); err != nil {
-		logger.LogWarn(ctx, "清理监控错误日志失败: "+err.Error())
+		logger.SysError("清理监控错误日志失败: "+err.Error())
 	}
 }

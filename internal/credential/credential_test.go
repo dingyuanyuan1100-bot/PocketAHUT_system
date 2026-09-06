@@ -44,22 +44,6 @@ func TestEncryptDecryptRoundTripUsesVersionedCiphertext(t *testing.T) {
 	}
 }
 
-func TestDecryptSysCredPasswordSuccess(t *testing.T) {
-	plain := "cred-password"
-	encrypted, err := credential.EncryptSysPassword(plain)
-	if err != nil {
-		t.Fatalf("EncryptSysPassword: %v", err)
-	}
-
-	decrypted, appErr := credential.DecryptSysCredPassword(encrypted)
-	if appErr != nil {
-		t.Fatalf("DecryptSysCredPassword: %v", appErr)
-	}
-	if decrypted != plain {
-		t.Fatalf("got %q, want %q", decrypted, plain)
-	}
-}
-
 func TestEncryptSysPasswordEmptyKeyFailsClosed(t *testing.T) {
 	setCredentialKey("")
 	t.Cleanup(func() { setCredentialKey(testCredentialKey) })

@@ -29,15 +29,6 @@ func Success(c *gin.Context, data any) {
 	})
 }
 
-// Fail 失败返回（自定义 code + message，保持向后兼容）
-func Fail(c *gin.Context, code int, message string) {
-	c.JSON(http.StatusOK, Response{
-		Code:      code,
-		ErrorCode: string(apperror.HTTPStatusToErrorCode(code)),
-		Message:   message,
-	})
-}
-
 // failWithError 从 AppError 构建响应；data 非 nil 时附加结构化上下文（例如校外定位时可选择的校门）。
 // 支持并发调用（gin.Context 非并发共享）。
 func failWithError(c *gin.Context, appErr *apperror.AppError, data any) {

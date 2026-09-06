@@ -39,9 +39,9 @@ func (f *fakeSink) counts() (int, int) {
 // 否则 logger worker 的 type switch 不匹配会静默丢弃（日志不落库）。
 func TestRecorder_PushesLoggerDTO(t *testing.T) {
 	sink := &fakeSink{}
-	l := logger.NewLogger(sink)
+	logger.SetLogRepo(sink)
 
-	r := NewRecorder(l)
+	r := NewRecorder()
 
 	r.RecordLogin(&LoginParams{
 		UserID:    "1",
@@ -56,18 +56,9 @@ func TestRecorder_PushesLoggerDTO(t *testing.T) {
 		Action:  "bind",
 		Success: 1,
 	})
-	l.Stop() // 触发最终 flush
+	logger.Stop() // 触发最终 flush
 
 	ops, logins := sink.counts()
 	require.Equal(t, 1, logins, "登录日志应写入 sink")
 	require.Equal(t, 1, ops, "操作日志应写入 sink")
-}
-
-// TestRecorder_FallbackGlobalPush 验证 Logger 为 nil 时回退全局 Push（不 panic）。
-func TestRecorder_FallbackGlobalPush(t *testing.T) {
-	r := NewRecorder(nil) // nil logger 回退全局 Push
-	require.NotPanics(t, func() {
-		r.RecordLogin(&LoginParams{UserID: "1", Success: 1})
-		r.RecordOp(&OpParams{UserID: "1", Action: "x"})
-	}, "nil logger 回退全局 Push 不应 panic")
 }
