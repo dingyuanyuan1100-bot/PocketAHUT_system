@@ -32,8 +32,7 @@ func TestMain(m *testing.M) {
 	m.Run()
 }
 
-// 说明：schedule Handler 使用遗留的 response.Fail(code, msg) 返回，HTTP 状态恒为 200，
-// 业务码写进响应体 code 字段。因此本文件断言体 code 而非 HTTP 状态（auth 中间件除外）。
+// schedule Handler 的 transport status 必须与响应体 code 一致；scheduleDecode 会统一验证该不变量。
 
 // ---------- 依赖替身 ----------
 
@@ -49,7 +48,7 @@ func (s *stubUserRepo) GetUserByID(_ context.Context, _ string) (*userDB.User, e
 	}
 	return &userDB.User{Email: s.email}, nil
 }
-func (s *stubUserRepo) CreateUser(_ context.Context, _ *userDB.User) error           { return nil }
+func (s *stubUserRepo) CreateUser(_ context.Context, _ *userDB.User) error { return nil }
 func (s *stubUserRepo) GetUserByUsername(_ context.Context, _ string) (*userDB.User, error) {
 	return nil, nil
 }
@@ -74,12 +73,12 @@ func (s *stubUserRepo) UpdateUserEmail(_ context.Context, _ int, _ *string) erro
 
 // stubTaskCfgRepo 通用任务配置仓储替身。
 type stubTaskCfgRepo struct {
-	list     []userDB.UserTaskConfig
-	listErr  error
-	cfg      *userDB.UserTaskConfig
-	cfgErr   error
-	cfgID    int
-	cfgIDErr error
+	list      []userDB.UserTaskConfig
+	listErr   error
+	cfg       *userDB.UserTaskConfig
+	cfgErr    error
+	cfgID     int
+	cfgIDErr  error
 	deleteErr error
 }
 
@@ -92,8 +91,10 @@ func (s *stubTaskCfgRepo) GetTaskConfig(_ context.Context, _ int, _ string) (*us
 func (s *stubTaskCfgRepo) GetTaskConfigID(_ context.Context, _ int, _ string) (int, error) {
 	return s.cfgID, s.cfgIDErr
 }
-func (s *stubTaskCfgRepo) DeleteTaskConfig(_ context.Context, _ int, _ string) error { return s.deleteErr }
-func (s *stubTaskCfgRepo) DisableTaskConfig(_ context.Context, _ int) error          { return nil }
+func (s *stubTaskCfgRepo) DeleteTaskConfig(_ context.Context, _ int, _ string) error {
+	return s.deleteErr
+}
+func (s *stubTaskCfgRepo) DisableTaskConfig(_ context.Context, _ int) error { return nil }
 func (s *stubTaskCfgRepo) ListEnabledTaskSchedules(_ context.Context) ([]userDB.UserTaskSchedule, error) {
 	return nil, nil
 }
@@ -189,6 +190,7 @@ func scheduleDecode(t *testing.T, w *httptest.ResponseRecorder) response.Respons
 	t.Helper()
 	var resp response.Response
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	require.Equal(t, resp.Code, w.Code, "HTTP status must match response body code")
 	return resp
 }
 
