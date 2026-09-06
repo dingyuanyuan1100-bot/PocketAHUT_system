@@ -73,6 +73,14 @@ func (s *Scheduler) executeTask(ctx context.Context, schedule userDB.UserTaskSch
 
 // finishTask 负责落库任务执行结果，并根据最新调度窗口计算下一次执行时间。
 func (s *Scheduler) finishTask(ctx context.Context, task *schedulerTask, success bool, runErr error) {
+	s.mu.Lock()
+	current := s.versions[task.schedule.TaskConfigID] == task.version
+	s.mu.Unlock()
+	if !current {
+		logger.SysLog(fmt.Sprintf("定时调度器: 丢弃已过期任务执行结果 task_config_id=%d", task.schedule.TaskConfigID))
+		return
+	}
+
 	// Scheduler 生命周期取消只表示进程正在关闭，不应计入任务自身失败次数。
 	if ctx.Err() != nil && (errors.Is(runErr, context.Canceled) || errors.Is(runErr, context.DeadlineExceeded)) {
 		logger.SysLog(fmt.Sprintf("定时调度器: 关闭期间取消任务，不计入失败次数 task_config_id=%d", task.schedule.TaskConfigID))
@@ -109,7 +117,7 @@ func (s *Scheduler) finishTask(ctx context.Context, task *schedulerTask, success
 	}
 
 	s.mu.Lock()
-	current := s.versions[task.schedule.TaskConfigID] == task.version
+	current = s.versions[task.schedule.TaskConfigID] == task.version
 	s.mu.Unlock()
 	if !current {
 		logger.SysLog(fmt.Sprintf("定时调度器: 丢弃已过期任务执行结果 task_config_id=%d", task.schedule.TaskConfigID))
