@@ -487,6 +487,22 @@ func TestSchedulerFinishTaskDropsStaleVersion(t *testing.T) {
 	require.Empty(t, s.queue)
 }
 
+func TestSchedulerFinishTaskDoesNotAutoDisableStaleVersion(t *testing.T) {
+	repo := &fakeTaskConfigRepo{}
+	s := NewScheduler(SchedulerConfig{}, SchedulerDeps{UserTaskConfigRepo: repo})
+	staleTask := &schedulerTask{schedule: userDB.UserTaskSchedule{
+		TaskConfigID: 12, UserID: 120, TaskType: userDB.TaskTypeGrade,
+		WindowStartMinute: 0, WindowEndMinute: 24 * 60, CheckIntervalMinutes: 15, FailCount: 2,
+	}, version: 1, index: -1}
+	// A user/config refresh has already installed a newer generation while this old run is in flight.
+	s.versions[12] = 2
+
+	s.finishTask(context.Background(), staleTask, false, errors.New("old generation failed"))
+
+	require.Zero(t, repo.disableCalls, "a stale in-flight run must not disable the refreshed task configuration")
+	require.Zero(t, repo.runtimeUpdate.TaskConfigID)
+}
+
 func TestSchedulerFinishTaskPersistsRuntimeAfterSchedulerCancellation(t *testing.T) {
 	baseRepo := &fakeTaskConfigRepo{}
 	repo := &canceledContextRejectingTaskConfigRepo{fakeTaskConfigRepo: baseRepo}

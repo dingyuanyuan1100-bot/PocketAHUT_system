@@ -2,7 +2,6 @@ package interfaces
 
 import (
 	"errors"
-
 	"github.com/domye/campus/internal/schedule/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
@@ -49,7 +48,7 @@ func (h *Handler) ListTasks(c *gin.Context) {
 
 	tasks, err := h.taskConfigSvc.ListTasks(c.Request.Context(), userID)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "查询失败", err))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "查询失败"))
 		return
 	}
 
@@ -83,7 +82,7 @@ func (h *Handler) UpsertElectricityTask(c *gin.Context) {
 	}
 
 	if err := h.taskConfigSvc.UpsertElectricityTask(c.Request.Context(), userID, req); err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "保存失败", err))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "保存失败"))
 		return
 	}
 	// 刷新调度器任务队列
@@ -121,7 +120,7 @@ func (h *Handler) UpsertGradeTask(c *gin.Context) {
 	}
 
 	if err := h.taskConfigSvc.UpsertGradeTask(c.Request.Context(), userID, req); err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "保存失败", err))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "保存失败"))
 		return
 	}
 	if !h.refreshTask(c, userID, userDB.TaskTypeGrade) {
@@ -153,12 +152,12 @@ func (h *Handler) DeleteTask(c *gin.Context) {
 
 	cfg, err := h.taskConfigSvc.GetTaskConfig(c.Request.Context(), userID, taskType)
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "删除失败", err))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "删除失败"))
 		return
 	}
 
 	if err := h.taskConfigSvc.DeleteTask(c.Request.Context(), userID, taskType); err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "删除失败", err))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "删除失败"))
 		return
 	}
 	if h.scheduler != nil && cfg != nil {
@@ -176,11 +175,11 @@ func (h *Handler) refreshTask(c *gin.Context, userID int, taskType string) bool 
 	// 轻量 ID 查询替代全模型 GetTaskConfig,RefreshTask 内部再按 ID 加载调度投影
 	cfgID, err := h.taskConfigSvc.GetTaskConfigID(c.Request.Context(), userID, taskType)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "刷新调度任务失败", err))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "刷新调度任务失败"))
 		return false
 	}
 	if err := h.scheduler.RefreshTask(c.Request.Context(), cfgID); err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "刷新调度任务失败", err))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "刷新调度任务失败"))
 		return false
 	}
 	return true
