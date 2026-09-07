@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import re
 
-EXPECTED_PM = "pnpm@11.17.0"
+EXPECTED_PM = "pnpm@12.3.4"
 PACKAGES = [Path("web/admin"), Path("web/status")]
 VULNERABLE_RESOLUTIONS = {
     "brace-expansion": ["1.1.15", "2.1.1", "5.0.6"],
