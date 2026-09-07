@@ -87,6 +87,19 @@ func TestUpdateUserPasswordBindsValueThenWhereID(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
+func TestUpdateUserPasswordRejectsZeroRowsAffected(t *testing.T) {
+	mock, db, _ := newTestDB(t)
+	repo := NewUserRepo(db)
+
+	mock.ExpectExec(`UPDATE "users" SET "password"=$1 WHERE id = $2 AND "users"."deleted_at" IS NULL`).
+		WithArgs("newhash", 1).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+
+	err := repo.UpdateUserPassword(context.Background(), 1, "newhash")
+	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
 func TestUpdateUserProfileBindsMapAlphabeticallyThenWhereID(t *testing.T) {
 	mock, db, _ := newTestDB(t)
 	repo := NewUserRepo(db)

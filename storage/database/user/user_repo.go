@@ -92,9 +92,17 @@ func (r UserRepo) UpdateUserProfile(ctx context.Context, userID int, updates map
 	return r.db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Updates(updates).Error
 }
 
-// UpdateUserPassword 更新用户密码
+// UpdateUserPassword 更新用户密码。
+// 零行更新不代表成功：目标用户可能已在调用方确认身份后被删除或软删除。
 func (r UserRepo) UpdateUserPassword(ctx context.Context, userID int, hashedPassword string) error {
-	return r.db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("password", hashedPassword).Error
+	result := r.db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("password", hashedPassword)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
 }
 
 // UpdateUserEmail 更新用户邮箱
