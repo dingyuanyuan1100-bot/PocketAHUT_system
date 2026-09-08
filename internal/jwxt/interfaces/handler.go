@@ -285,8 +285,8 @@ func (h *Handler) GetJwxtClassScheduleQuery(c *gin.Context) {
 	if !httputil.BindQuery(c, &req) {
 		return
 	}
-	if req.Semester == "" || req.Department == "" || req.Grade == "" || req.Major == "" || req.ClassName == "" {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "参数不完整，需要 semester、department、grade、major、class_name"))
+	if req.Semester == "" || req.ClassName == "" {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "参数不完整，需要 semester、class_name"))
 		return
 	}
 

@@ -78,9 +78,6 @@ func TestGetJwxtClassScheduleQuery(t *testing.T) {
 			require.Equal(t, "POST", method)
 			require.Equal(t, "kbcx/kbxx_xzb_ifr", path)
 			require.Equal(t, "2024-2025-1", params["xnxqh"])
-			require.Equal(t, "10", params["skyx"])
-			require.Equal(t, "2024", params["sknj"])
-			require.Equal(t, "1004", params["skzy"])
 			require.Equal(t, "242", params["skbj"])
 			return []byte(tableHTML), "", nil
 		},
@@ -88,9 +85,7 @@ func TestGetJwxtClassScheduleQuery(t *testing.T) {
 	svc := newTestService(t, g)
 
 	items, err := svc.GetJwxtClassScheduleQuery(context.Background(), "u1", JwxtClassScheduleQueryRequest{
-		JwxtScheduleFilter: JwxtScheduleFilter{Semester: "2024-2025-1", Department: "10"},
-		Grade:              "2024",
-		Major:              "1004",
+		JwxtScheduleFilter: JwxtScheduleFilter{Semester: "2024-2025-1"},
 		ClassName:          "242",
 	})
 	require.NoError(t, err)
@@ -111,9 +106,7 @@ func TestGetJwxtClassScheduleQuery_UpstreamError(t *testing.T) {
 	svc := newTestService(t, g)
 
 	_, err := svc.GetJwxtClassScheduleQuery(context.Background(), "u1", JwxtClassScheduleQueryRequest{
-		JwxtScheduleFilter: JwxtScheduleFilter{Semester: "2024-2025-1", Department: "10"},
-		Grade:              "2024",
-		Major:              "1004",
+		JwxtScheduleFilter: JwxtScheduleFilter{Semester: "2024-2025-1"},
 		ClassName:          "242",
 	})
 	require.Error(t, err)

@@ -32,16 +32,12 @@ type JwxtExamScheduleResponse struct {
 // 嵌入 JwxtScheduleFilter 复用公共筛选字段，仅保留班级特有字段。
 type JwxtClassScheduleQueryRequest struct {
 	JwxtScheduleFilter
-	Grade     string `json:"grade" form:"grade"`         // 上课年级，如 2024
-	Major     string `json:"major" form:"major"`         // 上课专业编码，如 1004
 	ClassName string `json:"class_name" form:"class_name"` // 班级名称，如 242
 }
 
 // ToPostParams 合并公共字段与班级特有字段。
 func (r JwxtClassScheduleQueryRequest) ToPostParams() map[string]string {
 	m := r.JwxtScheduleFilter.ToPostParams()
-	m["sknj"] = r.Grade
-	m["skzy"] = r.Major
 	m["skbj"] = r.ClassName
 	return m
 }
@@ -63,7 +59,6 @@ type JwxtScheduleFilter struct {
 func (f JwxtScheduleFilter) ToPostParams() map[string]string {
 	m := map[string]string{
 		"xnxqh": f.Semester,
-		"skyx":  f.Department,
 		"zc1":       f.WeekFrom,
 		"zc2":       f.WeekTo,
 		"skxq1":     f.WeekdayFrom,
@@ -86,6 +81,7 @@ type JwxtTeacherScheduleQueryRequest struct {
 // ToPostParams 合并公共字段与教师特有字段。
 func (r JwxtTeacherScheduleQueryRequest) ToPostParams() map[string]string {
 	m := r.JwxtScheduleFilter.ToPostParams()
+	m["skyx"] = r.Department
 	m["jszc"] = r.TeacherTitle
 	m["skjsid"] = r.TeacherID
 	m["skjs"] = r.TeacherName
