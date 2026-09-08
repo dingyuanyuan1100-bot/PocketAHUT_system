@@ -231,6 +231,51 @@ func TestLoginEmptyPasswordAccount(t *testing.T) {
 	require.ErrorContains(t, err, "不可登录空密码账号")
 }
 
+// TestLoginByEmail 验证 Login 方法通过 @ 检测自动走邮箱查询。
+func TestLoginByEmail(t *testing.T) {
+	svc, recorder, userRepo, _, _, _, _ := newTestService(t)
+	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*user.User, error) {
+		require.Equal(t, "alice@example.com", email)
+		return &user.User{ID: 9, Username: "alice", Email: emailPtr(email), Password: strPtr(hashPwd(t, "pass123"))}, nil
+	}
+
+	resp, err := svc.Login(context.Background(), &domain.LoginRequest{Username: "alice@example.com", Password: "pass123"}, "1.2.3.4", "ua")
+	require.NoError(t, err)
+	require.NotEmpty(t, resp.Token)
+	require.Equal(t, "alice", resp.UserInfo.Username)
+
+	lg := recorder.lastLogin()
+	require.NotNil(t, lg)
+	require.Equal(t, shared.LoginTypePassword, lg.LoginType)
+	require.Equal(t, 1, lg.Success)
+}
+
+// TestLoginByEmailCaseInsensitive 验证邮箱登录大小写不敏感。
+func TestLoginByEmailCaseInsensitive(t *testing.T) {
+	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*user.User, error) {
+		require.Equal(t, "alice@example.com", email, "应被转为小写")
+		return &user.User{ID: 9, Username: "alice", Email: emailPtr(email), Password: strPtr(hashPwd(t, "pass"))}, nil
+	}
+
+	_, err := svc.Login(context.Background(), &domain.LoginRequest{Username: "  Alice@Example.com  ", Password: "pass"}, "", "")
+	require.NoError(t, err)
+}
+
+func TestLoginByEmailNotFound(t *testing.T) {
+	svc, recorder, userRepo, _, _, _, _ := newTestService(t)
+	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*user.User, error) {
+		return nil, gorm.ErrRecordNotFound
+	}
+
+	_, err := svc.Login(context.Background(), &domain.LoginRequest{Username: "ghost@example.com", Password: "x"}, "", "")
+	require.ErrorContains(t, err, "用户名或密码错误")
+
+	lg := recorder.lastLogin()
+	require.NotNil(t, lg)
+	require.Equal(t, 0, lg.Success)
+}
+
 // TestLoginIssuesValidJWT 验证登录签发的 access token 可用相同 jwtSecret 解析。
 func TestLoginIssuesValidJWT(t *testing.T) {
 	svc, _, userRepo, _, _, _, _ := newTestService(t)

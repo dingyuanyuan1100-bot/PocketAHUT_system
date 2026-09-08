@@ -128,23 +128,48 @@ func (s *Service) EmailLogin(ctx context.Context, req *domain.EmailLoginRequest,
 }
 
 // Login authenticates a user and issues auth tokens.
+// account 字段支持用户名或邮箱，自动识别。
 func (s *Service) Login(ctx context.Context, req *domain.LoginRequest, ip, userAgent string) (*domain.LoginResponse, error) {
-	user, err := s.userRepo.GetUserByUsername(ctx, req.Username)
+	account := strings.TrimSpace(req.Username)
+
+	user, err := s.resolveUserByAccount(ctx, account, req.Password)
+	if err != nil {
+		// 只记录业务层登录失败，DB 错误不记录（由上层监控）
+		var appErr *apperror.AppError
+		if errors.As(err, &appErr) && appErr.Code == apperror.ErrCodeLoginFailed {
+			s.recorder.RecordLogin(&shared.LoginParams{
+				Username:   account,
+				IP:         ip,
+				UserAgent:  userAgent,
+				LoginType:  shared.LoginTypePassword,
+				Success:    0,
+				FailReason: appErr.Message,
+			})
+		}
+		return nil, err
+	}
+
+	return s.finalizeLogin(ctx, user, shared.LoginTypePassword, ip, userAgent)
+}
+
+// resolveUserByAccount 根据输入自动判定用户名或邮箱，查找用户。
+func (s *Service) resolveUserByAccount(ctx context.Context, account, password_ string) (*userDB.User, error) {
+	var (
+		user *userDB.User
+		err  error
+	)
+
+	if strings.Contains(account, "@") {
+		normalized := strings.ToLower(account)
+		user, err = s.userRepo.GetUserByEmail(ctx, normalized)
+	} else {
+		user, err = s.userRepo.GetUserByUsername(ctx, account)
+	}
+
 	if err != nil {
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "查询用户失败", err)
 		}
-		user = nil
-	}
-	if user == nil {
-		s.recorder.RecordLogin(&shared.LoginParams{
-			Username:   req.Username,
-			IP:         ip,
-			UserAgent:  userAgent,
-			LoginType:  shared.LoginTypePassword,
-			Success:    0,
-			FailReason: "用户名或密码错误",
-		})
 		return nil, apperror.NewAppError(apperror.ErrCodeLoginFailed, "用户名或密码错误")
 	}
 
@@ -152,17 +177,9 @@ func (s *Service) Login(ctx context.Context, req *domain.LoginRequest, ip, userA
 		return nil, apperror.NewAppError(apperror.ErrCodeLoginFailed, "不可登录空密码账号")
 	}
 
-	if !password.CheckPassword(req.Password, *user.Password) {
-		s.recorder.RecordLogin(&shared.LoginParams{
-			Username:   req.Username,
-			IP:         ip,
-			UserAgent:  userAgent,
-			LoginType:  shared.LoginTypePassword,
-			Success:    0,
-			FailReason: "用户名或密码错误",
-		})
+	if !password.CheckPassword(password_, *user.Password) {
 		return nil, apperror.NewAppError(apperror.ErrCodeLoginFailed, "用户名或密码错误")
 	}
 
-	return s.finalizeLogin(ctx, user, shared.LoginTypePassword, ip, userAgent)
+	return user, nil
 }
