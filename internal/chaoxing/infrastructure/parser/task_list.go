@@ -37,7 +37,6 @@ func ParseTaskList(html []byte) ([]domain.ChaoxingWork, error) {
 
 		work := domain.ChaoxingWork{TaskRefID: taskRefID}
 		work.WorkName = strings.TrimSpace(sel.Find("p").First().Text())
-		work.WorkStatus = strings.TrimSpace(sel.Find("span").First().Text())
 
 		// 过滤无效条目
 		if work.WorkName == "" {

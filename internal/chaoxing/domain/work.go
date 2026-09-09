@@ -2,10 +2,9 @@ package domain
 
 // ChaoxingWork 学习通作业项
 type ChaoxingWork struct {
-	WorkName   string `json:"work_name"`
-	TimeLeft   string `json:"time_left"`
-	WorkStatus string `json:"work_status"`
-	TaskRefID  string `json:"task_ref_id,omitempty"` // 作业 ID（task-list 接口返回，可用于跳转详情）
+	WorkName  string `json:"work_name"`
+	TimeLeft  string `json:"time_left"`
+	TaskRefID string `json:"task_ref_id,omitempty"` // 作业 ID（task-list 接口返回，可用于跳转详情）
 }
 
 // CourseWorkDetail 指定课程的作业列表（来自 task-list 接口）

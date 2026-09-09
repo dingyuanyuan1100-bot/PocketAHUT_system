@@ -60,9 +60,8 @@ func ParseMyWork(html []byte, unfiltered bool) []domain.CourseWork {
 			courseMap[courseName] = &domain.CourseWork{Name: courseName}
 		}
 		courseMap[courseName].Works = append(courseMap[courseName].Works, domain.ChaoxingWork{
-			WorkName:   workName,
-			TimeLeft:   timeLeft,
-			WorkStatus: workStatus,
+			WorkName: workName,
+			TimeLeft: timeLeft,
 		})
 	})
 

@@ -75,7 +75,6 @@ func TestParseMyWorkFallsBackToHtmlStructureWhenAriaLabelMissing(t *testing.T) {
 	require.Len(t, result, 1)
 	require.Equal(t, "线性代数", result[0].Name)
 	require.Equal(t, "第三章作业", result[0].Works[0].WorkName)
-	require.Equal(t, "未交", result[0].Works[0].WorkStatus)
 }
 
 func TestParseTaskListExtractsRefIdNameAndStatus(t *testing.T) {
@@ -97,7 +96,6 @@ func TestParseTaskListExtractsRefIdNameAndStatus(t *testing.T) {
 	require.Len(t, works, 2)
 	require.Equal(t, "53952991", works[0].TaskRefID)
 	require.Equal(t, "第六章 客观选择题", works[0].WorkName)
-	require.Equal(t, "未交", works[0].WorkStatus)
 	require.Equal(t, "第七章 简答题", works[1].WorkName)
 }
 
@@ -200,7 +198,6 @@ func TestParseMyWorkRealChaoxingHtml(t *testing.T) {
 	}
 	require.Len(t, osWorks, 1)
 	require.Equal(t, "新建作业20260907102456", osWorks[0].WorkName)
-	require.Equal(t, "未提交", osWorks[0].WorkStatus)
 	require.Equal(t, "剩余281小时39分钟", osWorks[0].TimeLeft)
 
 	// 传感器原理：无剩余时间
