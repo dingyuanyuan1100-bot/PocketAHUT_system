@@ -3,6 +3,7 @@ package parser
 import (
 	"testing"
 
+	"github.com/domye/campus/internal/chaoxing/domain"
 	"github.com/stretchr/testify/require"
 )
 
@@ -151,4 +152,93 @@ func TestParseTaskListRejectsDifferentOnclickHandler(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, works, 1)
 	require.Equal(t, "right", works[0].TaskRefID)
+}
+
+// TestParseMyWorkRealChaoxingHtml 回归：真实学习通 stu-work 页面，
+// aria-label 含 "剩余时间" 时课程名不应包含时间文本，time_left 应被提取。
+func TestParseMyWorkRealChaoxingHtml(t *testing.T) {
+	html := []byte(`<html><body>
+	<ul class="nav">
+	<li onclick="goTask(this);" data="https://mooc1-api.chaoxing.com/mooc-ans/android/mtaskmsgspecial?taskrefId=55163055">
+		<div role="option">
+			<p aria-hidden="true">新建作业20260907102456</p>
+			<span class="status" aria-hidden="true">未提交</span>
+			<span aria-hidden="true">《操作系统》</span>
+			<span class="fr" aria-hidden="true">剩余281小时39分钟</span>
+			<span aria-label="作业名称新建作业20260907102456作业状态未提交所属课程操作系统剩余时间剩余281小时39分钟"></span>
+		</div>
+	</li>
+	<li onclick="goTask(this);" data="d2">
+		<div role="option">
+			<p aria-hidden="true">2026.09.04</p>
+			<span class="status" aria-hidden="true">未提交</span>
+			<span aria-hidden="true">《传感器原理》</span>
+			<span aria-label="作业名称2026.09.04作业状态未提交所属课程传感器原理"></span>
+		</div>
+	</li>
+	<li onclick="goTask(this);" data="d3">
+		<div role="option">
+			<p aria-hidden="true">专题三自测题</p>
+			<span aria-hidden="true">已完成</span>
+			<span aria-hidden="true">《2025-2...》</span>
+			<span aria-label="作业名称专题三自测题作业状态已完成所属课程2025-2..."></span>
+		</div>
+	</li>
+	</ul>
+</body></html>`)
+
+	result := ParseMyWork(html, true)
+
+	require.Len(t, result, 3)
+
+	// 操作系统：课程名不应含 "剩余时间"，time_left 应有值
+	var osWorks []domain.ChaoxingWork
+	for _, cw := range result {
+		if cw.Name == "操作系统" {
+			osWorks = cw.Works
+		}
+	}
+	require.Len(t, osWorks, 1)
+	require.Equal(t, "新建作业20260907102456", osWorks[0].WorkName)
+	require.Equal(t, "未提交", osWorks[0].WorkStatus)
+	require.Equal(t, "剩余281小时39分钟", osWorks[0].TimeLeft)
+
+	// 传感器原理：无剩余时间
+	var sensorWorks []domain.ChaoxingWork
+	for _, cw := range result {
+		if cw.Name == "传感器原理" {
+			sensorWorks = cw.Works
+		}
+	}
+	require.Len(t, sensorWorks, 1)
+	require.Equal(t, "", sensorWorks[0].TimeLeft)
+
+	// 2025-2...：课程名不应含多余文本
+	var shortenedWorks []domain.ChaoxingWork
+	for _, cw := range result {
+		if cw.Name == "2025-2..." {
+			shortenedWorks = cw.Works
+		}
+	}
+	require.Len(t, shortenedWorks, 1)
+}
+
+// TestParseMyWorkExtractsTimeFromFrSpan 回归：aria-label 无时间时，从 <span class="fr"> 后备提取。
+func TestParseMyWorkExtractsTimeFromFrSpan(t *testing.T) {
+	html := []byte(`<html><body><ul>
+	<li onclick="goTask(this);" data="d1">
+		<div>
+			<p>作业A</p>
+			<span aria-hidden="true">未提交</span>
+			<span>《数学》</span>
+			<span class="fr">剩余48小时</span>
+		</div>
+	</li>
+	</ul></body></html>`)
+
+	result := ParseMyWork(html, true)
+
+	require.Len(t, result, 1)
+	require.Equal(t, "数学", result[0].Name)
+	require.Equal(t, "剩余48小时", result[0].Works[0].TimeLeft)
 }

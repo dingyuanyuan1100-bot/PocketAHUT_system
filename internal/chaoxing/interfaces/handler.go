@@ -26,7 +26,7 @@ func NewHandler(svc *application.Service) *Handler {
 // @Success 200 {object} response.Response{data=application.CoursesResponse}
 // @Failure 401 {object} response.Response "未登录"
 // @Failure 400 {object} response.Response "未绑定或获取失败"
-// @Router /api/chaoxing/courses [get]
+// @Router /chaoxing/courses [get]
 func (h *Handler) GetCourses(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {
@@ -50,7 +50,7 @@ func (h *Handler) GetCourses(c *gin.Context) {
 // @Success 200 {object} response.Response{data=application.WorksResponse}
 // @Failure 401 {object} response.Response "未登录"
 // @Failure 400 {object} response.Response "未绑定或获取失败"
-// @Router /api/chaoxing/works [get]
+// @Router /chaoxing/works [get]
 func (h *Handler) GetWorks(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {
@@ -74,7 +74,7 @@ func (h *Handler) GetWorks(c *gin.Context) {
 // @Success 200 {object} response.Response{data=application.WorksResponse}
 // @Failure 401 {object} response.Response "未登录"
 // @Failure 400 {object} response.Response "未绑定或获取失败"
-// @Router /api/chaoxing/unfinished [get]
+// @Router /chaoxing/unfinished [get]
 func (h *Handler) GetUnfinished(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {
@@ -101,7 +101,7 @@ func (h *Handler) GetUnfinished(c *gin.Context) {
 // @Success 200 {object} response.Response{data=application.CourseWorkDetail}
 // @Failure 401 {object} response.Response "未登录"
 // @Failure 400 {object} response.Response "参数错误或未绑定"
-// @Router /api/chaoxing/course-works [get]
+// @Router /chaoxing/course-works [get]
 func (h *Handler) GetCourseWorks(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == "" {

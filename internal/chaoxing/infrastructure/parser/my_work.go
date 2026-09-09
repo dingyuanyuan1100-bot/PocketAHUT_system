@@ -27,9 +27,8 @@ func ParseMyWork(html []byte, unfiltered bool) []domain.CourseWork {
 		if !isGoTaskItem(sel) {
 			return
 		}
-		// 从 aria-label 提取结构化数据（原正则在 li 内部任意元素上搜索，故用 Find 而非 Attr）
 		ariaLabel := sel.Find("[aria-label]").First().AttrOr("aria-label", "")
-		workName, workStatus, courseName := parseAriaLabel(ariaLabel)
+		workName, workStatus, courseName, timeLeft := parseAriaLabel(ariaLabel)
 
 		// aria-label 解析失败时，从 HTML 结构提取
 		if workName == "" {
@@ -42,6 +41,10 @@ func ParseMyWork(html []byte, unfiltered bool) []domain.CourseWork {
 			if cm := courseRe.FindStringSubmatch(sel.Text()); cm != nil {
 				courseName = cm[1]
 			}
+		}
+		// 从 <span class="fr"> 提取剩余时间（aria-label 无时间时的后备）
+		if timeLeft == "" {
+			timeLeft = strings.TrimSpace(sel.Find(`span.fr`).Text())
 		}
 
 		if courseName == "" || workName == "" {
@@ -58,7 +61,7 @@ func ParseMyWork(html []byte, unfiltered bool) []domain.CourseWork {
 		}
 		courseMap[courseName].Works = append(courseMap[courseName].Works, domain.ChaoxingWork{
 			WorkName:   workName,
-			TimeLeft:   "", // stu-work 页面无截止时间
+			TimeLeft:   timeLeft,
 			WorkStatus: workStatus,
 		})
 	})
@@ -71,10 +74,10 @@ func ParseMyWork(html []byte, unfiltered bool) []domain.CourseWork {
 }
 
 // parseAriaLabel 从 aria-label 属性中解析作业信息。
-// 格式: "作业名称{title}作业状态{status}所属课程{course}"
-func parseAriaLabel(label string) (workName, workStatus, courseName string) {
+// 格式: "作业名称{title}作业状态{status}所属课程{course}剩余时间{time}"（时间可选）
+func parseAriaLabel(label string) (workName, workStatus, courseName, timeLeft string) {
 	if label == "" {
-		return "", "", ""
+		return "", "", "", ""
 	}
 
 	// 提取作业名称
@@ -95,10 +98,15 @@ func parseAriaLabel(label string) (workName, workStatus, courseName string) {
 		}
 	}
 
-	// 提取所属课程
+	// 提取所属课程 + 剩余时间
 	if _, after, ok := strings.Cut(label, "所属课程"); ok {
-		courseName = after
+		if before, after2, ok := strings.Cut(after, "剩余时间"); ok {
+			courseName = before
+			timeLeft = after2
+		} else {
+			courseName = after
+		}
 	}
 
-	return strings.TrimSpace(workName), strings.TrimSpace(workStatus), strings.TrimSpace(courseName)
+	return strings.TrimSpace(workName), strings.TrimSpace(workStatus), strings.TrimSpace(courseName), strings.TrimSpace(timeLeft)
 }
