@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/gin-gonic/gin"
 )
@@ -35,9 +36,18 @@ func isStaticAssetPath(path string) bool {
 	return strings.HasPrefix(path, "/assets/") || strings.HasPrefix(path, "/status/assets/")
 }
 
+// gzip 池：复用 gzip.Writer 和 bytes.Buffer，减少每请求内存分配。
+var gzipWriterPool = sync.Pool{
+	New: func() any {
+		return &gzipWriter{
+			gz: gzip.NewWriter(nil),
+		}
+	},
+}
+
 // gzipWriter 惰性 gzip 写入器：
 // 响应小于 gzipMinSize 时透传（不压缩），超过阈值才启动压缩，避免小响应无谓压缩开销。
-// 调用方需要持有请求生命周期：中间件通过 defer Close 收尾。
+// 调用方需要持有请求生命周期：中间件通过 defer putGzipWriter 收尾。
 type gzipWriter struct {
 	gin.ResponseWriter
 	gz          *gzip.Writer
@@ -47,12 +57,22 @@ type gzipWriter struct {
 	size        int
 }
 
+// reset 重置状态，供 sync.Pool 复用。
+func (g *gzipWriter) reset(w gin.ResponseWriter) {
+	g.ResponseWriter = w
+	g.compressing = false
+	g.skipped = false
+	g.size = 0
+	g.buf.Reset()
+	g.gz.Reset(nil)
+}
+
 // enableCompression 启动压缩：设置 Content-Encoding 并移除 Content-Length
 // （压缩后长度变化，保留旧值会导致客户端按错误长度解析失败）。
 func (g *gzipWriter) enableCompression() {
 	g.Header().Set("Content-Encoding", "gzip")
 	g.Header().Del("Content-Length")
-	g.gz = gzip.NewWriter(g.ResponseWriter)
+	g.gz.Reset(g.ResponseWriter)
 	g.compressing = true
 }
 
@@ -156,8 +176,12 @@ func Gzip() gin.HandlerFunc {
 
 		c.Header("Vary", "Accept-Encoding")
 
-		gw := &gzipWriter{ResponseWriter: c.Writer}
-		defer gw.Close()
+		gw := gzipWriterPool.Get().(*gzipWriter)
+		gw.reset(c.Writer)
+		defer func() {
+			_ = gw.Close()
+			gzipWriterPool.Put(gw)
+		}()
 
 		c.Writer = gw
 		c.Next()

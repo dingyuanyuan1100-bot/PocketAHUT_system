@@ -33,19 +33,22 @@ func TestIPRateLimiterReusesLimiterForSameIP(t *testing.T) {
 
 func TestIPRateLimiterEvictsWhenVisitorCountExceedsLimit(t *testing.T) {
 	rl := &IPRateLimiter{
-		visitors: make(map[string]*visitorEntry, maxVisitors),
-		r:        rate.Limit(1),
-		burst:    1,
+		r:     rate.Limit(1),
+		burst: 1,
 	}
 
-	now := time.Now()
+	now := time.Now().UnixNano()
 	for i := 0; i < maxVisitors; i++ {
-		rl.visitors[fmt.Sprintf("10.0.0.%d", i)] = &visitorEntry{limiter: rate.NewLimiter(rate.Limit(1), 1), lastSeen: now}
+		e := &visitorEntry{limiter: rate.NewLimiter(rate.Limit(1), 1)}
+		e.lastSeen.Store(now)
+		rl.visitors.Store(fmt.Sprintf("10.0.0.%d", i), e)
 	}
+	rl.count.Store(maxVisitors)
 
 	_ = rl.getLimiter("10.0.1.1")
-	require.Len(t, rl.visitors, maxVisitors)
-	require.Contains(t, rl.visitors, "10.0.1.1")
+	require.Equal(t, int64(maxVisitors), rl.count.Load())
+	_, ok := rl.visitors.Load("10.0.1.1")
+	require.True(t, ok)
 }
 
 func TestIPRateLimiterMiddlewareRejectsExceededRequests(t *testing.T) {

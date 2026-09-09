@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/domye/campus/config"
@@ -16,67 +17,94 @@ import (
 const (
 	maxVisitors     = 10000
 	visitorTTL      = 30 * time.Minute // 闲置超过此时间的条目被清理
+	cleanupInterval = time.Hour        // 清理协程执行间隔
 )
 
 // visitorEntry 限流器条目，附带最后访问时间用于过期清理。
 type visitorEntry struct {
 	limiter  *rate.Limiter
-	lastSeen time.Time
+	lastSeen atomic.Int64 // UnixNano，避免每次读取加锁
 }
 
-// IPRateLimiter 基于 IP 的令牌桶限流器（对并发安全）。
+// IPRateLimiter 基于 IP 的令牌桶限流器。
+// 读热路径使用 sync.Map 零锁竞争，写路径（创建/驱逐）使用互斥锁。
 type IPRateLimiter struct {
-	mu       sync.RWMutex
-	visitors map[string]*visitorEntry
+	visitors sync.Map // map[string]*visitorEntry
+	count    atomic.Int64
 	r        rate.Limit
 	burst    int
+	mu       sync.Mutex // 仅保护创建和驱逐
 }
 
 // NewIPRateLimiter 创建新的 IPRateLimiter 并启动后台清理协程。
 func NewIPRateLimiter(r rate.Limit, burst int) *IPRateLimiter {
 	rl := &IPRateLimiter{
-		visitors: make(map[string]*visitorEntry),
-		r:        r,
-		burst:    burst,
+		r:     r,
+		burst: burst,
 	}
-	// 统一走 gopool 协程池，避免 raw goroutine 绕过统一 panic 处理。
-	gopool.Go(func() { rl.cleanup(time.Hour) })
+	// 统一走 gopool 协程池，避免 raw goroutine 统一 panic 处理。
+	gopool.Go(func() { rl.cleanup(cleanupInterval) })
 	return rl
 }
 
 func (l *IPRateLimiter) getLimiter(ip string) *rate.Limiter {
-	now := time.Now()
+	now := time.Now().UnixNano()
 
-	l.mu.RLock()
-	e, exists := l.visitors[ip]
-	l.mu.RUnlock()
-	if exists {
-		e.lastSeen = now
+	// 快路径：已存在的 IP，无锁读取
+	if v, ok := l.visitors.Load(ip); ok {
+		e := v.(*visitorEntry)
+		e.lastSeen.Store(now)
 		return e.limiter
 	}
 
+	// 慢路径：创建新条目
+	return l.createLimiter(ip, now)
+}
+
+func (l *IPRateLimiter) createLimiter(ip string, now int64) *rate.Limiter {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	// double-check
-	if e, exists = l.visitors[ip]; exists {
-		e.lastSeen = now
+
+	// double-check（可能被其他 goroutine 抢先创建）
+	if v, ok := l.visitors.Load(ip); ok {
+		e := v.(*visitorEntry)
+		e.lastSeen.Store(now)
 		return e.limiter
 	}
+
 	// 超过上限时驱逐最旧条目
-	if len(l.visitors) >= maxVisitors {
-		var oldestIP string
-		var oldestTime time.Time
-		for k, v := range l.visitors {
-			if oldestIP == "" || v.lastSeen.Before(oldestTime) {
-				oldestIP = k
-				oldestTime = v.lastSeen
-			}
-		}
-		delete(l.visitors, oldestIP)
+	if l.count.Load() >= maxVisitors {
+		l.evictOldest()
 	}
+
 	limiter := rate.NewLimiter(l.r, l.burst)
-	l.visitors[ip] = &visitorEntry{limiter: limiter, lastSeen: now}
+	e := &visitorEntry{limiter: limiter}
+	e.lastSeen.Store(now)
+	l.visitors.Store(ip, e)
+	l.count.Add(1)
 	return limiter
+}
+
+// evictOldest 驱逐 lastSeen 最旧的条目。调用方需持有 l.mu。
+func (l *IPRateLimiter) evictOldest() {
+	var oldestIP string
+	var oldestTime int64
+
+	l.visitors.Range(func(k, v any) bool {
+		ip := k.(string)
+		e := v.(*visitorEntry)
+		ts := e.lastSeen.Load()
+		if oldestIP == "" || ts < oldestTime {
+			oldestIP = ip
+			oldestTime = ts
+		}
+		return true
+	})
+
+	if oldestIP != "" {
+		l.visitors.Delete(oldestIP)
+		l.count.Add(-1)
+	}
 }
 
 func (l *IPRateLimiter) Allow(ip string) bool {
@@ -101,14 +129,16 @@ func (l *IPRateLimiter) cleanup(interval time.Duration) {
 	defer ticker.Stop()
 
 	for range ticker.C {
-		l.mu.Lock()
-		now := time.Now()
-		for ip, e := range l.visitors {
-			if now.Sub(e.lastSeen) > visitorTTL {
-				delete(l.visitors, ip)
+		now := time.Now().UnixNano()
+		ttl := int64(visitorTTL)
+		l.visitors.Range(func(k, v any) bool {
+			e := v.(*visitorEntry)
+			if now-e.lastSeen.Load() > ttl {
+				l.visitors.Delete(k)
+				l.count.Add(-1)
 			}
-		}
-		l.mu.Unlock()
+			return true
+		})
 	}
 }
 
@@ -166,8 +196,7 @@ func PublicRateLimit() gin.HandlerFunc {
 // newRateLimiterForTest 创建不带后台清理协程的限流器（仅供测试使用）。
 func newRateLimiterForTest(r rate.Limit, burst int) *IPRateLimiter {
 	return &IPRateLimiter{
-		visitors: make(map[string]*visitorEntry),
-		r:        r,
-		burst:    burst,
+		r:     r,
+		burst: burst,
 	}
 }
