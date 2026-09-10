@@ -4,7 +4,7 @@ import (
 	"github.com/domye/campus/internal/wise/application"
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -33,8 +33,7 @@ func (h *Handler) identity(c *gin.Context) (userID, headerToken string) {
 // @Router /wise/scan [post]
 func (h *Handler) ScanDevice(c *gin.Context) {
 	var req ScanDeviceRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "请求参数错误"))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	userID, headerToken := h.identity(c)
@@ -56,8 +55,7 @@ func (h *Handler) ScanDevice(c *gin.Context) {
 // @Router /wise/pay [post]
 func (h *Handler) Pay(c *gin.Context) {
 	var req application.PayRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "请求参数错误"))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	userID, headerToken := h.identity(c)
@@ -79,8 +77,7 @@ func (h *Handler) Pay(c *gin.Context) {
 // @Router /wise/ctrl [post]
 func (h *Handler) CtrlOrderPort(c *gin.Context) {
 	var req CtrlOrderPortRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "请求参数错误"))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	userID, headerToken := h.identity(c)

@@ -114,7 +114,7 @@ func (cs *CommentService) Create(ctx context.Context, windowID, userID int, cont
 		return nil, ErrContentEmpty
 	}
 	if _, err := cs.windowRepo.GetWindowByID(ctx, windowID); err != nil {
-		if err == gorm.ErrRecordNotFound {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, errors.New("窗口不存在")
 		}
 		return nil, err

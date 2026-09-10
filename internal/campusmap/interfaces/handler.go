@@ -17,16 +17,6 @@ func NewHandler(svc service) *Handler {
 	return &Handler{svc: svc}
 }
 
-// pathID 从路径参数中解析正整数 ID，失败时自动返回错误响应
-func pathID(c *gin.Context) (int, bool) {
-	id := httputil.GetPathPositiveInt(c, "id")
-	if id <= 0 {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的ID"))
-		return 0, false
-	}
-	return id, true
-}
-
 // ---------- 前台公开 API ----------
 
 // Bootstrap godoc
@@ -76,7 +66,7 @@ func (h *Handler) ListPlaces(c *gin.Context) {
 // @Tags 校园地图
 // @Router /campus-map/places/{id} [get]
 func (h *Handler) GetPlace(c *gin.Context) {
-	id, ok := pathID(c)
+	id, ok := httputil.PathPositiveInt(c, "id", "无效的ID")
 	if !ok {
 		return
 	}
@@ -145,7 +135,7 @@ func (h *Handler) AdminSaveCategory(c *gin.Context) {
 // @Security AdminAuth
 // @Router /admin/campus-map/categories/{id} [delete]
 func (h *Handler) AdminDeleteCategory(c *gin.Context) {
-	id, ok := pathID(c)
+	id, ok := httputil.PathPositiveInt(c, "id", "无效的ID")
 	if !ok {
 		return
 	}
@@ -185,7 +175,7 @@ func (h *Handler) AdminListPlaces(c *gin.Context) {
 // @Security AdminAuth
 // @Router /admin/campus-map/places/{id} [get]
 func (h *Handler) AdminGetPlace(c *gin.Context) {
-	id, ok := pathID(c)
+	id, ok := httputil.PathPositiveInt(c, "id", "无效的ID")
 	if !ok {
 		return
 	}
@@ -225,7 +215,7 @@ func (h *Handler) AdminSavePlace(c *gin.Context) {
 // @Security AdminAuth
 // @Router /admin/campus-map/places/{id} [delete]
 func (h *Handler) AdminDeletePlace(c *gin.Context) {
-	id, ok := pathID(c)
+	id, ok := httputil.PathPositiveInt(c, "id", "无效的ID")
 	if !ok {
 		return
 	}

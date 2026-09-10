@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/domye/campus/internal/canteen/domain"
@@ -45,7 +46,7 @@ func (s *Service) ListDishes(ctx context.Context, q *DishQuery) (*httputil.Pagin
 
 func (s *Service) windowExists(ctx context.Context, id int) (bool, error) {
 	_, err := s.dbRepo.GetWindowByID(ctx, id)
-	if err == gorm.ErrRecordNotFound {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, nil
 	}
 	if err != nil {

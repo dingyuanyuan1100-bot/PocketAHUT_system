@@ -30,15 +30,6 @@ type approveCommentRequest struct {
 	Status int `json:"status" binding:"required"`
 }
 
-// pathID 解析路径参数中的正整数 ID，失败时自动返回错误响应。
-func pathID(c *gin.Context, name, errMsg string) (int, bool) {
-	id := httputil.GetPathPositiveInt(c, name)
-	if id <= 0 {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, errMsg))
-		return 0, false
-	}
-	return id, true
-}
 
 // CreateComment godoc
 // @Summary 发表评论
@@ -52,13 +43,13 @@ func pathID(c *gin.Context, name, errMsg string) (int, bool) {
 // @Failure 401 {object} response.Response "未登录"
 // @Router /canteen/window/{id}/comments [post]
 func (h *CommentHandler) CreateComment(c *gin.Context) {
-	windowID, ok := pathID(c, "id", "无效的窗口ID")
+	windowID, ok := httputil.PathPositiveInt(c, "id", "无效的窗口ID")
 	if !ok {
 		return
 	}
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil || userID <= 0 {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUnauthorized, "未登录"))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID格式错误"))
 		return
 	}
 	var req createCommentRequest
@@ -84,7 +75,7 @@ func (h *CommentHandler) CreateComment(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /canteen/window/{id}/comments [get]
 func (h *CommentHandler) ListComments(c *gin.Context) {
-	windowID, ok := pathID(c, "id", "无效的窗口ID")
+	windowID, ok := httputil.PathPositiveInt(c, "id", "无效的窗口ID")
 	if !ok {
 		return
 	}
@@ -112,13 +103,13 @@ func (h *CommentHandler) ListComments(c *gin.Context) {
 // @Failure 401 {object} response.Response "未登录"
 // @Router /canteen/window/{id}/comments/{commentId} [delete]
 func (h *CommentHandler) DeleteComment(c *gin.Context) {
-	commentID, ok := pathID(c, "commentId", "无效的评论ID")
+	commentID, ok := httputil.PathPositiveInt(c, "commentId", "无效的评论ID")
 	if !ok {
 		return
 	}
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil || userID <= 0 {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeUnauthorized, "未登录"))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID格式错误"))
 		return
 	}
 	if err := h.svc.Delete(c.Request.Context(), commentID, userID); err != nil {
@@ -139,7 +130,7 @@ func (h *CommentHandler) DeleteComment(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/window/{id}/comments/{commentId} [delete]
 func (h *CommentHandler) AdminDeleteComment(c *gin.Context) {
-	commentID, ok := pathID(c, "commentId", "无效的评论ID")
+	commentID, ok := httputil.PathPositiveInt(c, "commentId", "无效的评论ID")
 	if !ok {
 		return
 	}
@@ -162,7 +153,7 @@ func (h *CommentHandler) AdminDeleteComment(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/window/{id}/comments/{commentId}/approve [post]
 func (h *CommentHandler) AdminApproveComment(c *gin.Context) {
-	commentID, ok := pathID(c, "commentId", "无效的评论ID")
+	commentID, ok := httputil.PathPositiveInt(c, "commentId", "无效的评论ID")
 	if !ok {
 		return
 	}

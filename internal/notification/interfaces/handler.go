@@ -100,15 +100,6 @@ func (h *Handler) Create(c *gin.Context) {
 	response.Success(c, n)
 }
 
-// pathID 从路径参数中解析正整数 ID，失败时自动返回错误响应
-func pathID(c *gin.Context) (int, bool) {
-	id := httputil.GetPathPositiveInt(c, "id")
-	if id <= 0 {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的通知ID"))
-		return 0, false
-	}
-	return id, true
-}
 
 // Update godoc
 // @Summary 编辑通知
@@ -121,7 +112,7 @@ func pathID(c *gin.Context) (int, bool) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/notification/{id} [put]
 func (h *Handler) Update(c *gin.Context) {
-	id, ok := pathID(c)
+	id, ok := httputil.PathPositiveInt(c, "id", "无效的通知ID")
 	if !ok {
 		return
 	}
@@ -150,7 +141,7 @@ func (h *Handler) Update(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /admin/notification/{id} [delete]
 func (h *Handler) Delete(c *gin.Context) {
-	id, ok := pathID(c)
+	id, ok := httputil.PathPositiveInt(c, "id", "无效的通知ID")
 	if !ok {
 		return
 	}

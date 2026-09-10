@@ -7,6 +7,7 @@ import (
 	"time"
 
 	notifDomain "github.com/domye/campus/internal/notification/domain"
+	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/logger"
@@ -70,7 +71,7 @@ func (s *Service) Create(ctx context.Context, req *notifDomain.CreateNotificatio
 func (s *Service) Update(ctx context.Context, id int, req *notifDomain.UpdateNotificationReq) (*VO, error) {
 	n, err := s.dbRepo.GetByID(ctx, id)
 	if err != nil {
-		return nil, fmt.Errorf("通知不存在")
+		return nil, apperror.NewAppError(apperror.ErrCodeNotFound, "通知不存在")
 	}
 	entity := toEntity(n)
 	entity.Update(req.Title, req.Content, req.Status)

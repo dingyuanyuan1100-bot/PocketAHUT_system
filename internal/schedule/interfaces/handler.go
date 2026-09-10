@@ -5,6 +5,7 @@ import (
 	"github.com/domye/campus/internal/schedule/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/gin-gonic/gin"
@@ -42,7 +43,7 @@ func (h *Handler) ListTasks(c *gin.Context) {
 	// 从中间件获取UserID
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBadRequest, "用户ID格式错误"))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID格式错误"))
 		return
 	}
 
@@ -67,14 +68,13 @@ func (h *Handler) UpsertElectricityTask(c *gin.Context) {
 	// 从中间件获取 UserID
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBadRequest, "用户ID格式错误"))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID格式错误"))
 		return
 	}
 
 	// 请求数据绑定到dto
 	var req application.UpsertElectricityRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBadRequest, "请求参数错误"))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	if req.Enabled && !h.requireBoundEmail(c, userID) {
@@ -104,14 +104,13 @@ func (h *Handler) UpsertGradeTask(c *gin.Context) {
 	// 从中间件获取 UserID
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBadRequest, "用户ID格式错误"))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID格式错误"))
 		return
 	}
 
 	// 构造更新请求dto
 	var req application.UpsertGradeRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBadRequest, "请求参数错误"))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 
@@ -140,7 +139,7 @@ func (h *Handler) UpsertGradeTask(c *gin.Context) {
 func (h *Handler) DeleteTask(c *gin.Context) {
 	userID, err := middleware.GetUserIDInt(c)
 	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBadRequest, "用户ID格式错误"))
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID格式错误"))
 		return
 	}
 

@@ -5,7 +5,7 @@ import (
 
 	networkDomain "github.com/domye/campus/internal/network/domain"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -109,8 +109,7 @@ func (h *Handler) ForceOffline(c *gin.Context) {
 	var req struct {
 		SessionID string `json:"session_id" binding:"required"`
 	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBadRequest, "session_id 不能为空"))
+	if !httputil.BindJSON(c, &req) {
 		return
 	}
 	sessionID := req.SessionID
