@@ -24,12 +24,11 @@ func (s *Scheduler) dispatchDue(ctx context.Context, now time.Time) {
 }
 
 // dispatch 使用信号量限制并发任务数，并在任务结束后统一更新 runtime 与重新入队。
-// 支持并发调用；通过 wg 跟踪在途任务供优雅关闭等待。
 func (s *Scheduler) dispatch(ctx context.Context, task *schedulerTask) {
+	s.sem <- struct{}{}
 	s.wg.Add(1)
 	gopool.Go(func() {
 		defer s.wg.Done()
-		s.sem <- struct{}{}
 		defer func() { <-s.sem }()
 
 		logger.SysLog(fmt.Sprintf("定时调度器: dispatch task_config_id=%d user=%d type=%s", task.schedule.TaskConfigID, task.schedule.UserID, task.schedule.TaskType))

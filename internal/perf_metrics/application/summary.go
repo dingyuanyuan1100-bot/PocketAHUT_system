@@ -56,12 +56,12 @@ func mergeDBResults(rows []perfdb.PerfMetric) map[bucketKey]counters {
 }
 
 func mergeRedisBuckets(ctx context.Context, redisRepo *perfredis.Repo, bucketTs int64, mergeMap map[bucketKey]counters) {
-	// 一次 SCAN 覆盖 path/module 两个维度，避免逐维度重复扫描 Redis keyspace
-	keys, err := redisRepo.ScanBucketKeys(ctx)
+	// 复用 perf:pending 索引定位当前活跃桶，避免对键空间全量 SCAN
+	refs, err := redisRepo.GetPendingMembers(ctx)
 	if err != nil {
 		return
 	}
-	for _, ref := range keys {
+	for _, ref := range refs {
 		if ref.BucketTs != bucketTs {
 			continue
 		}

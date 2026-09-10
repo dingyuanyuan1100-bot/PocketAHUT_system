@@ -128,12 +128,12 @@ func (s *Service) QueryHourlySummary(ctx context.Context) (*domain.HourlySummary
 
 // mergeHourlyRedis 把当前活跃 Redis 桶合并到 hourly 聚合 map
 func mergeHourlyRedis(ctx context.Context, repo *perfredis.Repo, dimension string, bucketTs int64, out map[pathHour]counters) {
-	refs, err := repo.ScanBucketKeysByDimension(ctx, dimension)
+	refs, err := repo.GetPendingMembers(ctx)
 	if err != nil {
 		return
 	}
 	for _, ref := range refs {
-		if ref.BucketTs != bucketTs {
+		if ref.Dimension != dimension || ref.BucketTs != bucketTs {
 			continue
 		}
 		rc, err := repo.GetBucket(ctx, ref.Dimension, ref.Name, ref.BucketTs)

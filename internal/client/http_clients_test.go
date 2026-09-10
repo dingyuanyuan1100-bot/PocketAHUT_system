@@ -178,7 +178,7 @@ func TestElectricityLoginPostsEncryptedPasswordAndCollectsCookies(t *testing.T) 
 	defer server.Close()
 	c := &ElectricityClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
 
-	resp, err := c.ElectricityLogin("electric-user", "plain-password")
+	resp, err := c.ElectricityLogin(context.Background(), "electric-user", "plain-password")
 
 	require.NoError(t, err)
 	require.True(t, resp.Success)

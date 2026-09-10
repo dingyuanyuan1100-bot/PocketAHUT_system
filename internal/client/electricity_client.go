@@ -108,7 +108,7 @@ func encryptElectricityPassword(password string) (string, error) {
 }
 
 // ElectricityLogin 电费系统登录
-func (c *ElectricityClient) ElectricityLogin(username, password string) (*elecDomain.ElectricityLoginResult, error) {
+func (c *ElectricityClient) ElectricityLogin(ctx context.Context, username, password string) (*elecDomain.ElectricityLoginResult, error) {
 	encryptedPwd, err := encryptElectricityPassword(password)
 	if err != nil {
 		return nil, fmt.Errorf("密码加密失败: %w", err)
@@ -121,7 +121,7 @@ func (c *ElectricityClient) ElectricityLogin(username, password string) (*elecDo
 		Data any    `json:"Data"`
 	}
 
-	resp, err := c.NewRequest(context.Background(),
+	resp, err := c.NewRequest(ctx,
 		WithHeaders(map[string]string{"Referer": constants.ElectricityBaseURL + "/Account/Login"}),
 		WithForm(map[string]string{"username": username, "pwd": encryptedPwd}),
 		WithResult(&result),
@@ -160,7 +160,7 @@ func (c *ElectricityClient) ensureLogin(ctx context.Context) (map[string]string,
 
 // loginFn 电费系统登录，返回新凭证。
 func (c *ElectricityClient) loginFn(ctx context.Context) (*CachedCredential, error) {
-	loginResult, err := c.ElectricityLogin(c.username, c.password)
+	loginResult, err := c.ElectricityLogin(ctx, c.username, c.password)
 	if err != nil {
 		return nil, fmt.Errorf("登录失败: %w", err)
 	}
