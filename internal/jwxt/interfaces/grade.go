@@ -1,0 +1,98 @@
+package interfaces
+
+import (
+	"github.com/domye/campus/internal/jwxt/application"
+	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
+	"github.com/domye/campus/pkg/response"
+	"github.com/domye/campus/pkg/timeutil"
+	"github.com/gin-gonic/gin"
+)
+
+// GetJwxtGrades godoc
+// @Summary 查询成绩
+// @Description 查询教务系统成绩（若含未评教则用培养方案数据交叉校验）
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param semester query string false "开课学期，如 2024-2025-1"
+// @Param course query string false "课程名称，支持模糊查询"
+// @Param type query string false "课程性质，可选值：必修、选修"
+// @Success 200 {object} response.Response{data=[]application.JwxtGradeResponse}
+// @Failure 400 {object} response.Response "参数错误或查询失败"
+// @Failure 401 {object} response.Response "未登录"
+// @Failure 500 {object} response.Response "解析数据失败"
+// @Router /jwxt/grades [get]
+func (h *Handler) GetJwxtGrades(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+
+	var req application.JwxtGradeQueryRequest
+	if !httputil.BindQuery(c, &req) {
+		return
+	}
+
+	grades, err := h.svc.GetJwxtGradesWithPlan(c.Request.Context(), userID, req)
+	if err != nil {
+		response.FailUpstream(c, err, "查询失败")
+		return
+	}
+
+	response.Success(c, grades)
+}
+
+// GetJwxtGradeDetail godoc
+// @Summary 查询成绩明细
+// @Description 查询某门课程的平时分、期末成绩等明细
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param jx0404id query string true "教学任务ID"
+// @Param cj0708id query string true "成绩记录ID"
+// @Param zcj query string true "总成绩"
+// @Success 200 {object} response.Response{data=application.JwxtGradeDetailResponse}
+// @Failure 400 {object} response.Response "参数错误或查询失败"
+// @Failure 401 {object} response.Response "未登录"
+// @Router /jwxt/grades/detail [get]
+func (h *Handler) GetJwxtGradeDetail(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+
+	var req application.JwxtGradeDetailRequest
+	if !httputil.BindQuery(c, &req) {
+		return
+	}
+	if req.Jx0404id == "" || req.Cj0708id == "" || req.Zcj == "" {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, "参数不完整，需要 jx0404id、cj0708id、zcj"))
+		return
+	}
+
+	detail, err := h.svc.GetJwxtGradeDetail(c.Request.Context(), userID, req)
+	if err != nil {
+		response.FailUpstream(c, err, "查询失败")
+		return
+	}
+
+	response.Success(c, detail)
+}
+
+// GetJwxtAppGrades godoc
+// @Summary 查询学期成绩(jwxtapp JSON)
+// @Description 通过智慧教务 jwxtapp JSON 通道查询成绩，semester 为空时使用当前学期
+// @Tags 教务系统
+// @Security BearerAuth
+// @Param semester query string false "开课学期，如 2025-2026-2；为空时使用当前学期"
+// @Success 200 {object} response.Response{data=application.JwxtAppGradeResult}
+// @Failure 400 {object} response.Response "参数错误或查询失败"
+// @Failure 401 {object} response.Response "未登录"
+// @Router /jwxt/app/grades [get]
+func (h *Handler) GetJwxtAppGrades(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	semester := c.Query("semester")
+	if semester == "" {
+		semester = timeutil.GetCurrentSemester()
+	}
+	result, err := h.svc.QueryJwxtAppGrade(c.Request.Context(), userID, semester)
+	if err != nil {
+		response.FailUpstream(c, err, "查询失败")
+		return
+	}
+	response.Success(c, result)
+}

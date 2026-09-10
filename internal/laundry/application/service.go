@@ -21,7 +21,7 @@ type QiekjGateway interface {
 }
 
 // Service 洗衣机服务
-// 并发语义：QueryByUser/QueryByFloor 无共享状态，支持并发调用
+// 并发语义：QueryByUser 无共享状态，支持并发调用
 type Service struct {
 	client   Gateway
 	qiekj    QiekjGateway
@@ -134,35 +134,4 @@ func (s *Service) QueryByUser(ctx context.Context, userID int) (*DeviceResult, *
 		items = []DeviceVO{}
 	}
 	return &DeviceResult{Total: len(items), Items: items}, nil
-}
-
-// QueryByFloor 按楼栋查询所有楼层设备（无需绑定）。
-// 并发语义：无共享状态，支持并发调用。
-func (s *Service) QueryByFloor(ctx context.Context, xiaoqu, ldId string) (map[string][]DeviceItem, error) {
-	positionId, err := domain.GetMapVal(xiaoqu, ldId+"/p")
-	if err != nil {
-		return nil, err
-	}
-	buildingCode, err := domain.GetMapVal(xiaoqu, ldId)
-	if err != nil {
-		return nil, err
-	}
-
-	resp, err := s.client.QueryLaundryDevices(ctx, positionId, 1, 200, "")
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询洗衣机失败", err)
-	}
-	if resp == nil || resp.Data == nil {
-		return map[string][]DeviceItem{}, nil
-	}
-
-	result := make(map[string][]DeviceItem)
-	for _, item := range resp.Data.Items {
-		if !domain.MatchDeviceBuilding(item.Name, buildingCode) {
-			continue
-		}
-		floor := domain.ExtractFloorFromName(item.Name)
-		result[floor] = append(result[floor], item)
-	}
-	return result, nil
 }

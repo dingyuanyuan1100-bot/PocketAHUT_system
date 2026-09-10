@@ -73,6 +73,26 @@ func NewRestyClient(baseURL string, transport *http.Transport, proxyURL string, 
 	return SetProxyFromEnv(client, proxyURL)
 }
 
+// NewLoginClient 创建登录型 resty 客户端：cookie jar + transport + timeout + headers + 代理。
+// 与 NewRestyClient 的区别：不带隐式重试条件（登录重放需调用方显式控制），并支持 cookie jar。
+// 跳转策略由调用方按需在返回的 client 上追加设置。
+func NewLoginClient(baseURL string, transport *http.Transport, proxyURL string, timeout time.Duration, jar http.CookieJar, headers map[string]string) *resty.Client {
+	client := resty.New().SetTimeout(timeout)
+	if transport != nil {
+		client.SetTransport(transport)
+	}
+	if jar != nil {
+		client.SetCookieJar(jar)
+	}
+	if len(headers) > 0 {
+		client.SetHeaders(headers)
+	}
+	if baseURL != "" {
+		client.SetBaseURL(baseURL)
+	}
+	return SetProxyFromEnv(client, proxyURL)
+}
+
 // SetProxyFromEnv 根据代理设置代理。
 // 若 proxyURL 为空，则从环境变量 CLIENT_HTTP_PROXY 读取。
 func SetProxyFromEnv(c *resty.Client, proxyURL string) *resty.Client {

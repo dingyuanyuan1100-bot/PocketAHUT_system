@@ -95,7 +95,6 @@ func (c *CasClient) fetchExecution(ctx context.Context, httpClient *http.Client,
 		return "", fmt.Errorf("读取登录页失败: %w", err)
 	}
 
-	executionRe := regexp.MustCompile(`name="execution"[^>]*value="([^"]*)"`)
 	matches := executionRe.FindStringSubmatch(string(bodyBytes))
 	if len(matches) < 2 {
 		return "", fmt.Errorf("CAS登录页无execution字段，响应长度: %d", len(bodyBytes))
@@ -178,6 +177,9 @@ func extractIDTokenFromTicket(ticket string) (string, error) {
 	}
 	return claims.IDToken, nil
 }
+
+// executionRe 从 CAS 登录页表单中提取 execution 字段（登录必需）。
+var executionRe = regexp.MustCompile(`name="execution"[^>]*value="([^"]*)"`)
 
 // parseCASLoginError 从 CAS 登录失败的 HTML 页面中提取错误消息。
 var casErrorRe = regexp.MustCompile(`id="msg"[^>]*>([^<]+)<|class="errors?"[^>]*>([^<]+)<|<span[^>]*>([^<]*(?:密码|账号|错误|失败)[^<]*)</span>`)

@@ -57,13 +57,9 @@ func NewChaoxingClient(transport *http.Transport, proxyURL string, timeout time.
 	httputil.SetProxyFromEnv(apiClient, proxyURL)
 
 	// 登录客户端：独立，无 cookie jar，手动提取 cookies
-	loginResty := resty.New().
-		SetTimeout(30 * time.Second).
-		SetTransport(transport).
-		SetHeaders(map[string]string{
-			"User-Agent": chaoxingUA,
-		})
-	httputil.SetProxyFromEnv(loginResty, proxyURL)
+	loginResty := httputil.NewLoginClient("", transport, proxyURL, 30*time.Second, nil, map[string]string{
+		"User-Agent": chaoxingUA,
+	})
 	loginResty.SetRedirectPolicy(resty.NoRedirectPolicy())
 
 	return &ChaoxingClient{

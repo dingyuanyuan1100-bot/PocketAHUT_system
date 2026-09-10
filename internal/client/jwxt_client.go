@@ -13,7 +13,6 @@ import (
 
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/httputil"
-	"github.com/go-resty/resty/v2"
 	"golang.org/x/net/publicsuffix"
 )
 
@@ -66,11 +65,7 @@ func (c *JwxtClient) loginDirect(ctx context.Context, sysUserAccount, pwd string
 	}
 
 	jar, _ := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
-	loginClient := resty.New().
-		SetBaseURL(constants.JwxtBaseURL).SetTimeout(httputil.DefaultHTTPTimeout).SetCookieJar(jar).
-		SetTransport(c.transport).
-		SetHeaders(map[string]string{"User-Agent": constants.UA, "Content-Type": "application/x-www-form-urlencoded"})
-	httputil.SetProxyFromEnv(loginClient, c.proxyURL)
+	loginClient := httputil.NewLoginClient(constants.JwxtBaseURL, c.transport, c.proxyURL, httputil.DefaultHTTPTimeout, jar, map[string]string{"User-Agent": constants.UA, "Content-Type": "application/x-www-form-urlencoded"})
 
 	var sessionID string
 	for attempt := range 2 {

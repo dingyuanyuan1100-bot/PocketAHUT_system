@@ -201,12 +201,7 @@ func (c *VpnCasClient) getLoginPage(ctx context.Context, jar *cookiejar.Jar) (st
 	serviceURL := url.QueryEscape("https://vpncas.ahut.edu.cn/login?cas_login=true")
 	path := fmt.Sprintf("/https/%s/cas/login?service=%s", casHash, serviceURL)
 
-	loginClient := resty.New().
-		SetCookieJar(jar).
-		SetTransport(c.transport).
-		SetTimeout(30 * time.Second).
-		SetHeaders(map[string]string{"User-Agent": constants.UA})
-	httputil.SetProxyFromEnv(loginClient, c.proxyURL)
+	loginClient := httputil.NewLoginClient("", c.transport, c.proxyURL, 30*time.Second, jar, map[string]string{"User-Agent": constants.UA})
 	loginClient.SetRedirectPolicy(resty.FlexibleRedirectPolicy(10))
 
 	resp, err := loginClient.R().
