@@ -9,30 +9,31 @@ import (
 
 	"github.com/domye/campus/internal/client"
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
-	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/internal/vpncas/cas"
+	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
+	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
 // JwxtAdapter 教务系统 VPN 适配器。
-// 封装 jwxt 特有的 SSO/表单登录与业务请求编排，VPN Core 不再包含教务系统语义。
+// 封装 jwxt 特有的 SSO/表单登录与业务请求编排，VPN Core 不含教务系统语义。
 type JwxtAdapter struct {
-	vpn VpnSessionManager
+	vpn vpncasApp.VpnSessionManager
 	cas *cas.Coordinator
 }
 
 // NewJwxtAdapter 创建教务系统 VPN 适配器。
-func NewJwxtAdapter(vpn VpnSessionManager) *JwxtAdapter {
+func NewJwxtAdapter(vpn vpncasApp.VpnSessionManager) *JwxtAdapter {
 	return &JwxtAdapter{vpn: vpn, cas: cas.NewCoordinator(vpn)}
 }
 
 // JwxtRequest 通过 VPN 代理请求 jwxt 业务接口，session 过期自动 SSO/表单重登。
 func (a *JwxtAdapter) JwxtRequest(ctx context.Context, req jwxtDomain.JwxtProxyRequest) ([]byte, error) {
 	vpnURL := vpncasDomain.BuildJwxtURL(req.Path, req.Params)
-	return a.vpn.Proxy(ctx, VpnProxyRequest{
+	return a.vpn.Proxy(ctx, vpncasApp.VpnProxyRequest{
 		UserID:   req.UserID,
 		VpnUser:   req.VpnUser,
 		VpnPass:   req.VpnPass,

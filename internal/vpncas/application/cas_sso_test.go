@@ -3,12 +3,16 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/domye/campus/internal/vpncas/cas"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
+
+// testJwxtAppTokenHTML jwxtapp SSO 返回的含 token HTML 样本。
+const testJwxtAppTokenHTML = `<script>window.location.href='//jwxtapp.ahut.edu.cn/sjd/#/casLogin?token=JWT-TOKEN&userType=2'</script>`
 
 // proxyCallerAdapter 将 *Service 适配为 cas.ProxyCaller。
 type proxyCallerAdapter struct{ svc *Service }
@@ -34,14 +38,14 @@ func TestCasCoordinatorJwxtSSOBody(t *testing.T) {
 			return jwxtLoggedInBody(), nil
 		},
 	}
-	svc, _ := newTestService(stub, repo)
+	svc := newTestService(stub, repo)
 	coord := cas.NewCoordinator(svc)
 
 	body, err := coord.JwxtSSOBody(context.Background(), "vpnU", "vpnU", "vpnP", validVPNCookies())
 	if err != nil {
 		t.Fatalf("JwxtSSOBody err: %v", err)
 	}
-	if !isJwxtLoggedInBody(body) {
+	if !strings.Contains(string(body), "xsMain.jsp") {
 		t.Error("应返回 jwxt 已登录 body")
 	}
 	if stub.syncCount != 1 {
@@ -62,15 +66,14 @@ func TestCasCoordinatorJwxtAppSSOBody(t *testing.T) {
 	stub := &flowGatewayStub{proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
 		return []byte(testJwxtAppTokenHTML), nil
 	}}
-	svc, _ := newTestService(stub, repo)
+	svc := newTestService(stub, repo)
 	coord := cas.NewCoordinator(svc)
 
 	body, err := coord.JwxtAppSSOBody(context.Background(), &proxyCallerAdapter{svc}, "vpnU", "vpnU", "vpnP")
 	if err != nil {
 		t.Fatalf("JwxtAppSSOBody err: %v", err)
 	}
-	m := jwxtAppTokenRe.FindSubmatch(body)
-	if len(m) < 2 || string(m[1]) != "JWT-TOKEN" {
+	if !strings.Contains(string(body), "token=JWT-TOKEN") {
 		t.Errorf("应返回含 token 的 body, got %s", body)
 	}
 }
@@ -84,7 +87,7 @@ func TestCasSystemUnknown(t *testing.T) {
 		UpdatedAt: time.Now().Unix(),
 	})
 	stub := &flowGatewayStub{}
-	svc, _ := newTestService(stub, repo)
+	svc := newTestService(stub, repo)
 	coord := cas.NewCoordinator(svc)
 	// Use a valid system to verify coordinator works
 	_, err := coord.JwxtSSOBody(context.Background(), "vpnU", "vpnU", "vpnP", validVPNCookies())
@@ -105,7 +108,7 @@ func TestLoginAndSyncPersists(t *testing.T) {
 	stub := &flowGatewayStub{syncFunc: func(ctx context.Context, cookies map[string]string, host, scheme, path string) ([]byte, error) {
 		return []byte("SESSION=abc"), nil
 	}}
-	svc, _ := newTestService(stub, repo)
+	svc := newTestService(stub, repo)
 
 	got, err := svc.LoginAndSync(context.Background(), LoginSyncRequest{UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", SysCode: extSysUserCache.DrComSysCode})
 	if err != nil {
@@ -126,7 +129,7 @@ func TestLoginAndSyncPersists(t *testing.T) {
 
 // TestLoginAndSyncUnknownSysCode 未知 sysCode 应显式返回错误。
 func TestLoginAndSyncUnknownSysCode(t *testing.T) {
-	svc, _ := newTestService(&flowGatewayStub{}, newMemSysCredRepo())
+	svc := newTestService(&flowGatewayStub{}, newMemSysCredRepo())
 	if _, err := svc.LoginAndSync(context.Background(), LoginSyncRequest{UserID: "u", VpnUser: "u", VpnPass: "p", SysCode: "no-such-sys"}); err == nil {
 		t.Fatal("未知 sysCode 应返回错误")
 	}

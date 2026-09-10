@@ -150,15 +150,13 @@ func (m *memSysCredRepo) inject(userID, sysCode string, c *extSysUserCache.SysCr
 var _ extSysUserCache.SysCredentialRepoInterface = (*memSysCredRepo)(nil)
 
 // newTestService 构造直连 stub 的 Service（绕过构造函数以便注入内存仓库）。
-func newTestService(stub client.VpnCasGateway, repo extSysUserCache.SysCredentialRepoInterface) (*Service, *JwxtAdapter) {
-	svc := &Service{
+func newTestService(stub client.VpnCasGateway, repo extSysUserCache.SysCredentialRepoInterface) *Service {
+	return &Service{
 		vpnClient:   stub,
 		sysCredRepo: repo,
 		syncCache:   ttlcache.New[map[string]string](0),
 		syncTTL:     time.Minute,
 	}
-	adapter := NewJwxtAdapter(svc)
-	return svc, adapter
 }
 
 // 测试固定样本
@@ -174,11 +172,6 @@ func validVPNCookies() map[string]string {
 // vpnLoginPageBody VPN 登录页样本（IsVpnLoginPage 判定特征）
 func vpnLoginPageBody() []byte {
 	return []byte(`<html><input name="execution" value="x"><input name="username"><input name="password"></html>`)
-}
-
-// jwxtLoggedInBody jwxt 已登录主框架样本（isJwxtLoggedInBody 判定特征）
-func jwxtLoggedInBody() []byte {
-	return []byte(`<html><title>教学一体化服务平台</title><frameset><frame src="/jsxsd/framework/xsMain.jsp"></frameset></html>`)
 }
 
 // queueSync 顺序出队的 CookieSyncRequest 响应构造器。
@@ -217,8 +210,7 @@ func TestLoginPersistsCookies(t *testing.T) {
 		return validVPNCookies(), nil
 	}}
 	repo := newMemSysCredRepo()
-	svc, _ := newTestService(stub, repo)
-	_ = NewJwxtAppAdapter(svc)
+	svc := newTestService(stub, repo)
 
 	if err := svc.Login(context.Background(), "u", "u", "p"); err != nil {
 		t.Fatalf("Login err: %v", err)
@@ -233,7 +225,7 @@ func TestLoginFlowErrorPropagates(t *testing.T) {
 	stub := &flowGatewayStub{loginFunc: func(ctx context.Context, account, password string) (map[string]string, error) {
 		return nil, errors.New("upstream down")
 	}}
-	svc, _ := newTestService(stub, newMemSysCredRepo())
+	svc := newTestService(stub, newMemSysCredRepo())
 	if err := svc.Login(context.Background(), "u", "u", "p"); err == nil {
 		t.Fatal("上游失败应向上返回错误")
 	}
@@ -243,7 +235,7 @@ func TestSyncCookies(t *testing.T) {
 	stub := &flowGatewayStub{syncFunc: func(ctx context.Context, cookies map[string]string, host, scheme, path string) ([]byte, error) {
 		return []byte("JSESSIONID=abc; SERVERID=pc"), nil
 	}}
-	svc, _ := newTestService(stub, newMemSysCredRepo())
+	svc := newTestService(stub, newMemSysCredRepo())
 
 	got := svc.SyncCookies(context.Background(), "u", "u", "p", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/")
 	if got["JSESSIONID"] != "abc" {
@@ -262,8 +254,7 @@ func TestEnsureSessionUsesCachedCookies(t *testing.T) {
 	stub := &flowGatewayStub{loginFunc: func(ctx context.Context, account, password string) (map[string]string, error) {
 		return nil, errors.New("不应触发登录")
 	}}
-	svc, _ := newTestService(stub, repo)
-	_ = NewJwxtAppAdapter(svc)
+	svc := newTestService(stub, repo)
 
 	cookies, err := svc.EnsureSession(context.Background(), "u", "u", "p")
 	if err != nil {
@@ -287,8 +278,7 @@ func TestEnsureSessionReturnsIndependentCopy(t *testing.T) {
 		time.Sleep(200 * time.Millisecond)
 		return validVPNCookies(), nil
 	}}
-	svc, _ := newTestService(stub, repo)
-	_ = NewJwxtAppAdapter(svc)
+	svc := newTestService(stub, repo)
 
 	start := make(chan struct{})
 	var wg sync.WaitGroup
@@ -328,8 +318,7 @@ func TestEnsureSessionConcurrentWriters(t *testing.T) {
 		time.Sleep(200 * time.Millisecond)
 		return validVPNCookies(), nil
 	}}
-	svc, _ := newTestService(stub, repo)
-	_ = NewJwxtAppAdapter(svc)
+	svc := newTestService(stub, repo)
 
 	start := make(chan struct{})
 	var wg sync.WaitGroup
@@ -355,7 +344,7 @@ func TestEnsureSessionNoCredTriggersLogin(t *testing.T) {
 	stub := &flowGatewayStub{loginFunc: func(ctx context.Context, account, password string) (map[string]string, error) {
 		return validVPNCookies(), nil
 	}}
-	svc, _ := newTestService(stub, newMemSysCredRepo())
+	svc := newTestService(stub, newMemSysCredRepo())
 
 	cookies, err := svc.EnsureSession(context.Background(), "u", "u", "p")
 	if err != nil {
@@ -378,8 +367,7 @@ func TestEnsureSessionExpiredTriggersLogin(t *testing.T) {
 	stub := &flowGatewayStub{loginFunc: func(ctx context.Context, account, password string) (map[string]string, error) {
 		return validVPNCookies(), nil
 	}}
-	svc, _ := newTestService(stub, repo)
-	_ = NewJwxtAppAdapter(svc)
+	svc := newTestService(stub, repo)
 
 	if _, err := svc.EnsureSession(context.Background(), "u", "u", "p"); err != nil {
 		t.Fatalf("EnsureSession err: %v", err)
@@ -398,8 +386,7 @@ func TestEnsureSessionParseErrorTriggersLogin(t *testing.T) {
 	stub := &flowGatewayStub{loginFunc: func(ctx context.Context, account, password string) (map[string]string, error) {
 		return validVPNCookies(), nil
 	}}
-	svc, _ := newTestService(stub, repo)
-	_ = NewJwxtAppAdapter(svc)
+	svc := newTestService(stub, repo)
 
 	if _, err := svc.EnsureSession(context.Background(), "u", "u", "p"); err != nil {
 		t.Fatalf("EnsureSession err: %v", err)
@@ -413,7 +400,7 @@ func TestEnsureSessionLoginFailure(t *testing.T) {
 	stub := &flowGatewayStub{loginFunc: func(ctx context.Context, account, password string) (map[string]string, error) {
 		return nil, errors.New("login failed")
 	}}
-	svc, _ := newTestService(stub, newMemSysCredRepo())
+	svc := newTestService(stub, newMemSysCredRepo())
 
 	if _, err := svc.EnsureSession(context.Background(), "u", "u", "p"); err == nil {
 		t.Fatal("登录失败应向上返回错误")
@@ -425,8 +412,7 @@ func TestReLogin(t *testing.T) {
 		return validVPNCookies(), nil
 	}}
 	repo := newMemSysCredRepo()
-	svc, _ := newTestService(stub, repo)
-	_ = NewJwxtAppAdapter(svc)
+	svc := newTestService(stub, repo)
 
 	if err := svc.reLogin(context.Background(), "u", "u", "p"); err != nil {
 		t.Fatalf("reLogin err: %v", err)
@@ -444,7 +430,7 @@ func TestReLoginErrorPropagates(t *testing.T) {
 	stub := &flowGatewayStub{loginFunc: func(ctx context.Context, account, password string) (map[string]string, error) {
 		return nil, errors.New("login failed")
 	}}
-	svc, _ := newTestService(stub, newMemSysCredRepo())
+	svc := newTestService(stub, newMemSysCredRepo())
 	if err := svc.reLogin(context.Background(), "u", "u", "p"); err == nil {
 		t.Fatal("reLogin 失败应向上返回错误")
 	}
@@ -454,7 +440,7 @@ func TestRefreshCookiesMergesFresh(t *testing.T) {
 	stub := &flowGatewayStub{loginFunc: func(ctx context.Context, account, password string) (map[string]string, error) {
 		return validVPNCookies(), nil
 	}}
-	svc, _ := newTestService(stub, newMemSysCredRepo())
+	svc := newTestService(stub, newMemSysCredRepo())
 
 	cookies := map[string]string{"old": "1"}
 	if err := svc.refreshCookies(context.Background(), "u", "u", "p", cookies); err != nil {
@@ -465,211 +451,6 @@ func TestRefreshCookiesMergesFresh(t *testing.T) {
 	}
 	if cookies["old"] != "1" {
 		t.Errorf("refreshCookies 不应清除已有键")
-	}
-}
-
-// ---------- loginViaSSO ----------
-
-func TestLoginViaSSOSuccess(t *testing.T) {
-	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
-		Token:     testVPNSessionCookie,
-		UpdatedAt: time.Now().Unix(),
-	})
-	stub := &flowGatewayStub{
-		syncFunc: queueSync([]byte("JSESSIONID=pre; SERVERID=pc"), []byte("JSESSIONID=post")),
-		proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
-			return jwxtLoggedInBody(), nil
-		},
-	}
-	_, adapter := newTestService(stub, repo)
-
-	got, err := adapter.loginViaSSO(context.Background(), "vpnU", "vpnU", "vpnP", validVPNCookies())
-	if err != nil {
-		t.Fatalf("loginViaSSO err: %v", err)
-	}
-	if got["JSESSIONID"] != "post" {
-		t.Errorf("SSO 成功应返回 post-auth 会话, got %v", got)
-	}
-	if stub.syncCount != 2 {
-		t.Errorf("SSO 应 pre+post 各同步一次, syncCount=%d", stub.syncCount)
-	}
-}
-
-func TestLoginViaSSOFailsOnLoginPage(t *testing.T) {
-	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
-		Token:     testVPNSessionCookie,
-		UpdatedAt: time.Now().Unix(),
-	})
-	stub := &flowGatewayStub{
-		proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
-			return []byte(`<html><title>登录</title></html>`), nil
-		},
-	}
-	_, adapter := newTestService(stub, repo)
-
-	if _, err := adapter.loginViaSSO(context.Background(), "vpnU", "vpnU", "vpnP", validVPNCookies()); err == nil {
-		t.Fatal("SSO 未生效应返回错误")
-	}
-}
-
-func TestLoginViaSSOProxyError(t *testing.T) {
-	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
-		Token:     testVPNSessionCookie,
-		UpdatedAt: time.Now().Unix(),
-	})
-	stub := &flowGatewayStub{
-		proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
-			return nil, errors.New("upstream down")
-		},
-	}
-	_, adapter := newTestService(stub, repo)
-
-	if _, err := adapter.loginViaSSO(context.Background(), "vpnU", "vpnU", "vpnP", validVPNCookies()); err == nil {
-		t.Fatal("SSO 触发请求失败应向上返回错误")
-	}
-}
-
-// ---------- loginVPNWithCreds ----------
-
-func TestLoginVPNWithCredsSSOPriority(t *testing.T) {
-	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
-		Token:     testVPNSessionCookie,
-		UpdatedAt: time.Now().Unix(),
-	})
-	stub := &flowGatewayStub{
-		syncFunc: queueSync([]byte("JSESSIONID=pre"), []byte("JSESSIONID=post")),
-		proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
-			return jwxtLoggedInBody(), nil
-		},
-	}
-	_, adapter := newTestService(stub, repo)
-
-	got, err := adapter.LoginVPN(context.Background(), "vpnU", "account", "pass", "vpnU", "vpnP")
-	if err != nil {
-		t.Fatalf("loginVPNWithCreds err: %v", err)
-	}
-	if got["JSESSIONID"] != "post" {
-		t.Errorf("SSO 优先应返回 post-auth 会话, got %v", got)
-	}
-	if stub.proxyCount != 1 {
-		t.Errorf("SSO 成功不应触发表单登录, proxyCount=%d", stub.proxyCount)
-	}
-}
-
-func TestLoginVPNWithCredsFormFallback(t *testing.T) {
-	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
-		Token:     testVPNSessionCookie,
-		UpdatedAt: time.Now().Unix(),
-	})
-	stub := &flowGatewayStub{
-		syncFunc: queueSync([]byte("JSESSIONID=pre"), []byte("JSESSIONID=post")),
-		proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
-			if strings.Contains(url, "/cas/login") {
-				return []byte(`<html><title>登录</title></html>`), nil // SSO 失败
-			}
-			return jwxtLoggedInBody(), nil // 表单登录成功
-		},
-	}
-	_, adapter := newTestService(stub, repo)
-
-	got, err := adapter.LoginVPN(context.Background(), "vpnU", "account", "pass", "vpnU", "vpnP")
-	if err != nil {
-		t.Fatalf("loginVPNWithCreds err: %v", err)
-	}
-	if got["JSESSIONID"] != "post" {
-		t.Errorf("表单回退应返回 post-auth 会话, got %v", got)
-	}
-	if stub.proxyCount != 2 {
-		t.Errorf("SSO 失败应回退表单登录, proxyCount=%d", stub.proxyCount)
-	}
-}
-
-func TestLoginVPNWithCredsNoPasswordNoFormFallback(t *testing.T) {
-	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
-		Token:     testVPNSessionCookie,
-		UpdatedAt: time.Now().Unix(),
-	})
-	stub := &flowGatewayStub{
-		proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
-			return []byte(`<html><title>登录</title></html>`), nil // SSO 失败
-		},
-	}
-	_, adapter := newTestService(stub, repo)
-
-	got, err := adapter.LoginVPN(context.Background(), "vpnU", "account", "", "vpnU", "vpnP")
-	if err == nil {
-		t.Fatal("password 为空且 SSO 失败应直接报错")
-	}
-	if got != nil {
-		t.Errorf("失败不应返回 cookies, got %v", got)
-	}
-	if appErrCode(err) != apperror.ErrCodeUpstreamError {
-		t.Errorf("应返回 ErrCodeUpstreamError, got %v", appErrCode(err))
-	}
-	if stub.proxyCount != 1 {
-		t.Errorf("password 为空不应回退表单, proxyCount=%d", stub.proxyCount)
-	}
-}
-
-// ---------- loginViaForm ----------
-
-func TestLoginViaFormLoginFailed(t *testing.T) {
-	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
-		Token:     testVPNSessionCookie,
-		UpdatedAt: time.Now().Unix(),
-	})
-	stub := &flowGatewayStub{
-		proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
-			return []byte(`<html><title>登录</title><form><input name="userAccount"></form></html>`), nil
-		},
-	}
-	_, adapter := newTestService(stub, repo)
-
-	if _, err := adapter.loginViaForm(context.Background(), "vpnU", "account", "pass", "vpnU", "vpnP", validVPNCookies()); err == nil {
-		t.Fatal("登录页响应应返回 ErrCodeLoginFailed")
-	}
-}
-
-func TestLoginViaFormVPNLoginPageRetry(t *testing.T) {
-	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
-		Token:     testVPNSessionCookie,
-		UpdatedAt: time.Now().Unix(),
-	})
-	var stub *flowGatewayStub
-	stub = &flowGatewayStub{
-		loginFunc: func(ctx context.Context, account, password string) (map[string]string, error) {
-			return validVPNCookies(), nil
-		},
-		syncFunc: queueSync([]byte("JSESSIONID=pre"), []byte("JSESSIONID=post")),
-		proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
-			if stub.proxyCount == 1 {
-				return vpnLoginPageBody(), nil // VPN 会话失效
-			}
-			return jwxtLoggedInBody(), nil // 重登后登录成功
-		},
-	}
-	_, adapter := newTestService(stub, repo)
-
-	got, err := adapter.loginViaForm(context.Background(), "vpnU", "account", "pass", "vpnU", "vpnP", validVPNCookies())
-	if err != nil {
-		t.Fatalf("loginViaForm err: %v", err)
-	}
-	if got["JSESSIONID"] != "post" {
-		t.Errorf("VPN 登录页应清凭证重登后重试, got %v", got)
-	}
-	if stub.loginCount != 1 {
-		t.Errorf("VPN 登录页应触发重登, loginCount=%d", stub.loginCount)
-	}
-	if stub.proxyCount != 2 {
-		t.Errorf("应重试一次登录 POST, proxyCount=%d", stub.proxyCount)
 	}
 }
 
@@ -684,8 +465,7 @@ func TestProxyDirectHit(t *testing.T) {
 	stub := &flowGatewayStub{proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
 		return []byte("ok"), nil
 	}}
-	svc, _ := newTestService(stub, repo)
-	_ = NewJwxtAppAdapter(svc)
+	svc := newTestService(stub, repo)
 
 	body, err := svc.Proxy(context.Background(), VpnProxyRequest{
 		UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/xx/a.do",
@@ -720,8 +500,7 @@ func TestProxyVpnLoginPageClearsCredsAndRetries(t *testing.T) {
 			return []byte("ok"), nil
 		},
 	}
-	svc, _ := newTestService(stub, repo)
-	_ = NewJwxtAppAdapter(svc)
+	svc := newTestService(stub, repo)
 
 	body, err := svc.Proxy(context.Background(), VpnProxyRequest{
 		UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/xx/a.do",
@@ -743,45 +522,6 @@ func TestProxyVpnLoginPageClearsCredsAndRetries(t *testing.T) {
 	}
 }
 
-func TestProxyJwxtExpiredSSORelogin(t *testing.T) {
-	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
-		Token:     testVPNSessionCookie,
-		UpdatedAt: time.Now().Unix(),
-	})
-	var stub *flowGatewayStub
-	stub = &flowGatewayStub{
-		syncFunc: queueSync([]byte("JSESSIONID=pre"), []byte("JSESSIONID=new")),
-		proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
-			if strings.Contains(url, "/cas/login") {
-				return jwxtLoggedInBody(), nil // SSO 重登成功
-			}
-			if stub.proxyCount == 1 {
-				return []byte(`<html><title>登录</title></html>`), nil // jwxt 会话过期
-			}
-			return []byte("ok"), nil
-		},
-	}
-	svc, adapter := newTestService(stub, repo)
-
-	body, err := svc.Proxy(context.Background(), VpnProxyRequest{
-		UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/xx/a.do",
-		IsExpired: jwxtDomain.IsJwxtSessionExpired,
-		ReLogin: func(ctx context.Context) (map[string]string, error) {
-			return adapter.LoginVPN(ctx, "vpnU", "account", "pass", "vpnU", "vpnP")
-		},
-	})
-	if err != nil {
-		t.Fatalf("Proxy err: %v", err)
-	}
-	if string(body) != "ok" {
-		t.Errorf("jwxt 会话过期应 SSO 重登后重试, got %q", body)
-	}
-	if stub.proxyCount != 3 {
-		t.Errorf("应 casURL 触发 + 业务请求重试, proxyCount=%d", stub.proxyCount)
-	}
-}
-
 func TestProxyExhaustsRetries(t *testing.T) {
 	repo := newMemSysCredRepo()
 	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
@@ -796,8 +536,7 @@ func TestProxyExhaustsRetries(t *testing.T) {
 			return vpnLoginPageBody(), nil
 		},
 	}
-	svc, _ := newTestService(stub, repo)
-	_ = NewJwxtAppAdapter(svc)
+	svc := newTestService(stub, repo)
 
 	_, err := svc.Proxy(context.Background(), VpnProxyRequest{
 		UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/xx/a.do",
@@ -813,148 +552,11 @@ func TestProxyExhaustsRetries(t *testing.T) {
 	}
 }
 
-// ---------- LoginJwxtApp / JwxtAppRequest ----------
-
-const testJwxtAppTokenHTML = `<script>window.location.href='//jwxtapp.ahut.edu.cn/sjd/#/casLogin?token=JWT-TOKEN&userType=2'</script>`
-
-func TestLoginJwxtAppSuccess(t *testing.T) {
-	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
-		Token:     testVPNSessionCookie,
-		UpdatedAt: time.Now().Unix(),
-	})
-	stub := &flowGatewayStub{proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
-		return []byte(testJwxtAppTokenHTML), nil
-	}}
-	svc, _ := newTestService(stub, repo)
-	appAdapter := NewJwxtAppAdapter(svc)
-
-	token, err := appAdapter.LoginJwxtApp(context.Background(), "vpnU", "vpnU", "vpnP")
-	if err != nil {
-		t.Fatalf("LoginJwxtApp err: %v", err)
-	}
-	if token != "JWT-TOKEN" {
-		t.Errorf("token = %q, want JWT-TOKEN", token)
-	}
-}
-
-func TestLoginJwxtAppRetryAfterReLogin(t *testing.T) {
-	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
-		Token:     testVPNSessionCookie,
-		UpdatedAt: time.Now().Unix(),
-	})
-	var stub *flowGatewayStub
-	stub = &flowGatewayStub{
-		loginFunc: func(ctx context.Context, account, password string) (map[string]string, error) {
-			return validVPNCookies(), nil
-		},
-		proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
-			if stub.proxyCount == 1 {
-				return []byte(`<html><title>Login - 安徽工业大学</title></html>`), nil // 旧 ticket 失效
-			}
-			return []byte(testJwxtAppTokenHTML), nil
-		},
-	}
-	svc, _ := newTestService(stub, repo)
-	appAdapter := NewJwxtAppAdapter(svc)
-
-	token, err := appAdapter.LoginJwxtApp(context.Background(), "vpnU", "vpnU", "vpnP")
-	if err != nil {
-		t.Fatalf("LoginJwxtApp err: %v", err)
-	}
-	if token != "JWT-TOKEN" {
-		t.Errorf("重登后应返回 token, got %q", token)
-	}
-	if stub.loginCount < 1 {
-		t.Errorf("应至少触发 1 次重登, loginCount=%d", stub.loginCount)
-	}
-}
-
-func TestLoginJwxtAppRetryFails(t *testing.T) {
-	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
-		Token:     testVPNSessionCookie,
-		UpdatedAt: time.Now().Unix(),
-	})
-	stub := &flowGatewayStub{
-		loginFunc: func(ctx context.Context, account, password string) (map[string]string, error) {
-			return validVPNCookies(), nil
-		},
-		proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
-			return []byte(`<html><title>Login - 安徽工业大学</title></html>`), nil
-		},
-	}
-	svc, _ := newTestService(stub, repo)
-	appAdapter := NewJwxtAppAdapter(svc)
-
-	if _, err := appAdapter.LoginJwxtApp(context.Background(), "vpnU", "vpnU", "vpnP"); err == nil {
-		t.Fatal("重试后仍无 token 应返回错误")
-	}
-}
-
-func TestJwxtAppRequest(t *testing.T) {
-	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
-		Token:     testVPNSessionCookie,
-		UpdatedAt: time.Now().Unix(),
-	})
-	stub := &flowGatewayStub{proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
-		return []byte(`{"code":"1","Msg":"success"}`), nil
-	}}
-	svc, _ := newTestService(stub, repo)
-	appAdapter := NewJwxtAppAdapter(svc)
-
-	body, err := appAdapter.JwxtAppRequest(context.Background(), "vpnU", "vpnU", "vpnP", "/student/termGPA", nil, "JWT-TOKEN")
-	if err != nil {
-		t.Fatalf("JwxtAppRequest err: %v", err)
-	}
-	if string(body) != `{"code":"1","Msg":"success"}` {
-		t.Errorf("body = %q", body)
-	}
-	if stub.proxyCount != 1 {
-		t.Errorf("正常响应不应触发重登, proxyCount=%d", stub.proxyCount)
-	}
-}
-
-func TestJwxtAppRequestUnauthorizedRetry(t *testing.T) {
-	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
-		Token:     testVPNSessionCookie,
-		UpdatedAt: time.Now().Unix(),
-	})
-	var stub *flowGatewayStub
-	stub = &flowGatewayStub{
-		proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
-			if strings.Contains(url, "/cas/login") {
-				return []byte(testJwxtAppTokenHTML), nil // 重登换新 token
-			}
-			if stub.proxyCount == 1 {
-				return []byte(`{"code":"401","Msg":"非法访问"}`), nil
-			}
-			return []byte(`{"code":"1","Msg":"success"}`), nil
-		},
-	}
-	svc, _ := newTestService(stub, repo)
-	appAdapter := NewJwxtAppAdapter(svc)
-
-	body, err := appAdapter.JwxtAppRequest(context.Background(), "vpnU", "vpnU", "vpnP", "/student/termGPA", nil, "stale-token")
-	if err != nil {
-		t.Fatalf("JwxtAppRequest err: %v", err)
-	}
-	if string(body) != `{"code":"1","Msg":"success"}` {
-		t.Errorf("401 应重登后重试, body = %q", body)
-	}
-	if stub.proxyCount != 3 {
-		t.Errorf("应业务请求 + SSO + 业务请求共 3 次, proxyCount=%d", stub.proxyCount)
-	}
-}
-
 // ---------- cookieSync 缺口补齐 ----------
 
 func TestCookieSyncEmptyResultNotCached(t *testing.T) {
 	stub := &flowGatewayStub{} // CookieSyncRequest 返回空体
-	svc, _ := newTestService(stub, newMemSysCredRepo())
+	svc := newTestService(stub, newMemSysCredRepo())
 
 	if out := svc.cookieSync(context.Background(), "u", "u", "p", map[string]string{}, "h", "http", "/", false); out != nil {
 		t.Fatalf("空同步结果应返回 nil, got %v", out)
@@ -969,7 +571,7 @@ func TestCookieSyncRequestErrorNotCached(t *testing.T) {
 	stub := &flowGatewayStub{syncFunc: func(ctx context.Context, cookies map[string]string, host, scheme, path string) ([]byte, error) {
 		return nil, errors.New("upstream down")
 	}}
-	svc, _ := newTestService(stub, newMemSysCredRepo())
+	svc := newTestService(stub, newMemSysCredRepo())
 
 	if out := svc.cookieSync(context.Background(), "u", "u", "p", map[string]string{}, "h", "http", "/", false); out != nil {
 		t.Fatalf("同步请求失败应返回 nil, got %v", out)
@@ -988,8 +590,7 @@ func TestCookieSyncLoginPageRefresh(t *testing.T) {
 		},
 		syncFunc: queueSync(vpnLoginPageBody(), []byte("JSESSIONID=new")),
 	}
-	svc, _ := newTestService(stub, repo)
-	_ = NewJwxtAppAdapter(svc)
+	svc := newTestService(stub, repo)
 
 	out := svc.cookieSync(context.Background(), "u", "u", "p", map[string]string{}, "jwxt.ahut.edu.cn", "http", "/", false)
 	if out["JSESSIONID"] != "new" {
@@ -1007,7 +608,7 @@ func TestCookieSyncCacheExpiry(t *testing.T) {
 	stub := &flowGatewayStub{syncFunc: func(ctx context.Context, cookies map[string]string, host, scheme, path string) ([]byte, error) {
 		return []byte("JSESSIONID=abc"), nil
 	}}
-	svc, _ := newTestService(stub, newMemSysCredRepo())
+	svc := newTestService(stub, newMemSysCredRepo())
 	svc.syncTTL = 50 * time.Millisecond
 
 	svc.cookieSync(context.Background(), "u", "u", "p", map[string]string{}, "h", "http", "/", false)
@@ -1025,7 +626,7 @@ func TestProxyMutationTransportFailureMarksEffectUnknown(t *testing.T) {
 	stub := &flowGatewayStub{proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
 		return nil, errors.New("response lost")
 	}}
-	svc, _ := newTestService(stub, repo)
+	svc := newTestService(stub, repo)
 
 	_, err := svc.Proxy(context.Background(), VpnProxyRequest{
 		UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/mutation", Mutation: true,
@@ -1045,7 +646,7 @@ func TestProxyReadTransportFailureRemainsOrdinary(t *testing.T) {
 	stub := &flowGatewayStub{proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
 		return nil, errors.New("response lost")
 	}}
-	svc, _ := newTestService(stub, repo)
+	svc := newTestService(stub, repo)
 
 	_, err := svc.Proxy(context.Background(), VpnProxyRequest{
 		UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/read",
@@ -1063,7 +664,7 @@ func TestProxyMutationPreparationFailureIsNotEffectUnknown(t *testing.T) {
 	stub := &flowGatewayStub{loginFunc: func(ctx context.Context, account, password string) (map[string]string, error) {
 		return nil, errors.New("login rejected before business dispatch")
 	}}
-	svc, _ := newTestService(stub, newMemSysCredRepo())
+	svc := newTestService(stub, newMemSysCredRepo())
 
 	_, err := svc.Proxy(context.Background(), VpnProxyRequest{
 		UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/mutation", Mutation: true,
@@ -1092,7 +693,7 @@ func TestProxyMutationExplicitLoginPageCanRetry(t *testing.T) {
 			return []byte("ok"), nil
 		},
 	}
-	svc, _ := newTestService(stub, repo)
+	svc := newTestService(stub, repo)
 
 	body, err := svc.Proxy(context.Background(), VpnProxyRequest{
 		UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/mutation", Mutation: true,
@@ -1104,4 +705,9 @@ func TestProxyMutationExplicitLoginPageCanRetry(t *testing.T) {
 	if stub.proxyCount != 2 {
 		t.Fatalf("expected exactly one safe replay after explicit login page, proxyCount=%d", stub.proxyCount)
 	}
+}
+
+// jwxtLoggedInBody jwxt 已登录主框架样本（isJwxtLoggedInBody 判定特征）
+func jwxtLoggedInBody() []byte {
+	return []byte(`<html><title>教学一体化服务平台</title><frameset><frame src="/jsxsd/framework/xsMain.jsp"></frameset></html>`)
 }

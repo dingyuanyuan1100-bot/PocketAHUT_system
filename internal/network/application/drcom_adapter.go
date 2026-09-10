@@ -5,20 +5,22 @@ import (
 	"context"
 	"net/url"
 
+	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/internal/vpncas/cas"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
-// DrComAdapter Dr.COM 校园网自助系统适配器。
+// DrComAdapter Dr.COM 校园网自助系统适配器，封装 Dr.COM 特有的登录与请求编排。
+// VPN 会话/代理能力由 vpncas 提供，本适配器不含 VPN 协议语义。
 type DrComAdapter struct {
-	vpn VpnSessionManager
+	vpn vpncasApp.VpnSessionManager
 	cas *cas.Coordinator
 }
 
 // NewDrComAdapter 创建 Dr.COM 适配器。
-func NewDrComAdapter(vpn VpnSessionManager) *DrComAdapter {
+func NewDrComAdapter(vpn vpncasApp.VpnSessionManager) *DrComAdapter {
 	return &DrComAdapter{vpn: vpn, cas: cas.NewCoordinator(vpn)}
 }
 
@@ -29,16 +31,13 @@ func (a *DrComAdapter) LoginDrCom(ctx context.Context, userID, vpnUser, vpnPass 
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园登录失败", err)
 	}
 
-	idToken, freshCookies, err := a.fetchIdTokenWithRelogin(ctx, userID, vpnUser, vpnPass, vpnCookies)
+	idToken, err := a.fetchIdTokenWithRelogin(ctx, userID, vpnUser, vpnPass, vpnCookies)
 	if err != nil {
 		return nil, err
 	}
-	if freshCookies != nil {
-		vpnCookies = freshCookies
-	}
 
 	loginURL := vpncasDomain.BuildVpnURL(vpncasDomain.DrComHost, vpncasDomain.DrComVTokenLoginPath, vpncasDomain.DrComScheme) + "?token=" + idToken
-	body, err := a.vpn.Proxy(ctx, VpnProxyRequest{
+	body, err := a.vpn.Proxy(ctx, vpncasApp.VpnProxyRequest{
 		UserID:  userID,
 		VpnUser: vpnUser,
 		VpnPass: vpnPass,
@@ -53,7 +52,7 @@ func (a *DrComAdapter) LoginDrCom(ctx context.Context, userID, vpnUser, vpnPass 
 	}
 
 	// 深操作：确保 VPN 会话 + 同步 Dr.COM cookie + 按 DrComSysCode 持久化。
-	merged, err := a.vpn.LoginAndSync(ctx, LoginSyncRequest{UserID: userID, VpnUser: vpnUser, VpnPass: vpnPass, SysCode: extSysUserCache.DrComSysCode})
+	merged, err := a.vpn.LoginAndSync(ctx, vpncasApp.LoginSyncRequest{UserID: userID, VpnUser: vpnUser, VpnPass: vpnPass, SysCode: extSysUserCache.DrComSysCode})
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "保存 Dr.COM 会话失败", err)
 	}
@@ -61,21 +60,20 @@ func (a *DrComAdapter) LoginDrCom(ctx context.Context, userID, vpnUser, vpnPass 
 }
 
 // fetchIdTokenWithRelogin 获取 idToken；失败时强制重登 VPN 后重试一次。
-// 返回重登后的新 cookies（重登发生时），供调用方替换 vpnCookies。
-func (a *DrComAdapter) fetchIdTokenWithRelogin(ctx context.Context, userID, vpnUser, vpnPass string, vpnCookies map[string]string) (string, map[string]string, error) {
+func (a *DrComAdapter) fetchIdTokenWithRelogin(ctx context.Context, userID, vpnUser, vpnPass string, vpnCookies map[string]string) (string, error) {
 	idToken, err := a.cas.FetchIdToken(ctx, a, userID, vpnUser, vpnPass, vpnCookies)
 	if err == nil {
-		return idToken, nil, nil
+		return idToken, nil
 	}
 	freshCookies, rerr := a.vpn.FreshCookies(ctx, userID, vpnUser, vpnPass)
 	if rerr != nil {
-		return "", nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "Dr.COM 自动登录失败", rerr)
+		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "Dr.COM 自动登录失败", rerr)
 	}
 	idToken, err = a.cas.FetchIdToken(ctx, a, userID, vpnUser, vpnPass, freshCookies)
 	if err != nil {
-		return "", nil, err
+		return "", err
 	}
-	return idToken, freshCookies, nil
+	return idToken, nil
 }
 
 // drComRequest 通过 VPN 代理访问 Dr.COM 业务 API。mutation 由调用方按
@@ -85,7 +83,7 @@ func (a *DrComAdapter) drComRequest(ctx context.Context, userID, vpnUser, vpnPas
 	if len(queryParams) > 0 {
 		vpnURL += "?" + queryParams.Encode()
 	}
-	body, err := a.vpn.Proxy(ctx, VpnProxyRequest{
+	body, err := a.vpn.Proxy(ctx, vpncasApp.VpnProxyRequest{
 		UserID:    userID,
 		VpnUser:   vpnUser,
 		VpnPass:   vpnPass,
@@ -120,7 +118,7 @@ func (a *DrComAdapter) DrComMutationRequest(ctx context.Context, userID, vpnUser
 
 // Proxy implements cas.ProxyCaller for DrComAdapter.
 func (a *DrComAdapter) Proxy(ctx context.Context, req cas.ProxyRequest) ([]byte, error) {
-	return a.vpn.Proxy(ctx, VpnProxyRequest{
+	return a.vpn.Proxy(ctx, vpncasApp.VpnProxyRequest{
 		UserID:  req.UserID,
 		VpnUser: req.VpnUser,
 		VpnPass: req.VpnPass,

@@ -55,9 +55,9 @@ func BuildSharedServices(
 		credResolver,
 		sysCredRepo,
 	)
-	jwxtAdapter := vpncasApp.NewJwxtAdapter(vpnCasSvc)
-	jwxtAppAdapter := vpncasApp.NewJwxtAppAdapter(vpnCasSvc)
-	drComAdapter := vpncasApp.NewDrComAdapter(vpnCasSvc)
+	jwxtAdapter := jwxtApp.NewJwxtAdapter(vpnCasSvc)
+	jwxtAppAdapter := jwxtApp.NewJwxtAppAdapter(vpnCasSvc)
+	drComAdapter := networkApp.NewDrComAdapter(vpnCasSvc)
 
 	// Mail service
 	mailSvc, err := mail.NewService(cfg, clientFactory.MailClient(), verificationCodeTemplate, repos.MailCache, repos.User)

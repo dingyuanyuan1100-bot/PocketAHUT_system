@@ -6,8 +6,9 @@ import (
 	"net/url"
 	"regexp"
 
-	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/internal/vpncas/cas"
+	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
+	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
 )
 
@@ -16,12 +17,12 @@ var jwxtAppTokenRe = regexp.MustCompile(`casLogin\?token=([^&'"\s]+)`)
 
 // JwxtAppAdapter jwxtapp（本科生教务系统 H5）适配器。
 type JwxtAppAdapter struct {
-	vpn VpnSessionManager
+	vpn vpncasApp.VpnSessionManager
 	cas *cas.Coordinator
 }
 
 // NewJwxtAppAdapter 创建 jwxtapp 适配器。
-func NewJwxtAppAdapter(vpn VpnSessionManager) *JwxtAppAdapter {
+func NewJwxtAppAdapter(vpn vpncasApp.VpnSessionManager) *JwxtAppAdapter {
 	return &JwxtAppAdapter{vpn: vpn, cas: cas.NewCoordinator(vpn)}
 }
 
@@ -80,7 +81,7 @@ func (a *JwxtAppAdapter) jwxtAppPost(ctx context.Context, userID, vpnUser, vpnPa
 	if len(params) > 0 {
 		base += "?" + params.Encode()
 	}
-	body, err := a.vpn.Proxy(ctx, VpnProxyRequest{
+	body, err := a.vpn.Proxy(ctx, vpncasApp.VpnProxyRequest{
 		UserID:  userID,
 		VpnUser: vpnUser,
 		VpnPass: vpnPass,
@@ -99,7 +100,7 @@ func (a *JwxtAppAdapter) jwxtAppPost(ctx context.Context, userID, vpnUser, vpnPa
 }
 
 func (a *JwxtAppAdapter) Proxy(ctx context.Context, req cas.ProxyRequest) ([]byte, error) {
-	return a.vpn.Proxy(ctx, VpnProxyRequest{
+	return a.vpn.Proxy(ctx, vpncasApp.VpnProxyRequest{
 		UserID:  req.UserID,
 		VpnUser: req.VpnUser,
 		VpnPass: req.VpnPass,
