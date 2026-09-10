@@ -72,8 +72,3 @@ func NewService(cfg *config.Config, gateway DormGateway, recorder shared.Recorde
 func (s *Service) GetBuildings(xiaoqu string) []sharedDomain.BuildingItem {
 	return sharedDomain.GetBuildings(xiaoqu)
 }
-
-// ValidCampus 检查校区代码是否有效
-func (s *Service) ValidCampus(xiaoqu string) bool {
-	return sharedDomain.ValidCampus(xiaoqu)
-}

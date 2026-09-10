@@ -122,11 +122,6 @@ func (c *VpnCasClient) CookieSyncRequest(ctx context.Context, cookies map[string
 
 // ProxyRequest 执行一次 VPN 代理请求（不含会话管理和重试）
 func (c *VpnCasClient) ProxyRequest(ctx context.Context, method, vpnURL string, cookies map[string]string, formBody, headers map[string]string) ([]byte, error) {
-	return proxyRequestWithClient(&c.BaseClient, ctx, method, vpnURL, cookies, formBody, headers)
-}
-
-// proxyRequestWithClient 使用指定的 BaseClient 执行 VPN 代理请求，供自定义超时场景复用。
-func proxyRequestWithClient(b *client.BaseClient, ctx context.Context, method, vpnURL string, cookies map[string]string, formBody, headers map[string]string) ([]byte, error) {
 	ref := vpncasDomain.VpnCasBaseURL + "/"
 	if strings.HasPrefix(vpnURL, vpncasDomain.VpnCasBaseURL+"/") {
 		rest := vpnURL[len(vpncasDomain.VpnCasBaseURL)+1:]
@@ -143,7 +138,7 @@ func proxyRequestWithClient(b *client.BaseClient, ctx context.Context, method, v
 		opts = append(opts, client.WithBody(vpncasDomain.EncodeKV(formBody)))
 	}
 
-	req := b.NewRequest(ctx, opts...)
+	req := c.NewRequest(ctx, opts...)
 	var resp *resty.Response
 	var err error
 	switch strings.ToUpper(method) {

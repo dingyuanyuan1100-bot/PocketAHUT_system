@@ -184,13 +184,6 @@ func TestGetBuildings(t *testing.T) {
 	assert.Empty(t, svc.GetBuildings("Unknown"))
 }
 
-// TestValidCampus 校区代码校验。
-func TestValidCampus(t *testing.T) {
-	svc, _, _, _, _, _ := newTestService(t)
-	assert.True(t, svc.ValidCampus("OldS"))
-	assert.False(t, svc.ValidCampus("XXX"))
-}
-
 // ---------- 绑定 ----------
 
 // TestBindDormSuccess 绑定成功：记录成功登录、保存绑定与凭证。

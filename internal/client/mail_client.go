@@ -17,15 +17,6 @@ type MailMessage struct {
 	ContentType mail.ContentType
 }
 
-// MailTask 邮件投递任务（保持向下兼容）。
-type MailTask struct {
-	ID          string
-	Message     MailMessage
-	CreatedAt   int64
-	Attempt     int
-	MaxAttempts int
-}
-
 // MailGateway 邮件网关抽象，负责发送邮件。
 type MailGateway interface {
 	Send(ctx context.Context, message MailMessage) error
@@ -39,20 +30,9 @@ type PoolMailGateway struct {
 	mu     sync.Mutex
 }
 
-// NewMailClient 创建基于多账号池的邮件网关。
+// NewMailClient 创建基于多账号配置的邮件网关。
 func NewMailClient() (MailGateway, error) {
-	cfg, err := mail.LoadConfig("")
-	if err != nil {
-		return nil, fmt.Errorf("加载邮件配置失败: %w", err)
-	}
-
-	pool, err := mail.NewPool(cfg)
-	if err != nil {
-		return nil, fmt.Errorf("初始化邮件发送池失败: %w", err)
-	}
-
-	logger.SysLog(fmt.Sprintf("mail client initialized: accounts=%v", pool.AccountNames()))
-	return &PoolMailGateway{pool: pool}, nil
+	return NewMailClientWithConfig("")
 }
 
 // NewMailClientWithConfig 使用指定配置路径创建邮件网关。
@@ -67,6 +47,7 @@ func NewMailClientWithConfig(configPath string) (MailGateway, error) {
 		return nil, fmt.Errorf("初始化邮件发送池失败: %w", err)
 	}
 
+	logger.SysLog(fmt.Sprintf("mail client initialized: accounts=%v", pool.AccountNames()))
 	return &PoolMailGateway{pool: pool}, nil
 }
 
