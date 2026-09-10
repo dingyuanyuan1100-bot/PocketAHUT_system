@@ -13,8 +13,8 @@ import (
 
 // Handler 定时任务 HTTP 处理器
 type Handler struct {
-	scheduler     *application.Scheduler
-	taskConfigSvc *application.TaskConfigService
+	scheduler     scheduler
+	taskConfigSvc taskConfigService
 }
 
 // requireBoundEmail 检查当前用户是否已绑定邮箱，未绑定时直接写入 HTTP 错误响应。
@@ -28,8 +28,8 @@ func (h *Handler) requireBoundEmail(c *gin.Context, userID int) bool {
 }
 
 // NewHandler 创建定时任务处理器
-func NewHandler(s *application.Scheduler, taskConfigSvc *application.TaskConfigService) *Handler {
-	return &Handler{scheduler: s, taskConfigSvc: taskConfigSvc}
+func NewHandler(scheduler scheduler, taskConfigSvc taskConfigService) *Handler {
+	return &Handler{scheduler: scheduler, taskConfigSvc: taskConfigSvc}
 }
 
 // ListTasks 获取当前用户所有任务配置

@@ -193,14 +193,13 @@ func (s *Service) finalizeLogin(ctx context.Context, user *userDB.User, loginTyp
 		return nil, err
 	}
 
-	s.recorder.RecordLogin(&shared.LoginParams{
+	shared.RecordLoginResult(s.recorder, shared.LoginParams{
 		UserID:    strconv.Itoa(user.ID),
 		Username:  user.Username,
 		IP:        ip,
 		UserAgent: userAgent,
 		LoginType: loginType,
-		Success:   1,
-	})
+	}, nil)
 
 	return &domain.LoginResponse{
 		Token:        pair.AccessToken,

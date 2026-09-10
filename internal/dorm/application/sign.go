@@ -17,37 +17,18 @@ import (
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/operationoutcome"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
 // ---------- 晚寝系统业务编排 ----------
 
-// loginDorm 惰性解析子系统账号密码并登录，将新 token 写入缓存。
-// 仅在缓存 miss 或 401 重试（确需登录）时调用，避免 cache hit 时的无用查表。
-func (s *Service) loginDorm(ctx context.Context, userID string) (*client.CachedCredential, error) {
-	username, pwd, err := s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.DormSysCode, "未绑定晚寝系统")
-	if err != nil {
-		return nil, apperror.AsAppError(err)
-	}
-	loginResp, err := s.dormGateway.DormLogin(ctx, username, pwd)
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeBindFailed, "登录失败", err)
-	}
-	return &client.CachedCredential{Cookies: map[string]string{"refresh_token": loginResp.RefreshToken}}, nil
-}
-
 // ensureDormToken 确保子系统账号有有效的 token，优先从 Redis 获取，miss 时惰性登录。
 // userID 为后端缓存 key（与其余 sys_cred 一致）。
 func (s *Service) ensureDormToken(ctx context.Context, userID string, force bool) (string, error) {
-	cred, err := s.credMgr.EnsureWithCacheGuard(ctx, userID, force, func(ctx context.Context) error {
-		return s.credResolver.RequireBinding(ctx, userID, extSysUserCache.DormSysCode, "未绑定晚寝系统")
-	}, func(ctx context.Context) (*client.CachedCredential, error) {
-		return s.loginDorm(ctx, userID)
-	})
+	cookies, err := s.dorm.EnsureCookies(ctx, userID, force)
 	if err != nil {
 		return "", err
 	}
-	return cred.Cookies["refresh_token"], nil
+	return cookies[TokenKeyRefresh], nil
 }
 
 // dormRequestWithOutcome handles token management and one explicit 401 retry.
@@ -116,7 +97,7 @@ func dormErr(err error, msg string) *apperror.AppError {
 	return apperror.WrapUpstreamOutcome(msg, err)
 }
 func (s *Service) resolveDormCreds(ctx context.Context, userID string) (username, password string, err error) {
-	return s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.DormSysCode, "未绑定晚寝系统")
+	return s.dorm.Resolve(ctx, userID)
 }
 
 // GetDormTaskInfo 获取宿舍任务信息。

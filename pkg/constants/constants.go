@@ -55,6 +55,8 @@ const (
 	JwxtBaseURL = "http://jwxt.ahut.edu.cn/jsxsd"
 	// JwxtLoginURL 教务系统登录地址
 	JwxtLoginURL = JwxtBaseURL + "/xk/LoginToXk"
+	// JwxtCookieSession 教务系统会话 cookie 名（上游响应 cookie 与凭证缓存 key 共用）
+	JwxtCookieSession = "JSESSIONID"
 )
 
 const (

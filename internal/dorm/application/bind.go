@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/domye/campus/internal/client"
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/pkg/apperror"
@@ -16,30 +15,21 @@ import (
 // BindDorm 绑定晚寝系统
 func (s *Service) BindDorm(ctx context.Context, userID, sysUserAccount, password string) (*dormDomain.DormBindResponse, *apperror.AppError) {
 	loginResp, err := s.dormGateway.DormLogin(ctx, sysUserAccount, password)
-	if err != nil {
-		s.recorder.RecordLogin(&shared.LoginParams{
-			UserID:     userID,
-			Username:   sysUserAccount,
-			LoginType:  shared.LoginTypeDorm,
-			Success:    0,
-			FailReason: err.Error(),
-		})
-		return nil, apperror.WrapAppError(apperror.ErrCodeBindFailed, "登录失败，请检查账号密码", err)
-	}
-
-	s.recorder.RecordLogin(&shared.LoginParams{
+	shared.RecordLoginResult(s.recorder, shared.LoginParams{
 		UserID:    userID,
 		Username:  sysUserAccount,
 		LoginType: shared.LoginTypeDorm,
-		Success:   1,
-	})
+	}, err)
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeBindFailed, "登录失败，请检查账号密码", err)
+	}
 
-	if appErr := s.credResolver.Save(ctx, userID, extSysUserCache.DormSysCode, sysUserAccount, password); appErr != nil {
+	if appErr := s.dorm.SaveBinding(ctx, userID, sysUserAccount, password); appErr != nil {
 		return nil, appErr
 	}
 
 	// 登录成功后同步保存 token（key 用后端 userID）
-	if err := s.credMgr.Save(ctx, userID, &client.CachedCredential{Cookies: map[string]string{"refresh_token": loginResp.RefreshToken}}); err != nil {
+	if err := s.dorm.SaveCookies(ctx, userID, map[string]string{TokenKeyRefresh: loginResp.RefreshToken}); err != nil {
 		logger.SysError("存储晚寝 token 失败: " + err.Error())
 	}
 

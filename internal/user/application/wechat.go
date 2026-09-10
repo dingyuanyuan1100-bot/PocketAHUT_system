@@ -70,14 +70,13 @@ func (s *Service) WeChatLogin(ctx context.Context, code, ip, userAgent string) (
 	if isNew {
 		loginType = shared.LoginTypeRegister
 	}
-	s.recorder.RecordLogin(&shared.LoginParams{
+	shared.RecordLoginResult(s.recorder, shared.LoginParams{
 		UserID:    strconv.Itoa(user.ID),
 		Username:  user.Username,
 		IP:        ip,
 		UserAgent: userAgent,
 		LoginType: loginType,
-		Success:   1,
-	})
+	}, nil)
 
 	return &domain.WeChatLoginResponse{
 		Token:        tokenPair.AccessToken,

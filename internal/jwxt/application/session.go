@@ -9,6 +9,7 @@ import (
 	"github.com/domye/campus/internal/shared"
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/logger"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
@@ -22,32 +23,23 @@ func (s *Service) updateSession(ctx context.Context, userID, sessionID string, c
 	if cookies == nil {
 		cookies = map[string]string{}
 	}
-	cookies["JSESSIONID"] = sessionID
+	cookies[constants.JwxtCookieSession] = sessionID
 	return s.credMgr.Save(ctx, userID, &client.CachedCredential{Cookies: cookies})
 }
 
 // loginWithLog 教务系统登录并记录登录日志，返回凭证。
 func (s *Service) loginWithLog(ctx context.Context, sysUserAccount, password string) (*client.CachedCredential, error) {
 	newCookies, err := s.jwxtClient.JwxtLogin(ctx, sysUserAccount, password)
-	if err != nil {
-		s.recorder.RecordLogin(&shared.LoginParams{
-			UserID:     sysUserAccount,
-			Username:   sysUserAccount,
-			LoginType:  shared.LoginTypeJwxt,
-			Success:    0,
-			FailReason: err.Error(),
-		})
-		return nil, err
-	}
-
-	s.recorder.RecordLogin(&shared.LoginParams{
+	shared.RecordLoginResult(s.recorder, shared.LoginParams{
 		UserID:    sysUserAccount,
 		Username:  sysUserAccount,
 		LoginType: shared.LoginTypeJwxt,
-		Success:   1,
-	})
+	}, err)
+	if err != nil {
+		return nil, err
+	}
 
-	if newCookies["JSESSIONID"] == "" {
+	if newCookies[constants.JwxtCookieSession] == "" {
 		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "教务系统登录成功但是无法获取凭证")
 	}
 	return &client.CachedCredential{Cookies: newCookies}, nil
@@ -63,7 +55,7 @@ func (s *Service) ensureSession(ctx context.Context, userID, sysUserAccount, pas
 	if err != nil {
 		return "", nil, err
 	}
-	if !forceRelogin && cred.Cookies["JSESSIONID"] == "" {
+	if !forceRelogin && cred.Cookies[constants.JwxtCookieSession] == "" {
 		// 缓存无有效 JSESSIONID（历史脏数据）：强制重登一次，避免请求必失败。
 		cred, err = s.credMgr.Ensure(ctx, userID, true, loginFn)
 		if err != nil {
@@ -71,7 +63,7 @@ func (s *Service) ensureSession(ctx context.Context, userID, sysUserAccount, pas
 		}
 	}
 	cookies := cred.Cookies
-	return cookies["JSESSIONID"], cookies, nil
+	return cookies[constants.JwxtCookieSession], cookies, nil
 }
 
 // ---------- 请求入口 ----------

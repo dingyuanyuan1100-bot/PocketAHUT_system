@@ -13,11 +13,11 @@ import (
 
 // Handler 教务系统 HTTP 处理器
 type Handler struct {
-	svc *application.Service
+	svc service
 }
 
 // NewHandler 创建教务系统 HTTP 处理器
-func NewHandler(svc *application.Service) *Handler {
+func NewHandler(svc service) *Handler {
 	return &Handler{svc: svc}
 }
 

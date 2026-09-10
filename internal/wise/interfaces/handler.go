@@ -11,12 +11,12 @@ import (
 
 // Handler 88wise HTTP 处理器
 type Handler struct {
-	svc *application.Service
+	svc service
 }
 
 // NewHandler 创建 88wise 处理器
-func NewHandler(s *application.Service) *Handler {
-	return &Handler{svc: s}
+func NewHandler(svc service) *Handler {
+	return &Handler{svc: svc}
 }
 
 // identity 返回用户的 app 用户 ID 与请求头携带的 idToken（可为空，交由服务层解析校园账号/登录）。

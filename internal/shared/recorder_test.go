@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"errors"
 	"sync"
 	"testing"
 
@@ -61,4 +62,28 @@ func TestRecorder_PushesLoggerDTO(t *testing.T) {
 	ops, logins := sink.counts()
 	require.Equal(t, 1, logins, "登录日志应写入 sink")
 	require.Equal(t, 1, ops, "操作日志应写入 sink")
+}
+
+// captureRecorder 捕获传入 RecordLogin 的参数。
+type captureRecorder struct{ calls []LoginParams }
+
+func (c *captureRecorder) RecordLogin(p *LoginParams) { c.calls = append(c.calls, *p) }
+func (c *captureRecorder) RecordOp(*OpParams)         {}
+
+func TestRecordLoginResult(t *testing.T) {
+	rec := &captureRecorder{}
+
+	RecordLoginResult(rec, LoginParams{UserID: "1", LoginType: LoginTypeJwxt}, nil)
+	RecordLoginResult(rec, LoginParams{UserID: "2", LoginType: LoginTypeJwxt}, errors.New("bad creds"))
+	RecordLoginResult(rec, LoginParams{UserID: "3", LoginType: LoginTypeJwxt, FailReason: "验证码错误或已过期"}, errors.New("raw db noise"))
+
+	require.Len(t, rec.calls, 3)
+	require.Equal(t, 1, rec.calls[0].Success)
+	require.Empty(t, rec.calls[0].FailReason, "成功不得残留 FailReason")
+
+	require.Equal(t, 0, rec.calls[1].Success)
+	require.Equal(t, "bad creds", rec.calls[1].FailReason)
+
+	require.Equal(t, 0, rec.calls[2].Success)
+	require.Equal(t, "验证码错误或已过期", rec.calls[2].FailReason, "显式 FailReason 优先于 err 文本")
 }

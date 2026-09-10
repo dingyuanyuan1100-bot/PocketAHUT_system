@@ -73,14 +73,13 @@ func (s *Service) Register(ctx context.Context, req *domain.RegisterRequest, ip,
 	}
 
 	vo := toUserVO(user)
-	s.recorder.RecordLogin(&shared.LoginParams{
+	shared.RecordLoginResult(s.recorder, shared.LoginParams{
 		UserID:    strconv.Itoa(vo.ID),
 		Username:  vo.Username,
 		IP:        ip,
 		UserAgent: userAgent,
 		LoginType: shared.LoginTypeRegister,
-		Success:   1,
-	})
+	}, nil)
 	return vo, nil
 }
 
@@ -91,14 +90,13 @@ func (s *Service) EmailLogin(ctx context.Context, req *domain.EmailLoginRequest,
 	normalizedEmail := strings.ToLower(strings.TrimSpace(req.Email))
 
 	if err := s.mailSvc.VerifyEmailCode(ctx, normalizedEmail, req.VerifyCode); err != nil {
-		s.recorder.RecordLogin(&shared.LoginParams{
+		shared.RecordLoginResult(s.recorder, shared.LoginParams{
 			Username:   normalizedEmail,
 			IP:         ip,
 			UserAgent:  userAgent,
 			LoginType:  shared.LoginTypeEmail,
-			Success:    0,
 			FailReason: "验证码错误或已过期",
-		})
+		}, err)
 		if errors.Is(err, mail.ErrVerificationCodeInvalid) || errors.Is(err, mail.ErrVerificationCodeExpired) {
 			return nil, apperror.NewAppError(apperror.ErrCodeLoginFailed, "验证码错误或已过期")
 		}
@@ -113,15 +111,15 @@ func (s *Service) EmailLogin(ctx context.Context, req *domain.EmailLoginRequest,
 		user = nil
 	}
 	if user == nil {
-		s.recorder.RecordLogin(&shared.LoginParams{
+		appErr := apperror.NewAppError(apperror.ErrCodeLoginFailed, "该邮箱未注册")
+		shared.RecordLoginResult(s.recorder, shared.LoginParams{
 			Username:   normalizedEmail,
 			IP:         ip,
 			UserAgent:  userAgent,
 			LoginType:  shared.LoginTypeEmail,
-			Success:    0,
 			FailReason: "邮箱未注册",
-		})
-		return nil, apperror.NewAppError(apperror.ErrCodeLoginFailed, "该邮箱未注册")
+		}, appErr)
+		return nil, appErr
 	}
 
 	return s.finalizeLogin(ctx, user, shared.LoginTypeEmail, ip, userAgent)
@@ -137,14 +135,13 @@ func (s *Service) Login(ctx context.Context, req *domain.LoginRequest, ip, userA
 		// 只记录业务层登录失败，DB 错误不记录（由上层监控）
 		var appErr *apperror.AppError
 		if errors.As(err, &appErr) && appErr.Code == apperror.ErrCodeLoginFailed {
-			s.recorder.RecordLogin(&shared.LoginParams{
+			shared.RecordLoginResult(s.recorder, shared.LoginParams{
 				Username:   account,
 				IP:         ip,
 				UserAgent:  userAgent,
 				LoginType:  shared.LoginTypePassword,
-				Success:    0,
 				FailReason: appErr.Message,
-			})
+			}, appErr)
 		}
 		return nil, err
 	}

@@ -12,12 +12,12 @@ import (
 
 // SysBindHandler 系统绑定 HTTP 处理器。
 type SysBindHandler struct {
-	svc         *userApp.Service
+	svc         service
 	coordinator *userApp.BindCoordinator
 }
 
 // NewSysBindHandler 创建系统绑定 HTTP 处理器。
-func NewSysBindHandler(svc *userApp.Service, coordinator *userApp.BindCoordinator) *SysBindHandler {
+func NewSysBindHandler(svc service, coordinator *userApp.BindCoordinator) *SysBindHandler {
 	return &SysBindHandler{
 		svc:         svc,
 		coordinator: coordinator,

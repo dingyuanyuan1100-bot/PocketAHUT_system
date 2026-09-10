@@ -23,65 +23,53 @@ type Gateway interface {
 	FetchCourseTasks(ctx context.Context, cookies map[string]string, courseID, clazzID, cpi string) ([]byte, error)
 }
 
+// notBoundChaoxing 未绑定学习通的统一文案。
+const notBoundChaoxing = "请先绑定学习通账号"
+
 // Service 学习通业务编排服务。
 type Service struct {
-	client       Gateway
-	credMgr      *client.CredentialManager
-	credResolver *credential.Resolver
-	recorder     shared.Recorder
+	client   Gateway
+	sys      *credential.BoundSystem
+	recorder shared.Recorder
+}
+
+// loginChaoxing 解析绑定凭证并登录，同时记录登录日志。
+func loginChaoxing(ctx context.Context, gw Gateway, credResolver *credential.Resolver, recorder shared.Recorder, userID string) (*client.CachedCredential, error) {
+	username, password, err := credResolver.ResolveByUserID(ctx, userID, extSysUserCache.ChaoxingSysCode, notBoundChaoxing)
+	if err != nil {
+		return nil, err
+	}
+	cookies, err := gw.Login(ctx, username, password)
+	shared.RecordLoginResult(recorder, shared.LoginParams{
+		UserID:    userID,
+		Username:  username,
+		LoginType: shared.LoginTypeChaoxing,
+	}, err)
+	if err != nil {
+		return nil, err
+	}
+	return &client.CachedCredential{Cookies: cookies}, nil
 }
 
 // NewService 创建学习通服务。
 func NewService(gw Gateway, sysCredRepo extSysUserCache.SysCredentialRepoInterface, credResolver *credential.Resolver, recorder shared.Recorder) *Service {
 	// 凭证管理：token 为 JSON 序列化的 cookies map（与既有存储格式一致）。
-	credMgr := client.NewSysCredentialManager(extSysUserCache.ChaoxingSysCode, extSysUserCache.TokenRepo{Inner: sysCredRepo})
-	return &Service{
-		client:       gw,
-		credMgr:      credMgr,
-		credResolver: credResolver,
-		recorder:     recorder,
-	}
-}
-
-// ---------- 登录（含日志） ----------
-
-func (s *Service) loginAndCache(ctx context.Context, username, password, userID string) (*client.CachedCredential, error) {
-	cookies, err := s.client.Login(ctx, username, password)
-	if err != nil {
-		s.recorder.RecordLogin(&shared.LoginParams{
-			UserID:    userID,
-			Username:  username,
-			LoginType: shared.LoginTypeChaoxing,
-			Success:   0,
-			FailReason: err.Error(),
+	sys := credential.NewBoundSystem(credResolver, extSysUserCache.TokenRepo{Inner: sysCredRepo},
+		extSysUserCache.ChaoxingSysCode, notBoundChaoxing,
+		func(ctx context.Context, userID string) (*client.CachedCredential, error) {
+			return loginChaoxing(ctx, gw, credResolver, recorder, userID)
 		})
-		return nil, err
+	return &Service{
+		client:   gw,
+		sys:      sys,
+		recorder: recorder,
 	}
-	s.recorder.RecordLogin(&shared.LoginParams{
-		UserID:    userID,
-		Username:  username,
-		LoginType: shared.LoginTypeChaoxing,
-		Success:   1,
-	})
-	return &client.CachedCredential{Cookies: cookies}, nil
 }
 
 // ---------- 凭证管理 ----------
 
 func (s *Service) ensureCookies(ctx context.Context, userID string, force bool) (map[string]string, error) {
-	cred, err := s.credMgr.EnsureWithCacheGuard(ctx, userID, force, func(ctx context.Context) error {
-		return s.credResolver.RequireBinding(ctx, userID, extSysUserCache.ChaoxingSysCode, "请先绑定学习通账号")
-	}, func(ctx context.Context) (*client.CachedCredential, error) {
-		username, password, err := s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.ChaoxingSysCode, "请先绑定学习通账号")
-		if err != nil {
-			return nil, err
-		}
-		return s.loginAndCache(ctx, username, password, userID)
-	})
-	if err != nil {
-		return nil, err
-	}
-	return cred.Cookies, nil
+	return s.sys.EnsureCookies(ctx, userID, force)
 }
 
 // ---------- 会话过期检测 ----------
@@ -96,30 +84,27 @@ func clientIsSessionExpired(body []byte) bool {
 func (s *Service) BindChaoxing(ctx context.Context, userID, username, password string) error {
 	cookies, err := s.client.Login(ctx, username, password)
 	if err != nil {
-		s.recorder.RecordLogin(&shared.LoginParams{
-			UserID:     userID,
-			Username:   username,
-			LoginType:  shared.LoginTypeChaoxing,
-			Success:    0,
-			FailReason: err.Error(),
-		})
+		shared.RecordLoginResult(s.recorder, shared.LoginParams{
+			UserID:    userID,
+			Username:  username,
+			LoginType: shared.LoginTypeChaoxing,
+		}, err)
 		return fmt.Errorf("学习通登录验证失败: %w", err)
 	}
 
-	if appErr := s.credResolver.Save(ctx, userID, extSysUserCache.ChaoxingSysCode, username, password); appErr != nil {
+	if appErr := s.sys.SaveBinding(ctx, userID, username, password); appErr != nil {
 		return appErr
 	}
 
-	if err := s.credMgr.Save(ctx, userID, &client.CachedCredential{Cookies: cookies}); err != nil {
+	if err := s.sys.SaveCookies(ctx, userID, cookies); err != nil {
 		logger.SysError("存储学习通凭证失败: " + err.Error())
 	}
 
-	s.recorder.RecordLogin(&shared.LoginParams{
+	shared.RecordLoginResult(s.recorder, shared.LoginParams{
 		UserID:    userID,
 		Username:  username,
 		LoginType: shared.LoginTypeChaoxing,
-		Success:   1,
-	})
+	}, nil)
 	return nil
 }
 

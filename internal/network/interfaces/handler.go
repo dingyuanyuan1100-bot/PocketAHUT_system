@@ -3,7 +3,6 @@ package interfaces
 import (
 	"net/http"
 
-	"github.com/domye/campus/internal/network/application"
 	networkDomain "github.com/domye/campus/internal/network/domain"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
@@ -13,7 +12,7 @@ import (
 
 // Handler 校园网自助服务 HTTP 处理器
 type Handler struct {
-	svc *application.Service
+	svc service
 }
 
 // 显式引用 networkDomain 类型，以便 swag 解析注释中的类型引用（别名 import 需真实使用）
@@ -25,7 +24,7 @@ var (
 )
 
 // NewHandler 创建处理器
-func NewHandler(svc *application.Service) *Handler {
+func NewHandler(svc service) *Handler {
 	return &Handler{svc: svc}
 }
 

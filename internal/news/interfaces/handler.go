@@ -10,12 +10,12 @@ import (
 
 // Handler 新闻 HTTP 处理器
 type Handler struct {
-	svc *application.Service
+	svc service
 }
 
 // NewHandler 创建新闻处理器
-func NewHandler(s *application.Service) *Handler {
-	return &Handler{svc: s}
+func NewHandler(svc service) *Handler {
+	return &Handler{svc: svc}
 }
 
 // GetArticle 获取文章正文

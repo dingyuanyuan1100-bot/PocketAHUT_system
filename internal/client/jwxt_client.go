@@ -94,7 +94,7 @@ func (c *JwxtClient) loginDirect(ctx context.Context, sysUserAccount, pwd string
 		if strings.Contains(resp.RawResponse.Request.URL.String(), "xsMain.jsp") {
 			baseURL, _ := url.Parse(constants.JwxtBaseURL)
 			for _, cookie := range jar.Cookies(baseURL) {
-				if cookie.Name == "JSESSIONID" {
+				if cookie.Name == constants.JwxtCookieSession {
 					sessionID = cookie.Value
 					break
 				}
@@ -135,7 +135,7 @@ func doDirectWithClient(b *BaseClient, ctx context.Context, cookies map[string]s
 	}
 
 	for _, cookie := range resp.Cookies() {
-		if cookie.Name == "JSESSIONID" {
+		if cookie.Name == constants.JwxtCookieSession {
 			return resp.Body(), cookie.Value, nil
 		}
 	}

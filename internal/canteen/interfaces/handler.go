@@ -1,18 +1,17 @@
 package interfaces
 
 import (
-	"github.com/domye/campus/internal/canteen/application"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/gin-gonic/gin"
 )
 
 // Handler 食堂管理 HTTP 处理器
 type Handler struct {
-	svc *application.Service
+	svc service
 }
 
 // NewHandler 创建食堂管理处理器
-func NewHandler(svc *application.Service) *Handler {
+func NewHandler(svc service) *Handler {
 	return &Handler{svc: svc}
 }
 

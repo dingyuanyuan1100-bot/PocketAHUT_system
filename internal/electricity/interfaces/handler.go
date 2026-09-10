@@ -1,7 +1,6 @@
 package interfaces
 
 import (
-	"github.com/domye/campus/internal/electricity/application"
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
@@ -12,12 +11,12 @@ import (
 
 // Handler 电费 HTTP 处理器
 type Handler struct {
-	svc *application.Service
+	svc service
 }
 
 // NewHandler 创建电费处理器
-func NewHandler(s *application.Service) *Handler {
-	return &Handler{svc: s}
+func NewHandler(svc service) *Handler {
+	return &Handler{svc: svc}
 }
 
 // GetBalance godoc

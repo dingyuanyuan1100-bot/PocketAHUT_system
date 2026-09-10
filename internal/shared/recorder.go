@@ -43,6 +43,21 @@ type Recorder interface {
 	RecordOp(p *OpParams)
 }
 
+// RecordLoginResult 记录一次登录结果：err 为 nil 记成功，非 nil 记失败。
+// Success/FailReason 的成对语义在此单点定义，callers 不再手写两个字面量分支。
+// p.FailReason 非空时作为记录的失败原因（用于对外文案与原始 err 不一致的场景）。
+func RecordLoginResult(r Recorder, p LoginParams, err error) {
+	if err == nil {
+		p.Success, p.FailReason = 1, ""
+	} else {
+		p.Success = 0
+		if p.FailReason == "" {
+			p.FailReason = err.Error()
+		}
+	}
+	r.RecordLogin(&p)
+}
+
 // recorderImpl Recorder 的默认实现。
 type recorderImpl struct{}
 
