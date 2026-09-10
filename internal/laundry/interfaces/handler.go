@@ -2,7 +2,6 @@ package interfaces
 
 import (
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -27,9 +26,8 @@ func NewHandler(svc service) *Handler {
 // @Failure 401 {object} response.Response "未登录"
 // @Router /laundry [get]
 func (h *Handler) GetStatusByUser(c *gin.Context) {
-	userID, err := middleware.GetUserIDInt(c)
-	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID格式错误"))
+	userID, ok := middleware.MustGetUserIDInt(c)
+	if !ok {
 		return
 	}
 

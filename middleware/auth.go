@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
@@ -76,4 +77,31 @@ func GetUserIDInt(c *gin.Context) (int, error) {
 		return 0, nil
 	}
 	return strconv.Atoi(id)
+}
+
+// MustGetUserID 从上下文获取用户 ID，失败时自动写入 401 响应。
+// 返回 (userID, ok)；ok=false 表示已写响应，调用方应直接 return。
+func MustGetUserID(c *gin.Context) (string, bool) {
+	userID := GetUserID(c)
+	if userID == "" {
+		response.FailUnauthorized(c, "未登录")
+		return "", false
+	}
+	return userID, true
+}
+
+// MustGetUserIDInt 从上下文获取用户 ID 并转为 int，失败时自动写入错误响应。
+// 返回 (userID, ok)；ok=false 表示已写响应，调用方应直接 return。
+func MustGetUserIDInt(c *gin.Context) (int, bool) {
+	userID := GetUserID(c)
+	if userID == "" {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID格式错误"))
+		return 0, false
+	}
+	id, err := strconv.Atoi(userID)
+	if err != nil {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID格式错误"))
+		return 0, false
+	}
+	return id, true
 }

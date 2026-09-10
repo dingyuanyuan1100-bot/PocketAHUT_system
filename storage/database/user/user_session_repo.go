@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/domye/campus/pkg/dbutil"
 	"gorm.io/gorm"
 )
 
@@ -22,7 +23,7 @@ func (r UserSessionRepo) CreateUserSession(ctx context.Context, session *UserSes
 
 // GetUserSessionByRefreshTokenHash 根据 refresh token hash 查询用户会话
 func (r UserSessionRepo) GetUserSessionByRefreshTokenHash(ctx context.Context, hash string) (*UserSession, error) {
-	return firstRecord[UserSession](r.db.WithContext(ctx).Where("refresh_token_hash = ?", hash))
+	return dbutil.FirstRecord[UserSession](r.db.WithContext(ctx).Where("refresh_token_hash = ?", hash))
 }
 
 // RotateUserSession 轮换用户会话 refresh token

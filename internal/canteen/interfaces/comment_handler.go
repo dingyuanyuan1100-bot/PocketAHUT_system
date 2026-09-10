@@ -47,9 +47,8 @@ func (h *CommentHandler) CreateComment(c *gin.Context) {
 	if !ok {
 		return
 	}
-	userID, err := middleware.GetUserIDInt(c)
-	if err != nil || userID <= 0 {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID格式错误"))
+	userID, ok := middleware.MustGetUserIDInt(c)
+	if !ok {
 		return
 	}
 	var req createCommentRequest
@@ -107,9 +106,8 @@ func (h *CommentHandler) DeleteComment(c *gin.Context) {
 	if !ok {
 		return
 	}
-	userID, err := middleware.GetUserIDInt(c)
-	if err != nil || userID <= 0 {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID格式错误"))
+	userID, ok := middleware.MustGetUserIDInt(c)
+	if !ok {
 		return
 	}
 	if err := h.svc.Delete(c.Request.Context(), commentID, userID); err != nil {

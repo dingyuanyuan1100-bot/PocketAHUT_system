@@ -233,7 +233,7 @@ func TestScheduleListTasks(t *testing.T) {
 		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(nil, nil, nil, nil)), http.MethodGet, "/user/tasks", nil, "abc")
 		resp := scheduleDecode(t, w)
 		require.Equal(t, 400, resp.Code)
-		require.Equal(t, "BAD_REQUEST", resp.ErrorCode)
+		require.Equal(t, "INVALID_USER_ID", resp.ErrorCode)
 	})
 
 	t.Run("DB 故障返回 500", func(t *testing.T) {
@@ -256,7 +256,7 @@ func TestScheduleUpsertElectricityTask(t *testing.T) {
 		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(nil, nil, nil, nil)), http.MethodPut, "/user/tasks/electricity", []byte("{bad"), "42")
 		resp := scheduleDecode(t, w)
 		require.Equal(t, 400, resp.Code)
-		require.Equal(t, "BAD_REQUEST", resp.ErrorCode)
+		require.Equal(t, "INVALID_PARAM", resp.ErrorCode)
 	})
 
 	t.Run("启用但未绑定邮箱返回 400", func(t *testing.T) {

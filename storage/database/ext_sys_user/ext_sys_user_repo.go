@@ -3,6 +3,7 @@ package ext_sys_user
 import (
 	"context"
 
+	"github.com/domye/campus/pkg/dbutil"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -17,12 +18,7 @@ func NewExtUserRepo(db *gorm.DB) *ExtUserRepo {
 
 // GetSysUserByUserID 根据用户ID和系统代码获取系统用户
 func (r ExtUserRepo) GetSysUserByUserID(ctx context.Context, userID, sysCode string) (*SysUser, error) {
-	var sysUser SysUser
-	err := r.db.WithContext(ctx).Where("user_id = ? AND sys_code = ?", userID, sysCode).First(&sysUser).Error
-	if err != nil {
-		return nil, err
-	}
-	return &sysUser, nil
+	return dbutil.FirstRecord[SysUser](r.db.WithContext(ctx).Where("user_id = ? AND sys_code = ?", userID, sysCode))
 }
 
 // DeleteSysUser 删除系统用户绑定
@@ -61,12 +57,7 @@ func buildSysUserUpsert(db *gorm.DB, sysUser SysUser) *gorm.DB {
 
 // GetSysUserByUsername 根据用户名和系统代码获取系统用户
 func (r ExtUserRepo) GetSysUserByUsername(ctx context.Context, username, sysCode string) (*SysUser, error) {
-	var sysUser SysUser
-	err := r.db.WithContext(ctx).Where("username = ? AND sys_code = ?", username, sysCode).First(&sysUser).Error
-	if err != nil {
-		return nil, err
-	}
-	return &sysUser, nil
+	return dbutil.FirstRecord[SysUser](r.db.WithContext(ctx).Where("username = ? AND sys_code = ?", username, sysCode))
 }
 
 // UpdateVpnEnabled 更新指定系统绑定的 VPN 开关

@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 
+	"github.com/domye/campus/pkg/dbutil"
 	"gorm.io/gorm"
 )
 
@@ -19,22 +20,13 @@ func (r UserRepo) CreateUser(ctx context.Context, user *User) error {
 	return r.db.WithContext(ctx).Create(user).Error
 }
 
-// firstRecord 查询单个记录，封装 First + 错误处理样板。
-func firstRecord[T any](db *gorm.DB) (*T, error) {
-	var record T
-	if err := db.First(&record).Error; err != nil {
-		return nil, err
-	}
-	return &record, nil
-}
-
 // GetUserByUsername 根据用户名查询用户
 func (r UserRepo) GetUserByUsername(ctx context.Context, username string) (*User, error) {
-	return firstRecord[User](r.db.WithContext(ctx).Where("username = ?", username))
+	return dbutil.FirstRecord[User](r.db.WithContext(ctx).Where("username = ?", username))
 }
 
 func (r UserRepo) GetUserByID(ctx context.Context, id string) (*User, error) {
-	return firstRecord[User](r.db.WithContext(ctx).Where("id = ?", id))
+	return dbutil.FirstRecord[User](r.db.WithContext(ctx).Where("id = ?", id))
 }
 
 // GetUsersByIDs 批量查询用户，返回 map[int]*User
@@ -65,12 +57,12 @@ func buildUsersByIDsQuery(db *gorm.DB, ids []int) *gorm.DB {
 
 // GetUserByEmail 根据电子邮箱查询用户
 func (r UserRepo) GetUserByEmail(ctx context.Context, email string) (*User, error) {
-	return firstRecord[User](r.db.WithContext(ctx).Where("email = ?", email))
+	return dbutil.FirstRecord[User](r.db.WithContext(ctx).Where("email = ?", email))
 }
 
 // GetUserByWeChatID 根据微信 openid 查询用户
 func (r UserRepo) GetUserByWeChatID(ctx context.Context, wechatID string) (*User, error) {
-	return firstRecord[User](r.db.WithContext(ctx).Where("wechat_id = ?", wechatID))
+	return dbutil.FirstRecord[User](r.db.WithContext(ctx).Where("wechat_id = ?", wechatID))
 }
 
 // UpdateLastLoginTime 更新最后登录时间

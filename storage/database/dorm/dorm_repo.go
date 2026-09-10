@@ -3,6 +3,7 @@ package dorm
 import (
 	"context"
 
+	"github.com/domye/campus/pkg/dbutil"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -17,12 +18,7 @@ func NewDormRepo(db *gorm.DB) *DormRepo {
 
 // GetDormBindingByUserID 根据用户ID获取宿舍绑定
 func (r DormRepo) GetDormBindingByUserID(ctx context.Context, userID int) (*DormBinding, error) {
-	var binding DormBinding
-	err := r.db.WithContext(ctx).Where("user_id = ?", userID).First(&binding).Error
-	if err != nil {
-		return nil, err
-	}
-	return &binding, nil
+	return dbutil.FirstRecord[DormBinding](r.db.WithContext(ctx).Where("user_id = ?", userID))
 }
 
 // UpsertDormBinding 按 user_id 唯一索引更新或插入宿舍绑定。

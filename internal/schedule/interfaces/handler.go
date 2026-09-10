@@ -40,10 +40,8 @@ func NewHandler(scheduler scheduler, taskConfigSvc taskConfigService) *Handler {
 // @Success 200 {object} response.Response{data=application.ListTasksResponse}
 // @Router /user/tasks [get]
 func (h *Handler) ListTasks(c *gin.Context) {
-	// 从中间件获取UserID
-	userID, err := middleware.GetUserIDInt(c)
-	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID格式错误"))
+	userID, ok := middleware.MustGetUserIDInt(c)
+	if !ok {
 		return
 	}
 
@@ -65,10 +63,8 @@ func (h *Handler) ListTasks(c *gin.Context) {
 // @Success 200 {object} response.Response
 // @Router /user/tasks/electricity [put]
 func (h *Handler) UpsertElectricityTask(c *gin.Context) {
-	// 从中间件获取 UserID
-	userID, err := middleware.GetUserIDInt(c)
-	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID格式错误"))
+	userID, ok := middleware.MustGetUserIDInt(c)
+	if !ok {
 		return
 	}
 
@@ -101,10 +97,8 @@ func (h *Handler) UpsertElectricityTask(c *gin.Context) {
 // @Success 200 {object} response.Response
 // @Router /user/tasks/grade [put]
 func (h *Handler) UpsertGradeTask(c *gin.Context) {
-	// 从中间件获取 UserID
-	userID, err := middleware.GetUserIDInt(c)
-	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID格式错误"))
+	userID, ok := middleware.MustGetUserIDInt(c)
+	if !ok {
 		return
 	}
 
@@ -137,9 +131,8 @@ func (h *Handler) UpsertGradeTask(c *gin.Context) {
 // @Success 200 {object} response.Response
 // @Router /user/tasks/{taskType} [delete]
 func (h *Handler) DeleteTask(c *gin.Context) {
-	userID, err := middleware.GetUserIDInt(c)
-	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID格式错误"))
+	userID, ok := middleware.MustGetUserIDInt(c)
+	if !ok {
 		return
 	}
 

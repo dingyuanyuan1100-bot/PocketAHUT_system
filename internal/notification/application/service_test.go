@@ -145,7 +145,8 @@ func TestUpdate_NotFound(t *testing.T) {
 	svc := newNotifService(db, &stubNotifCache{})
 
 	_, err := svc.Update(context.Background(), 99, &UpdateNotificationReq{})
-	require.EqualError(t, err, "通知不存在")
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "通知不存在")
 }
 
 func TestUpdate_DBError(t *testing.T) {

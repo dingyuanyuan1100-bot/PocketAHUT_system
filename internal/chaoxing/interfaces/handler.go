@@ -27,9 +27,8 @@ func NewHandler(svc service) *Handler {
 // @Failure 400 {object} response.Response "未绑定或获取失败"
 // @Router /chaoxing/courses [get]
 func (h *Handler) GetCourses(c *gin.Context) {
-	userID := middleware.GetUserID(c)
-	if userID == "" {
-		response.FailUnauthorized(c, "未登录")
+	userID, ok := middleware.MustGetUserID(c)
+	if !ok {
 		return
 	}
 
@@ -51,9 +50,8 @@ func (h *Handler) GetCourses(c *gin.Context) {
 // @Failure 400 {object} response.Response "未绑定或获取失败"
 // @Router /chaoxing/works [get]
 func (h *Handler) GetWorks(c *gin.Context) {
-	userID := middleware.GetUserID(c)
-	if userID == "" {
-		response.FailUnauthorized(c, "未登录")
+	userID, ok := middleware.MustGetUserID(c)
+	if !ok {
 		return
 	}
 
@@ -75,9 +73,8 @@ func (h *Handler) GetWorks(c *gin.Context) {
 // @Failure 400 {object} response.Response "未绑定或获取失败"
 // @Router /chaoxing/unfinished [get]
 func (h *Handler) GetUnfinished(c *gin.Context) {
-	userID := middleware.GetUserID(c)
-	if userID == "" {
-		response.FailUnauthorized(c, "未登录")
+	userID, ok := middleware.MustGetUserID(c)
+	if !ok {
 		return
 	}
 
@@ -102,9 +99,8 @@ func (h *Handler) GetUnfinished(c *gin.Context) {
 // @Failure 400 {object} response.Response "参数错误或未绑定"
 // @Router /chaoxing/course-works [get]
 func (h *Handler) GetCourseWorks(c *gin.Context) {
-	userID := middleware.GetUserID(c)
-	if userID == "" {
-		response.FailUnauthorized(c, "未登录")
+	userID, ok := middleware.MustGetUserID(c)
+	if !ok {
 		return
 	}
 

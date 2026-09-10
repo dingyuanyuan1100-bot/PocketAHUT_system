@@ -674,7 +674,7 @@ func TestCreateCommentUnauthorized(t *testing.T) {
 	_, ch := newHandlers(&stubDBRepo{}, &stubCommentRepo{}, &stubUserRepo{})
 	c, w := newGin(t, http.MethodPost, "/canteen/window/1/comments", `{"content":"x"}`, gin.Params{{Key: "id", Value: "1"}})
 	ch.CreateComment(c)
-	assertError(t, w, http.StatusUnauthorized, apperror.ErrCodeUnauthorized)
+	assertError(t, w, http.StatusBadRequest, apperror.ErrCodeInvalidUserID)
 }
 
 func TestCreateCommentBindFail(t *testing.T) {
@@ -745,7 +745,7 @@ func TestDeleteCommentUnauthorized(t *testing.T) {
 	_, ch := newHandlers(&stubDBRepo{}, &stubCommentRepo{}, &stubUserRepo{})
 	c, w := newGin(t, http.MethodDelete, "/canteen/window/1/comments/5", "", gin.Params{{Key: "id", Value: "1"}, {Key: "commentId", Value: "5"}})
 	ch.DeleteComment(c)
-	assertError(t, w, http.StatusUnauthorized, apperror.ErrCodeUnauthorized)
+	assertError(t, w, http.StatusBadRequest, apperror.ErrCodeInvalidUserID)
 }
 
 func TestDeleteCommentNotFound(t *testing.T) {

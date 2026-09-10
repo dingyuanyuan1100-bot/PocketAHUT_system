@@ -3,7 +3,6 @@ package interfaces
 import (
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
@@ -29,9 +28,8 @@ func NewHandler(svc service) *Handler {
 // @Failure 401 {object} response.Response "未登录"
 // @Router /electricity/balance [get]
 func (h *Handler) GetBalance(c *gin.Context) {
-	userID, err := middleware.GetUserIDInt(c)
-	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID格式错误"))
+	userID, ok := middleware.MustGetUserIDInt(c)
+	if !ok {
 		return
 	}
 
@@ -63,9 +61,8 @@ type CreateChargeOrderRequest struct {
 // @Failure 502 {object} response.Response "上游操作结果未知，请确认实际状态后再重试"
 // @Router /electricity/charge/orders [post]
 func (h *Handler) CreateChargeOrder(c *gin.Context) {
-	userID, err := middleware.GetUserIDInt(c)
-	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidUserID, "用户ID格式错误"))
+	userID, ok := middleware.MustGetUserIDInt(c)
+	if !ok {
 		return
 	}
 
