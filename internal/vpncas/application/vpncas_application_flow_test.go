@@ -707,7 +707,3 @@ func TestProxyMutationExplicitLoginPageCanRetry(t *testing.T) {
 	}
 }
 
-// jwxtLoggedInBody jwxt 已登录主框架样本（isJwxtLoggedInBody 判定特征）
-func jwxtLoggedInBody() []byte {
-	return []byte(`<html><title>教学一体化服务平台</title><frameset><frame src="/jsxsd/framework/xsMain.jsp"></frameset></html>`)
-}

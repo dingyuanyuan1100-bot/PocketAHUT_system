@@ -244,7 +244,9 @@ func (s *Service) doCookieSync(ctx context.Context, userID, account, password st
 	result := vpncasParser.ParseCookieSyncResponse(body)
 	if len(result) > 0 {
 		maps.Copy(cookies, result)
-		_ = s.saveCookies(ctx, userID, cookies)
+		if err := s.saveCookies(ctx, userID, cookies); err != nil {
+			logger.SysLog(fmt.Sprintf("[VPN] 保存 Cookie 同步结果失败: %v", err))
+		}
 	}
 	return result
 }

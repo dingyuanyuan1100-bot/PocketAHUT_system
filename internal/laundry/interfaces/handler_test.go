@@ -37,11 +37,11 @@ func TestMain(m *testing.M) {
 
 // stubGateway 可编程的洗衣机网关替身。
 type stubGateway struct {
-	queryFunc func(positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error)
+	queryFunc func(ctx context.Context, positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error)
 }
 
-func (g *stubGateway) QueryLaundryDevices(positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
-	return g.queryFunc(positionId, page, pageSize, floorCode)
+func (g *stubGateway) QueryLaundryDevices(ctx context.Context, positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
+	return g.queryFunc(ctx, positionId, page, pageSize, floorCode)
 }
 
 var _ application.Gateway = (*stubGateway)(nil)
@@ -102,7 +102,7 @@ func newTestHandler(gw *stubGateway, repo *stubDormRepo) *Handler {
 // TestGetStatusByUserSuccess 成功路径：返回 200 + Success 结构。
 func TestGetStatusByUserSuccess(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newTestHandler(&stubGateway{queryFunc: func(positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
+	h := newTestHandler(&stubGateway{queryFunc: func(ctx context.Context, positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
 		return deviceResp([]domain.LaundryDeviceItem{{Id: 1, Name: "A3-01", State: 1}}), nil
 	}}, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}})
 

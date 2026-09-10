@@ -38,7 +38,7 @@ func TestLaundryQueryDevicesSendsJSONBodyAndParsesResponse(t *testing.T) {
 	defer server.Close()
 	c := LaundryClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
 
-	resp, err := c.QueryLaundryDevices("8984", 2, 50, "03")
+	resp, err := c.QueryLaundryDevices(context.Background(), "8984", 2, 50, "03")
 
 	require.NoError(t, err)
 	require.Equal(t, 0, resp.Code)
@@ -54,7 +54,7 @@ func TestLaundryQueryDevicesReturnsErrorOnBusinessFailure(t *testing.T) {
 	defer server.Close()
 	c := LaundryClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
 
-	resp, err := c.QueryLaundryDevices("8984", 1, 200, "03")
+	resp, err := c.QueryLaundryDevices(context.Background(), "8984", 1, 200, "03")
 
 	require.Nil(t, resp)
 	require.ErrorContains(t, err, "1001")
@@ -78,7 +78,7 @@ func TestQiekjQueryMachinesSendsFormAndParsesResponse(t *testing.T) {
 	defer server.Close()
 	c := QiekjClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
 
-	resp, err := c.QueryMachines("202605040008490000013837919062", 1, 200)
+	resp, err := c.QueryMachines(context.Background(), "202605040008490000013837919062", 1, 200)
 
 	require.NoError(t, err)
 	require.Equal(t, 0, resp.Code)
@@ -96,7 +96,7 @@ func TestQiekjQueryMachinesReturnsErrorOnBusinessFailure(t *testing.T) {
 	defer server.Close()
 	c := QiekjClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
 
-	resp, err := c.QueryMachines("bad", 1, 200)
+	resp, err := c.QueryMachines(context.Background(), "bad", 1, 200)
 
 	require.Nil(t, resp)
 	require.ErrorContains(t, err, "5001")

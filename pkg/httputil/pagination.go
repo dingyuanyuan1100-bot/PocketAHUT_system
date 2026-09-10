@@ -62,3 +62,15 @@ type PaginatedRows struct {
 	Total int64 `json:"total"`
 	Rows  any   `json:"rows"`
 }
+
+// PaginateSlice 对内存切片分页，返回总数与当前页切片。
+// 页号越界时返回空切片（非 nil），确保 JSON 序列化为 [] 而非 null。
+func PaginateSlice[T any](all []T, page, size int) (total int, rows []T) {
+	total = len(all)
+	start := (page - 1) * size
+	if start >= total {
+		return total, []T{}
+	}
+	end := min(start+size, total)
+	return total, all[start:end]
+}

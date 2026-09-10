@@ -30,7 +30,7 @@ func NewLaundryClient(transport *http.Transport, proxyURL string) LaundryClient 
 
 // QueryLaundryDevices 查询洗衣机设备列表
 // floorCode 为空字符串时查询所有楼层
-func (c LaundryClient) QueryLaundryDevices(positionId string, page, pageSize int, floorCode string) (*laundryDomain.LaundryDeviceQueryResponse, error) {
+func (c LaundryClient) QueryLaundryDevices(ctx context.Context, positionId string, page, pageSize int, floorCode string) (*laundryDomain.LaundryDeviceQueryResponse, error) {
 	reqBody := laundryDomain.LaundryDeviceQueryRequest{
 		PositionId:   positionId,
 		CategoryCode: "00",
@@ -40,7 +40,7 @@ func (c LaundryClient) QueryLaundryDevices(positionId string, page, pageSize int
 	}
 
 	var result laundryDomain.LaundryDeviceQueryResponse
-	req := c.NewRequest(context.Background(),
+	req := c.NewRequest(ctx,
 		WithHeaders(map[string]string{"Content-Type": "application/json"}),
 		WithBody(&reqBody),
 		WithResult(&result),

@@ -18,12 +18,11 @@ var jwxtAppTokenRe = regexp.MustCompile(`casLogin\?token=([^&'"\s]+)`)
 // JwxtAppAdapter jwxtapp（本科生教务系统 H5）适配器。
 type JwxtAppAdapter struct {
 	vpn vpncasApp.VpnSessionManager
-	cas *cas.Coordinator
 }
 
 // NewJwxtAppAdapter 创建 jwxtapp 适配器。
 func NewJwxtAppAdapter(vpn vpncasApp.VpnSessionManager) *JwxtAppAdapter {
-	return &JwxtAppAdapter{vpn: vpn, cas: cas.NewCoordinator(vpn)}
+	return &JwxtAppAdapter{vpn: vpn}
 }
 
 // LoginJwxtApp 通过 CAS SSO 自动登录 jwxtapp，返回 HS512 JWT token
@@ -63,10 +62,21 @@ func (a *JwxtAppAdapter) JwxtAppRequest(ctx context.Context, userID, vpnUser, vp
 }
 
 func (a *JwxtAppAdapter) loginViaSSO(ctx context.Context, userID, vpnUser, vpnPass string) (string, error) {
-	// 协调器触发 CAS→jwxtapp SSO：BuildCasLoginURL(cas) + Proxy 取 body（凭证经 Proxy 循环 EnsureSession）
-	body, err := a.cas.JwxtAppSSOBody(ctx, a, userID, vpnUser, vpnPass)
+	// 触发 CAS(cas) → jwxtapp SSO：构造 CAS 登录 URL → Proxy 取 body（凭证经 Proxy 循环 EnsureSession）
+	casInfo, ok := vpncasDomain.VpnHashMapping["cas"]
+	if !ok {
+		return "", apperror.NewAppError(apperror.ErrCodeInternal, "缺少 cas 映射")
+	}
+	casURL := cas.BuildCasLoginURL(casInfo, url.QueryEscape(vpncasDomain.JwxtAppSsoPath))
+	body, err := a.Proxy(ctx, cas.ProxyRequest{
+		UserID:  userID,
+		VpnUser: vpnUser,
+		VpnPass: vpnPass,
+		Method:  "GET",
+		URL:     casURL,
+	})
 	if err != nil {
-		return "", err
+		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp SSO 触发请求失败", err)
 	}
 
 	m := jwxtAppTokenRe.FindSubmatch(body)

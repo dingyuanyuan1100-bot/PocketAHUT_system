@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"strings"
 
 	"github.com/domye/campus/internal/client"
@@ -22,12 +23,11 @@ import (
 // 封装 jwxt 特有的 SSO/表单登录与业务请求编排，VPN Core 不含教务系统语义。
 type JwxtAdapter struct {
 	vpn vpncasApp.VpnSessionManager
-	cas *cas.Coordinator
 }
 
 // NewJwxtAdapter 创建教务系统 VPN 适配器。
 func NewJwxtAdapter(vpn vpncasApp.VpnSessionManager) *JwxtAdapter {
-	return &JwxtAdapter{vpn: vpn, cas: cas.NewCoordinator(vpn)}
+	return &JwxtAdapter{vpn: vpn}
 }
 
 // JwxtRequest 通过 VPN 代理请求 jwxt 业务接口，session 过期自动 SSO/表单重登。
@@ -72,10 +72,16 @@ func (a *JwxtAdapter) LoginVPN(ctx context.Context, userID, sysUserAccount, pass
 // ---------- SSO 登录 ----------
 
 func (a *JwxtAdapter) loginViaSSO(ctx context.Context, userID, vpnUser, vpnPass string, vpnCookies map[string]string) (map[string]string, error) {
-	// 1. 协调器触发 CAS→jwxt SSO：同步上游 + BuildCasLoginURL(casSSO) + 取 body
-	body, err := a.cas.JwxtSSOBody(ctx, userID, vpnUser, vpnPass, vpnCookies)
+	// 1. 触发 CAS(casSSO) → jwxt SSO：同步 jwxt 上游 → 构造 CAS 登录 URL → 取 body
+	a.vpn.SyncCookies(ctx, userID, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
+	casInfo, ok := vpncasDomain.VpnHashMapping["casSSO"]
+	if !ok {
+		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "缺少 casSSO 映射")
+	}
+	casURL := cas.BuildCasLoginURL(casInfo, url.QueryEscape(vpncasDomain.SsoServicePath))
+	body, err := a.vpn.ProxyRaw(ctx, "GET", casURL, vpnCookies, nil, nil)
 	if err != nil {
-		return nil, err
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "SSO 触发请求失败", err)
 	}
 
 	// 2. 业务判定：SSO 是否已生效

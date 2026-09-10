@@ -32,7 +32,7 @@ func NewQiekjClient(transport *http.Transport, proxyURL string) QiekjClient {
 
 // QueryMachines 查询某 shopId 片区下的机器列表。
 // pageSize 建议传足够大的值（片区最多 130+ 台）一次拉全量。
-func (c QiekjClient) QueryMachines(shopId string, page, pageSize int) (*laundryDomain.QiekjMachineQueryResponse, error) {
+func (c QiekjClient) QueryMachines(ctx context.Context, shopId string, page, pageSize int) (*laundryDomain.QiekjMachineQueryResponse, error) {
 	reqBody := laundryDomain.QiekjMachineQueryRequest{
 		ShopId:        shopId,
 		MachineTypeId: laundryDomain.QiekjMachineTypeID,
@@ -41,7 +41,7 @@ func (c QiekjClient) QueryMachines(shopId string, page, pageSize int) (*laundryD
 	}
 
 	var result laundryDomain.QiekjMachineQueryResponse
-	req := c.NewRequest(context.Background(),
+	req := c.NewRequest(ctx,
 		WithHeaders(map[string]string{"Content-Type": "application/x-www-form-urlencoded"}),
 		WithForm(map[string]string{
 			"shopId":        reqBody.ShopId,

@@ -88,48 +88,6 @@ func (c *Coordinator) FetchIdToken(ctx context.Context, proxyCaller ProxyCaller,
 	return idToken, nil
 }
 
-// JwxtSSOBody 触发 CAS(casSSO) → jwxt SSO，返回响应 body（jwxt 场景）。
-// 编排：SyncCookies(jwxt) 初始化上游 → BuildCasLoginURL(casSSO) → ProxyRaw 取 body。
-func (c *Coordinator) JwxtSSOBody(ctx context.Context, userID, vpnUser, vpnPass string, vpnCookies map[string]string) ([]byte, error) {
-	c.vpn.SyncCookies(ctx, userID, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
-
-	casInfo, err := casSystem("casSSO")
-	if err != nil {
-		return nil, err
-	}
-	service := url.QueryEscape(vpncasDomain.SsoServicePath)
-	casURL := BuildCasLoginURL(casInfo, service)
-
-	body, err := c.vpn.ProxyRaw(ctx, "GET", casURL, vpnCookies, nil, nil)
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "SSO 触发请求失败", err)
-	}
-	return body, nil
-}
-
-// JwxtAppSSOBody 触发 CAS(cas) → jwxtapp SSO，返回响应 body（jwxtapp 场景）。
-// 编排：BuildCasLoginURL(cas) → Proxy 取 body（走 VPN 会话重登循环）。
-func (c *Coordinator) JwxtAppSSOBody(ctx context.Context, proxyCaller ProxyCaller, userID, vpnUser, vpnPass string) ([]byte, error) {
-	casInfo, err := casSystem("cas")
-	if err != nil {
-		return nil, err
-	}
-	service := url.QueryEscape(vpncasDomain.JwxtAppSsoPath)
-	casURL := BuildCasLoginURL(casInfo, service)
-
-	body, err := proxyCaller.Proxy(ctx, ProxyRequest{
-		UserID:  userID,
-		VpnUser: vpnUser,
-		VpnPass: vpnPass,
-		Method:  "GET",
-		URL:     casURL,
-	})
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp SSO 触发请求失败", err)
-	}
-	return body, nil
-}
-
 // ---------- 工具函数 ----------
 
 // ExtractTicket 从 Location header 中提取 CAS ticket。

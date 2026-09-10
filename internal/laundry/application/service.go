@@ -11,13 +11,13 @@ import (
 // Gateway 海尔洗衣机查询接口
 // 并发语义：实现须支持并发调用
 type Gateway interface {
-	QueryLaundryDevices(positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error)
+	QueryLaundryDevices(ctx context.Context, positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error)
 }
 
 // QiekjGateway qiekj 洗衣机查询接口
 // 并发语义：实现须支持并发调用
 type QiekjGateway interface {
-	QueryMachines(shopId string, page, pageSize int) (*domain.QiekjMachineQueryResponse, error)
+	QueryMachines(ctx context.Context, shopId string, page, pageSize int) (*domain.QiekjMachineQueryResponse, error)
 }
 
 // Service 洗衣机服务
@@ -37,10 +37,10 @@ const j1j3PositionId = "5269"
 
 // fetchFloorVOs 按 floorCodes 逐组查询，过滤入住栋+楼层，直接输出 VO。
 // 并发语义：调用方需串行持有 seen map（非并发安全），且须保证调用顺序决定去重结果。
-func (s *Service) fetchFloorVOs(positionId, buildingCode string, floorCodes []string, needFloor bool, floor string, seen map[string]bool) []DeviceVO {
+func (s *Service) fetchFloorVOs(ctx context.Context, positionId, buildingCode string, floorCodes []string, needFloor bool, floor string, seen map[string]bool) []DeviceVO {
 	var items []DeviceVO
 	for _, fc := range floorCodes {
-		resp, err := s.client.QueryLaundryDevices(positionId, 1, 200, fc)
+		resp, err := s.client.QueryLaundryDevices(ctx, positionId, 1, 200, fc)
 		if err != nil || resp == nil || resp.Data == nil {
 			continue
 		}
@@ -65,13 +65,13 @@ func (s *Service) fetchFloorVOs(positionId, buildingCode string, floorCodes []st
 
 // fetchQiekjVOs 从 qiekj 覆盖片区查询设备，过滤本栋+本楼层，与海尔结果按设备名去重合并。
 // 并发语义：调用方需串行持有 seen map（非并发安全）。
-func (s *Service) fetchQiekjVOs(xiaoqu, ldId, floor string, seen map[string]bool) []DeviceVO {
+func (s *Service) fetchQiekjVOs(ctx context.Context, xiaoqu, ldId, floor string, seen map[string]bool) []DeviceVO {
 	if s.qiekj == nil {
 		return nil
 	}
 	var items []DeviceVO
 	for _, shopId := range domain.QiekjShopIDs(xiaoqu, ldId) {
-		resp, err := s.qiekj.QueryMachines(shopId, 1, 200)
+		resp, err := s.qiekj.QueryMachines(ctx, shopId, 1, 200)
 		if err != nil || resp == nil || resp.Data == nil {
 			continue
 		}
@@ -123,12 +123,12 @@ func (s *Service) QueryByUser(ctx context.Context, userID int) (*DeviceResult, *
 	if positionId != "" {
 		fcs := domain.BuildFloorCodes(ldId, floor)
 		needFilter := ldId == "05" || ldId == "06"
-		items = s.fetchFloorVOs(positionId, buildingCode, fcs, needFilter, floor, seen)
+		items = s.fetchFloorVOs(ctx, positionId, buildingCode, fcs, needFilter, floor, seen)
 		if floor == "1" && (ldId == "23" || ldId == "24" || ldId == "25") {
-			items = append(items, s.fetchFloorVOs(j1j3PositionId, buildingCode, fcs, false, "", seen)...)
+			items = append(items, s.fetchFloorVOs(ctx, j1j3PositionId, buildingCode, fcs, false, "", seen)...)
 		}
 	}
-	items = append(items, s.fetchQiekjVOs(xiaoqu, ldId, floor, seen)...)
+	items = append(items, s.fetchQiekjVOs(ctx, xiaoqu, ldId, floor, seen)...)
 
 	if items == nil {
 		items = []DeviceVO{}
@@ -138,7 +138,7 @@ func (s *Service) QueryByUser(ctx context.Context, userID int) (*DeviceResult, *
 
 // QueryByFloor 按楼栋查询所有楼层设备（无需绑定）。
 // 并发语义：无共享状态，支持并发调用。
-func (s *Service) QueryByFloor(xiaoqu, ldId string) (map[string][]DeviceItem, error) {
+func (s *Service) QueryByFloor(ctx context.Context, xiaoqu, ldId string) (map[string][]DeviceItem, error) {
 	positionId, err := domain.GetMapVal(xiaoqu, ldId+"/p")
 	if err != nil {
 		return nil, err
@@ -148,7 +148,7 @@ func (s *Service) QueryByFloor(xiaoqu, ldId string) (map[string][]DeviceItem, er
 		return nil, err
 	}
 
-	resp, err := s.client.QueryLaundryDevices(positionId, 1, 200, "")
+	resp, err := s.client.QueryLaundryDevices(ctx, positionId, 1, 200, "")
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询洗衣机失败", err)
 	}
