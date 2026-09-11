@@ -13,6 +13,8 @@ type service interface {
 	GetBuildings(xiaoqu string) []sharedDomain.BuildingItem
 	DoDormSign(ctx context.Context, userID string) (*application.DormSignResult, *apperror.AppError)
 	GetDormTaskInfo(ctx context.Context, userID string) (*application.DormTaskInfo, *apperror.AppError)
+	GetDormSignRecords(ctx context.Context, userID string) ([]application.DormSignRecordItem, *apperror.AppError)
+	GetDormSignStatus(ctx context.Context, userID string) (*application.DormSignStatus, *apperror.AppError)
 	BindDormRoom(ctx context.Context, userID int, req *application.DormBindingRequest) (*application.DormBindingResponse, *apperror.AppError)
 	GetDormBinding(ctx context.Context, userID int) (*application.DormBindingVO, *apperror.AppError)
 	DeleteDormBindingService(ctx context.Context, userID int) *apperror.AppError

@@ -110,6 +110,19 @@ func (s *Service) GetDormTaskInfo(ctx context.Context, userID string) (*DormTask
 	return rawVO, nil
 }
 
+// GetDormSignRecords 获取签到记录列表。
+// ctx 用于取消传播与超时控制（由 handler 传入请求 context）。
+func (s *Service) GetDormSignRecords(ctx context.Context, userID string) ([]DormSignRecordItem, *apperror.AppError) {
+	var raw dormSignRecordListResponse
+	err := s.dormRequest(ctx, userID, "GET", DormSignRecordListURL, map[string]string{
+		"taskId": s.cfg.Dorm.TaskID,
+	}, nil, &raw)
+	if err != nil {
+		return nil, dormErr(err, "获取签到记录失败")
+	}
+	return raw.Data.Records, nil
+}
+
 // DoDormSign 执行签到。
 // ctx 用于取消传播与超时控制（由 handler 传入请求 context）。
 func (s *Service) DoDormSign(ctx context.Context, userID string) (*DormSignResult, *apperror.AppError) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"net/http"
 	"sync/atomic"
 	"testing"
 
@@ -357,6 +358,45 @@ func TestGetDormTaskInfoUpstreamFail(t *testing.T) {
 
 	info, appErr := svc.GetDormTaskInfo(context.Background(), "u1")
 	require.Nil(t, info)
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
+}
+
+// TestGetDormSignRecordsSuccess 查询签到记录：透传 taskId，返回日期与状态。
+func TestGetDormSignRecordsSuccess(t *testing.T) {
+	svc, gateway, _, _, extRepo, _ := newTestService(t)
+	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
+	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "rt"}
+	var gotParams map[string]string
+	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
+		assert.Equal(t, http.MethodGet, method)
+		assert.Contains(t, path, "dormSignRecord/getListForApp")
+		gotParams = params
+		if r, ok := result.(*dormSignRecordListResponse); ok {
+			r.Data.Records = []DormSignRecordItem{{SignDate: "2026-09-11", SignStatusName: "未签"}}
+		}
+		return 200, nil
+	}
+
+	records, appErr := svc.GetDormSignRecords(context.Background(), "u1")
+	require.Nil(t, appErr)
+	require.Len(t, records, 1)
+	assert.Equal(t, "task-1", gotParams["taskId"])
+	assert.Equal(t, "2026-09-11", records[0].SignDate)
+	assert.Equal(t, "未签", records[0].SignStatusName)
+}
+
+// TestGetDormSignRecordsUpstreamFail 上游查询失败返回上游错误。
+func TestGetDormSignRecordsUpstreamFail(t *testing.T) {
+	svc, gateway, _, _, extRepo, _ := newTestService(t)
+	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
+	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "rt"}
+	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
+		return 0, errors.New("upstream down")
+	}
+
+	records, appErr := svc.GetDormSignRecords(context.Background(), "u1")
+	require.Nil(t, records)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
 }

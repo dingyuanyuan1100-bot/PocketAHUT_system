@@ -7,6 +7,10 @@ const (
 	DormWechatConfigURL = constants.DormBaseURL + "/api/flySource-base/wechat/getWechatMpConfig"
 	// DormSignURL 签到地址
 	DormSignURL = constants.DormBaseURL + "/api/flySource-yxgl/dormSignRecord/stuSign"
+	// DormSignRecordListURL 签到记录列表地址
+	DormSignRecordListURL = constants.DormBaseURL + "/api/flySource-yxgl/dormSignRecord/getListForApp"
+	// DormSignStatusURL 单日签到状态地址
+	DormSignStatusURL = constants.DormBaseURL + "/api/flySource-yxgl/dormSignRecord/getOne"
 )
 
 // ==================== 宿舍绑定（电费查询） ====================
@@ -50,6 +54,17 @@ type DormSignResult struct {
 	Msg     string `json:"msg"`
 }
 
+// DormSignRecordItem 签到记录条目（只保留前端列表展示所需字段）
+type DormSignRecordItem struct {
+	SignDate       string `json:"signDate"`       // 签到日期
+	SignStatusName string `json:"signStatusName"` // 签到状态文案
+}
+
+// DormSignStatus 单日签到状态
+type DormSignStatus struct {
+	SignStatusName string `json:"signStatusName"` // 签到状态文案
+}
+
 // ==================== 内部类型 ====================
 
 // dormTaskResponse 晚寝任务原始响应
@@ -87,6 +102,20 @@ type dormSignRequest struct {
 	RoomId           string `json:"roomId"`
 	SignCode         string `json:"signCode"`
 	SignKey          string `json:"signKey"`
+}
+
+// dormSignRecordListResponse 签到记录列表原始响应（分页字段只用于取满一页，不透出）
+type dormSignRecordListResponse struct {
+	Data struct {
+		Records []DormSignRecordItem `json:"records"`
+	} `json:"data"`
+}
+
+// dormSignStatusResponse 单日签到状态原始响应
+type dormSignStatusResponse struct {
+	Data struct {
+		SignStatusName string `json:"signStatusName"`
+	} `json:"data"`
 }
 
 // dormSignResponse 签到原始响应

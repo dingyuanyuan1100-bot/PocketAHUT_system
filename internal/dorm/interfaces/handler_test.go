@@ -391,6 +391,61 @@ func TestGetDormTaskInfoUpstreamError(t *testing.T) {
 	assertErr(t, w, http.StatusInternalServerError, apperror.ErrCodeUpstreamError)
 }
 
+// ---------- GetDormSignRecords ----------
+
+// TestGetDormSignRecordsUnauthorized 未登录（无 userID）返回 401 + UNAUTHORIZED。
+func TestGetDormSignRecordsUnauthorized(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{}, &stubExtSysUserRepo{})
+
+	c, w := newGin(t, http.MethodGet, "/dorm/sign-records", "", nil)
+	h.GetDormSignRecords(c)
+	assertErr(t, w, http.StatusUnauthorized, apperror.ErrCodeUnauthorized)
+}
+
+// TestGetDormSignRecordsSuccess 成功路径：只返回日期与状态两个字段。
+func TestGetDormSignRecordsSuccess(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	gw := &stubDormGateway{
+		loginResp: &dormDomain.DormLoginResponse{RefreshToken: "rt"},
+		doFunc: func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
+			if strings.Contains(path, "getListForApp") {
+				fillField(result, []string{"Data", "Records"}, []dormApp.DormSignRecordItem{
+					{SignDate: "2026-09-11", SignStatusName: "未签"},
+				})
+			}
+			return 200, nil
+		},
+	}
+	extRepo := &stubExtSysUserRepo{sysUser: &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}}
+	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
+
+	c, w := newGin(t, http.MethodGet, "/dorm/sign-records", "", nil)
+	setUserID(c, "u1")
+	h.GetDormSignRecords(c)
+	assertSuccess(t, w)
+	assert.Contains(t, w.Body.String(), `"signDate":"2026-09-11"`)
+	assert.Contains(t, w.Body.String(), `"signStatusName":"未签"`)
+}
+
+// TestGetDormSignRecordsUpstreamFail 上游失败映射为 500 + UPSTREAM_ERROR。
+func TestGetDormSignRecordsUpstreamFail(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	gw := &stubDormGateway{
+		loginResp: &dormDomain.DormLoginResponse{RefreshToken: "rt"},
+		doFunc: func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
+			return 0, errors.New("upstream down")
+		},
+	}
+	extRepo := &stubExtSysUserRepo{sysUser: &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}}
+	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
+
+	c, w := newGin(t, http.MethodGet, "/dorm/sign-records", "", nil)
+	setUserID(c, "u1")
+	h.GetDormSignRecords(c)
+	assertErr(t, w, http.StatusInternalServerError, apperror.ErrCodeUpstreamError)
+}
+
 // ---------- DoDormSign ----------
 
 // TestDoDormSignUnauthorized 未登录（无 userID）返回 401 + UNAUTHORIZED。
@@ -465,5 +520,6 @@ func TestRegisterRoutes(t *testing.T) {
 	assert.True(t, routes["GET /dorm/binding"], "缺少 GET /dorm/binding 路由")
 	assert.True(t, routes["DELETE /dorm/binding"], "缺少 DELETE /dorm/binding 路由")
 	assert.True(t, routes["GET /dorm/task"], "缺少 GET /dorm/task 路由")
+	assert.True(t, routes["GET /dorm/sign-records"], "缺少 GET /dorm/sign-records 路由")
 	assert.True(t, routes["POST /dorm/sign"], "缺少 POST /dorm/sign 路由")
 }
