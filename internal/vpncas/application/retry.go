@@ -5,7 +5,7 @@ import (
 	"maps"
 	"time"
 
-	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
+	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/operationoutcome"
@@ -46,7 +46,7 @@ func (s *Service) Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error
 		}
 
 		// VPN 会话失效：丢弃调用方 cookies，清凭证后下轮 EnsureSession 自动重登
-		if vpncasParser.IsVpnLoginPage(body) {
+		if vpncasDomain.IsVpnLoginPage(body) {
 			if err := s.sysCredRepo.Delete(ctx, req.UserID, extSysUserCache.VpnCasSysCode); err != nil {
 				logger.SysError("清除过期 VPN 凭证失败: " + err.Error())
 			}

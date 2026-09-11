@@ -12,7 +12,6 @@ import (
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/internal/vpncas/cas"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
-	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
@@ -112,7 +111,7 @@ func (a *JwxtAdapter) loginViaForm(ctx context.Context, userID, sysUserAccount, 
 	}
 
 	// VPN 会话过期时清凭证后重试
-	if vpncasParser.IsVpnLoginPage(loginBody) {
+	if vpncasDomain.IsVpnLoginPage(loginBody) {
 		_ = a.vpn.DeleteCredential(ctx, userID, extSysUserCache.VpnCasSysCode)
 		if vpnCookies, err = a.vpn.EnsureSession(ctx, userID, vpnUser, vpnPass); err != nil {
 			return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园重新登录失败", err)

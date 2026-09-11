@@ -7,6 +7,7 @@ import (
 	"github.com/domye/campus/internal/schedule/application"
 	schedulerIF "github.com/domye/campus/internal/schedule/interfaces"
 	"github.com/domye/campus/pkg/gopool"
+	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/router"
 	"github.com/domye/campus/storage/redis"
 	scheduleStorage "github.com/domye/campus/storage/redis/schedule"
@@ -38,10 +39,10 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 			DormRepo:           ctx.Repos.Dorm,
 		})
 		if err := sch.SetElectricityTemplate(ctx.Templates.LowElectricity); err != nil {
-			gopool.Go(func() { _ = err })
+			logger.FatalLog("设置电费邮件模板失败: " + err.Error())
 		}
 		if err := sch.SetGradeTemplate(ctx.Templates.GradeUpdate); err != nil {
-			gopool.Go(func() { _ = err })
+			logger.FatalLog("设置成绩邮件模板失败: " + err.Error())
 		}
 		taskHandler = schedulerIF.NewHandler(sch, taskConfigSvc)
 		ctx.SchedulerDone = sch.Done()

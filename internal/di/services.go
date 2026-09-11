@@ -6,6 +6,7 @@ import (
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/shared"
+	userDomain "github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/internal/vpncas"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/internal/vpncas/cas"
@@ -34,6 +35,9 @@ type SharedServices struct {
 	JwxtSvc        *jwxtApp.Service
 	ChaoxingSvc    *chaoxingApp.Service
 	NetworkSvc     *networkApp.Service
+
+	// Binders 外部系统绑定能力注册表（按 sysCode），供 user 模块的绑定协调器消费。
+	Binders map[string]userDomain.SystemBinder
 }
 
 // BuildSharedServices constructs all cross-module services from repos.
@@ -107,5 +111,6 @@ func BuildSharedServices(
 		JwxtSvc:        jwxtSvc,
 		ChaoxingSvc:    chaoxingSvc,
 		NetworkSvc:     networkSvc,
+		Binders:        buildBinders(dormSvc, jwxtSvc, chaoxingSvc, vpnCasSvc),
 	}, nil
 }

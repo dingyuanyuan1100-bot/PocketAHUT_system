@@ -17,14 +17,6 @@ func TestHasVpnTicketChecksCookieNames(t *testing.T) {
 	require.False(t, HasVpnTicket(nil))
 }
 
-func TestIsVpnLoginPageRequiresExecutionUsernameAndPasswordFields(t *testing.T) {
-	loginPage := []byte(`<input name="execution"><input name="username"><input name="password">`)
-
-	require.True(t, IsVpnLoginPage(loginPage))
-	require.False(t, IsVpnLoginPage([]byte(`<input name="execution"><input name="username">`)))
-	require.False(t, IsVpnLoginPage(nil))
-}
-
 func TestParseCookieSyncResponseTrimsPartsAndIgnoresInvalidSegments(t *testing.T) {
 	got := ParseCookieSyncResponse([]byte(` JSESSIONID = abc ; invalid ; SERVERID_jwxt=node1 ; empty= `))
 

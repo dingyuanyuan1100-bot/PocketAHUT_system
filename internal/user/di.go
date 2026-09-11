@@ -13,10 +13,7 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 		userIF.Provide(&userIF.ProvideDeps{
 			Recorder:           ctx.Recorder,
 			MailSvc:            ctx.Services.MailSvc,
-			DormSvc:            ctx.Services.DormSvc,
-			JwxtSvc:            ctx.Services.JwxtSvc,
-			VpnCasSvc:          ctx.Services.VpnCasSvc,
-			ChaoxingSvc:        ctx.Services.ChaoxingSvc,
+			Binders:            ctx.Services.Binders,
 			Shutdown:           ctx.Shutdown,
 			UserRepo:           &ctx.Repos.User,
 			UserSessionRepo:    &ctx.Repos.UserSession,

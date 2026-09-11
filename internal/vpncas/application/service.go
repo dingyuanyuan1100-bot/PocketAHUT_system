@@ -229,14 +229,14 @@ func (s *Service) doCookieSync(ctx context.Context, userID, account, password st
 		return nil
 	}
 
-	if vpncasParser.IsVpnLoginPage(body) {
+	if vpncasDomain.IsVpnLoginPage(body) {
 		logger.SysLog("[VPN] CookieSync 检测到登录页，重新登录")
 		if err := s.refreshCookies(ctx, userID, account, password, cookies); err != nil {
 			logger.SysLog(fmt.Sprintf("[VPN] 重新登录失败: %v", err))
 			return nil
 		}
 		body, err = s.vpnClient.CookieSyncRequest(ctx, cookies, host, scheme, path)
-		if err != nil || vpncasParser.IsVpnLoginPage(body) {
+		if err != nil || vpncasDomain.IsVpnLoginPage(body) {
 			return nil
 		}
 	}
