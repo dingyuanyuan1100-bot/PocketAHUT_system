@@ -73,9 +73,12 @@ func (s *Service) getDormWechatConfig(ctx context.Context, userID string) error 
 	return s.dormRequest(ctx, userID, "GET", wechatAPIURL, nil, nil, &result)
 }
 
+// dormSignDateFormat 签到日期格式（如 2026-09-11）。
+const dormSignDateFormat = "2006-01-02"
+
 // getDormTaskInfoRaw 获取宿舍任务原始信息
 func (s *Service) getDormTaskInfoRaw(ctx context.Context, userID string) (*DormTaskInfo, *apperror.AppError) {
-	signDate := time.Now().Format("2006-01-02")
+	signDate := time.Now().Format(dormSignDateFormat)
 
 	var rawResp dormTaskResponse
 	err := s.dormRequest(ctx, userID, "GET", "/api/flySource-yxgl/dormSignTask/getTaskByIdForApp", map[string]string{
@@ -110,6 +113,17 @@ func (s *Service) GetDormTaskInfo(ctx context.Context, userID string) (*DormTask
 	return rawVO, nil
 }
 
+// GetDormSignStatus 获取当日签到状态。taskId/signDate/taskType 由上游按登录身份内部解析，不传参。
+// ctx 用于取消传播与超时控制（由 handler 传入请求 context）。
+func (s *Service) GetDormSignStatus(ctx context.Context, userID string) (*DormSignStatus, *apperror.AppError) {
+	var raw dormSignStatusResponse
+	err := s.dormRequest(ctx, userID, "GET", DormSignStatusURL, nil, nil, &raw)
+	if err != nil {
+		return nil, dormErr(err, "获取签到状态失败")
+	}
+	return &DormSignStatus{SignStatusName: raw.Data.SignStatusName}, nil
+}
+
 // GetDormSignRecords 获取签到记录列表。
 // ctx 用于取消传播与超时控制（由 handler 传入请求 context）。
 func (s *Service) GetDormSignRecords(ctx context.Context, userID string) ([]DormSignRecordItem, *apperror.AppError) {
@@ -126,7 +140,7 @@ func (s *Service) GetDormSignRecords(ctx context.Context, userID string) ([]Dorm
 // DoDormSign 执行签到。
 // ctx 用于取消传播与超时控制（由 handler 传入请求 context）。
 func (s *Service) DoDormSign(ctx context.Context, userID string) (*DormSignResult, *apperror.AppError) {
-	signDate := time.Now().Format("2006-01-02")
+	signDate := time.Now().Format(dormSignDateFormat)
 
 	// 1. 获取任务信息（缓存命中不解析凭证，miss 才惰性登录）
 	taskInfo, appErr := s.getDormTaskInfoRaw(ctx, userID)

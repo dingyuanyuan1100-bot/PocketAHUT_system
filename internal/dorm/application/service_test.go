@@ -386,6 +386,43 @@ func TestGetDormSignRecordsSuccess(t *testing.T) {
 	assert.Equal(t, "未签", records[0].SignStatusName)
 }
 
+// TestGetDormSignStatusSuccess 查询当日签到状态：不传参（上游按登录身份解析任务与日期），仅返回状态文案。
+func TestGetDormSignStatusSuccess(t *testing.T) {
+	svc, gateway, _, _, extRepo, _ := newTestService(t)
+	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
+	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "rt"}
+	var gotParams map[string]string
+	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
+		assert.Contains(t, path, "dormSignRecord/getOne")
+		gotParams = params
+		if r, ok := result.(*dormSignStatusResponse); ok {
+			r.Data.SignStatusName = "未签"
+		}
+		return 200, nil
+	}
+
+	status, appErr := svc.GetDormSignStatus(context.Background(), "u1")
+	require.Nil(t, appErr)
+	require.NotNil(t, status)
+	assert.Equal(t, "未签", status.SignStatusName)
+	assert.Nil(t, gotParams)
+}
+
+// TestGetDormSignStatusUpstreamFail 上游查询失败返回上游错误。
+func TestGetDormSignStatusUpstreamFail(t *testing.T) {
+	svc, gateway, _, _, extRepo, _ := newTestService(t)
+	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
+	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "rt"}
+	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
+		return 0, errors.New("upstream down")
+	}
+
+	status, appErr := svc.GetDormSignStatus(context.Background(), "u1")
+	require.Nil(t, status)
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
+}
+
 // TestGetDormSignRecordsUpstreamFail 上游查询失败返回上游错误。
 func TestGetDormSignRecordsUpstreamFail(t *testing.T) {
 	svc, gateway, _, _, extRepo, _ := newTestService(t)

@@ -27,6 +27,7 @@ func RegisterRoutes(h *Handler) router.Registrant {
 
 			// 晚寝签到
 			dormRouter.GET("/task", h.GetDormTaskInfo)
+			dormRouter.GET("/sign-status", h.GetDormSignStatus)
 			dormRouter.GET("/sign-records", h.GetDormSignRecords)
 			dormRouter.POST("/sign", h.DoDormSign)
 		}
