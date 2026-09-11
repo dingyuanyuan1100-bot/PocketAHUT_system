@@ -11,11 +11,11 @@ import (
 	"time"
 
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/shared"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/session"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
@@ -66,11 +66,11 @@ var _ JwxtGateway = (*stubJwxtGateway)(nil)
 // ---------- VpnAdapter / VpnAppAdapter stubs ----------
 
 type stubVpnAppAdapter struct {
-	token     string
-	tokenErr  error
-	body      []byte
-	bodyErr   error
-	tokenFn   func(ctx context.Context, vpnUser, vpnPass string) (string, error)
+	token      string
+	tokenErr   error
+	body       []byte
+	bodyErr    error
+	tokenFn    func(ctx context.Context, vpnUser, vpnPass string) (string, error)
 	loginCalls atomic.Int64
 }
 
@@ -707,8 +707,8 @@ func TestCredentialManagerIntegration(t *testing.T) {
 	cred := newStubSysCredRepo()
 	svc := newDirectService(g, newStubExtUserRepo(), cred, &stubJwxtCache{})
 
-	mgr := client.NewSysCredentialManager(extSysUserCache.JwxtSysCode, extSysUserCache.TokenRepo{Inner: cred})
-	ensureFn := func(ctx context.Context) (*client.CachedCredential, error) {
+	mgr := session.NewSysCredentialManager(extSysUserCache.JwxtSysCode, extSysUserCache.TokenRepo{Inner: cred})
+	ensureFn := func(ctx context.Context) (*session.CachedCredential, error) {
 		return svc.loginWithLog(ctx, "20260001", "pass")
 	}
 	c1, err := mgr.Ensure(context.Background(), "20260001", false, ensureFn)

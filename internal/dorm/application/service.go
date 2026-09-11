@@ -4,14 +4,14 @@ import (
 	"context"
 
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
-	"github.com/domye/campus/pkg/apperror"
+	dormDomain "github.com/domye/campus/internal/dorm/domain"
 	"github.com/domye/campus/internal/shared"
 	sharedDomain "github.com/domye/campus/internal/shared/domain"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/session"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
-	dormDomain "github.com/domye/campus/internal/dorm/domain"
 )
 
 // DormGateway 晚寝系统 HTTP 接口，只负责单次请求，不包含 Token 管理和重试。
@@ -39,7 +39,7 @@ type Service struct {
 
 // loginDorm 惰性解析子系统账号密码并登录，返回新 token 凭证。
 // 仅在缓存 miss 或 401 重试（确需登录）时调用，避免 cache hit 时的无用查表。
-func loginDorm(ctx context.Context, gateway DormGateway, credResolver *credential.Resolver, userID string) (*client.CachedCredential, error) {
+func loginDorm(ctx context.Context, gateway DormGateway, credResolver *credential.Resolver, userID string) (*session.CachedCredential, error) {
 	username, pwd, err := credResolver.ResolveByUserID(ctx, userID, extSysUserCache.DormSysCode, notBoundDorm)
 	if err != nil {
 		return nil, err
@@ -48,7 +48,7 @@ func loginDorm(ctx context.Context, gateway DormGateway, credResolver *credentia
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeBindFailed, "登录失败", err)
 	}
-	return &client.CachedCredential{Cookies: map[string]string{TokenKeyRefresh: loginResp.RefreshToken}}, nil
+	return &session.CachedCredential{Cookies: map[string]string{TokenKeyRefresh: loginResp.RefreshToken}}, nil
 }
 
 // NewService 创建宿舍领域服务
@@ -56,7 +56,7 @@ func NewService(cfg *config.Config, gateway DormGateway, recorder shared.Recorde
 	// 凭证管理：token 为按 sysCode 存取的 refresh_token；登录仅在缓存 miss / force 时发生。
 	sys := credential.NewBoundSystem(credResolver, extSysUserCache.TokenRepo{Inner: sysCredRepo},
 		extSysUserCache.DormSysCode, notBoundDorm,
-		func(ctx context.Context, userID string) (*client.CachedCredential, error) {
+		func(ctx context.Context, userID string) (*session.CachedCredential, error) {
 			return loginDorm(ctx, gateway, credResolver, userID)
 		})
 	return &Service{

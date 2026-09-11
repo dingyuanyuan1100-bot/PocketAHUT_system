@@ -3,12 +3,12 @@ package credential
 import (
 	"context"
 
-	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/session"
 )
 
 // LoginFunc 建立上游凭证的登录函数（缓存 miss 或 force 重登时调用）。
-type LoginFunc func(ctx context.Context, userID string) (*client.CachedCredential, error)
+type LoginFunc func(ctx context.Context, userID string) (*session.CachedCredential, error)
 
 // BoundSystem 已绑定子系统的一次凭证入口：把 sysCode、未绑定文案、token 缓存、
 // 绑定 authority 校验收敛到一处，callers 只需给 userID 与 force。
@@ -17,20 +17,20 @@ type LoginFunc func(ctx context.Context, userID string) (*client.CachedCredentia
 // 复用缓存前必须确认 DB 绑定仍然存在；cache miss / force 登录路径由 loginFn
 // 自身解析绑定凭证，天然完成同一校验，不重复查库。
 //
-// 并发语义：同 userID 并发 Ensure 合并为一次登录（client.CredentialManager singleflight）。
+// 并发语义：同 userID 并发 Ensure 合并为一次登录（session.CredentialManager singleflight）。
 type BoundSystem struct {
 	resolver    *Resolver
-	mgr         *client.CredentialManager
+	mgr         *session.CredentialManager
 	sysCode     string
 	notBoundMsg string
 	login       LoginFunc
 }
 
 // NewBoundSystem 组装已绑定子系统凭证入口。tokens 为按 sysCode 存取的 token 仓储。
-func NewBoundSystem(resolver *Resolver, tokens client.TokenCredentialRepo, sysCode, notBoundMsg string, login LoginFunc) *BoundSystem {
+func NewBoundSystem(resolver *Resolver, tokens session.TokenCredentialRepo, sysCode, notBoundMsg string, login LoginFunc) *BoundSystem {
 	return &BoundSystem{
 		resolver:    resolver,
-		mgr:         client.NewSysCredentialManager(sysCode, tokens),
+		mgr:         session.NewSysCredentialManager(sysCode, tokens),
 		sysCode:     sysCode,
 		notBoundMsg: notBoundMsg,
 		login:       login,
@@ -38,10 +38,10 @@ func NewBoundSystem(resolver *Resolver, tokens client.TokenCredentialRepo, sysCo
 }
 
 // Ensure 返回有效凭证：缓存命中则校验绑定仍有效后复用，miss 或 force=true 时登录并回写。
-func (b *BoundSystem) Ensure(ctx context.Context, userID string, force bool) (*client.CachedCredential, error) {
+func (b *BoundSystem) Ensure(ctx context.Context, userID string, force bool) (*session.CachedCredential, error) {
 	return b.mgr.EnsureWithCacheGuard(ctx, userID, force, func(ctx context.Context) error {
 		return b.resolver.RequireBinding(ctx, userID, b.sysCode, b.notBoundMsg)
-	}, func(ctx context.Context) (*client.CachedCredential, error) {
+	}, func(ctx context.Context) (*session.CachedCredential, error) {
 		return b.login(ctx, userID)
 	})
 }
@@ -57,7 +57,7 @@ func (b *BoundSystem) EnsureCookies(ctx context.Context, userID string, force bo
 
 // SaveCookies 直接回写凭证缓存（绑定成功、会话更新等不经过登录的场景）。
 func (b *BoundSystem) SaveCookies(ctx context.Context, userID string, cookies map[string]string) error {
-	return b.mgr.Save(ctx, userID, &client.CachedCredential{Cookies: cookies})
+	return b.mgr.Save(ctx, userID, &session.CachedCredential{Cookies: cookies})
 }
 
 // SaveBinding 加密保存子系统账号密码绑定。

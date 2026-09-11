@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
+	"github.com/domye/campus/pkg/session"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 )
 
@@ -22,7 +22,7 @@ func (m *memTokenRepo) Set(_ context.Context, key, sysCode, token string) error 
 	return nil
 }
 
-var _ client.TokenCredentialRepo = (*memTokenRepo)(nil)
+var _ session.TokenCredentialRepo = (*memTokenRepo)(nil)
 
 func newBoundSystem(t *testing.T, repo *mockRepo, tokens *memTokenRepo, login credential.LoginFunc) *credential.BoundSystem {
 	t.Helper()
@@ -30,9 +30,9 @@ func newBoundSystem(t *testing.T, repo *mockRepo, tokens *memTokenRepo, login cr
 }
 
 func loginOnce(calls *int, count int) credential.LoginFunc {
-	return func(_ context.Context, _ string) (*client.CachedCredential, error) {
+	return func(_ context.Context, _ string) (*session.CachedCredential, error) {
 		*calls++
-		return &client.CachedCredential{Cookies: map[string]string{"tk": "new"}}, nil
+		return &session.CachedCredential{Cookies: map[string]string{"tk": "new"}}, nil
 	}
 }
 

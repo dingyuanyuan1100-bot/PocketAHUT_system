@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/session"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
 
@@ -19,7 +19,7 @@ func (s *Service) finalizeBind(ctx context.Context, userID, sysUserAccount, pass
 	if appErr := s.credResolver.Save(ctx, userID, extSysUserCache.JwxtSysCode, sysUserAccount, password); appErr != nil {
 		return nil, appErr
 	}
-	if err := s.credMgr.Save(ctx, userID, &client.CachedCredential{Cookies: cookies}); err != nil {
+	if err := s.credMgr.Save(ctx, userID, &session.CachedCredential{Cookies: cookies}); err != nil {
 		logger.SysError("存储凭证失败: " + err.Error())
 	}
 

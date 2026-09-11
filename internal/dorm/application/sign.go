@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/pkg/password"
+	"github.com/domye/campus/pkg/session"
 
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
 	"github.com/domye/campus/pkg/apperror"
@@ -35,16 +35,16 @@ func (s *Service) ensureDormToken(ctx context.Context, userID string, force bool
 // mutation=true marks only failures returned after DoSignedRequest dispatch;
 // token acquisition/refresh errors happen before dispatch and remain ordinary.
 func (s *Service) dormRequestWithOutcome(ctx context.Context, userID, method, path string, params map[string]string, body any, result any, mutation bool) error {
-	policy := client.SessionRetryPolicy{MaxAttempts: 2, Backoff: 0}
-	_, err := client.RetryWithSession(ctx, policy,
+	policy := session.SessionRetryPolicy{MaxAttempts: 2, Backoff: 0}
+	_, err := session.RetryWithSession(ctx, policy,
 		func(ctx context.Context, force bool) (string, error) {
 			return s.ensureDormToken(ctx, userID, force)
 		},
-		func(ctx context.Context, token string) (client.SessionResult, error) {
+		func(ctx context.Context, token string) (session.SessionResult, error) {
 			statusCode, err := s.dormGateway.DoSignedRequest(ctx, token, method, path, params, body, result)
-			return client.SessionResult{StatusCode: statusCode}, operationoutcome.MarkIfMutation(err, mutation)
+			return session.SessionResult{StatusCode: statusCode}, operationoutcome.MarkIfMutation(err, mutation)
 		},
-		func(r client.SessionResult) bool { return r.StatusCode == 401 },
+		func(r session.SessionResult) bool { return r.StatusCode == 401 },
 		apperror.SessionExhausted(),
 	)
 	return err

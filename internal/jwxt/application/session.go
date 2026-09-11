@@ -4,13 +4,13 @@ import (
 	"context"
 	"time"
 
-	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
-	"github.com/domye/campus/internal/shared"
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
+	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/session"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
@@ -24,11 +24,11 @@ func (s *Service) updateSession(ctx context.Context, userID, sessionID string, c
 		cookies = map[string]string{}
 	}
 	cookies[constants.JwxtCookieSession] = sessionID
-	return s.credMgr.Save(ctx, userID, &client.CachedCredential{Cookies: cookies})
+	return s.credMgr.Save(ctx, userID, &session.CachedCredential{Cookies: cookies})
 }
 
 // loginWithLog 教务系统登录并记录登录日志，返回凭证。
-func (s *Service) loginWithLog(ctx context.Context, sysUserAccount, password string) (*client.CachedCredential, error) {
+func (s *Service) loginWithLog(ctx context.Context, sysUserAccount, password string) (*session.CachedCredential, error) {
 	newCookies, err := s.jwxtClient.JwxtLogin(ctx, sysUserAccount, password)
 	shared.RecordLoginResult(s.recorder, shared.LoginParams{
 		UserID:    sysUserAccount,
@@ -42,13 +42,13 @@ func (s *Service) loginWithLog(ctx context.Context, sysUserAccount, password str
 	if newCookies[constants.JwxtCookieSession] == "" {
 		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "教务系统登录成功但是无法获取凭证")
 	}
-	return &client.CachedCredential{Cookies: newCookies}, nil
+	return &session.CachedCredential{Cookies: newCookies}, nil
 }
 
 // ensureSession 确保用户有有效的 session，返回 sessionID 和完整 cookies。
 // userID 为后端缓存 key；sysUserAccount/password 仅用于上游登录。支持并发调用（CredentialManager 合并同用户登录）。
 func (s *Service) ensureSession(ctx context.Context, userID, sysUserAccount, password string, forceRelogin bool) (string, map[string]string, error) {
-	loginFn := func(ctx context.Context) (*client.CachedCredential, error) {
+	loginFn := func(ctx context.Context) (*session.CachedCredential, error) {
 		return s.loginWithLog(ctx, sysUserAccount, password)
 	}
 	cred, err := s.credMgr.Ensure(ctx, userID, forceRelogin, loginFn)
@@ -85,11 +85,11 @@ type doDirectFn func(cookies map[string]string) ([]byte, string, error)
 
 // jwxtDirectWithRetry 直连请求通用重试逻辑：session 确保 → 请求 → session 过期重试
 func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, sysUserAccount, password string, doFn doDirectFn) ([]byte, error) {
-	policy := client.SessionRetryPolicy{MaxAttempts: 6, Backoff: 200 * time.Millisecond}
+	policy := session.SessionRetryPolicy{MaxAttempts: 6, Backoff: 200 * time.Millisecond}
 	var currentSessionID string
 	var currentCookies map[string]string
 
-	result, err := client.RetryWithSession(ctx, policy,
+	result, err := session.RetryWithSession(ctx, policy,
 		func(ctx context.Context, force bool) (map[string]string, error) {
 			sid, cookies, err := s.ensureSession(ctx, userID, sysUserAccount, password, force)
 			if err != nil {
@@ -98,11 +98,11 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, sysUserAccoun
 			currentSessionID, currentCookies = sid, cookies
 			return cookies, nil
 		},
-		func(ctx context.Context, cookies map[string]string) (client.SessionResult, error) {
+		func(ctx context.Context, cookies map[string]string) (session.SessionResult, error) {
 			body, newSessionID, err := doFn(cookies)
-			return client.SessionResult{Body: body, SessionID: newSessionID}, err
+			return session.SessionResult{Body: body, SessionID: newSessionID}, err
 		},
-		func(r client.SessionResult) bool { return jwxtDomain.IsJwxtSessionExpired(r.Body) },
+		func(r session.SessionResult) bool { return jwxtDomain.IsJwxtSessionExpired(r.Body) },
 		apperror.SessionExhausted(),
 	)
 	if err != nil {

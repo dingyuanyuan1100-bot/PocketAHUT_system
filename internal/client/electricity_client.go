@@ -20,6 +20,7 @@ import (
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/operationoutcome"
+	"github.com/domye/campus/pkg/session"
 )
 
 // ElectricityCredStore 电费系统公共凭证存储接口，用于避免依赖全局变量。
@@ -31,7 +32,7 @@ type ElectricityCredStore interface {
 // ElectricityClient 电费系统客户端
 type ElectricityClient struct {
 	BaseClient
-	credMgr  *CredentialManager
+	credMgr  *session.CredentialManager
 	username string
 	password string
 }
@@ -47,7 +48,7 @@ func NewElectricityClient(transport *http.Transport, credStore ElectricityCredSt
 
 	// 电费凭证存储为 cookies map（非 JSON token），通过序列化适配到统一 token 形态。
 	// force 登录通过覆盖保存实现，无需独立删除接口。
-	credMgr := NewCredentialManager(
+	credMgr := session.NewCredentialManager(
 		constants.ElectricitySysCode,
 		func(ctx context.Context, key string) (string, bool, error) {
 			cookies, err := credStore.GetElectricityCredential(ctx)
@@ -159,7 +160,7 @@ func (c *ElectricityClient) ensureLogin(ctx context.Context) (map[string]string,
 }
 
 // loginFn 电费系统登录，返回新凭证。
-func (c *ElectricityClient) loginFn(ctx context.Context) (*CachedCredential, error) {
+func (c *ElectricityClient) loginFn(ctx context.Context) (*session.CachedCredential, error) {
 	loginResult, err := c.ElectricityLogin(ctx, c.username, c.password)
 	if err != nil {
 		return nil, fmt.Errorf("登录失败: %w", err)
@@ -167,7 +168,7 @@ func (c *ElectricityClient) loginFn(ctx context.Context) (*CachedCredential, err
 	if !loginResult.Success {
 		return nil, fmt.Errorf("登录失败: %s", loginResult.Msg)
 	}
-	return &CachedCredential{Cookies: loginResult.Cookies}, nil
+	return &session.CachedCredential{Cookies: loginResult.Cookies}, nil
 }
 
 // reloginAndStore 强制重新登录电费系统并回写凭证，返回新 cookie。

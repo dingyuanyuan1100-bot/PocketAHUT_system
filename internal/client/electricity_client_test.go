@@ -4,19 +4,44 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/pkg/operationoutcome"
+	"github.com/domye/campus/pkg/session"
 	"github.com/go-resty/resty/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
+// newMemManager 内存凭证管理器替身（map 模拟 token 存储），供电费客户端测试注入。
+func newMemManager() *session.CredentialManager {
+	var (
+		mu    sync.Mutex
+		creds = map[string]string{}
+	)
+	return session.NewCredentialManager(
+		"test",
+		func(ctx context.Context, key string) (string, bool, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			token, ok := creds[key]
+			return token, ok, nil
+		},
+		func(ctx context.Context, key, token string) error {
+			mu.Lock()
+			defer mu.Unlock()
+			creds[key] = token
+			return nil
+		},
+	)
+}
+
 // newElectricityClient 构造指向测试 server 的 ElectricityClient（凭据管理器可注入）。
-func newElectricityClient(t *testing.T, srv *httptest.Server, credMgr *CredentialManager) *ElectricityClient {
+func newElectricityClient(t *testing.T, srv *httptest.Server, credMgr *session.CredentialManager) *ElectricityClient {
 	t.Helper()
 	return &ElectricityClient{
 		BaseClient: NewBaseClient(resty.New().SetBaseURL(srv.URL).SetTimeout(5 * time.Second)),
@@ -27,9 +52,9 @@ func newElectricityClient(t *testing.T, srv *httptest.Server, credMgr *Credentia
 }
 
 // presaveElectricityCreds 预置有效凭证，跳过首登。
-func presaveElectricityCreds(t *testing.T, credMgr *CredentialManager) {
+func presaveElectricityCreds(t *testing.T, credMgr *session.CredentialManager) {
 	t.Helper()
-	require.NoError(t, credMgr.Save(context.Background(), "default", &CachedCredential{Cookies: map[string]string{"SID": "sess-1"}}))
+	require.NoError(t, credMgr.Save(context.Background(), "default", &session.CachedCredential{Cookies: map[string]string{"SID": "sess-1"}}))
 }
 
 // TestElectricityRequestAutoLoginAndReloginOnUnauthorized 首次自动登录，检测到未授权后强制重登并重试。

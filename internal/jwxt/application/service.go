@@ -4,12 +4,12 @@ import (
 	"context"
 	"net/url"
 
-	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
-	"github.com/domye/campus/internal/shared"
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
+	"github.com/domye/campus/internal/shared"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/session"
 	"github.com/domye/campus/pkg/ttlcache"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
@@ -40,12 +40,12 @@ type VpnAppAdapter interface {
 type Service struct {
 	jwxtClient    JwxtGateway
 	vpnSession    vpncasApp.VpnSessionManager // nil 表示直连模式
-	vpnAdapter    VpnAdapter                   // 教务系统 VPN 登录 adapter
-	vpnAppAdapter VpnAppAdapter                // jwxtapp 代理 adapter
+	vpnAdapter    VpnAdapter                  // 教务系统 VPN 登录 adapter
+	vpnAppAdapter VpnAppAdapter               // jwxtapp 代理 adapter
 	credResolver  *credential.Resolver
 	sysCredRepo   extSysUserCache.SysCredentialRepoInterface
 	jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface
-	credMgr       *client.CredentialManager
+	credMgr       *session.CredentialManager
 	forceVpn      bool
 	recorder      shared.Recorder
 
@@ -56,7 +56,7 @@ type Service struct {
 // NewService 新建教务系统服务
 // vpnSession 为 nil 时走直连，非 nil 时走 VPN 代理。
 func NewService(jwxtClient JwxtGateway, vpnSession vpncasApp.VpnSessionManager, vpnAdapter VpnAdapter, vpnAppAdapter VpnAppAdapter, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface, jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface, forceVpn bool, recorder shared.Recorder) *Service {
-	credMgr := client.NewSysCredentialManager(extSysUserCache.JwxtSysCode, extSysUserCache.TokenRepo{Inner: sysCredRepo})
+	credMgr := session.NewSysCredentialManager(extSysUserCache.JwxtSysCode, extSysUserCache.TokenRepo{Inner: sysCredRepo})
 	return &Service{
 		jwxtClient:    jwxtClient,
 		vpnSession:    vpnSession,
