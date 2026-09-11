@@ -9,11 +9,11 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/domye/campus/internal/client"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/mail"
 	"github.com/domye/campus/pkg/timeutil"
 	userDB "github.com/domye/campus/storage/database/user"
 )
@@ -88,7 +88,7 @@ func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskSchedul
 		return fmt.Errorf("用户无邮箱")
 	}
 
-	if err := s.mailGW.Send(ctx, client.MailMessage{
+	if err := s.mailGW.Send(ctx, mail.Message{
 		To:          []string{*user.Email},
 		Subject:     "口袋安工大 · 成绩更新提醒",
 		Body:        s.renderGradeBody(user, grades, timeutil.GetCurrentSemester()),

@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/domye/campus/internal/client"
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/operationoutcome"
@@ -74,7 +73,7 @@ func (g *flowGatewayStub) GetLocation(ctx context.Context, cookies map[string]st
 	return "", nil
 }
 
-var _ client.VpnCasGateway = (*flowGatewayStub)(nil)
+var _ VpnCasGateway = (*flowGatewayStub)(nil)
 
 // memSysCredRepo 内存凭证仓库，模拟 Redis SysCredentialRepo 的 Token/UpdatedAt 语义。
 // 支持并发调用（map 用互斥锁保护）。
@@ -150,7 +149,7 @@ func (m *memSysCredRepo) inject(userID, sysCode string, c *extSysUserCache.SysCr
 var _ extSysUserCache.SysCredentialRepoInterface = (*memSysCredRepo)(nil)
 
 // newTestService 构造直连 stub 的 Service（绕过构造函数以便注入内存仓库）。
-func newTestService(stub client.VpnCasGateway, repo extSysUserCache.SysCredentialRepoInterface) *Service {
+func newTestService(stub VpnCasGateway, repo extSysUserCache.SysCredentialRepoInterface) *Service {
 	return &Service{
 		vpnClient:   stub,
 		sysCredRepo: repo,
@@ -706,4 +705,3 @@ func TestProxyMutationExplicitLoginPageCanRetry(t *testing.T) {
 		t.Fatalf("expected exactly one safe replay after explicit login page, proxyCount=%d", stub.proxyCount)
 	}
 }
-

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/client"
+	application "github.com/domye/campus/internal/vpncas/application"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	"github.com/domye/campus/pkg/constants"
@@ -24,8 +25,8 @@ import (
 
 const vpnLocationTimeout = 30 * time.Second
 
-// 编译期断言：VpnCasClient 实现 client.VpnCasGateway 接口
-var _ client.VpnCasGateway = (*VpnCasClient)(nil)
+// 编译期断言：VpnCasClient 实现 application.VpnCasGateway 接口
+var _ application.VpnCasGateway = (*VpnCasClient)(nil)
 
 // VpnCasClient VPN 网关 HTTP 客户端，只负责请求发送，不负责业务编排
 type VpnCasClient struct {
@@ -36,7 +37,7 @@ type VpnCasClient struct {
 }
 
 // NewVpnCasClient 创建 VPN 网关客户端
-func NewVpnCasClient(transport *http.Transport, proxyURL string) client.VpnCasGateway {
+func NewVpnCasClient(transport *http.Transport, proxyURL string) application.VpnCasGateway {
 	// 主 client 不绑定 transport（连接池默认），transport 仅供登录/302 场景的独立 client 使用。
 	rc := httputil.NewRestyClient("", nil, proxyURL, map[string]string{"User-Agent": constants.UA})
 
@@ -85,7 +86,7 @@ func (c *VpnCasClient) LoginFlow(ctx context.Context, sysUserAccount, password s
 	}
 	if !hasUpstream {
 		jar.SetCookies(u, []*http.Cookie{
-			{Name: "wrdvpn_upstream_ip", Value: client.VpnUpstreamIPDefault},
+			{Name: "wrdvpn_upstream_ip", Value: vpncasDomain.VpnUpstreamIPDefault},
 		})
 	}
 
@@ -192,8 +193,6 @@ func (c *VpnCasClient) GetLocation(ctx context.Context, cookies map[string]strin
 	return resp.Header.Get("Location"), nil
 }
 
-
-
 // ---------- CAS 登录流程（内部） ----------
 
 func (c *VpnCasClient) getLoginPage(ctx context.Context, jar *cookiejar.Jar) (string, error) {
@@ -266,7 +265,7 @@ func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, user
 
 		// 检查是否因为验证码导致失败
 		if vpncasParser.IsCaptchaVisible(body) {
-			return client.ErrCaptchaRequired
+			return vpncasDomain.ErrCaptchaRequired
 		}
 
 		if msg := vpncasParser.ParseLoginError(body); msg != "" {

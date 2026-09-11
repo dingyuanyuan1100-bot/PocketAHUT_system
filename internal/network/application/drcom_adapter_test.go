@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/domye/campus/internal/client"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 )
@@ -55,7 +54,7 @@ func (g *drcomGatewayStub) GetLocation(ctx context.Context, cookies map[string]s
 	return "", nil
 }
 
-var _ client.VpnCasGateway = (*drcomGatewayStub)(nil)
+var _ vpncasApp.VpnCasGateway = (*drcomGatewayStub)(nil)
 
 // memDrComRepo 内存凭证仓库，模拟 SysCredentialRepo 的 Token/UpdatedAt 语义。
 type memDrComRepo struct {
@@ -114,7 +113,7 @@ func (m *memDrComRepo) inject(userID, sysCode string, c *extSysUserCache.SysCred
 var _ extSysUserCache.SysCredentialRepoInterface = (*memDrComRepo)(nil)
 
 // newDrComService 用真实构造器组装 VPN core，并挂上 Dr.Com 适配器。
-func newDrComService(stub client.VpnCasGateway, repo extSysUserCache.SysCredentialRepoInterface) (*vpncasApp.Service, *DrComAdapter) {
+func newDrComService(stub vpncasApp.VpnCasGateway, repo extSysUserCache.SysCredentialRepoInterface) (*vpncasApp.Service, *DrComAdapter) {
 	svc := vpncasApp.NewService(stub, nil, nil, repo)
 	return svc, NewDrComAdapter(svc)
 }

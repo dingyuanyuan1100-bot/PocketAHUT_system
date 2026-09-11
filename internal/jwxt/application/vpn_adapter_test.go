@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/domye/campus/internal/client"
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
@@ -76,7 +75,7 @@ func (g *flowGatewayStub) GetLocation(ctx context.Context, cookies map[string]st
 	return "", nil
 }
 
-var _ client.VpnCasGateway = (*flowGatewayStub)(nil)
+var _ vpncasApp.VpnCasGateway = (*flowGatewayStub)(nil)
 
 // memSysCredRepo 内存凭证仓库，模拟 Redis SysCredentialRepo 的 Token/UpdatedAt 语义。
 type memSysCredRepo struct {
@@ -149,7 +148,7 @@ func (m *memSysCredRepo) inject(userID, sysCode string, c *extSysUserCache.SysCr
 var _ extSysUserCache.SysCredentialRepoInterface = (*memSysCredRepo)(nil)
 
 // newTestVPNService 用真实构造器组装 VPN core，并返回 jwxt 适配器。
-func newTestVPNService(stub client.VpnCasGateway, repo extSysUserCache.SysCredentialRepoInterface) (*vpncasApp.Service, *JwxtAdapter) {
+func newTestVPNService(stub vpncasApp.VpnCasGateway, repo extSysUserCache.SysCredentialRepoInterface) (*vpncasApp.Service, *JwxtAdapter) {
 	svc := vpncasApp.NewService(stub, nil, nil, repo)
 	return svc, NewJwxtAdapter(svc)
 }

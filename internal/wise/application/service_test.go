@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
+	"github.com/domye/campus/internal/vpncas/cas"
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/operationoutcome"
@@ -73,7 +73,7 @@ func (c *stubCASLoginer) LoginByCAS(ctx context.Context, username, password, ser
 	return c.loginFunc(ctx, username, password, serviceURL)
 }
 
-var _ client.CASLoginer = (*stubCASLoginer)(nil)
+var _ cas.CASLoginer = (*stubCASLoginer)(nil)
 
 // stubExtUserRepo 外部系统用户仓库替身，仅使用 GetSysUserByUserID。
 type stubExtUserRepo struct {

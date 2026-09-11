@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/domye/campus/internal/client"
+	"github.com/domye/campus/pkg/mail"
 	userDB "github.com/domye/campus/storage/database/user"
 )
 
@@ -40,7 +40,7 @@ func (s *Scheduler) executeElectricity(ctx context.Context, cfg userDB.UserTaskS
 		return fmt.Errorf("获取宿舍绑定失败: %w", err)
 	}
 
-	if err := s.mailGW.Send(ctx, client.MailMessage{
+	if err := s.mailGW.Send(ctx, mail.Message{
 		To:          []string{*user.Email},
 		Subject:     "口袋安工大 · 电费低余额提醒",
 		Body:        s.renderElectricityBody(user, dorm, balance, airThreshold, roomThreshold),

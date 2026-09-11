@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
+	"github.com/domye/campus/internal/vpncas/cas"
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
@@ -41,12 +41,12 @@ type Service struct {
 	client       WiseGateway
 	sessionCache wiseCache.SessionCacheRepoInterface
 	sysCredRepo  extSysUserCache.SysCredentialRepoInterface
-	casLoginer   client.CASLoginer
+	casLoginer   cas.CASLoginer
 	credResolver *credential.Resolver
 }
 
 // NewService 创建 88wise 服务
-func NewService(client WiseGateway, sessionCache wiseCache.SessionCacheRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface, casLoginer client.CASLoginer, credResolver *credential.Resolver) *Service {
+func NewService(client WiseGateway, sessionCache wiseCache.SessionCacheRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface, casLoginer cas.CASLoginer, credResolver *credential.Resolver) *Service {
 	return &Service{
 		client:       client,
 		sessionCache: sessionCache,

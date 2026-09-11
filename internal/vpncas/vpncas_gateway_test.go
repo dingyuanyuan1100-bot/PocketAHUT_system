@@ -83,7 +83,7 @@ func TestVpnCasLoginFlowSuccess(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "ticket-xyz", cookies["wengine_vpn_ticket_cas"])
-	assert.Equal(t, client.VpnUpstreamIPDefault, cookies["wrdvpn_upstream_ip"])
+	assert.Equal(t, vpncasDomain.VpnUpstreamIPDefault, cookies["wrdvpn_upstream_ip"])
 	assert.Equal(t, "0", cookies["show_vpn"])
 }
 
@@ -105,7 +105,7 @@ func TestVpnCasLoginFlowCaptchaRequired(t *testing.T) {
 
 	_, err := c.LoginFlow(context.Background(), "20260001", "secret")
 
-	require.ErrorIs(t, err, client.ErrCaptchaRequired)
+	require.ErrorIs(t, err, vpncasDomain.ErrCaptchaRequired)
 }
 
 // TestVpnCasLoginFlowBadCredentials 账号密码错误时透传 CAS 错误消息。
@@ -242,4 +242,3 @@ func TestVpnCasGetLocation(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "https://vpncas.ahut.edu.cn/login?ticket=ST-9", loc)
 }
-

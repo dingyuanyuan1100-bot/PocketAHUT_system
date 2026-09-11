@@ -43,7 +43,7 @@ func newRoutingClient(t *testing.T, srv *httptest.Server) *resty.Client {
 		},
 	}
 	t.Cleanup(tr.CloseIdleConnections)
-	return resty.New().SetTransport(tr).SetTimeout(5 * time.Second)
+	return resty.New().SetBaseURL("http://libwx.ahut.edu.cn/m/weixin").SetTransport(tr).SetTimeout(5 * time.Second)
 }
 
 const (

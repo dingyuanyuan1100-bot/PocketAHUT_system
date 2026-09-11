@@ -52,7 +52,7 @@ func TestSearchBooks_Success(t *testing.T) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write([]byte(searchHTML))
 	}))
-	svc := NewService(resty.New().SetTransport(testutil.NewRoutingTransport(t, srv)).SetTimeout(5 * time.Second))
+	svc := NewService(resty.New().SetBaseURL("http://libwx.ahut.edu.cn/m/weixin").SetTransport(testutil.NewRoutingTransport(t, srv)).SetTimeout(5 * time.Second))
 
 	resp, err := svc.SearchBooks("go", 2)
 
@@ -71,7 +71,7 @@ func TestSearchBooks_Success(t *testing.T) {
 
 // TestSearchBooks_UpstreamError 上游请求失败时返回 UPSTREAM_ERROR。
 func TestSearchBooks_UpstreamError(t *testing.T) {
-	svc := NewService(resty.New().SetTransport(testutil.ErrRoundTripper{}).SetTimeout(5 * time.Second))
+	svc := NewService(resty.New().SetBaseURL("http://libwx.ahut.edu.cn/m/weixin").SetTransport(testutil.ErrRoundTripper{}).SetTimeout(5 * time.Second))
 
 	_, err := svc.SearchBooks("go", 1)
 
@@ -88,7 +88,7 @@ func TestGetBookDetail_Success(t *testing.T) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write([]byte(detailHTML))
 	}))
-	svc := NewService(resty.New().SetTransport(testutil.NewRoutingTransport(t, srv)).SetTimeout(5 * time.Second))
+	svc := NewService(resty.New().SetBaseURL("http://libwx.ahut.edu.cn/m/weixin").SetTransport(testutil.NewRoutingTransport(t, srv)).SetTimeout(5 * time.Second))
 
 	detail, err := svc.GetBookDetail("1001")
 
@@ -107,7 +107,7 @@ func TestGetBookDetail_Success(t *testing.T) {
 
 // TestGetBookDetail_UpstreamError 上游请求失败时返回 UPSTREAM_ERROR。
 func TestGetBookDetail_UpstreamError(t *testing.T) {
-	svc := NewService(resty.New().SetTransport(testutil.ErrRoundTripper{}).SetTimeout(5 * time.Second))
+	svc := NewService(resty.New().SetBaseURL("http://libwx.ahut.edu.cn/m/weixin").SetTransport(testutil.ErrRoundTripper{}).SetTimeout(5 * time.Second))
 
 	_, err := svc.GetBookDetail("1001")
 

@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/vpncas/cas"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/ttlcache"
@@ -99,7 +98,7 @@ func (s *syncGatewayStub) GetLocation(context.Context, map[string]string, string
 	return "", nil
 }
 
-var _ client.VpnCasGateway = (*syncGatewayStub)(nil)
+var _ VpnCasGateway = (*syncGatewayStub)(nil)
 
 // fakeSysCredRepo 凭证仓库替身，仅用于避免缓存命中测试触碰真实 Redis。
 type fakeSysCredRepo struct{}

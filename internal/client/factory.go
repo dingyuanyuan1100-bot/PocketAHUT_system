@@ -5,18 +5,19 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/domye/campus/pkg/mail"
 	"github.com/go-resty/resty/v2"
 )
 
 type ClientFactory struct {
 	sharedTransport *http.Transport
-	mailGateway     MailGateway
+	mailGateway     mail.Gateway
 	proxyURL        string
 	dormBasicAuth   string
 }
 
 func NewClientFactory(sharedTransport *http.Transport, proxyURL, dormBasicAuth string) (*ClientFactory, error) {
-	mailGateway, err := NewMailClient()
+	mailGateway, err := mail.NewGateway()
 	if err != nil {
 		return nil, err
 	}
@@ -69,15 +70,11 @@ func (f *ClientFactory) NewWiseClient() WiseClient {
 	return NewWiseClient(f.SharedTransport())
 }
 
-func (f *ClientFactory) NewCasClient(loginURL string) *CasClient {
-	return NewCasClient(f.SharedTransport(), loginURL)
-}
-
 func (f *ClientFactory) NewElectricityClient(credStore ElectricityCredStore, username, password string) ElectricityClient {
 	return NewElectricityClient(f.SharedTransport(), credStore, f.proxyURL, username, password)
 }
 
-func (f *ClientFactory) MailClient() MailGateway {
+func (f *ClientFactory) MailClient() mail.Gateway {
 	if f == nil {
 		return nil
 	}

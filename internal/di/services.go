@@ -6,24 +6,25 @@ import (
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/shared"
-	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/internal/vpncas"
+	vpncasApp "github.com/domye/campus/internal/vpncas/application"
+	"github.com/domye/campus/internal/vpncas/cas"
 	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
 
+	"github.com/domye/campus/config"
+	chaoxingApp "github.com/domye/campus/internal/chaoxing/application"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
-	chaoxingApp "github.com/domye/campus/internal/chaoxing/application"
-	networkApp "github.com/domye/campus/internal/network/application"
 	"github.com/domye/campus/internal/mail"
-	"github.com/domye/campus/config"
+	networkApp "github.com/domye/campus/internal/network/application"
 )
 
 // SharedServices holds cross-module services constructed once.
 type SharedServices struct {
 	// Protocol-level services
 	CredResolver *credential.Resolver
-	CasClient    *client.CasClient
+	CasClient    *cas.CasClient
 	VpnCasSvc    *vpncasApp.Service
 
 	// Business-level services (shared across modules)
@@ -48,7 +49,7 @@ func BuildSharedServices(
 	proxyURL := cfg.Client.HTTPProxy
 
 	// Protocol-level
-	casClient := clientFactory.NewCasClient("https://cas.paas.ahut.edu.cn/cas/login")
+	casClient := cas.NewCasClient(clientFactory.SharedTransport(), "https://cas.paas.ahut.edu.cn/cas/login")
 	vpnCasSvc := vpncasApp.NewService(
 		vpncas.NewVpnCasClient(clientFactory.SharedTransport(), proxyURL),
 		casClient,
@@ -97,10 +98,10 @@ func BuildSharedServices(
 	networkSvc := networkApp.NewService(drComAdapter, credResolver, sysCredRepo)
 
 	return &SharedServices{
-		CredResolver: credResolver,
-		CasClient:    casClient,
-		VpnCasSvc:    vpnCasSvc,
-		MailSvc:      mailSvc,
+		CredResolver:   credResolver,
+		CasClient:      casClient,
+		VpnCasSvc:      vpnCasSvc,
+		MailSvc:        mailSvc,
 		DormSvc:        dormSvc,
 		ElectricitySvc: electricitySvc,
 		JwxtSvc:        jwxtSvc,

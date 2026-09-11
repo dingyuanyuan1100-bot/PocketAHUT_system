@@ -3,6 +3,7 @@ package interfaces
 import (
 	"github.com/gin-gonic/gin"
 
+	chaoxingDomain "github.com/domye/campus/internal/chaoxing/domain"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/response"
 )
@@ -22,7 +23,7 @@ func NewHandler(svc service) *Handler {
 // @Description 获取已绑定学习通账号的所有课程列表
 // @Tags 学习通
 // @Security BearerAuth
-// @Success 200 {object} response.Response{data=application.CoursesResponse}
+// @Success 200 {object} response.Response{data=chaoxingDomain.CoursesResponse}
 // @Failure 401 {object} response.Response "未登录"
 // @Failure 400 {object} response.Response "未绑定或获取失败"
 // @Router /chaoxing/courses [get]
@@ -37,6 +38,8 @@ func (h *Handler) GetCourses(c *gin.Context) {
 		response.FailUpstream(c, err, "获取课程列表失败")
 		return
 	}
+	// 显式引用 chaoxingDomain.CoursesResponse 以便 swag 解析注释中的类型引用
+	var _ *chaoxingDomain.CoursesResponse = result
 	response.Success(c, result)
 }
 
@@ -45,7 +48,7 @@ func (h *Handler) GetCourses(c *gin.Context) {
 // @Description 获取已绑定学习通账号的全部课程作业（含已提交和未提交）
 // @Tags 学习通
 // @Security BearerAuth
-// @Success 200 {object} response.Response{data=application.WorksResponse}
+// @Success 200 {object} response.Response{data=chaoxingDomain.WorksResponse}
 // @Failure 401 {object} response.Response "未登录"
 // @Failure 400 {object} response.Response "未绑定或获取失败"
 // @Router /chaoxing/works [get]
@@ -68,7 +71,7 @@ func (h *Handler) GetWorks(c *gin.Context) {
 // @Description 获取已绑定学习通账号的未完成作业列表（过滤已提交和已批阅）
 // @Tags 学习通
 // @Security BearerAuth
-// @Success 200 {object} response.Response{data=application.WorksResponse}
+// @Success 200 {object} response.Response{data=chaoxingDomain.WorksResponse}
 // @Failure 401 {object} response.Response "未登录"
 // @Failure 400 {object} response.Response "未绑定或获取失败"
 // @Router /chaoxing/unfinished [get]
@@ -94,7 +97,7 @@ func (h *Handler) GetUnfinished(c *gin.Context) {
 // @Param courseId query string true "课程 ID"
 // @Param classId query string true "班级 ID"
 // @Param cpi query string true "课程个人标识"
-// @Success 200 {object} response.Response{data=application.CourseWorkDetail}
+// @Success 200 {object} response.Response{data=chaoxingDomain.CourseWorkDetail}
 // @Failure 401 {object} response.Response "未登录"
 // @Failure 400 {object} response.Response "参数错误或未绑定"
 // @Router /chaoxing/course-works [get]
@@ -110,5 +113,7 @@ func (h *Handler) GetCourseWorks(c *gin.Context) {
 		response.FailUpstream(c, err, "获取课程作业失败")
 		return
 	}
+	// 显式引用 chaoxingDomain.CourseWorkDetail 以便 swag 解析注释中的类型引用
+	var _ *chaoxingDomain.CourseWorkDetail = result
 	response.Success(c, result)
 }

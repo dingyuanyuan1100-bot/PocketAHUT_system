@@ -7,16 +7,15 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/mail"
 	"github.com/domye/campus/internal/shared"
-	"github.com/go-redis/redis/v8"
-	"github.com/stretchr/testify/require"
+	pkgmail "github.com/domye/campus/pkg/mail"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	userDB "github.com/domye/campus/storage/database/user"
 	storageRedis "github.com/domye/campus/storage/redis"
 	mailStorage "github.com/domye/campus/storage/redis/mail"
-
+	"github.com/go-redis/redis/v8"
+	"github.com/stretchr/testify/require"
 )
 
 // ---------- 测试替身 ----------
@@ -42,16 +41,16 @@ func (r *stubRecorder) lastLogin() *shared.LoginParams {
 
 // stubUserRepo 可编程行为的用户仓储替身；未设置的钩子返回零值，不触碰真实 DB。
 type stubUserRepo struct {
-	onCreateUser         func(ctx context.Context, user *userDB.User) error
-	onGetUserByUsername  func(ctx context.Context, username string) (*userDB.User, error)
-	onGetUserByID        func(ctx context.Context, id string) (*userDB.User, error)
-	onGetUserByEmail     func(ctx context.Context, email string) (*userDB.User, error)
-	onGetUserByWeChatID  func(ctx context.Context, wechatID string) (*userDB.User, error)
-	onUpdateLastLogin    func(ctx context.Context, userID int, lastLoginAt int64) error
-	onUpdateWeChatID     func(ctx context.Context, userID int, wechatID *string) error
-	onUpdateProfile      func(ctx context.Context, userID int, updates map[string]any) error
-	onUpdatePassword     func(ctx context.Context, userID int, hashedPassword string) error
-	onUpdateEmail        func(ctx context.Context, userID int, email *string) error
+	onCreateUser        func(ctx context.Context, user *userDB.User) error
+	onGetUserByUsername func(ctx context.Context, username string) (*userDB.User, error)
+	onGetUserByID       func(ctx context.Context, id string) (*userDB.User, error)
+	onGetUserByEmail    func(ctx context.Context, email string) (*userDB.User, error)
+	onGetUserByWeChatID func(ctx context.Context, wechatID string) (*userDB.User, error)
+	onUpdateLastLogin   func(ctx context.Context, userID int, lastLoginAt int64) error
+	onUpdateWeChatID    func(ctx context.Context, userID int, wechatID *string) error
+	onUpdateProfile     func(ctx context.Context, userID int, updates map[string]any) error
+	onUpdatePassword    func(ctx context.Context, userID int, hashedPassword string) error
+	onUpdateEmail       func(ctx context.Context, userID int, email *string) error
 }
 
 func (s *stubUserRepo) CreateUser(ctx context.Context, user *userDB.User) error {
@@ -190,10 +189,10 @@ var _ userDB.UserSessionRepoInterface = (*stubSessionRepo)(nil)
 
 // stubExtSysUserRepo 可编程行为的外部系统绑定仓储替身。
 type stubExtSysUserRepo struct {
-	onGetByUserID   func(ctx context.Context, userID, sysCode string) (*extSysUserDB.SysUser, error)
-	onDelete        func(ctx context.Context, userID, sysCode string) error
-	onListByUserID  func(ctx context.Context, userID string) ([]extSysUserDB.SysUser, error)
-	onUpdateVpn     func(ctx context.Context, userID, sysCode string, enabled *bool) error
+	onGetByUserID  func(ctx context.Context, userID, sysCode string) (*extSysUserDB.SysUser, error)
+	onDelete       func(ctx context.Context, userID, sysCode string) error
+	onListByUserID func(ctx context.Context, userID string) ([]extSysUserDB.SysUser, error)
+	onUpdateVpn    func(ctx context.Context, userID, sysCode string, enabled *bool) error
 }
 
 func (s *stubExtSysUserRepo) GetSysUserByUserID(ctx context.Context, userID, sysCode string) (*extSysUserDB.SysUser, error) {
@@ -239,10 +238,10 @@ var _ extSysUserDB.ExtUserRepoInterface = (*stubExtSysUserRepo)(nil)
 // stubMailGateway 不真正发信的邮件网关替身。
 type stubMailGateway struct{}
 
-func (g *stubMailGateway) Send(ctx context.Context, message client.MailMessage) error { return nil }
-func (g *stubMailGateway) Close(ctx context.Context) error                            { return nil }
+func (g *stubMailGateway) Send(ctx context.Context, message pkgmail.Message) error { return nil }
+func (g *stubMailGateway) Close(ctx context.Context) error                         { return nil }
 
-var _ client.MailGateway = (*stubMailGateway)(nil)
+var _ pkgmail.Gateway = (*stubMailGateway)(nil)
 
 // ---------- 邮件服务构造（miniredis 提供真实验证码存储） ----------
 

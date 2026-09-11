@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/domye/campus/internal/client"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
+	"github.com/domye/campus/pkg/mail"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"
 )
@@ -38,7 +38,7 @@ type stubMailGateway struct {
 	calls int
 }
 
-func (g *stubMailGateway) Send(context.Context, client.MailMessage) error {
+func (g *stubMailGateway) Send(context.Context, mail.Message) error {
 	g.calls++
 	return g.err
 }

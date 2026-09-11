@@ -2,8 +2,10 @@ package domain
 
 // VPN 网关与内部系统常量（避免魔法字符串散落）
 const (
-	// VpnCasBaseURL VPN 网关基础地址（唯一数据源，client 包经别名引用）
+	// VpnCasBaseURL VPN 网关基础地址（唯一数据源）
 	VpnCasBaseURL = "https://vpncas.ahut.edu.cn"
+	// VpnUpstreamIPDefault 默认 VPN 上游 IP（wrdvpn_upstream_ip cookie 兜底值）
+	VpnUpstreamIPDefault = "10.83.0.3"
 	// JwxtHost jwxt 教务系统内部域名
 	JwxtHost = "jwxt.ahut.edu.cn"
 	// JwxtScheme jwxt 内部协议（VPN 网关按 http 发布）

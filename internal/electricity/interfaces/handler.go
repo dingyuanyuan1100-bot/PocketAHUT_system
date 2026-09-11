@@ -23,7 +23,7 @@ func NewHandler(svc service) *Handler {
 // @Description 根据用户绑定的宿舍查询电费余额
 // @Tags 电费
 // @Security BearerAuth
-// @Success 200 {object} response.Response{data=application.BalanceResult}
+// @Success 200 {object} response.Response{data=elecDomain.ElectricityBalanceResult}
 // @Failure 400 {object} response.Response "查询失败"
 // @Failure 401 {object} response.Response "未登录"
 // @Router /electricity/balance [get]

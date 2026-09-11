@@ -6,8 +6,8 @@ import (
 	"maps"
 	"time"
 
-	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
+	"github.com/domye/campus/internal/vpncas/cas"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
@@ -20,8 +20,8 @@ import (
 // Service VPN 核心业务层，仅负责会话管理、Cookie 同步、凭证持久化、代理请求编排。
 // 外部系统登录逻辑由各 adapter 封装，Service 不包含任何外部系统语义。
 type Service struct {
-	vpnClient    client.VpnCasGateway
-	casClient    client.CASLoginer
+	vpnClient    VpnCasGateway
+	casClient    cas.CASLoginer
 	loginGroup   singleflight.Group
 	credResolver *credential.Resolver
 
@@ -38,7 +38,7 @@ type Service struct {
 const cookieSyncCacheTTL = 30 * time.Second
 
 // NewService 创建 VPN 网关业务服务
-func NewService(c client.VpnCasGateway, casClient client.CASLoginer, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
+func NewService(c VpnCasGateway, casClient cas.CASLoginer, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
 	return &Service{
 		vpnClient:    c,
 		casClient:    casClient,
@@ -219,7 +219,7 @@ func (s *Service) storeCookieSync(key string, synced map[string]string) {
 // doCookieSync 实际执行一次 Cookie 同步（不含缓存与并发合并）。
 func (s *Service) doCookieSync(ctx context.Context, userID, account, password string, cookies map[string]string, host, scheme, path string) map[string]string {
 	if _, ok := cookies["wrdvpn_upstream_ip"]; !ok {
-		cookies["wrdvpn_upstream_ip"] = client.VpnUpstreamIPDefault
+		cookies["wrdvpn_upstream_ip"] = vpncasDomain.VpnUpstreamIPDefault
 	}
 	s.vpnClient.TriggerSession(ctx, cookies, host, scheme)
 

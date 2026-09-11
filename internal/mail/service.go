@@ -11,10 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/pkg/mail"
 	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/mail"
 	"github.com/domye/campus/storage/database/user"
 	mailStorage "github.com/domye/campus/storage/redis/mail"
 )
@@ -43,7 +42,7 @@ var (
 // Service 邮箱验证码服务
 type Service struct {
 	cfg         *config.Config
-	mailGateway client.MailGateway
+	mailGateway mail.Gateway
 	userRepo    user.UserRepo
 	cacheRepo   mailStorage.CacheRepoInterface
 	tmpl        *htmltemplate.Template
@@ -73,7 +72,7 @@ func (s *Service) getVerificationCode(ctx context.Context, key string) (string, 
 }
 
 // NewService 创建邮箱验证码服务
-func NewService(cfg *config.Config, mailGateway client.MailGateway, verificationCodeTemplate []byte, cacheRepo mailStorage.CacheRepoInterface, userRepo user.UserRepo) (*Service, error) {
+func NewService(cfg *config.Config, mailGateway mail.Gateway, verificationCodeTemplate []byte, cacheRepo mailStorage.CacheRepoInterface, userRepo user.UserRepo) (*Service, error) {
 	if mailGateway == nil {
 		return nil, fmt.Errorf("mail gateway 未初始化")
 	}
@@ -159,7 +158,7 @@ func (s *Service) sendVerificationCode(ctx context.Context, codeKey, rateLimitKe
 		return fmt.Errorf("渲染验证码邮件模板失败: %w", err)
 	}
 
-	err = s.mailGateway.Send(ctx, client.MailMessage{
+	err = s.mailGateway.Send(ctx, mail.Message{
 		To:          []string{email},
 		Subject:     s.subject,
 		Body:        body,

@@ -1,15 +1,6 @@
-package client
+package application
 
-import (
-	"context"
-	"errors"
-)
-
-// ErrCaptchaRequired 验证码已启用，需要在浏览器中完成登录
-var ErrCaptchaRequired = errors.New("验证码已启用，请在浏览器中完成登录")
-
-// VpnUpstreamIPDefault 默认 VPN 上游 IP（wrdvpn_upstream_ip cookie 兜底值）
-const VpnUpstreamIPDefault = "10.83.0.3"
+import "context"
 
 // VpnCasGateway VPN 网关 HTTP 客户端接口。
 type VpnCasGateway interface {

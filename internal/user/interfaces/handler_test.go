@@ -13,11 +13,11 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/mail"
 	"github.com/domye/campus/internal/shared"
 	userApp "github.com/domye/campus/internal/user/application"
 	"github.com/domye/campus/middleware"
+	pkgmail "github.com/domye/campus/pkg/mail"
 	"github.com/domye/campus/pkg/password"
 	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
 	userDB "github.com/domye/campus/storage/database/user"
@@ -235,10 +235,10 @@ var _ extSysUserDB.ExtUserRepoInterface = (*stubExtSysUserRepo)(nil)
 // stubMailGateway 不真正发信的邮件网关替身。
 type stubMailGateway struct{}
 
-func (g *stubMailGateway) Send(context.Context, client.MailMessage) error { return nil }
-func (g *stubMailGateway) Close(context.Context) error                    { return nil }
+func (g *stubMailGateway) Send(context.Context, pkgmail.Message) error { return nil }
+func (g *stubMailGateway) Close(context.Context) error                 { return nil }
 
-var _ client.MailGateway = (*stubMailGateway)(nil)
+var _ pkgmail.Gateway = (*stubMailGateway)(nil)
 
 // newMailService 构造基于 miniredis 的真实 *mail.Service 与共享 cacheRepo。
 // 说明：mail.Service 的 codeStore 为未导出字段，只能走真实 redis 实现（设计允许 miniredis 承载）。
