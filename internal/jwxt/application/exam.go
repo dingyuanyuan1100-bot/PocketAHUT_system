@@ -34,62 +34,72 @@ func (s *Service) GetJwxtExamSchedule(ctx context.Context, userID string, params
 	return results, nil
 }
 
+// examResp 一路考试查询的结果。
+type examResp struct {
+	body []byte
+	err  error
+}
+
+// runExamQuery 在 gopool 中执行一次考试查询，结果写入带缓冲 channel；
+// ctx 取消时放弃写入（缓冲区为 1，不会阻塞协程）。
+func runExamQuery(ctx context.Context, ch chan<- examResp, fn func() ([]byte, error)) {
+	gopool.Go(func() {
+		body, err := fn()
+		select {
+		case ch <- examResp{body, err}:
+		case <-ctx.Done():
+		}
+	})
+}
+
+// awaitExamResp 有界等待一路查询结果：ctx 超时/取消时立即返回其错误。
+func awaitExamResp(ctx context.Context, ch <-chan examResp) (examResp, error) {
+	select {
+	case r := <-ch:
+		return r, nil
+	case <-ctx.Done():
+		return examResp{}, ctx.Err()
+	}
+}
+
 // fetchExamSchedules 并发拉取正考和补考安排并解析
 func (s *Service) fetchExamSchedules(ctx context.Context, userID string, semester string) ([]JwxtExamScheduleResponse, error) {
 	// 加超时防止上游卡死
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
-	type examResp struct {
-		body []byte
-		err  error
-	}
 	chC := make(chan examResp, 1)
 	chD := make(chan examResp, 1)
-	gopool.Go(func() {
-		body, err := s.JwxtRequest(ctx, userID, "GET", "/xsks/xsksap_list", map[string]string{"xnxqid": semester})
-		select {
-		case chC <- examResp{body, err}:
-		case <-ctx.Done():
-		}
+	runExamQuery(ctx, chC, func() ([]byte, error) {
+		return s.JwxtRequest(ctx, userID, "GET", "/xsks/xsksap_list", map[string]string{"xnxqid": semester})
 	})
-	gopool.Go(func() {
-		body, err := s.JwxtRequest(ctx, userID, "GET", "/xsks/xsstk_list", map[string]string{"xnxqid": semester})
-		select {
-		case chD <- examResp{body, err}:
-		case <-ctx.Done():
-		}
+	runExamQuery(ctx, chD, func() ([]byte, error) {
+		return s.JwxtRequest(ctx, userID, "GET", "/xsks/xsstk_list", map[string]string{"xnxqid": semester})
 	})
 
 	// 有界等待两个并发查询：ctx 超时/取消时立即返回，避免无限阻塞。
-	var rC, rD examResp
-	select {
-	case rC = <-chC:
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	// 提前返回会触发 defer cancel，让另一路协程尽快退出。
+	rC, err := awaitExamResp(ctx, chC)
+	if err != nil {
+		return nil, err
 	}
 	if rC.err != nil {
-		cancel()
 		return nil, rC.err
 	}
-	select {
-	case rD = <-chD:
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	rD, err := awaitExamResp(ctx, chD)
+	if err != nil {
+		return nil, err
 	}
 	if rD.err != nil {
-		cancel()
 		return nil, rD.err
 	}
 
 	rCList, errC := parser.ParseExamScheduleBytes(rC.body, domain.CExamSchedule)
 	if errC != nil {
-		cancel()
 		return nil, errC
 	}
 	rDList, errD := parser.ParseExamScheduleBytes(rD.body, domain.DExamSchedule)
 	if errD != nil {
-		cancel()
 		return nil, errD
 	}
 	return append(rCList, rDList...), nil

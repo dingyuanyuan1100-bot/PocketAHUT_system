@@ -67,6 +67,8 @@ func (c *JwxtClient) loginDirect(ctx context.Context, sysUserAccount, pwd string
 	jar, _ := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
 	loginClient := httputil.NewLoginClient(constants.JwxtBaseURL, c.transport, c.proxyURL, httputil.DefaultHTTPTimeout, jar, map[string]string{"User-Agent": constants.UA, "Content-Type": "application/x-www-form-urlencoded"})
 
+	baseURL, _ := url.Parse(constants.JwxtBaseURL)
+
 	var sessionID string
 	for attempt := range 2 {
 		resp, err := loginClient.R().SetContext(ctx).
@@ -87,13 +89,7 @@ func (c *JwxtClient) loginDirect(ctx context.Context, sysUserAccount, pwd string
 		}
 
 		if strings.Contains(resp.RawResponse.Request.URL.String(), "xsMain.jsp") {
-			baseURL, _ := url.Parse(constants.JwxtBaseURL)
-			for _, cookie := range jar.Cookies(baseURL) {
-				if cookie.Name == constants.JwxtCookieSession {
-					sessionID = cookie.Value
-					break
-				}
-			}
+			sessionID = extractSessionID(jar, baseURL)
 			if sessionID != "" {
 				break
 			}
@@ -108,12 +104,27 @@ func (c *JwxtClient) loginDirect(ctx context.Context, sysUserAccount, pwd string
 		return nil, errors.New("未获取到 session")
 	}
 
-	baseURL, _ := url.Parse(constants.JwxtBaseURL)
-	result := make(map[string]string, len(jar.Cookies(baseURL)))
+	return collectCookies(jar, baseURL), nil
+}
+
+// extractSessionID 从 cookie jar 中取出 jwxt 会话 Cookie 值；缺失返回空串。
+func extractSessionID(jar *cookiejar.Jar, baseURL *url.URL) string {
 	for _, cookie := range jar.Cookies(baseURL) {
+		if cookie.Name == constants.JwxtCookieSession {
+			return cookie.Value
+		}
+	}
+	return ""
+}
+
+// collectCookies 把 cookie jar 中的 Cookie 展开为 name→value 映射。
+func collectCookies(jar *cookiejar.Jar, baseURL *url.URL) map[string]string {
+	cookies := jar.Cookies(baseURL)
+	result := make(map[string]string, len(cookies))
+	for _, cookie := range cookies {
 		result[cookie.Name] = cookie.Value
 	}
-	return result, nil
+	return result
 }
 
 func (c *JwxtClient) doDirect(ctx context.Context, cookies map[string]string, method, path string, params map[string]string) ([]byte, string, error) {

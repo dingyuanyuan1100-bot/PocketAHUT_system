@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/perf_metrics/domain"
+	perfdb "github.com/domye/campus/storage/database/perf_metrics"
 	perfredis "github.com/domye/campus/storage/redis/perf_metrics"
 )
 
@@ -24,17 +25,7 @@ func (s *Service) QueryHourlySummary(ctx context.Context) (*domain.HourlySummary
 	// 按 path + hour 聚合
 	m := make(map[pathHour]counters)
 	for _, row := range dbRows {
-		if row.Dimension != "path" {
-			continue
-		}
-		hour := row.BucketTs - (row.BucketTs % 3600)
-		k := pathHour{path: row.Name, hour: hour}
-		c := m[k]
-		c.requestCount += row.RequestCount
-		c.successCount += row.SuccessCount
-		c.errorCount += row.ErrorCount
-		c.totalLatencyMs += row.TotalLatencyMs
-		m[k] = c
+		accumulateHourlyRow(m, row)
 	}
 
 	// 合并当前活跃桶（Redis 未落盘部分）
@@ -43,10 +34,41 @@ func (s *Service) QueryHourlySummary(ctx context.Context) (*domain.HourlySummary
 		mergeHourlyRedis(ctx, s.redisRepo, "path", currentBucket, m)
 	}
 
-	// 按 path 汇总（totalLatency 单独累加，避免复用 AvgLatencyMs 字段承载中间态）
-	pathMap := make(map[string]*domain.HourlyPath)
-	totalLatency := make(map[string]int64)
-	var pathOrder []string
+	pathOrder, pathMap, totalLatency := buildHourlyPaths(m)
+
+	// 填充24小时桶 + 计算状态
+	hourStart := start.Unix() - (start.Unix() % 3600)
+	paths, respOk, respWarn, respErr := finalizeHourlyPaths(pathOrder, pathMap, totalLatency, s.getMonitoredPaths(), hourStart, end.Unix())
+
+	return &domain.HourlySummaryResponse{
+		TotalCount:   len(paths),
+		OkCount:      respOk,
+		WarningCount: respWarn,
+		ErrorCount:   respErr,
+		Paths:        paths,
+	}, nil
+}
+
+// accumulateHourlyRow 把一条 DB 行累加到 path+hour 聚合 map（仅 path 维度参与）。
+func accumulateHourlyRow(m map[pathHour]counters, row perfdb.PerfMetric) {
+	if row.Dimension != "path" {
+		return
+	}
+	hour := row.BucketTs - (row.BucketTs % 3600)
+	k := pathHour{path: row.Name, hour: hour}
+	c := m[k]
+	c.requestCount += row.RequestCount
+	c.successCount += row.SuccessCount
+	c.errorCount += row.ErrorCount
+	c.totalLatencyMs += row.TotalLatencyMs
+	m[k] = c
+}
+
+// buildHourlyPaths 按 path 汇总计数。totalLatency 单独累加，
+// 避免复用 AvgLatencyMs 字段承载中间态。
+func buildHourlyPaths(m map[pathHour]counters) (pathOrder []string, pathMap map[string]*domain.HourlyPath, totalLatency map[string]int64) {
+	pathMap = make(map[string]*domain.HourlyPath)
+	totalLatency = make(map[string]int64)
 	for k, c := range m {
 		if _, ok := pathMap[k.path]; !ok {
 			pathOrder = append(pathOrder, k.path)
@@ -64,15 +86,12 @@ func (s *Service) QueryHourlySummary(ctx context.Context) (*domain.HourlySummary
 			AvgLatencyMs: float64(avg(c.totalLatencyMs, c.requestCount)),
 		})
 	}
+	return pathOrder, pathMap, totalLatency
+}
 
-	// 填充24小时桶 + 计算状态
-	hourStart := start.Unix() - (start.Unix() % 3600)
-
-	// 获取监控路径备注作为展示名称
-	mpList := s.getMonitoredPaths()
-
-	var paths []domain.HourlyPath
-	var respOk, respWarn, respErr int
+// finalizeHourlyPaths 按 pathOrder 计算成功率/状态/备注，并把小时桶补齐为连续序列。
+// 返回状态计数供汇总响应使用。
+func finalizeHourlyPaths(pathOrder []string, pathMap map[string]*domain.HourlyPath, totalLatency map[string]int64, mpList []perfdb.MonitoredPath, hourStart, endUnix int64) (paths []domain.HourlyPath, respOk, respWarn, respErr int) {
 	for _, name := range pathOrder {
 		p := pathMap[name]
 		p.SuccessRate = calcRate(int64(p.SuccessCount), int64(p.RequestCount))
@@ -88,43 +107,44 @@ func (s *Service) QueryHourlySummary(ctx context.Context) (*domain.HourlySummary
 			p.Status = "error"
 			respErr++
 		}
-		// 通过通配符匹配获取备注
-		for _, mpp := range mpList {
-			if matchPath(p.Path, mpp.Path) {
-				p.Note = mpp.Note
-				break
-			}
-		}
-		hourMap := make(map[int64]domain.HourlyBucket, len(p.HourlyBuckets))
-		for _, b := range p.HourlyBuckets {
-			hourMap[b.Hour] = b
-		}
-
-		// 计算需要覆盖的整点桶数（从 hourStart 到当前小时末尾）
-		hourEnd := end.Unix()
-		hourEnd = hourEnd - (hourEnd % 3600) + 3600
-		numHours := int((hourEnd - hourStart) / 3600)
-
-		var fullBuckets []domain.HourlyBucket
-		for i := 0; i < numHours; i++ {
-			h := hourStart + int64(i)*3600
-			if b, ok := hourMap[h]; ok {
-				fullBuckets = append(fullBuckets, b)
-			} else {
-				fullBuckets = append(fullBuckets, domain.HourlyBucket{Hour: h})
-			}
-		}
-		p.HourlyBuckets = fullBuckets
+		p.Note = findPathNote(p.Path, mpList)
+		p.HourlyBuckets = fillHourlyBuckets(p.HourlyBuckets, hourStart, endUnix)
 		paths = append(paths, *p)
 	}
+	return paths, respOk, respWarn, respErr
+}
 
-	return &domain.HourlySummaryResponse{
-		TotalCount:   len(paths),
-		OkCount:      respOk,
-		WarningCount: respWarn,
-		ErrorCount:   respErr,
-		Paths:        paths,
-	}, nil
+// findPathNote 通过通配符匹配返回监控路径的备注；无匹配返回空串。
+func findPathNote(path string, mpList []perfdb.MonitoredPath) string {
+	for _, mpp := range mpList {
+		if matchPath(path, mpp.Path) {
+			return mpp.Note
+		}
+	}
+	return ""
+}
+
+// fillHourlyBuckets 把已有小时桶补齐为从 hourStart 到 hourEnd 的连续整点序列，空缺补零值桶。
+func fillHourlyBuckets(buckets []domain.HourlyBucket, hourStart, endUnix int64) []domain.HourlyBucket {
+	hourEnd := endUnix
+	hourEnd = hourEnd - (hourEnd % 3600) + 3600
+	numHours := int((hourEnd - hourStart) / 3600)
+
+	hourMap := make(map[int64]domain.HourlyBucket, len(buckets))
+	for _, b := range buckets {
+		hourMap[b.Hour] = b
+	}
+
+	full := make([]domain.HourlyBucket, 0, numHours)
+	for i := 0; i < numHours; i++ {
+		h := hourStart + int64(i)*3600
+		if b, ok := hourMap[h]; ok {
+			full = append(full, b)
+		} else {
+			full = append(full, domain.HourlyBucket{Hour: h})
+		}
+	}
+	return full
 }
 
 // mergeHourlyRedis 把当前活跃 Redis 桶合并到 hourly 聚合 map

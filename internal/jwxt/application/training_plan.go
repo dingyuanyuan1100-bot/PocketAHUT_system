@@ -42,25 +42,38 @@ func (s *Service) GetJwxtTrainingPlan(ctx context.Context, userID string, filter
 
 // filterItems 通用筛选逻辑
 func filterItems(items []JwxtTrainingPlanItem, filter JwxtTrainingPlanFilter) []JwxtTrainingPlanItem {
-	if filter.CourseSystem == "" && filter.CourseAttr == "" && filter.CourseName == "" && filter.Semester == "" {
+	if filter.isEmpty() {
 		return items
 	}
 	courseNameFilter := strings.ToLower(filter.CourseName)
 	var filtered []JwxtTrainingPlanItem
 	for _, item := range items {
-		if filter.CourseSystem != "" && item.CourseSystem != filter.CourseSystem {
-			continue
+		if itemMatchesFilter(item, filter, courseNameFilter) {
+			filtered = append(filtered, item)
 		}
-		if filter.CourseAttr != "" && item.CourseAttr != filter.CourseAttr {
-			continue
-		}
-		if filter.CourseName != "" && !strings.Contains(strings.ToLower(item.CourseName), courseNameFilter) {
-			continue
-		}
-		if filter.Semester != "" && item.Semester != filter.Semester {
-			continue
-		}
-		filtered = append(filtered, item)
 	}
 	return filtered
+}
+
+// isEmpty 判断筛选条件是否全部为空（此时无需过滤）。
+func (f JwxtTrainingPlanFilter) isEmpty() bool {
+	return f.CourseSystem == "" && f.CourseAttr == "" && f.CourseName == "" && f.Semester == ""
+}
+
+// itemMatchesFilter 判断单个条目是否满足全部非空筛选条件。
+// courseNameFilter 为已小写化的课程名关键字。
+func itemMatchesFilter(item JwxtTrainingPlanItem, filter JwxtTrainingPlanFilter, courseNameFilter string) bool {
+	if filter.CourseSystem != "" && item.CourseSystem != filter.CourseSystem {
+		return false
+	}
+	if filter.CourseAttr != "" && item.CourseAttr != filter.CourseAttr {
+		return false
+	}
+	if filter.CourseName != "" && !strings.Contains(strings.ToLower(item.CourseName), courseNameFilter) {
+		return false
+	}
+	if filter.Semester != "" && item.Semester != filter.Semester {
+		return false
+	}
+	return true
 }

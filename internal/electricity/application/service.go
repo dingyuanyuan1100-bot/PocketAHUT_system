@@ -83,6 +83,25 @@ func (s *Service) GetBalanceByUser(ctx context.Context, userID int) (*BalanceRes
 		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "房间号必须为3位数字")
 	}
 
+	airCh, roomCh := s.dispatchBalanceQueries(ctx, binding)
+
+	air, room, appErr := awaitBalanceResults(airCh, roomCh, s.queryTimeout)
+	if appErr != nil {
+		return nil, appErr
+	}
+	if air.err != nil {
+		return nil, air.err
+	}
+	if room.err != nil {
+		return nil, room.err
+	}
+
+	return &BalanceResult{AirRemainAmp: air.value, RoomRemainAmp: room.value}, nil
+}
+
+// dispatchBalanceQueries 并发发起空调（K）与照明两路余额查询。
+// 两路各自向缓冲为 1 的 channel 写结果，因此调用方超时后协程也不会阻塞。
+func (s *Service) dispatchBalanceQueries(ctx context.Context, binding *dormDB.DormBinding) (<-chan balanceQueryResult, <-chan balanceQueryResult) {
 	airCh := make(chan balanceQueryResult, 1)
 	roomCh := make(chan balanceQueryResult, 1)
 
@@ -96,11 +115,14 @@ func (s *Service) GetBalanceByUser(ctx context.Context, userID int) (*BalanceRes
 			return s.queryRemainAmp(ctx, binding.Xiaoqu, binding.LdID, binding.RoomNo, "")
 		})
 	})
+	return airCh, roomCh
+}
 
-	// 并行等待两个查询结果：任一先完成即先消费，整体延迟取 max(air, room) 而非串行累加。
-	var air, room balanceQueryResult
-	airDone, roomDone := false, false
-	deadline := time.After(s.queryTimeout)
+// awaitBalanceResults 并行等待两路结果：任一先完成即先消费，
+// 整体延迟取 max(air, room) 而非串行累加；超时返回 upstream 错误。
+func awaitBalanceResults(airCh, roomCh <-chan balanceQueryResult, timeout time.Duration) (air, room balanceQueryResult, appErr *apperror.AppError) {
+	var airDone, roomDone bool
+	deadline := time.After(timeout)
 	for !airDone || !roomDone {
 		select {
 		case air = <-airCh:
@@ -110,22 +132,10 @@ func (s *Service) GetBalanceByUser(ctx context.Context, userID int) (*BalanceRes
 		case <-deadline:
 			// 超时：已完成的直接使用，未完成的返回超时错误。
 			// 注意：超时后协程仍在 gopool 运行，但 channel 缓冲为 1，发送不会阻塞，无泄漏。
-			if !airDone {
-				return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "查询电费余额超时，请稍后重试")
-			}
-			if !roomDone {
-				return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "查询电费余额超时，请稍后重试")
-			}
+			return air, room, apperror.NewAppError(apperror.ErrCodeUpstreamError, "查询电费余额超时，请稍后重试")
 		}
 	}
-	if air.err != nil {
-		return nil, air.err
-	}
-	if room.err != nil {
-		return nil, room.err
-	}
-
-	return &BalanceResult{AirRemainAmp: air.value, RoomRemainAmp: room.value}, nil
+	return air, room, nil
 }
 
 // maxChargeAmount 单笔充值金额上限（元），防御性约束，平台页面允许自定义金额。

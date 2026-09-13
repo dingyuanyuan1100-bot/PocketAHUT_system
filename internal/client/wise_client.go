@@ -44,40 +44,20 @@ type wiseResponse struct {
 // doRequestWithOutcome 发起 API 请求，解析响应信封并校验 code。
 // mutation=true 时，只有越过 http.Client.Do dispatch 后无法判定结果的错误才标 UNKNOWN。
 func (c WiseClient) doRequestWithOutcome(ctx context.Context, method, path string, body any, cookies map[string]string, mutation bool) (*wiseResponse, error) {
-	var bodyReader *strings.Reader
-	if body != nil {
-		b, err := json.Marshal(body)
-		if err != nil {
-			return nil, fmt.Errorf("序列化请求体失败: %w", err)
-		}
-		bodyReader = strings.NewReader(string(b))
-	} else {
-		bodyReader = strings.NewReader("")
+	bodyReader, err := wiseRequestBody(body)
+	if err != nil {
+		return nil, err
 	}
 
-	fullURL := wiseBaseURL + path
-	req, err := http.NewRequestWithContext(ctx, method, fullURL, bodyReader)
+	req, err := http.NewRequestWithContext(ctx, method, wiseBaseURL+path, bodyReader)
 	if err != nil {
 		return nil, fmt.Errorf("创建请求失败: %w", err)
 	}
-
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "*/*")
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Linux; Android 16; MEIZU 20 Pro) AppleWebKit/537.36 Mobile Safari/537.36 SuperApp")
-	req.Header.Set("X-Requested-With", "com.supwisdom.AHUT")
-	req.Header.Set("Origin", "https://88wise.com")
-	req.Header.Set("Referer", "https://88wise.com/m/user/")
-	for name, value := range cookies {
-		req.AddCookie(&http.Cookie{Name: name, Value: value})
-	}
+	setWiseHeaders(req, cookies)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		dispatchErr := fmt.Errorf("请求失败: %w", err)
-		if mutation {
-			return nil, operationoutcome.MarkEffectUnknown(dispatchErr)
-		}
-		return nil, dispatchErr
+		return nil, operationoutcome.MarkIfMutation(fmt.Errorf("请求失败: %w", err), mutation)
 	}
 	defer resp.Body.Close()
 
@@ -87,16 +67,37 @@ func (c WiseClient) doRequestWithOutcome(ctx context.Context, method, path strin
 
 	var envelope wiseResponse
 	if err := json.NewDecoder(resp.Body).Decode(&envelope); err != nil {
-		decodeErr := fmt.Errorf("解析响应信封失败: %w", err)
-		if mutation {
-			return nil, operationoutcome.MarkEffectUnknown(decodeErr)
-		}
-		return nil, decodeErr
+		return nil, operationoutcome.MarkIfMutation(fmt.Errorf("解析响应信封失败: %w", err), mutation)
 	}
 	if envelope.Code != 0 {
 		return nil, &wiseDomain.WiseAPIError{Code: envelope.Code, Msg: envelope.Msg}
 	}
 	return &envelope, nil
+}
+
+// wiseRequestBody 把请求体序列化为 Body reader；body 为 nil 时返回空 reader。
+func wiseRequestBody(body any) (*strings.Reader, error) {
+	if body == nil {
+		return strings.NewReader(""), nil
+	}
+	b, err := json.Marshal(body)
+	if err != nil {
+		return nil, fmt.Errorf("序列化请求体失败: %w", err)
+	}
+	return strings.NewReader(string(b)), nil
+}
+
+// setWiseHeaders 设置 88wise 客户端固定的请求头与 Cookie。
+func setWiseHeaders(req *http.Request, cookies map[string]string) {
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "*/*")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Linux; Android 16; MEIZU 20 Pro) AppleWebKit/537.36 Mobile Safari/537.36 SuperApp")
+	req.Header.Set("X-Requested-With", "com.supwisdom.AHUT")
+	req.Header.Set("Origin", "https://88wise.com")
+	req.Header.Set("Referer", "https://88wise.com/m/user/")
+	for name, value := range cookies {
+		req.AddCookie(&http.Cookie{Name: name, Value: value})
+	}
 }
 
 func (c WiseClient) doRequest(ctx context.Context, method, path string, body any, cookies map[string]string) (*wiseResponse, error) {

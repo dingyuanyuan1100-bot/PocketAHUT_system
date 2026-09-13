@@ -45,33 +45,10 @@ func main() {
 	cfg := config.GetConfig()
 
 	logger.SysLog(constants.SystemName + " " + constants.AppVersion + " started")
-
-	if cfg.App.GinMode != "debug" {
-		gin.SetMode(gin.ReleaseMode)
-	}
-	if cfg.App.Debug {
-		logger.SysLog("以调试模式运行")
-	}
+	applyGinMode(cfg)
 
 	server := gin.New()
-
-	// 自定义 Panic 恢复中间件
-	server.Use(gin.CustomRecovery(func(c *gin.Context, err any) {
-		logger.SysLog(fmt.Sprintf("panic detected: method=%s path=%s error=%v", c.Request.Method, c.Request.URL.Path, err))
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": gin.H{
-				"message": "服务内部错误",
-				"type":    "campus_panic",
-			},
-		})
-	}))
-
-	// 注册中间件
-	server.Use(middleware.CORS())
-	server.Use(middleware.Gzip())
-	server.Use(middleware.RequestID())
-	server.Use(middleware.PoweredBy())
-	middleware.SetUpLogger(server)
+	registerMiddleware(server)
 
 	// 存储仓库
 	perfDBRepo := perfdb.NewRepo(db)
@@ -98,11 +75,7 @@ func main() {
 		logger.FatalLog("初始化客户端工厂失败: " + err.Error())
 		return
 	}
-	defer func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = clientFactory.Close(ctx)
-	}()
+	defer closeClientFactory(clientFactory)
 
 	// ---------- DI 装配 ----------
 
@@ -125,18 +98,10 @@ func main() {
 
 	// ---------- 路由注册 ----------
 
-	adminFS, err := httputil.NewCompressedEmbedFS(assets.AdminBuildFS, "web/admin/dist")
-	if err != nil {
-		logger.FatalLog("初始化 admin 前端文件系统失败: " + err.Error())
+	if err := mountFrontends(server, app); err != nil {
+		logger.FatalLog(err.Error())
 		return
 	}
-	statusFS, err := httputil.NewCompressedEmbedFS(assets.StatusBuildFS, "web/status/dist")
-	if err != nil {
-		logger.FatalLog("初始化 status 前端文件系统失败: " + err.Error())
-		return
-	}
-
-	router.SetRouter(server, app.Registrants, adminFS, statusFS)
 
 	// HTTP Server
 	port := strconv.Itoa(cfg.App.Port)
@@ -155,7 +120,7 @@ func main() {
 
 	gopool.Go(func() {
 		logger.SysLog("HTTP 服务器已启动，监听端口 " + port)
-		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.FatalLog("启动 HTTP 服务器失败: " + err.Error())
 		}
 	})
@@ -173,22 +138,8 @@ func main() {
 	// 通知所有后台 goroutine 退出（perf flush loop、scheduler 等）
 	close(shutdown)
 	// 确定性等待 perf flush loop 完成最终 flush（替代固定 sleep，避免数据丢失）
-	select {
-	case <-perfSvc.Done():
-		logger.SysLog("perf_metrics flush 已完成")
-	case <-time.After(15 * time.Second):
-		// 防御性兜底：DB/Redis 挂起时避免优雅关闭永久阻塞
-		logger.SysError("等待 perf_metrics flush 超时(15s)，继续关闭")
-	}
-	if app.SchedulerDone != nil {
-		select {
-		case <-app.SchedulerDone:
-			logger.SysLog("定时调度器已完成关闭")
-		case <-time.After(35 * time.Second):
-			// Scheduler 内部最多等待在途任务 30 秒，额外留出 finalization 余量。
-			logger.SysError("等待定时调度器关闭超时(35s)，继续关闭")
-		}
-	}
+	waitPerfFlush(perfSvc)
+	waitScheduler(app)
 
 	// Logger flush 剩余日志后关闭（clientFactory 由 defer 兜底关闭，Close 幂等；
 	// app.Logger 与全局 logger 是同一实例，只需一次 Stop）
@@ -196,6 +147,83 @@ func main() {
 	storageRedis.CloseRedis(redisClient)
 
 	logger.SysLog("HTTP 服务器已安全关闭")
+}
+
+// applyGinMode 按配置切换 Gin 运行模式并输出调试提示。
+func applyGinMode(cfg *config.Config) {
+	if cfg.App.GinMode != "debug" {
+		gin.SetMode(gin.ReleaseMode)
+	}
+	if cfg.App.Debug {
+		logger.SysLog("以调试模式运行")
+	}
+}
+
+// registerMiddleware 注册全局中间件：panic 恢复 + CORS/Gzip/RequestID/PoweredBy/日志。
+func registerMiddleware(server *gin.Engine) {
+	// 自定义 Panic 恢复中间件
+	server.Use(gin.CustomRecovery(func(c *gin.Context, err any) {
+		logger.SysLog(fmt.Sprintf("panic detected: method=%s path=%s error=%v", c.Request.Method, c.Request.URL.Path, err))
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": gin.H{
+				"message": "服务内部错误",
+				"type":    "campus_panic",
+			},
+		})
+	}))
+
+	server.Use(middleware.CORS())
+	server.Use(middleware.Gzip())
+	server.Use(middleware.RequestID())
+	server.Use(middleware.PoweredBy())
+	middleware.SetUpLogger(server)
+}
+
+// closeClientFactory 在进程退出前关闭所有上游连接。
+func closeClientFactory(factory *client.ClientFactory) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = factory.Close(ctx)
+}
+
+// mountFrontends 挂载 admin/status 内嵌前端资源，并注册全部业务路由。
+func mountFrontends(server *gin.Engine, app *di.Result) error {
+	adminFS, err := httputil.NewCompressedEmbedFS(assets.AdminBuildFS, "web/admin/dist")
+	if err != nil {
+		return fmt.Errorf("初始化 admin 前端文件系统失败: %w", err)
+	}
+	statusFS, err := httputil.NewCompressedEmbedFS(assets.StatusBuildFS, "web/status/dist")
+	if err != nil {
+		return fmt.Errorf("初始化 status 前端文件系统失败: %w", err)
+	}
+
+	router.SetRouter(server, app.Registrants, adminFS, statusFS)
+	return nil
+}
+
+// waitPerfFlush 等待 perf flush loop 完成最终 flush，超时则继续关闭。
+func waitPerfFlush(perfSvc *perfapp.Service) {
+	select {
+	case <-perfSvc.Done():
+		logger.SysLog("perf_metrics flush 已完成")
+	case <-time.After(15 * time.Second):
+		// 防御性兜底：DB/Redis 挂起时避免优雅关闭永久阻塞
+		logger.SysError("等待 perf_metrics flush 超时(15s)，继续关闭")
+	}
+}
+
+// waitScheduler 等待定时调度器完成在途任务，超时则继续关闭。
+func waitScheduler(app *di.Result) {
+	if app.SchedulerDone == nil {
+		return
+	}
+	select {
+	case <-app.SchedulerDone:
+		logger.SysLog("定时调度器已完成关闭")
+	case <-time.After(35 * time.Second):
+		// Scheduler 内部最多等待在途任务 30 秒，额外留出 finalization 余量。
+		logger.SysError("等待定时调度器关闭超时(35s)，继续关闭")
+	}
 }
 
 func InitResources() (*gorm.DB, *redis.Client, error) {

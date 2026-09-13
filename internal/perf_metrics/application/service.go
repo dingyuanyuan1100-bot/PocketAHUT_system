@@ -86,8 +86,8 @@ func (s *Service) flushLoop(shutdown <-chan struct{}) {
 // flushCompletedBuckets 将已完成的 Redis 桶刷入 DB。
 // 使用 delete-then-upsert 顺序防止因重试导致数据翻倍（B1 修复）。
 func (s *Service) flushCompletedBuckets() {
-	currentBucket := BucketStart(time.Now().Unix())
 	ctx := context.Background()
+	currentBucket := BucketStart(time.Now().Unix())
 
 	// 优先从 pending set 读取待 flush 引用，避免全量 SCAN
 	keys, err := s.redisRepo.GetPendingMembers(ctx)
@@ -99,6 +99,16 @@ func (s *Service) flushCompletedBuckets() {
 		return
 	}
 
+	pending := s.collectFlushableBuckets(ctx, keys, currentBucket)
+	if len(pending) == 0 {
+		return
+	}
+	s.persistPending(ctx, pending)
+}
+
+// collectFlushableBuckets 把已完成且已从 Redis 删除的桶转换为待落库记录。
+// 采用 delete-then-upsert 顺序：删除失败则跳过该桶，下次 flush 重试，避免数据翻倍。
+func (s *Service) collectFlushableBuckets(ctx context.Context, keys []perfredis.BucketKeyRef, currentBucket int64) []*perfdb.PerfMetric {
 	var pending []*perfdb.PerfMetric
 	for _, ref := range keys {
 		if ref.BucketTs >= currentBucket {
@@ -116,8 +126,6 @@ func (s *Service) flushCompletedBuckets() {
 			continue
 		}
 
-		// delete-then-upsert：先删 Redis 再写入 DB。
-		// 若删除失败，跳过此桶，下次 flush 重试，防止数据翻倍。
 		if err := s.redisRepo.DeleteKey(ctx, ref.Dimension, ref.Name, ref.BucketTs); err != nil {
 			logger.SysError(fmt.Sprintf("perf_metrics flush delete key 失败 dim=%s name=%s ts=%d: %s，跳过", ref.Dimension, ref.Name, ref.BucketTs, err.Error()))
 			continue
@@ -133,22 +141,24 @@ func (s *Service) flushCompletedBuckets() {
 			TotalLatencyMs: rc.TotalLatencyMs,
 		})
 	}
+	return pending
+}
 
-	if len(pending) > 0 {
-		if err := s.dbRepo.UpsertMetrics(pending); err != nil {
-			logger.SysError(fmt.Sprintf("perf_metrics batch upsert 失败: %s, 开始恢复 Redis 数据...", err.Error()))
-			// 恢复 Redis 数据：upsert 失败但 Redis 中已删除，防止永久丢失
-			for _, m := range pending {
-				if rerr := s.redisRepo.RestoreKey(ctx, m.Dimension, m.Name, m.BucketTs, m.RequestCount, m.SuccessCount, m.ErrorCount, m.TotalLatencyMs); rerr != nil {
-					logger.SysError(fmt.Sprintf("perf_metrics restore key 失败 dim=%s name=%s ts=%d: %s", m.Dimension, m.Name, m.BucketTs, rerr.Error()))
-				}
-			}
-		} else {
-			// upsert 成功后从 pending set 移除已处理的引用
-			for _, m := range pending {
-				_ = s.redisRepo.RemovePending(ctx, m.Dimension, m.Name, m.BucketTs)
+// persistPending 批量写入 DB：失败时把已删除的 Redis 数据恢复回去，避免永久丢失；
+// 成功则从 pending set 移除引用。
+func (s *Service) persistPending(ctx context.Context, pending []*perfdb.PerfMetric) {
+	if err := s.dbRepo.UpsertMetrics(pending); err != nil {
+		logger.SysError(fmt.Sprintf("perf_metrics batch upsert 失败: %s, 开始恢复 Redis 数据...", err.Error()))
+		for _, m := range pending {
+			if rerr := s.redisRepo.RestoreKey(ctx, m.Dimension, m.Name, m.BucketTs, m.RequestCount, m.SuccessCount, m.ErrorCount, m.TotalLatencyMs); rerr != nil {
+				logger.SysError(fmt.Sprintf("perf_metrics restore key 失败 dim=%s name=%s ts=%d: %s", m.Dimension, m.Name, m.BucketTs, rerr.Error()))
 			}
 		}
+		return
+	}
+
+	for _, m := range pending {
+		_ = s.redisRepo.RemovePending(ctx, m.Dimension, m.Name, m.BucketTs)
 	}
 }
 
