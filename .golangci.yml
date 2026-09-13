@@ -14,20 +14,27 @@
 #
 # 运行：make lint       （全量，含存量问题）
 #      golangci-lint run --new-from-rev=HEAD   （只看新改动）
+#
+# v1 -> v2 迁移（`golangci-lint migrate`，v2.13.2）后刻意保留的两处强度对齐：
+#   - staticcheck：v2 把 ST/QF 类别并入 staticcheck，而 v1 只启用过 SA+S。
+#     不显式排除会让 v1 从未启用的检查突然成为门槛（并会误伤本仓库刻意的
+#     `var _ T = x` 类型断言写法），故退回 SA+S。
+#   - goconst：v1.11 起把 map key 字面量计入重复统计（v1.7 不计），
+#     HTTP header 名这类 map key 属于公认噪声，用 ignore-map-keys 维持既有强度。
+
+version: "2"
 
 run:
-  timeout: 10m
-  tests: true
   go: "1.26"
+  tests: true
 
 linters:
-  disable-all: true
+  default: none
   enable:
     # ---- 正确性（零容忍）----
     - errcheck        # 未检查的 error 返回值
     - govet           # 可疑构造
-    - staticcheck     # 静态分析
-    - gosimple        # 可简化的写法
+    - staticcheck     # 静态分析（v2 起含 gosimple）
     - ineffassign     # 无效赋值
     - unused          # 未使用的标识符
     - bodyclose       # HTTP body 未关闭
@@ -50,73 +57,107 @@ linters:
     - nolintlint      # nolint 指令本身是否规范
     - misspell        # 拼写
 
-linters-settings:
-  cyclop:
-    # 规范目标是 6；存量先卡 10，避免一次性重构面过大。
-    max-complexity: 10
+  settings:
+    cyclop:
+      # 规范目标是 6；存量先卡 10，避免一次性重构面过大。
+      max-complexity: 10
 
-  gocognit:
-    min-complexity: 30
+    gocognit:
+      min-complexity: 30
 
-  nestif:
-    # 只拦「深层嵌套」；值越小越严。
-    min-complexity: 5
+    nestif:
+      # 只拦「深层嵌套」；值越小越严。
+      min-complexity: 5
 
-  funlen:
-    lines: 60
-    statements: 40
+    funlen:
+      lines: 60
+      statements: 40
 
-  dupl:
-    threshold: 150
+    dupl:
+      threshold: 150
 
-  goconst:
-    min-len: 3
-    min-occurrences: 4
+    goconst:
+      min-len: 3
+      min-occurrences: 4
+      # 见文件头「v1 -> v2 迁移」说明。
+      ignore-map-keys: true
 
-  nolintlint:
-    require-explanation: true
-    require-specific: true
+    staticcheck:
+      checks:
+        - all
+        # 见文件头「v1 -> v2 迁移」说明。
+        - -ST*
+        - -QF*
 
-  # revive 的 rules 一旦声明即为白名单：只启用下面这些。
-  # 刻意不启用 unused-parameter（接口实现需保留参数名，删除反而损害可读性）
-  # 与 exported（`user.UserRepo` 这类 stutter 改名波及全仓，收益低）。
-  revive:
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+
+    # revive 的 rules 一旦声明即为白名单：只启用下面这些。
+    # 刻意不启用 unused-parameter（接口实现需保留参数名，删除反而损害可读性）
+    # 与 exported（`user.UserRepo` 这类 stutter 改名波及全仓，收益低）。
+    revive:
+      rules:
+        - name: var-naming            # Id -> ID / Url -> URL / ALL_CAPS
+        - name: redefines-builtin-id  # 不得覆盖 max/min/len 等内建函数
+        - name: context-as-argument   # context.Context 必须是第一个参数
+        - name: indent-error-flow     # error 分支提前返回，不留 else
+        - name: superfluous-else
+        - name: early-return
+        - name: error-return
+        - name: error-naming
+        - name: error-strings
+        - name: errorf
+        - name: empty-block
+        - name: range
+        - name: var-declaration
+        - name: increment-decrement
+        - name: blank-imports
+        - name: dot-imports
+        - name: unreachable-code
+
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
     rules:
-      - name: var-naming            # Id -> ID / Url -> URL / ALL_CAPS
-      - name: redefines-builtin-id  # 不得覆盖 max/min/len 等内建函数
-      - name: context-as-argument   # context.Context 必须是第一个参数
-      - name: indent-error-flow     # error 分支提前返回，不留 else
-      - name: superfluous-else
-      - name: early-return
-      - name: error-return
-      - name: error-naming
-      - name: error-strings
-      - name: errorf
-      - name: empty-block
-      - name: range
-      - name: var-declaration
-      - name: increment-decrement
-      - name: blank-imports
-      - name: dot-imports
-      - name: unreachable-code
+      # ---- 测试文件：放宽「可维护性」类门槛，保留正确性检查 ----
+      - linters:
+          - cyclop
+          - dupl
+          - forcetypeassert
+          - funlen
+          - gocognit
+          - goconst
+          - nestif
+          - unparam
+        path: _test\.go
+      # 生成代码不参与规范检查
+      - linters:
+          - cyclop
+          - dupl
+          - funlen
+          - goconst
+          - gocritic
+          - revive
+        path: assets/assets\.go
+    paths:
+      - third_party$
+      - builtin$
+      - examples$
 
 issues:
   # 不限制同类问题的上报条数，否则基线数据不完整。
   max-issues-per-linter: 0
   max-same-issues: 0
 
-  exclude-rules:
-    # ---- 测试文件：放宽「可维护性」类门槛，保留正确性检查 ----
-    - path: _test\.go
-      linters:
-        - funlen
-        - dupl
-        - goconst
-        - unparam
-        - forcetypeassert
-        - cyclop
-        - gocognit
-        - nestif
-    # 生成代码不参与规范检查
-    - path: assets/assets\.go
-      linters: [revive, dupl, funlen, gocritic, goconst, cyclop]
+formatters:
+  exclusions:
+    generated: lax
+    paths:
+      - third_party$
+      - builtin$
+      - examples$

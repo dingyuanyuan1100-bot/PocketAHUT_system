@@ -8,6 +8,12 @@ import (
 	"github.com/go-resty/resty/v2"
 )
 
+// 媒体类型取值：多个上游客户端的 Content-Type / Accept 共用，避免同包内重复字面量（goconst 门槛）。
+const (
+	mimeJSON = "application/json"
+	mimeForm = "application/x-www-form-urlencoded"
+)
+
 // RequestOption 配置一次请求的公共设置（函数式选项，避免长参数列表）。
 type RequestOption func(*resty.Request)
 

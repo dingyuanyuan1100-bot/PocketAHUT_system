@@ -11,6 +11,9 @@ import (
 const (
 	TaskTypeElectricity = "electricity"
 	TaskTypeGrade       = "grade"
+
+	// colTaskConfigID user_task_runtimes 及各任务配置表关联 user_task_configs 的外键列名。
+	colTaskConfigID = "task_config_id"
 )
 
 // IsValidTaskType 判断任务类型是否为系统支持的定时任务类型。
@@ -144,7 +147,7 @@ func (r UserTaskConfigRepo) EnsureTaskRuntimes(ctx context.Context, seeds []Task
 func (r UserTaskConfigRepo) UpdateTaskRuntimeNextRunAt(ctx context.Context, taskConfigID int, nextRunAt int64) error {
 	return r.db.WithContext(ctx).
 		Clauses(clause.OnConflict{
-			Columns: []clause.Column{{Name: "task_config_id"}},
+			Columns: []clause.Column{{Name: colTaskConfigID}},
 			DoUpdates: clause.Assignments(map[string]any{
 				"next_run_at": nextRunAt,
 			}),
@@ -183,7 +186,7 @@ func (r UserTaskConfigRepo) UpdateTaskRuntimeAfterRun(ctx context.Context, input
 
 	return r.db.WithContext(ctx).
 		Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "task_config_id"}},
+			Columns:   []clause.Column{{Name: colTaskConfigID}},
 			DoUpdates: clause.Assignments(assignments),
 		}).
 		Create(&runtime).Error
@@ -262,7 +265,7 @@ func (r UserElectricityTaskConfigRepo) upsertElectricityTaskConfig(ctx context.C
 		elecCfg.TaskConfigID = taskConfigID
 		elecCfg.TaskType = TaskTypeElectricity
 		return tx.Clauses(clause.OnConflict{
-			Columns: []clause.Column{{Name: "task_config_id"}},
+			Columns: []clause.Column{{Name: colTaskConfigID}},
 			DoUpdates: clause.Assignments(map[string]any{
 				"air_remind_threshold":  elecCfg.AirRemindThreshold,
 				"room_remind_threshold": elecCfg.RoomRemindThreshold,
@@ -278,7 +281,7 @@ func (r UserGradeTaskConfigRepo) upsertGradeTaskConfig(ctx context.Context, task
 		gradeCfg.TaskConfigID = taskConfigID
 		gradeCfg.TaskType = TaskTypeGrade
 		return tx.Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "task_config_id"}},
+			Columns:   []clause.Column{{Name: colTaskConfigID}},
 			DoUpdates: clause.AssignmentColumns([]string{"task_type"}),
 		}).Create(gradeCfg).Error
 	})
@@ -311,7 +314,7 @@ func taskScheduleQuery(ctx context.Context, db *gorm.DB) *gorm.DB {
 // buildTaskRuntimeBatchUpsert 使用独立 GORM 语句构造器，支持并发调用。
 func buildTaskRuntimeBatchUpsert(db *gorm.DB) *gorm.DB {
 	return db.Clauses(clause.OnConflict{
-		Columns: []clause.Column{{Name: "task_config_id"}},
+		Columns: []clause.Column{{Name: colTaskConfigID}},
 		DoUpdates: clause.Assignments(map[string]any{
 			"next_run_at": gorm.Expr("CASE WHEN user_task_runtimes.next_run_at = 0 THEN excluded.next_run_at ELSE user_task_runtimes.next_run_at END"),
 		}),

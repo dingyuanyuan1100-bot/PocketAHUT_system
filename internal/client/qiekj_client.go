@@ -24,7 +24,7 @@ type QiekjClient struct {
 // NewQiekjClient 初始化 qiekj 客户端（无需 token，表单编码）。
 func NewQiekjClient(transport *http.Transport, proxyURL string) QiekjClient {
 	httpClient := httputil.NewRestyClient(QiekjBaseURL, transport, proxyURL, map[string]string{
-		"Accept": "application/json",
+		"Accept": mimeJSON,
 	})
 
 	return QiekjClient{BaseClient: NewBaseClient(httpClient)}
@@ -42,7 +42,7 @@ func (c QiekjClient) QueryMachines(ctx context.Context, shopID string, page, pag
 
 	var result laundryDomain.QiekjMachineQueryResponse
 	req := c.NewRequest(ctx,
-		WithHeaders(map[string]string{"Content-Type": "application/x-www-form-urlencoded"}),
+		WithHeaders(map[string]string{"Content-Type": mimeForm}),
 		WithForm(map[string]string{
 			"shopId":        reqBody.ShopID,
 			"machineTypeId": reqBody.MachineTypeID,

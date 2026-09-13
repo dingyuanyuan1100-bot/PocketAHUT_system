@@ -143,7 +143,7 @@ var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 // 字段不存在或不可设置时静默返回，用于对签入/任务等响应按需填充。
 func fillField(result any, path []string, val any) {
 	rv := reflect.ValueOf(result)
-	if rv.Kind() != reflect.Ptr || rv.IsNil() {
+	if rv.Kind() != reflect.Pointer || rv.IsNil() {
 		return
 	}
 	rv = rv.Elem()
@@ -155,7 +155,7 @@ func fillField(result any, path []string, val any) {
 		if !f.IsValid() {
 			return
 		}
-		if f.Kind() == reflect.Ptr {
+		if f.Kind() == reflect.Pointer {
 			if f.IsNil() {
 				f.Set(reflect.New(f.Type().Elem()))
 			}

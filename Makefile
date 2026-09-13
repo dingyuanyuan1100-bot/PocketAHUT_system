@@ -70,7 +70,8 @@ run:
 test:
 	$(BUILD_TOOL) test
 
-# lint 跑全量规范检查（.golangci.yml 契约），含存量技术债。
+# lint 跑全量规范检查（.golangci.yml 契约，v2 格式），含存量技术债。
+# 需 golangci-lint v2（v1 读不了 version: "2" 配置，且其二进制会被 go.mod 的 go 1.26 目标拒绝）。
 lint:
 	golangci-lint run --timeout 10m ./...
 

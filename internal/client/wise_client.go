@@ -89,7 +89,7 @@ func wiseRequestBody(body any) (*strings.Reader, error) {
 
 // setWiseHeaders 设置 88wise 客户端固定的请求头与 Cookie。
 func setWiseHeaders(req *http.Request, cookies map[string]string) {
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", mimeJSON)
 	req.Header.Set("Accept", "*/*")
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Linux; Android 16; MEIZU 20 Pro) AppleWebKit/537.36 Mobile Safari/537.36 SuperApp")
 	req.Header.Set("X-Requested-With", "com.supwisdom.AHUT")

@@ -102,11 +102,16 @@ jobs:
           go-version: "1.26"
 
       # 全量卡：存量问题已清零，新代码必须持续保持 0 issue。
-      # 契约定义在 .golangci.yml；本地等价命令为 make lint。
+      # 契约定义在 .golangci.yml（v2 格式）；本地等价命令为 make lint。
+      #
+      # 必须用 v2：golangci-lint 会校验「构建自身的 Go 版本 ≥ go.mod 目标版本」
+      # （比较到 minor，见 pkg/goutil/version.go）。v1 最后一版 v1.64.8 官方二进制基于 go1.23，
+      # 面对 go.mod 的 go 1.26.4 会在加载配置时直接退出、不报任何 issue；
+      # v2.13.2 自身要求 go >= 1.26.0，故 binary 模式即可，无需 goinstall 编译。
       - name: Lint
-        uses: golangci/golangci-lint-action@55c2c1448f86e01eaae002a5a3a9624417608d84 # v6.5.2
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v1.64.8
+          version: v2.13.2
           args: --timeout=10m
 
   vulnerability:

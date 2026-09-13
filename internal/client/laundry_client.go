@@ -20,8 +20,8 @@ type LaundryClient struct {
 // NewLaundryClient 初始化洗衣机客户端
 func NewLaundryClient(transport *http.Transport, proxyURL string) LaundryClient {
 	httpClient := httputil.NewRestyClient(LaundryBaseURL, transport, proxyURL, map[string]string{
-		"Content-Type": "application/json",
-		"Accept":       "application/json",
+		"Content-Type": mimeJSON,
+		"Accept":       mimeJSON,
 		"User-Agent":   "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36",
 	})
 
@@ -41,7 +41,7 @@ func (c LaundryClient) QueryLaundryDevices(ctx context.Context, positionID strin
 
 	var result laundryDomain.LaundryDeviceQueryResponse
 	req := c.NewRequest(ctx,
-		WithHeaders(map[string]string{"Content-Type": "application/json"}),
+		WithHeaders(map[string]string{"Content-Type": mimeJSON}),
 		WithBody(&reqBody),
 		WithResult(&result),
 	)

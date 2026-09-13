@@ -35,6 +35,15 @@ const (
 	assetsStatusDistDir = "assets/web/status/dist"
 )
 
+const (
+	// 交叉编译目标的 OS/ARCH 取值：发布矩阵与平台判断共用，避免重复字面量（goconst 门槛）。
+	osLinux   = "linux"
+	osDarwin  = "darwin"
+	osWindows = "windows"
+	archAMD64 = "amd64"
+	archARM64 = "arm64"
+)
+
 // targetPlatform 表示一个 Go 交叉编译目标平台。
 type targetPlatform struct {
 	GOOS   string
@@ -43,12 +52,12 @@ type targetPlatform struct {
 
 // releasePlatforms 定义发布时需要输出的目标平台集合。
 var releasePlatforms = []targetPlatform{
-	{GOOS: "linux", GOARCH: "amd64"},
-	{GOOS: "linux", GOARCH: "arm64"},
-	{GOOS: "darwin", GOARCH: "arm64"},
-	{GOOS: "darwin", GOARCH: "amd64"},
-	{GOOS: "windows", GOARCH: "arm64"},
-	{GOOS: "windows", GOARCH: "amd64"},
+	{GOOS: osLinux, GOARCH: archAMD64},
+	{GOOS: osLinux, GOARCH: archARM64},
+	{GOOS: osDarwin, GOARCH: archARM64},
+	{GOOS: osDarwin, GOARCH: archAMD64},
+	{GOOS: osWindows, GOARCH: archARM64},
+	{GOOS: osWindows, GOARCH: archAMD64},
 }
 
 // main 解析构建目标并分发到对应的构建任务。
@@ -254,8 +263,8 @@ func buildLinux() error {
 	output := filepath.Join(outputDir, appName+"-linux-amd64")
 	env := map[string]string{
 		"CGO_ENABLED": "0",
-		"GOOS":        "linux",
-		"GOARCH":      "amd64",
+		"GOOS":        osLinux,
+		"GOARCH":      archAMD64,
 	}
 	return runCmdEnv("", env, "go", "build", "-ldflags", "-s -w", "-o", output, "./cmd/server")
 }
@@ -282,7 +291,7 @@ func runApp() error {
 // appBinary 返回当前平台默认输出的后端可执行文件路径。
 func appBinary() string {
 	name := appName
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS == osWindows {
 		name += ".exe"
 	}
 	return filepath.Join(outputDir, name)
@@ -291,7 +300,7 @@ func appBinary() string {
 // crossBinary 返回指定平台的交叉编译输出路径。
 func crossBinary(platform targetPlatform) string {
 	name := fmt.Sprintf("%s-%s-%s", appName, platform.GOOS, platform.GOARCH)
-	if platform.GOOS == "windows" {
+	if platform.GOOS == osWindows {
 		name += ".exe"
 	}
 	return filepath.Join(binOutDir, name)

@@ -100,7 +100,7 @@ func encryptElectricityPassword(password string) (string, error) {
 		return "", errors.New("not an RSA public key")
 	}
 
-	encryptedBytes, err := rsa.EncryptPKCS1v15(rand.Reader, rsaPubKey, []byte(pwdBase64))
+	encryptedBytes, err := rsa.EncryptPKCS1v15(rand.Reader, rsaPubKey, []byte(pwdBase64)) //nolint:staticcheck // 上游电费系统只接受 PKCS#1 v1.5 填充（与其前端 JS 一致），换 OAEP 会导致登录失败。
 	if err != nil {
 		return "", fmt.Errorf("failed to encrypt password: %w", err)
 	}

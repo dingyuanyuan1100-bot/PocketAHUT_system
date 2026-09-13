@@ -25,7 +25,7 @@ type JwxtClient struct {
 func NewJwxtClient(transport *http.Transport, proxyURL string) *JwxtClient {
 	httpClient := httputil.NewRestyClient(constants.JwxtBaseURL, transport, proxyURL, map[string]string{
 		"User-Agent":   constants.UA,
-		"Content-Type": "application/x-www-form-urlencoded",
+		"Content-Type": mimeForm,
 	})
 
 	return &JwxtClient{
@@ -65,14 +65,14 @@ func (c *JwxtClient) loginDirect(ctx context.Context, sysUserAccount, pwd string
 	}
 
 	jar, _ := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
-	loginClient := httputil.NewLoginClient(constants.JwxtBaseURL, c.transport, c.proxyURL, httputil.DefaultHTTPTimeout, jar, map[string]string{"User-Agent": constants.UA, "Content-Type": "application/x-www-form-urlencoded"})
+	loginClient := httputil.NewLoginClient(constants.JwxtBaseURL, c.transport, c.proxyURL, httputil.DefaultHTTPTimeout, jar, map[string]string{"User-Agent": constants.UA, "Content-Type": mimeForm})
 
 	baseURL, _ := url.Parse(constants.JwxtBaseURL)
 
 	var sessionID string
 	for attempt := range 2 {
 		resp, err := loginClient.R().SetContext(ctx).
-			SetHeader("Content-Type", "application/x-www-form-urlencoded").
+			SetHeader("Content-Type", mimeForm).
 			SetBody(formData.Encode()).
 			Post(constants.JwxtLoginURL)
 		if err != nil {
