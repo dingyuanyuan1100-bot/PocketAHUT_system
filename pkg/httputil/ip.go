@@ -19,6 +19,8 @@ var rngPool = &sync.Pool{
 // isSpecialOrPrivateIPv4 判断是否为私有/特殊 IPv4 地址（按前三个字节匹配，第四字节不影响网段判定）。
 // 使用纯字节范围判断而非 netip 前缀表：RandomIPAddrV4 位于每次外呼的热路径，避免每次构造 netip.Addr 并遍历前缀。
 // 覆盖 RFC 1918、回环、链路本地、CGNAT、文档段、6to4 中继、基准测试段、组播/保留段（等价于 224/3）。
+//
+//nolint:cyclop // 这里的复杂度等于 RFC 网段条数；改成表驱动会退化为每次外呼遍历规则，牺牲热路径性能。
 func isSpecialOrPrivateIPv4(a, b, c int) bool {
 	switch {
 	case a == 0: // 0/8

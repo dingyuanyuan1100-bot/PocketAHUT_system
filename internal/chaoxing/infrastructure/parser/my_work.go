@@ -27,26 +27,7 @@ func ParseMyWork(html []byte, unfiltered bool) []domain.CourseWork {
 		if !isGoTaskItem(sel) {
 			return
 		}
-		ariaLabel := sel.Find("[aria-label]").First().AttrOr("aria-label", "")
-		workName, workStatus, courseName, timeLeft := parseAriaLabel(ariaLabel)
-
-		// aria-label 解析失败时，从 HTML 结构提取
-		if workName == "" {
-			workName = strings.TrimSpace(sel.Find("p").First().Text())
-		}
-		if workStatus == "" {
-			workStatus = strings.TrimSpace(sel.Find(`span[aria-hidden="true"]`).First().Text())
-		}
-		if courseName == "" {
-			if cm := courseRe.FindStringSubmatch(sel.Text()); cm != nil {
-				courseName = cm[1]
-			}
-		}
-		// 从 <span class="fr"> 提取剩余时间（aria-label 无时间时的后备）
-		if timeLeft == "" {
-			timeLeft = strings.TrimSpace(sel.Find(`span.fr`).Text())
-		}
-
+		workName, workStatus, courseName, timeLeft := extractWorkFields(sel)
 		if courseName == "" || workName == "" {
 			return
 		}
@@ -70,6 +51,30 @@ func ParseMyWork(html []byte, unfiltered bool) []domain.CourseWork {
 		result = append(result, *cw)
 	}
 	return result
+}
+
+// extractWorkFields 从单个作业条目提取字段：优先 aria-label，
+// 任一字段缺失时回退到 HTML 结构（<p> / span[aria-hidden] / span.fr）。
+func extractWorkFields(sel *goquery.Selection) (workName, workStatus, courseName, timeLeft string) {
+	ariaLabel := sel.Find("[aria-label]").First().AttrOr("aria-label", "")
+	workName, workStatus, courseName, timeLeft = parseAriaLabel(ariaLabel)
+
+	if workName == "" {
+		workName = strings.TrimSpace(sel.Find("p").First().Text())
+	}
+	if workStatus == "" {
+		workStatus = strings.TrimSpace(sel.Find(`span[aria-hidden="true"]`).First().Text())
+	}
+	if courseName == "" {
+		if cm := courseRe.FindStringSubmatch(sel.Text()); cm != nil {
+			courseName = cm[1]
+		}
+	}
+	// 从 <span class="fr"> 提取剩余时间（aria-label 无时间时的后备）
+	if timeLeft == "" {
+		timeLeft = strings.TrimSpace(sel.Find(`span.fr`).Text())
+	}
+	return workName, workStatus, courseName, timeLeft
 }
 
 // parseAriaLabel 从 aria-label 属性中解析作业信息。

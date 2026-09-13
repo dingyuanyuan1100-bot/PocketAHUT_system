@@ -86,6 +86,29 @@ jobs:
           name: cover.out
           path: cover.out
 
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.26"
+
+      # 只拦截本次改动引入的规范问题（新代码必须合规）。
+      # 存量技术债用 make lint 看全量视图，契约定义在 .golangci.yml。
+      - name: Lint
+        uses: golangci/golangci-lint-action@55c2c1448f86e01eaae002a5a3a9624417608d84 # v6.5.2
+        with:
+          version: v1.64.8
+          args: --timeout=10m --new-from-rev=origin/${{ github.base_ref || 'main' }}
+
   vulnerability:
     runs-on: ubuntu-latest
     timeout-minutes: 10

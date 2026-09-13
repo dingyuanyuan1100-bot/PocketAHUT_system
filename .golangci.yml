@@ -114,6 +114,9 @@ issues:
         - goconst
         - unparam
         - forcetypeassert
+        - cyclop
+        - gocognit
+        - nestif
     # 生成代码不参与规范检查
     - path: assets/assets\.go
       linters: [revive, dupl, funlen, gocritic, goconst, cyclop]

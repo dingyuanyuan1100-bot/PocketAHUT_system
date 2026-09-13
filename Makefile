@@ -21,6 +21,8 @@ $(BUILD_TOOL): build/main.go
 	build-all \
 	run \
 	test \
+	lint \
+	lint-new \
 	fmt \
 	clean \
 	clean-admin \
@@ -67,6 +69,14 @@ run:
 
 test:
 	$(BUILD_TOOL) test
+
+# lint 跑全量规范检查（.golangci.yml 契约），含存量技术债。
+lint:
+	golangci-lint run --timeout 10m ./...
+
+# lint-new 只检查相对 HEAD 的新增/修改代码，用于提交前快速自检。
+lint-new:
+	golangci-lint run --timeout 10m --new-from-rev=HEAD ./...
 
 fmt:
 	$(BUILD_TOOL) fmt

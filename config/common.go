@@ -173,61 +173,71 @@ func loadConfig(path string) error {
 }
 
 func validateConfig(cfg Config) error {
-	var missing []string
-
-	if cfg.App.ConfigVersion == "" {
-		missing = append(missing, "app.config_version")
-	}
-	if cfg.Auth.JWTSecret == "" {
-		missing = append(missing, "auth.jwt_secret")
-	}
-	if cfg.Dorm.TaskID == "" {
-		missing = append(missing, "dorm.task_id")
-	}
-	if cfg.Dorm.BasicAuth == "" {
-		missing = append(missing, "dorm.basic_auth")
-	}
-	if cfg.Database.DSN == "" {
-		missing = append(missing, "database.dsn")
-	}
-	if cfg.Electricity.Username == "" {
-		missing = append(missing, "electricity.username")
-	}
-	if cfg.Electricity.Password == "" {
-		missing = append(missing, "electricity.password")
-	}
-	if cfg.Database.SysPasswordEncryptKey == "" {
-		missing = append(missing, "database.sys_password_encrypt_key")
-	}
-
-	if len(missing) > 0 {
+	if missing := missingRequiredFields(cfg); len(missing) > 0 {
 		return fmt.Errorf("配置文件缺少必须项: %s", strings.Join(missing, ", "))
 	}
+	return validateConfigRanges(cfg)
+}
 
+// missingRequiredFields 返回所有为空值的必填配置项（toml 路径形式）。
+func missingRequiredFields(cfg Config) []string {
+	required := []struct {
+		path  string
+		value string
+	}{
+		{"app.config_version", cfg.App.ConfigVersion},
+		{"auth.jwt_secret", cfg.Auth.JWTSecret},
+		{"dorm.task_id", cfg.Dorm.TaskID},
+		{"dorm.basic_auth", cfg.Dorm.BasicAuth},
+		{"database.dsn", cfg.Database.DSN},
+		{"database.sys_password_encrypt_key", cfg.Database.SysPasswordEncryptKey},
+		{"electricity.username", cfg.Electricity.Username},
+		{"electricity.password", cfg.Electricity.Password},
+	}
+	var missing []string
+	for _, item := range required {
+		if item.value == "" {
+			missing = append(missing, item.path)
+		}
+	}
+	return missing
+}
+
+// validateConfigRanges 校验各配置项的数值范围。
+func validateConfigRanges(cfg Config) error {
 	if cfg.App.Port < 1 || cfg.App.Port > 65535 {
 		return fmt.Errorf("配置项 app.port 超出有效范围: %d", cfg.App.Port)
 	}
 
-	if cfg.Database.MaxIdleConns < 0 {
-		return fmt.Errorf("配置项 database.max_idle_conns 不能小于 0")
+	// 非负即可的配置项
+	nonNegative := []struct {
+		path  string
+		value int
+	}{
+		{"database.max_idle_conns", cfg.Database.MaxIdleConns},
+		{"database.max_open_conns", cfg.Database.MaxOpenConns},
+		{"database.max_lifetime", cfg.Database.MaxLifetime},
+		{"redis.pool_size", cfg.Redis.PoolSize},
 	}
-	if cfg.Database.MaxOpenConns < 0 {
-		return fmt.Errorf("配置项 database.max_open_conns 不能小于 0")
+	for _, item := range nonNegative {
+		if item.value < 0 {
+			return fmt.Errorf("配置项 %s 不能小于 0", item.path)
+		}
 	}
-	if cfg.Database.MaxLifetime < 0 {
-		return fmt.Errorf("配置项 database.max_lifetime 不能小于 0")
+
+	// 必须为正的配置项
+	positive := []struct {
+		path  string
+		value int
+	}{
+		{"email_verify.code_length", cfg.EmailVerify.CodeLength},
+		{"email_verify.code_ttl", cfg.EmailVerify.CodeTTL},
+		{"email_verify.send_gap", cfg.EmailVerify.SendGap},
 	}
-	if cfg.Redis.PoolSize < 0 {
-		return fmt.Errorf("配置项 redis.pool_size 不能小于 0")
-	}
-	if cfg.EmailVerify.CodeLength <= 0 {
-		return fmt.Errorf("配置项 email_verify.code_length 必须大于 0")
-	}
-	if cfg.EmailVerify.CodeTTL <= 0 {
-		return fmt.Errorf("配置项 email_verify.code_ttl 必须大于 0")
-	}
-	if cfg.EmailVerify.SendGap <= 0 {
-		return fmt.Errorf("配置项 email_verify.send_gap 必须大于 0")
+	for _, item := range positive {
+		if item.value <= 0 {
+			return fmt.Errorf("配置项 %s 必须大于 0", item.path)
+		}
 	}
 	return nil
 }

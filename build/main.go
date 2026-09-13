@@ -374,7 +374,7 @@ func copyFile(src, dst string) error {
 	return out.Close()
 }
 
-// compressDist 将目录下所有非 .gz 文件 gzip 压缩并替换原文件。
+// compressDist 将目录下所有非 .gz/.html 文件 gzip 压缩并替换原文件。
 func compressDist(dir string) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -385,55 +385,60 @@ func compressDist(dir string) error {
 	}
 
 	for _, entry := range entries {
+		path := filepath.Join(dir, entry.Name())
 		if entry.IsDir() {
 			// 递归处理子目录（如 assets/）
-			if err := compressDist(filepath.Join(dir, entry.Name())); err != nil {
+			if err := compressDist(path); err != nil {
 				return err
 			}
 			continue
 		}
-
-		name := entry.Name()
-		// 跳过已存在的 .gz 文件和 .html 文件
-		if strings.HasSuffix(name, ".gz") || strings.HasSuffix(name, ".html") {
-			continue
+		if err := compressFile(path); err != nil {
+			return err
 		}
-
-		srcPath := filepath.Join(dir, name)
-		gzPath := srcPath + ".gz"
-
-		src, err := os.Open(srcPath)
-		if err != nil {
-			return fmt.Errorf("open %s: %w", srcPath, err)
-		}
-
-		gzFile, err := os.Create(gzPath)
-		if err != nil {
-			src.Close()
-			return fmt.Errorf("create %s: %w", gzPath, err)
-		}
-
-		gw := gzip.NewWriter(gzFile)
-		gw.Name = name
-
-		if _, err := io.Copy(gw, src); err != nil {
-			src.Close()
-			gzFile.Close()
-			return fmt.Errorf("compress %s: %w", srcPath, err)
-		}
-
-		src.Close()
-		gw.Close()
-		gzFile.Close()
-
-		// 压缩成功后删除原始文件
-		if err := os.Remove(srcPath); err != nil {
-			return fmt.Errorf("remove original %s: %w", srcPath, err)
-		}
-
-		fmt.Printf("  ✓ compressed %s\n", srcPath)
 	}
 
+	return nil
+}
+
+// compressFile gzip 压缩单个文件并替换原文件；.gz 与 .html 跳过。
+func compressFile(srcPath string) error {
+	if strings.HasSuffix(srcPath, ".gz") || strings.HasSuffix(srcPath, ".html") {
+		return nil
+	}
+
+	gzPath := srcPath + ".gz"
+
+	src, err := os.Open(srcPath)
+	if err != nil {
+		return fmt.Errorf("open %s: %w", srcPath, err)
+	}
+
+	gzFile, err := os.Create(gzPath)
+	if err != nil {
+		src.Close()
+		return fmt.Errorf("create %s: %w", gzPath, err)
+	}
+
+	gw := gzip.NewWriter(gzFile)
+	gw.Name = filepath.Base(srcPath)
+
+	if _, err := io.Copy(gw, src); err != nil {
+		src.Close()
+		gzFile.Close()
+		return fmt.Errorf("compress %s: %w", srcPath, err)
+	}
+
+	src.Close()
+	gw.Close()
+	gzFile.Close()
+
+	// 压缩成功后删除原始文件
+	if err := os.Remove(srcPath); err != nil {
+		return fmt.Errorf("remove original %s: %w", srcPath, err)
+	}
+
+	fmt.Printf("  ✓ compressed %s\n", srcPath)
 	return nil
 }
 

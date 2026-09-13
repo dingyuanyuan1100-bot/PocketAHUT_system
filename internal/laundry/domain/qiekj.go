@@ -177,20 +177,38 @@ func MatchQiekjBuilding(name, xiaoqu, ldID string) bool {
 // 无明确楼层标识返回空串，调用方据此不做楼层过滤（返回全部）。
 func ExtractQiekjFloor(name string) string {
 	runes := []rune(name)
-	for i, c := range runes {
-		if (c != '楼' && c != '层') || i == 0 || runes[i-1] == '号' {
+	for i := range runes {
+		if !isFloorMarker(runes, i) {
 			continue
 		}
-		j := i - 1
-		for j >= 0 && runes[j] >= '0' && runes[j] <= '9' {
-			j--
-		}
-		if digits := string(runes[j+1 : i]); digits != "" {
-			return strings.TrimLeft(digits, "0")
+		if floor := digitsBefore(runes, i); floor != "" {
+			return floor
 		}
 		if v, ok := chineseNum[runes[i-1]]; ok {
 			return v
 		}
 	}
 	return ""
+}
+
+// isFloorMarker 判断 runes[i] 是否为有效楼层标识（'楼' 或 '层'），
+// 且其前一个字符非 '号'："X号楼" 中的数字是机器编号而非楼层，须排除。
+func isFloorMarker(runes []rune, i int) bool {
+	if i == 0 || (runes[i] != '楼' && runes[i] != '层') {
+		return false
+	}
+	return runes[i-1] != '号'
+}
+
+// digitsBefore 取 runes[i] 之前连续十进制数字组成的楼层号（去前导零）；无数字时返回空串。
+func digitsBefore(runes []rune, i int) string {
+	j := i - 1
+	for j >= 0 && runes[j] >= '0' && runes[j] <= '9' {
+		j--
+	}
+	digits := string(runes[j+1 : i])
+	if digits == "" {
+		return ""
+	}
+	return strings.TrimLeft(digits, "0")
 }

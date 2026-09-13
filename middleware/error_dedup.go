@@ -228,31 +228,28 @@ func extractErrorCode(c *gin.Context, statusCode int) string {
 	return string(apperror.HTTPStatusToErrorCode(statusCode))
 }
 
-// mapErrorCodeToLogType projects the single apperror catalog classification
-// into the existing operation-log numeric namespace.
+// errorClassLogTypes 错误分类 → 操作日志类型的映射表。
+// 新增错误分类时只需在此补一行，无需改动投影函数。
+var errorClassLogTypes = map[apperror.ErrorClass]int{
+	apperror.ErrorClassAuth:       constants.LogTypeAuthError,
+	apperror.ErrorClassParam:      constants.LogTypeParamError,
+	apperror.ErrorClassNotFound:   constants.LogTypeNotFoundError,
+	apperror.ErrorClassRateLimit:  constants.LogTypeRateLimitError,
+	apperror.ErrorClassBind:       constants.LogTypeBindError,
+	apperror.ErrorClassVerifyCode: constants.LogTypeVerifyCodeError,
+	apperror.ErrorClassUpstream:   constants.LogTypeUpstreamError,
+	apperror.ErrorClassInternal:   constants.LogTypeInternalError,
+	apperror.ErrorClassMonitor:    constants.LogTypeMonitorError,
+}
+
+// mapErrorCodeToLogType 把 apperror 的单一分类目录投影到既有的操作日志数字命名空间；
+// 未识别的分类归入监控兜底。
 func mapErrorCodeToLogType(code string) int {
-	switch apperror.Classify(apperror.ErrorCode(code)) {
-	case apperror.ErrorClassAuth:
-		return constants.LogTypeAuthError
-	case apperror.ErrorClassParam:
-		return constants.LogTypeParamError
-	case apperror.ErrorClassNotFound:
-		return constants.LogTypeNotFoundError
-	case apperror.ErrorClassRateLimit:
-		return constants.LogTypeRateLimitError
-	case apperror.ErrorClassBind:
-		return constants.LogTypeBindError
-	case apperror.ErrorClassVerifyCode:
-		return constants.LogTypeVerifyCodeError
-	case apperror.ErrorClassUpstream:
-		return constants.LogTypeUpstreamError
-	case apperror.ErrorClassInternal:
-		return constants.LogTypeInternalError
-	case apperror.ErrorClassMonitor:
-		return constants.LogTypeMonitorError
-	default:
+	logType, ok := errorClassLogTypes[apperror.Classify(apperror.ErrorCode(code))]
+	if !ok {
 		return constants.LogTypeMonitorError
 	}
+	return logType
 }
 
 func errorKey(method, path string, statusCode int, errorMsg string) string {

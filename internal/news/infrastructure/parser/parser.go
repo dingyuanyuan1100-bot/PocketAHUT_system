@@ -121,65 +121,67 @@ func ParseArticleContent(body []byte, articleURL string) (*domain.ArticleContent
 
 	baseURL := getBaseURL(articleURL)
 
-	// 尝试多种选择器定位正文区域（按优先级）
-	selectors := []string{
-		"#vsb_content",
-		"[id^=vsb_content]",
-		".v_news_content",
-		"#content",
-		".content",
-		".article-content",
-		".main-content",
-		".text",
-		"#Zoom",
-	}
-
-	var bodySelection *goquery.Selection
-	for _, sel := range selectors {
-		selection := doc.Find(sel)
-		if selection.Length() > 0 {
-			bodySelection = selection
-			break
-		}
-	}
-
+	bodySelection := findArticleBody(doc)
 	if bodySelection == nil {
 		return &domain.ArticleContent{}, nil
 	}
 
-	// 补全正文中所有图片 src 为绝对路径
-	bodySelection.Find("img").Each(func(i int, img *goquery.Selection) {
-		src, exists := img.Attr("src")
-		if !exists || src == "" {
-			return
-		}
-		img.SetAttr("src", resolveURL(src, baseURL))
-	})
-
-	// 补全所有链接 href
-	bodySelection.Find("a").Each(func(i int, a *goquery.Selection) {
-		href, exists := a.Attr("href")
-		if !exists || href == "" {
-			return
-		}
-		a.SetAttr("href", resolveURL(href, baseURL))
-	})
+	// 补全正文中的图片 src 与链接 href 为绝对路径
+	absolutizeAttr(bodySelection, "img", "src", baseURL)
+	absolutizeAttr(bodySelection, "a", "href", baseURL)
 
 	bodyHTML, err := bodySelection.Html()
 	if err != nil {
 		return nil, fmt.Errorf("获取正文HTML失败: %w", err)
 	}
 
-	title := ""
-	titleSel := doc.Find("title")
-	if titleSel.Length() > 0 {
-		title = normalizeText(titleSel.Text())
-	}
-
 	return &domain.ArticleContent{
-		Title:   title,
+		Title:   findTitle(doc),
 		Content: bodyHTML,
 	}, nil
+}
+
+// articleBodySelectors 正文区域的候选选择器，按优先级从精确到宽松排列。
+var articleBodySelectors = []string{
+	"#vsb_content",
+	"[id^=vsb_content]",
+	".v_news_content",
+	"#content",
+	".content",
+	".article-content",
+	".main-content",
+	".text",
+	"#Zoom",
+}
+
+// findArticleBody 按优先级尝试候选选择器，返回首个非空命中；全空返回 nil。
+func findArticleBody(doc *goquery.Document) *goquery.Selection {
+	for _, sel := range articleBodySelectors {
+		if selection := doc.Find(sel); selection.Length() > 0 {
+			return selection
+		}
+	}
+	return nil
+}
+
+// absolutizeAttr 把 selection 内所有 tag 元素的 attr 由相对路径补全为绝对路径。
+func absolutizeAttr(selection *goquery.Selection, tag, attr, baseURL string) {
+	selection.Find(tag).Each(func(_ int, node *goquery.Selection) {
+		value, exists := node.Attr(attr)
+		if !exists || value == "" {
+			return
+		}
+		node.SetAttr(attr, resolveURL(value, baseURL))
+	})
+}
+
+// findTitle 提取文档 <title> 并规范化文本；缺失时返回空串。
+func findTitle(doc *goquery.Document) string {
+	titleSel := doc.Find("title")
+	if titleSel.Length() == 0 {
+		return ""
+	}
+	return normalizeText(titleSel.Text())
 }
 
 // normalizeText 规范化文本（去除多余空白字符）

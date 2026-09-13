@@ -84,29 +84,41 @@ func ParseRankingProof(text string) (*domain.JwxtRankingProofResponse, error) {
 // fallbackParseRanking 兜底解析：逐行按 "：" 或 ":" 分割键值对，补充正则未命中的字段
 func fallbackParseRanking(text string, r *domain.JwxtRankingProofResponse) {
 	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
+		key, val, ok := splitRankingLine(line)
+		if !ok {
 			continue
 		}
-		sep := "："
-		idx := strings.Index(line, sep)
-		if idx < 0 {
-			sep = ":"
-			idx = strings.Index(line, sep)
-		}
-		if idx < 0 {
-			continue
-		}
-		key := strings.TrimSpace(line[:idx])
-		val := strings.TrimSpace(line[idx+len(sep):])
+		fillRankingField(r, key, val)
+	}
+}
 
-		switch {
-		case r.MajorRank == "" && strings.Contains(key, "排名"):
-			r.MajorRank = val
-		case r.MajorTotal == "" && (strings.Contains(key, "人数") || strings.Contains(key, "总人")):
-			r.MajorTotal = val
-		case r.AvgScore == "" && (strings.Contains(key, "绩") || strings.Contains(key, "GPA")):
-			r.AvgScore = val
-		}
+// splitRankingLine 按中文/英文冒号把一行拆成键值对；空行或无分隔符时返回 ok=false。
+func splitRankingLine(line string) (key, val string, ok bool) {
+	line = strings.TrimSpace(line)
+	if line == "" {
+		return "", "", false
+	}
+
+	sepLen := len("：")
+	idx := strings.Index(line, "：")
+	if idx < 0 {
+		sepLen = 1
+		idx = strings.Index(line, ":")
+	}
+	if idx < 0 {
+		return "", "", false
+	}
+	return strings.TrimSpace(line[:idx]), strings.TrimSpace(line[idx+sepLen:]), true
+}
+
+// fillRankingField 把键值对补充到尚未填充的字段（正则未命中时的兜底）。
+func fillRankingField(r *domain.JwxtRankingProofResponse, key, val string) {
+	switch {
+	case r.MajorRank == "" && strings.Contains(key, "排名"):
+		r.MajorRank = val
+	case r.MajorTotal == "" && (strings.Contains(key, "人数") || strings.Contains(key, "总人")):
+		r.MajorTotal = val
+	case r.AvgScore == "" && (strings.Contains(key, "绩") || strings.Contains(key, "GPA")):
+		r.AvgScore = val
 	}
 }

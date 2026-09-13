@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 
 	goredis "github.com/go-redis/redis/v8"
 )
@@ -214,37 +215,25 @@ type BucketKeyRef struct {
 	BucketTs  int64
 }
 
-// parseBucketKey 从 "perf:{dimension}:{name}:{bucketTs}" 解析出各段
-// name 可能包含冒号（如路径 GET:/api/...），所以从后往前解析
+// parseBucketKey 从 "perf:{dimension}:{name}:{bucketTs}" 解析出各段。
+// name 可能包含冒号（如路径 GET:/api/...），所以 dimension 取第一个冒号前、bucketTs 取最后一个冒号后。
 func parseBucketKey(key string) (BucketKeyRef, bool) {
-	// 格式: perf:{dimension}:{name}:{bucketTs}
-	// 先去掉 "perf:" 前缀
-	if len(key) < 5 || key[:5] != "perf:" {
+	rest, ok := strings.CutPrefix(key, "perf:")
+	if !ok {
 		return BucketKeyRef{}, false
 	}
-	rest := key[5:]
 
-	// 从后往前找最后一个冒号作为 bucketTs 的分隔
-	lastColon := len(rest) - 1
-	for lastColon >= 0 && rest[lastColon] != ':' {
-		lastColon--
-	}
+	lastColon := strings.LastIndex(rest, ":")
 	if lastColon <= 0 {
 		return BucketKeyRef{}, false
 	}
-
-	tsStr := rest[lastColon+1:]
-	ts, err := strconv.ParseInt(tsStr, 10, 64)
+	ts, err := strconv.ParseInt(rest[lastColon+1:], 10, 64)
 	if err != nil {
 		return BucketKeyRef{}, false
 	}
 
-	// 左边是 {dimension}:{name}
 	left := rest[:lastColon]
-	firstColon := 0
-	for firstColon < len(left) && left[firstColon] != ':' {
-		firstColon++
-	}
+	firstColon := strings.Index(left, ":")
 	if firstColon <= 0 || firstColon >= len(left)-1 {
 		return BucketKeyRef{}, false
 	}

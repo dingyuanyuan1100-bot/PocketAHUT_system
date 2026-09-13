@@ -10,12 +10,7 @@ import (
 
 // QueryDetail 查询单路径/模块时序
 func (s *Service) QueryDetail(ctx context.Context, name, dimension string, hours int) (*domain.DetailResponse, error) {
-	if hours <= 0 {
-		hours = 24
-	}
-	if hours > 24*30 {
-		hours = 24 * 30
-	}
+	hours = clampDetailHours(hours)
 	endTs := time.Now().Unix()
 	startTs := endTs - int64(hours)*3600
 
@@ -39,19 +34,47 @@ func (s *Service) QueryDetail(ctx context.Context, name, dimension string, hours
 		}
 	}
 
-	redisCurrent := BucketStart(time.Now().Unix())
-	if redisCurrent >= startTs && redisCurrent <= endTs {
-		rc, err := s.redisRepo.GetBucket(ctx, dimension, name, redisCurrent)
-		if err == nil && rc != nil {
-			seriesMap[redisCurrent] = counters{
-				requestCount:   rc.RequestCount,
-				successCount:   rc.SuccessCount,
-				errorCount:     rc.ErrorCount,
-				totalLatencyMs: rc.TotalLatencyMs,
-			}
-		}
-	}
+	s.mergeCurrentRedisBucket(ctx, seriesMap, dimension, name, startTs, endTs)
 
+	return &domain.DetailResponse{
+		Name:      name,
+		Dimension: dimension,
+		Module:    resolveDetailModule(dimension, name),
+		Series:    buildBucketPoints(seriesMap),
+	}, nil
+}
+
+// clampDetailHours 把查询时长限制在 [1, 30天]；非正值取默认 24h。
+func clampDetailHours(hours int) int {
+	if hours <= 0 {
+		return 24
+	}
+	if hours > 24*30 {
+		return 24 * 30
+	}
+	return hours
+}
+
+// mergeCurrentRedisBucket 若当前活跃桶落在查询窗口内，用 Redis 未落盘部分覆盖同级 DB 数据。
+func (s *Service) mergeCurrentRedisBucket(ctx context.Context, seriesMap map[int64]counters, dimension, name string, startTs, endTs int64) {
+	redisCurrent := BucketStart(time.Now().Unix())
+	if redisCurrent < startTs || redisCurrent > endTs {
+		return
+	}
+	rc, err := s.redisRepo.GetBucket(ctx, dimension, name, redisCurrent)
+	if err != nil || rc == nil {
+		return
+	}
+	seriesMap[redisCurrent] = counters{
+		requestCount:   rc.RequestCount,
+		successCount:   rc.SuccessCount,
+		errorCount:     rc.ErrorCount,
+		totalLatencyMs: rc.TotalLatencyMs,
+	}
+}
+
+// buildBucketPoints 把桶映射按时间升序展开为前端序列。
+func buildBucketPoints(seriesMap map[int64]counters) []domain.BucketPoint {
 	timestamps := make([]int64, 0, len(seriesMap))
 	for ts := range seriesMap {
 		timestamps = append(timestamps, ts)
@@ -70,16 +93,13 @@ func (s *Service) QueryDetail(ctx context.Context, name, dimension string, hours
 			AvgLatencyMs: avg(c.totalLatencyMs, c.requestCount),
 		})
 	}
+	return series
+}
 
-	module := ""
-	if dimension == "path" {
-		module = ResolveModule(name)
+// resolveDetailModule 仅对 path 维度解析所属模块，其余维度返回空串。
+func resolveDetailModule(dimension, name string) string {
+	if dimension != "path" {
+		return ""
 	}
-
-	return &domain.DetailResponse{
-		Name:      name,
-		Dimension: dimension,
-		Module:    module,
-		Series:    series,
-	}, nil
+	return ResolveModule(name)
 }

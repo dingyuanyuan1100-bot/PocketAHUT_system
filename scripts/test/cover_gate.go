@@ -58,25 +58,10 @@ func parseCover(file string) (map[string]*pkgStat, int, int) {
 	var total, covered int
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		// 跳过 mode 头与空行；其余行为 <文件>:<位置> <语句数> <命中数>
-		if line == "" || strings.HasPrefix(line, "mode:") {
+		pkg, num, count, ok := parseCoverLine(scanner.Text())
+		if !ok {
 			continue
 		}
-		fields := strings.Fields(line)
-		if len(fields) < 3 {
-			continue
-		}
-		num, err1 := strconv.Atoi(fields[1])
-		count, err2 := strconv.Atoi(fields[2])
-		if err1 != nil || err2 != nil {
-			continue
-		}
-		idx := strings.LastIndex(fields[0], ":")
-		if idx <= 0 {
-			continue // 畸形行（无位置分隔符）跳过，避免切片越界
-		}
-		pkg := path.Dir(fields[0][:idx])
 		st := stats[pkg]
 		if st == nil {
 			st = &pkgStat{}
@@ -90,6 +75,30 @@ func parseCover(file string) (map[string]*pkgStat, int, int) {
 		}
 	}
 	return stats, total, covered
+}
+
+// parseCoverLine 解析单行 cover profile（<文件>:<位置> <语句数> <命中数>）。
+// 空行、mode 头与畸形行返回 ok=false。
+func parseCoverLine(rawLine string) (pkg string, num, count int, ok bool) {
+	line := strings.TrimSpace(rawLine)
+	if line == "" || strings.HasPrefix(line, "mode:") {
+		return "", 0, 0, false
+	}
+	fields := strings.Fields(line)
+	if len(fields) < 3 {
+		return "", 0, 0, false
+	}
+	num, err1 := strconv.Atoi(fields[1])
+	count, err2 := strconv.Atoi(fields[2])
+	if err1 != nil || err2 != nil {
+		return "", 0, 0, false
+	}
+	idx := strings.LastIndex(fields[0], ":")
+	if idx <= 0 {
+		// 畸形行（无位置分隔符）跳过，避免切片越界
+		return "", 0, 0, false
+	}
+	return path.Dir(fields[0][:idx]), num, count, true
 }
 
 // main 计算并报告覆盖率，不达标则以非 0 退出。

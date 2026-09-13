@@ -40,39 +40,50 @@ func ParseScheduleTable(body []byte) ([]domain.JwxtScheduleTableItem, error) {
 			return
 		}
 
-		row.Find("td").Each(func(colIdx int, td *goquery.Selection) {
-			// 首列为行表头；固定网格仅定义 7 天 × 6 节次组。
-			// 上游若追加扩展列，跳过而不是用固定 weekday 映射越界。
-			if colIdx == 0 || colIdx > len(weekdays)*len(jieciGroup) {
-				return
-			}
-			text := strings.TrimSpace(td.Text())
-			if text == "" || text == "\u00a0" {
-				return
-			}
-
-			cell, ok, err := parseScheduleCell(td)
-			if err != nil {
-				parseErr = err
-				return
-			}
-			if !ok {
-				return
-			}
-
-			weekday := weekdays[(colIdx-1)/6]
-			section := jieciGroup[(colIdx-1)%6]
-			cell.EntityName = entity
-			cell.Weekday = weekday
-			cell.Section = section
-			items = append(items, cell)
-		})
+		cellItems, err := parseScheduleRow(row, entity)
+		if err != nil {
+			parseErr = err
+		}
+		items = append(items, cellItems...)
 	})
 	if parseErr != nil {
 		return nil, fmt.Errorf("解析课表单元格失败: %w", parseErr)
 	}
 
 	return items, nil
+}
+
+// parseScheduleRow 解析课表的一行，返回该行所有有效单元格。
+// 首列为行表头；固定网格仅定义 7 天 × 6 节次组，上游若追加扩展列则跳过，
+// 而不是用固定 weekday 映射越界。单元格解析失败时返回已解析部分与错误。
+func parseScheduleRow(row *goquery.Selection, entity string) ([]domain.JwxtScheduleTableItem, error) {
+	var items []domain.JwxtScheduleTableItem
+	var parseErr error
+
+	row.Find("td").Each(func(colIdx int, td *goquery.Selection) {
+		if colIdx == 0 || colIdx > len(weekdays)*len(jieciGroup) {
+			return
+		}
+		text := strings.TrimSpace(td.Text())
+		if text == "" || text == "\u00a0" {
+			return
+		}
+
+		cell, ok, err := parseScheduleCell(td)
+		if err != nil {
+			parseErr = err
+			return
+		}
+		if !ok {
+			return
+		}
+
+		cell.EntityName = entity
+		cell.Weekday = weekdays[(colIdx-1)/len(jieciGroup)]
+		cell.Section = jieciGroup[(colIdx-1)%len(jieciGroup)]
+		items = append(items, cell)
+	})
+	return items, parseErr
 }
 
 // jieciGroup 表头第 2 行各列的节次组文本（按列序 0-5）。
@@ -148,28 +159,13 @@ func ParseIdleClassrooms(body []byte, weekday string, section string, currentWee
 		return nil, err
 	}
 
-	weekdayOffset := -1
-	for i, w := range weekdays {
-		if w == weekday {
-			weekdayOffset = i
-			break
-		}
-	}
+	weekdayOffset := weekdayColumnOffset(weekday)
 	if weekdayOffset < 0 {
 		return nil, nil
 	}
 
 	// 目标节次在首日中的列索引（纯计算，无需遍历表头）
-	from, to := parseSectionRange(section)
-	if from <= 0 {
-		return nil, nil
-	}
-	day0Cols := make([]int, 0, len(sectionTagRanges))
-	for i, g := range sectionTagRanges {
-		if g.to >= from && g.from <= to {
-			day0Cols = append(day0Cols, i+1) // 列索引 = 标签下标 + 1
-		}
-	}
+	day0Cols := targetDay0Columns(section)
 	if len(day0Cols) == 0 {
 		return nil, nil
 	}
@@ -195,6 +191,31 @@ func ParseIdleClassrooms(body []byte, weekday string, section string, currentWee
 		}
 	})
 	return idleRooms, nil
+}
+
+// weekdayColumnOffset 返回 weekday 在表头中的下标；未找到返回 -1。
+func weekdayColumnOffset(weekday string) int {
+	for i, w := range weekdays {
+		if w == weekday {
+			return i
+		}
+	}
+	return -1
+}
+
+// targetDay0Columns 返回目标节次段在首日中的列索引（1 起）；无交集时返回 nil。
+func targetDay0Columns(section string) []int {
+	from, to := parseSectionRange(section)
+	if from <= 0 {
+		return nil
+	}
+	cols := make([]int, 0, len(sectionTagRanges))
+	for i, g := range sectionTagRanges {
+		if g.to >= from && g.from <= to {
+			cols = append(cols, i+1) // 列索引 = 标签下标 + 1
+		}
+	}
+	return cols
 }
 
 // roomIdle 教室在目标列全部空闲才算空。day0Cols 为首日列索引（1-6）。

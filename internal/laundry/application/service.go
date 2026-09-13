@@ -45,13 +45,8 @@ func (s *Service) fetchFloorVOs(ctx context.Context, positionID, buildingCode st
 			continue
 		}
 		for _, dev := range resp.Data.Items {
-			if !domain.MatchDeviceBuilding(dev.Name, buildingCode) {
+			if !isTargetLaundryDevice(dev.Name, buildingCode, needFloor, floor) {
 				continue
-			}
-			if needFloor {
-				if f := domain.ExtractFloorFromName(dev.Name); f != "" && f != floor {
-					continue
-				}
 			}
 			if seen[dev.Name] {
 				continue
@@ -61,6 +56,19 @@ func (s *Service) fetchFloorVOs(ctx context.Context, positionID, buildingCode st
 		}
 	}
 	return items
+}
+
+// isTargetLaundryDevice 判断海尔设备是否属于目标楼栋；needFloor 时还需楼层匹配
+// （设备名无明确楼层时不参与过滤，与调用方语义一致）。
+func isTargetLaundryDevice(name, buildingCode string, needFloor bool, floor string) bool {
+	if !domain.MatchDeviceBuilding(name, buildingCode) {
+		return false
+	}
+	if !needFloor {
+		return true
+	}
+	f := domain.ExtractFloorFromName(name)
+	return f == "" || f == floor
 }
 
 // fetchQiekjVOs 从 qiekj 覆盖片区查询设备，过滤本栋+本楼层，与海尔结果按设备名去重合并。
@@ -76,10 +84,7 @@ func (s *Service) fetchQiekjVOs(ctx context.Context, xiaoqu, ldID, floor string,
 			continue
 		}
 		for _, m := range resp.Data.Items {
-			if !domain.MatchQiekjBuilding(m.Name, xiaoqu, ldID) {
-				continue
-			}
-			if f := domain.ExtractQiekjFloor(m.Name); f != "" && f != floor {
+			if !isTargetQiekjDevice(m.Name, xiaoqu, ldID, floor) {
 				continue
 			}
 			if seen[m.Name] {
@@ -92,19 +97,24 @@ func (s *Service) fetchQiekjVOs(ctx context.Context, xiaoqu, ldID, floor string,
 	return items
 }
 
+// isTargetQiekjDevice 判断 qiekj 设备是否属于本栋；楼层标识明确时还需匹配。
+func isTargetQiekjDevice(name, xiaoqu, ldID, floor string) bool {
+	if !domain.MatchQiekjBuilding(name, xiaoqu, ldID) {
+		return false
+	}
+	f := domain.ExtractQiekjFloor(name)
+	return f == "" || f == floor
+}
+
 // QueryByUser 根据用户绑定的宿舍查询洗衣机设备（海尔 + qiekj 双数据源合并）。
 // 并发语义：无共享状态（每次创建局部 seen map），支持并发调用。
 func (s *Service) QueryByUser(ctx context.Context, userID int) (*DeviceResult, *apperror.AppError) {
-	binding, err := s.dormRepo.GetDormBindingByUserID(ctx, userID)
-	if err != nil {
-		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "请先绑定宿舍信息")
-	}
-	if len(binding.RoomNo) != 3 {
-		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "房间号必须为3位数字")
+	binding, appErr := s.resolveBinding(ctx, userID)
+	if appErr != nil {
+		return nil, appErr
 	}
 
-	xiaoqu := binding.Xiaoqu
-	ldID := binding.LdID
+	xiaoqu, ldID := binding.Xiaoqu, binding.LdID
 	floor := string(binding.RoomNo[0])
 	qiekjShops := domain.QiekjShopIDs(xiaoqu, ldID)
 
@@ -119,19 +129,47 @@ func (s *Service) QueryByUser(ctx context.Context, userID int) (*DeviceResult, *
 	}
 
 	seen := make(map[string]bool)
-	var items []DeviceVO
-	if positionID != "" {
-		fcs := domain.BuildFloorCodes(ldID, floor)
-		needFilter := ldID == "05" || ldID == "06"
-		items = s.fetchFloorVOs(ctx, positionID, buildingCode, fcs, needFilter, floor, seen)
-		if floor == "1" && (ldID == "23" || ldID == "24" || ldID == "25") {
-			items = append(items, s.fetchFloorVOs(ctx, j1j3PositionID, buildingCode, fcs, false, "", seen)...)
-		}
-	}
+	items := s.collectHaierDevices(ctx, ldID, floor, positionID, buildingCode, seen)
 	items = append(items, s.fetchQiekjVOs(ctx, xiaoqu, ldID, floor, seen)...)
 
 	if items == nil {
 		items = []DeviceVO{}
 	}
 	return &DeviceResult{Total: len(items), Items: items}, nil
+}
+
+// resolveBinding 读取并校验用户绑定的宿舍信息。
+func (s *Service) resolveBinding(ctx context.Context, userID int) (*dormDB.DormBinding, *apperror.AppError) {
+	binding, err := s.dormRepo.GetDormBindingByUserID(ctx, userID)
+	if err != nil {
+		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "请先绑定宿舍信息")
+	}
+	if len(binding.RoomNo) != 3 {
+		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "房间号必须为3位数字")
+	}
+	return binding, nil
+}
+
+// collectHaierDevices 查询海尔平台设备。positionID 为空表示该楼栋不在海尔平台，直接返回 nil。
+func (s *Service) collectHaierDevices(ctx context.Context, ldID, floor, positionID, buildingCode string, seen map[string]bool) []DeviceVO {
+	if positionID == "" {
+		return nil
+	}
+	fcs := domain.BuildFloorCodes(ldID, floor)
+	needFilter := ldID == "05" || ldID == "06"
+	items := s.fetchFloorVOs(ctx, positionID, buildingCode, fcs, needFilter, floor, seen)
+
+	// J1/J3 的 1 层设备挂在共享 positionID 下，需补充查询
+	if isSharedPositionFloor(ldID, floor) {
+		items = append(items, s.fetchFloorVOs(ctx, j1j3PositionID, buildingCode, fcs, false, "", seen)...)
+	}
+	return items
+}
+
+// isSharedPositionFloor 判断是否属于共享 positionID 的楼栋首层（J1/J3）。
+func isSharedPositionFloor(ldID, floor string) bool {
+	if floor != "1" {
+		return false
+	}
+	return ldID == "23" || ldID == "24" || ldID == "25"
 }
