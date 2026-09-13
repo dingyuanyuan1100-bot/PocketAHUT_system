@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-OWNER = Path("pkg/httputil/httputil.go")
+OWNER = Path("pkg/httputil/resty.go")
 FORBIDDEN = ("SetRetryCount(", "AddRetryCondition(", "AddRetryAfterErrorCondition(")
 problems: list[str] = []
 
@@ -27,11 +27,11 @@ for token in required:
 # Dr.COM exposes a semantically mutating operation through an upstream GET.
 # Keep mutation ownership explicit so method-based retry assumptions cannot
 # silently reappear across the VPN proxy boundary.
-drcom_adapter = Path("internal/vpncas/application/drcom_adapter.go").read_text(encoding="utf-8")
+drcom_adapter = Path("internal/network/application/drcom_adapter.go").read_text(encoding="utf-8")
 network_service = Path("internal/network/application/service.go").read_text(encoding="utf-8")
 for token in ("DrComMutationRequest", "Mutation:  mutation"):
     if token not in drcom_adapter:
-        problems.append(f"internal/vpncas/application/drcom_adapter.go: missing semantic mutation boundary {token}")
+        problems.append(f"internal/network/application/drcom_adapter.go: missing semantic mutation boundary {token}")
 for token in ("DrComMutationRequest", '"/Self/dashboard/tooffline"'):
     if token not in network_service:
         problems.append(f"internal/network/application/service.go: force-offline must retain mutation ownership {token}")
