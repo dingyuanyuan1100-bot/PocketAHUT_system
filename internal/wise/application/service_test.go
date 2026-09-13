@@ -579,7 +579,8 @@ func TestCtrlOrderPortWithoutSession(t *testing.T) {
 		Serial: "S1", OrderAct: wiseDomain.OrderActStop,
 	})
 	require.NotNil(t, appErr)
-	assert.Equal(t, apperror.ErrCodeUnauthorized, appErr.Code)
+	// 未扫码建立会话是客户端前置条件，不能复用 UNAUTHORIZED（那会让客户端登出）。
+	assert.Equal(t, apperror.ErrCodeBadRequest, appErr.Code)
 }
 
 func TestCtrlOrderPortUpstreamError(t *testing.T) {

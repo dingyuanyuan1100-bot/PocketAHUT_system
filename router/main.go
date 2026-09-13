@@ -4,7 +4,9 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
+	"github.com/domye/campus/pkg/response"
 	"github.com/gin-contrib/static"
 	"github.com/gin-gonic/gin"
 	"github.com/leehainuo/coco"
@@ -44,10 +46,8 @@ func SetRouter(router *gin.Engine, registrants []Registrant, adminFS *httputil.C
 			strings.HasPrefix(c.Request.RequestURI, "/campus-map/") ||
 			strings.HasPrefix(c.Request.RequestURI, "/docs") ||
 			strings.HasPrefix(c.Request.RequestURI, "/status") {
-			c.AbortWithStatusJSON(http.StatusNotFound, gin.H{
-				"code":    404,
-				"message": "not found",
-			})
+			// 走统一响应信封，避免客户端因缺 errorCode 只能降级成通用「请求失败」。
+			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeNotFound, "接口不存在"))
 			return
 		}
 		c.Header("Cache-Control", "no-cache")

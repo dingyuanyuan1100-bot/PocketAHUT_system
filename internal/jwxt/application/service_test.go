@@ -607,7 +607,7 @@ func TestJwxtDirectWithRetry_NewSessionIDWritten(t *testing.T) {
 }
 
 // TestJwxtDirectWithRetry_Unauthorized 持续返回登录页（session 一直过期）最终返回 UNAUTHORIZED。
-func TestJwxtDirectWithRetry_Unauthorized(t *testing.T) {
+func TestJwxtDirectWithRetry_SessionExhaustedUpstream(t *testing.T) {
 	g := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
 		doFunc: func(cookies map[string]string, method, path string, params map[string]string) ([]byte, string, error) {
@@ -624,7 +624,7 @@ func TestJwxtDirectWithRetry_Unauthorized(t *testing.T) {
 	_, err := svc.JwxtRequest(context.Background(), "u1", "GET", "/kscj/cjcx_list", nil)
 	var appErr *apperror.AppError
 	require.ErrorAs(t, err, &appErr)
-	require.Equal(t, apperror.ErrCodeUnauthorized, appErr.Code)
+	require.Equal(t, apperror.ErrCodeUpstreamSessionExhausted, appErr.Code)
 }
 
 // TestJwxtDirectWithRetry_DoRequestError 上游请求报错直接返回。

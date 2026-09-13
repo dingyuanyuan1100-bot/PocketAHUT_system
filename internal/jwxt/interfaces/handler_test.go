@@ -428,7 +428,7 @@ func TestGetJwxtGrades_NotBound(t *testing.T) {
 	require.Equal(t, "NOT_BOUND", resp.ErrorCode)
 }
 
-func TestGetJwxtGrades_SessionExpiredUnauthorized(t *testing.T) {
+func TestGetJwxtGrades_SessionExpiredUpstream(t *testing.T) {
 	// 上游持续返回登录页，Service 重试后最终判定 UNAUTHORIZED → 401。
 	gateway := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
@@ -442,7 +442,8 @@ func TestGetJwxtGrades_SessionExpiredUnauthorized(t *testing.T) {
 
 	w, resp := perform(h.GetJwxtGrades, http.MethodGet, "/jwxt/grades", nil)
 	require.Equal(t, http.StatusUnauthorized, w.Code)
-	require.Equal(t, "UNAUTHORIZED", resp.ErrorCode)
+	// 上游会话耗尽 → UPSTREAM_SESSION_EXHAUSTED（不能是 UNAUTHORIZED，否则客户端会登出 App）。
+	require.Equal(t, "UPSTREAM_SESSION_EXHAUSTED", resp.ErrorCode)
 }
 
 // ---------- 成绩明细 ----------

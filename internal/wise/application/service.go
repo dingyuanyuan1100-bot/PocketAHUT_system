@@ -149,7 +149,7 @@ func (s *Service) ensureSession(ctx context.Context, userID, headerToken string)
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取portal缓存失败", err)
 	}
 	if portal == "" {
-		return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "请先扫码建立会话")
+		return nil, apperror.NewAppError(apperror.ErrCodeBadRequest, "请先扫码建立会话")
 	}
 	id, appErr := s.resolveIdentity(ctx, userID)
 	if appErr != nil {

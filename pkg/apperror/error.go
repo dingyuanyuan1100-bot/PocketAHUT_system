@@ -38,10 +38,11 @@ const (
 	ErrCodeAlreadyBound ErrorCode = "ALREADY_BOUND"
 
 	// ---- 上游服务 ----
-	ErrCodeUpstreamError         ErrorCode = "UPSTREAM_ERROR"
-	ErrCodeUpstreamTimeout       ErrorCode = "UPSTREAM_TIMEOUT"
-	ErrCodeUpstreamEffectUnknown ErrorCode = "UPSTREAM_EFFECT_UNKNOWN"
-	ErrCodeUpstreamPartialResult ErrorCode = "UPSTREAM_PARTIAL_RESULT"
+	ErrCodeUpstreamError            ErrorCode = "UPSTREAM_ERROR"
+	ErrCodeUpstreamTimeout          ErrorCode = "UPSTREAM_TIMEOUT"
+	ErrCodeUpstreamEffectUnknown    ErrorCode = "UPSTREAM_EFFECT_UNKNOWN"
+	ErrCodeUpstreamPartialResult    ErrorCode = "UPSTREAM_PARTIAL_RESULT"
+	ErrCodeUpstreamSessionExhausted ErrorCode = "UPSTREAM_SESSION_EXHAUSTED"
 
 	// ---- 邮箱验证 ----
 	ErrCodeVerifyCodeInvalid ErrorCode = "VERIFY_CODE_INVALID"
@@ -82,31 +83,32 @@ type ErrorSemantics struct {
 }
 
 var errorCatalog = map[ErrorCode]ErrorSemantics{
-	ErrCodeBadRequest:            {HTTPStatus: http.StatusBadRequest, Class: ErrorClassParam},
-	ErrCodeUnauthorized:          {HTTPStatus: http.StatusUnauthorized, Class: ErrorClassAuth},
-	ErrCodeForbidden:             {HTTPStatus: http.StatusForbidden, Class: ErrorClassAuth},
-	ErrCodeNotFound:              {HTTPStatus: http.StatusNotFound, Class: ErrorClassNotFound},
-	ErrCodeRateLimited:           {HTTPStatus: http.StatusTooManyRequests, Class: ErrorClassRateLimit},
-	ErrCodeInternal:              {HTTPStatus: http.StatusInternalServerError, Class: ErrorClassInternal},
-	ErrCodeInvalidParam:          {HTTPStatus: http.StatusBadRequest, Class: ErrorClassParam},
-	ErrCodeMissingParam:          {HTTPStatus: http.StatusBadRequest, Class: ErrorClassParam},
-	ErrCodeInvalidUserID:         {HTTPStatus: http.StatusBadRequest, Class: ErrorClassParam},
-	ErrCodeTokenExpired:          {HTTPStatus: http.StatusUnauthorized, Class: ErrorClassAuth},
-	ErrCodeTokenInvalid:          {HTTPStatus: http.StatusUnauthorized, Class: ErrorClassAuth},
-	ErrCodeLoginFailed:           {HTTPStatus: http.StatusBadRequest, Class: ErrorClassAuth},
-	ErrCodeNotBound:              {HTTPStatus: http.StatusBadRequest, Class: ErrorClassBind},
-	ErrCodeBindFailed:            {HTTPStatus: http.StatusBadRequest, Class: ErrorClassBind},
-	ErrCodeAlreadyBound:          {HTTPStatus: http.StatusBadRequest, Class: ErrorClassBind},
-	ErrCodeUpstreamError:         {HTTPStatus: http.StatusInternalServerError, Class: ErrorClassUpstream},
-	ErrCodeUpstreamTimeout:       {HTTPStatus: http.StatusInternalServerError, Class: ErrorClassUpstream},
-	ErrCodeUpstreamEffectUnknown: {HTTPStatus: http.StatusBadGateway, Class: ErrorClassUpstream},
-	ErrCodeUpstreamPartialResult: {HTTPStatus: http.StatusBadGateway, Class: ErrorClassUpstream},
-	ErrCodeVerifyCodeInvalid:     {HTTPStatus: http.StatusBadRequest, Class: ErrorClassVerifyCode},
-	ErrCodeVerifyCodeExpired:     {HTTPStatus: http.StatusBadRequest, Class: ErrorClassVerifyCode},
-	ErrCodeSendTooFrequent:       {HTTPStatus: http.StatusTooManyRequests, Class: ErrorClassRateLimit},
-	ErrCodeCaptchaRequired:       {HTTPStatus: http.StatusBadRequest, Class: ErrorClassMonitor},
-	ErrCodeDBError:               {HTTPStatus: http.StatusInternalServerError, Class: ErrorClassInternal},
-	ErrCodeDuplicateKey:          {HTTPStatus: http.StatusBadRequest, Class: ErrorClassInternal},
+	ErrCodeBadRequest:               {HTTPStatus: http.StatusBadRequest, Class: ErrorClassParam},
+	ErrCodeUnauthorized:             {HTTPStatus: http.StatusUnauthorized, Class: ErrorClassAuth},
+	ErrCodeForbidden:                {HTTPStatus: http.StatusForbidden, Class: ErrorClassAuth},
+	ErrCodeNotFound:                 {HTTPStatus: http.StatusNotFound, Class: ErrorClassNotFound},
+	ErrCodeRateLimited:              {HTTPStatus: http.StatusTooManyRequests, Class: ErrorClassRateLimit},
+	ErrCodeInternal:                 {HTTPStatus: http.StatusInternalServerError, Class: ErrorClassInternal},
+	ErrCodeInvalidParam:             {HTTPStatus: http.StatusBadRequest, Class: ErrorClassParam},
+	ErrCodeMissingParam:             {HTTPStatus: http.StatusBadRequest, Class: ErrorClassParam},
+	ErrCodeInvalidUserID:            {HTTPStatus: http.StatusBadRequest, Class: ErrorClassParam},
+	ErrCodeTokenExpired:             {HTTPStatus: http.StatusUnauthorized, Class: ErrorClassAuth},
+	ErrCodeTokenInvalid:             {HTTPStatus: http.StatusUnauthorized, Class: ErrorClassAuth},
+	ErrCodeLoginFailed:              {HTTPStatus: http.StatusBadRequest, Class: ErrorClassAuth},
+	ErrCodeNotBound:                 {HTTPStatus: http.StatusBadRequest, Class: ErrorClassBind},
+	ErrCodeBindFailed:               {HTTPStatus: http.StatusBadRequest, Class: ErrorClassBind},
+	ErrCodeAlreadyBound:             {HTTPStatus: http.StatusBadRequest, Class: ErrorClassBind},
+	ErrCodeUpstreamError:            {HTTPStatus: http.StatusInternalServerError, Class: ErrorClassUpstream},
+	ErrCodeUpstreamTimeout:          {HTTPStatus: http.StatusInternalServerError, Class: ErrorClassUpstream},
+	ErrCodeUpstreamEffectUnknown:    {HTTPStatus: http.StatusBadGateway, Class: ErrorClassUpstream},
+	ErrCodeUpstreamPartialResult:    {HTTPStatus: http.StatusBadGateway, Class: ErrorClassUpstream},
+	ErrCodeUpstreamSessionExhausted: {HTTPStatus: http.StatusUnauthorized, Class: ErrorClassUpstream},
+	ErrCodeVerifyCodeInvalid:        {HTTPStatus: http.StatusBadRequest, Class: ErrorClassVerifyCode},
+	ErrCodeVerifyCodeExpired:        {HTTPStatus: http.StatusBadRequest, Class: ErrorClassVerifyCode},
+	ErrCodeSendTooFrequent:          {HTTPStatus: http.StatusTooManyRequests, Class: ErrorClassRateLimit},
+	ErrCodeCaptchaRequired:          {HTTPStatus: http.StatusBadRequest, Class: ErrorClassMonitor},
+	ErrCodeDBError:                  {HTTPStatus: http.StatusInternalServerError, Class: ErrorClassInternal},
+	ErrCodeDuplicateKey:             {HTTPStatus: http.StatusBadRequest, Class: ErrorClassInternal},
 }
 
 // Semantics returns the catalog entry for a known ErrorCode. Unknown codes fail
@@ -172,9 +174,15 @@ func WrapUpstreamOutcome(message string, cause error) *AppError {
 	return WrapAppError(ErrCodeUpstreamError, message, cause)
 }
 
-// SessionExhausted 会话过期重试耗尽后的统一错误产物（jwxt/vpncas 会话重试共用）。
+// SessionExhausted 会话过期重试耗尽后的统一错误产物（jwxt/dorm/vpncas 会话重试共用）。
+//
+// 刻意使用 UPSTREAM_SESSION_EXHAUSTED 而非 UNAUTHORIZED：后者是「App 登录态失效」的信号，
+// 客户端会据此清空会话并登出；本错误只表示上游（教务/宿舍/VPN）会话失效，需要重新绑定。
+//
+// ponytail: 仍沿用 HTTP 401（保持既有 wire 行为），仅靠 errorCode 区分语义。
+// 若将来有非本仓库客户端按状态码判断，需改为 409/502。
 func SessionExhausted() *AppError {
-	return NewAppError(ErrCodeUnauthorized, "登录凭证异常，请重新绑定教务系统")
+	return NewAppError(ErrCodeUpstreamSessionExhausted, "登录凭证异常，请重新绑定教务系统")
 }
 
 // AsAppError 将 error 转为 *AppError；非 AppError 统一包装为 Internal（供强类型返回处安全转换）。

@@ -62,7 +62,7 @@ func (s *Service) Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error
 
 		return body, nil
 	}
-	return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "登录凭证异常，请重新绑定教务系统")
+	return nil, apperror.SessionExhausted()
 }
 
 // resolveVPNCookies 返回本轮可用的 VPN cookies：调用方已传入则直接使用，

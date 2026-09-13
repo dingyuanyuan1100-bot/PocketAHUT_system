@@ -43,6 +43,15 @@ func TestLoginFailedTransportContract(t *testing.T) {
 	require.Equal(t, ErrorClassAuth, sem.Class)
 }
 
+// SessionExhausted 表示上游（教务/宿舍/VPN）会话失效，而不是 App 登录态失效。
+// 它必须落在 upstream 分类：若被归入 auth，客户端会误清空 App 会话并登出。
+func TestSessionExhaustedIsUpstreamNotAuth(t *testing.T) {
+	appErr := SessionExhausted()
+	require.Equal(t, ErrCodeUpstreamSessionExhausted, appErr.Code)
+	require.Equal(t, ErrorClassUpstream, Classify(appErr.Code))
+	require.NotEqual(t, ErrorClassAuth, Classify(appErr.Code))
+}
+
 func TestHTTPStatusFallbacksRemainGeneric(t *testing.T) {
 	require.Equal(t, ErrCodeBadRequest, HTTPStatusToErrorCode(http.StatusBadRequest))
 	require.Equal(t, ErrCodeUnauthorized, HTTPStatusToErrorCode(http.StatusUnauthorized))

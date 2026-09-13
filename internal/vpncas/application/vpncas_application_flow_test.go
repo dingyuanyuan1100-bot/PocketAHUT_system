@@ -541,10 +541,10 @@ func TestProxyExhaustsRetries(t *testing.T) {
 		UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", Method: "GET", URL: "https://vpncas.example/http/xx/a.do",
 	})
 	if err == nil {
-		t.Fatal("持续过期应返回 Unauthorized")
+		t.Fatal("持续过期应返回 UPSTREAM_SESSION_EXHAUSTED")
 	}
-	if appErrCode(err) != apperror.ErrCodeUnauthorized {
-		t.Errorf("应返回 ErrCodeUnauthorized, got %v", appErrCode(err))
+	if appErrCode(err) != apperror.ErrCodeUpstreamSessionExhausted {
+		t.Errorf("应返回 ErrCodeUpstreamSessionExhausted, got %v", appErrCode(err))
 	}
 	if stub.proxyCount != 5 {
 		t.Errorf("应重试 5 次, proxyCount=%d", stub.proxyCount)

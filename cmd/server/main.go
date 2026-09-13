@@ -20,10 +20,12 @@ import (
 	perfapp "github.com/domye/campus/internal/perf_metrics/application"
 	userapp "github.com/domye/campus/internal/user/application"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/gopool"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/response"
 	"github.com/domye/campus/router"
 	"github.com/domye/campus/storage/database"
 	perfdb "github.com/domye/campus/storage/database/perf_metrics"
@@ -165,12 +167,8 @@ func registerMiddleware(server *gin.Engine) {
 	// 自定义 Panic 恢复中间件
 	server.Use(gin.CustomRecovery(func(c *gin.Context, err any) {
 		logger.SysLog(fmt.Sprintf("panic detected: method=%s path=%s error=%v", c.Request.Method, c.Request.URL.Path, err))
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": gin.H{
-				"message": "服务内部错误",
-				"type":    "campus_panic",
-			},
-		})
+		// 走统一响应信封，否则客户端拿不到 code/errorCode，只能降级成通用「请求失败」。
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "服务内部错误"))
 	}))
 
 	server.Use(middleware.CORS())
