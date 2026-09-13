@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"github.com/domye/campus/internal/chaoxing/application"
 	"github.com/gin-gonic/gin"
 
 	chaoxingDomain "github.com/domye/campus/internal/chaoxing/domain"
@@ -10,11 +11,11 @@ import (
 
 // Handler 学习通 HTTP 处理器
 type Handler struct {
-	svc service
+	svc *application.Service
 }
 
 // NewHandler 创建学习通处理器
-func NewHandler(svc service) *Handler {
+func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 

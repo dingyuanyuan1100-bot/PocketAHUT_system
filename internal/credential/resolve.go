@@ -2,8 +2,10 @@ package credential
 
 import (
 	"context"
+	"errors"
 
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 )
 
@@ -40,12 +42,16 @@ func resolveCredsByUsername(ctx context.Context, repo extSysUserDB.ExtUserRepoIn
 }
 
 // resolveCreds 通用凭证解析：按 finder 查询绑定记录并解密。
+// 未命中才报「未绑定」；查询本身失败必须报 DBError，否则 DB 故障会被误报为未绑定。
 type sysUserFinder func(ctx context.Context, identifier, sysCode string) (*extSysUserDB.SysUser, error)
 
 func resolveCreds(ctx context.Context, finder sysUserFinder, identifier, sysCode, notBoundMsg string) (account, password string, err error) {
 	rec, err := finder(ctx, identifier, sysCode)
+	if errors.Is(err, dbutil.ErrNotFound) {
+		return "", "", apperror.NewAppError(apperror.ErrCodeNotBound, notBoundMsg)
+	}
 	if err != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeNotBound, notBoundMsg, err)
+		return "", "", apperror.WrapAppError(apperror.ErrCodeDBError, "查询绑定信息失败", err)
 	}
 	return ResolveSysUserCreds(rec)
 }

@@ -2,11 +2,13 @@ package application
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/logger"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
@@ -71,8 +73,11 @@ func (s *Service) BindDormRoom(ctx context.Context, userID int, req *DormBinding
 // GetDormBinding 获取用户宿舍绑定
 func (s *Service) GetDormBinding(ctx context.Context, userID int) (*DormBindingVO, *apperror.AppError) {
 	binding, err := s.dormRepo.GetDormBindingByUserID(ctx, userID)
+	if errors.Is(err, dbutil.ErrNotFound) {
+		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "未绑定宿舍")
+	}
 	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeNotBound, "未绑定宿舍", err)
+		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "查询宿舍绑定失败", err)
 	}
 
 	return &DormBindingVO{

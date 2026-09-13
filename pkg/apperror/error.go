@@ -185,6 +185,14 @@ func SessionExhausted() *AppError {
 	return NewAppError(ErrCodeUpstreamSessionExhausted, "登录凭证异常，请重新绑定教务系统")
 }
 
+// IsPartial 判断 err 是否携带「上游部分失败、结果可能不完整」标记。
+// 能容忍不完整结果的调用方（如定时成绩邮件）据此继续使用已得数据，
+// 而不是把部分成功当作整体失败丢弃。
+func IsPartial(err error) bool {
+	var appErr *AppError
+	return errors.As(err, &appErr) && appErr.Code == ErrCodeUpstreamPartialResult
+}
+
 // AsAppError 将 error 转为 *AppError；非 AppError 统一包装为 Internal（供强类型返回处安全转换）。
 func AsAppError(err error) *AppError {
 	var appErr *AppError

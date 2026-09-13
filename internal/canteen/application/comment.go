@@ -71,11 +71,13 @@ func NewCommentService(dbRepo commentDB.RepoInterface, userRepo userDB.UserRepoI
 	return &CommentService{dbRepo: dbRepo, userRepo: userRepo, windowRepo: windowRepo}
 }
 
-// resolveUsername 批量查询用户 ID → 用户名映射。异常或空结果返回 nil。
-func (cs *CommentService) resolveUsername(ctx context.Context, userIDs []int) map[int]string {
+// resolveUsername 批量查询用户 ID → 用户名映射。
+// 查询失败必须上抛：否则 DB 故障会被渲染成「匿名用户」，与真实匿名无法区分。
+// 用户不在映射中（已注销等）仍由 lookupUsername 回退为默认名。
+func (cs *CommentService) resolveUsername(ctx context.Context, userIDs []int) (map[int]string, error) {
 	userMap, err := cs.userRepo.GetUsersByIDs(ctx, userIDs)
-	if err != nil || len(userMap) == 0 {
-		return nil
+	if err != nil {
+		return nil, err
 	}
 	result := make(map[int]string, len(userIDs))
 	for _, id := range userIDs {
@@ -83,7 +85,7 @@ func (cs *CommentService) resolveUsername(ctx context.Context, userIDs []int) ma
 			result[id] = u.Username
 		}
 	}
-	return result
+	return result, nil
 }
 
 const defaultUsername = "匿名用户"
@@ -140,7 +142,10 @@ func (cs *CommentService) ListByWindow(ctx context.Context, windowID, page, size
 
 	list = make([]CommentVO, len(comments))
 	userIDs := collectIDs(comments, func(c commentDB.Comment) int { return c.UserID })
-	usernameMap := cs.resolveUsername(ctx, userIDs)
+	usernameMap, err := cs.resolveUsername(ctx, userIDs)
+	if err != nil {
+		return 0, nil, err
+	}
 	for i, c := range comments {
 		list[i] = CommentVO{
 			ID: c.ID, UserID: c.UserID,
@@ -201,7 +206,10 @@ func (cs *CommentService) AdminList(ctx context.Context, page, size int, statusF
 	}
 
 	userIDs := collectIDs(tmp, func(r commentDB.AdminCommentRow) int { return r.UserID })
-	usernameMap := cs.resolveUsername(ctx, userIDs)
+	usernameMap, err := cs.resolveUsername(ctx, userIDs)
+	if err != nil {
+		return 0, nil, err
+	}
 
 	rows = make([]CommentAdminListRow, len(tmp))
 	for i, r := range tmp {
@@ -229,7 +237,10 @@ func (cs *CommentService) Random(ctx context.Context, limit int) ([]CommentRando
 	}
 
 	userIDs := collectIDs(rows, func(r commentDB.RandomCommentRow) int { return r.UserID })
-	usernameMap := cs.resolveUsername(ctx, userIDs)
+	usernameMap, err := cs.resolveUsername(ctx, userIDs)
+	if err != nil {
+		return nil, err
+	}
 
 	result := make([]CommentRandomVO, len(rows))
 	for i, r := range rows {

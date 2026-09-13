@@ -15,6 +15,7 @@ import (
 	"github.com/domye/campus/internal/shared"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/session"
 	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
@@ -201,7 +202,7 @@ func (r *stubExtUserRepo) GetSysUserByUserID(_ context.Context, userID, sysCode 
 	if u, ok := r.byUserID[userID+"|"+sysCode]; ok {
 		return u, nil
 	}
-	return nil, errors.New("not found")
+	return nil, dbutil.ErrNotFound
 }
 
 func (r *stubExtUserRepo) GetSysUserByUsername(_ context.Context, username, sysCode string) (*extSysUserDB.SysUser, error) {
@@ -210,7 +211,7 @@ func (r *stubExtUserRepo) GetSysUserByUsername(_ context.Context, username, sysC
 	if u, ok := r.byUser[username+"|"+sysCode]; ok {
 		return u, nil
 	}
-	return nil, errors.New("not found")
+	return nil, dbutil.ErrNotFound
 }
 
 func (r *stubExtUserRepo) UpsertSysUser(_ context.Context, userID, sysCode, username, password string) error {

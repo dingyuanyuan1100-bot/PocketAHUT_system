@@ -365,7 +365,7 @@ func TestGetJwxtGradesWithPlan_PlanFallback(t *testing.T) {
 	require.Equal(t, "88", grades[0].Score, "jwxtapp 为空时由培养方案补全")
 }
 
-// TestGetJwxtGradesWithPlan_NoScoreSource 两个补全源都不可用时不覆盖已有成绩。
+// TestGetJwxtGradesWithPlan_NoScoreSource 两个补全源都不可用时仍返回成绩，但标记结果可能不完整。
 func TestGetJwxtGradesWithPlan_NoScoreSource(t *testing.T) {
 	g := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
@@ -391,7 +391,10 @@ func TestGetJwxtGradesWithPlan_NoScoreSource(t *testing.T) {
 	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), cache, false, shared.NewRecorder())
 
 	grades, err := svc.GetJwxtGradesWithPlan(context.Background(), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1"})
-	require.NoError(t, err)
+	// 主数据源成功：成绩必须带回，同时用 partial 标记声明补全失败。
 	require.Len(t, grades, 1)
 	require.Equal(t, "85", grades[0].Score, "已有成绩不应被覆盖")
+	var appErr *apperror.AppError
+	require.ErrorAs(t, err, &appErr)
+	require.Equal(t, apperror.ErrCodeUpstreamPartialResult, appErr.Code)
 }

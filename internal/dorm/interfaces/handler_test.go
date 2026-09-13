@@ -18,6 +18,7 @@ import (
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/response"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
@@ -313,7 +314,7 @@ func TestGetDormBindingSuccess(t *testing.T) {
 // TestGetDormBindingNotBound 未绑定时返回 400 + NOT_BOUND。
 func TestGetDormBindingNotBound(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	repo := &stubDormRepo{getErr: errors.New("not found")}
+	repo := &stubDormRepo{getErr: dbutil.ErrNotFound}
 	h := newTestHandler(&stubDormGateway{}, repo, &stubExtSysUserRepo{})
 
 	c, w := newGin(t, http.MethodGet, "/dorm/binding", "", nil)

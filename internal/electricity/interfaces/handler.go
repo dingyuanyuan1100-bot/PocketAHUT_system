@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"github.com/domye/campus/internal/electricity/application"
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/httputil"
@@ -10,11 +11,11 @@ import (
 
 // Handler 电费 HTTP 处理器
 type Handler struct {
-	svc service
+	svc *application.Service
 }
 
 // NewHandler 创建电费处理器
-func NewHandler(svc service) *Handler {
+func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 

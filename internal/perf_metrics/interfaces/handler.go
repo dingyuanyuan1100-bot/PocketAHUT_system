@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"github.com/domye/campus/internal/perf_metrics/application"
 	"strconv"
 
 	"github.com/domye/campus/internal/perf_metrics/domain"
@@ -14,10 +15,10 @@ import (
 var _ = domain.SummaryResponse{}
 
 type Handler struct {
-	svc service
+	svc *application.Service
 }
 
-func NewHandler(svc service) *Handler {
+func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 

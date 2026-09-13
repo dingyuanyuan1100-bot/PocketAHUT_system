@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"github.com/domye/campus/internal/library/application"
 	libraryDomain "github.com/domye/campus/internal/library/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
@@ -10,11 +11,11 @@ import (
 
 // Handler 图书馆 HTTP 处理器
 type Handler struct {
-	svc service
+	svc *application.Service
 }
 
 // NewHandler 创建图书馆处理器
-func NewHandler(svc service) *Handler {
+func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 

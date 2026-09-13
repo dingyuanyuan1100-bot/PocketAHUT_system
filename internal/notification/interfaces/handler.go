@@ -11,11 +11,11 @@ import (
 
 // Handler 通知公告 HTTP 处理器
 type Handler struct {
-	svc service
+	svc *application.Service
 }
 
 // NewHandler 创建通知公告处理器
-func NewHandler(svc service) *Handler {
+func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 

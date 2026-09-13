@@ -13,13 +13,13 @@ import (
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/operationoutcome"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 // TestMain 初始化配置：加解密子系统密码依赖 config.GetConfig()，未初始化会 os.Exit(1)。
@@ -289,7 +289,7 @@ func TestGetDormBindingSuccess(t *testing.T) {
 // TestGetDormBindingNotBound 未绑定时返回未绑定错误。
 func TestGetDormBindingNotBound(t *testing.T) {
 	svc, _, _, dormRepo, _, _ := newTestService(t)
-	dormRepo.getErr = errors.New("not found")
+	dormRepo.getErr = dbutil.ErrNotFound
 
 	resp, appErr := svc.GetDormBinding(context.Background(), 1)
 	require.Nil(t, resp)
@@ -339,7 +339,7 @@ func TestGetDormTaskInfoSuccess(t *testing.T) {
 // TestGetDormTaskInfoNotBound 未绑定晚寝系统时返回未绑定错误。
 func TestGetDormTaskInfoNotBound(t *testing.T) {
 	svc, _, _, _, extRepo, _ := newTestService(t)
-	extRepo.getErr = errors.New("not found")
+	extRepo.getErr = dbutil.ErrNotFound
 
 	info, appErr := svc.GetDormTaskInfo(context.Background(), "u1")
 	require.Nil(t, info)
@@ -619,7 +619,7 @@ func TestGetTsMD5(t *testing.T) {
 // TestGetDormTaskInfoCachedTokenDoesNotOutliveBinding 回归：解绑后旧 token 缓存不能继续授权新请求。
 func TestGetDormTaskInfoCachedTokenDoesNotOutliveBinding(t *testing.T) {
 	svc, gateway, _, _, extRepo, sysCred := newTestService(t)
-	extRepo.getErr = gorm.ErrRecordNotFound
+	extRepo.getErr = dbutil.ErrNotFound
 	sysCred.getFunc = func(ctx context.Context, userID, sysCode string) (*extSysUserCache.SysCredential, error) {
 		return &extSysUserCache.SysCredential{Token: `{"refresh_token":"cached"}`}, nil
 	}

@@ -11,10 +11,10 @@ import (
 	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 // TestMain 初始化配置：解密/加密子系统密码依赖 config.GetConfig()，未初始化会失败。
@@ -241,7 +241,7 @@ func TestGetCourses(t *testing.T) {
 	})
 
 	t.Run("not bound", func(t *testing.T) {
-		userRepo := &stubExtUserRepo{userErr: gorm.ErrRecordNotFound}
+		userRepo := &stubExtUserRepo{userErr: dbutil.ErrNotFound}
 		svc := newChaoxingService(&stubChaoxingGateway{}, userRepo, newStubSysCredRepo())
 
 		_, err := svc.GetCourses(context.Background(), "u1")
@@ -376,7 +376,7 @@ func TestGetCourseWorks(t *testing.T) {
 
 // TestGetCoursesCachedCookiesDoNotOutliveBinding 回归：解绑后旧 cookies 缓存不能继续授权新请求。
 func TestGetCoursesCachedCookiesDoNotOutliveBinding(t *testing.T) {
-	userRepo := &stubExtUserRepo{userErr: gorm.ErrRecordNotFound}
+	userRepo := &stubExtUserRepo{userErr: dbutil.ErrNotFound}
 	credRepo := newStubSysCredRepo()
 	credRepo.store["u1|chaoxing"] = &extSysUserCache.SysCredential{Token: cookiesJSON(t, map[string]string{"cx_cookie": "v1"})}
 	gw := &stubChaoxingGateway{fetchCoursesFn: func(map[string]string) ([]byte, error) {

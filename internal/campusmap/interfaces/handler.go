@@ -10,10 +10,10 @@ import (
 
 // Handler HTTP 请求处理器，封装校园地图的所有路由入口
 type Handler struct {
-	svc service
+	svc *application.Service
 }
 
-func NewHandler(svc service) *Handler {
+func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 

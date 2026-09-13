@@ -11,11 +11,11 @@ import (
 
 // Handler 88wise HTTP 处理器
 type Handler struct {
-	svc service
+	svc *application.Service
 }
 
 // NewHandler 创建 88wise 处理器
-func NewHandler(svc service) *Handler {
+func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 

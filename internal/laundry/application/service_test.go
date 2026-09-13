@@ -7,6 +7,7 @@ import (
 
 	"github.com/domye/campus/internal/laundry/domain"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -132,7 +133,7 @@ func TestQueryByUserJ1J3Extra(t *testing.T) {
 	assert.ElementsMatch(t, []string{"J1-101", "J1-102", "J1-201", "J1-202"}, names)
 }
 
-// TestQueryByUserGatewayError 上游全部失败时返回空列表而非错误。
+// TestQueryByUserGatewayError 所有子查询都失败时返回上游错误，不得渲染成「没有设备」。
 func TestQueryByUserGatewayError(t *testing.T) {
 	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
 		return nil, errors.New("upstream down")
@@ -140,20 +141,46 @@ func TestQueryByUserGatewayError(t *testing.T) {
 	svc := NewService(gateway, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
 
 	result, appErr := svc.QueryByUser(context.Background(), 1)
-	require.Nil(t, appErr)
-	require.NotNil(t, result)
-	assert.Equal(t, 0, result.Total)
-	assert.Empty(t, result.Items)
+	require.Nil(t, result)
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
+}
+
+// TestQueryByUserPartialFloorError 部分楼层失败时返回已得数据并标记不完整。
+func TestQueryByUserPartialFloorError(t *testing.T) {
+	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
+		if floorCode == "03" {
+			return deviceResp([]domain.LaundryDeviceItem{{ID: 1, Name: "A3-01", State: 1}}), nil
+		}
+		return nil, errors.New("floor timeout")
+	}}
+	svc := NewService(gateway, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
+
+	result, appErr := svc.QueryByUser(context.Background(), 1)
+	require.NotNil(t, result, "部分成功时必须带回已得数据")
+	require.Len(t, result.Items, 1)
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeUpstreamPartialResult, appErr.Code)
 }
 
 // TestQueryByUserNotBound 未绑定宿舍时返回未绑定错误。
 func TestQueryByUserNotBound(t *testing.T) {
-	svc := NewService(&stubLaundryGateway{}, nil, &stubDormRepo{err: errors.New("not found")})
+	svc := NewService(&stubLaundryGateway{}, nil, &stubDormRepo{err: dbutil.ErrNotFound})
 
 	result, appErr := svc.QueryByUser(context.Background(), 1)
 	require.Nil(t, result)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
+}
+
+// TestQueryByUserDBError 查询绑定本身失败时返回 DBError，不得误报「请先绑定宿舍」。
+func TestQueryByUserDBError(t *testing.T) {
+	svc := NewService(&stubLaundryGateway{}, nil, &stubDormRepo{err: errors.New("db down")})
+
+	result, appErr := svc.QueryByUser(context.Background(), 1)
+	require.Nil(t, result)
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeDBError, appErr.Code)
 }
 
 // TestQueryByUserInvalidRoom 房间号非 3 位时拒绝。
@@ -230,7 +257,7 @@ func TestQueryByUserQiekjMerge(t *testing.T) {
 	}
 }
 
-// TestQueryByUserQiekjUpstreamError qiekj 上游失败时静默降级，不影响海尔结果。
+// TestQueryByUserQiekjUpstreamError qiekj 失败但海尔成功时返回海尔结果并标记不完整。
 func TestQueryByUserQiekjUpstreamError(t *testing.T) {
 	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
 		return deviceResp([]domain.LaundryDeviceItem{{ID: 1, Name: "G1栋3楼1号机", State: 1}}), nil
@@ -241,7 +268,8 @@ func TestQueryByUserQiekjUpstreamError(t *testing.T) {
 	svc := NewService(gateway, qiekj, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "20", RoomNo: "301"}})
 
 	result, appErr := svc.QueryByUser(context.Background(), 1)
-	require.Nil(t, appErr)
 	require.Len(t, result.Items, 1)
 	assert.Equal(t, "G1栋3楼1号机", result.Items[0].Name)
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeUpstreamPartialResult, appErr.Code)
 }

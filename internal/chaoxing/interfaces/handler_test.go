@@ -15,6 +15,7 @@ import (
 	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/response"
 	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
@@ -200,7 +201,7 @@ func TestGetCourses_Success(t *testing.T) {
 
 func TestGetCourses_NotBound(t *testing.T) {
 	c, rec := newGinContext(t, "/chaoxing/courses", "u1")
-	newChaoxingHandler(&stubChaoxingGateway{}, nil, errors.New("not found"), nil).GetCourses(c)
+	newChaoxingHandler(&stubChaoxingGateway{}, nil, dbutil.ErrNotFound, nil).GetCourses(c)
 
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 	require.Equal(t, "NOT_BOUND", decodeResponse(t, rec).ErrorCode)

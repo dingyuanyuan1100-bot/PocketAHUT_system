@@ -12,12 +12,12 @@ import (
 	"github.com/domye/campus/internal/vpncas/cas"
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/operationoutcome"
 	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 // TestMain 初始化配置：解密/加密子系统密码依赖 config.GetConfig()，未初始化会失败。
@@ -409,7 +409,7 @@ func TestScanDeviceReusesCachedSessionWithoutCASLogin(t *testing.T) {
 }
 
 func TestScanDeviceUnboundAccount(t *testing.T) {
-	resolver := credential.NewResolver(&stubExtUserRepo{err: errors.New("record not found")})
+	resolver := credential.NewResolver(&stubExtUserRepo{err: dbutil.ErrNotFound})
 	svc := NewService(&stubWiseGateway{}, newStubSessionCache(), newStubSysCredRepo(), &stubCASLoginer{}, resolver)
 
 	result, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", "https://88wise.com/am/test")
@@ -419,7 +419,7 @@ func TestScanDeviceUnboundAccount(t *testing.T) {
 }
 
 func TestScanDeviceCachedSessionDoesNotOutliveBinding(t *testing.T) {
-	resolver := credential.NewResolver(&stubExtUserRepo{err: gorm.ErrRecordNotFound})
+	resolver := credential.NewResolver(&stubExtUserRepo{err: dbutil.ErrNotFound})
 	cache := newStubSessionCache()
 	cache.sessions["u1"] = newSession()
 	called := false
@@ -616,7 +616,7 @@ func TestCtrlOrderPortEffectUnknown(t *testing.T) {
 
 // TestCtrlOrderPortCachedSessionDoesNotOutliveBinding 回归：解绑智慧校园后旧 88wise session 不能继续控制设备。
 func TestCtrlOrderPortCachedSessionDoesNotOutliveBinding(t *testing.T) {
-	resolver := credential.NewResolver(&stubExtUserRepo{err: gorm.ErrRecordNotFound})
+	resolver := credential.NewResolver(&stubExtUserRepo{err: dbutil.ErrNotFound})
 	cache := newStubSessionCache()
 	cache.sessions["u1"] = newSession()
 	called := false

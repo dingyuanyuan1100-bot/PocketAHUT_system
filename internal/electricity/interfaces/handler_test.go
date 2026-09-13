@@ -14,6 +14,7 @@ import (
 	"github.com/domye/campus/internal/electricity/application"
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/operationoutcome"
 	"github.com/domye/campus/pkg/response"
 	dormDB "github.com/domye/campus/storage/database/dorm"
@@ -166,7 +167,7 @@ func TestGetBalanceInvalidUserID(t *testing.T) {
 // TestGetBalanceNotBound 未绑定宿舍时返回 400 + NOT_BOUND。
 func TestGetBalanceNotBound(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newTestHandler(balanceOK(), &stubDormRepo{err: errors.New("not found")})
+	h := newTestHandler(balanceOK(), &stubDormRepo{err: dbutil.ErrNotFound})
 
 	c, w := newGin(t, http.MethodGet, "/electricity/balance", "", nil)
 	setUserID(c, "42")

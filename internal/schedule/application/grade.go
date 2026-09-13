@@ -111,12 +111,16 @@ func (s *Scheduler) fetchGrades(ctx context.Context, uid, semester string) ([]jw
 	grades, err := s.jwxtService.GetJwxtGradesWithPlan(reqCtx, uid, jwxtApp.JwxtGradeQueryRequest{
 		Semester: semester,
 	})
-	if err != nil {
+	// 补全源不可用时成绩仍可用于提醒，只记录不阻断；整体失败才放弃本轮调度。
+	if err != nil && !apperror.IsPartial(err) {
 		var appErr *apperror.AppError
 		if errors.As(err, &appErr) {
 			return nil, appErr
 		}
 		return nil, fmt.Errorf("成绩查询失败: %w", err)
+	}
+	if err != nil {
+		logger.SysError("成绩补全数据不完整，按已取到的成绩发送提醒: " + err.Error())
 	}
 	return grades, nil
 }

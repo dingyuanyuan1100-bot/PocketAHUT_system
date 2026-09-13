@@ -33,6 +33,11 @@ func (h *Handler) GetJwxtGrades(c *gin.Context) {
 
 	grades, err := h.svc.GetJwxtGradesWithPlan(c.Request.Context(), userID, req)
 	if err != nil {
+		// 补全源不可用但成绩已取到时，连同数据一起返回并标记不完整
+		if len(grades) > 0 {
+			response.FailUpstreamData(c, err, grades, "查询失败")
+			return
+		}
 		response.FailUpstream(c, err, "查询失败")
 		return
 	}

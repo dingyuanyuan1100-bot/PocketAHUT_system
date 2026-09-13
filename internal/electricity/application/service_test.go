@@ -2,11 +2,13 @@ package application
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -118,11 +120,11 @@ func TestGetBalanceByUserSuccess(t *testing.T) {
 	assert.Equal(t, 12.5, result.RoomRemainAmp)
 }
 
-// TestGetBalanceByUserNotBound 未绑定宿舍时返回未绑定错误。
+// TestGetBalanceByUserNotBound 未绑定时返回未绑定错误。
 func TestGetBalanceByUserNotBound(t *testing.T) {
 	svc := &Service{
 		client:       &fastGateway{},
-		dormRepo:     &stubDormRepo{err: context.DeadlineExceeded},
+		dormRepo:     &stubDormRepo{err: dbutil.ErrNotFound},
 		queryTimeout: time.Second,
 	}
 
@@ -130,4 +132,18 @@ func TestGetBalanceByUserNotBound(t *testing.T) {
 	require.Nil(t, result)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
+}
+
+// TestGetBalanceByUserDBError 查询绑定本身失败时返回 DBError，不得误报「请先绑定宿舍」。
+func TestGetBalanceByUserDBError(t *testing.T) {
+	svc := &Service{
+		client:       &fastGateway{},
+		dormRepo:     &stubDormRepo{err: errors.New("db down")},
+		queryTimeout: time.Second,
+	}
+
+	result, appErr := svc.GetBalanceByUser(context.Background(), 1)
+	require.Nil(t, result)
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeDBError, appErr.Code)
 }

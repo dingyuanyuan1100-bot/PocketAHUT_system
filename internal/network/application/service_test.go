@@ -10,6 +10,7 @@ import (
 	"github.com/domye/campus/internal/credential"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/operationoutcome"
 	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
@@ -175,7 +176,7 @@ func TestResolveVpnCredsSuccess(t *testing.T) {
 }
 
 func TestResolveVpnCredsNotBound(t *testing.T) {
-	svc := newNetworkService(nil, errors.New("not found"), nil)
+	svc := newNetworkService(nil, dbutil.ErrNotFound, nil)
 
 	_, _, err := svc.credResolver.ResolveByUserID(context.Background(), "u1", extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
 

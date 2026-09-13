@@ -2,9 +2,11 @@ package application
 
 import (
 	"context"
+	"errors"
 
 	"github.com/domye/campus/internal/laundry/domain"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 )
 
@@ -35,23 +37,62 @@ func NewService(client Gateway, qiekj QiekjGateway, dormRepo dormDB.DormRepoInte
 
 const j1j3PositionID = "5269"
 
+// deviceCollector 累积设备查询的跨数据源去重状态与子查询成败，
+// 供调用方判定「全部失败 → 整体报错」还是「部分失败 → 返回已得数据并标记不完整」。
+//
+// 并发语义：非并发安全，调用方需串行持有整个收集过程。
+type deviceCollector struct {
+	seen      map[string]bool
+	attempted int
+	failed    int
+	firstErr  error
+}
+
+func newDeviceCollector() *deviceCollector {
+	return &deviceCollector{seen: make(map[string]bool)}
+}
+
+// record 记录一次子查询的结果。仅传输/服务错误计为失败；
+// 上游返回空数据（无错误）属「该楼层没有设备」，不算失败。
+func (c *deviceCollector) record(err error) {
+	c.attempted++
+	if err == nil {
+		return
+	}
+	c.failed++
+	if c.firstErr == nil {
+		c.firstErr = err
+	}
+}
+
+// add 首次见到该设备名时返回 true，用于跨数据源去重。
+func (c *deviceCollector) add(name string) bool {
+	if c.seen[name] {
+		return false
+	}
+	c.seen[name] = true
+	return true
+}
+
+// allFailed 表示已发起的子查询无一成功；未发起任何查询时为 false。
+func (c *deviceCollector) allFailed() bool {
+	return c.attempted > 0 && c.failed == c.attempted
+}
+
 // fetchFloorVOs 按 floorCodes 逐组查询，过滤入住栋+楼层，直接输出 VO。
-// 并发语义：调用方需串行持有 seen map（非并发安全），且须保证调用顺序决定去重结果。
-func (s *Service) fetchFloorVOs(ctx context.Context, positionID, buildingCode string, floorCodes []string, needFloor bool, floor string, seen map[string]bool) []DeviceVO {
+// 并发语义：调用方需串行持有 collector，且须保证调用顺序决定去重结果。
+func (s *Service) fetchFloorVOs(ctx context.Context, positionID, buildingCode string, floorCodes []string, needFloor bool, floor string, col *deviceCollector) []DeviceVO {
 	var items []DeviceVO
 	for _, fc := range floorCodes {
 		resp, err := s.client.QueryLaundryDevices(ctx, positionID, 1, 200, fc)
+		col.record(err)
 		if err != nil || resp == nil || resp.Data == nil {
 			continue
 		}
 		for _, dev := range resp.Data.Items {
-			if !isTargetLaundryDevice(dev.Name, buildingCode, needFloor, floor) {
+			if !isTargetLaundryDevice(dev.Name, buildingCode, needFloor, floor) || !col.add(dev.Name) {
 				continue
 			}
-			if seen[dev.Name] {
-				continue
-			}
-			seen[dev.Name] = true
 			items = append(items, DeviceVO{Name: dev.Name, State: dev.State, FinishTime: dev.FinishTime})
 		}
 	}
@@ -72,25 +113,22 @@ func isTargetLaundryDevice(name, buildingCode string, needFloor bool, floor stri
 }
 
 // fetchQiekjVOs 从 qiekj 覆盖片区查询设备，过滤本栋+本楼层，与海尔结果按设备名去重合并。
-// 并发语义：调用方需串行持有 seen map（非并发安全）。
-func (s *Service) fetchQiekjVOs(ctx context.Context, xiaoqu, ldID, floor string, seen map[string]bool) []DeviceVO {
+// 并发语义：调用方需串行持有 collector。
+func (s *Service) fetchQiekjVOs(ctx context.Context, xiaoqu, ldID, floor string, col *deviceCollector) []DeviceVO {
 	if s.qiekj == nil {
 		return nil
 	}
 	var items []DeviceVO
 	for _, shopID := range domain.QiekjShopIDs(xiaoqu, ldID) {
 		resp, err := s.qiekj.QueryMachines(ctx, shopID, 1, 200)
+		col.record(err)
 		if err != nil || resp == nil || resp.Data == nil {
 			continue
 		}
 		for _, m := range resp.Data.Items {
-			if !isTargetQiekjDevice(m.Name, xiaoqu, ldID, floor) {
+			if !isTargetQiekjDevice(m.Name, xiaoqu, ldID, floor) || !col.add(m.Name) {
 				continue
 			}
-			if seen[m.Name] {
-				continue
-			}
-			seen[m.Name] = true
 			items = append(items, DeviceVO{Name: m.Name, State: domain.QiekjStatusToState(m.Status)})
 		}
 	}
@@ -128,21 +166,37 @@ func (s *Service) QueryByUser(ctx context.Context, userID int) (*DeviceResult, *
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "洗衣机服务暂不可用", err)
 	}
 
-	seen := make(map[string]bool)
-	items := s.collectHaierDevices(ctx, ldID, floor, positionID, buildingCode, seen)
-	items = append(items, s.fetchQiekjVOs(ctx, xiaoqu, ldID, floor, seen)...)
+	collector := newDeviceCollector()
+	items := s.collectHaierDevices(ctx, ldID, floor, positionID, buildingCode, collector)
+	items = append(items, s.fetchQiekjVOs(ctx, xiaoqu, ldID, floor, collector)...)
+
+	// 所有子查询都失败：上游整体不可用，不能渲染成「本楼层没有洗衣机」。
+	if collector.allFailed() {
+		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "洗衣机服务暂不可用", collector.firstErr)
+	}
 
 	if items == nil {
 		items = []DeviceVO{}
 	}
-	return &DeviceResult{Total: len(items), Items: items}, nil
+	result := &DeviceResult{Total: len(items), Items: items}
+
+	// 部分楼层/片区失败：返回已得数据，同时标记结果可能不完整。
+	if collector.failed > 0 {
+		return result, apperror.WrapAppError(apperror.ErrCodeUpstreamPartialResult,
+			"部分洗衣机数据获取失败，结果可能不完整", collector.firstErr)
+	}
+	return result, nil
 }
 
 // resolveBinding 读取并校验用户绑定的宿舍信息。
+// 未命中与查询失败必须区分，否则 DB 故障会被误报为「请先绑定宿舍」。
 func (s *Service) resolveBinding(ctx context.Context, userID int) (*dormDB.DormBinding, *apperror.AppError) {
 	binding, err := s.dormRepo.GetDormBindingByUserID(ctx, userID)
-	if err != nil {
+	if errors.Is(err, dbutil.ErrNotFound) {
 		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "请先绑定宿舍信息")
+	}
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "查询宿舍绑定失败", err)
 	}
 	if len(binding.RoomNo) != 3 {
 		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "房间号必须为3位数字")
@@ -151,17 +205,17 @@ func (s *Service) resolveBinding(ctx context.Context, userID int) (*dormDB.DormB
 }
 
 // collectHaierDevices 查询海尔平台设备。positionID 为空表示该楼栋不在海尔平台，直接返回 nil。
-func (s *Service) collectHaierDevices(ctx context.Context, ldID, floor, positionID, buildingCode string, seen map[string]bool) []DeviceVO {
+func (s *Service) collectHaierDevices(ctx context.Context, ldID, floor, positionID, buildingCode string, col *deviceCollector) []DeviceVO {
 	if positionID == "" {
 		return nil
 	}
 	fcs := domain.BuildFloorCodes(ldID, floor)
 	needFilter := ldID == "05" || ldID == "06"
-	items := s.fetchFloorVOs(ctx, positionID, buildingCode, fcs, needFilter, floor, seen)
+	items := s.fetchFloorVOs(ctx, positionID, buildingCode, fcs, needFilter, floor, col)
 
 	// J1/J3 的 1 层设备挂在共享 positionID 下，需补充查询
 	if isSharedPositionFloor(ldID, floor) {
-		items = append(items, s.fetchFloorVOs(ctx, j1j3PositionID, buildingCode, fcs, false, "", seen)...)
+		items = append(items, s.fetchFloorVOs(ctx, j1j3PositionID, buildingCode, fcs, false, "", col)...)
 	}
 	return items
 }

@@ -17,6 +17,7 @@ import (
 	networkDomain "github.com/domye/campus/internal/network/domain"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/response"
 	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
@@ -229,7 +230,7 @@ func TestGetAccountStatus_Success(t *testing.T) {
 
 func TestGetAccountStatus_NotBound(t *testing.T) {
 	c, rec := newGinContext(t, "/network/account", "u1")
-	newHandler(nil, errors.New("not found"), nil).GetAccountStatus(c)
+	newHandler(nil, dbutil.ErrNotFound, nil).GetAccountStatus(c)
 
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 	resp := decodeResponse(t, rec)
@@ -266,7 +267,7 @@ func TestGetLoginHistory_Success(t *testing.T) {
 
 func TestGetLoginHistory_NotBound(t *testing.T) {
 	c, rec := newGinContext(t, "/network/login-history", "u1")
-	newHandler(nil, errors.New("not found"), nil).GetLoginHistory(c)
+	newHandler(nil, dbutil.ErrNotFound, nil).GetLoginHistory(c)
 
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 	require.Equal(t, "NOT_BOUND", decodeResponse(t, rec).ErrorCode)

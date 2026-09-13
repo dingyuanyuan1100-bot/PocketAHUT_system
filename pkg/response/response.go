@@ -60,9 +60,17 @@ func FailUnauthorized(c *gin.Context, message string) {
 
 // FailUpstream 统一处理上游服务调用失败响应：
 func FailUpstream(c *gin.Context, err error, fallbackMsg string) {
+	FailUpstreamData(c, err, nil, fallbackMsg)
+}
+
+// FailUpstreamData 是 FailUpstream 的带数据版本：上游部分失败时把已获得的结构化结果
+// 一并返回，供前端在提示的同时渲染可得数据。data 为 nil 时与 FailUpstream 等价。
+//
+// 注意：调用方须传无类型 nil 才能省略 data 字段，typed-nil（如 nil 切片）会被序列化为 null。
+func FailUpstreamData(c *gin.Context, err error, data any, fallbackMsg string) {
 	if appErr, ok := errors.AsType[*apperror.AppError](err); ok {
-		FailWithError(c, appErr)
+		failWithError(c, appErr, data)
 		return
 	}
-	FailWithError(c, apperror.WrapUpstreamOutcome(fallbackMsg, err))
+	failWithError(c, apperror.WrapUpstreamOutcome(fallbackMsg, err), data)
 }

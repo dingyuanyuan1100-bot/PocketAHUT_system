@@ -42,7 +42,9 @@ func buildPlanScoreMapFromItems(items []JwxtTrainingPlanItem) map[string]string 
 }
 
 // buildPlanScoreMap 从培养方案缓存或教务系统构建课程名到成绩的映射。
-func (s *Service) buildPlanScoreMap(ctx context.Context, userID string) map[string]string {
+// 返回 error 专指补全数据源不可用（缓存 miss 且上游拉取失败），
+// 与「培养方案里本来就没有已修记录」区分开。
+func (s *Service) buildPlanScoreMap(ctx context.Context, userID string) (map[string]string, error) {
 	var items []JwxtTrainingPlanItem
 	if err := s.jwxtCacheRepo.GetTrainingPlan(ctx, userID, &items); err != nil || items == nil {
 		planCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -51,14 +53,15 @@ func (s *Service) buildPlanScoreMap(ctx context.Context, userID string) map[stri
 		items, err = s.GetJwxtTrainingPlan(planCtx, userID, JwxtTrainingPlanFilter{})
 		if err != nil {
 			logger.SysError("buildPlanScoreMap 拉取培养方案失败: " + err.Error())
-			return nil
+			return nil, err
 		}
 	}
-	return buildPlanScoreMapFromItems(items)
+	return buildPlanScoreMapFromItems(items), nil
 }
 
 // GetJwxtGradesWithPlan 查询成绩，空分数优先用 jwxtapp，失败时回退培养方案。
 // 主数据源为 jwxt HTML 解析；两个补全数据源均不覆盖已有成绩。
+// 补全源全部不可用时返回成绩 + ErrCodeUpstreamPartialResult（成绩仍可用，仅可能不完整）。
 func (s *Service) GetJwxtGradesWithPlan(ctx context.Context, userID string, params JwxtGradeQueryRequest) ([]JwxtGradeResponse, error) {
 	body, err := s.GetJwxtGrades(ctx, userID, params)
 	if err != nil {
@@ -70,23 +73,50 @@ func (s *Service) GetJwxtGradesWithPlan(ctx context.Context, userID string, para
 		return nil, err
 	}
 
-	scores := s.buildAppScoreMap(ctx, userID, params.Semester)
-	if len(scores) == 0 {
-		scores = s.buildPlanScoreMap(ctx, userID)
-	}
+	scores, scoreErr := s.resolveCompletionScores(ctx, userID, params.Semester)
 	for i := range grades {
 		if score, ok := scores[grades[i].CourseName]; ok && grades[i].Score == "" {
 			grades[i].Score = score
 		}
 	}
+	if scoreErr != nil {
+		return grades, apperror.WrapAppError(apperror.ErrCodeUpstreamPartialResult,
+			"部分成绩补全数据获取失败，成绩可能不完整", scoreErr)
+	}
 	return grades, nil
 }
 
+// resolveCompletionScores 按「jwxtapp 优先、培养方案回退」取补全成绩。
+// 返回的 error 表示补全阶段整体未产出可用数据，调用方据此标记结果不完整；
+// 只要有一路补全成功就算达成目标，不再报错（避免把降级路径当失败）。
+func (s *Service) resolveCompletionScores(ctx context.Context, userID, semester string) (map[string]string, error) {
+	// VPN 通道未配置属部署模式，不是运行期失败。
+	if s.vpnSession == nil {
+		return nil, nil
+	}
+	scores, err := s.buildAppScoreMap(ctx, userID, semester)
+	if len(scores) > 0 {
+		return scores, nil
+	}
+	planScores, planErr := s.buildPlanScoreMap(ctx, userID)
+	if err == nil {
+		err = planErr
+	}
+	if len(planScores) > 0 {
+		return planScores, nil
+	}
+	return nil, err
+}
+
 // buildAppScoreMap 从 jwxtapp 成绩（termGPA JSON）构建课程名到成绩的映射。
-func (s *Service) buildAppScoreMap(ctx context.Context, userID, semester string) map[string]string {
+// 返回 error 表示该补全源不可用；空结果（无成绩）不算错误。
+func (s *Service) buildAppScoreMap(ctx context.Context, userID, semester string) (map[string]string, error) {
 	result, err := s.QueryJwxtAppGrade(ctx, userID, semester)
-	if err != nil || result == nil {
-		return nil
+	if err != nil {
+		return nil, err
+	}
+	if result == nil {
+		return nil, nil
 	}
 	m := make(map[string]string, len(result.Achievement))
 	for _, item := range result.Achievement {
@@ -94,7 +124,7 @@ func (s *Service) buildAppScoreMap(ctx context.Context, userID, semester string)
 			m[item.CourseName] = item.Fraction
 		}
 	}
-	return m
+	return m, nil
 }
 
 // GetJwxtGradeDetail 查询成绩明细

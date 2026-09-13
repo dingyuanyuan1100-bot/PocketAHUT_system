@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"github.com/domye/campus/internal/laundry/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
@@ -8,11 +9,11 @@ import (
 
 // Handler 洗衣机 HTTP 处理器
 type Handler struct {
-	svc service
+	svc *application.Service
 }
 
 // NewHandler 创建洗衣机处理器
-func NewHandler(svc service) *Handler {
+func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 
@@ -33,6 +34,11 @@ func (h *Handler) GetStatusByUser(c *gin.Context) {
 
 	result, appErr := h.svc.QueryByUser(c.Request.Context(), userID)
 	if appErr != nil {
+		// 部分数据源失败时 result 非空，连同已得数据一起返回；否则退化为普通错误响应。
+		if result != nil {
+			response.FailWithErrorData(c, appErr, result)
+			return
+		}
 		response.FailWithError(c, appErr)
 		return
 	}

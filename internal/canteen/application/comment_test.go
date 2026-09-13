@@ -155,15 +155,27 @@ func TestCommentListByWindow_Success(t *testing.T) {
 	require.True(t, list[0].IsOwner, "当前用户即作者应标记 IsOwner")
 }
 
-func TestCommentListByWindow_AnonymousWhenUserRepoFails(t *testing.T) {
+func TestCommentListByWindow_UserRepoErrorPropagates(t *testing.T) {
 	db := &stubCommentDB{
 		listN:    1,
 		comments: []commentDB.Comment{{ID: 1, UserID: 7, Content: "赞", Status: 1}},
 	}
 	svc := newCommentService(db, &stubUserRepo{usersErr: errors.New("db down")}, &stubCanteenDB{})
 
+	_, _, err := svc.ListByWindow(context.Background(), 1, 1, 10, 9)
+	require.EqualError(t, err, "db down", "用户名解析失败不得退化为匿名用户名")
+}
+
+// TestCommentListByWindow_DeletedUserIsAnonymous 用户名映射中缺失（已注销）才回落默认名。
+func TestCommentListByWindow_DeletedUserIsAnonymous(t *testing.T) {
+	db := &stubCommentDB{
+		listN:    1,
+		comments: []commentDB.Comment{{ID: 1, UserID: 7, Content: "赞", Status: 1}},
+	}
+	svc := newCommentService(db, &stubUserRepo{}, &stubCanteenDB{})
+
 	_, list, err := svc.ListByWindow(context.Background(), 1, 1, 10, 9)
-	require.NoError(t, err, "用户名解析失败不应阻断列表")
+	require.NoError(t, err)
 	require.Equal(t, defaultUsername, list[0].Username)
 	require.False(t, list[0].IsOwner)
 }

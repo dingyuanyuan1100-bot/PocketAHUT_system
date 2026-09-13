@@ -8,6 +8,7 @@ import (
 
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/operationoutcome"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	"github.com/stretchr/testify/assert"
@@ -152,15 +153,26 @@ func TestCreateChargeOrderInvalidType(t *testing.T) {
 	assert.Equal(t, apperror.ErrCodeInvalidParam, appErr.Code)
 }
 
-// TestCreateChargeOrderNotBound 未绑定宿舍时返回未绑定错误。
+// TestCreateChargeOrderNotBound 未绑定时返回未绑定错误。
 func TestCreateChargeOrderNotBound(t *testing.T) {
 	svc := newChargeService(&stubChargeGateway{})
-	svc.dormRepo = &stubDormRepo{err: errors.New("not found")}
+	svc.dormRepo = &stubDormRepo{err: dbutil.ErrNotFound}
 
 	result, appErr := svc.CreateChargeOrder(context.Background(), 1, 100, "room")
 	require.Nil(t, result)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
+}
+
+// TestCreateChargeOrderDBError 查询绑定本身失败时返回 DBError，不得误报「请先绑定宿舍」。
+func TestCreateChargeOrderDBError(t *testing.T) {
+	svc := newChargeService(&stubChargeGateway{})
+	svc.dormRepo = &stubDormRepo{err: errors.New("db down")}
+
+	result, appErr := svc.CreateChargeOrder(context.Background(), 1, 100, "room")
+	require.Nil(t, result)
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeDBError, appErr.Code)
 }
 
 // TestCreateChargeOrderInvalidRoom 房间号非 3 位时拒绝。

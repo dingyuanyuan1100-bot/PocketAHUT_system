@@ -14,6 +14,7 @@ import (
 	"github.com/domye/campus/internal/laundry/application"
 	"github.com/domye/campus/internal/laundry/domain"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/response"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	"github.com/gin-gonic/gin"
@@ -136,7 +137,7 @@ func TestGetStatusByUserInvalidUserID(t *testing.T) {
 // TestGetStatusByUserNotBound 未绑定宿舍时返回 400 + NOT_BOUND。
 func TestGetStatusByUserNotBound(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newTestHandler(&stubGateway{}, &stubDormRepo{err: errors.New("not found")})
+	h := newTestHandler(&stubGateway{}, &stubDormRepo{err: dbutil.ErrNotFound})
 
 	c, w := newGin(t, http.MethodGet, "/laundry", "", nil)
 	setUserID(c, "42")
@@ -159,6 +160,31 @@ func TestGetStatusByUserUpstreamError(t *testing.T) {
 	require.Equal(t, http.StatusInternalServerError, w.Code)
 	resp := decodeResp(t, w)
 	assert.Equal(t, "UPSTREAM_ERROR", resp.ErrorCode)
+}
+
+// TestGetStatusByUserPartial 部分楼层失败时返回 502 + PARTIAL 错误码，并带回已得设备数据。
+func TestGetStatusByUserPartial(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	gw := &stubGateway{queryFunc: func(_ context.Context, _ string, _, _ int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
+		if floorCode == "03" {
+			return &domain.LaundryDeviceQueryResponse{Data: &domain.LaundryDeviceListData{
+				Items: []domain.LaundryDeviceItem{{ID: 1, Name: "A3-01", State: 1}},
+			}}, nil
+		}
+		return nil, errors.New("floor timeout")
+	}}
+	h := newTestHandler(gw, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
+
+	c, w := newGin(t, http.MethodGet, "/laundry", "", nil)
+	setUserID(c, "42")
+	h.GetStatusByUser(c)
+
+	require.Equal(t, http.StatusBadGateway, w.Code)
+	resp := decodeResp(t, w)
+	assert.Equal(t, "UPSTREAM_PARTIAL_RESULT", resp.ErrorCode)
+	data, ok := resp.Data.(map[string]any)
+	require.True(t, ok, "partial 响应必须携带数据，实际: %#v", resp.Data)
+	assert.Equal(t, float64(1), data["total"])
 }
 
 // ---------- 路由注册 ----------
