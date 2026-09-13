@@ -10,15 +10,15 @@ import (
 
 // QiekjMachineQueryRequest qiekj 机器查询请求（表单编码，无需 token）
 type QiekjMachineQueryRequest struct {
-	ShopId        string `form:"shopId"`
-	MachineTypeId string `form:"machineTypeId"`
+	ShopID        string `form:"shopId"`
+	MachineTypeID string `form:"machineTypeId"`
 	PageSize      int    `form:"pageSize"`
 	Page          int    `form:"page"`
 }
 
 // QiekjMachineItem qiekj 机器项
 type QiekjMachineItem struct {
-	Id     string `json:"id"`
+	ID     string `json:"id"`
 	Type   int    `json:"type"`
 	Name   string `json:"name"`
 	Status int    `json:"status"`
@@ -40,8 +40,8 @@ type QiekjMachineQueryResponse struct {
 // QiekjMachineTypeID 洗衣机型号 ID（全部片区共用）
 const QiekjMachineTypeID = "c9892cb4-bd78-40f6-83c2-ba73383b090a"
 
-// qiekjShopScopes qiekj 片区 shopId → 覆盖楼栋 ID（从 reqable 实抓数据整理）。
-// 一个 shopId 是"片区"，覆盖多栋楼；一栋楼可同时属于多个片区（如 K 栋既有新机也有窗户侧机器）。
+// qiekjShopScopes qiekj 片区 shopID → 覆盖楼栋 ID（从 reqable 实抓数据整理）。
+// 一个 shopID 是"片区"，覆盖多栋楼；一栋楼可同时属于多个片区（如 K 栋既有新机也有窗户侧机器）。
 var qiekjShopScopes = map[string]map[string][]string{
 	sharedDomain.CampusNewS: {
 		// G1 栋
@@ -62,16 +62,16 @@ var qiekjShopScopes = map[string]map[string][]string{
 	},
 }
 
-// QiekjShopIDs 返回楼栋对应的 qiekj shopId 列表（可能多个片区）。
-func QiekjShopIDs(xiaoqu, ldId string) []string {
+// QiekjShopIDs 返回楼栋对应的 qiekj shopID 列表（可能多个片区）。
+func QiekjShopIDs(xiaoqu, ldID string) []string {
 	scopes, ok := qiekjShopScopes[xiaoqu]
 	if !ok {
 		return nil
 	}
 	var ids []string
-	for shopId, buildings := range scopes {
-		if slicesContains(buildings, ldId) {
-			ids = append(ids, shopId)
+	for shopID, buildings := range scopes {
+		if slicesContains(buildings, ldID) {
+			ids = append(ids, shopID)
 		}
 	}
 	return ids
@@ -90,18 +90,18 @@ func slicesContains(ss []string, target string) bool {
 // ---------- qiekj 楼栋匹配 ----------
 
 // isShanShang 是否为山上楼（NewS 06/07 栋）
-func isShanShang(xiaoqu, ldId string) bool {
-	return xiaoqu == sharedDomain.CampusNewS && (ldId == "06" || ldId == "07")
+func isShanShang(xiaoqu, ldID string) bool {
+	return xiaoqu == sharedDomain.CampusNewS && (ldID == "06" || ldID == "07")
 }
 
 // isResearch 是否为研楼（NewS 32-39 栋）
-func isResearch(xiaoqu, ldId string) bool {
-	return xiaoqu == sharedDomain.CampusNewS && researchNoOf(ldId) != ""
+func isResearch(xiaoqu, ldID string) bool {
+	return xiaoqu == sharedDomain.CampusNewS && researchNoOf(ldID) != ""
 }
 
 // researchNoOf 返回研楼编号（32→研5, 33→研6, ... 39→研4）
-func researchNoOf(ldId string) string {
-	switch ldId {
+func researchNoOf(ldID string) string {
+	switch ldID {
 	case "32":
 		return "5"
 	case "33":
@@ -154,16 +154,16 @@ func QiekjStatusToState(status int) int {
 
 // MatchQiekjBuilding 判断 qiekj 设备名是否属于该楼栋。
 // 山上楼按"山上X号楼"（中文/数字）匹配，研楼按"研X"（中文/数字）匹配，其余按简码前缀匹配。
-func MatchQiekjBuilding(name, xiaoqu, ldId string) bool {
+func MatchQiekjBuilding(name, xiaoqu, ldID string) bool {
 	switch {
-	case isShanShang(xiaoqu, ldId):
+	case isShanShang(xiaoqu, ldID):
 		no := extractBuildingNoAfter("山上", name)
-		return no == strings.TrimPrefix(ldId, "0")
-	case isResearch(xiaoqu, ldId):
+		return no == strings.TrimPrefix(ldID, "0")
+	case isResearch(xiaoqu, ldID):
 		no := extractBuildingNoAfter("研", name)
-		return no == researchNoOf(ldId)
+		return no == researchNoOf(ldID)
 	default:
-		code, ok := sharedDomain.GetBuildingShortCode(xiaoqu, ldId)
+		code, ok := sharedDomain.GetBuildingShortCode(xiaoqu, ldID)
 		if !ok {
 			return false
 		}

@@ -7,7 +7,7 @@ import (
 
 	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/pkg/session"
-	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
+	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 )
 
 // memTokenRepo 内存 token 仓储。

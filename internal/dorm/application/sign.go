@@ -50,13 +50,13 @@ func (s *Service) dormRequestWithOutcome(ctx context.Context, userID, method, pa
 	return err
 }
 
-func (s *Service) dormRequest(ctx context.Context, userID, method, path string, params map[string]string, body any, result any) error {
-	return s.dormRequestWithOutcome(ctx, userID, method, path, params, body, result, false)
+func (s *Service) dormRequest(ctx context.Context, userID, method, path string, params map[string]string, result any) error {
+	return s.dormRequestWithOutcome(ctx, userID, method, path, params, nil, result, false)
 }
 
-// sendDormApiLog 发送API日志
-func (s *Service) sendDormApiLog(ctx context.Context, userID string) error {
-	return s.dormRequest(ctx, userID, "POST", constants.DormApiLogURL, nil, nil, nil)
+// sendDormAPILog 发送API日志
+func (s *Service) sendDormAPILog(ctx context.Context, userID string) error {
+	return s.dormRequest(ctx, userID, "POST", constants.DormAPILogURL, nil, nil)
 }
 
 // getDormWechatConfig 获取微信签名配置（签名页 URL 内嵌 dorm 账号，需解析一次账号）。
@@ -70,7 +70,7 @@ func (s *Service) getDormWechatConfig(ctx context.Context, userID string) error 
 	wechatAPIURL := fmt.Sprintf("%s?configUrl=%s", DormWechatConfigURL, doubleEncodedURL)
 
 	var result dormWechatConfigResponse
-	return s.dormRequest(ctx, userID, "GET", wechatAPIURL, nil, nil, &result)
+	return s.dormRequest(ctx, userID, "GET", wechatAPIURL, nil, &result)
 }
 
 // dormSignDateFormat 签到日期格式（如 2026-09-11）。
@@ -84,7 +84,7 @@ func (s *Service) getDormTaskInfoRaw(ctx context.Context, userID string) (*DormT
 	err := s.dormRequest(ctx, userID, "GET", "/api/flySource-yxgl/dormSignTask/getTaskByIdForApp", map[string]string{
 		"taskId":   s.cfg.Dorm.TaskID,
 		"signDate": signDate,
-	}, nil, &rawResp)
+	}, &rawResp)
 	if err != nil {
 		return nil, dormErr(err, "获取宿舍任务信息失败")
 	}
@@ -117,7 +117,7 @@ func (s *Service) GetDormTaskInfo(ctx context.Context, userID string) (*DormTask
 // ctx 用于取消传播与超时控制（由 handler 传入请求 context）。
 func (s *Service) GetDormSignStatus(ctx context.Context, userID string) (*DormSignStatus, *apperror.AppError) {
 	var raw dormSignStatusResponse
-	err := s.dormRequest(ctx, userID, "GET", DormSignStatusURL, nil, nil, &raw)
+	err := s.dormRequest(ctx, userID, "GET", DormSignStatusURL, nil, &raw)
 	if err != nil {
 		return nil, dormErr(err, "获取签到状态失败")
 	}
@@ -130,7 +130,7 @@ func (s *Service) GetDormSignRecords(ctx context.Context, userID string) ([]Dorm
 	var raw dormSignRecordListResponse
 	err := s.dormRequest(ctx, userID, "GET", DormSignRecordListURL, map[string]string{
 		"taskId": s.cfg.Dorm.TaskID,
-	}, nil, &raw)
+	}, &raw)
 	if err != nil {
 		return nil, dormErr(err, "获取签到记录失败")
 	}
@@ -149,7 +149,7 @@ func (s *Service) DoDormSign(ctx context.Context, userID string) (*DormSignResul
 	}
 
 	// 2. 发送API日志（签到前，失败不影响签到）
-	if err := s.sendDormApiLog(ctx, userID); err != nil {
+	if err := s.sendDormAPILog(ctx, userID); err != nil {
 		logger.SysError("发送签到API日志失败: " + err.Error())
 	}
 
@@ -163,19 +163,19 @@ func (s *Service) DoDormSign(ctx context.Context, userID string) (*DormSignResul
 	lngStr := taskInfo.LocationLng
 	randomAccuracy := 20 + rand.Float32()*180
 	accuracyStr := strconv.FormatFloat(float64(randomAccuracy), 'f', 1, 32)
-	stuTaskId := dormDomain.GenerateStuTaskId(latStr, lngStr, accuracyStr, signDate, s.cfg.Dorm.TaskID)
+	stuTaskID := dormDomain.GenerateStuTaskID(latStr, lngStr, accuracyStr, signDate, s.cfg.Dorm.TaskID)
 
 	signData := dormSignRequest{
 		SignType:         0,
-		TaskId:           s.cfg.Dorm.TaskID,
+		TaskID:           s.cfg.Dorm.TaskID,
 		SignLat:          latStr,
 		SignLng:          lngStr,
 		LocationAccuracy: accuracyStr,
-		StuTaskId:        stuTaskId,
+		StuTaskID:        stuTaskID,
 		ScanType:         "",
-		RoomId:           taskInfo.RoomId,
-		// SignCode:         taskInfo.RoomId,
-		SignKey:  taskInfo.RoomId,
+		RoomID:           taskInfo.RoomID,
+		// SignCode:         taskInfo.RoomID,
+		SignKey:  taskInfo.RoomID,
 		SignCode: GetTsMD5(),
 	}
 

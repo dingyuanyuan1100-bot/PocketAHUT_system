@@ -9,7 +9,7 @@ import (
 	"github.com/domye/campus/internal/vpncas/cas"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/apperror"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // DrComAdapter Dr.COM 校园网自助系统适配器，封装 Dr.COM 特有的登录与请求编排。
@@ -31,7 +31,7 @@ func (a *DrComAdapter) LoginDrCom(ctx context.Context, userID, vpnUser, vpnPass 
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园登录失败", err)
 	}
 
-	idToken, err := a.fetchIdTokenWithRelogin(ctx, userID, vpnUser, vpnPass, vpnCookies)
+	idToken, err := a.fetchIDTokenWithRelogin(ctx, userID, vpnUser, vpnPass, vpnCookies)
 	if err != nil {
 		return nil, err
 	}
@@ -59,9 +59,9 @@ func (a *DrComAdapter) LoginDrCom(ctx context.Context, userID, vpnUser, vpnPass 
 	return merged, nil
 }
 
-// fetchIdTokenWithRelogin 获取 idToken；失败时强制重登 VPN 后重试一次。
-func (a *DrComAdapter) fetchIdTokenWithRelogin(ctx context.Context, userID, vpnUser, vpnPass string, vpnCookies map[string]string) (string, error) {
-	idToken, err := a.cas.FetchIdToken(ctx, a, userID, vpnUser, vpnPass, vpnCookies)
+// fetchIDTokenWithRelogin 获取 idToken；失败时强制重登 VPN 后重试一次。
+func (a *DrComAdapter) fetchIDTokenWithRelogin(ctx context.Context, userID, vpnUser, vpnPass string, vpnCookies map[string]string) (string, error) {
+	idToken, err := a.cas.FetchIDToken(ctx, a, userID, vpnUser, vpnPass, vpnCookies)
 	if err == nil {
 		return idToken, nil
 	}
@@ -69,7 +69,7 @@ func (a *DrComAdapter) fetchIdTokenWithRelogin(ctx context.Context, userID, vpnU
 	if rerr != nil {
 		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "Dr.COM 自动登录失败", rerr)
 	}
-	idToken, err = a.cas.FetchIdToken(ctx, a, userID, vpnUser, vpnPass, freshCookies)
+	idToken, err = a.cas.FetchIDToken(ctx, a, userID, vpnUser, vpnPass, freshCookies)
 	if err != nil {
 		return "", err
 	}

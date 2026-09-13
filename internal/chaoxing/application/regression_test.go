@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/domye/campus/internal/credential"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/stretchr/testify/require"
 )
 

@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/domye/campus/internal/shared"
-	"github.com/stretchr/testify/require"
 	userDB "github.com/domye/campus/storage/database/user"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
 
@@ -31,7 +31,7 @@ func TestWeChatLoginExistingUser(t *testing.T) {
 		svc, recorder, userRepo, _, _, _, _ := newTestService(t)
 		userRepo.onGetUserByWeChatID = func(ctx context.Context, wechatID string) (*userDB.User, error) {
 			require.Equal(t, "open-id-1", wechatID)
-			return &userDB.User{ID: 3, Username: "alice", WeChatId: strPtr("open-id-1")}, nil
+			return &userDB.User{ID: 3, Username: "alice", WeChatID: strPtr("open-id-1")}, nil
 		}
 
 		resp, err := svc.WeChatLogin(context.Background(), "login-code", "1.2.3.4", "ua")
@@ -64,7 +64,7 @@ func TestWeChatLoginAutoRegister(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, resp.IsNew, "未注册用户应自动注册")
 		require.NotNil(t, created)
-		require.Equal(t, "open-id-new", *created.WeChatId)
+		require.Equal(t, "open-id-new", *created.WeChatID)
 		require.Nil(t, created.Password, "微信自动注册用户无密码")
 		require.True(t, resp.UserInfo.Username == created.Username)
 

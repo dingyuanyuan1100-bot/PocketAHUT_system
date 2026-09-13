@@ -55,8 +55,10 @@ type stubMapDB struct {
 func (s *stubMapDB) ListCategories(_ context.Context, _ bool) ([]campusmapDB.Category, error) {
 	return s.categories, s.listCategoriesErr
 }
-func (s *stubMapDB) SaveCategory(_ context.Context, _ *campusmapDB.Category) error { return s.saveCategoryErr }
-func (s *stubMapDB) DeleteCategory(_ context.Context, _ int) error                 { return s.deleteCategoryErr }
+func (s *stubMapDB) SaveCategory(_ context.Context, _ *campusmapDB.Category) error {
+	return s.saveCategoryErr
+}
+func (s *stubMapDB) DeleteCategory(_ context.Context, _ int) error { return s.deleteCategoryErr }
 func (s *stubMapDB) ListPlaces(_ context.Context, _ campusmapDB.PlaceFilter) (int64, []campusmapDB.Place, error) {
 	return s.placesTotal, s.places, s.listPlacesErr
 }

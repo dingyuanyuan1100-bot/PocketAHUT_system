@@ -19,7 +19,7 @@ import (
 	"github.com/domye/campus/middleware"
 	pkgmail "github.com/domye/campus/pkg/mail"
 	"github.com/domye/campus/pkg/password"
-	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
+	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 	userDB "github.com/domye/campus/storage/database/user"
 	storageRedis "github.com/domye/campus/storage/redis"
 	mailStorage "github.com/domye/campus/storage/redis/mail"

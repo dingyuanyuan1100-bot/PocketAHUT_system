@@ -10,7 +10,7 @@ import (
 	"github.com/domye/campus/internal/mail"
 	"github.com/domye/campus/internal/shared"
 	pkgmail "github.com/domye/campus/pkg/mail"
-	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
+	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 	userDB "github.com/domye/campus/storage/database/user"
 	storageRedis "github.com/domye/campus/storage/redis"
 	mailStorage "github.com/domye/campus/storage/redis/mail"

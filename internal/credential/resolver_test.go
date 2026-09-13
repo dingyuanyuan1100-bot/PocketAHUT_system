@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/domye/campus/internal/credential"
-	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
+	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 )
 
 // mockRepo 测试用 mock

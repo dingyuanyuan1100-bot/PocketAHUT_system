@@ -74,8 +74,8 @@ var FloorRules = map[string]FloorRule{
 }
 
 // BuildFloorCodes 根据楼栋和楼层生成楼层编码列表
-func BuildFloorCodes(ldId, floor string) []string {
-	r, ok := FloorRules[ldId]
+func BuildFloorCodes(ldID, floor string) []string {
+	r, ok := FloorRules[ldID]
 	if !ok {
 		return []string{"0" + floor, floor}
 	}

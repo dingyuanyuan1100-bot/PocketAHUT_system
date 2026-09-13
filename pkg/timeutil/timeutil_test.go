@@ -1,8 +1,8 @@
 package timeutil
 
 import (
-	"testing"
 	"github.com/stretchr/testify/require"
+	"testing"
 )
 
 func TestWeekNumberByDate(t *testing.T) {

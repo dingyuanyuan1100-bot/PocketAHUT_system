@@ -1,4 +1,4 @@
-package ext_sys_user
+package extsysuser
 
 // SysUser 用户子系统绑定
 type SysUser struct {

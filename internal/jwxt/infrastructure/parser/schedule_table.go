@@ -336,10 +336,10 @@ func parseWeekRange(s string, week int) bool {
 			if week >= from && week <= to {
 				return matchParity(week, isDouble, isSingle)
 			}
-		} else {
-			if parseWeekNum(part) == week {
-				return matchParity(week, isDouble, isSingle)
-			}
+			continue
+		}
+		if parseWeekNum(part) == week {
+			return matchParity(week, isDouble, isSingle)
 		}
 	}
 	return false

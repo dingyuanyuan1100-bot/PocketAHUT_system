@@ -37,11 +37,11 @@ func TestMain(m *testing.M) {
 
 // stubGateway 可编程的洗衣机网关替身。
 type stubGateway struct {
-	queryFunc func(ctx context.Context, positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error)
+	queryFunc func(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error)
 }
 
-func (g *stubGateway) QueryLaundryDevices(ctx context.Context, positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
-	return g.queryFunc(ctx, positionId, page, pageSize, floorCode)
+func (g *stubGateway) QueryLaundryDevices(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
+	return g.queryFunc(ctx, positionID, page, pageSize, floorCode)
 }
 
 var _ application.Gateway = (*stubGateway)(nil)
@@ -55,8 +55,10 @@ type stubDormRepo struct {
 func (s *stubDormRepo) GetDormBindingByUserID(ctx context.Context, userID int) (*dormDB.DormBinding, error) {
 	return s.binding, s.err
 }
-func (s *stubDormRepo) UpsertDormBinding(ctx context.Context, b *dormDB.DormBinding) error { return nil }
-func (s *stubDormRepo) DeleteDormBinding(ctx context.Context, userID int) error            { return nil }
+func (s *stubDormRepo) UpsertDormBinding(ctx context.Context, b *dormDB.DormBinding) error {
+	return nil
+}
+func (s *stubDormRepo) DeleteDormBinding(ctx context.Context, userID int) error { return nil }
 
 var _ dormDB.DormRepoInterface = (*stubDormRepo)(nil)
 
@@ -102,9 +104,9 @@ func newTestHandler(gw *stubGateway, repo *stubDormRepo) *Handler {
 // TestGetStatusByUserSuccess 成功路径：返回 200 + Success 结构。
 func TestGetStatusByUserSuccess(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newTestHandler(&stubGateway{queryFunc: func(ctx context.Context, positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
-		return deviceResp([]domain.LaundryDeviceItem{{Id: 1, Name: "A3-01", State: 1}}), nil
-	}}, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}})
+	h := newTestHandler(&stubGateway{queryFunc: func(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
+		return deviceResp([]domain.LaundryDeviceItem{{ID: 1, Name: "A3-01", State: 1}}), nil
+	}}, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
 
 	c, w := newGin(t, http.MethodGet, "/laundry", "", nil)
 	setUserID(c, "42")
@@ -148,7 +150,7 @@ func TestGetStatusByUserNotBound(t *testing.T) {
 // TestGetStatusByUserUpstreamError 校区/楼栋不支持时返回 500 + UPSTREAM_ERROR。
 func TestGetStatusByUserUpstreamError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newTestHandler(&stubGateway{}, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "05", RoomNo: "301"}})
+	h := newTestHandler(&stubGateway{}, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "05", RoomNo: "301"}})
 
 	c, w := newGin(t, http.MethodGet, "/laundry", "", nil)
 	setUserID(c, "42")

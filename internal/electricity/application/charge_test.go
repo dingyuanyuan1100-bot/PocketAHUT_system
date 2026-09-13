@@ -33,7 +33,7 @@ type stubChargeGateway struct {
 func (g *stubChargeGateway) ElectricityRequest(ctx context.Context, method, path string, body map[string]string, result any) error {
 	return nil
 }
-func (g *stubChargeGateway) GetRoomChargeInfo(ctx context.Context, xiaoqu, ldId, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
+func (g *stubChargeGateway) GetRoomChargeInfo(ctx context.Context, xiaoqu, ldID, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
 	return g.roomInfo, g.roomInfoErr
 }
 func (g *stubChargeGateway) CreateIMSOrder(ctx context.Context, amt float64, xiaoqu, roomID string) (string, error) {
@@ -59,7 +59,7 @@ type stubBalanceGateway struct {
 func (g *stubBalanceGateway) ElectricityRequest(ctx context.Context, method, path string, body map[string]string, result any) error {
 	return g.reqFunc(ctx, method, path, body, result)
 }
-func (g *stubBalanceGateway) GetRoomChargeInfo(ctx context.Context, xiaoqu, ldId, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
+func (g *stubBalanceGateway) GetRoomChargeInfo(ctx context.Context, xiaoqu, ldID, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
 	return nil, nil
 }
 func (g *stubBalanceGateway) CreateIMSOrder(ctx context.Context, amt float64, xiaoqu, roomID string) (string, error) {
@@ -118,7 +118,7 @@ func TestCreateChargeOrderSuccess(t *testing.T) {
 		payURL:   "weixin://wxpay/bizpayurl?pr=abc",
 	}
 	svc := newChargeService(gateway)
-	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}}
+	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}}
 
 	result, appErr := svc.CreateChargeOrder(context.Background(), 1, 100, "air")
 	require.Nil(t, appErr)
@@ -131,7 +131,7 @@ func TestCreateChargeOrderSuccess(t *testing.T) {
 // TestCreateChargeOrderInvalidAmount 金额校验：≤0、超上限、超过两位小数。
 func TestCreateChargeOrderInvalidAmount(t *testing.T) {
 	svc := newChargeService(&stubChargeGateway{})
-	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}}
+	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}}
 
 	for _, amt := range []float64{0, -5, 501, 100.001} {
 		result, appErr := svc.CreateChargeOrder(context.Background(), 1, amt, "room")
@@ -144,7 +144,7 @@ func TestCreateChargeOrderInvalidAmount(t *testing.T) {
 // TestCreateChargeOrderInvalidType 非法充值类型被拒绝。
 func TestCreateChargeOrderInvalidType(t *testing.T) {
 	svc := newChargeService(&stubChargeGateway{})
-	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}}
+	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}}
 
 	result, appErr := svc.CreateChargeOrder(context.Background(), 1, 100, "unknown")
 	require.Nil(t, result)
@@ -166,7 +166,7 @@ func TestCreateChargeOrderNotBound(t *testing.T) {
 // TestCreateChargeOrderInvalidRoom 房间号非 3 位时拒绝。
 func TestCreateChargeOrderInvalidRoom(t *testing.T) {
 	svc := newChargeService(&stubChargeGateway{})
-	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "30"}}
+	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "30"}}
 
 	result, appErr := svc.CreateChargeOrder(context.Background(), 1, 100, "room")
 	require.Nil(t, result)
@@ -177,7 +177,7 @@ func TestCreateChargeOrderInvalidRoom(t *testing.T) {
 // TestCreateChargeOrderRoomInfoError 查询房间信息失败/为空时返回上游错误。
 func TestCreateChargeOrderRoomInfoError(t *testing.T) {
 	svc := newChargeService(&stubChargeGateway{roomInfoErr: errors.New("upstream down")})
-	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}}
+	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}}
 
 	result, appErr := svc.CreateChargeOrder(context.Background(), 1, 100, "room")
 	require.Nil(t, result)
@@ -196,7 +196,7 @@ func TestCreateChargeOrderRoomInfoError(t *testing.T) {
 func TestCreateChargeOrderCreateFail(t *testing.T) {
 	gateway := &stubChargeGateway{roomInfo: &elecDomain.ElectricityRoomInfo{RoomID: "room-1"}, orderErr: errors.New("create fail")}
 	svc := newChargeService(gateway)
-	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}}
+	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}}
 
 	result, appErr := svc.CreateChargeOrder(context.Background(), 1, 100, "room")
 	require.Nil(t, result)
@@ -211,14 +211,14 @@ func TestCreateChargeOrderEffectUnknown(t *testing.T) {
 		orderErr: operationoutcome.MarkEffectUnknown(errors.New("response lost after dispatch")),
 	}
 	svc := newChargeService(gateway)
-	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}}
+	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}}
 
 	result, appErr := svc.CreateChargeOrder(context.Background(), 1, 100, "room")
 
 	require.Nil(t, result)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamEffectUnknown, appErr.Code)
-	assert.Equal(t, 502, appErr.HttpStatus)
+	assert.Equal(t, 502, appErr.HTTPStatus)
 	assert.Contains(t, appErr.Message, "勿直接重复提交")
 }
 
@@ -229,7 +229,7 @@ func TestCreateChargeOrderPayURLError(t *testing.T) {
 		payURLErr: errors.New("pay url fail"),
 	}
 	svc := newChargeService(gateway)
-	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}}
+	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}}
 
 	result, appErr := svc.CreateChargeOrder(context.Background(), 1, 100, "room")
 	require.NotNil(t, result)
@@ -238,7 +238,7 @@ func TestCreateChargeOrderPayURLError(t *testing.T) {
 	assert.Equal(t, 100.0, result.Amount)
 	assert.Empty(t, result.WeChatPayURL)
 	assert.Equal(t, apperror.ErrCodeUpstreamPartialResult, appErr.Code)
-	assert.Equal(t, 502, appErr.HttpStatus)
+	assert.Equal(t, 502, appErr.HTTPStatus)
 	assert.Contains(t, appErr.Message, "勿重新创建订单")
 }
 
@@ -326,7 +326,7 @@ func TestGetBalanceByUserUpstreamCode(t *testing.T) {
 		return nil
 	}}
 	svc := newChargeService(gateway)
-	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "x", LdId: "l", RoomNo: "301"}}
+	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "x", LdID: "l", RoomNo: "301"}}
 
 	result, appErr := svc.GetBalanceByUser(context.Background(), 1)
 	require.Nil(t, result)
@@ -343,7 +343,7 @@ func TestGetBalanceByUserNilData(t *testing.T) {
 		return nil
 	}}
 	svc := newChargeService(gateway)
-	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "x", LdId: "l", RoomNo: "301"}}
+	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "x", LdID: "l", RoomNo: "301"}}
 
 	result, appErr := svc.GetBalanceByUser(context.Background(), 1)
 	require.Nil(t, result)
@@ -357,7 +357,7 @@ func TestGetBalanceByUserRequestError(t *testing.T) {
 		return errors.New("upstream down")
 	}}
 	svc := newChargeService(gateway)
-	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "x", LdId: "l", RoomNo: "301"}}
+	svc.dormRepo = &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "x", LdID: "l", RoomNo: "301"}}
 
 	result, appErr := svc.GetBalanceByUser(context.Background(), 1)
 	require.Nil(t, result)

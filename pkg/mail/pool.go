@@ -101,7 +101,7 @@ func (p *Pool) Send(ctx context.Context, msg *Message) error {
 	}
 
 	logger.SysError(fmt.Sprintf("mail pool: 所有账号均发送失败, last_err=%v", lastErr))
-	return fmt.Errorf("%w: %v", ErrAllAccountsFailed, lastErr)
+	return fmt.Errorf("%w: %w", ErrAllAccountsFailed, lastErr)
 }
 
 // AccountNames 返回池中所有账号名称。

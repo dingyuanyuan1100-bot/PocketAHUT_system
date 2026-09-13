@@ -17,7 +17,7 @@ func CORS() gin.HandlerFunc {
 
 func PoweredBy() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.Header("X-Campus-Version", constants.APP_VERSION)
+		c.Header("X-Campus-Version", constants.AppVersion)
 		c.Next()
 	}
 }

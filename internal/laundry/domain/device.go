@@ -2,7 +2,7 @@ package domain
 
 // LaundryDeviceQueryRequest 洗衣机查询请求
 type LaundryDeviceQueryRequest struct {
-	PositionId   string `json:"positionId"`
+	PositionID   string `json:"positionId"`
 	CategoryCode string `json:"categoryCode"`
 	Page         int    `json:"page"`
 	FloorCode    string `json:"floorCode"`
@@ -26,7 +26,7 @@ type LaundryDeviceListData struct {
 
 // LaundryDeviceItem 洗衣机设备项
 type LaundryDeviceItem struct {
-	Id                  int    `json:"id"`
+	ID                  int    `json:"id"`
 	Name                string `json:"name"`
 	Imei                string `json:"imei"`
 	FloorCode           string `json:"floorCode"`
@@ -35,7 +35,7 @@ type LaundryDeviceItem struct {
 	ReserveState        int    `json:"reserveState"`
 	LastMaintenanceTime any    `json:"lastMaintenanceTime"`
 	FinishTime          any    `json:"finishTime"`
-	DeviceId            int    `json:"deviceId"`
+	DeviceID            int    `json:"deviceId"`
 }
 
 // LaundryDeviceVO 返回给前端的精简设备信息

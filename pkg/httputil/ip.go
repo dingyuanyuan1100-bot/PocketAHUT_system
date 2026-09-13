@@ -52,7 +52,10 @@ func isSpecialOrPrivateIPv4(a, b, c int) bool {
 
 // RandomIPAddrV4 生成随机公网 IPv4 地址（并发安全）
 func RandomIPAddrV4() string {
-	r := rngPool.Get().(*rand.Rand)
+	r, ok := rngPool.Get().(*rand.Rand)
+	if !ok {
+		r = rand.New(rand.NewSource(time.Now().UnixNano()))
+	}
 	defer rngPool.Put(r)
 
 	for {
@@ -69,8 +72,8 @@ func RandomIPAddrV4() string {
 	}
 }
 
-// InjectForgedIpHeaders 返回注入伪造 IP 头的 resty 请求钩子。
-func InjectForgedIpHeaders() resty.RequestMiddleware {
+// InjectForgedIPHeaders 返回注入伪造 IP 头的 resty 请求钩子。
+func InjectForgedIPHeaders() resty.RequestMiddleware {
 	return func(_ *resty.Client, req *resty.Request) error {
 		ip := RandomIPAddrV4()
 		req.SetHeaders(map[string]string{

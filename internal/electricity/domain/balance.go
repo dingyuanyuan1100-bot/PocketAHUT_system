@@ -4,7 +4,7 @@ package domain
 type ElectricityBalanceRequest struct {
 	Xiaoqu string `json:"xiaoqu" form:"xiaoqu"`   // 校区代码
 	LdName string `json:"ld_Name" form:"ld_Name"` // 楼栋名称
-	LdId   string `json:"ld_Id" form:"ld_Id"`     // 楼栋ID
+	LdID   string `json:"ld_Id" form:"ld_Id"`     // 楼栋ID
 	RoomNo string `json:"Room_No" form:"Room_No"` // 房间号（必须3位数字）
 }
 

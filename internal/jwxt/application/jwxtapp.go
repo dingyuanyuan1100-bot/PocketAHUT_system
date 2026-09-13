@@ -3,11 +3,12 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"time"
 
 	"github.com/domye/campus/pkg/apperror"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // ---------- jwxtapp 智慧教务（本科生教务系统 H5）JSON 查询 ----------
@@ -55,7 +56,6 @@ type JwxtAppGradeResult struct {
 	Achievement []JwxtAppGradeItem `json:"achievement"`
 }
 
-
 // JwxtAppCourse jwxtapp 课表课程项
 type JwxtAppCourse struct {
 	CourseName string `json:"courseName"`
@@ -63,7 +63,7 @@ type JwxtAppCourse struct {
 
 // JwxtAppIdleClassroom jwxtapp 空教室查询结果
 type JwxtAppIdleClassroom struct {
-	TeachingBuildingName string                  `json:"teachingBuildingName"`
+	TeachingBuildingName string                     `json:"teachingBuildingName"`
 	ClassroomList        []JwxtAppIdleClassroomItem `json:"classroomList"`
 }
 
@@ -72,9 +72,6 @@ type JwxtAppIdleClassroomItem struct {
 	Classroomname string `json:"classroomname"`
 	Seatnumber    string `json:"seatnumber"`
 }
-
-
-
 
 // jwxtAppResponse jwxtapp 统一响应外壳（code 为字符串类型）
 type jwxtAppResponse struct {
@@ -207,7 +204,11 @@ func (s *Service) jwxtAppToken(ctx context.Context, userID, vpnUser, vpnPass str
 	if err != nil {
 		return "", err
 	}
-	return v.(string), nil
+	token, ok := v.(string)
+	if !ok {
+		return "", fmt.Errorf("jwxt app token 缓存类型异常: %T", v)
+	}
+	return token, nil
 }
 
 // tokenCacheGet 读取未过期的缓存 token；缺失或过期返回 ok=false（TTL 由 ttlCache 处理）。

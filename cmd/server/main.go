@@ -44,7 +44,7 @@ func main() {
 	}
 	cfg := config.GetConfig()
 
-	logger.SysLog(constants.SYSTEM_NAME + " " + constants.APP_VERSION + " started")
+	logger.SysLog(constants.SystemName + " " + constants.AppVersion + " started")
 
 	if cfg.App.GinMode != "debug" {
 		gin.SetMode(gin.ReleaseMode)
@@ -69,7 +69,7 @@ func main() {
 	// 注册中间件
 	server.Use(middleware.CORS())
 	server.Use(middleware.Gzip())
-	server.Use(middleware.RequestId())
+	server.Use(middleware.RequestID())
 	server.Use(middleware.PoweredBy())
 	middleware.SetUpLogger(server)
 
@@ -115,9 +115,9 @@ func main() {
 			LowElectricity:   assets.LowElectricityTemplate,
 			GradeUpdate:      assets.GradeUpdateTemplate,
 		},
-		DB:            db,
-		Redis:         redisClient,
-		PerfSvc:       perfSvc,
+		DB:      db,
+		Redis:   redisClient,
+		PerfSvc: perfSvc,
 	}, composition.Modules()...)
 	if app == nil {
 		return // Init 内部已打 FatalLog
@@ -205,14 +205,14 @@ func InitResources() (*gorm.DB, *redis.Client, error) {
 
 	cfg := config.GetConfig()
 
-	if loc, err := time.LoadLocation(cfg.App.Timezone); err == nil {
-		time.Local = loc
-	} else {
+	loc, err := time.LoadLocation(cfg.App.Timezone)
+	if err != nil {
 		logger.FatalLog("加载时区配置失败: " + err.Error())
 		return nil, nil, err
 	}
+	time.Local = loc
 
-	if cfg.App.ConfigVersion != constants.CONFIG_VERSION {
+	if cfg.App.ConfigVersion != constants.ConfigVersion {
 		logger.FatalLog("配置文件版本与程序要求的配置版本不匹配")
 		return nil, nil, errors.New("配置文件版本与程序要求的配置版本不匹配，程序将退出。")
 	}

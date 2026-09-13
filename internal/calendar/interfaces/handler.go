@@ -1,6 +1,8 @@
 package interfaces
 
 import (
+	"errors"
+
 	"github.com/domye/campus/internal/calendar/application"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
@@ -62,11 +64,12 @@ func (h *Handler) AdminSave(c *gin.Context) {
 	}
 	vo, err := h.svc.Save(c.Request.Context(), &req)
 	if err != nil {
-		if appErr, ok := err.(*apperror.AppError); ok {
+		var appErr *apperror.AppError
+		if errors.As(err, &appErr) {
 			response.FailWithError(c, appErr)
-		} else {
-			response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "校历数据操作失败", err))
+			return
 		}
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeDBError, "校历数据操作失败", err))
 		return
 	}
 	response.Success(c, vo)

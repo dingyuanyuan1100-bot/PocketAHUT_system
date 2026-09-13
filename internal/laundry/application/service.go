@@ -11,13 +11,13 @@ import (
 // Gateway 海尔洗衣机查询接口
 // 并发语义：实现须支持并发调用
 type Gateway interface {
-	QueryLaundryDevices(ctx context.Context, positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error)
+	QueryLaundryDevices(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error)
 }
 
 // QiekjGateway qiekj 洗衣机查询接口
 // 并发语义：实现须支持并发调用
 type QiekjGateway interface {
-	QueryMachines(ctx context.Context, shopId string, page, pageSize int) (*domain.QiekjMachineQueryResponse, error)
+	QueryMachines(ctx context.Context, shopID string, page, pageSize int) (*domain.QiekjMachineQueryResponse, error)
 }
 
 // Service 洗衣机服务
@@ -33,14 +33,14 @@ func NewService(client Gateway, qiekj QiekjGateway, dormRepo dormDB.DormRepoInte
 	return &Service{client: client, qiekj: qiekj, dormRepo: dormRepo}
 }
 
-const j1j3PositionId = "5269"
+const j1j3PositionID = "5269"
 
 // fetchFloorVOs 按 floorCodes 逐组查询，过滤入住栋+楼层，直接输出 VO。
 // 并发语义：调用方需串行持有 seen map（非并发安全），且须保证调用顺序决定去重结果。
-func (s *Service) fetchFloorVOs(ctx context.Context, positionId, buildingCode string, floorCodes []string, needFloor bool, floor string, seen map[string]bool) []DeviceVO {
+func (s *Service) fetchFloorVOs(ctx context.Context, positionID, buildingCode string, floorCodes []string, needFloor bool, floor string, seen map[string]bool) []DeviceVO {
 	var items []DeviceVO
 	for _, fc := range floorCodes {
-		resp, err := s.client.QueryLaundryDevices(ctx, positionId, 1, 200, fc)
+		resp, err := s.client.QueryLaundryDevices(ctx, positionID, 1, 200, fc)
 		if err != nil || resp == nil || resp.Data == nil {
 			continue
 		}
@@ -65,18 +65,18 @@ func (s *Service) fetchFloorVOs(ctx context.Context, positionId, buildingCode st
 
 // fetchQiekjVOs 从 qiekj 覆盖片区查询设备，过滤本栋+本楼层，与海尔结果按设备名去重合并。
 // 并发语义：调用方需串行持有 seen map（非并发安全）。
-func (s *Service) fetchQiekjVOs(ctx context.Context, xiaoqu, ldId, floor string, seen map[string]bool) []DeviceVO {
+func (s *Service) fetchQiekjVOs(ctx context.Context, xiaoqu, ldID, floor string, seen map[string]bool) []DeviceVO {
 	if s.qiekj == nil {
 		return nil
 	}
 	var items []DeviceVO
-	for _, shopId := range domain.QiekjShopIDs(xiaoqu, ldId) {
-		resp, err := s.qiekj.QueryMachines(ctx, shopId, 1, 200)
+	for _, shopID := range domain.QiekjShopIDs(xiaoqu, ldID) {
+		resp, err := s.qiekj.QueryMachines(ctx, shopID, 1, 200)
 		if err != nil || resp == nil || resp.Data == nil {
 			continue
 		}
 		for _, m := range resp.Data.Items {
-			if !domain.MatchQiekjBuilding(m.Name, xiaoqu, ldId) {
+			if !domain.MatchQiekjBuilding(m.Name, xiaoqu, ldID) {
 				continue
 			}
 			if f := domain.ExtractQiekjFloor(m.Name); f != "" && f != floor {
@@ -104,31 +104,31 @@ func (s *Service) QueryByUser(ctx context.Context, userID int) (*DeviceResult, *
 	}
 
 	xiaoqu := binding.Xiaoqu
-	ldId := binding.LdId
+	ldID := binding.LdID
 	floor := string(binding.RoomNo[0])
-	qiekjShops := domain.QiekjShopIDs(xiaoqu, ldId)
+	qiekjShops := domain.QiekjShopIDs(xiaoqu, ldID)
 
 	// 海尔平台无此楼栋（如山上6/7号楼）时，若 qiekj 可覆盖则跳过海尔，否则报错
-	positionId, err := domain.GetMapVal(xiaoqu, ldId+"/p")
+	positionID, err := domain.GetMapVal(xiaoqu, ldID+"/p")
 	if err != nil && len(qiekjShops) == 0 {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "洗衣机服务暂不可用", err)
 	}
-	buildingCode, err := domain.GetMapVal(xiaoqu, ldId)
+	buildingCode, err := domain.GetMapVal(xiaoqu, ldID)
 	if err != nil && len(qiekjShops) == 0 {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "洗衣机服务暂不可用", err)
 	}
 
 	seen := make(map[string]bool)
 	var items []DeviceVO
-	if positionId != "" {
-		fcs := domain.BuildFloorCodes(ldId, floor)
-		needFilter := ldId == "05" || ldId == "06"
-		items = s.fetchFloorVOs(ctx, positionId, buildingCode, fcs, needFilter, floor, seen)
-		if floor == "1" && (ldId == "23" || ldId == "24" || ldId == "25") {
-			items = append(items, s.fetchFloorVOs(ctx, j1j3PositionId, buildingCode, fcs, false, "", seen)...)
+	if positionID != "" {
+		fcs := domain.BuildFloorCodes(ldID, floor)
+		needFilter := ldID == "05" || ldID == "06"
+		items = s.fetchFloorVOs(ctx, positionID, buildingCode, fcs, needFilter, floor, seen)
+		if floor == "1" && (ldID == "23" || ldID == "24" || ldID == "25") {
+			items = append(items, s.fetchFloorVOs(ctx, j1j3PositionID, buildingCode, fcs, false, "", seen)...)
 		}
 	}
-	items = append(items, s.fetchQiekjVOs(ctx, xiaoqu, ldId, floor, seen)...)
+	items = append(items, s.fetchQiekjVOs(ctx, xiaoqu, ldID, floor, seen)...)
 
 	if items == nil {
 		items = []DeviceVO{}

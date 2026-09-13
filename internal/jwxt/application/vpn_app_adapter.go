@@ -6,9 +6,9 @@ import (
 	"net/url"
 	"regexp"
 
+	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/internal/vpncas/cas"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
-	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
 )
 

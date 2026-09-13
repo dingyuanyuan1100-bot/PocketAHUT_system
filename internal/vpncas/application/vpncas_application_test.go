@@ -10,7 +10,7 @@ import (
 	"github.com/domye/campus/internal/vpncas/cas"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/ttlcache"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 func syntheticJWTFixture() string {
@@ -42,7 +42,7 @@ func TestExtractIdToken(t *testing.T) {
 	encodedPayload := base64.RawURLEncoding.EncodeToString([]byte(payload))
 	ticket := header + "." + encodedPayload + ".synthetic-signature"
 
-	idToken, err := cas.ExtractIdToken(ticket)
+	idToken, err := cas.ExtractIDToken(ticket)
 	if err != nil {
 		t.Fatalf("extractIdToken err: %v", err)
 	}
@@ -54,7 +54,7 @@ func TestExtractIdToken(t *testing.T) {
 func TestExtractIdTokenMissing(t *testing.T) {
 	payload := `{"other":"value"}`
 	ticket := "h." + base64.RawURLEncoding.EncodeToString([]byte(payload)) + ".s"
-	if _, err := cas.ExtractIdToken(ticket); err == nil {
+	if _, err := cas.ExtractIDToken(ticket); err == nil {
 		t.Error("expected error for missing idToken")
 	}
 }

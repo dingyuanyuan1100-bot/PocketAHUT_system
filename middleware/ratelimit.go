@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -24,6 +25,25 @@ const (
 type visitorEntry struct {
 	limiter  *rate.Limiter
 	lastSeen atomic.Int64 // UnixNano，避免每次读取加锁
+}
+
+// mustVisitorEntry 从 visitors 取出 *visitorEntry。
+// 该 map 只由本包写入 *visitorEntry，类型不符即为不变量被破坏，属编程错误。
+func mustVisitorEntry(v any) *visitorEntry {
+	e, ok := v.(*visitorEntry)
+	if !ok {
+		panic(fmt.Sprintf("ratelimit: visitors 中出现非 *visitorEntry 值: %T", v))
+	}
+	return e
+}
+
+// mustVisitorIP 断言 visitors 的 key 为 string（只由本包写入）。
+func mustVisitorIP(k any) string {
+	ip, ok := k.(string)
+	if !ok {
+		panic(fmt.Sprintf("ratelimit: visitors 中出现非 string 键: %T", k))
+	}
+	return ip
 }
 
 // IPRateLimiter 基于 IP 的令牌桶限流器。
@@ -52,7 +72,7 @@ func (l *IPRateLimiter) getLimiter(ip string) *rate.Limiter {
 
 	// 快路径：已存在的 IP，无锁读取
 	if v, ok := l.visitors.Load(ip); ok {
-		e := v.(*visitorEntry)
+		e := mustVisitorEntry(v)
 		e.lastSeen.Store(now)
 		return e.limiter
 	}
@@ -67,7 +87,7 @@ func (l *IPRateLimiter) createLimiter(ip string, now int64) *rate.Limiter {
 
 	// double-check（可能被其他 goroutine 抢先创建）
 	if v, ok := l.visitors.Load(ip); ok {
-		e := v.(*visitorEntry)
+		e := mustVisitorEntry(v)
 		e.lastSeen.Store(now)
 		return e.limiter
 	}
@@ -91,8 +111,8 @@ func (l *IPRateLimiter) evictOldest() {
 	var oldestTime int64
 
 	l.visitors.Range(func(k, v any) bool {
-		ip := k.(string)
-		e := v.(*visitorEntry)
+		ip := mustVisitorIP(k)
+		e := mustVisitorEntry(v)
 		ts := e.lastSeen.Load()
 		if oldestIP == "" || ts < oldestTime {
 			oldestIP = ip
@@ -132,7 +152,7 @@ func (l *IPRateLimiter) cleanup(interval time.Duration) {
 		now := time.Now().UnixNano()
 		ttl := int64(visitorTTL)
 		l.visitors.Range(func(k, v any) bool {
-			e := v.(*visitorEntry)
+			e := mustVisitorEntry(v)
 			if now-e.lastSeen.Load() > ttl {
 				l.visitors.Delete(k)
 				l.count.Add(-1)

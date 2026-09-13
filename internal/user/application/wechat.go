@@ -41,7 +41,7 @@ func (s *Service) WeChatLogin(ctx context.Context, code, ip, userAgent string) (
 		for retry := range 4 {
 			user = &userDB.User{
 				Username: username,
-				WeChatId: &session.OpenID,
+				WeChatID: &session.OpenID,
 				Password: nil,
 			}
 			createErr := s.userRepo.CreateUser(ctx, user)

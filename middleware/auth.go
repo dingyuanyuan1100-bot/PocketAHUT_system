@@ -63,8 +63,10 @@ func Auth() gin.HandlerFunc {
 
 // GetUserID 从上下文获取用户 ID
 func GetUserID(c *gin.Context) string {
-	if userID, exists := c.Get(ContextKeyUserID); exists {
-		return userID.(string)
+	if v, exists := c.Get(ContextKeyUserID); exists {
+		if userID, ok := v.(string); ok {
+			return userID
+		}
 	}
 	return ""
 }

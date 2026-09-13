@@ -54,7 +54,7 @@ type stubGateway struct {
 func (g *stubGateway) ElectricityRequest(ctx context.Context, method, path string, body map[string]string, result any) error {
 	return g.elecFunc(ctx, method, path, body, result)
 }
-func (g *stubGateway) GetRoomChargeInfo(ctx context.Context, xiaoqu, ldId, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
+func (g *stubGateway) GetRoomChargeInfo(ctx context.Context, xiaoqu, ldID, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
 	return g.roomInfo, g.roomErr
 }
 func (g *stubGateway) CreateIMSOrder(ctx context.Context, amt float64, xiaoqu, roomID string) (string, error) {
@@ -136,7 +136,7 @@ func balanceOK() *stubGateway {
 // TestGetBalanceSuccess 成功路径：返回 200 + Success 结构。
 func TestGetBalanceSuccess(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newTestHandler(balanceOK(), &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}})
+	h := newTestHandler(balanceOK(), &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
 
 	c, w := newGin(t, http.MethodGet, "/electricity/balance", "", nil)
 	setUserID(c, "42")
@@ -183,7 +183,7 @@ func TestGetBalanceUpstreamError(t *testing.T) {
 	gw := &stubGateway{elecFunc: func(ctx context.Context, method, path string, body map[string]string, result any) error {
 		return errors.New("upstream down")
 	}}
-	h := newTestHandler(gw, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}})
+	h := newTestHandler(gw, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
 
 	c, w := newGin(t, http.MethodGet, "/electricity/balance", "", nil)
 	setUserID(c, "42")
@@ -204,7 +204,7 @@ func TestCreateChargeOrderSuccess(t *testing.T) {
 		orderNo:  "NO-001",
 		payURL:   "weixin://wxpay/bizpayurl?pr=x",
 	}
-	h := newTestHandler(gw, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}})
+	h := newTestHandler(gw, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
 
 	c, w := newGin(t, http.MethodPost, "/electricity/charge/orders", `{"amount":100,"type":"room"}`, nil)
 	setUserID(c, "42")
@@ -266,7 +266,7 @@ func TestCreateChargeOrderUpstreamError(t *testing.T) {
 		roomInfo:  &elecDomain.ElectricityRoomInfo{RoomID: "room1"},
 		createErr: errors.New("upstream down"),
 	}
-	h := newTestHandler(gw, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}})
+	h := newTestHandler(gw, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
 
 	c, w := newGin(t, http.MethodPost, "/electricity/charge/orders", `{"amount":100}`, nil)
 	setUserID(c, "42")
@@ -284,7 +284,7 @@ func TestCreateChargeOrderEffectUnknown(t *testing.T) {
 		roomInfo:  &elecDomain.ElectricityRoomInfo{RoomID: "room1"},
 		createErr: operationoutcome.MarkEffectUnknown(errors.New("response lost")),
 	}
-	h := newTestHandler(gw, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}})
+	h := newTestHandler(gw, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
 
 	c, w := newGin(t, http.MethodPost, "/electricity/charge/orders", `{"amount":100}`, nil)
 	setUserID(c, "42")
@@ -304,7 +304,7 @@ func TestCreateChargeOrderPartialResult(t *testing.T) {
 		orderNo:  "ORD-PARTIAL",
 		payErr:   errors.New("pay url unavailable"),
 	}
-	h := newTestHandler(gw, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}})
+	h := newTestHandler(gw, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
 
 	c, w := newGin(t, http.MethodPost, "/electricity/charge/orders", `{"amount":88}`, nil)
 	setUserID(c, "42")

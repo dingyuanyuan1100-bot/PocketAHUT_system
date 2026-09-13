@@ -10,7 +10,7 @@ import (
 	"github.com/domye/campus/internal/network/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/operationoutcome"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // DrComGateway Dr.COM 代理能力（由 vpncas 包的 DrComAdapter 实现）。

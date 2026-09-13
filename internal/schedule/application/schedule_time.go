@@ -32,11 +32,11 @@ func stopTimer(timer *time.Timer) {
 }
 
 // truncateString 将错误信息截断到数据库字段允许的长度，保持 UTF-8 边界完整。
-func truncateString(s string, max int) string {
-	if max <= 0 || len(s) <= max {
+func truncateString(s string, maxLen int) string {
+	if maxLen <= 0 || len(s) <= maxLen {
 		return s
 	}
-	cut := s[:max]
+	cut := s[:maxLen]
 	// 若截断点落在多字节字符中间，逐字节回退至最近的有效 rune 边界
 	for !utf8.ValidString(cut) && len(cut) > 0 {
 		cut = cut[:len(cut)-1]

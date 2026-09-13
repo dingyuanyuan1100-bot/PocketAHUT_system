@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/domye/campus/pkg/apperror"
-	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
+	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 	"gorm.io/gorm"
 )
 

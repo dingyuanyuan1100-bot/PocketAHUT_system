@@ -4,10 +4,10 @@ import "gorm.io/gorm"
 
 type User struct {
 	ID          int            `json:"id" gorm:"primarykey"`
-	StudentId   *string        `json:"student_id" gorm:"column:student_id"`
+	StudentID   *string        `json:"student_id" gorm:"column:student_id"`
 	Username    string         `json:"username" gorm:"unique;not null" validate:"max=20"`
 	Password    *string        `json:"password" gorm:"column:password"`
-	WeChatId    *string        `json:"wechat_id" gorm:"column:wechat_id;index"`
+	WeChatID    *string        `json:"wechat_id" gorm:"column:wechat_id;index"`
 	QQNumber    *string        `json:"qq_number" gorm:"column:qq_number"`
 	Email       *string        `json:"email" gorm:"column:email;type:varchar(255);uniqueIndex;"`
 	DeletedAt   gorm.DeletedAt `gorm:"index"`

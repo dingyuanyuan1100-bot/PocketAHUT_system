@@ -55,7 +55,7 @@ func TestParseScheduleTable_Class(t *testing.T) {
 func TestParseScheduleTable_Teacher(t *testing.T) {
 	body := scheduleGridHTML("俞超", map[int]string{
 		0: "大学英语A1<br>俞超<br>(1-16周)<br>教三南301", // 星期一 · 第1,2节
-		1: "大学英语A2<br>俞超<br>(3-8周)<br>教三南302", // 星期一 · 第3,4节
+		1: "大学英语A2<br>俞超<br>(3-8周)<br>教三南302",  // 星期一 · 第3,4节
 	})
 	items, err := ParseScheduleTable([]byte(body))
 	require.NoError(t, err)

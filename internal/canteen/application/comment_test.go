@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	commentDB "github.com/domye/campus/storage/database/comment"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
+	commentDB "github.com/domye/campus/storage/database/comment"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -17,21 +17,21 @@ import (
 
 // stubCommentDB 可配置的评论仓库替身。
 type stubCommentDB struct {
-	createErr     error
-	comments      []commentDB.Comment
-	listN         int64
-	listErr       error
-	deleteAffected int64
-	deleteErr     error
+	createErr       error
+	comments        []commentDB.Comment
+	listN           int64
+	listErr         error
+	deleteAffected  int64
+	deleteErr       error
 	approveAffected int64
-	approveErr    error
-	adminCountN   int64
-	adminCountErr error
-	adminRows     []commentDB.AdminCommentRow
-	adminErr      error
-	randomRows    []commentDB.RandomCommentRow
-	randomErr     error
-	created       *commentDB.Comment
+	approveErr      error
+	adminCountN     int64
+	adminCountErr   error
+	adminRows       []commentDB.AdminCommentRow
+	adminErr        error
+	randomRows      []commentDB.RandomCommentRow
+	randomErr       error
+	created         *commentDB.Comment
 }
 
 func (s *stubCommentDB) Create(_ context.Context, c *commentDB.Comment) error {
@@ -41,7 +41,9 @@ func (s *stubCommentDB) Create(_ context.Context, c *commentDB.Comment) error {
 func (s *stubCommentDB) ListByWindow(_ context.Context, _, _, _ int) (int64, []commentDB.Comment, error) {
 	return s.listN, s.comments, s.listErr
 }
-func (s *stubCommentDB) Delete(_ context.Context, _, _ int) (int64, error) { return s.deleteAffected, s.deleteErr }
+func (s *stubCommentDB) Delete(_ context.Context, _, _ int) (int64, error) {
+	return s.deleteAffected, s.deleteErr
+}
 func (s *stubCommentDB) DeleteByID(_ context.Context, _ int) (int64, error) {
 	return s.deleteAffected, s.deleteErr
 }
@@ -57,7 +59,9 @@ func (s *stubCommentDB) AdminList(_ context.Context, _ string, _, _ int) ([]comm
 func (s *stubCommentDB) Random(_ context.Context, _ int) ([]commentDB.RandomCommentRow, error) {
 	return s.randomRows, s.randomErr
 }
-func (s *stubCommentDB) GetByID(_ context.Context, _ int) (*commentDB.Comment, error) { return nil, nil }
+func (s *stubCommentDB) GetByID(_ context.Context, _ int) (*commentDB.Comment, error) {
+	return nil, nil
+}
 
 var _ commentDB.RepoInterface = (*stubCommentDB)(nil)
 
@@ -70,7 +74,7 @@ type stubUserRepo struct {
 func (s *stubUserRepo) GetUsersByIDs(_ context.Context, _ []int) (map[int]*userDB.User, error) {
 	return s.usersByIDs, s.usersErr
 }
-func (s *stubUserRepo) CreateUser(context.Context, *userDB.User) error       { return nil }
+func (s *stubUserRepo) CreateUser(context.Context, *userDB.User) error { return nil }
 func (s *stubUserRepo) GetUserByUsername(context.Context, string) (*userDB.User, error) {
 	return nil, nil
 }
@@ -81,11 +85,11 @@ func (s *stubUserRepo) GetUserByEmail(context.Context, string) (*userDB.User, er
 func (s *stubUserRepo) GetUserByWeChatID(context.Context, string) (*userDB.User, error) {
 	return nil, nil
 }
-func (s *stubUserRepo) UpdateLastLoginTime(context.Context, int, int64) error { return nil }
-func (s *stubUserRepo) UpdateUserWeChatID(context.Context, int, *string) error { return nil }
+func (s *stubUserRepo) UpdateLastLoginTime(context.Context, int, int64) error        { return nil }
+func (s *stubUserRepo) UpdateUserWeChatID(context.Context, int, *string) error       { return nil }
 func (s *stubUserRepo) UpdateUserProfile(context.Context, int, map[string]any) error { return nil }
-func (s *stubUserRepo) UpdateUserPassword(context.Context, int, string) error  { return nil }
-func (s *stubUserRepo) UpdateUserEmail(context.Context, int, *string) error    { return nil }
+func (s *stubUserRepo) UpdateUserPassword(context.Context, int, string) error        { return nil }
+func (s *stubUserRepo) UpdateUserEmail(context.Context, int, *string) error          { return nil }
 
 var _ userDB.UserRepoInterface = (*stubUserRepo)(nil)
 
@@ -137,7 +141,7 @@ func TestCommentCreate_DBError(t *testing.T) {
 func TestCommentListByWindow_Success(t *testing.T) {
 	now := time.Now()
 	db := &stubCommentDB{
-		listN: 1,
+		listN:    1,
 		comments: []commentDB.Comment{{ID: 1, WindowID: 1, UserID: 7, Content: "赞", Status: 1, CreatedAt: now}},
 	}
 	users := &stubUserRepo{usersByIDs: map[int]*userDB.User{7: {Username: "alice"}}}
@@ -153,7 +157,7 @@ func TestCommentListByWindow_Success(t *testing.T) {
 
 func TestCommentListByWindow_AnonymousWhenUserRepoFails(t *testing.T) {
 	db := &stubCommentDB{
-		listN: 1,
+		listN:    1,
 		comments: []commentDB.Comment{{ID: 1, UserID: 7, Content: "赞", Status: 1}},
 	}
 	svc := newCommentService(db, &stubUserRepo{usersErr: errors.New("db down")}, &stubCanteenDB{})
@@ -224,7 +228,7 @@ func TestCommentAdminList_Success(t *testing.T) {
 	db := &stubCommentDB{
 		adminCountN: 1,
 		adminRows: []commentDB.AdminCommentRow{{
-			Comment: commentDB.Comment{ID: 1, UserID: 7, Content: "c", Status: 1, CreatedAt: now},
+			Comment:    commentDB.Comment{ID: 1, UserID: 7, Content: "c", Status: 1, CreatedAt: now},
 			WindowName: "窗口A", CanteenID: 1, CampusID: 1,
 		}},
 	}

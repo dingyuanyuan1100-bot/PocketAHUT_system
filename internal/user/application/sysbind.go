@@ -6,7 +6,7 @@ import (
 
 	"github.com/domye/campus/pkg/apperror"
 	userDB "github.com/domye/campus/storage/database/user"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"gorm.io/gorm"
 )
 

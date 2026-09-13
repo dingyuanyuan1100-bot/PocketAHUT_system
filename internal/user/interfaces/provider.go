@@ -7,7 +7,7 @@ import (
 	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/gopool"
 	"github.com/domye/campus/router"
-	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
+	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 	userDB "github.com/domye/campus/storage/database/user"
 )
 

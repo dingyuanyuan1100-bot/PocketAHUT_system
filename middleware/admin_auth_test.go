@@ -6,9 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
-	"github.com/domye/campus/pkg/response"
 )
 
 func performAdminAuthRequest(t *testing.T, authHeader string) *httptest.ResponseRecorder {

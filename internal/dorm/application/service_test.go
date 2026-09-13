@@ -15,8 +15,8 @@ import (
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/operationoutcome"
 	dormDB "github.com/domye/campus/storage/database/dorm"
-	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -181,7 +181,7 @@ func TestGetBuildings(t *testing.T) {
 	svc, _, _, _, _, _ := newTestService(t)
 	items := svc.GetBuildings("NewS")
 	require.NotEmpty(t, items)
-	assert.Equal(t, "01", items[0].LdId)
+	assert.Equal(t, "01", items[0].LdID)
 	assert.Empty(t, svc.GetBuildings("Unknown"))
 }
 
@@ -239,13 +239,13 @@ func TestBindDormSaveCredFail(t *testing.T) {
 // TestBindDormRoomSuccess 绑定宿舍成功。
 func TestBindDormRoomSuccess(t *testing.T) {
 	svc, _, _, dormRepo, _, _ := newTestService(t)
-	req := &DormBindingRequest{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}
+	req := &DormBindingRequest{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}
 
 	resp, appErr := svc.BindDormRoom(context.Background(), 1, req)
 	require.Nil(t, appErr)
 	require.NotNil(t, resp)
 	assert.Equal(t, "NewS", resp.Xiaoqu)
-	assert.Equal(t, "10", resp.LdId)
+	assert.Equal(t, "10", resp.LdID)
 	assert.Equal(t, "301", resp.RoomNo)
 	assert.Equal(t, int64(1), dormRepo.upsertCalls.Load())
 }
@@ -253,7 +253,7 @@ func TestBindDormRoomSuccess(t *testing.T) {
 // TestBindDormRoomInvalidRoomNo 房间号非 3 位时拒绝且不落库。
 func TestBindDormRoomInvalidRoomNo(t *testing.T) {
 	svc, _, _, dormRepo, _, _ := newTestService(t)
-	req := &DormBindingRequest{Xiaoqu: "NewS", LdId: "10", RoomNo: "30"}
+	req := &DormBindingRequest{Xiaoqu: "NewS", LdID: "10", RoomNo: "30"}
 
 	resp, appErr := svc.BindDormRoom(context.Background(), 1, req)
 	require.Nil(t, resp)
@@ -266,7 +266,7 @@ func TestBindDormRoomInvalidRoomNo(t *testing.T) {
 func TestBindDormRoomRepoError(t *testing.T) {
 	svc, _, _, dormRepo, _, _ := newTestService(t)
 	dormRepo.upsertErr = errors.New("db down")
-	req := &DormBindingRequest{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}
+	req := &DormBindingRequest{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}
 
 	resp, appErr := svc.BindDormRoom(context.Background(), 1, req)
 	require.Nil(t, resp)
@@ -277,7 +277,7 @@ func TestBindDormRoomRepoError(t *testing.T) {
 // TestGetDormBindingSuccess 获取宿舍绑定成功。
 func TestGetDormBindingSuccess(t *testing.T) {
 	svc, _, _, dormRepo, _, _ := newTestService(t)
-	dormRepo.binding = &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}
+	dormRepo.binding = &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}
 
 	resp, appErr := svc.GetDormBinding(context.Background(), 1)
 	require.Nil(t, appErr)
@@ -323,7 +323,7 @@ func TestGetDormTaskInfoSuccess(t *testing.T) {
 	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "rt"}
 	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
 		if r, ok := result.(*dormTaskResponse); ok {
-			r.Data.DormitoryRegisterVO = DormTaskInfo{RoomId: "room1", LocationLat: "31.0", LocationLng: "118.0"}
+			r.Data.DormitoryRegisterVO = DormTaskInfo{RoomID: "room1", LocationLat: "31.0", LocationLng: "118.0"}
 		}
 		return 200, nil
 	}
@@ -331,7 +331,7 @@ func TestGetDormTaskInfoSuccess(t *testing.T) {
 	info, appErr := svc.GetDormTaskInfo(context.Background(), "u1")
 	require.Nil(t, appErr)
 	require.NotNil(t, info)
-	assert.Equal(t, "room1", info.RoomId)
+	assert.Equal(t, "room1", info.RoomID)
 	assert.Equal(t, int64(1), gateway.loginCalls.Load())
 	assert.Equal(t, int64(1), sysCred.setCalls.Load())
 }
@@ -446,7 +446,7 @@ func TestDoDormSignSuccess(t *testing.T) {
 	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
 		switch r := result.(type) {
 		case *dormTaskResponse:
-			r.Data.DormitoryRegisterVO = DormTaskInfo{RoomId: "room1", LocationLat: "31.0", LocationLng: "118.0"}
+			r.Data.DormitoryRegisterVO = DormTaskInfo{RoomID: "room1", LocationLat: "31.0", LocationLng: "118.0"}
 		case *dormSignResponse:
 			r.Code = 0
 			r.Success = true
@@ -471,12 +471,12 @@ func TestDoDormSignApiLogFail(t *testing.T) {
 	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
 	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "rt"}
 	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
-		if result == nil { // sendDormApiLog 无 result，路径为 API 日志
+		if result == nil { // sendDormAPILog 无 result，路径为 API 日志
 			return 0, errors.New("api log fail")
 		}
 		switch r := result.(type) {
 		case *dormTaskResponse:
-			r.Data.DormitoryRegisterVO = DormTaskInfo{RoomId: "room1", LocationLat: "31.0", LocationLng: "118.0"}
+			r.Data.DormitoryRegisterVO = DormTaskInfo{RoomID: "room1", LocationLat: "31.0", LocationLng: "118.0"}
 		case *dormSignResponse:
 			r.Success = true
 		}
@@ -499,7 +499,7 @@ func TestDoDormSignWechatConfigFail(t *testing.T) {
 			return 0, errors.New("upstream down")
 		}
 		if r, ok := result.(*dormTaskResponse); ok {
-			r.Data.DormitoryRegisterVO = DormTaskInfo{RoomId: "room1", LocationLat: "31.0", LocationLng: "118.0"}
+			r.Data.DormitoryRegisterVO = DormTaskInfo{RoomID: "room1", LocationLat: "31.0", LocationLng: "118.0"}
 		}
 		return 200, nil
 	}
@@ -520,7 +520,7 @@ func TestDoDormSignSignFail(t *testing.T) {
 			return 0, errors.New("sign upstream down")
 		}
 		if r, ok := result.(*dormTaskResponse); ok {
-			r.Data.DormitoryRegisterVO = DormTaskInfo{RoomId: "room1", LocationLat: "31.0", LocationLng: "118.0"}
+			r.Data.DormitoryRegisterVO = DormTaskInfo{RoomID: "room1", LocationLat: "31.0", LocationLng: "118.0"}
 		}
 		return 200, nil
 	}
@@ -571,7 +571,7 @@ func TestDormRequest401Retry(t *testing.T) {
 		return 200, nil
 	}
 
-	err := svc.dormRequest(context.Background(), "u1", "GET", "/path", nil, nil, nil)
+	err := svc.dormRequest(context.Background(), "u1", "GET", "/path", nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), gateway.loginCalls.Load())
 	assert.Equal(t, int64(2), gateway.doCalls.Load())
@@ -587,8 +587,8 @@ func TestEnsureDormTokenLoginFail(t *testing.T) {
 	token, err := svc.ensureDormToken(context.Background(), "u1", false)
 	require.Empty(t, token)
 	require.Error(t, err)
-	appErr, ok := err.(*apperror.AppError)
-	require.True(t, ok)
+	var appErr *apperror.AppError
+	require.ErrorAs(t, err, &appErr)
 	assert.Equal(t, apperror.ErrCodeBindFailed, appErr.Code)
 }
 
@@ -603,7 +603,7 @@ func TestDormRequestTokenSetFail(t *testing.T) {
 	}
 	sysCred.setErr = errors.New("redis down")
 
-	err := svc.dormRequest(context.Background(), "u1", "GET", "/path", nil, nil, nil)
+	err := svc.dormRequest(context.Background(), "u1", "GET", "/path", nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), gateway.doCalls.Load())
 }

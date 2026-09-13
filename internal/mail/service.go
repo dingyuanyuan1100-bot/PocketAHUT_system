@@ -269,20 +269,20 @@ func generateNumericVerificationCode(length int) (string, error) {
 		length = 6
 	}
 
-	max := int64(1)
+	limit := int64(1)
 	for range length {
-		max *= 10
+		limit *= 10
 	}
 
-	// rejection sampling: 生成 uint32，拒绝 >= max 的值
+	// rejection sampling: 生成 uint32，拒绝 >= limit 的值
 	for {
 		var buf [4]byte
 		if _, err := rand.Read(buf[:]); err != nil {
 			return "", fmt.Errorf("生成验证码失败: %w", err)
 		}
 		val := int64(buf[0])<<24 | int64(buf[1])<<16 | int64(buf[2])<<8 | int64(buf[3])
-		val = val & 0x7FFFFFFF // 确保非负
-		if val < max {
+		val &= 0x7FFFFFFF // 确保非负
+		if val < limit {
 			return fmt.Sprintf("%0*d", length, val), nil
 		}
 	}

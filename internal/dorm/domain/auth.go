@@ -7,7 +7,7 @@ type DormLoginResponse struct {
 	ExpiresIn    int    `json:"expires_in"`
 	RefreshToken string `json:"refresh_token"`
 	Scope        string `json:"scope"`
-	UserId       int    `json:"user_id"`
+	UserID       int    `json:"user_id"`
 	Username     string `json:"username"`
 	NickName     string `json:"nick_name"`
 }

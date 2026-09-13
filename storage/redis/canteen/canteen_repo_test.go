@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	goredis "github.com/go-redis/redis/v8"
 	"github.com/domye/campus/storage/redis"
+	goredis "github.com/go-redis/redis/v8"
 	"github.com/stretchr/testify/require"
 )
 

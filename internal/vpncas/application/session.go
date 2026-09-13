@@ -10,7 +10,7 @@ import (
 
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // VpnSessionManager VPN 核心会话管理接口，仅包含 VPN 系统自身逻辑。
@@ -134,7 +134,11 @@ func (s *Service) EnsureSession(ctx context.Context, userID, account, password s
 	if err != nil {
 		return nil, err
 	}
-	return maps.Clone(v.(map[string]string)), nil
+	cookies, ok := v.(map[string]string)
+	if !ok {
+		return nil, fmt.Errorf("会话 cookies 类型异常: %T", v)
+	}
+	return maps.Clone(cookies), nil
 }
 
 // reLogin 强制重新登录（singleflight 防并发）

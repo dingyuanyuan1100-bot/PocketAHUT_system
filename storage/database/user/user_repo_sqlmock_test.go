@@ -39,7 +39,7 @@ func TestCreateUserBindsColumnsInFieldOrder(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(1))
 
 	err := repo.CreateUser(context.Background(), &User{
-		ID: 1, StudentId: sp("2024001"), Username: "alice",
+		ID: 1, StudentID: sp("2024001"), Username: "alice",
 		Password: sp("hash"), Email: sp("a@b.com"),
 	})
 	require.NoError(t, err)

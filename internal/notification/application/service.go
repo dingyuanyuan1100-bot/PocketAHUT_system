@@ -8,8 +8,8 @@ import (
 
 	notifDomain "github.com/domye/campus/internal/notification/domain"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/logger"
 	notificationDB "github.com/domye/campus/storage/database/notification"
 	notificationCache "github.com/domye/campus/storage/redis/notification"

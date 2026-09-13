@@ -50,7 +50,7 @@ type gradeTmplData struct {
 func (s *Scheduler) renderElectricityBody(user *userDB.User, dorm *dormDB.DormBinding, balance *electricityApp.BalanceResult, airThreshold, roomThreshold float64) string {
 	data := electricityTmplData{
 		Username:               user.Username,
-		DormAddr:               fmt.Sprintf("%s-%s-%s", dorm.Xiaoqu, dorm.LdId, dorm.RoomNo),
+		DormAddr:               fmt.Sprintf("%s-%s-%s", dorm.Xiaoqu, dorm.LdID, dorm.RoomNo),
 		AirRemainAmp:           balance.AirRemainAmp,
 		AirRemainAmpFormatted:  fmt.Sprintf("%.2f", balance.AirRemainAmp),
 		RoomRemainAmp:          balance.RoomRemainAmp,
@@ -75,19 +75,26 @@ func (s *Scheduler) renderElectricityBody(user *userDB.User, dorm *dormDB.DormBi
 		data.DormAddr, data.AirRemainAmpFormatted, data.ThresholdAirFormatted, data.RoomRemainAmpFormatted, data.ThresholdRoomFormatted)
 }
 
+// gradeScoreColor 按百分制分数映射成绩颜色；非数字或空值（未出分/免修）返回中性灰。
+func gradeScoreColor(score string) string {
+	scoreFloat, err := strconv.ParseFloat(score, 64)
+	if err != nil || score == "" || score == "-" {
+		return "#6b85a6"
+	}
+	switch {
+	case scoreFloat < 60:
+		return "#c0392b"
+	case scoreFloat >= 90:
+		return "#0f4c97"
+	default:
+		return "#27ae60"
+	}
+}
+
 func (s *Scheduler) renderGradeBody(user *userDB.User, grades []jwxtApp.JwxtGradeResponse, semester string) string {
 	items := make([]gradeCourseItem, 0, len(grades))
 	for _, g := range grades {
-		color := "#27ae60"
-		score := g.Score
-		scoreFloat, parseErr := strconv.ParseFloat(score, 64)
-		if parseErr != nil || score == "" || score == "-" {
-			color = "#6b85a6"
-		} else if scoreFloat < 60 {
-			color = "#c0392b"
-		} else if scoreFloat >= 90 {
-			color = "#0f4c97"
-		}
+		color := gradeScoreColor(g.Score)
 		items = append(items, gradeCourseItem{
 			Name:       g.CourseName,
 			Credit:     g.Credit,

@@ -17,14 +17,14 @@ func TestGetUserByIDSuccess(t *testing.T) {
 	svc, _, userRepo, _, _, _, _ := newTestService(t)
 	userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
 		require.Equal(t, "5", id)
-		return &userDB.User{ID: 5, Username: "alice", Email: emailPtr("a@b.com"), StudentId: strPtr("20260001")}, nil
+		return &userDB.User{ID: 5, Username: "alice", Email: emailPtr("a@b.com"), StudentID: strPtr("20260001")}, nil
 	}
 
 	vo, err := svc.GetUserByID(context.Background(), "5")
 	require.NoError(t, err)
 	require.Equal(t, 5, vo.ID)
 	require.Equal(t, "alice", vo.Username)
-	require.Equal(t, "20260001", vo.StudentId)
+	require.Equal(t, "20260001", vo.StudentID)
 	require.Equal(t, "a@b.com", vo.Email)
 }
 
@@ -125,7 +125,7 @@ func TestChangePasswordSuccess(t *testing.T) {
 func TestChangePasswordInvalidUserID(t *testing.T) {
 	svc, _, _, _, _, _, _ := newTestService(t)
 	err := svc.ChangePassword(context.Background(), "abc", &domain.ChangePasswordRequest{})
-	assertAppError(t, err, apperror.ErrCodeInvalidUserID, "用户ID无效")
+	_ = assertAppError(t, err, apperror.ErrCodeInvalidUserID, "用户ID无效")
 }
 
 func TestChangePasswordUserNotFound(t *testing.T) {
@@ -135,7 +135,7 @@ func TestChangePasswordUserNotFound(t *testing.T) {
 	}
 
 	err := svc.ChangePassword(context.Background(), "9", &domain.ChangePasswordRequest{NewPassword: "newpass123"})
-	assertAppError(t, err, apperror.ErrCodeNotFound, "用户不存在")
+	_ = assertAppError(t, err, apperror.ErrCodeNotFound, "用户不存在")
 }
 
 func TestChangePasswordOldPasswordRequired(t *testing.T) {
@@ -145,7 +145,7 @@ func TestChangePasswordOldPasswordRequired(t *testing.T) {
 	}
 
 	err := svc.ChangePassword(context.Background(), "5", &domain.ChangePasswordRequest{NewPassword: "newpass123"})
-	assertAppError(t, err, apperror.ErrCodeMissingParam, "请输入旧密码")
+	_ = assertAppError(t, err, apperror.ErrCodeMissingParam, "请输入旧密码")
 }
 
 func TestChangePasswordWrongOldPassword(t *testing.T) {
@@ -155,7 +155,7 @@ func TestChangePasswordWrongOldPassword(t *testing.T) {
 	}
 
 	err := svc.ChangePassword(context.Background(), "5", &domain.ChangePasswordRequest{OldPassword: "wrong", NewPassword: "newpass123"})
-	assertAppError(t, err, apperror.ErrCodeInvalidParam, "旧密码错误")
+	_ = assertAppError(t, err, apperror.ErrCodeInvalidParam, "旧密码错误")
 }
 
 func TestChangePasswordUserLookupDBErrorPreservesCause(t *testing.T) {
@@ -221,7 +221,7 @@ func TestForgotPasswordResetVerifyCodeFailed(t *testing.T) {
 	err := svc.ForgotPasswordReset(context.Background(), &domain.ForgotPasswordResetRequest{
 		Email: "user@example.com", VerifyCode: "000000", NewPassword: "newpass123",
 	})
-	assertAppError(t, err, apperror.ErrCodeVerifyCodeExpired, "验证码已过期")
+	_ = assertAppError(t, err, apperror.ErrCodeVerifyCodeExpired, "验证码已过期")
 }
 
 func TestForgotPasswordResetUnregistered(t *testing.T) {
@@ -234,7 +234,7 @@ func TestForgotPasswordResetUnregistered(t *testing.T) {
 	err := svc.ForgotPasswordReset(context.Background(), &domain.ForgotPasswordResetRequest{
 		Email: "ghost@example.com", VerifyCode: "123456", NewPassword: "newpass123",
 	})
-	assertAppError(t, err, apperror.ErrCodeNotFound, "该邮箱未注册")
+	_ = assertAppError(t, err, apperror.ErrCodeNotFound, "该邮箱未注册")
 }
 
 func assertAppError(t *testing.T, err error, code apperror.ErrorCode, message string) *apperror.AppError {

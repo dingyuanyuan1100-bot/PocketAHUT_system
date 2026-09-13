@@ -16,8 +16,8 @@ import (
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/session"
-	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
 	"github.com/stretchr/testify/require"
 )

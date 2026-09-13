@@ -13,7 +13,7 @@ func SetUpLogger(server *gin.Engine) {
 	server.Use(gin.LoggerWithFormatter(func(param gin.LogFormatterParams) string {
 		var requestID string
 		if param.Keys != nil {
-			requestID, _ = param.Keys[constants.RequestIdKey].(string)
+			requestID, _ = param.Keys[constants.RequestIDKey].(string)
 		}
 		tag, _ := param.Keys[RouteTagKey].(string)
 		if tag == "" {

@@ -29,7 +29,7 @@ func TestSessionRepo_RoundTrip(t *testing.T) {
 		PortalURL: "https://88wise.com/am/202608282637030?b=1988417104&i=EwxSTAyKwyuaZuGlad454cee",
 		SiteID:    267,
 		PurseNum:  2843,
-		Cookies: map[string]string{"userToken": "jwt-a", "User": "user-cookie"},
+		Cookies:   map[string]string{"userToken": "jwt-a", "User": "user-cookie"},
 	}
 	require.NoError(t, repo.SetSession(ctx, "k", sess, time.Hour))
 

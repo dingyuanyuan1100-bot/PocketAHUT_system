@@ -128,11 +128,11 @@ func (s *Scheduler) finishTask(ctx context.Context, task *schedulerTask, success
 		logger.SysError(fmt.Sprintf("定时调度器: 持久化任务运行状态失败 task_config_id=%d: %v", task.schedule.TaskConfigID, err))
 		for retry := range 2 {
 			time.Sleep(100 * time.Millisecond)
-			if retryErr := s.userTaskConfigRepo.UpdateTaskRuntimeAfterRun(finalCtx, update); retryErr != nil {
-				logger.SysError(fmt.Sprintf("定时调度器: 重试(%d)持久化任务运行状态仍失败 task_config_id=%d: %v", retry+1, task.schedule.TaskConfigID, retryErr))
-			} else {
+			retryErr := s.userTaskConfigRepo.UpdateTaskRuntimeAfterRun(finalCtx, update)
+			if retryErr == nil {
 				break
 			}
+			logger.SysError(fmt.Sprintf("定时调度器: 重试(%d)持久化任务运行状态仍失败 task_config_id=%d: %v", retry+1, task.schedule.TaskConfigID, retryErr))
 		}
 	}
 

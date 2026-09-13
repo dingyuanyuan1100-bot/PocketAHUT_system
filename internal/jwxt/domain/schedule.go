@@ -45,10 +45,10 @@ func (r JwxtClassScheduleQueryRequest) ToPostParams() map[string]string {
 // JwxtScheduleFilter 公共课表查询筛选参数
 // 班级课表、教师课表、教室课表、课程课表均共享此结构。
 type JwxtScheduleFilter struct {
-	Semester    string `json:"semester" form:"semester"`     // 学年学期
-	Department  string `json:"department" form:"department"` // 上课院系编码
-	WeekFrom    string `json:"week_from" form:"week_from"`     // 起始周次
-	WeekTo      string `json:"week_to" form:"week_to"`         // 结束周次
+	Semester    string `json:"semester" form:"semester"`         // 学年学期
+	Department  string `json:"department" form:"department"`     // 上课院系编码
+	WeekFrom    string `json:"week_from" form:"week_from"`       // 起始周次
+	WeekTo      string `json:"week_to" form:"week_to"`           // 结束周次
 	WeekdayFrom string `json:"weekday_from" form:"weekday_from"` // 起始星期（1-7）
 	WeekdayTo   string `json:"weekday_to" form:"weekday_to"`     // 结束星期
 	SectionFrom string `json:"section_from" form:"section_from"` // 起始节次（01-12）
@@ -59,12 +59,12 @@ type JwxtScheduleFilter struct {
 func (f JwxtScheduleFilter) ToPostParams() map[string]string {
 	m := map[string]string{
 		"xnxqh": f.Semester,
-		"zc1":       f.WeekFrom,
-		"zc2":       f.WeekTo,
-		"skxq1":     f.WeekdayFrom,
-		"skxq2":     f.WeekdayTo,
-		"jc1":       f.SectionFrom,
-		"jc2":       f.SectionTo,
+		"zc1":   f.WeekFrom,
+		"zc2":   f.WeekTo,
+		"skxq1": f.WeekdayFrom,
+		"skxq2": f.WeekdayTo,
+		"jc1":   f.SectionFrom,
+		"jc2":   f.SectionTo,
 	}
 	return m
 }
@@ -108,11 +108,11 @@ func (r JwxtClassroomScheduleQueryRequest) ToPostParams() map[string]string {
 // POST kbcx/kbxx_kc_ifr
 type JwxtCourseScheduleQueryRequest struct {
 	JwxtScheduleFilter
-	CourseDept string `json:"course_dept" form:"course_dept"` // 开课院系编码
-	CourseMajor string `json:"course_major" form:"course_major"` // 授课院系编码
+	CourseDept   string `json:"course_dept" form:"course_dept"`     // 开课院系编码
+	CourseMajor  string `json:"course_major" form:"course_major"`   // 授课院系编码
 	CourseNature string `json:"course_nature" form:"course_nature"` // 课程性质（必修/限选/任选/公选）
-	CourseID string `json:"course_id" form:"course_id"`       // 课程ID（hidden）
-	CourseName string `json:"course_name" form:"course_name"` // 课程名称
+	CourseID     string `json:"course_id" form:"course_id"`         // 课程ID（hidden）
+	CourseName   string `json:"course_name" form:"course_name"`     // 课程名称
 }
 
 // ToPostParams 合并公共字段与课程特有字段。

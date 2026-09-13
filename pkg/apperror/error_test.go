@@ -33,7 +33,7 @@ func TestUnknownErrorCodeFailsClosed(t *testing.T) {
 	require.False(t, ok)
 	require.Equal(t, http.StatusInternalServerError, sem.HTTPStatus)
 	require.Equal(t, ErrorClassInternal, sem.Class)
-	require.Equal(t, http.StatusInternalServerError, CodeToHttpStatus(ErrorCode("NOT_REGISTERED")))
+	require.Equal(t, http.StatusInternalServerError, CodeToHTTPStatus(ErrorCode("NOT_REGISTERED")))
 }
 
 func TestLoginFailedTransportContract(t *testing.T) {
@@ -100,7 +100,7 @@ func TestUpstreamEffectUnknownSemantics(t *testing.T) {
 	cause := operationoutcome.MarkEffectUnknown(errors.New("response lost"))
 	appErr := WrapUpstreamOutcome("提交失败", cause)
 	require.Equal(t, ErrCodeUpstreamEffectUnknown, appErr.Code)
-	require.Equal(t, http.StatusBadGateway, appErr.HttpStatus)
+	require.Equal(t, http.StatusBadGateway, appErr.HTTPStatus)
 	require.Contains(t, appErr.Message, "勿直接重复提交")
 }
 

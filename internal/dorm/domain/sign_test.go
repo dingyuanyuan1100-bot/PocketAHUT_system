@@ -18,16 +18,16 @@ func TestGenerateStuTaskId_JSONOrder(t *testing.T) {
 		Longitude        string `json:"longitude"`
 		LocationAccuracy string `json:"locationAccuracy"`
 		SignDate         string `json:"signDate"`
-		TaskId           string `json:"taskId"`
-		FileId           string `json:"fileId"`
+		TaskID           string `json:"taskId"`
+		FileID           string `json:"fileId"`
 	}
 	data := stuTaskIDFields{
 		Latitude:         "31.68216",
 		Longitude:        "118.49853",
 		LocationAccuracy: "5068.6",
 		SignDate:         "2026-07-14",
-		TaskId:           "4a9c58bcf419eb9b0b48b947733a47b7",
-		FileId:           "",
+		TaskID:           "4a9c58bcf419eb9b0b48b947733a47b7",
+		FileID:           "",
 	}
 	jsonBytes, _ := json.Marshal(data)
 	jsonStr := string(jsonBytes)
@@ -41,9 +41,9 @@ func TestGenerateStuTaskId_JSONOrder(t *testing.T) {
 	t.Logf("MD5: %s", password.MD5Hash(jsonStr))
 }
 
-// TestGenerateStuTaskId 验证 GenerateStuTaskId 生成结果与前端一致
+// TestGenerateStuTaskId 验证 GenerateStuTaskID 生成结果与前端一致
 func TestGenerateStuTaskId(t *testing.T) {
-	result := GenerateStuTaskId("31.68216", "118.49853", "5068.6", "2026-07-14", "4a9c58bcf419eb9b0b48b947733a47b7")
+	result := GenerateStuTaskID("31.68216", "118.49853", "5068.6", "2026-07-14", "4a9c58bcf419eb9b0b48b947733a47b7")
 	t.Logf("GenerateStuTaskId result: %s", result)
 
 	// 验证内部 JSON 顺序正确

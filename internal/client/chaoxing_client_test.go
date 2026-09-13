@@ -21,7 +21,7 @@ func newChaoxingClient(t *testing.T, srv *httptest.Server) *ChaoxingClient {
 	t.Helper()
 	tr := testutil.NewRoutingTransport(t, srv)
 	return &ChaoxingClient{
-		BaseClient:  NewBaseClient(resty.New().SetTransport(tr).SetTimeout(5 * time.Second)),
+		BaseClient: NewBaseClient(resty.New().SetTransport(tr).SetTimeout(5 * time.Second)),
 		loginResty: resty.New().SetTransport(tr).SetTimeout(5 * time.Second).SetRedirectPolicy(resty.NoRedirectPolicy()),
 	}
 }

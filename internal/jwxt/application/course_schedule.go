@@ -67,8 +67,8 @@ func (s *Service) GetJwxtIdleClassroom(ctx context.Context, userID string, req I
 		// 缓存未命中，请求上游
 		params := domain.JwxtClassroomScheduleQueryRequest{
 			JwxtScheduleFilter: domain.JwxtScheduleFilter{Semester: semester},
-			CampusID:            req.CampusID,
-			BuildingID:          req.BuildingID,
+			CampusID:           req.CampusID,
+			BuildingID:         req.BuildingID,
 		}
 		body, err := s.JwxtRequest(ctx, userID, "POST", "kbcx/kbxx_classroom_ifr", params.ToPostParams())
 		if err != nil {

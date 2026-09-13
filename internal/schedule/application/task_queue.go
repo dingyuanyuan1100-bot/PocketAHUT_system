@@ -2,6 +2,7 @@ package application
 
 import (
 	"container/heap"
+	"fmt"
 	"time"
 
 	userDB "github.com/domye/campus/storage/database/user"
@@ -32,7 +33,10 @@ func (h schedulerTaskHeap) Swap(i, j int) {
 }
 
 func (h *schedulerTaskHeap) Push(x any) {
-	task := x.(*schedulerTask)
+	task, ok := x.(*schedulerTask)
+	if !ok {
+		panic(fmt.Sprintf("schedulerTaskHeap.Push: 期望 *schedulerTask，实际 %T", x))
+	}
 	task.index = len(*h)
 	*h = append(*h, task)
 }
@@ -75,7 +79,10 @@ func (s *Scheduler) popDue(now time.Time) *schedulerTask {
 	if len(s.queue) == 0 || s.queue[0].nextRun.After(now) {
 		return nil
 	}
-	task := heap.Pop(&s.queue).(*schedulerTask)
+	task, ok := heap.Pop(&s.queue).(*schedulerTask)
+	if !ok {
+		panic("schedulerTaskHeap: 堆中元素非 *schedulerTask")
+	}
 	delete(s.tasks, task.schedule.TaskConfigID)
 	return task
 }

@@ -19,9 +19,9 @@ type entry[T any] struct {
 	at time.Time
 }
 
-// New 创建 TTL 缓存；max<=0 表示不设上限。
-func New[T any](max int) *Cache[T] {
-	return &Cache[T]{m: make(map[string]entry[T]), max: max}
+// New 创建 TTL 缓存；maxSize<=0 表示不设上限。
+func New[T any](maxSize int) *Cache[T] {
+	return &Cache[T]{m: make(map[string]entry[T]), max: maxSize}
 }
 
 // Get 返回 key 对应的未过期值；缺失或过期返回 ok=false（过期条目惰性删除）。

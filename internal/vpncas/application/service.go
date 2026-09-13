@@ -13,7 +13,7 @@ import (
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/ttlcache"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -197,7 +197,11 @@ func (s *Service) cookieSync(ctx context.Context, userID, account, password stri
 	if v == nil {
 		return nil
 	}
-	synced := v.(map[string]string)
+	synced, ok := v.(map[string]string)
+	if !ok {
+		logger.SysError(fmt.Sprintf("vpncas: cookie 同步结果类型异常: %T", v))
+		return nil
+	}
 	maps.Copy(cookies, synced)
 	return synced
 }

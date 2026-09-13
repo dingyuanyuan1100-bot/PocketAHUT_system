@@ -12,7 +12,7 @@ import (
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // ---------- 测试替身 ----------
@@ -136,7 +136,9 @@ func (m *memSysCredRepo) GetElectricityCredential(context.Context) (map[string]s
 	return nil, nil
 }
 
-func (m *memSysCredRepo) SetElectricityCredential(context.Context, map[string]string) error { return nil }
+func (m *memSysCredRepo) SetElectricityCredential(context.Context, map[string]string) error {
+	return nil
+}
 
 // inject 直接写入凭证（测试构造历史 UpdatedAt 等场景）。
 func (m *memSysCredRepo) inject(userID, sysCode string, c *extSysUserCache.SysCredential) {

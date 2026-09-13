@@ -37,11 +37,13 @@ func isStaticAssetPath(path string) bool {
 }
 
 // gzip 池：复用 gzip.Writer 和 bytes.Buffer，减少每请求内存分配。
+func newGzipWriter() *gzipWriter {
+	return &gzipWriter{gz: gzip.NewWriter(nil)}
+}
+
 var gzipWriterPool = sync.Pool{
 	New: func() any {
-		return &gzipWriter{
-			gz: gzip.NewWriter(nil),
-		}
+		return newGzipWriter()
 	},
 }
 
@@ -176,7 +178,10 @@ func Gzip() gin.HandlerFunc {
 
 		c.Header("Vary", "Accept-Encoding")
 
-		gw := gzipWriterPool.Get().(*gzipWriter)
+		gw, ok := gzipWriterPool.Get().(*gzipWriter)
+		if !ok {
+			gw = newGzipWriter()
+		}
 		gw.reset(c.Writer)
 		defer func() {
 			_ = gw.Close()

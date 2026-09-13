@@ -16,22 +16,22 @@ import (
 
 // stubLaundryGateway 可编程的洗衣机网关替身。
 type stubLaundryGateway struct {
-	queryFunc func(ctx context.Context, positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error)
+	queryFunc func(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error)
 }
 
-func (g *stubLaundryGateway) QueryLaundryDevices(ctx context.Context, positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
-	return g.queryFunc(ctx, positionId, page, pageSize, floorCode)
+func (g *stubLaundryGateway) QueryLaundryDevices(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
+	return g.queryFunc(ctx, positionID, page, pageSize, floorCode)
 }
 
 var _ Gateway = (*stubLaundryGateway)(nil)
 
 // stubQiekjGateway 可编程的 qiekj 网关替身。
 type stubQiekjGateway struct {
-	queryFunc func(ctx context.Context, shopId string, page, pageSize int) (*domain.QiekjMachineQueryResponse, error)
+	queryFunc func(ctx context.Context, shopID string, page, pageSize int) (*domain.QiekjMachineQueryResponse, error)
 }
 
-func (g *stubQiekjGateway) QueryMachines(ctx context.Context, shopId string, page, pageSize int) (*domain.QiekjMachineQueryResponse, error) {
-	return g.queryFunc(ctx, shopId, page, pageSize)
+func (g *stubQiekjGateway) QueryMachines(ctx context.Context, shopID string, page, pageSize int) (*domain.QiekjMachineQueryResponse, error) {
+	return g.queryFunc(ctx, shopID, page, pageSize)
 }
 
 var _ QiekjGateway = (*stubQiekjGateway)(nil)
@@ -50,8 +50,10 @@ type stubDormRepo struct {
 func (s *stubDormRepo) GetDormBindingByUserID(ctx context.Context, userID int) (*dormDB.DormBinding, error) {
 	return s.binding, s.err
 }
-func (s *stubDormRepo) UpsertDormBinding(ctx context.Context, b *dormDB.DormBinding) error { return nil }
-func (s *stubDormRepo) DeleteDormBinding(ctx context.Context, userID int) error            { return nil }
+func (s *stubDormRepo) UpsertDormBinding(ctx context.Context, b *dormDB.DormBinding) error {
+	return nil
+}
+func (s *stubDormRepo) DeleteDormBinding(ctx context.Context, userID int) error { return nil }
 
 var _ dormDB.DormRepoInterface = (*stubDormRepo)(nil)
 
@@ -64,15 +66,15 @@ func deviceResp(items []domain.LaundryDeviceItem) *domain.LaundryDeviceQueryResp
 
 // TestQueryByUserSuccess 正常查询：按楼层码去重聚合设备。
 func TestQueryByUserSuccess(t *testing.T) {
-	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
+	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
 		switch floorCode {
 		case "03":
-			return deviceResp([]domain.LaundryDeviceItem{{Id: 1, Name: "A3-01", State: 1}, {Id: 2, Name: "A3-02", State: 1}}), nil
+			return deviceResp([]domain.LaundryDeviceItem{{ID: 1, Name: "A3-01", State: 1}, {ID: 2, Name: "A3-02", State: 1}}), nil
 		default: // "3"
-			return deviceResp([]domain.LaundryDeviceItem{{Id: 2, Name: "A3-02", State: 1}, {Id: 3, Name: "A3-03", State: 1}}), nil
+			return deviceResp([]domain.LaundryDeviceItem{{ID: 2, Name: "A3-02", State: 1}, {ID: 3, Name: "A3-03", State: 1}}), nil
 		}
 	}}
-	svc := NewService(gateway, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}})
+	svc := NewService(gateway, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
 
 	result, appErr := svc.QueryByUser(context.Background(), 1)
 	require.Nil(t, appErr)
@@ -83,17 +85,17 @@ func TestQueryByUserSuccess(t *testing.T) {
 
 // TestQueryByUserFloorFilter 特殊楼栋按楼层过滤并去重。
 func TestQueryByUserFloorFilter(t *testing.T) {
-	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
+	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
 		switch floorCode {
 		case "其它":
 			return deviceResp([]domain.LaundryDeviceItem{
-				{Id: 10, Name: "5A6楼01"}, {Id: 11, Name: "5A6楼02"}, {Id: 12, Name: "5B6楼01"},
+				{ID: 10, Name: "5A6楼01"}, {ID: 11, Name: "5A6楼02"}, {ID: 12, Name: "5B6楼01"},
 			}), nil
 		default: // "6"
-			return deviceResp([]domain.LaundryDeviceItem{{Id: 10, Name: "5A6楼01"}, {Id: 13, Name: "5A7楼01"}}), nil
+			return deviceResp([]domain.LaundryDeviceItem{{ID: 10, Name: "5A6楼01"}, {ID: 13, Name: "5A7楼01"}}), nil
 		}
 	}}
-	svc := NewService(gateway, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "OldS", LdId: "05", RoomNo: "601"}})
+	svc := NewService(gateway, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "OldS", LdID: "05", RoomNo: "601"}})
 
 	result, appErr := svc.QueryByUser(context.Background(), 1)
 	require.Nil(t, appErr)
@@ -106,21 +108,21 @@ func TestQueryByUserFloorFilter(t *testing.T) {
 
 // TestQueryByUserJ1J3Extra 一层 J1-J3 楼栋额外查询 j1j3 位置并跨位置去重。
 func TestQueryByUserJ1J3Extra(t *testing.T) {
-	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
-		switch positionId {
+	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
+		switch positionID {
 		case "9284":
 			if floorCode == "01" {
-				return deviceResp([]domain.LaundryDeviceItem{{Id: 20, Name: "J1-101"}}), nil
+				return deviceResp([]domain.LaundryDeviceItem{{ID: 20, Name: "J1-101"}}), nil
 			}
-			return deviceResp([]domain.LaundryDeviceItem{{Id: 21, Name: "J1-201"}}), nil
+			return deviceResp([]domain.LaundryDeviceItem{{ID: 21, Name: "J1-201"}}), nil
 		default: // "5269" j1j3
 			if floorCode == "01" {
-				return deviceResp([]domain.LaundryDeviceItem{{Id: 22, Name: "J1-102"}}), nil
+				return deviceResp([]domain.LaundryDeviceItem{{ID: 22, Name: "J1-102"}}), nil
 			}
-			return deviceResp([]domain.LaundryDeviceItem{{Id: 20, Name: "J1-101"}, {Id: 23, Name: "J1-202"}}), nil
+			return deviceResp([]domain.LaundryDeviceItem{{ID: 20, Name: "J1-101"}, {ID: 23, Name: "J1-202"}}), nil
 		}
 	}}
-	svc := NewService(gateway, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "23", RoomNo: "101"}})
+	svc := NewService(gateway, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "23", RoomNo: "101"}})
 
 	result, appErr := svc.QueryByUser(context.Background(), 1)
 	require.Nil(t, appErr)
@@ -132,10 +134,10 @@ func TestQueryByUserJ1J3Extra(t *testing.T) {
 
 // TestQueryByUserGatewayError 上游全部失败时返回空列表而非错误。
 func TestQueryByUserGatewayError(t *testing.T) {
-	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
+	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
 		return nil, errors.New("upstream down")
 	}}
-	svc := NewService(gateway, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}})
+	svc := NewService(gateway, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
 
 	result, appErr := svc.QueryByUser(context.Background(), 1)
 	require.Nil(t, appErr)
@@ -156,7 +158,7 @@ func TestQueryByUserNotBound(t *testing.T) {
 
 // TestQueryByUserInvalidRoom 房间号非 3 位时拒绝。
 func TestQueryByUserInvalidRoom(t *testing.T) {
-	svc := NewService(&stubLaundryGateway{}, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "30"}})
+	svc := NewService(&stubLaundryGateway{}, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "30"}})
 
 	result, appErr := svc.QueryByUser(context.Background(), 1)
 	require.Nil(t, result)
@@ -166,7 +168,7 @@ func TestQueryByUserInvalidRoom(t *testing.T) {
 
 // TestQueryByUserUnsupportedBuilding 校区/楼栋不支持洗衣机查询时返回上游错误。
 func TestQueryByUserUnsupportedBuilding(t *testing.T) {
-	svc := NewService(&stubLaundryGateway{}, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "05", RoomNo: "301"}})
+	svc := NewService(&stubLaundryGateway{}, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "05", RoomNo: "301"}})
 
 	result, appErr := svc.QueryByUser(context.Background(), 1)
 	require.Nil(t, result)
@@ -178,18 +180,18 @@ func TestQueryByUserUnsupportedBuilding(t *testing.T) {
 
 // TestQueryByUserQiekjOnly 海尔无此楼栋（山上7号楼）时仅返回 qiekj 数据。
 func TestQueryByUserQiekjOnly(t *testing.T) {
-	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
+	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
 		return nil, errors.New("unused")
 	}}
-	qiekj := &stubQiekjGateway{queryFunc: func(ctx context.Context, shopId string, page, pageSize int) (*domain.QiekjMachineQueryResponse, error) {
+	qiekj := &stubQiekjGateway{queryFunc: func(ctx context.Context, shopID string, page, pageSize int) (*domain.QiekjMachineQueryResponse, error) {
 		return qiekjResp([]domain.QiekjMachineItem{
-			{Id: "a1", Name: "山上7号楼1号机", Status: 1},  // 无楼层标识，返回全部
-			{Id: "a2", Name: "山上7号楼2号机", Status: 1},  // 同上
-			{Id: "a3", Name: "山上6号楼1号机", Status: 1},  // 非本栋被过滤
-			{Id: "a4", Name: "山上7号楼5楼3号机", Status: 1}, // 明确5楼，与1楼不符被过滤
+			{ID: "a1", Name: "山上7号楼1号机", Status: 1},   // 无楼层标识，返回全部
+			{ID: "a2", Name: "山上7号楼2号机", Status: 1},   // 同上
+			{ID: "a3", Name: "山上6号楼1号机", Status: 1},   // 非本栋被过滤
+			{ID: "a4", Name: "山上7号楼5楼3号机", Status: 1}, // 明确5楼，与1楼不符被过滤
 		}), nil
 	}}
-	svc := NewService(gateway, qiekj, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "07", RoomNo: "101"}})
+	svc := NewService(gateway, qiekj, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "07", RoomNo: "101"}})
 
 	result, appErr := svc.QueryByUser(context.Background(), 1)
 	require.Nil(t, appErr)
@@ -200,20 +202,20 @@ func TestQueryByUserQiekjOnly(t *testing.T) {
 
 // TestQueryByUserQiekjMerge 海尔与 qiekj 双数据源合并，按设备名去重。
 func TestQueryByUserQiekjMerge(t *testing.T) {
-	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
+	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
 		return deviceResp([]domain.LaundryDeviceItem{
-			{Id: 1, Name: "G1栋3楼1号机", State: 2, FinishTime: "2026-08-09 10:00:00"},
-			{Id: 2, Name: "G1栋3楼2号机", State: 1},
+			{ID: 1, Name: "G1栋3楼1号机", State: 2, FinishTime: "2026-08-09 10:00:00"},
+			{ID: 2, Name: "G1栋3楼2号机", State: 1},
 		}), nil
 	}}
-	qiekj := &stubQiekjGateway{queryFunc: func(ctx context.Context, shopId string, page, pageSize int) (*domain.QiekjMachineQueryResponse, error) {
+	qiekj := &stubQiekjGateway{queryFunc: func(ctx context.Context, shopID string, page, pageSize int) (*domain.QiekjMachineQueryResponse, error) {
 		return qiekjResp([]domain.QiekjMachineItem{
-			{Id: "b1", Name: "G1东边3楼", Status: 1},
-			{Id: "b2", Name: "G1栋3楼2号机", Status: 1}, // 与海尔同名，去重
-			{Id: "b3", Name: "G1栋3楼3号机", Status: 2}, // 非空闲 → 使用中
+			{ID: "b1", Name: "G1东边3楼", Status: 1},
+			{ID: "b2", Name: "G1栋3楼2号机", Status: 1}, // 与海尔同名，去重
+			{ID: "b3", Name: "G1栋3楼3号机", Status: 2}, // 非空闲 → 使用中
 		}), nil
 	}}
-	svc := NewService(gateway, qiekj, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "20", RoomNo: "301"}})
+	svc := NewService(gateway, qiekj, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "20", RoomNo: "301"}})
 
 	result, appErr := svc.QueryByUser(context.Background(), 1)
 	require.Nil(t, appErr)
@@ -230,17 +232,16 @@ func TestQueryByUserQiekjMerge(t *testing.T) {
 
 // TestQueryByUserQiekjUpstreamError qiekj 上游失败时静默降级，不影响海尔结果。
 func TestQueryByUserQiekjUpstreamError(t *testing.T) {
-	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionId string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
-		return deviceResp([]domain.LaundryDeviceItem{{Id: 1, Name: "G1栋3楼1号机", State: 1}}), nil
+	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
+		return deviceResp([]domain.LaundryDeviceItem{{ID: 1, Name: "G1栋3楼1号机", State: 1}}), nil
 	}}
-	qiekj := &stubQiekjGateway{queryFunc: func(ctx context.Context, shopId string, page, pageSize int) (*domain.QiekjMachineQueryResponse, error) {
+	qiekj := &stubQiekjGateway{queryFunc: func(ctx context.Context, shopID string, page, pageSize int) (*domain.QiekjMachineQueryResponse, error) {
 		return nil, errors.New("qiekj down")
 	}}
-	svc := NewService(gateway, qiekj, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "20", RoomNo: "301"}})
+	svc := NewService(gateway, qiekj, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "20", RoomNo: "301"}})
 
 	result, appErr := svc.QueryByUser(context.Background(), 1)
 	require.Nil(t, appErr)
 	require.Len(t, result.Items, 1)
 	assert.Equal(t, "G1栋3楼1号机", result.Items[0].Name)
 }
-

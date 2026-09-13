@@ -9,9 +9,9 @@ import (
 
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/pkg/jwt"
+	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
-	"github.com/domye/campus/pkg/response"
 )
 
 var initConfigOnce sync.Once
@@ -20,10 +20,10 @@ func ensureTestConfig(t *testing.T) *config.Config {
 	t.Helper()
 	initConfigOnce.Do(func() {
 		config.SetForTesting(config.Config{
-			App: config.AppConfig{ConfigVersion: "test", GinMode: gin.TestMode, Port: 3000, LogDir: "./logs", Debug: true},
-			Auth: config.AuthConfig{JWTSecret: "unit-test-secret", AdminSecret: "unit-test-admin"},
-			Dorm: config.DormConfig{TaskID: "test-task"},
-			Database: config.DatabaseConfig{DSN: "test-dsn", SysPasswordEncryptKey: "test-key"},
+			App:         config.AppConfig{ConfigVersion: "test", GinMode: gin.TestMode, Port: 3000, LogDir: "./logs", Debug: true},
+			Auth:        config.AuthConfig{JWTSecret: "unit-test-secret", AdminSecret: "unit-test-admin"},
+			Dorm:        config.DormConfig{TaskID: "test-task"},
+			Database:    config.DatabaseConfig{DSN: "test-dsn", SysPasswordEncryptKey: "test-key"},
 			Electricity: config.ElectricityConfig{Username: "test-user", Password: "test-pass"},
 			EmailVerify: config.EmailVerifyConfig{CodeLength: 6, CodeTTL: 600, SendGap: 60},
 		})

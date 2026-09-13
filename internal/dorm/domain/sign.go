@@ -13,20 +13,20 @@ type stuTaskIDFields struct {
 	Longitude        string `json:"longitude"`
 	LocationAccuracy string `json:"locationAccuracy"`
 	SignDate         string `json:"signDate"`
-	TaskId           string `json:"taskId"`
-	FileId           string `json:"fileId"`
+	TaskID           string `json:"taskId"`
+	FileID           string `json:"fileId"`
 }
 
-// GenerateStuTaskId 生成签到任务ID，与前端 JS 的 stuTaskId 计算方式保持一致
-// 前端: stuTaskId = MD5(JSON.stringify({latitude, longitude, locationAccuracy, signDate, taskId, fileId}))
-func GenerateStuTaskId(lat, lng, accuracyStr, date, taskId string) string {
+// GenerateStuTaskID 生成签到任务ID，与前端 JS 的 stuTaskID 计算方式保持一致
+// 前端: stuTaskID = MD5(JSON.stringify({latitude, longitude, locationAccuracy, signDate, taskId, fileId}))
+func GenerateStuTaskID(lat, lng, accuracyStr, date, taskID string) string {
 	data := stuTaskIDFields{
 		Latitude:         lat,
 		Longitude:        lng,
 		LocationAccuracy: accuracyStr,
 		SignDate:         date,
-		TaskId:           taskId,
-		FileId:           "",
+		TaskID:           taskID,
+		FileID:           "",
 	}
 	jsonBytes, _ := json.Marshal(data)
 	return password.MD5Hash(string(jsonBytes))

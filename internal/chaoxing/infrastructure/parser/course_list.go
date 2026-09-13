@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"strings"
 
-	"github.com/domye/campus/internal/chaoxing/domain"
 	"github.com/PuerkitoBio/goquery"
+	"github.com/domye/campus/internal/chaoxing/domain"
 )
 
 // ParseCourseList 从课程列表 HTML 中提取课程信息。

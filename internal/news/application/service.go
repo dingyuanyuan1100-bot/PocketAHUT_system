@@ -116,7 +116,11 @@ func (s *Service) GetNews(ctx context.Context, newsType NewsType) ([]NewsItem, e
 	if err != nil {
 		return nil, err
 	}
-	return v.([]NewsItem), nil
+	items, ok := v.([]NewsItem)
+	if !ok {
+		return nil, fmt.Errorf("新闻列表缓存类型异常: %T", v)
+	}
+	return items, nil
 }
 
 // validNewsType 校验新闻类别是否受支持。

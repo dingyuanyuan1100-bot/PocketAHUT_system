@@ -45,8 +45,8 @@ func TestExtractQiekjFloor(t *testing.T) {
 		{"山上7号楼1号机", ""},    // "号楼"后是机器编号，非楼层
 		{"山上6号楼2号机", ""},    // 同上
 		{"山上7号楼5楼3号机", "5"}, // 含明确"5楼"
-		{"二号楼三楼B11", "3"},    // "号楼"被排除，取"三楼"
-		{"G1东边3楼", "3"},       // 明确楼层
+		{"二号楼三楼B11", "3"},   // "号楼"被排除，取"三楼"
+		{"G1东边3楼", "3"},     // 明确楼层
 		{"K2西六楼进门机", "6"},   // 中文楼层
 		{"研五栋四楼", "4"},
 		{"G1栋东5楼", "5"},
@@ -62,7 +62,7 @@ func TestExtractQiekjFloor(t *testing.T) {
 
 func TestMatchQiekjBuilding(t *testing.T) {
 	cases := []struct {
-		name, xiaoqu, ldId string
+		name, xiaoqu, ldID string
 		want               bool
 	}{
 		// ShortCode 前缀匹配
@@ -88,6 +88,6 @@ func TestMatchQiekjBuilding(t *testing.T) {
 		{"K2西六楼进门机", sharedDomain.CampusNewS, "99", false}, // 楼栋无简码
 	}
 	for _, c := range cases {
-		assert.Equal(t, c.want, MatchQiekjBuilding(c.name, c.xiaoqu, c.ldId), "%s in %s/%s", c.name, c.xiaoqu, c.ldId)
+		assert.Equal(t, c.want, MatchQiekjBuilding(c.name, c.xiaoqu, c.ldID), "%s in %s/%s", c.name, c.xiaoqu, c.ldID)
 	}
 }

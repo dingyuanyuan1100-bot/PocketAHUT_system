@@ -6,7 +6,7 @@ import (
 	"github.com/domye/campus/internal/vpncas/cas"
 	wiseApp "github.com/domye/campus/internal/wise/application"
 	"github.com/domye/campus/router"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	wiseCache "github.com/domye/campus/storage/redis/wise"
 )
 

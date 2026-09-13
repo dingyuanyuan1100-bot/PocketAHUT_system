@@ -223,7 +223,9 @@ func parseInt(s string) int {
 		return 0
 	}
 	var v int
-	fmt.Sscanf(s, "%d", &v)
+	if _, err := fmt.Sscanf(s, "%d", &v); err != nil {
+		return 0
+	}
 	return v
 }
 

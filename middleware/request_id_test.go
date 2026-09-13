@@ -15,13 +15,13 @@ func TestRequestIdInjectsGeneratedIDIntoHeaderAndContexts(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	r := gin.New()
-	r.Use(RequestId())
+	r.Use(RequestID())
 	r.GET("/request-id", func(c *gin.Context) {
-		id, exists := c.Get(constants.RequestIdKey)
+		id, exists := c.Get(constants.RequestIDKey)
 		require.True(t, exists)
 		c.JSON(http.StatusOK, gin.H{
 			"gin_context_id":     id,
-			"request_context_id": c.Request.Context().Value(constants.RequestIdContextKey),
+			"request_context_id": c.Request.Context().Value(constants.RequestIDContextKey),
 		})
 	})
 
@@ -30,7 +30,7 @@ func TestRequestIdInjectsGeneratedIDIntoHeaderAndContexts(t *testing.T) {
 	r.ServeHTTP(w, req)
 
 	require.Equal(t, http.StatusOK, w.Code)
-	headerID := w.Header().Get(constants.RequestIdKey)
+	headerID := w.Header().Get(constants.RequestIDKey)
 	require.NotEmpty(t, headerID)
 
 	var body map[string]string

@@ -8,7 +8,7 @@ import (
 
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/credential"
-	extsys "github.com/domye/campus/storage/database/ext_sys_user"
+	extsys "github.com/domye/campus/storage/database/extsysuser"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
@@ -21,17 +21,23 @@ type migrationStats struct {
 }
 
 func main() {
+	os.Exit(run())
+}
+
+// run 执行迁移流程并返回退出码。拆出独立函数是为了让 sqlDB 的 defer 能正常执行：
+// 直接写在 main 里的 os.Exit 会跳过所有 defer。
+func run() int {
 	apply := flag.Bool("apply", false, "rewrite legacy credential rows to enc:v1 (default is report-only)")
 	requireZero := flag.Bool("require-zero-legacy", false, "exit non-zero if any legacy rows remain")
 	flag.Parse()
 
 	if err := config.Init(); err != nil {
-		fatal("load config", err)
+		return fail("load config", err)
 	}
 	cfg := config.GetConfig()
 	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{})
 	if err != nil {
-		fatal("connect database", err)
+		return fail("connect database", err)
 	}
 	if sqlDB, err := db.DB(); err == nil {
 		defer sqlDB.Close()
@@ -39,7 +45,7 @@ func main() {
 
 	stats, err := inspectAndMaybeMigrate(context.Background(), db, *apply)
 	if err != nil {
-		fatal("credential migration", err)
+		return fail("credential migration", err)
 	}
 
 	fmt.Printf("credential formats: v1=%d legacy_ciphertext=%d legacy_plaintext=%d migrated=%d\n",
@@ -50,8 +56,9 @@ func main() {
 	}
 	if *requireZero && legacyRemaining != 0 {
 		fmt.Fprintf(os.Stderr, "legacy credential rows remain: %d\n", legacyRemaining)
-		os.Exit(2)
+		return 2
 	}
+	return 0
 }
 
 func inspectAndMaybeMigrate(ctx context.Context, db *gorm.DB, apply bool) (migrationStats, error) {
@@ -115,7 +122,8 @@ func inspectAndMaybeMigrate(ctx context.Context, db *gorm.DB, apply bool) (migra
 	return stats, nil
 }
 
-func fatal(stage string, err error) {
+// fail 打印阶段错误并返回失败退出码。
+func fail(stage string, err error) int {
 	fmt.Fprintf(os.Stderr, "%s failed: %v\n", stage, err)
-	os.Exit(1)
+	return 1
 }

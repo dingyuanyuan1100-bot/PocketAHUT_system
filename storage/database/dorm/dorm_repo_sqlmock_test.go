@@ -40,7 +40,7 @@ func TestGetDormBindingByUserID(t *testing.T) {
 
 	got, err := repo.GetDormBindingByUserID(context.Background(), 7)
 	require.NoError(t, err)
-	require.Equal(t, "A1", got.LdId)
+	require.Equal(t, "A1", got.LdID)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -53,7 +53,7 @@ func TestUpsertDormBindingUsesOnConflictUpdate(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(1))
 
 	err := repo.UpsertDormBinding(context.Background(), &DormBinding{
-		UserID: 7, Xiaoqu: "X", LdId: "A1", RoomNo: "101",
+		UserID: 7, Xiaoqu: "X", LdID: "A1", RoomNo: "101",
 	})
 	require.NoError(t, err)
 	require.NoError(t, mock.ExpectationsWereMet())

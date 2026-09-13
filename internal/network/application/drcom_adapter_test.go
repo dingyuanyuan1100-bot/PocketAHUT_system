@@ -9,7 +9,7 @@ import (
 	"time"
 
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // ---------- 测试替身 ----------
@@ -102,7 +102,9 @@ func (m *memDrComRepo) Delete(_ context.Context, userID, sysCode string) error {
 	return nil
 }
 
-func (m *memDrComRepo) GetElectricityCredential(context.Context) (map[string]string, error) { return nil, nil }
+func (m *memDrComRepo) GetElectricityCredential(context.Context) (map[string]string, error) {
+	return nil, nil
+}
 
 func (m *memDrComRepo) SetElectricityCredential(context.Context, map[string]string) error { return nil }
 

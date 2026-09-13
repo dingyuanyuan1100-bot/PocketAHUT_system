@@ -20,13 +20,13 @@ var _bp = func() string {
 	return strutil.GetRandomString(8)
 }()
 
-func RequestId() func(c *gin.Context) {
+func RequestID() func(c *gin.Context) {
 	return func(c *gin.Context) {
 		id := timeutil.GetTimeString() + _bp + strutil.GetRandomString(8)
-		c.Set(constants.RequestIdKey, id)
-		ctx := context.WithValue(c.Request.Context(), constants.RequestIdContextKey, id)
+		c.Set(constants.RequestIDKey, id)
+		ctx := context.WithValue(c.Request.Context(), constants.RequestIDContextKey, id)
 		c.Request = c.Request.WithContext(ctx)
-		c.Header(constants.RequestIdKey, id)
+		c.Header(constants.RequestIDKey, id)
 		c.Next()
 	}
 }

@@ -9,10 +9,10 @@ type ChaoxingWork struct {
 
 // CourseWorkDetail 指定课程的作业列表（来自 task-list 接口）
 type CourseWorkDetail struct {
-	CourseID string         `json:"course_id"`
-	ClassName string        `json:"class_name"`
-	CPI      string         `json:"cpi"`
-	Works    []ChaoxingWork `json:"works"`
+	CourseID  string         `json:"course_id"`
+	ClassName string         `json:"class_name"`
+	CPI       string         `json:"cpi"`
+	Works     []ChaoxingWork `json:"works"`
 }
 
 // CourseWork 课程及其作业列表

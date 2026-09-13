@@ -150,7 +150,7 @@ func (s *Service) Login(ctx context.Context, req *domain.LoginRequest, ip, userA
 }
 
 // resolveUserByAccount 根据输入自动判定用户名或邮箱，查找用户。
-func (s *Service) resolveUserByAccount(ctx context.Context, account, password_ string) (*userDB.User, error) {
+func (s *Service) resolveUserByAccount(ctx context.Context, account, plainPassword string) (*userDB.User, error) {
 	var (
 		user *userDB.User
 		err  error
@@ -174,7 +174,7 @@ func (s *Service) resolveUserByAccount(ctx context.Context, account, password_ s
 		return nil, apperror.NewAppError(apperror.ErrCodeLoginFailed, "不可登录空密码账号")
 	}
 
-	if !password.CheckPassword(password_, *user.Password) {
+	if !password.CheckPassword(plainPassword, *user.Password) {
 		return nil, apperror.NewAppError(apperror.ErrCodeLoginFailed, "用户名或密码错误")
 	}
 

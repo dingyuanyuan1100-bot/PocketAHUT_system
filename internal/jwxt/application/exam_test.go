@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/stretchr/testify/require"
 )
 

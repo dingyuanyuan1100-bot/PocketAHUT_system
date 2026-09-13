@@ -53,12 +53,16 @@ type stubNotifDB struct {
 	listErr    error
 }
 
-func (s *stubNotifDB) Create(_ context.Context, _ *notificationDB.Notification) error { return s.createErr }
+func (s *stubNotifDB) Create(_ context.Context, _ *notificationDB.Notification) error {
+	return s.createErr
+}
 func (s *stubNotifDB) GetByID(_ context.Context, _ int) (*notificationDB.Notification, error) {
 	return s.getByID, s.getByIDErr
 }
-func (s *stubNotifDB) Update(_ context.Context, _ *notificationDB.Notification) error { return s.updateErr }
-func (s *stubNotifDB) Delete(_ context.Context, _ int) error                          { return s.deleteErr }
+func (s *stubNotifDB) Update(_ context.Context, _ *notificationDB.Notification) error {
+	return s.updateErr
+}
+func (s *stubNotifDB) Delete(_ context.Context, _ int) error { return s.deleteErr }
 func (s *stubNotifDB) Count(_ context.Context, _ string) (int64, error) {
 	return s.countTotal, s.countErr
 }

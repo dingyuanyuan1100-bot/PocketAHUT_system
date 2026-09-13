@@ -100,7 +100,6 @@ func (h *Handler) Create(c *gin.Context) {
 	response.Success(c, n)
 }
 
-
 // Update godoc
 // @Summary 编辑通知
 // @Description 管理员编辑通知公告

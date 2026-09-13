@@ -4,9 +4,9 @@ package domain
 type UserVO struct {
 	ID          int    `json:"id"`
 	Username    string `json:"username"`
-	StudentId   string `json:"student_id"`
+	StudentID   string `json:"student_id"`
 	Email       string `json:"email"`
-	WeChatId    string `json:"wechat_id"`
+	WeChatID    string `json:"wechat_id"`
 	QQNumber    string `json:"qq_number"`
 	HasPassword bool   `json:"has_password"`
 	CreatedAt   int64  `json:"created_at"`

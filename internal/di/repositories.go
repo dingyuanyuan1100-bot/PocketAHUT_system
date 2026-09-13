@@ -1,19 +1,19 @@
 package di
 
 import (
-	"github.com/domye/campus/storage/redis"
 	calendarDB "github.com/domye/campus/storage/database/calendar"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
 	dormDB "github.com/domye/campus/storage/database/dorm"
-	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
+	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 	logDB "github.com/domye/campus/storage/database/log"
 	notifDB "github.com/domye/campus/storage/database/notification"
 	userDB "github.com/domye/campus/storage/database/user"
+	"github.com/domye/campus/storage/redis"
 	campusmapCache "github.com/domye/campus/storage/redis/campusmap"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
 	mailStorage "github.com/domye/campus/storage/redis/mail"
 	newsCache "github.com/domye/campus/storage/redis/news"

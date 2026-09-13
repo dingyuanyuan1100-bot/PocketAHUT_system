@@ -12,11 +12,11 @@ func RegisterRoutes(h *Handler) router.Registrant {
 		grp := r.Group("/network")
 		grp.Use(middleware.APIRateLimit(), middleware.Auth()) // 需要 JWT 认证
 		{
-			grp.GET("/account", h.GetAccountStatus)     // 账户状态
+			grp.GET("/account", h.GetAccountStatus)      // 账户状态
 			grp.GET("/login-history", h.GetLoginHistory) // 上网记录
 			grp.GET("/online", h.GetOnlineDevices)       // 在线设备
 			grp.GET("/devices", h.GetBoundDevices)       // 绑定设备
-			grp.POST("/offline", h.ForceOffline)          // 强制离线
+			grp.POST("/offline", h.ForceOffline)         // 强制离线
 		}
 	}
 }

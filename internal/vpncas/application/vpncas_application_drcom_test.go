@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/vpncas/cas"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // buildDrComTicket 构造含 idToken 的 CAS ticket（JWT 三段式）。
@@ -33,7 +33,7 @@ func TestFetchIdTokenSuccess(t *testing.T) {
 	svc := newTestService(stub, repo)
 	coord := cas.NewCoordinator(svc)
 
-	got, err := coord.FetchIdToken(context.Background(), nil, "vpnU", "vpnU", "vpnP", validVPNCookies())
+	got, err := coord.FetchIDToken(context.Background(), nil, "vpnU", "vpnU", "vpnP", validVPNCookies())
 	if err != nil {
 		t.Fatalf("fetchIdToken err: %v", err)
 	}
@@ -54,7 +54,7 @@ func TestFetchIdTokenMissingTicket(t *testing.T) {
 	svc := newTestService(stub, repo)
 	coord := cas.NewCoordinator(svc)
 
-	if _, err := coord.FetchIdToken(context.Background(), nil, "vpnU", "vpnU", "vpnP", validVPNCookies()); err == nil {
+	if _, err := coord.FetchIDToken(context.Background(), nil, "vpnU", "vpnU", "vpnP", validVPNCookies()); err == nil {
 		t.Fatal("无 ticket 应返回错误")
 	}
 }
@@ -71,7 +71,7 @@ func TestFetchIdTokenGetLocationError(t *testing.T) {
 	svc := newTestService(stub, repo)
 	coord := cas.NewCoordinator(svc)
 
-	if _, err := coord.FetchIdToken(context.Background(), nil, "vpnU", "vpnU", "vpnP", validVPNCookies()); err == nil {
+	if _, err := coord.FetchIDToken(context.Background(), nil, "vpnU", "vpnU", "vpnP", validVPNCookies()); err == nil {
 		t.Fatal("GetLocation 失败应向上返回错误")
 	}
 }

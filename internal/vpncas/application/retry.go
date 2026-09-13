@@ -10,7 +10,7 @@ import (
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/operationoutcome"
 	"github.com/domye/campus/pkg/session"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // ProxyRaw 发送一次原始 VPN 代理请求（不含重试/会话管理），供 adapter 内部流程使用。

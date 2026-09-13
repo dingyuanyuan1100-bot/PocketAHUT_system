@@ -36,12 +36,12 @@ func ParseClassSchedule(body []byte) ([]domain.JwxtClassScheduleResponse, error)
 				return
 			}
 
-			divHtml := getCourseDivHtml(td)
-			if divHtml == "" {
+			divHTML := getCourseDivHTML(td)
+			if divHTML == "" {
 				return
 			}
 
-			for _, block := range splitCourseBlocks(divHtml) {
+			for _, block := range splitCourseBlocks(divHTML) {
 				course := parseCourseBlock(block, weekdays[colIdx], section)
 				if course.CourseName != "" {
 					list = append(list, course)
@@ -53,8 +53,8 @@ func ParseClassSchedule(body []byte) ([]domain.JwxtClassScheduleResponse, error)
 	return list, nil
 }
 
-// getCourseDivHtml 获取第一个有效的非 sykb 课程 div HTML 内容（个人课表 .kbcontent）。
-func getCourseDivHtml(td *goquery.Selection) string {
+// getCourseDivHTML 获取第一个有效的非 sykb 课程 div HTML 内容（个人课表 .kbcontent）。
+func getCourseDivHTML(td *goquery.Selection) string {
 	var result string
 	td.Find(".kbcontent").EachWithBreak(func(i int, s *goquery.Selection) bool {
 		if s.HasClass("sykb1") || s.HasClass("sykb2") {
@@ -188,11 +188,12 @@ func extractFontInfo(html string) (title, text string) {
 
 	rest := html[titleIdx+6:]
 	var quote string
-	if strings.HasPrefix(rest, "'") {
+	switch {
+	case strings.HasPrefix(rest, "'"):
 		quote = "'"
-	} else if strings.HasPrefix(rest, "\"") {
+	case strings.HasPrefix(rest, "\""):
 		quote = "\""
-	} else {
+	default:
 		return "", ""
 	}
 

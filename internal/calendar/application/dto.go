@@ -8,7 +8,7 @@ type SaveEventRequest struct {
 	Title     string `json:"title"`
 	StartDate string `json:"start_date"` // YYYY-MM-DD
 	EndDate   string `json:"end_date"`   // YYYY-MM-DD（含），单日=StartDate
-	Status    string `json:"status"` // draft / published
+	Status    string `json:"status"`     // draft / published
 }
 
 // ---------- 响应 DTO ----------

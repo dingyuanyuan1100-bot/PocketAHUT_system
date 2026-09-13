@@ -47,7 +47,7 @@ func TestBuildDormBindingUpsertUsesSinglePostgresStatement(t *testing.T) {
 		return buildDormBindingUpsert(tx, DormBinding{
 			UserID: 1,
 			Xiaoqu: "OldS",
-			LdId:   "A1",
+			LdID:   "A1",
 			RoomNo: "101",
 		})
 	})

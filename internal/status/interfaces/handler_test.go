@@ -27,13 +27,13 @@ func TestMain(m *testing.M) {
 
 // stubLogRepo 日志仓储替身：ListLoginLogs/ListOperationLogs 可独立配置返回值。
 type stubLogRepo struct {
-	loginTotal   int64
-	loginLogs    []logDB.LoginLog
-	loginErr     error
-	opTotal      int64
-	opLogs       []logDB.OperationLog
-	opErr        error
-	deleteTblErr error
+	loginTotal    int64
+	loginLogs     []logDB.LoginLog
+	loginErr      error
+	opTotal       int64
+	opLogs        []logDB.OperationLog
+	opErr         error
+	deleteTblErr  error
 	deleteTypeErr error
 }
 

@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/alicebob/miniredis/v2"
-	goredis "github.com/go-redis/redis/v8"
 	storageRedis "github.com/domye/campus/storage/redis"
 	mailStorage "github.com/domye/campus/storage/redis/mail"
+	goredis "github.com/go-redis/redis/v8"
 )
 
 func TestGenerateNumericVerificationCode(t *testing.T) {
@@ -65,13 +65,20 @@ func TestVerifyAndDeleteCode(t *testing.T) {
 	}
 
 	// 预置验证码
-	s.cacheRepo.SetVerificationCode(ctx, "k", "123456", 3600)
+	presetCode := func() {
+		t.Helper()
+		if err := s.cacheRepo.SetVerificationCode(ctx, "k", "123456", 3600); err != nil {
+			t.Fatalf("预置验证码失败: %v", err)
+		}
+	}
+
+	presetCode()
 	require(t, s.verifyAndDeleteCode(ctx, "k", "  "), ErrVerificationCodeInvalid)
 
-	s.cacheRepo.SetVerificationCode(ctx, "k", "123456", 3600)
+	presetCode()
 	require(t, s.verifyAndDeleteCode(ctx, "k", "999999"), ErrVerificationCodeInvalid)
 
-	s.cacheRepo.SetVerificationCode(ctx, "k", "123456", 3600)
+	presetCode()
 	require(t, s.verifyAndDeleteCode(ctx, "k", "123456"), nil)
 	// 验证码已删除
 	v, _ := s.cacheRepo.GetVerificationCode(ctx, "k")
@@ -79,7 +86,7 @@ func TestVerifyAndDeleteCode(t *testing.T) {
 		t.Fatalf("验证码应已删除，got %q", v)
 	}
 
-	s.cacheRepo.SetVerificationCode(ctx, "k", "123456", 3600)
+	presetCode()
 	require(t, s.verifyAndDeleteCode(ctx, "k", " 123456 "), nil)
 }
 

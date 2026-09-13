@@ -11,7 +11,7 @@ import (
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/session"
 	dormDB "github.com/domye/campus/storage/database/dorm"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // DormGateway 晚寝系统 HTTP 接口，只负责单次请求，不包含 Token 管理和重试。

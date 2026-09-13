@@ -39,12 +39,12 @@ func GetCurrentSemester() string {
 	return fmt.Sprintf("%d-%d-1", year-1, year)
 }
 
-// AddRandomTimeShift 在 [min, max] 范围内产生随机偏移，用于缓存 TTL 抖动防雪崩。
-func AddRandomTimeShift(min, max time.Duration) time.Duration {
-	if max <= min {
-		return min
+// AddRandomTimeShift 在 [lo, hi] 范围内产生随机偏移，用于缓存 TTL 抖动防雪崩。
+func AddRandomTimeShift(lo, hi time.Duration) time.Duration {
+	if hi <= lo {
+		return lo
 	}
-	return min + time.Duration(rand.Int63n(int64(max-min)))
+	return lo + time.Duration(rand.Int63n(int64(hi-lo)))
 }
 
 // WeekNumberByDate 根据开学日期和指定日期计算教学周（从第1周开始）。

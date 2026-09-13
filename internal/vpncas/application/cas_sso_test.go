@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // ---------- LoginAndSync（C3） ----------

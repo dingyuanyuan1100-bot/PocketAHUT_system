@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/domye/campus/pkg/apperror"
-	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
+	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 )
 
 // decryptSysCredPassword 解密子系统绑定密码并统一错误包装。

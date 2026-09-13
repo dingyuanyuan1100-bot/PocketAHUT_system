@@ -22,29 +22,29 @@ import (
 
 // stubCanteenDB 可配置的食堂 DB 仓库替身，字段按方法分组。
 type stubCanteenDB struct {
-	window        *canteenDB.Window
-	windowErr     error
-	listWindows   []canteenDB.Window
-	listWindowsN  int64
+	window         *canteenDB.Window
+	windowErr      error
+	listWindows    []canteenDB.Window
+	listWindowsN   int64
 	listWindowsErr error
 
 	createWindowErr error
 	updateWindowErr error
 	deleteWindowErr error
 
-	categories       []canteenDB.DishCategory
-	categoriesErr    error
+	categories        []canteenDB.DishCategory
+	categoriesErr     error
 	createCategoryErr error
 	updateCategoryErr error
 	deleteCategoryErr error
 
-	listDishes      []canteenDB.DishRow
-	listDishesN     int64
-	listDishesErr   error
-	createDishErr   error
-	batchCreateErr  error
-	updateDishErr   error
-	deleteDishErr   error
+	listDishes     []canteenDB.DishRow
+	listDishesN    int64
+	listDishesErr  error
+	createDishErr  error
+	batchCreateErr error
+	updateDishErr  error
+	deleteDishErr  error
 
 	compareRows []canteenDB.CompareDishRow
 	compareErr  error
@@ -65,8 +65,10 @@ func (s *stubCanteenDB) CreateWindow(_ context.Context, w *canteenDB.Window) err
 	s.createdWindow = w
 	return s.createWindowErr
 }
-func (s *stubCanteenDB) UpdateWindow(context.Context, int, map[string]any) error { return s.updateWindowErr }
-func (s *stubCanteenDB) DeleteWindow(context.Context, int) error                 { return s.deleteWindowErr }
+func (s *stubCanteenDB) UpdateWindow(context.Context, int, map[string]any) error {
+	return s.updateWindowErr
+}
+func (s *stubCanteenDB) DeleteWindow(context.Context, int) error { return s.deleteWindowErr }
 
 func (s *stubCanteenDB) ListCategories(_ context.Context) ([]canteenDB.DishCategory, error) {
 	return s.categories, s.categoriesErr
@@ -75,8 +77,10 @@ func (s *stubCanteenDB) CreateCategory(_ context.Context, c *canteenDB.DishCateg
 	s.createdCategory = c
 	return s.createCategoryErr
 }
-func (s *stubCanteenDB) UpdateCategory(context.Context, int, map[string]any) error { return s.updateCategoryErr }
-func (s *stubCanteenDB) DeleteCategory(context.Context, int) error                 { return s.deleteCategoryErr }
+func (s *stubCanteenDB) UpdateCategory(context.Context, int, map[string]any) error {
+	return s.updateCategoryErr
+}
+func (s *stubCanteenDB) DeleteCategory(context.Context, int) error { return s.deleteCategoryErr }
 
 func (s *stubCanteenDB) ListDishes(_ context.Context, _ canteenDB.DishFilter) (int64, []canteenDB.DishRow, error) {
 	return s.listDishesN, s.listDishes, s.listDishesErr
@@ -89,8 +93,10 @@ func (s *stubCanteenDB) BatchCreateDishes(_ context.Context, ds []canteenDB.Dish
 	s.createdDishes = ds
 	return s.batchCreateErr
 }
-func (s *stubCanteenDB) UpdateDish(context.Context, int, map[string]any) error { return s.updateDishErr }
-func (s *stubCanteenDB) DeleteDish(context.Context, int) error                 { return s.deleteDishErr }
+func (s *stubCanteenDB) UpdateDish(context.Context, int, map[string]any) error {
+	return s.updateDishErr
+}
+func (s *stubCanteenDB) DeleteDish(context.Context, int) error { return s.deleteDishErr }
 
 func (s *stubCanteenDB) CompareDishes(_ context.Context, _, _, _ int, _ string, _, _ int, _ string) ([]canteenDB.CompareDishRow, error) {
 	return s.compareRows, s.compareErr
@@ -102,15 +108,15 @@ var _ canteenDB.RepoInterface = (*stubCanteenDB)(nil)
 
 // stubCanteenCache 可编程缓存替身；getErr 非 nil 表示 miss，命中时回填预置数据。
 type stubCanteenCache struct {
-	getErr         error
-	setErr         error
-	invalidateErr  error
-	categories     []canteenDB.DishCategory
-	windows        *httputil.PaginatedRows
-	dishes         *httputil.PaginatedRows
-	compare        *domain.CompareResponse
+	getErr             error
+	setErr             error
+	invalidateErr      error
+	categories         []canteenDB.DishCategory
+	windows            *httputil.PaginatedRows
+	dishes             *httputil.PaginatedRows
+	compare            *domain.CompareResponse
 	invalidatePrefixes []string
-	setCalls       atomic.Int64
+	setCalls           atomic.Int64
 }
 
 func (c *stubCanteenCache) ParamsHash(any) string { return "test-hash" }
@@ -345,7 +351,7 @@ func TestListDishes_CacheMissSuccess(t *testing.T) {
 	db := &stubCanteenDB{
 		listDishesN: 1,
 		listDishes: []canteenDB.DishRow{{
-			Dish: canteenDB.Dish{ID: 3, WindowID: 1, Name: "麻婆豆腐", Price: 8, OriginPrice: 10, Status: 1, Tags: &tags},
+			Dish:       canteenDB.Dish{ID: 3, WindowID: 1, Name: "麻婆豆腐", Price: 8, OriginPrice: 10, Status: 1, Tags: &tags},
 			WindowName: "窗口A", CategoryName: "热菜", CanteenID: 1,
 		}},
 	}
@@ -514,7 +520,7 @@ func TestTTLConfigFromApp(t *testing.T) {
 
 func TestToDishVO(t *testing.T) {
 	got := toDishVO(canteenDB.DishRow{
-		Dish: canteenDB.Dish{ID: 1, WindowID: 2, Name: "x", Tags: strutil.StringPtr("辣")},
+		Dish:      canteenDB.Dish{ID: 1, WindowID: 2, Name: "x", Tags: strutil.StringPtr("辣")},
 		CanteenID: 2,
 	}, true)
 	require.Equal(t, "二食堂", got.CanteenName)

@@ -77,13 +77,14 @@ func (s *Service) QueryHourlySummary(ctx context.Context) (*domain.HourlySummary
 		p := pathMap[name]
 		p.SuccessRate = calcRate(int64(p.SuccessCount), int64(p.RequestCount))
 		p.AvgLatencyMs = float64(avg(totalLatency[name], int64(p.RequestCount)))
-		if p.SuccessRate >= 95 {
+		switch {
+		case p.SuccessRate >= 95:
 			p.Status = "ok"
 			respOk++
-		} else if p.SuccessRate >= 80 {
+		case p.SuccessRate >= 80:
 			p.Status = "warning"
 			respWarn++
-		} else {
+		default:
 			p.Status = "error"
 			respErr++
 		}

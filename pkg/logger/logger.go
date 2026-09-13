@@ -66,6 +66,7 @@ func SetupLogger(logDir string, debug bool) {
 		logPath := filepath.Join(logDir, fmt.Sprintf("ahut-%s.log", time.Now().Format("20060102150405")))
 		fd, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 		if err != nil {
+			//nolint:gocritic // 有意 fail-fast：日志目录不可写属致命配置错误，进程即将退出，无需释放 setupLogLock
 			log.Fatal("无法打开日志文件")
 		}
 		currentLogPathMu.Lock()
@@ -137,7 +138,7 @@ func LogStartupSuccess(startTime time.Time, port string) {
 	defer LogWriterMu.RUnlock()
 
 	fmt.Fprintf(gin.DefaultWriter, "\n")
-	fmt.Fprintf(gin.DefaultWriter, "  \033[32m%s %s\033[0m  ready in %d ms\n", constants.SYSTEM_NAME, constants.APP_VERSION, durationMs)
+	fmt.Fprintf(gin.DefaultWriter, "  \033[32m%s %s\033[0m  ready in %d ms\n", constants.SystemName, constants.AppVersion, durationMs)
 	fmt.Fprintf(gin.DefaultWriter, "\n")
 
 	if !isRunningInContainer() {

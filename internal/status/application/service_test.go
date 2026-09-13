@@ -15,13 +15,13 @@ import (
 
 // stubLogRepo 可配置的日志仓库替身，记录清理调用次数。
 type stubLogRepo struct {
-	loginLogs   []logDB.LoginLog
-	loginN      int64
-	loginErr    error
-	opLogs      []logDB.OperationLog
-	opN         int64
-	opErr       error
-	deleteErr   error
+	loginLogs        []logDB.LoginLog
+	loginN           int64
+	loginErr         error
+	opLogs           []logDB.OperationLog
+	opN              int64
+	opErr            error
+	deleteErr        error
 	deleteTableCalls atomic.Int64
 	deleteTypeCalls  atomic.Int64
 }

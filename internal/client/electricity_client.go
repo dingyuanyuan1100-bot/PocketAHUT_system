@@ -39,12 +39,12 @@ type ElectricityClient struct {
 
 // NewElectricityClient 初始化电费系统客户端
 func NewElectricityClient(transport *http.Transport, credStore ElectricityCredStore, proxyURL, username, password string) ElectricityClient {
-	http_client := httputil.NewRestyClient(constants.ElectricityBaseURL, transport, proxyURL, map[string]string{
+	httpClient := httputil.NewRestyClient(constants.ElectricityBaseURL, transport, proxyURL, map[string]string{
 		"User-Agent":       constants.UA,
 		"Accept":           "application/json, text/javascript, */*; q=0.01",
 		"Content-Type":     "application/x-www-form-urlencoded; charset=UTF-8",
 		"X-Requested-With": "XMLHttpRequest",
-	}).OnBeforeRequest(httputil.InjectForgedIpHeaders())
+	}).OnBeforeRequest(httputil.InjectForgedIPHeaders())
 
 	// 电费凭证存储为 cookies map（非 JSON token），通过序列化适配到统一 token 形态。
 	// force 登录通过覆盖保存实现，无需独立删除接口。
@@ -74,7 +74,7 @@ func NewElectricityClient(transport *http.Transport, credStore ElectricityCredSt
 	)
 
 	return ElectricityClient{
-		BaseClient: NewBaseClient(http_client),
+		BaseClient: NewBaseClient(httpClient),
 		credMgr:    credMgr,
 		username:   username,
 		password:   password,
@@ -239,10 +239,10 @@ func (c *ElectricityClient) ElectricityRequest(ctx context.Context, method, path
 
 // GetRoomChargeInfo 查询房间充值信息（含 room_id），房间无效返回上游错误。
 // 支持并发调用：内部通过 ElectricityRequest 自动登录与重登。
-func (c *ElectricityClient) GetRoomChargeInfo(ctx context.Context, xiaoqu, ldId, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
+func (c *ElectricityClient) GetRoomChargeInfo(ctx context.Context, xiaoqu, ldID, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
 	result := &elecDomain.ElectricityRoomInfoResponse{}
 	err := c.ElectricityRequest(ctx, "POST", "/Charge/GetIMS_AHUTService", map[string]string{
-		"xiaoqu": xiaoqu, "ld_Id": ldId, "Room_No": roomNo, "etype": etype,
+		"xiaoqu": xiaoqu, "ld_Id": ldID, "Room_No": roomNo, "etype": etype,
 	}, result)
 	if err != nil {
 		return nil, err

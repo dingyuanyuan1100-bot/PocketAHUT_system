@@ -10,15 +10,15 @@ import (
 )
 
 type LoginLog struct {
-	ID         int64     `gorm:"primaryKey;autoIncrement"`
-	UserID     string    `gorm:"index:idx_login_user;size:32;not null"`
-	Username   string    `gorm:"size:64;not null"`
-	IP         string    `gorm:"size:45;not null"`
-	UserAgent  string    `gorm:"size:512;not null;default:''"`
+	ID         int64            `gorm:"primaryKey;autoIncrement"`
+	UserID     string           `gorm:"index:idx_login_user;size:32;not null"`
+	Username   string           `gorm:"size:64;not null"`
+	IP         string           `gorm:"size:45;not null"`
+	UserAgent  string           `gorm:"size:512;not null;default:''"`
 	Type       shared.LoginType `gorm:"index;not null;default:0"` // 登录类型
-	Success    int       `gorm:"index;not null"`           // 1-成功 0-失败（不用 default）
-	FailReason *string   `gorm:"size:128"`
-	CreatedAt  time.Time `gorm:"index:idx_login_created;not null;autoCreateTime"`
+	Success    int              `gorm:"index;not null"`           // 1-成功 0-失败（不用 default）
+	FailReason *string          `gorm:"size:128"`
+	CreatedAt  time.Time        `gorm:"index:idx_login_created;not null;autoCreateTime"`
 }
 
 // ---------- 操作日志（统一记录关键操作，含成功/失败和请求内容） ----------

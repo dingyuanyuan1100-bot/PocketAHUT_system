@@ -12,18 +12,18 @@ import (
 	"time"
 
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/jwxt/application"
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
-	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/shared"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/middleware"
+	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
+	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
-	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
 )
 
 // TestMain 初始化配置：Service 内解密子系统密码依赖 config.GetConfig()，未初始化会 os.Exit(1)。
@@ -385,7 +385,9 @@ func TestGetJwxtTextbooks_Success(t *testing.T) {
 func TestGetJwxtTextbooks_UpstreamError(t *testing.T) {
 	gateway := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
-		doFunc:       func(map[string]string, string, string, map[string]string) ([]byte, string, error) { return nil, "", errors.New("upstream down") },
+		doFunc: func(map[string]string, string, string, map[string]string) ([]byte, string, error) {
+			return nil, "", errors.New("upstream down")
+		},
 	}
 	repo := newStubExtUserRepo()
 	withJwxtBinding(t, repo, "u1", "20260001")
@@ -404,7 +406,9 @@ const gradesHTML = `<html><body><table id="dataList"><tr><th>序号</th><th>学�
 func TestGetJwxtGrades_Success(t *testing.T) {
 	gateway := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
-		doFunc:       func(map[string]string, string, string, map[string]string) ([]byte, string, error) { return []byte(gradesHTML), "", nil },
+		doFunc: func(map[string]string, string, string, map[string]string) ([]byte, string, error) {
+			return []byte(gradesHTML), "", nil
+		},
 	}
 	repo := newStubExtUserRepo()
 	withJwxtBinding(t, repo, "u1", "20260001")
@@ -428,7 +432,9 @@ func TestGetJwxtGrades_SessionExpiredUnauthorized(t *testing.T) {
 	// 上游持续返回登录页，Service 重试后最终判定 UNAUTHORIZED → 401。
 	gateway := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
-		doFunc:       func(map[string]string, string, string, map[string]string) ([]byte, string, error) { return []byte("<title>登录</title>"), "", nil },
+		doFunc: func(map[string]string, string, string, map[string]string) ([]byte, string, error) {
+			return []byte("<title>登录</title>"), "", nil
+		},
 	}
 	repo := newStubExtUserRepo()
 	withJwxtBinding(t, repo, "u1", "20260001")
@@ -453,7 +459,9 @@ func TestGetJwxtGradeDetail_Success(t *testing.T) {
 	const detailHTML = `<html><body><table id="dataList"><tr><th>序号</th><th>期末成绩</th><th>比例</th><th>实验</th><th>比例</th><th>平时</th><th>比例</th><th>总成绩</th></tr><tr><td>1</td><td>90</td><td>0.5</td><td>85</td><td>0.2</td><td>95</td><td>0.3</td><td>88</td></tr></table></body></html>`
 	gateway := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
-		doFunc:       func(map[string]string, string, string, map[string]string) ([]byte, string, error) { return []byte(detailHTML), "", nil },
+		doFunc: func(map[string]string, string, string, map[string]string) ([]byte, string, error) {
+			return []byte(detailHTML), "", nil
+		},
 	}
 	repo := newStubExtUserRepo()
 	withJwxtBinding(t, repo, "u1", "20260001")
@@ -468,7 +476,9 @@ func TestGetJwxtGradeDetail_Success(t *testing.T) {
 func TestGetJwxtGradeDetail_UpstreamError(t *testing.T) {
 	gateway := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
-		doFunc:       func(map[string]string, string, string, map[string]string) ([]byte, string, error) { return nil, "", errors.New("upstream down") },
+		doFunc: func(map[string]string, string, string, map[string]string) ([]byte, string, error) {
+			return nil, "", errors.New("upstream down")
+		},
 	}
 	repo := newStubExtUserRepo()
 	withJwxtBinding(t, repo, "u1", "20260001")
@@ -514,7 +524,9 @@ func TestGetJwxtTrainingPlan_Success(t *testing.T) {
 func TestGetJwxtTrainingPlan_UpstreamError(t *testing.T) {
 	gateway := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
-		doFunc:       func(map[string]string, string, string, map[string]string) ([]byte, string, error) { return nil, "", errors.New("upstream down") },
+		doFunc: func(map[string]string, string, string, map[string]string) ([]byte, string, error) {
+			return nil, "", errors.New("upstream down")
+		},
 	}
 	repo := newStubExtUserRepo()
 	withJwxtBinding(t, repo, "u1", "20260001")
@@ -533,7 +545,9 @@ const classScheduleHTML = `<html><body><table id="kbtable"><tr><th></th><th>星�
 func TestGetJwxtClassSchedule_Success(t *testing.T) {
 	gateway := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
-		doFunc:       func(map[string]string, string, string, map[string]string) ([]byte, string, error) { return []byte(classScheduleHTML), "", nil },
+		doFunc: func(map[string]string, string, string, map[string]string) ([]byte, string, error) {
+			return []byte(classScheduleHTML), "", nil
+		},
 	}
 	repo := newStubExtUserRepo()
 	withJwxtBinding(t, repo, "u1", "20260001")
@@ -548,7 +562,9 @@ func TestGetJwxtClassSchedule_Success(t *testing.T) {
 func TestGetJwxtClassSchedule_UpstreamError(t *testing.T) {
 	gateway := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
-		doFunc:       func(map[string]string, string, string, map[string]string) ([]byte, string, error) { return nil, "", errors.New("upstream down") },
+		doFunc: func(map[string]string, string, string, map[string]string) ([]byte, string, error) {
+			return nil, "", errors.New("upstream down")
+		},
 	}
 	repo := newStubExtUserRepo()
 	withJwxtBinding(t, repo, "u1", "20260001")
@@ -574,7 +590,9 @@ func TestGetJwxtRankingProof_Success(t *testing.T) {
 func TestGetJwxtRankingProof_UpstreamError(t *testing.T) {
 	gateway := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
-		doFunc:       func(map[string]string, string, string, map[string]string) ([]byte, string, error) { return nil, "", errors.New("upstream down") },
+		doFunc: func(map[string]string, string, string, map[string]string) ([]byte, string, error) {
+			return nil, "", errors.New("upstream down")
+		},
 	}
 	repo := newStubExtUserRepo()
 	withJwxtBinding(t, repo, "u1", "20260001")
@@ -652,7 +670,9 @@ const scheduleTableHTML = `<html><body><table id="kbtable"><tr><th></th><th cols
 func TestGetJwxtClassScheduleQuery_Success(t *testing.T) {
 	gateway := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
-		doFunc:       func(map[string]string, string, string, map[string]string) ([]byte, string, error) { return []byte(scheduleTableHTML), "", nil },
+		doFunc: func(map[string]string, string, string, map[string]string) ([]byte, string, error) {
+			return []byte(scheduleTableHTML), "", nil
+		},
 	}
 	repo := newStubExtUserRepo()
 	withJwxtBinding(t, repo, "u1", "20260001")
@@ -681,7 +701,9 @@ func TestGetJwxtClassScheduleQuery_MissingParam(t *testing.T) {
 func TestGetJwxtTeacherScheduleQuery_Success(t *testing.T) {
 	gateway := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
-		doFunc:       func(map[string]string, string, string, map[string]string) ([]byte, string, error) { return []byte(scheduleTableHTML), "", nil },
+		doFunc: func(map[string]string, string, string, map[string]string) ([]byte, string, error) {
+			return []byte(scheduleTableHTML), "", nil
+		},
 	}
 	repo := newStubExtUserRepo()
 	withJwxtBinding(t, repo, "u1", "20260001")
@@ -709,7 +731,9 @@ func TestGetJwxtTeacherScheduleQuery_MissingParam(t *testing.T) {
 func TestGetJwxtClassroomScheduleQuery_Success(t *testing.T) {
 	gateway := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
-		doFunc:       func(map[string]string, string, string, map[string]string) ([]byte, string, error) { return []byte(scheduleTableHTML), "", nil },
+		doFunc: func(map[string]string, string, string, map[string]string) ([]byte, string, error) {
+			return []byte(scheduleTableHTML), "", nil
+		},
 	}
 	repo := newStubExtUserRepo()
 	withJwxtBinding(t, repo, "u1", "20260001")
@@ -736,7 +760,9 @@ func TestGetJwxtClassroomScheduleQuery_MissingParam(t *testing.T) {
 func TestGetJwxtCourseScheduleQuery_Success(t *testing.T) {
 	gateway := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
-		doFunc:       func(map[string]string, string, string, map[string]string) ([]byte, string, error) { return []byte(scheduleTableHTML), "", nil },
+		doFunc: func(map[string]string, string, string, map[string]string) ([]byte, string, error) {
+			return []byte(scheduleTableHTML), "", nil
+		},
 	}
 	repo := newStubExtUserRepo()
 	withJwxtBinding(t, repo, "u1", "20260001")
@@ -773,7 +799,9 @@ const idleClassroomHTML = `<html><body><table id="kbtable">
 func TestGetJwxtIdleClassroom_Success(t *testing.T) {
 	gateway := &stubJwxtGateway{
 		loginCookies: map[string]string{"JSESSIONID": "s1"},
-		doFunc:       func(map[string]string, string, string, map[string]string) ([]byte, string, error) { return []byte(idleClassroomHTML), "", nil },
+		doFunc: func(map[string]string, string, string, map[string]string) ([]byte, string, error) {
+			return []byte(idleClassroomHTML), "", nil
+		},
 	}
 	repo := newStubExtUserRepo()
 	withJwxtBinding(t, repo, "u1", "20260001")
@@ -796,4 +824,3 @@ func TestGetJwxtIdleClassroom_MissingParam(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	require.Equal(t, "MISSING_PARAM", resp.ErrorCode)
 }
-

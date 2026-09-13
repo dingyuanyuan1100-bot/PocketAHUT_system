@@ -1,8 +1,8 @@
 package interfaces
 
 import (
-	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/internal/news/application"
+	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/router"
 )
 

@@ -10,12 +10,12 @@ import (
 
 	"github.com/domye/campus/internal/client"
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
+	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/internal/vpncas/cas"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
-	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // JwxtAdapter 教务系统 VPN 适配器。
@@ -33,7 +33,7 @@ func NewJwxtAdapter(vpn vpncasApp.VpnSessionManager) *JwxtAdapter {
 func (a *JwxtAdapter) JwxtRequest(ctx context.Context, req jwxtDomain.JwxtProxyRequest) ([]byte, error) {
 	vpnURL := vpncasDomain.BuildJwxtURL(req.Path, req.Params)
 	return a.vpn.Proxy(ctx, vpncasApp.VpnProxyRequest{
-		UserID:   req.UserID,
+		UserID:    req.UserID,
 		VpnUser:   req.VpnUser,
 		VpnPass:   req.VpnPass,
 		Method:    req.Method,
@@ -54,11 +54,11 @@ func (a *JwxtAdapter) LoginVPN(ctx context.Context, userID, sysUserAccount, pass
 	}
 
 	// 优先走 SSO 自动登录（cas.ahut.edu.cn），免 jwxt 密码
-	if ssoCookies, ssoErr := a.loginViaSSO(ctx, userID, vpnUser, vpnPass, vpnCookies); ssoErr == nil {
+	ssoCookies, ssoErr := a.loginViaSSO(ctx, userID, vpnUser, vpnPass, vpnCookies)
+	if ssoErr == nil {
 		return ssoCookies, nil
-	} else {
-		logger.SysLog(fmt.Sprintf("[VPN] SSO 自动登录失败: %v", ssoErr))
 	}
+	logger.SysLog(fmt.Sprintf("[VPN] SSO 自动登录失败: %v", ssoErr))
 
 	// 无 jwxt 密码（forceVpn 仅 VPN 绑定场景）时不再回退表单，避免无限重试
 	if password == "" {

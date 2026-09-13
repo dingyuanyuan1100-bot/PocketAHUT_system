@@ -1,4 +1,4 @@
-package ext_sys_user
+package extsysuser
 
 import (
 	"sync"

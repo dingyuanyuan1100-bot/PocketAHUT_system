@@ -34,8 +34,8 @@ func Success(c *gin.Context, data any) {
 func failWithError(c *gin.Context, appErr *apperror.AppError, data any) {
 	c.Set(string(constants.ContextKeyErrorDetail), appErr.Error())
 	c.Set(string(constants.ContextKeyErrorCode), string(appErr.Code))
-	c.JSON(appErr.HttpStatus, Response{
-		Code:      appErr.HttpStatus,
+	c.JSON(appErr.HTTPStatus, Response{
+		Code:      appErr.HTTPStatus,
 		ErrorCode: string(appErr.Code),
 		Message:   appErr.Message,
 		Data:      data,

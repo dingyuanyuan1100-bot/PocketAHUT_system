@@ -55,7 +55,7 @@ func ParseAcademicNotifications(body []byte, baseURL string) ([]domain.NewsItem,
 			Title:   title,
 			Content: content,
 			Date:    dateText,
-			Url:     href,
+			URL:     href,
 		})
 	})
 
@@ -102,7 +102,7 @@ func ParseSchoolNews(body []byte, baseURL string) ([]domain.NewsItem, error) {
 			Title:   title,
 			Content: content,
 			Date:    dateText,
-			Url:     href,
+			URL:     href,
 		})
 	})
 

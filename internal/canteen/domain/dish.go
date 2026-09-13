@@ -18,9 +18,9 @@ type DishVO struct {
 
 // CompareResponse 比价结果
 type CompareResponse struct {
-	Items []DishVO      `json:"items"`
-	Total int64         `json:"total"`
-	Stats CompareStats  `json:"stats"`
+	Items []DishVO     `json:"items"`
+	Total int64        `json:"total"`
+	Stats CompareStats `json:"stats"`
 }
 
 // CompareStats 比价统计

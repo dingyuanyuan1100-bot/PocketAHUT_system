@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/time/rate"
-	"github.com/domye/campus/pkg/response"
 )
 
 func TestIPRateLimiterAllowHonorsBurstLimit(t *testing.T) {

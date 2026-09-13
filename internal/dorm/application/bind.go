@@ -9,7 +9,7 @@ import (
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
 	dormDB "github.com/domye/campus/storage/database/dorm"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // BindDorm 绑定晚寝系统
@@ -53,7 +53,7 @@ func (s *Service) BindDormRoom(ctx context.Context, userID int, req *DormBinding
 	binding := &dormDB.DormBinding{
 		UserID: userID,
 		Xiaoqu: req.Xiaoqu,
-		LdId:   req.LdId,
+		LdID:   req.LdID,
 		RoomNo: req.RoomNo,
 	}
 	// 一次写路径完成更新/插入（user_id 唯一索引），避免先查后改
@@ -63,7 +63,7 @@ func (s *Service) BindDormRoom(ctx context.Context, userID int, req *DormBinding
 
 	return &DormBindingResponse{
 		Xiaoqu: req.Xiaoqu,
-		LdId:   req.LdId,
+		LdID:   req.LdID,
 		RoomNo: req.RoomNo,
 	}, nil
 }
@@ -77,7 +77,7 @@ func (s *Service) GetDormBinding(ctx context.Context, userID int) (*DormBindingV
 
 	return &DormBindingVO{
 		Xiaoqu: binding.Xiaoqu,
-		LdId:   binding.LdId,
+		LdID:   binding.LdID,
 		RoomNo: binding.RoomNo,
 	}, nil
 }

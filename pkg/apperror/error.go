@@ -4,6 +4,7 @@
 package apperror
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/domye/campus/pkg/operationoutcome"
@@ -134,7 +135,7 @@ func Classify(code ErrorCode) ErrorClass {
 type AppError struct {
 	Code       ErrorCode `json:"errorCode"`
 	Message    string    `json:"message"`
-	HttpStatus int       `json:"-"`
+	HTTPStatus int       `json:"-"`
 	Cause      error     `json:"-"`
 }
 
@@ -149,12 +150,12 @@ func (e *AppError) Unwrap() error { return e.Cause }
 
 // NewAppError 创建 AppError，不包装原始错误
 func NewAppError(code ErrorCode, message string) *AppError {
-	return &AppError{Code: code, Message: message, HttpStatus: CodeToHttpStatus(code)}
+	return &AppError{Code: code, Message: message, HTTPStatus: CodeToHTTPStatus(code)}
 }
 
 // WrapAppError 创建 AppError，同时保留原始错误用于诊断
 func WrapAppError(code ErrorCode, message string, cause error) *AppError {
-	return &AppError{Code: code, Message: message, HttpStatus: CodeToHttpStatus(code), Cause: cause}
+	return &AppError{Code: code, Message: message, HTTPStatus: CodeToHTTPStatus(code), Cause: cause}
 }
 
 // WrapUpstreamOutcome preserves ordinary upstream failures while promoting a
@@ -178,7 +179,8 @@ func SessionExhausted() *AppError {
 
 // AsAppError 将 error 转为 *AppError；非 AppError 统一包装为 Internal（供强类型返回处安全转换）。
 func AsAppError(err error) *AppError {
-	if appErr, ok := err.(*AppError); ok {
+	var appErr *AppError
+	if errors.As(err, &appErr) {
 		return appErr
 	}
 	return WrapAppError(ErrCodeInternal, "内部错误", err)
@@ -203,8 +205,8 @@ func HTTPStatusToErrorCode(status int) ErrorCode {
 	}
 }
 
-// CodeToHttpStatus 将业务错误码映射为 HTTP 状态码。
-func CodeToHttpStatus(code ErrorCode) int {
+// CodeToHTTPStatus 将业务错误码映射为 HTTP 状态码。
+func CodeToHTTPStatus(code ErrorCode) int {
 	sem, _ := Semantics(code)
 	return sem.HTTPStatus
 }

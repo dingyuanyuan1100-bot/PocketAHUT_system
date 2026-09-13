@@ -12,7 +12,7 @@ import (
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/operationoutcome"
 	"github.com/domye/campus/pkg/ttlcache"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // flowGatewayStub 可编程 VPN 网关替身：按需注入登录/代理/同步/302 行为，并统计调用次数。

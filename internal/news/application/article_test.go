@@ -65,7 +65,7 @@ func TestGetNews_RealClientFetch(t *testing.T) {
 	require.Len(t, items, 1)
 	require.Equal(t, "学业通知标题", items[0].Title)
 	require.Equal(t, "2026-01-05", items[0].Date)
-	require.Equal(t, "https://jwc.ahut.edu.cn/info/1001/10001.htm", items[0].Url)
+	require.Equal(t, "https://jwc.ahut.edu.cn/info/1001/10001.htm", items[0].URL)
 	require.Equal(t, int64(1), cache.setCalls.Load(), "抓取成功后应回填缓存")
 }
 
@@ -78,9 +78,10 @@ func TestGetAllNews_SortByDateDesc(t *testing.T) {
 			return []NewsItem{{Title: "academic", Date: "2026-01-01"}}, nil
 		case NewsAnnouncement:
 			return []NewsItem{{Title: "announce", Date: "2026-03-01"}}, nil
-		default: // NewsSchool
+		case NewsSchool:
 			return []NewsItem{{Title: "school", Date: "2026-02-01"}}, nil
 		}
+		return nil, nil
 	})
 
 	all, err := svc.GetAllNews(context.Background())

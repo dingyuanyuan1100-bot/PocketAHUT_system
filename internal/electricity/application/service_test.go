@@ -22,10 +22,16 @@ type stubDormRepo struct {
 func (s *stubDormRepo) GetDormBindingByUserID(ctx context.Context, userID int) (*dormDB.DormBinding, error) {
 	return s.binding, s.err
 }
-func (s *stubDormRepo) CreateDormBinding(ctx context.Context, binding *dormDB.DormBinding) error { return nil }
-func (s *stubDormRepo) UpsertDormBinding(ctx context.Context, binding *dormDB.DormBinding) error { return nil }
-func (s *stubDormRepo) UpdateDormBinding(ctx context.Context, binding *dormDB.DormBinding) error { return nil }
-func (s *stubDormRepo) DeleteDormBinding(ctx context.Context, userID int) error                  { return nil }
+func (s *stubDormRepo) CreateDormBinding(ctx context.Context, binding *dormDB.DormBinding) error {
+	return nil
+}
+func (s *stubDormRepo) UpsertDormBinding(ctx context.Context, binding *dormDB.DormBinding) error {
+	return nil
+}
+func (s *stubDormRepo) UpdateDormBinding(ctx context.Context, binding *dormDB.DormBinding) error {
+	return nil
+}
+func (s *stubDormRepo) DeleteDormBinding(ctx context.Context, userID int) error { return nil }
 
 // slowGateway 模拟上游挂起：ElectricityRequest 阻塞到 ctx 取消。
 type slowGateway struct{}
@@ -34,14 +40,18 @@ func (g *slowGateway) ElectricityRequest(ctx context.Context, method, path strin
 	<-time.After(10 * time.Second)
 	return nil
 }
-func (g *slowGateway) GetRoomChargeInfo(ctx context.Context, xiaoqu, ldId, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
+func (g *slowGateway) GetRoomChargeInfo(ctx context.Context, xiaoqu, ldID, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
 	return nil, nil
 }
 func (g *slowGateway) CreateIMSOrder(ctx context.Context, amt float64, xiaoqu, roomID string) (string, error) {
 	return "", nil
 }
-func (g *slowGateway) GetWeChatPayURL(ctx context.Context, orderNo string) (string, error)     { return "", nil }
-func (g *slowGateway) GetChargeOrderStatus(ctx context.Context, orderNo string) (string, error) { return "", nil }
+func (g *slowGateway) GetWeChatPayURL(ctx context.Context, orderNo string) (string, error) {
+	return "", nil
+}
+func (g *slowGateway) GetChargeOrderStatus(ctx context.Context, orderNo string) (string, error) {
+	return "", nil
+}
 func (g *slowGateway) GetChargeOrderDetail(ctx context.Context, orderNo string) (*elecDomain.PayHistoryDetailData, error) {
 	return nil, nil
 }
@@ -56,14 +66,18 @@ func (g *fastGateway) ElectricityRequest(ctx context.Context, method, path strin
 	}
 	return nil
 }
-func (g *fastGateway) GetRoomChargeInfo(ctx context.Context, xiaoqu, ldId, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
+func (g *fastGateway) GetRoomChargeInfo(ctx context.Context, xiaoqu, ldID, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
 	return nil, nil
 }
 func (g *fastGateway) CreateIMSOrder(ctx context.Context, amt float64, xiaoqu, roomID string) (string, error) {
 	return "", nil
 }
-func (g *fastGateway) GetWeChatPayURL(ctx context.Context, orderNo string) (string, error)     { return "", nil }
-func (g *fastGateway) GetChargeOrderStatus(ctx context.Context, orderNo string) (string, error) { return "", nil }
+func (g *fastGateway) GetWeChatPayURL(ctx context.Context, orderNo string) (string, error) {
+	return "", nil
+}
+func (g *fastGateway) GetChargeOrderStatus(ctx context.Context, orderNo string) (string, error) {
+	return "", nil
+}
 func (g *fastGateway) GetChargeOrderDetail(ctx context.Context, orderNo string) (*elecDomain.PayHistoryDetailData, error) {
 	return nil, nil
 }
@@ -74,7 +88,7 @@ func (g *fastGateway) GetChargeOrderDetail(ctx context.Context, orderNo string) 
 func TestGetBalanceByUserTimeout(t *testing.T) {
 	svc := &Service{
 		client:       &slowGateway{},
-		dormRepo:     &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "x", LdId: "l", RoomNo: "301"}},
+		dormRepo:     &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "x", LdID: "l", RoomNo: "301"}},
 		queryTimeout: 100 * time.Millisecond,
 	}
 
@@ -93,7 +107,7 @@ func TestGetBalanceByUserTimeout(t *testing.T) {
 func TestGetBalanceByUserSuccess(t *testing.T) {
 	svc := &Service{
 		client:       &fastGateway{},
-		dormRepo:     &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "x", LdId: "l", RoomNo: "301"}},
+		dormRepo:     &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "x", LdID: "l", RoomNo: "301"}},
 		queryTimeout: time.Second,
 	}
 

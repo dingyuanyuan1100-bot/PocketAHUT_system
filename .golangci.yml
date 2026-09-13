@@ -1,0 +1,119 @@
+# golangci-lint 规范契约
+#
+# 目的：把 AGENTS.md 与编码规范里的可执行条款固化为机器门槛，
+# 让「规范」不再只存在于文档里、随时间腐化。
+#
+# 条款映射：
+#   圈复杂度 ≤ 10        -> cyclop（目标是逐步收紧到 6）
+#   嵌套层级 ≤ 2         -> nestif
+#   单函数长度受限        -> funlen
+#   禁止重复逻辑         -> dupl
+#   统一错误处理         -> errcheck / errorlint / govet
+#   错误不可静默吞掉     -> errcheck
+#   Go 命名规范          -> revive: var-naming
+#
+# 运行：make lint       （全量，含存量问题）
+#      golangci-lint run --new-from-rev=HEAD   （只看新改动）
+
+run:
+  timeout: 10m
+  tests: true
+  go: "1.26"
+
+linters:
+  disable-all: true
+  enable:
+    # ---- 正确性（零容忍）----
+    - errcheck        # 未检查的 error 返回值
+    - govet           # 可疑构造
+    - staticcheck     # 静态分析
+    - gosimple        # 可简化的写法
+    - ineffassign     # 无效赋值
+    - unused          # 未使用的标识符
+    - bodyclose       # HTTP body 未关闭
+    - contextcheck    # context 未正确传递
+    - errorlint       # 错误包装（应使用 errors.Is/As/%w）
+    - forcetypeassert # 未检查的类型断言 -> 运行时 panic
+    - exhaustive      # enum switch 未穷尽
+    - copyloopvar     # 循环变量捕获（Go 1.22+ 多余拷贝）
+
+    # ---- 可维护性（本契约核心）----
+    - cyclop          # 圈复杂度
+    - gocognit        # 认知复杂度
+    - funlen          # 函数长度
+    - nestif          # 嵌套深度
+    - dupl            # 重复代码
+    - unparam         # 未被使用的参数/返回值
+    - goconst         # 重复字面量 -> 应提常量
+    - gocritic        # 惯用法与性能
+    - revive          # Go 风格规范（规则见下）
+    - nolintlint      # nolint 指令本身是否规范
+    - misspell        # 拼写
+
+linters-settings:
+  cyclop:
+    # 规范目标是 6；存量先卡 10，避免一次性重构面过大。
+    max-complexity: 10
+
+  gocognit:
+    min-complexity: 30
+
+  nestif:
+    # 只拦「深层嵌套」；值越小越严。
+    min-complexity: 5
+
+  funlen:
+    lines: 60
+    statements: 40
+
+  dupl:
+    threshold: 150
+
+  goconst:
+    min-len: 3
+    min-occurrences: 4
+
+  nolintlint:
+    require-explanation: true
+    require-specific: true
+
+  # revive 的 rules 一旦声明即为白名单：只启用下面这些。
+  # 刻意不启用 unused-parameter（接口实现需保留参数名，删除反而损害可读性）
+  # 与 exported（`user.UserRepo` 这类 stutter 改名波及全仓，收益低）。
+  revive:
+    rules:
+      - name: var-naming            # Id -> ID / Url -> URL / ALL_CAPS
+      - name: redefines-builtin-id  # 不得覆盖 max/min/len 等内建函数
+      - name: context-as-argument   # context.Context 必须是第一个参数
+      - name: indent-error-flow     # error 分支提前返回，不留 else
+      - name: superfluous-else
+      - name: early-return
+      - name: error-return
+      - name: error-naming
+      - name: error-strings
+      - name: errorf
+      - name: empty-block
+      - name: range
+      - name: var-declaration
+      - name: increment-decrement
+      - name: blank-imports
+      - name: dot-imports
+      - name: unreachable-code
+
+issues:
+  # 不限制同类问题的上报条数，否则基线数据不完整。
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
+  exclude-rules:
+    # ---- 测试文件：放宽「可维护性」类门槛，保留正确性检查 ----
+    - path: _test\.go
+      linters:
+        - funlen
+        - dupl
+        - goconst
+        - unparam
+        - forcetypeassert
+    # 生成代码不参与规范检查
+    - path: assets/assets\.go
+      linters: [revive, dupl, funlen, gocritic, goconst, cyclop]

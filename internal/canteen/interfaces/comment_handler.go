@@ -30,7 +30,6 @@ type approveCommentRequest struct {
 	Status int `json:"status" binding:"required"`
 }
 
-
 // CreateComment godoc
 // @Summary 发表评论
 // @Description 对食堂窗口发表评论

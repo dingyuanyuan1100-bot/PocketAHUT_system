@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/domye/campus/middleware"
-	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
+	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )

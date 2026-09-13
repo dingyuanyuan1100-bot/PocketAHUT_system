@@ -48,7 +48,7 @@ func computeDomainHash(domain string) string {
 	}
 
 	// AES-128-CFB 加密（Wengine VPN 标准，必须用 CFB 以兼容）
-	//nolint:staticcheck
+	//nolint:staticcheck // CFB 已被标准库标记 deprecated，但 Wengine VPN 协议强制要求该模式
 	stream := cipher.NewCFBEncrypter(block, iv)
 	plaintext := rightPad([]byte(domain), 16)
 	ciphertext := make([]byte, len(plaintext))
@@ -86,7 +86,7 @@ func VpnHashToDomain(hash string) (string, error) {
 	}
 
 	// AES-128-CFB 解密（Wengine VPN 标准，必须用 CFB 以兼容）
-	//nolint:staticcheck
+	//nolint:staticcheck // CFB 已被标准库标记 deprecated，但 Wengine VPN 协议强制要求该模式
 	stream := cipher.NewCFBDecrypter(block, iv)
 	plaintext := make([]byte, len(ciphertext))
 	stream.XORKeyStream(plaintext, ciphertext)

@@ -99,7 +99,7 @@ func (r UserTaskConfigRepo) DisableTaskConfig(ctx context.Context, taskConfigID 
 // ListEnabledTaskSchedules 获取所有启用任务的调度配置和运行状态，供调度器初始化内存执行列表。
 func (r UserTaskConfigRepo) ListEnabledTaskSchedules(ctx context.Context) ([]UserTaskSchedule, error) {
 	var schedules []UserTaskSchedule
-	err := taskScheduleQuery(r.db, ctx).
+	err := taskScheduleQuery(ctx, r.db).
 		Where("utc.enabled = ?", true).
 		Order("COALESCE(utr.next_run_at, 0) ASC, utc.id ASC").
 		Find(&schedules).Error
@@ -109,7 +109,7 @@ func (r UserTaskConfigRepo) ListEnabledTaskSchedules(ctx context.Context) ([]Use
 // GetTaskScheduleByID 根据通用任务配置 ID 获取调度器执行所需配置和运行状态。
 func (r UserTaskConfigRepo) GetTaskScheduleByID(ctx context.Context, taskConfigID int) (*UserTaskSchedule, error) {
 	var schedule UserTaskSchedule
-	err := taskScheduleQuery(r.db, ctx).
+	err := taskScheduleQuery(ctx, r.db).
 		Where("utc.id = ?", taskConfigID).
 		Take(&schedule).Error
 	if err != nil {
@@ -225,7 +225,7 @@ func (r UserGradeTaskConfigRepo) UpsertGradeTask(ctx context.Context, input User
 
 // upsertTaskConfigWithDetail 在事务中创建或更新通用任务配置和详情配置。
 // detailUpsert 负责在事务中写入详情行（创建或 upsert），taskConfigID 已填充。
-func upsertTaskConfigWithDetail(db *gorm.DB, ctx context.Context, taskCfg *UserTaskConfig, detailUpsert func(tx *gorm.DB, taskConfigID int) error) error {
+func upsertTaskConfigWithDetail(ctx context.Context, db *gorm.DB, taskCfg *UserTaskConfig, detailUpsert func(tx *gorm.DB, taskConfigID int) error) error {
 	if err := taskCfg.Validate(); err != nil {
 		return err
 	}
@@ -258,7 +258,7 @@ func upsertTaskConfigWithDetail(db *gorm.DB, ctx context.Context, taskCfg *UserT
 // upsertElectricityTaskConfig 在事务中创建或更新通用任务配置和电费任务详情配置。
 func (r UserElectricityTaskConfigRepo) upsertElectricityTaskConfig(ctx context.Context, taskCfg *UserTaskConfig, elecCfg *UserElectricityTaskConfig) error {
 	taskCfg.TaskType = TaskTypeElectricity
-	return upsertTaskConfigWithDetail(r.db, ctx, taskCfg, func(tx *gorm.DB, taskConfigID int) error {
+	return upsertTaskConfigWithDetail(ctx, r.db, taskCfg, func(tx *gorm.DB, taskConfigID int) error {
 		elecCfg.TaskConfigID = taskConfigID
 		elecCfg.TaskType = TaskTypeElectricity
 		return tx.Clauses(clause.OnConflict{
@@ -274,7 +274,7 @@ func (r UserElectricityTaskConfigRepo) upsertElectricityTaskConfig(ctx context.C
 // upsertGradeTaskConfig 在事务中创建或更新通用任务配置和成绩任务详情配置。
 func (r UserGradeTaskConfigRepo) upsertGradeTaskConfig(ctx context.Context, taskCfg *UserTaskConfig, gradeCfg *UserGradeTaskConfig) error {
 	taskCfg.TaskType = TaskTypeGrade
-	return upsertTaskConfigWithDetail(r.db, ctx, taskCfg, func(tx *gorm.DB, taskConfigID int) error {
+	return upsertTaskConfigWithDetail(ctx, r.db, taskCfg, func(tx *gorm.DB, taskConfigID int) error {
 		gradeCfg.TaskConfigID = taskConfigID
 		gradeCfg.TaskType = TaskTypeGrade
 		return tx.Clauses(clause.OnConflict{
@@ -285,7 +285,7 @@ func (r UserGradeTaskConfigRepo) upsertGradeTaskConfig(ctx context.Context, task
 }
 
 // taskScheduleQuery 构造调度器所需的通用任务配置 + runtime + 电费阈值投影查询。
-func taskScheduleQuery(db *gorm.DB, ctx context.Context) *gorm.DB {
+func taskScheduleQuery(ctx context.Context, db *gorm.DB) *gorm.DB {
 	return db.WithContext(ctx).
 		Table("user_task_configs AS utc").
 		Select(`

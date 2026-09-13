@@ -24,8 +24,6 @@ func TestBucketStart(t *testing.T) {
 	require.Equal(t, int64(300), BucketStart(300))
 }
 
-
-
 func TestResolveModule(t *testing.T) {
 	tests := []struct {
 		path     string

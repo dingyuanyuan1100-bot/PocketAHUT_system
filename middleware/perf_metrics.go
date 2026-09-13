@@ -55,7 +55,7 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, svc *perfapp.Service, shut
 				ErrorCode:    errCode,
 				ErrorMessage: errMsg,
 				DurationMs:   latencyMs,
-				RequestID:    c.GetString(constants.RequestIdKey),
+				RequestID:    c.GetString(constants.RequestIDKey),
 				UserID:       GetUserID(c),
 				ClientIP:     c.ClientIP(),
 			})

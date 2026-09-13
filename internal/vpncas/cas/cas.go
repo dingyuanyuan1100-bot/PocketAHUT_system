@@ -61,9 +61,9 @@ func casSystem(key string) (vpncasDomain.VpnSystemInfo, error) {
 	return info, nil
 }
 
-// FetchIdToken 通过 CAS(cas) 换取 idToken（Dr.COM 场景）。
+// FetchIDToken 通过 CAS(cas) 换取 idToken（Dr.COM 场景）。
 // 编排：SyncCookies(cas) 初始化上游 → BuildCasLoginURL → GetLocation 取 Location → ticket → idToken JWT 解析。
-func (c *Coordinator) FetchIdToken(ctx context.Context, proxyCaller ProxyCaller, userID, vpnUser, vpnPass string, vpnCookies map[string]string) (string, error) {
+func (c *Coordinator) FetchIDToken(ctx context.Context, proxyCaller ProxyCaller, userID, vpnUser, vpnPass string, vpnCookies map[string]string) (string, error) {
 	casInfo, err := casSystem("cas")
 	if err != nil {
 		return "", err
@@ -81,7 +81,7 @@ func (c *Coordinator) FetchIdToken(ctx context.Context, proxyCaller ProxyCaller,
 	if ticket == "" {
 		return "", apperror.NewAppError(apperror.ErrCodeUpstreamError, "CAS 未返回 ticket")
 	}
-	idToken, err := ExtractIdToken(ticket)
+	idToken, err := ExtractIDToken(ticket)
 	if err != nil {
 		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "解析 idToken 失败", err)
 	}
@@ -99,8 +99,8 @@ func ExtractTicket(location string) string {
 	return u.Query().Get("ticket")
 }
 
-// ExtractIdToken 解析 CAS ticket（JWT 三段式）payload 中的 idToken。
-func ExtractIdToken(ticket string) (string, error) {
+// ExtractIDToken 解析 CAS ticket（JWT 三段式）payload 中的 idToken。
+func ExtractIDToken(ticket string) (string, error) {
 	parts := strings.Split(ticket, ".")
 	if len(parts) < 2 {
 		return "", errors.New("ticket 格式非法")

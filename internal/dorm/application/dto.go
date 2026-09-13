@@ -18,14 +18,14 @@ const (
 // DormBindingRequest 绑定宿舍请求
 type DormBindingRequest struct {
 	Xiaoqu string `json:"xiaoqu" binding:"required"`  // 校区代码
-	LdId   string `json:"ld_id" binding:"required"`   // 楼栋ID
+	LdID   string `json:"ld_id" binding:"required"`   // 楼栋ID
 	RoomNo string `json:"room_no" binding:"required"` // 房间号（3位数字）
 }
 
 // DormBindingResponse 宿舍绑定响应
 type DormBindingResponse struct {
 	Xiaoqu string `json:"xiaoqu"`  // 校区代码
-	LdId   string `json:"ld_id"`   // 楼栋ID
+	LdID   string `json:"ld_id"`   // 楼栋ID
 	RoomNo string `json:"room_no"` // 房间号
 }
 
@@ -36,12 +36,12 @@ type DormBindingVO = DormBindingResponse
 
 // DormTaskInfo 宿舍签到任务信息
 type DormTaskInfo struct {
-	BedId       string `json:"bedId"`       // 床位ID
-	UserId      string `json:"userId"`      // 用户ID
-	DormId      string `json:"dormId"`      // 楼栋ID
+	BedID       string `json:"bedId"`       // 床位ID
+	UserID      string `json:"userId"`      // 用户ID
+	DormID      string `json:"dormId"`      // 楼栋ID
 	DormNo      string `json:"dormNo"`      // 楼栋编号
 	DormName    string `json:"dormName"`    // 楼栋名称
-	RoomId      string `json:"roomId"`      // 房间ID
+	RoomID      string `json:"roomId"`      // 房间ID
 	RoomNo      string `json:"roomNo"`      // 房间号
 	LocationLat string `json:"locationLat"` // 纬度
 	LocationLng string `json:"locationLng"` // 经度
@@ -92,14 +92,14 @@ type dormWechatConfigData struct {
 // dormSignRequest 签到请求体
 type dormSignRequest struct {
 	SignType         uint8  `json:"signType"`
-	TaskId           string `json:"taskId"`
+	TaskID           string `json:"taskId"`
 	SignLat          string `json:"signLat"`
 	SignLng          string `json:"signLng"`
 	LocationAccuracy string `json:"locationAccuracy"`
-	StuTaskId        string `json:"stuTaskId"`
+	StuTaskID        string `json:"stuTaskId"`
 	ScanCode         string `json:"scanCode"`
 	ScanType         string `json:"scanType"`
-	RoomId           string `json:"roomId"`
+	RoomID           string `json:"roomId"`
 	SignCode         string `json:"signCode"`
 	SignKey          string `json:"signKey"`
 }

@@ -46,12 +46,12 @@ func ConvertVpnImagesToBase64(ctx context.Context, html string, download func(ct
 		}
 
 		mime := "image/png"
-		u := strings.ToLower(imgURL)
-		if strings.Contains(u, ".jpg") || strings.Contains(u, ".jpeg") {
+	switch u := strings.ToLower(imgURL); {
+		case strings.Contains(u, ".jpg") || strings.Contains(u, ".jpeg"):
 			mime = "image/jpeg"
-		} else if strings.Contains(u, ".gif") {
+		case strings.Contains(u, ".gif"):
 			mime = "image/gif"
-		} else if strings.Contains(u, ".webp") {
+		case strings.Contains(u, ".webp"):
 			mime = "image/webp"
 		}
 

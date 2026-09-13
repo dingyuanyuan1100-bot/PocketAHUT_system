@@ -263,7 +263,9 @@ func (s *stubUserRepo) CreateUser(ctx context.Context, user *userDB.User) error 
 func (s *stubUserRepo) GetUserByUsername(ctx context.Context, username string) (*userDB.User, error) {
 	return nil, nil
 }
-func (s *stubUserRepo) GetUserByID(ctx context.Context, id string) (*userDB.User, error) { return nil, nil }
+func (s *stubUserRepo) GetUserByID(ctx context.Context, id string) (*userDB.User, error) {
+	return nil, nil
+}
 func (s *stubUserRepo) GetUsersByIDs(ctx context.Context, ids []int) (map[int]*userDB.User, error) {
 	if s.getUsersByIDsFn != nil {
 		return s.getUsersByIDsFn(ctx, ids)

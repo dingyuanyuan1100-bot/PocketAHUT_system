@@ -26,7 +26,7 @@ func TestLaundryQueryDevicesSendsJSONBodyAndParsesResponse(t *testing.T) {
 		var req laundryDomain.LaundryDeviceQueryRequest
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&req))
 		require.Equal(t, laundryDomain.LaundryDeviceQueryRequest{
-			PositionId:   "8984",
+			PositionID:   "8984",
 			CategoryCode: "00",
 			Page:         2,
 			FloorCode:    "03",

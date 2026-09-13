@@ -12,16 +12,16 @@ import (
 	"testing"
 
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/internal/credential"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
 	"github.com/domye/campus/internal/shared"
-	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
 	dormDB "github.com/domye/campus/storage/database/dorm"
-	extSysUserDB "github.com/domye/campus/storage/database/ext_sys_user"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -85,8 +85,10 @@ type stubDormRepo struct {
 func (s *stubDormRepo) GetDormBindingByUserID(ctx context.Context, userID int) (*dormDB.DormBinding, error) {
 	return s.binding, s.getErr
 }
-func (s *stubDormRepo) UpsertDormBinding(ctx context.Context, b *dormDB.DormBinding) error { return s.upsertErr }
-func (s *stubDormRepo) DeleteDormBinding(ctx context.Context, userID int) error            { return s.deleteErr }
+func (s *stubDormRepo) UpsertDormBinding(ctx context.Context, b *dormDB.DormBinding) error {
+	return s.upsertErr
+}
+func (s *stubDormRepo) DeleteDormBinding(ctx context.Context, userID int) error { return s.deleteErr }
 
 var _ dormDB.DormRepoInterface = (*stubDormRepo)(nil)
 
@@ -99,7 +101,9 @@ type stubExtSysUserRepo struct {
 func (s *stubExtSysUserRepo) GetSysUserByUserID(ctx context.Context, userID, sysCode string) (*extSysUserDB.SysUser, error) {
 	return s.sysUser, s.getErr
 }
-func (s *stubExtSysUserRepo) DeleteSysUser(ctx context.Context, userID, sysCode string) error { return nil }
+func (s *stubExtSysUserRepo) DeleteSysUser(ctx context.Context, userID, sysCode string) error {
+	return nil
+}
 func (s *stubExtSysUserRepo) ListSysUsersByUserID(ctx context.Context, userID string) ([]extSysUserDB.SysUser, error) {
 	return nil, nil
 }
@@ -297,7 +301,7 @@ func TestBindDormRoomDBError(t *testing.T) {
 // TestGetDormBindingSuccess 成功路径：返回 200 + Success 结构。
 func TestGetDormBindingSuccess(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	repo := &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdId: "10", RoomNo: "301"}}
+	repo := &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}}
 	h := newTestHandler(&stubDormGateway{}, repo, &stubExtSysUserRepo{})
 
 	c, w := newGin(t, http.MethodGet, "/dorm/binding", "", nil)
@@ -360,7 +364,7 @@ func TestGetDormTaskInfoSuccess(t *testing.T) {
 	gw := &stubDormGateway{
 		loginResp: &dormDomain.DormLoginResponse{RefreshToken: "rt"},
 		doFunc: func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
-			fillField(result, []string{"Data", "DormitoryRegisterVO"}, dormApp.DormTaskInfo{RoomId: "room1"})
+			fillField(result, []string{"Data", "DormitoryRegisterVO"}, dormApp.DormTaskInfo{RoomID: "room1"})
 			return 200, nil
 		},
 	}

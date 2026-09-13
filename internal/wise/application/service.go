@@ -10,7 +10,7 @@ import (
 	"github.com/domye/campus/internal/vpncas/cas"
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
 	"github.com/domye/campus/pkg/apperror"
-	extSysUserCache "github.com/domye/campus/storage/redis/ext_sys_user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	wiseCache "github.com/domye/campus/storage/redis/wise"
 )
 
@@ -25,6 +25,8 @@ const (
 
 // WiseGateway 88wise API 接口
 // 并发语义：实现须支持并发调用
+//
+//nolint:dupl // 与 service_test.go 的 stub 字段列表天然同构（同一接口契约的两种表达），非重复逻辑
 type WiseGateway interface {
 	Login(ctx context.Context, portalURL, token string) (*wiseDomain.Session, error)
 	ScanPos(ctx context.Context, portalURL string, cookies map[string]string) (*wiseDomain.ScanPosResponse, error)

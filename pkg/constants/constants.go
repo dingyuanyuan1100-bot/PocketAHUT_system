@@ -4,8 +4,8 @@ package constants
 // contextKey 是一种自定义上下文键类型，用于避免冲突
 type contextKey string
 
-// RequestIdContextKey 上下文中的请求ID键
-var RequestIdContextKey contextKey = "request-id"
+// RequestIDContextKey 上下文中的请求ID键
+var RequestIDContextKey contextKey = "request-id"
 
 // ContextKeyErrorDetail 监控错误采集的完整错误详情（含 Cause），由 response.FailWithError 写入
 var ContextKeyErrorDetail contextKey = "monitor_error_detail"
@@ -14,14 +14,14 @@ var ContextKeyErrorDetail contextKey = "monitor_error_detail"
 var ContextKeyErrorCode contextKey = "monitor_error_code"
 
 const (
-	RequestIdKey         = "X-Oneapi-Request-Id"
-	UpstreamRequestIdKey = "X-Upstream-Request-Id"
+	RequestIDKey         = "X-Oneapi-Request-Id"
+	UpstreamRequestIDKey = "X-Upstream-Request-Id"
 )
 
 const (
-	CONFIG_VERSION = "1.1.0"
-	APP_VERSION    = "2.0.2"
-	SYSTEM_NAME    = "Pocket AHUT"
+	ConfigVersion = "1.1.0"
+	AppVersion    = "2.0.2"
+	SystemName    = "Pocket AHUT"
 )
 
 // 操作日志类型（与 shared.OpType + logTypeSystem 共用命名空间）
@@ -44,8 +44,8 @@ const (
 	DormBaseURL = "https://xskq.ahut.edu.cn"
 	// DormLoginURL 晚寝系统登录地址
 	DormLoginURL = DormBaseURL + "/api/flySource-auth/oauth/token"
-	// DormApiLogURL API日志地址
-	DormApiLogURL = DormBaseURL + "/api/flySource-base/apiLog/save?menuTitle=%E6%99%9A%E5%AE%BF%E7%AD%BE%E5%88%B0"
+	// DormAPILogURL API日志地址
+	DormAPILogURL = DormBaseURL + "/api/flySource-base/apiLog/save?menuTitle=%E6%99%9A%E5%AE%BF%E7%AD%BE%E5%88%B0"
 )
 
 const (

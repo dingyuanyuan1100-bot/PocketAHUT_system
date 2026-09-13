@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/domye/campus/pkg/logger"
 	"golang.org/x/sync/singleflight"
@@ -95,7 +96,11 @@ func (m *CredentialManager) doOnce(key string, fn func() (*CachedCredential, err
 	if err != nil {
 		return nil, err
 	}
-	return v.(*CachedCredential), nil
+	cred, ok := v.(*CachedCredential)
+	if !ok {
+		return nil, fmt.Errorf("凭证缓存类型异常: %T", v)
+	}
+	return cred, nil
 }
 
 func (m *CredentialManager) load(ctx context.Context, key string) (*CachedCredential, error) {
