@@ -34,6 +34,7 @@ import (
 	"gorm.io/gorm"
 )
 
+//nolint:funlen // 进程入口：资源初始化 → 中间件 → DI 装配 → 起服务 → 优雅关闭的顺序清单；
 func main() {
 	startTime := time.Now()
 

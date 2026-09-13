@@ -121,6 +121,40 @@ func (s *Service) RefreshToken(ctx context.Context, req *domain.RefreshTokenRequ
 
 	oldRefreshToken := strings.TrimSpace(req.RefreshToken)
 	oldHash := jwt.HashRefreshToken(oldRefreshToken)
+
+	session, err := s.loadActiveSession(ctx, oldHash)
+	if err != nil {
+		return nil, err
+	}
+
+	user, err := s.loadSessionUser(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now()
+	accessToken, err := jwt.GenerateToken(strconv.Itoa(user.ID), user.Username, s.jwtSecret)
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "签发访问令牌失败", err)
+	}
+	newRefreshToken, err := jwt.GenerateRefreshToken()
+	if err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "生成刷新令牌失败", err)
+	}
+
+	if err := s.authTokenStore.RotateUserSession(ctx, session.ID, oldHash, jwt.HashRefreshToken(newRefreshToken), now.Add(jwt.RefreshTokenTTL), now); err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "更新登录会话失败", err)
+	}
+
+	return &domain.RefreshTokenResponse{
+		Token:        accessToken,
+		RefreshToken: newRefreshToken,
+	}, nil
+}
+
+// loadActiveSession 按 refresh token 哈希读取会话并校验其未撤销且未过期。
+// 会话缺失、已撤销、已逾期的表现统一为 invalidRefreshTokenError，不泄露会话是否存在。
+func (s *Service) loadActiveSession(ctx context.Context, oldHash string) (*userDB.UserSession, error) {
 	session, err := s.authTokenStore.GetUserSessionByRefreshTokenHash(ctx, oldHash)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -128,16 +162,15 @@ func (s *Service) RefreshToken(ctx context.Context, req *domain.RefreshTokenRequ
 		}
 		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "读取登录会话失败", err)
 	}
-	if session == nil {
+	if session == nil || session.RevokedAt != nil || !session.ExpiresAt.After(time.Now()) {
 		return nil, invalidRefreshTokenError()
 	}
+	return session, nil
+}
 
-	now := time.Now()
-	if session.RevokedAt != nil || !session.ExpiresAt.After(now) {
-		return nil, invalidRefreshTokenError()
-	}
-
-	user, err := s.authTokenStore.GetUserByID(ctx, strconv.Itoa(session.UserID))
+// loadSessionUser 读取会话归属用户；不存在时同样按无效刷新令牌处理。
+func (s *Service) loadSessionUser(ctx context.Context, userID int) (*userDB.User, error) {
+	user, err := s.authTokenStore.GetUserByID(ctx, strconv.Itoa(userID))
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, invalidRefreshTokenError()
@@ -147,25 +180,7 @@ func (s *Service) RefreshToken(ctx context.Context, req *domain.RefreshTokenRequ
 	if user == nil {
 		return nil, invalidRefreshTokenError()
 	}
-
-	accessToken, err := jwt.GenerateToken(strconv.Itoa(user.ID), user.Username, s.jwtSecret)
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "签发访问令牌失败", err)
-	}
-	newRefreshToken, err := jwt.GenerateRefreshToken()
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "生成刷新令牌失败", err)
-	}
-	newHash := jwt.HashRefreshToken(newRefreshToken)
-
-	if err := s.authTokenStore.RotateUserSession(ctx, session.ID, oldHash, newHash, now.Add(jwt.RefreshTokenTTL), now); err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "更新登录会话失败", err)
-	}
-
-	return &domain.RefreshTokenResponse{
-		Token:        accessToken,
-		RefreshToken: newRefreshToken,
-	}, nil
+	return user, nil
 }
 
 // Logout revokes the given refresh token.

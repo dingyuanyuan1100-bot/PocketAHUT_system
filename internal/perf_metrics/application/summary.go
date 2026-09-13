@@ -78,30 +78,17 @@ func mergeRedisBuckets(ctx context.Context, redisRepo *perfredis.Repo, bucketTs 
 	}
 }
 
+// summaryBuckets 按维度聚合出的中间结果：总量视图 + 分桶视图。
+type summaryBuckets struct {
+	pathTotals    map[string]counters
+	moduleTotals  map[string]counters
+	pathBuckets   map[string]map[int64]counters
+	moduleBuckets map[string]map[int64]counters
+}
+
 func buildSummary(mergeMap map[bucketKey]counters, monitoredPaths []perfdb.MonitoredPath) *domain.SummaryResponse {
-	pathTotals := map[string]counters{}
-	moduleTotals := map[string]counters{}
-	pathBuckets := map[string]map[int64]counters{}
-	moduleBuckets := map[string]map[int64]counters{}
-
-	for key, c := range mergeMap {
-		switch key.dimension {
-		case "path":
-			aggMap(pathTotals, key.name, c)
-			addBucket(pathBuckets, key.name, key.bucketTs, c)
-		case "module":
-			aggMap(moduleTotals, key.name, c)
-			addBucket(moduleBuckets, key.name, key.bucketTs, c)
-		}
-	}
-
-	global := counters{}
-	for _, c := range pathTotals {
-		global.requestCount += c.requestCount
-		global.successCount += c.successCount
-		global.errorCount += c.errorCount
-		global.totalLatencyMs += c.totalLatencyMs
-	}
+	buckets := groupSummaryBuckets(mergeMap)
+	global := sumCounters(buckets.pathTotals)
 
 	resp := &domain.SummaryResponse{
 		TotalRequests: global.requestCount,
@@ -115,40 +102,85 @@ func buildSummary(mergeMap map[bucketKey]counters, monitoredPaths []perfdb.Monit
 	}
 
 	currentBucket := BucketStart(time.Now().Unix())
+	resp.Paths = buildPathSummaries(buckets, monitoredPaths, currentBucket)
+	resp.Modules = buildModuleSummaries(buckets, currentBucket)
 
-	for name, total := range pathTotals {
+	return resp
+}
+
+// groupSummaryBuckets 把合并后的桶按 path/module 两个维度分别聚合成总量与分桶视图。
+func groupSummaryBuckets(mergeMap map[bucketKey]counters) summaryBuckets {
+	b := summaryBuckets{
+		pathTotals:    map[string]counters{},
+		moduleTotals:  map[string]counters{},
+		pathBuckets:   map[string]map[int64]counters{},
+		moduleBuckets: map[string]map[int64]counters{},
+	}
+	for key, c := range mergeMap {
+		switch key.dimension {
+		case "path":
+			aggMap(b.pathTotals, key.name, c)
+			addBucket(b.pathBuckets, key.name, key.bucketTs, c)
+		case "module":
+			aggMap(b.moduleTotals, key.name, c)
+			addBucket(b.moduleBuckets, key.name, key.bucketTs, c)
+		}
+	}
+	return b
+}
+
+// sumCounters 累加同组计数器的全部字段。
+func sumCounters(totals map[string]counters) counters {
+	var sum counters
+	for _, c := range totals {
+		sum.requestCount += c.requestCount
+		sum.successCount += c.successCount
+		sum.errorCount += c.errorCount
+		sum.totalLatencyMs += c.totalLatencyMs
+	}
+	return sum
+}
+
+// buildPathSummaries 生成受控路径的汇总，按请求量降序排列。
+func buildPathSummaries(b summaryBuckets, monitoredPaths []perfdb.MonitoredPath, currentBucket int64) []domain.PathSummary {
+	summaries := make([]domain.PathSummary, 0, len(b.pathTotals))
+	for name, total := range b.pathTotals {
 		if total.requestCount == 0 {
 			continue
 		}
 		if !isVisible(name, monitoredPaths) {
 			continue
 		}
-		resp.Paths = append(resp.Paths, domain.PathSummary{
+		summaries = append(summaries, domain.PathSummary{
 			Name:               name,
 			Module:             ResolveModule(name),
 			RequestCount:       total.requestCount,
 			SuccessRate:        calcRate(total.successCount, total.requestCount),
 			AvgLatencyMs:       avg(total.totalLatencyMs, total.requestCount),
-			RecentSuccessRates: recentSuccessRates(pathBuckets[name], currentBucket, 3),
+			RecentSuccessRates: recentSuccessRates(b.pathBuckets[name], currentBucket, 3),
 		})
 	}
-	sort.Slice(resp.Paths, func(i, j int) bool { return resp.Paths[i].RequestCount > resp.Paths[j].RequestCount })
+	sort.Slice(summaries, func(i, j int) bool { return summaries[i].RequestCount > summaries[j].RequestCount })
+	return summaries
+}
 
-	for name, total := range moduleTotals {
+// buildModuleSummaries 生成模块维度的汇总，按请求量降序排列。
+func buildModuleSummaries(b summaryBuckets, currentBucket int64) []domain.ModSummary {
+	summaries := make([]domain.ModSummary, 0, len(b.moduleTotals))
+	for name, total := range b.moduleTotals {
 		if total.requestCount == 0 {
 			continue
 		}
-		resp.Modules = append(resp.Modules, domain.ModSummary{
+		summaries = append(summaries, domain.ModSummary{
 			Name:               name,
 			RequestCount:       total.requestCount,
 			SuccessRate:        calcRate(total.successCount, total.requestCount),
 			AvgLatencyMs:       avg(total.totalLatencyMs, total.requestCount),
-			RecentSuccessRates: recentSuccessRates(moduleBuckets[name], currentBucket, 3),
+			RecentSuccessRates: recentSuccessRates(b.moduleBuckets[name], currentBucket, 3),
 		})
 	}
-	sort.Slice(resp.Modules, func(i, j int) bool { return resp.Modules[i].RequestCount > resp.Modules[j].RequestCount })
-
-	return resp
+	sort.Slice(summaries, func(i, j int) bool { return summaries[i].RequestCount > summaries[j].RequestCount })
+	return summaries
 }
 
 func aggMap(m map[string]counters, name string, c counters) {

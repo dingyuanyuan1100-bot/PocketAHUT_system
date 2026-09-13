@@ -72,10 +72,7 @@ func (s *Scheduler) executeTask(ctx context.Context, schedule userDB.UserTaskSch
 
 // finishTask 负责落库任务执行结果，并根据最新调度窗口计算下一次执行时间。
 func (s *Scheduler) finishTask(ctx context.Context, task *schedulerTask, success bool, runErr error) {
-	s.mu.Lock()
-	current := s.versions[task.schedule.TaskConfigID] == task.version
-	s.mu.Unlock()
-	if !current {
+	if s.isStaleTask(task) {
 		logger.SysLog(fmt.Sprintf("定时调度器: 丢弃已过期任务执行结果 task_config_id=%d", task.schedule.TaskConfigID))
 		return
 	}
@@ -91,51 +88,74 @@ func (s *Scheduler) finishTask(ctx context.Context, task *schedulerTask, success
 	finalCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 
-	now := time.Now()
 	// 以计划执行时间(而非实际完成时间)为基准计算下一次,避免执行延迟累积漂移/跳周期
 	nextRun := s.calculateNextRunAt(task.schedule, task.nextRun)
-	lastError := ""
-	if runErr != nil {
-		lastError = truncateString(runErr.Error(), 512)
-		logger.SysLog(fmt.Sprintf("定时调度器: task_config_id=%d user=%d type=%s: %v", task.schedule.TaskConfigID, task.schedule.UserID, task.schedule.TaskType, runErr))
-		// 连续失败达阈值后自动禁用任务，避免对已失效配置(解绑/系统故障)无限重试。
-		if s.maybeAutoDisable(finalCtx, task) {
-			return
-		}
+	lastError, autoDisabled := s.recordRunError(finalCtx, task, runErr)
+	if autoDisabled {
+		return
 	}
 
 	update := userDB.TaskRuntimeUpdate{
 		TaskConfigID: task.schedule.TaskConfigID,
-		LastRunAt:    now.Unix(),
+		LastRunAt:    time.Now().Unix(),
 		NextRunAt:    nextRun.Unix(),
 		Success:      success,
 		LastError:    lastError,
 	}
 	if success {
-		update.LastSuccessAt = now.Unix()
+		update.LastSuccessAt = update.LastRunAt
 	}
 
-	s.mu.Lock()
-	current = s.versions[task.schedule.TaskConfigID] == task.version
-	s.mu.Unlock()
-	if !current {
+	if s.isStaleTask(task) {
 		logger.SysLog(fmt.Sprintf("定时调度器: 丢弃已过期任务执行结果 task_config_id=%d", task.schedule.TaskConfigID))
 		return
 	}
 
-	if err := s.userTaskConfigRepo.UpdateTaskRuntimeAfterRun(finalCtx, update); err != nil {
-		// 瞬时抖动自愈:短间隔重试 2 次;仍失败则内存下次循环重试,DB 旧值由重启后 loadSchedules 兜底
-		logger.SysError(fmt.Sprintf("定时调度器: 持久化任务运行状态失败 task_config_id=%d: %v", task.schedule.TaskConfigID, err))
-		for retry := range 2 {
-			time.Sleep(100 * time.Millisecond)
-			retryErr := s.userTaskConfigRepo.UpdateTaskRuntimeAfterRun(finalCtx, update)
-			if retryErr == nil {
-				break
-			}
-			logger.SysError(fmt.Sprintf("定时调度器: 重试(%d)持久化任务运行状态仍失败 task_config_id=%d: %v", retry+1, task.schedule.TaskConfigID, retryErr))
-		}
+	s.persistTaskRuntime(finalCtx, task, update)
+	s.applyTaskState(task, update, nextRun, success, lastError)
+}
+
+// isStaleTask 判断任务版本是否已被配置刷新/删除取代。
+func (s *Scheduler) isStaleTask(task *schedulerTask) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.versions[task.schedule.TaskConfigID] != task.version
+}
+
+// recordRunError 记录本次失败信息，并在连续失败达阈值时自动禁用任务。
+// autoDisabled=true 表示任务已被禁用，调用方应放弃本次落库。
+func (s *Scheduler) recordRunError(ctx context.Context, task *schedulerTask, runErr error) (lastError string, autoDisabled bool) {
+	if runErr == nil {
+		return "", false
 	}
 
+	lastError = truncateString(runErr.Error(), 512)
+	logger.SysLog(fmt.Sprintf("定时调度器: task_config_id=%d user=%d type=%s: %v", task.schedule.TaskConfigID, task.schedule.UserID, task.schedule.TaskType, runErr))
+	// 连续失败达阈值后自动禁用任务，避免对已失效配置(解绑/系统故障)无限重试。
+	return lastError, s.maybeAutoDisable(ctx, task)
+}
+
+// persistTaskRuntime 持久化任务运行状态，瞬时抖动时短间隔重试 2 次；
+// 仍失败则内存下次循环重试，DB 旧值由重启后 loadSchedules 兜底。
+func (s *Scheduler) persistTaskRuntime(ctx context.Context, task *schedulerTask, update userDB.TaskRuntimeUpdate) {
+	err := s.userTaskConfigRepo.UpdateTaskRuntimeAfterRun(ctx, update)
+	if err == nil {
+		return
+	}
+
+	logger.SysError(fmt.Sprintf("定时调度器: 持久化任务运行状态失败 task_config_id=%d: %v", task.schedule.TaskConfigID, err))
+	for retry := range 2 {
+		time.Sleep(100 * time.Millisecond)
+		retryErr := s.userTaskConfigRepo.UpdateTaskRuntimeAfterRun(ctx, update)
+		if retryErr == nil {
+			return
+		}
+		logger.SysError(fmt.Sprintf("定时调度器: 重试(%d)持久化任务运行状态仍失败 task_config_id=%d: %v", retry+1, task.schedule.TaskConfigID, retryErr))
+	}
+}
+
+// applyTaskState 把本次执行结果写回内存中的任务快照，并按需重新入队。
+func (s *Scheduler) applyTaskState(task *schedulerTask, update userDB.TaskRuntimeUpdate, nextRun time.Time, success bool, lastError string) {
 	task.schedule.LastRunAt = update.LastRunAt
 	task.schedule.NextRunAt = nextRun.Unix()
 	if success {

@@ -223,16 +223,22 @@ func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, user
 	serviceURL := url.QueryEscape("https://vpncas.ahut.edu.cn/login?cas_login=true")
 	loginURL := fmt.Sprintf("%s/https/%s/cas/login?service=%s", vpncasDomain.VpnCasBaseURL, casHash, serviceURL)
 
-	noFollow := &http.Client{
-		Timeout:   30 * time.Second,
-		Jar:       jar,
-		Transport: c.transport,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
+	resp, err := c.postCasLogin(ctx, jar, loginURL, casLoginForm(username, password, execution))
+	if err != nil {
+		return err
 	}
+	defer resp.Body.Close()
 
-	formData := url.Values{
+	location, err := validateCasLoginResponse(resp)
+	if err != nil {
+		return err
+	}
+	return c.followCasRedirect(jar, location)
+}
+
+// casLoginForm 组装 CAS 登录表单字段。
+func casLoginForm(username, password, execution string) url.Values {
+	return url.Values{
 		"username":    {username},
 		"password":    {password},
 		"execution":   {execution},
@@ -243,10 +249,22 @@ func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, user
 		"failN":       {"0"},
 		"fpVisitorId": {"go_" + fmt.Sprintf("%d", time.Now().UnixNano())},
 	}
+}
+
+// postCasLogin 提交登录表单，不自动跟随重定向（由调用方解析 Location）。
+func (c *VpnCasClient) postCasLogin(ctx context.Context, jar *cookiejar.Jar, loginURL string, formData url.Values) (*http.Response, error) {
+	noFollow := &http.Client{
+		Timeout:   30 * time.Second,
+		Jar:       jar,
+		Transport: c.transport,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 
 	req, err := http.NewRequestWithContext(ctx, "POST", loginURL, strings.NewReader(formData.Encode()))
 	if err != nil {
-		return fmt.Errorf("创建登录请求失败: %w", err)
+		return nil, fmt.Errorf("创建登录请求失败: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("User-Agent", constants.UA)
@@ -255,25 +273,33 @@ func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, user
 
 	resp, err := noFollow.Do(req)
 	if err != nil {
-		return fmt.Errorf("登录请求失败: %w", err)
+		return nil, fmt.Errorf("登录请求失败: %w", err)
 	}
-	defer resp.Body.Close()
+	return resp, nil
+}
 
+// validateCasLoginResponse 校验登录响应是否带回 ticket Location；
+// 否则按验证码 / 上游错误信息 / 通用失败依次返回。
+func validateCasLoginResponse(resp *http.Response) (string, error) {
 	location := resp.Header.Get("Location")
-	if !strings.Contains(location, "ticket=") {
-		body, _ := io.ReadAll(resp.Body)
-
-		// 检查是否因为验证码导致失败
-		if vpncasParser.IsCaptchaVisible(body) {
-			return vpncasDomain.ErrCaptchaRequired
-		}
-
-		if msg := vpncasParser.ParseLoginError(body); msg != "" {
-			return fmt.Errorf("CAS 登录失败: %s", msg)
-		}
-		return errors.New("CAS 登录失败，请检查账号密码")
+	if strings.Contains(location, "ticket=") {
+		return location, nil
 	}
 
+	body, _ := io.ReadAll(resp.Body)
+
+	// 检查是否因为验证码导致失败
+	if vpncasParser.IsCaptchaVisible(body) {
+		return "", vpncasDomain.ErrCaptchaRequired
+	}
+	if msg := vpncasParser.ParseLoginError(body); msg != "" {
+		return "", fmt.Errorf("CAS 登录失败: %s", msg)
+	}
+	return "", errors.New("CAS 登录失败，请检查账号密码")
+}
+
+// followCasRedirect 跟随 CAS 登录后的重定向链，并在结束后确认已拿到 VPN ticket cookie。
+func (c *VpnCasClient) followCasRedirect(jar *cookiejar.Jar, location string) error {
 	follow := &http.Client{
 		Timeout:   30 * time.Second,
 		Jar:       jar,

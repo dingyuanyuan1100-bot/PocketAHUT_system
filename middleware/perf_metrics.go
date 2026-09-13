@@ -46,43 +46,49 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, svc *perfapp.Service, shut
 
 		// 错误记录：所有不被 Skip 的路径的 HTTP 4xx/5xx 都写入去重缓存
 		if status >= 400 {
-			errMsg := extractErrorMsg(c, status, bw.body.String())
-			errCode := extractErrorCode(c, status)
-			errCache.Add(errorRecord{
-				Path:         path,
-				Method:       c.Request.Method,
-				StatusCode:   status,
-				ErrorCode:    errCode,
-				ErrorMessage: errMsg,
-				DurationMs:   latencyMs,
-				RequestID:    c.GetString(constants.RequestIDKey),
-				UserID:       GetUserID(c),
-				ClientIP:     c.ClientIP(),
-			})
+			recordDedupError(errCache, c, bw.body.String(), path, status, latencyMs)
 		}
 
 		// 性能采样：仅受控路径写入 Redis（缓存由 service 统一管理，DB 异常时保留上次有效值）
 		if !perfapp.IsPathMonitored(path, svc.GetMonitoredPaths()) {
 			return
 		}
+		samplePerf(sem, redisRepo, path, status, latencyMs)
+	}
+}
 
-		bt := perfapp.BucketStart(time.Now().Unix())
-		success := status < 400
-		isErr := status >= 400
+// recordDedupError 把一次 HTTP 4xx/5xx 错误写入去重缓存。
+func recordDedupError(errCache *ErrorDedupCache, c *gin.Context, body, path string, status int, latencyMs int64) {
+	errCache.Add(errorRecord{
+		Path:         path,
+		Method:       c.Request.Method,
+		StatusCode:   status,
+		ErrorCode:    extractErrorCode(c, status),
+		ErrorMessage: extractErrorMsg(c, status, body),
+		DurationMs:   latencyMs,
+		RequestID:    c.GetString(constants.RequestIDKey),
+		UserID:       GetUserID(c),
+		ClientIP:     c.ClientIP(),
+	})
+}
 
-		select {
-		case sem <- struct{}{}:
-			gopool.Go(func() {
-				defer func() { <-sem }()
-				// 使用 context.Background() 而非 c.Request.Context()，
-				// 因为该 goroutine 在请求结束后才执行，请求的 context 已被取消。
-				ctx := context.Background()
-				redisRepo.RecordSample(ctx, "path", path, bt, success, isErr, latencyMs)
-				if module := perfapp.ResolveModule(path); module != "" {
-					redisRepo.RecordSample(ctx, "module", module, bt, success, isErr, latencyMs)
-				}
-			})
-		default:
-		}
+// samplePerf 在并发上限内异步写入一次性能采样；并发已满时直接丢弃本次采样。
+// 使用 context.Background() 而非 c.Request.Context()：该 goroutine 在请求结束后才执行，
+// 请求的 context 已被取消。
+func samplePerf(sem chan struct{}, redisRepo *perfredis.Repo, path string, status int, latencyMs int64) {
+	select {
+	case sem <- struct{}{}:
+		gopool.Go(func() {
+			defer func() { <-sem }()
+			ctx := context.Background()
+			bt := perfapp.BucketStart(time.Now().Unix())
+			success := status < 400
+			isErr := status >= 400
+			redisRepo.RecordSample(ctx, "path", path, bt, success, isErr, latencyMs)
+			if module := perfapp.ResolveModule(path); module != "" {
+				redisRepo.RecordSample(ctx, "module", module, bt, success, isErr, latencyMs)
+			}
+		})
+	default:
 	}
 }

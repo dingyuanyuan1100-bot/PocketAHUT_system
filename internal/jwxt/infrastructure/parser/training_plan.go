@@ -8,6 +8,27 @@ import (
 	"github.com/domye/campus/internal/jwxt/domain"
 )
 
+// resolveCourseSystem 解析本行所属的课程体系。
+// 只有完整行（16 TD，offset==0）才带课程体系列；带 rowspan 的行沿用上一行的值。
+func resolveCourseSystem(tds *goquery.Selection, offset int, currentSystem string) string {
+	if offset != 0 {
+		return currentSystem
+	}
+	systemText := getText(tds.Eq(0))
+	if systemText == "" {
+		return currentSystem
+	}
+
+	// 去除 (应修 X / 已修 Y) 后缀
+	if before, _, ok := strings.Cut(systemText, "(应修"); ok {
+		return strings.TrimSpace(before)
+	}
+	if before, _, ok := strings.Cut(systemText, "（应修"); ok {
+		return strings.TrimSpace(before)
+	}
+	return systemText
+}
+
 // ParserTrainingPlanBytes 解析培养方案 HTML 表格 bytes，返回课程条目列表
 // 注意：带 rowspan 的课程体系列在后续行中不存在，需根据 TD 数量判断偏移
 func ParserTrainingPlanBytes(body []byte) ([]domain.JwxtTrainingPlanItem, error) {
@@ -45,19 +66,7 @@ func ParserTrainingPlanBytes(body []byte) ([]domain.JwxtTrainingPlanItem, error)
 			offset = -1
 		}
 
-		// 只有完整行（16TD）才包含课程体系列
-		if offset == 0 {
-			systemText := getText(tds.Eq(0))
-			if systemText != "" {
-				// 去除 (应修 X / 已修 Y) 后缀
-				if idx := strings.Index(systemText, "(应修"); idx != -1 {
-					systemText = strings.TrimSpace(systemText[:idx])
-				} else if idx := strings.Index(systemText, "（应修"); idx != -1 {
-					systemText = strings.TrimSpace(systemText[:idx])
-				}
-				currentSystem = systemText
-			}
-		}
+		currentSystem = resolveCourseSystem(tds, offset, currentSystem)
 
 		// 字段映射（偏移后）：
 		// 16TD: 0=课程体系 1=选课组 2=课程编号 3=课程名称 4=完成情况 5=课程性质 6=课程属性 7=学分 ... 14=总学时 15=开设学期

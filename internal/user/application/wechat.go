@@ -33,25 +33,9 @@ func (s *Service) WeChatLogin(ctx context.Context, code, ip, userAgent string) (
 
 	if err != nil {
 		isNew = true
-
-		hash := fmt.Sprintf("%x", sha256.Sum256([]byte(session.OpenID)))[:12]
-		baseUsername := "wx_" + hash
-		username := baseUsername
-
-		for retry := range 4 {
-			user = &userDB.User{
-				Username: username,
-				WeChatID: &session.OpenID,
-				Password: nil,
-			}
-			createErr := s.userRepo.CreateUser(ctx, user)
-			if createErr == nil {
-				break
-			}
-			if !isDuplicateKeyError(createErr) || retry == 3 {
-				return nil, fmt.Errorf("创建用户失败: %w", createErr)
-			}
-			username = baseUsername + "_" + strutil.GetRandomString(4)
+		user, err = s.createWeChatUser(ctx, session.OpenID)
+		if err != nil {
+			return nil, err
 		}
 	}
 
@@ -84,6 +68,32 @@ func (s *Service) WeChatLogin(ctx context.Context, code, ip, userAgent string) (
 		UserInfo:     toUserVO(user),
 		IsNew:        isNew,
 	}, nil
+}
+
+// createWeChatUser 通过微信 openid 自动注册用户；用户名冲突时追加随机后缀重试。
+// 用户名由 openid 的 SHA-256 前 12 位派生，保证同一 openid 可重现且不易碰撞。
+func (s *Service) createWeChatUser(ctx context.Context, openID string) (*userDB.User, error) {
+	hash := fmt.Sprintf("%x", sha256.Sum256([]byte(openID)))[:12]
+	baseUsername := "wx_" + hash
+	username := baseUsername
+
+	for retry := range 4 {
+		user := &userDB.User{
+			Username: username,
+			WeChatID: &openID,
+			Password: nil,
+		}
+		createErr := s.userRepo.CreateUser(ctx, user)
+		if createErr == nil {
+			return user, nil
+		}
+		if !isDuplicateKeyError(createErr) || retry == 3 {
+			return nil, fmt.Errorf("创建用户失败: %w", createErr)
+		}
+		username = baseUsername + "_" + strutil.GetRandomString(4)
+	}
+
+	return nil, fmt.Errorf("创建用户失败: 用户名冲突重试耗尽")
 }
 
 // BindWeChat binds a WeChat account to an existing user.

@@ -79,6 +79,7 @@ func (l *Logger) Push(v any) {
 	}
 }
 
+//nolint:gocognit,cyclop,funlen // 日志批处理主循环：状态（缓冲、计时、锁）在迭代间共享，拆成子函数只会把状态改成显式参数传递，可读性反而下降。
 func (l *Logger) worker() {
 	defer l.wg.Done()
 

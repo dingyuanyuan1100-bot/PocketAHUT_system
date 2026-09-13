@@ -229,27 +229,17 @@ func (s *Service) Pay(ctx context.Context, userID, headerToken string, req *PayR
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取计费选项失败", err)
 	}
-	var option *wiseDomain.QuoteOption
-	for i := range quote.Options {
-		if quote.Options[i].Index == req.OptionIndex && quote.Options[i].Active {
-			option = &quote.Options[i]
-			break
-		}
-	}
-	if option == nil {
-		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的计费选项")
-	}
 
-	payTypeCode := wiseDomain.PayTypeYKT
-	if req.PayType == "alipay" {
-		payTypeCode = wiseDomain.PayTypeAlipay
+	option, appErr := findQuoteOption(quote, req.OptionIndex)
+	if appErr != nil {
+		return nil, appErr
 	}
 
 	startReq := &wiseDomain.StartOrderRequest{
 		Pos:         wiseDomain.StartOrderPos{ID: req.PosID},
 		Option:      *option,
 		OptionIndex: option.Index,
-		Type:        payTypeCode,
+		Type:        resolvePayTypeCode(req.PayType),
 		NToken:      "",
 		PYPON:       false,
 		WashSelect: wiseDomain.WashSelect{
@@ -269,6 +259,24 @@ func (s *Service) Pay(ctx context.Context, userID, headerToken string, req *PayR
 		return nil, apperror.WrapUpstreamOutcome("发起支付失败", err)
 	}
 	return &PayResult{Serial: resp.Serial}, nil
+}
+
+// findQuoteOption 在计费选项中按索引查找可用项；未找到返回 INVALID_PARAM。
+func findQuoteOption(quote *wiseDomain.QuoteResponse, optionIndex int) (*wiseDomain.QuoteOption, *apperror.AppError) {
+	for i := range quote.Options {
+		if quote.Options[i].Index == optionIndex && quote.Options[i].Active {
+			return &quote.Options[i], nil
+		}
+	}
+	return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "无效的计费选项")
+}
+
+// resolvePayTypeCode 把业务支付方式映射为平台支付类型码（默认一卡通）。
+func resolvePayTypeCode(payType string) int {
+	if payType == "alipay" {
+		return wiseDomain.PayTypeAlipay
+	}
+	return wiseDomain.PayTypeYKT
 }
 
 // OrderVO 订单 VO

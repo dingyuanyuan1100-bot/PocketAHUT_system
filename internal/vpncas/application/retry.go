@@ -31,13 +31,10 @@ func (s *Service) Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error
 			// 重试退避: 200ms → 400ms → 800ms → 1.6s，首次请求不等待
 			time.Sleep(session.BackoffDelay(i, 200*time.Millisecond))
 		}
-		vpnCookies := cookies
-		if vpnCookies == nil {
-			var err error
-			vpnCookies, err = s.EnsureSession(ctx, req.UserID, req.VpnUser, req.VpnPass)
-			if err != nil {
-				return nil, err
-			}
+
+		vpnCookies, err := s.resolveVPNCookies(ctx, cookies, req)
+		if err != nil {
+			return nil, err
 		}
 
 		body, err := s.vpnClient.ProxyRequest(ctx, req.Method, req.URL, vpnCookies, req.FormBody, req.Headers)
@@ -56,26 +53,45 @@ func (s *Service) Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error
 
 		// 业务侧 session 过期：调用方提供的重登回调
 		if req.IsExpired != nil && req.IsExpired(body) {
-			if req.ReLogin == nil {
-				return nil, apperror.NewAppError(apperror.ErrCodeInternal, "session 过期但未提供重登回调")
-			}
-			freshCookies, err := req.ReLogin(ctx)
+			cookies, err = s.handleExpiredSession(ctx, vpnCookies, req)
 			if err != nil {
 				return nil, err
 			}
-			// ReLogin 返回含业务会话的合并 cookies。显式持久化到用户条目，
-			// 下一轮用合并后的 cookies 继续；不依赖 ReLogin 内部的隐式持久化副作用。
-			if len(freshCookies) > 0 {
-				if err := s.SaveCookiesWithCode(ctx, req.UserID, extSysUserCache.VpnCasSysCode, freshCookies); err != nil {
-					return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "保存重登会话失败", err)
-				}
-				maps.Copy(vpnCookies, freshCookies)
-			}
-			cookies = vpnCookies
 			continue
 		}
 
 		return body, nil
 	}
 	return nil, apperror.NewAppError(apperror.ErrCodeUnauthorized, "登录凭证异常，请重新绑定教务系统")
+}
+
+// resolveVPNCookies 返回本轮可用的 VPN cookies：调用方已传入则直接使用，
+// 否则走 EnsureSession 取新凭证（不残留上一轮的过期 cookies）。
+func (s *Service) resolveVPNCookies(ctx context.Context, cookies map[string]string, req VpnProxyRequest) (map[string]string, error) {
+	if cookies != nil {
+		return cookies, nil
+	}
+	return s.EnsureSession(ctx, req.UserID, req.VpnUser, req.VpnPass)
+}
+
+// handleExpiredSession 走调用方提供的重登回调，并把合并后的 cookies 显式持久化，
+// 供下一轮请求继续使用（不依赖 ReLogin 内部的隐式持久化副作用）。
+func (s *Service) handleExpiredSession(ctx context.Context, vpnCookies map[string]string, req VpnProxyRequest) (map[string]string, error) {
+	if req.ReLogin == nil {
+		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "session 过期但未提供重登回调")
+	}
+
+	freshCookies, err := req.ReLogin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(freshCookies) == 0 {
+		return vpnCookies, nil
+	}
+
+	if err := s.SaveCookiesWithCode(ctx, req.UserID, extSysUserCache.VpnCasSysCode, freshCookies); err != nil {
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "保存重登会话失败", err)
+	}
+	maps.Copy(vpnCookies, freshCookies)
+	return vpnCookies, nil
 }

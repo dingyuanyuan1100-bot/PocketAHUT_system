@@ -17,22 +17,14 @@ func (s *Scheduler) executeElectricity(ctx context.Context, cfg userDB.UserTaskS
 	}
 
 	// 阈值已由调度投影(LEFT JOIN 配置表)携带,无需每次执行再查库
-	airThreshold := s.airThreshold
-	roomThreshold := s.roomThreshold
-	if cfg.AirRemindThreshold != nil {
-		airThreshold = *cfg.AirRemindThreshold
-	}
-	if cfg.RoomRemindThreshold != nil {
-		roomThreshold = *cfg.RoomRemindThreshold
-	}
-
+	airThreshold, roomThreshold := s.resolveElectricityThresholds(cfg)
 	if balance.AirRemainAmp > airThreshold && balance.RoomRemainAmp > roomThreshold {
 		return nil
 	}
 
-	user, err := s.userRepo.GetUserByID(ctx, fmt.Sprintf("%d", cfg.UserID))
-	if err != nil || user.Email == nil || *user.Email == "" {
-		return fmt.Errorf("用户无邮箱")
+	user, err := s.resolveNotifiableUser(ctx, fmt.Sprintf("%d", cfg.UserID))
+	if err != nil {
+		return err
 	}
 
 	dorm, err := s.dormRepo.GetDormBindingByUserID(ctx, cfg.UserID)
@@ -49,4 +41,16 @@ func (s *Scheduler) executeElectricity(ctx context.Context, cfg userDB.UserTaskS
 		return fmt.Errorf("邮件发送失败: %w", err)
 	}
 	return nil
+}
+
+// resolveElectricityThresholds 解析电费提醒阈值：优先取任务级配置，否则回退全局默认。
+func (s *Scheduler) resolveElectricityThresholds(cfg userDB.UserTaskSchedule) (air, room float64) {
+	air, room = s.airThreshold, s.roomThreshold
+	if cfg.AirRemindThreshold != nil {
+		air = *cfg.AirRemindThreshold
+	}
+	if cfg.RoomRemindThreshold != nil {
+		room = *cfg.RoomRemindThreshold
+	}
+	return air, room
 }

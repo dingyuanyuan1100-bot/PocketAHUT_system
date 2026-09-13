@@ -48,59 +48,83 @@ func gradeHash(grades []jwxtApp.JwxtGradeResponse) string {
 	return hex.EncodeToString(h[:])
 }
 
+// errUserNoEmail 表示用户未配置收件邮箱，任务无法投递通知。
+var errUserNoEmail = errors.New("用户无邮箱")
+
+// resolveNotifiableUser 读取用户并校验收件邮箱可用。
+func (s *Scheduler) resolveNotifiableUser(ctx context.Context, uid string) (*userDB.User, error) {
+	user, err := s.userRepo.GetUserByID(ctx, uid)
+	if err != nil || user == nil || user.Email == nil || *user.Email == "" {
+		return nil, errUserNoEmail
+	}
+	return user, nil
+}
+
 func (s *Scheduler) executeGrade(ctx context.Context, cfg userDB.UserTaskSchedule) error {
 	uid := fmt.Sprintf("%d", cfg.UserID)
+	semester := timeutil.GetCurrentSemester()
 
-	// 教务请求超时控制：防止因教务系统无响应导致 goroutine 泄漏，与 client 层统一超时
-	reqCtx, cancel := context.WithTimeout(ctx, httputil.DefaultHTTPTimeout)
-	defer cancel()
-
-	grades, err := s.jwxtService.GetJwxtGradesWithPlan(reqCtx, uid, jwxtApp.JwxtGradeQueryRequest{
-		Semester: timeutil.GetCurrentSemester(),
-	})
+	grades, err := s.fetchGrades(ctx, uid, semester)
 	if err != nil {
-		var appErr *apperror.AppError
-		if errors.As(err, &appErr) {
-			return appErr
-		}
-		return fmt.Errorf("成绩查询失败: %w", err)
+		return err
 	}
 
 	hash := gradeHash(grades)
 	cacheKey := fmt.Sprintf("task:grade:snapshot:%d", cfg.UserID)
 	oldHash, err := s.cacheRepo.Get(ctx, cacheKey)
 	if err != nil {
-		if s.cacheRepo.IsNil(err) {
-			if err := s.cacheRepo.Set(ctx, cacheKey, hash, 180*24*3600); err != nil {
-				return fmt.Errorf("成绩快照写入失败: %w", err)
-			}
-			return nil
+		if !s.cacheRepo.IsNil(err) {
+			return fmt.Errorf("读取成绩缓存失败: %w", err)
 		}
-		return fmt.Errorf("读取成绩缓存失败: %w", err)
+		// 首次执行：只落快照、不发通知，避免给新用户补发历史成绩邮件。
+		return s.saveGradeSnapshot(ctx, cacheKey, hash)
 	}
 
 	if oldHash == hash {
 		return nil
 	}
 
-	user, err := s.userRepo.GetUserByID(ctx, uid)
-	if err != nil || user.Email == nil || *user.Email == "" {
-		return fmt.Errorf("用户无邮箱")
+	user, err := s.resolveNotifiableUser(ctx, uid)
+	if err != nil {
+		return err
 	}
 
 	if err := s.mailGW.Send(ctx, mail.Message{
 		To:          []string{*user.Email},
 		Subject:     "口袋安工大 · 成绩更新提醒",
-		Body:        s.renderGradeBody(user, grades, timeutil.GetCurrentSemester()),
+		Body:        s.renderGradeBody(user, grades, semester),
 		ContentType: "text/html",
 	}); err != nil {
 		return fmt.Errorf("邮件发送失败: %w", err)
 	}
 
 	// 只有通知成功后才提交新快照；投递失败时保留旧 hash，让下一次调度继续重试。
+	return s.saveGradeSnapshot(ctx, cacheKey, hash)
+}
+
+// fetchGrades 带超时地查询成绩，apperror 原样透传。
+func (s *Scheduler) fetchGrades(ctx context.Context, uid, semester string) ([]jwxtApp.JwxtGradeResponse, error) {
+	// 教务请求超时控制：防止因教务系统无响应导致 goroutine 泄漏，与 client 层统一超时
+	reqCtx, cancel := context.WithTimeout(ctx, httputil.DefaultHTTPTimeout)
+	defer cancel()
+
+	grades, err := s.jwxtService.GetJwxtGradesWithPlan(reqCtx, uid, jwxtApp.JwxtGradeQueryRequest{
+		Semester: semester,
+	})
+	if err != nil {
+		var appErr *apperror.AppError
+		if errors.As(err, &appErr) {
+			return nil, appErr
+		}
+		return nil, fmt.Errorf("成绩查询失败: %w", err)
+	}
+	return grades, nil
+}
+
+// saveGradeSnapshot 写入成绩快照。
+func (s *Scheduler) saveGradeSnapshot(ctx context.Context, cacheKey, hash string) error {
 	if err := s.cacheRepo.Set(ctx, cacheKey, hash, 180*24*3600); err != nil {
 		return fmt.Errorf("成绩快照写入失败: %w", err)
 	}
-
 	return nil
 }

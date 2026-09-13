@@ -52,7 +52,7 @@ var releasePlatforms = []targetPlatform{
 }
 
 // main 解析构建目标并分发到对应的构建任务。
-//nolint:cyclop // CLI 子命令分发表：复杂度等于子命令数量，改写为 map 会让 help/default 等异构分支变得不直观。
+//nolint:cyclop,funlen // CLI 子命令分发表：复杂度与语句数都等于子命令数量，改写为 map 会让 help/default 等异构分支变得不直观。
 func main() {
 	if len(os.Args) < 2 {
 		printHelp()
