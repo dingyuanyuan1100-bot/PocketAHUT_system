@@ -15,6 +15,9 @@ import (
 
 // SetRouter 注册全局路由。
 func SetRouter(router *gin.Engine, registrants []Registrant, adminFS *httputil.CompressedEmbedFS, statusFS *httputil.CompressedEmbedFS) {
+	// 最先注册：内部构建产物（内容哈希文件名）加长缓存，覆盖后续注册的全部路由与 NoRoute。
+	router.Use(cacheImmutableAssets())
+
 	// API 文档 (Coco)
 	docsRouter := coco.New("docs/swagger.json",
 		coco.Title("Campus API 文档"),
@@ -65,6 +68,30 @@ func SetRouter(router *gin.Engine, registrants []Registrant, adminFS *httputil.C
 func isAPIPath(uri string) bool {
 	for _, prefix := range []string{"/admin/", "/api/", "/campus-map/", "/docs", "/status"} {
 		if strings.HasPrefix(uri, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// immutableAssetsPrefixes 构建产物目录：文件名含内容哈希，内容变则 URL 变，可安全长缓存。
+var immutableAssetsPrefixes = []string{"/assets/", "/status/assets/"}
+
+// cacheImmutableAssets 给带内容哈希的构建产物加 immutable 长缓存。
+// 这些文件此前无任何 Cache-Control，浏览器每次访问都重新下载（index.html 已单独设 no-cache）。
+func cacheImmutableAssets() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if isImmutableAssetPath(c.Request.URL.Path) {
+			c.Header("Cache-Control", "public, max-age=31536000, immutable")
+		}
+		c.Next()
+	}
+}
+
+// isImmutableAssetPath 判断请求路径是否为带哈希的构建产物。
+func isImmutableAssetPath(path string) bool {
+	for _, prefix := range immutableAssetsPrefixes {
+		if strings.HasPrefix(path, prefix) {
 			return true
 		}
 	}

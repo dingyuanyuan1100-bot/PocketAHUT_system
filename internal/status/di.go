@@ -9,5 +9,6 @@ import (
 type Module struct{}
 
 func (m Module) Register(ctx *di.Context) []router.Registrant {
-	return []router.Registrant{statusIF.Provide(ctx.Shutdown, ctx.Repos.Log)}
+	registerCleanup := func(done <-chan struct{}) { ctx.Background.Register("status_log_cleanup", done) }
+	return []router.Registrant{statusIF.Provide(ctx.Shutdown, ctx.Repos.Log, registerCleanup)}
 }

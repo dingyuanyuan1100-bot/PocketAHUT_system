@@ -2,6 +2,7 @@ package dbutil
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -62,4 +63,23 @@ func TestFirstRecord_DBError(t *testing.T) {
 	_, err := FirstRecord[widget](db)
 	require.ErrorIs(t, err, boom)
 	require.NotErrorIs(t, err, ErrNotFound)
+}
+
+// TestIsNotFoundAcceptsBothSentinels 业务层判定「记录不存在」必须同时接受两个哨兵：
+// ErrNotFound（FirstRecord 契约）与 gorm.ErrRecordNotFound（历史裸 First 路径）。
+func TestIsNotFoundAcceptsBothSentinels(t *testing.T) {
+	require.True(t, IsNotFound(ErrNotFound), "FirstRecord 哨兵应命中")
+	require.True(t, IsNotFound(gorm.ErrRecordNotFound), "裸 gorm 哨兵应命中（过渡期兼容）")
+	require.True(t, IsNotFound(fmt.Errorf("查询用户失败: %w", ErrNotFound)), "包装后应命中")
+	require.False(t, IsNotFound(nil))
+	require.False(t, IsNotFound(errors.New("connection refused")))
+}
+
+// TestIsDuplicateKey 唯一约束冲突判定：ORM 哨兵与驱动文案都识别。
+func TestIsDuplicateKey(t *testing.T) {
+	require.True(t, IsDuplicateKey(gorm.ErrDuplicatedKey))
+	require.True(t, IsDuplicateKey(errors.New(`ERROR: duplicate key value violates unique constraint "users_username_key" (SQLSTATE 23505)`)))
+	require.True(t, IsDuplicateKey(errors.New("Error 1062: Duplicate entry 'a' for key 'username'")))
+	require.False(t, IsDuplicateKey(nil))
+	require.False(t, IsDuplicateKey(errors.New("connection refused")))
 }

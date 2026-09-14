@@ -17,10 +17,12 @@ type Context struct {
 	Redis         *redis.Client
 	Config        *config.Config
 	Shutdown      chan struct{}
-	SchedulerDone <-chan struct{}
 	ClientFactory *client.ClientFactory
-	Templates     Templates
-	Recorder      shared.Recorder
+
+	// Background 后台循环退出登记表：模块启动长期循环时登记，关闭时由 main 统一等待。
+	Background *BackgroundWorkers
+	Templates  Templates
+	Recorder   shared.Recorder
 
 	// Shared repos (constructed once, consumed by modules)
 	Repos *Repositories
@@ -52,9 +54,9 @@ type Input struct {
 
 // Result of DI initialization.
 type Result struct {
-	Registrants   []router.Registrant
-	Recorder      shared.Recorder
-	SchedulerDone <-chan struct{}
+	Registrants []router.Registrant
+	Recorder    shared.Recorder
+	Background  *BackgroundWorkers
 }
 
 // Module is one explicitly composed production capability.

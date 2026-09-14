@@ -7,8 +7,16 @@ import (
 	logDB "github.com/domye/campus/storage/database/log"
 )
 
-func Provide(shutdown chan struct{}, logRepo *logDB.LogRepo) router.Registrant {
+// Provide 装配监控模块；onCleanupDone 用于登记日志清理协程的退出信号（可为 nil）。
+func Provide(shutdown chan struct{}, logRepo *logDB.LogRepo, onCleanupDone func(<-chan struct{})) router.Registrant {
 	svc := application.NewService(logRepo)
-	gopool.Go(func() { svc.StartCleanup(shutdown) })
+	done := make(chan struct{})
+	if onCleanupDone != nil {
+		onCleanupDone(done)
+	}
+	gopool.Go(func() {
+		defer close(done)
+		svc.StartCleanup(shutdown)
+	})
 	return RegisterRoutes(NewHandler(svc))
 }

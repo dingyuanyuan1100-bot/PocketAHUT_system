@@ -200,3 +200,32 @@ func TestValidateConfigRequiresDormBasicAuth(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "dorm.basic_auth")
 }
+
+// TestDatabaseAutoMigrateDefaultsToEnabled 未配置 auto_migrate 时视为启用（保持既有行为）。
+func TestDatabaseAutoMigrateDefaultsToEnabled(t *testing.T) {
+	var cfg Config
+	applyDefaults(&cfg)
+
+	require.NotNil(t, cfg.Database.AutoMigrate)
+	require.True(t, cfg.Database.AutoMigrateEnabled())
+}
+
+// TestDatabaseAutoMigrateCanBeDisabled 显式关闭后不得被默认值覆盖。
+func TestDatabaseAutoMigrateCanBeDisabled(t *testing.T) {
+	disabled := false
+	cfg := Config{Database: DatabaseConfig{AutoMigrate: &disabled}}
+	applyDefaults(&cfg)
+
+	require.False(t, cfg.Database.AutoMigrateEnabled())
+}
+
+// TestTrustedProxiesNormalized 代理列表去空白并丢弃空项，全空视为未配置。
+func TestTrustedProxiesNormalized(t *testing.T) {
+	cfg := Config{App: AppConfig{TrustedProxies: []string{" 127.0.0.1/32 ", "", "  "}}}
+	normalizeStringFields(&cfg)
+	require.Equal(t, []string{"127.0.0.1/32"}, cfg.App.TrustedProxies)
+
+	empty := Config{App: AppConfig{TrustedProxies: []string{"", " "}}}
+	normalizeStringFields(&empty)
+	require.Nil(t, empty.App.TrustedProxies)
+}

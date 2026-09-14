@@ -36,6 +36,9 @@ type AppConfig struct {
 	LogDir        string `toml:"log_dir"`
 	Debug         bool   `toml:"debug"`
 	Timezone      string `toml:"timezone"`
+	// TrustedProxies 可信反向代理 CIDR/IP 列表：X-Forwarded-For 仅当请求来自这些地址时才被采信。
+	// 留空表示不信任任何代理（限流与审计 IP 取 TCP 对端地址）。
+	TrustedProxies []string `toml:"trusted_proxies"`
 }
 
 type AuthConfig struct {
@@ -48,12 +51,20 @@ type DormConfig struct {
 	BasicAuth string `toml:"basic_auth"`
 }
 
+// AutoMigrateEnabled 返回是否启用启动期 schema 自动迁移（未配置时视为启用，保持既有行为）。
+func (c DatabaseConfig) AutoMigrateEnabled() bool {
+	return c.AutoMigrate == nil || *c.AutoMigrate
+}
+
 type DatabaseConfig struct {
 	DSN                   string `toml:"dsn"`
 	MaxIdleConns          int    `toml:"max_idle_conns"`
 	MaxOpenConns          int    `toml:"max_open_conns"`
 	MaxLifetime           int    `toml:"max_lifetime"`
 	SysPasswordEncryptKey string `toml:"sys_password_encrypt_key"`
+	// AutoMigrate 是否在启动时执行 schema 自动迁移（默认 true，保持既有行为）。
+	// 关闭后 DDL 由外部版本化迁移工具负责，进程不再做任何 schema 变更。
+	AutoMigrate *bool `toml:"auto_migrate"`
 }
 
 type RedisConfig struct {

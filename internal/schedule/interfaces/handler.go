@@ -1,15 +1,14 @@
 package interfaces
 
 import (
-	"errors"
 	"github.com/domye/campus/internal/schedule/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
 )
 
 // Handler 定时任务 HTTP 处理器
@@ -143,7 +142,7 @@ func (h *Handler) DeleteTask(c *gin.Context) {
 	}
 
 	cfg, err := h.taskConfigSvc.GetTaskConfig(c.Request.Context(), userID, taskType)
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+	if err != nil && !dbutil.IsNotFound(err) {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "删除失败"))
 		return
 	}

@@ -2,13 +2,12 @@ package application
 
 import (
 	"context"
-	"errors"
+	"github.com/domye/campus/pkg/dbutil"
 	"strings"
 	"time"
 
 	"github.com/domye/campus/pkg/apperror"
 	calendarDB "github.com/domye/campus/storage/database/calendar"
-	"gorm.io/gorm"
 )
 
 // dateLayout 校历日期格式（ISO，字典序=时间序）
@@ -65,7 +64,7 @@ func (s *Service) Save(ctx context.Context, req *SaveEventRequest) (*CalendarVO,
 // Delete 删除活动；记录不存在时返回 ErrCodeNotFound
 func (s *Service) Delete(ctx context.Context, id int) error {
 	err := s.dbRepo.Delete(ctx, id)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if dbutil.IsNotFound(err) {
 		return apperror.NewAppError(apperror.ErrCodeNotFound, "校历活动不存在")
 	}
 	return err

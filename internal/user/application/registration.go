@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"github.com/domye/campus/pkg/dbutil"
 	"strconv"
 	"strings"
 
@@ -13,15 +14,10 @@ import (
 	"github.com/domye/campus/pkg/password"
 	"github.com/domye/campus/pkg/strutil"
 	userDB "github.com/domye/campus/storage/database/user"
-	"gorm.io/gorm"
 )
 
 func isDuplicateKeyError(err error) bool {
-	if errors.Is(err, gorm.ErrDuplicatedKey) {
-		return true
-	}
-	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "duplicate") || strings.Contains(msg, "1062") || strings.Contains(msg, "unique constraint")
+	return dbutil.IsDuplicateKey(err)
 }
 
 // verificationFailure preserves expected user-facing verification failures while
@@ -63,7 +59,7 @@ func (s *Service) Register(ctx context.Context, req *domain.RegisterRequest, ip,
 			switch {
 			case emailErr == nil:
 				return nil, apperror.NewAppError(apperror.ErrCodeBadRequest, "邮箱已被注册")
-			case errors.Is(emailErr, gorm.ErrRecordNotFound):
+			case dbutil.IsNotFound(emailErr):
 				return nil, apperror.NewAppError(apperror.ErrCodeBadRequest, "用户名已存在")
 			default:
 				return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "检查邮箱占用状态失败", emailErr)
@@ -105,7 +101,7 @@ func (s *Service) EmailLogin(ctx context.Context, req *domain.EmailLoginRequest,
 
 	user, err := s.userRepo.GetUserByEmail(ctx, normalizedEmail)
 	if err != nil {
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
+		if !dbutil.IsNotFound(err) {
 			return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "查询用户失败", err)
 		}
 		user = nil
@@ -164,7 +160,7 @@ func (s *Service) resolveUserByAccount(ctx context.Context, account, plainPasswo
 	}
 
 	if err != nil {
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
+		if !dbutil.IsNotFound(err) {
 			return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "查询用户失败", err)
 		}
 		return nil, apperror.NewAppError(apperror.ErrCodeLoginFailed, "用户名或密码错误")

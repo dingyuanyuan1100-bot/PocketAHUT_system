@@ -11,7 +11,6 @@ import (
 	"time"
 
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
-	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/password"
 )
@@ -23,8 +22,8 @@ type DormClient struct {
 
 // NewDormClient 初始化 dorm 客户端
 func NewDormClient(transport *http.Transport, proxyURL, basicAuth string) DormClient {
-	httpClient := httputil.NewRestyClient(constants.DormBaseURL, transport, proxyURL, map[string]string{
-		"User-Agent": constants.UA,
+	httpClient := httputil.NewRestyClient(DormBaseURL, transport, proxyURL, map[string]string{
+		"User-Agent": UA,
 	}).OnBeforeRequest(httputil.InjectForgedIPHeaders())
 
 	return DormClient{BaseClient: NewBaseClient(httpClient), basicAuth: basicAuth}

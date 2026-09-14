@@ -9,7 +9,7 @@ import (
 	userDomain "github.com/domye/campus/internal/user/domain"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/constants"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // buildBinders 按 sysCode 组装各模块的外部系统绑定能力，统一为 userDomain.SystemBinder。
@@ -21,10 +21,10 @@ func buildBinders(
 	vpnCasSvc *vpncasApp.Service,
 ) map[string]userDomain.SystemBinder {
 	return map[string]userDomain.SystemBinder{
-		constants.DormSysCode:     &dormBinderAdapter{dormSvc},
-		constants.JwxtSysCode:     &jwxtBinderAdapter{jwxtSvc},
-		constants.ChaoxingSysCode: &chaoxingBinderAdapter{chaoxingSvc},
-		constants.VpnCasSysCode:   &vpnCasBinderAdapter{vpnCasSvc},
+		extSysUserCache.DormSysCode:     &dormBinderAdapter{dormSvc},
+		extSysUserCache.JwxtSysCode:     &jwxtBinderAdapter{jwxtSvc},
+		extSysUserCache.ChaoxingSysCode: &chaoxingBinderAdapter{chaoxingSvc},
+		extSysUserCache.VpnCasSysCode:   &vpnCasBinderAdapter{vpnCasSvc},
 	}
 }
 

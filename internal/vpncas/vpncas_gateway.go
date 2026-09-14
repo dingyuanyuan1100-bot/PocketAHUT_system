@@ -16,7 +16,6 @@ import (
 	application "github.com/domye/campus/internal/vpncas/application"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
-	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/go-resty/resty/v2"
@@ -39,7 +38,7 @@ type VpnCasClient struct {
 // NewVpnCasClient 创建 VPN 网关客户端
 func NewVpnCasClient(transport *http.Transport, proxyURL string) application.VpnCasGateway {
 	// 主 client 不绑定 transport（连接池默认），transport 仅供登录/302 场景的独立 client 使用。
-	rc := httputil.NewRestyClient("", nil, proxyURL, map[string]string{"User-Agent": constants.UA})
+	rc := httputil.NewRestyClient("", nil, proxyURL, map[string]string{"User-Agent": client.UA})
 
 	return &VpnCasClient{
 		BaseClient: client.NewBaseClient(rc),
@@ -184,7 +183,7 @@ func (c *VpnCasClient) GetLocation(ctx context.Context, cookies map[string]strin
 	for k, v := range cookies {
 		req.AddCookie(&http.Cookie{Name: k, Value: v})
 	}
-	req.Header.Set("User-Agent", constants.UA)
+	req.Header.Set("User-Agent", client.UA)
 	resp, err := c.locationClient.Do(req)
 	if err != nil {
 		return "", err
@@ -200,7 +199,7 @@ func (c *VpnCasClient) getLoginPage(ctx context.Context, jar *cookiejar.Jar) (st
 	serviceURL := url.QueryEscape("https://vpncas.ahut.edu.cn/login?cas_login=true")
 	path := fmt.Sprintf("/https/%s/cas/login?service=%s", casHash, serviceURL)
 
-	loginClient := httputil.NewLoginClient("", c.transport, c.proxyURL, 30*time.Second, jar, map[string]string{"User-Agent": constants.UA})
+	loginClient := httputil.NewLoginClient("", c.transport, c.proxyURL, 30*time.Second, jar, map[string]string{"User-Agent": client.UA})
 	loginClient.SetRedirectPolicy(resty.FlexibleRedirectPolicy(10))
 
 	resp, err := loginClient.R().
@@ -267,7 +266,7 @@ func (c *VpnCasClient) postCasLogin(ctx context.Context, jar *cookiejar.Jar, log
 		return nil, fmt.Errorf("创建登录请求失败: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("User-Agent", constants.UA)
+	req.Header.Set("User-Agent", client.UA)
 	req.Header.Set("Referer", loginURL)
 	req.Header.Set("Origin", vpncasDomain.VpnCasBaseURL)
 

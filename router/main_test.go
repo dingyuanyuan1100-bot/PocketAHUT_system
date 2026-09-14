@@ -86,3 +86,33 @@ func TestNoRouteNonAPIIsNotRateLimited(t *testing.T) {
 		require.Equal(t, http.StatusOK, doGet(engine, "/portal/page").Code)
 	}
 }
+
+// TestImmutableAssetPathDetection 归属判断：只有带哈希的构建产物目录才走长缓存。
+func TestImmutableAssetPathDetection(t *testing.T) {
+	for _, path := range []string{"/assets/index-abc.js", "/status/assets/app.css"} {
+		require.True(t, isImmutableAssetPath(path), "%s 应视为可长缓存产物", path)
+	}
+	for _, path := range []string{"/index.html", "/portal/page", "/api/dishes", "/status"} {
+		require.False(t, isImmutableAssetPath(path), "%s 不应长缓存", path)
+	}
+}
+
+// TestAssetResponsesAreCacheable 构建产物响应带 immutable 长缓存头。
+// 回归：此前 /assets/* 无任何 Cache-Control，浏览器每次都重新下载。
+func TestAssetResponsesAreCacheable(t *testing.T) {
+	fs, err := httputil.NewCompressedEmbedFS(fstest.MapFS{
+		"dist/index.html":           &fstest.MapFile{Data: []byte("<html>admin</html>")},
+		"dist/assets/app-abc123.js": &fstest.MapFile{Data: []byte("console.log(1)")},
+	}, "dist")
+	require.NoError(t, err)
+
+	engine := gin.New()
+	SetRouter(engine, nil, fs, newTestFrontendFS(t, "<html>status</html>"))
+
+	rec := doGet(engine, "/assets/app-abc123.js")
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, "public, max-age=31536000, immutable", rec.Header().Get("Cache-Control"))
+
+	spa := doGet(engine, "/portal/page")
+	require.Equal(t, "no-cache", spa.Header().Get("Cache-Control"), "SPA 首页回落不得被长缓存")
+}

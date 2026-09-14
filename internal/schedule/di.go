@@ -45,13 +45,13 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 			logger.FatalLog("设置成绩邮件模板失败: " + err.Error())
 		}
 		taskHandler = schedulerIF.NewHandler(sch, taskConfigSvc)
-		ctx.SchedulerDone = sch.Done()
 		schedCtx, schedCancel := context.WithCancel(context.Background())
 		gopool.Go(func() {
 			<-ctx.Shutdown
 			schedCancel()
 		})
 		gopool.Go(func() { sch.Start(schedCtx) })
+		ctx.Background.Register("scheduler", sch.Done())
 	}
 
 	return []router.Registrant{schedulerIF.RegisterRoutes(taskHandler)}

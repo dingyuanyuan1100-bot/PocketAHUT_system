@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/domye/campus/pkg/dbutil"
 	"strconv"
 	"strings"
 	"time"
@@ -14,7 +15,6 @@ import (
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/logger"
 	userDB "github.com/domye/campus/storage/database/user"
-	"gorm.io/gorm"
 )
 
 // ---------- 身份令牌基础设施 ----------
@@ -157,7 +157,7 @@ func (s *Service) RefreshToken(ctx context.Context, req *domain.RefreshTokenRequ
 func (s *Service) loadActiveSession(ctx context.Context, oldHash string) (*userDB.UserSession, error) {
 	session, err := s.authTokenStore.GetUserSessionByRefreshTokenHash(ctx, oldHash)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if dbutil.IsNotFound(err) {
 			return nil, invalidRefreshTokenError()
 		}
 		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "读取登录会话失败", err)
@@ -172,7 +172,7 @@ func (s *Service) loadActiveSession(ctx context.Context, oldHash string) (*userD
 func (s *Service) loadSessionUser(ctx context.Context, userID int) (*userDB.User, error) {
 	user, err := s.authTokenStore.GetUserByID(ctx, strconv.Itoa(userID))
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if dbutil.IsNotFound(err) {
 			return nil, invalidRefreshTokenError()
 		}
 		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "读取用户失败", err)
@@ -225,13 +225,18 @@ func (s *Service) finalizeLogin(ctx context.Context, user *userDB.User, loginTyp
 
 // ---------- 后台清理 ----------
 
+// authTokenCleanupTimeout 单轮清理的总上界：DB 挂起时不得让清理协程永久占住一次循环。
+const authTokenCleanupTimeout = 10 * time.Minute
+
 // StartAuthTokenCleanup launches a background goroutine that periodically deletes expired refresh tokens.
 func (s *Service) StartAuthTokenCleanup(shutdown <-chan struct{}) {
 	ticker := time.NewTicker(24 * time.Hour)
 	defer ticker.Stop()
 
 	run := func() {
-		if err := s.cleanupExpiredRefreshTokens(context.Background(), 7*24*time.Hour, 1000); err != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), authTokenCleanupTimeout)
+		defer cancel()
+		if err := s.cleanupExpiredRefreshTokens(ctx, 7*24*time.Hour, 1000); err != nil {
 			logger.SysError("refresh token 清理失败: " + err.Error())
 		}
 	}
@@ -258,6 +263,10 @@ func (s *Service) cleanupExpiredRefreshTokens(ctx context.Context, retention tim
 
 	before := time.Now().Add(-retention)
 	for {
+		// 达到整轮上界即停止（剩余批次留给下一轮），避免批次无限累积。
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		deleted, err := s.authTokenStore.DeleteExpiredUserSessions(ctx, before, limit)
 		if err != nil {
 			return err

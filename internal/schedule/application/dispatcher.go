@@ -31,10 +31,46 @@ func (s *Scheduler) dispatch(ctx context.Context, task *schedulerTask) {
 		defer s.wg.Done()
 		defer func() { <-s.sem }()
 
+		if !s.claimRun(ctx, task) {
+			return
+		}
+
 		logger.SysLog(fmt.Sprintf("定时调度器: dispatch task_config_id=%d user=%d type=%s", task.schedule.TaskConfigID, task.schedule.UserID, task.schedule.TaskType))
 		runErr := s.executeTask(ctx, task.schedule)
 		s.finishTask(ctx, task, runErr == nil, runErr)
 	})
+}
+
+// claimRun 领取本次执行权：把 next_run_at 原子推进到下一窗口。
+// 多实例部署下只有一个实例能领取成功，其余实例直接跳过本次执行，避免重复提醒。
+// 领取失败（含查询出错）时不写任何运行状态，仅按同一窗口推迟到下次并重新入队。
+func (s *Scheduler) claimRun(ctx context.Context, task *schedulerTask) bool {
+	expected := task.nextRun.Unix()
+	nextRun := s.calculateNextRunAt(task.schedule, task.nextRun)
+
+	claimed, err := s.userTaskConfigRepo.ClaimTaskRun(ctx, task.schedule.TaskConfigID, expected, nextRun.Unix())
+	if err != nil {
+		//nolint:contextcheck // 日志轮转走后台协程（pkg/logger 既有语义），与本次调度 ctx 无关
+		s.deferToNextWindow(task, nextRun, fmt.Sprintf("领取执行权失败: %v", err))
+		return false
+	}
+	if !claimed {
+		//nolint:contextcheck // 同上：仅为记录「被其他实例领取」的调度日志
+		s.deferToNextWindow(task, nextRun, "已被其他实例领取")
+		return false
+	}
+	return true
+}
+
+// deferToNextWindow 未领取到执行权时的统一处理：记录原因、推迟内存下次执行时间并重新入队。
+// 不写 DB——next_run_at 由领取成功的实例或原有状态决定。
+// 无 ctx 形参：日志轮转走后台协程，与调用方 ctx 无关。
+func (s *Scheduler) deferToNextWindow(task *schedulerTask, nextRun time.Time, reason string) {
+	logger.SysLog(fmt.Sprintf("定时调度器: 跳过本次执行 task_config_id=%d: %s", task.schedule.TaskConfigID, reason))
+	task.nextRun = nextRun
+	task.schedule.NextRunAt = nextRun.Unix()
+	task.index = -1
+	s.requeueIfCurrent(task)
 }
 
 // autoDisableFailCount 连续失败达到该次数后自动禁用任务。
@@ -168,9 +204,13 @@ func (s *Scheduler) applyTaskState(task *schedulerTask, update userDB.TaskRuntim
 	}
 	task.nextRun = nextRun
 	task.index = -1
+	s.requeueIfCurrent(task)
+}
 
+// requeueIfCurrent 在任务版本未被配置刷新/删除取代时重新入队并唤醒调度循环。
+// 版本已变化（任务已被新配置替换）时丢弃旧任务，避免覆盖新状态。
+func (s *Scheduler) requeueIfCurrent(task *schedulerTask) {
 	s.mu.Lock()
-	// 如果任务执行期间配置被刷新/删除，版本号会变化，此时丢弃旧任务，避免覆盖新状态。
 	if s.versions[task.schedule.TaskConfigID] == task.version {
 		s.pushOrReplaceLocked(task)
 	}

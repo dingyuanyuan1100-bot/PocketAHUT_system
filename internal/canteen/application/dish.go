@@ -2,7 +2,7 @@ package application
 
 import (
 	"context"
-	"errors"
+	"github.com/domye/campus/pkg/dbutil"
 	"time"
 
 	"github.com/domye/campus/internal/canteen/domain"
@@ -12,7 +12,6 @@ import (
 	"github.com/domye/campus/pkg/strutil"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
-	"gorm.io/gorm"
 )
 
 // ---------- 菜品 ----------
@@ -46,7 +45,7 @@ func (s *Service) ListDishes(ctx context.Context, q *DishQuery) (*httputil.Pagin
 
 func (s *Service) windowExists(ctx context.Context, id int) (bool, error) {
 	_, err := s.dbRepo.GetWindowByID(ctx, id)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if dbutil.IsNotFound(err) {
 		return false, nil
 	}
 	if err != nil {

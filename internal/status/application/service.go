@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/internal/status/domain"
-	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/strutil"
@@ -112,8 +112,12 @@ func (s *Service) StartCleanup(shutdown <-chan struct{}) {
 	}
 }
 
+// logCleanupTimeout 单轮日志清理的总上界（三条 DELETE 串行，含分批循环）。
+const logCleanupTimeout = 10 * time.Minute
+
 func (s *Service) doCleanup() {
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), logCleanupTimeout)
+	defer cancel()
 	cutoff := time.Now().AddDate(0, 0, -30)
 	if err := s.logRepo.BatchDeleteTable(ctx, "login_logs", cutoff); err != nil {
 		logger.SysError("清理登录日志失败: " + err.Error())
@@ -124,7 +128,7 @@ func (s *Service) doCleanup() {
 
 	// 监控错误保留 7 天
 	monitorCutoff := time.Now().AddDate(0, 0, -7)
-	if err := s.logRepo.BatchDeleteByType(ctx, "operation_logs", constants.LogTypeMonitorError, monitorCutoff); err != nil {
+	if err := s.logRepo.BatchDeleteByType(ctx, "operation_logs", shared.LogTypeMonitorError, monitorCutoff); err != nil {
 		logger.SysError("清理监控错误日志失败: " + err.Error())
 	}
 }

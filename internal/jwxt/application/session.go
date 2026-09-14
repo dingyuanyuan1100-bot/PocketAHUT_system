@@ -4,11 +4,11 @@ import (
 	"context"
 	"time"
 
+	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/session"
 	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
@@ -23,7 +23,7 @@ func (s *Service) updateSession(ctx context.Context, userID, sessionID string, c
 	if cookies == nil {
 		cookies = map[string]string{}
 	}
-	cookies[constants.JwxtCookieSession] = sessionID
+	cookies[client.JwxtCookieSession] = sessionID
 	return s.credMgr.Save(ctx, userID, &session.CachedCredential{Cookies: cookies})
 }
 
@@ -39,7 +39,7 @@ func (s *Service) loginWithLog(ctx context.Context, sysUserAccount, password str
 		return nil, err
 	}
 
-	if newCookies[constants.JwxtCookieSession] == "" {
+	if newCookies[client.JwxtCookieSession] == "" {
 		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "教务系统登录成功但是无法获取凭证")
 	}
 	return &session.CachedCredential{Cookies: newCookies}, nil
@@ -55,7 +55,7 @@ func (s *Service) ensureSession(ctx context.Context, userID, sysUserAccount, pas
 	if err != nil {
 		return "", nil, err
 	}
-	if !forceRelogin && cred.Cookies[constants.JwxtCookieSession] == "" {
+	if !forceRelogin && cred.Cookies[client.JwxtCookieSession] == "" {
 		// 缓存无有效 JSESSIONID（历史脏数据）：强制重登一次，避免请求必失败。
 		cred, err = s.credMgr.Ensure(ctx, userID, true, loginFn)
 		if err != nil {
@@ -63,7 +63,7 @@ func (s *Service) ensureSession(ctx context.Context, userID, sysUserAccount, pas
 		}
 	}
 	cookies := cred.Cookies
-	return cookies[constants.JwxtCookieSession], cookies, nil
+	return cookies[client.JwxtCookieSession], cookies, nil
 }
 
 // ---------- 请求入口 ----------

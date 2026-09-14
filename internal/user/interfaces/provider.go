@@ -22,6 +22,8 @@ type ProvideDeps struct {
 	UserTaskConfigRepo *userDB.UserTaskConfigRepo
 	ExtSysUserRepo     *extSysUserDB.ExtUserRepo
 	JWTSecret          string
+	// RegisterBackground 登记后台清理协程的退出信号（由组合根注入，关闭时统一等待）。
+	RegisterBackground func(name string, done <-chan struct{})
 }
 
 func Provide(deps *ProvideDeps) router.Registrant {
@@ -34,7 +36,14 @@ func Provide(deps *ProvideDeps) router.Registrant {
 		ExtSysUserRepo:     deps.ExtSysUserRepo,
 		JWTSecret:          deps.JWTSecret,
 	})
-	gopool.Go(func() { svc.StartAuthTokenCleanup(deps.Shutdown) })
+	cleanupDone := make(chan struct{})
+	if deps.RegisterBackground != nil {
+		deps.RegisterBackground("user_token_cleanup", cleanupDone)
+	}
+	gopool.Go(func() {
+		defer close(cleanupDone)
+		svc.StartAuthTokenCleanup(deps.Shutdown)
+	})
 
 	coordinator := application.NewBindCoordinator(svc, deps.Binders)
 

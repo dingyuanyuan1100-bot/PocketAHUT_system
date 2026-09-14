@@ -2,12 +2,11 @@ package application
 
 import (
 	"context"
-	"errors"
+	"github.com/domye/campus/pkg/dbutil"
 
 	"github.com/domye/campus/pkg/apperror"
 	userDB "github.com/domye/campus/storage/database/user"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
-	"gorm.io/gorm"
 )
 
 // ---------- 系统绑定 ----------
@@ -44,7 +43,7 @@ func (s *Service) DeleteSysBind(ctx context.Context, userID string, sysCode stri
 func (s *Service) CheckBindStatus(ctx context.Context, userID, sysCode string) error {
 	_, err := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, sysCode)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if dbutil.IsNotFound(err) {
 			return apperror.NewAppError(apperror.ErrCodeNotBound, "未绑定")
 		}
 		return apperror.WrapAppError(apperror.ErrCodeDBError, "获取绑定状态失败", err)

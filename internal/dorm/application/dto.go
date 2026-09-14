@@ -1,16 +1,16 @@
 package application
 
-import "github.com/domye/campus/pkg/constants"
+import "github.com/domye/campus/internal/client"
 
 const (
 	// DormWechatConfigURL 获取微信签名配置地址
-	DormWechatConfigURL = constants.DormBaseURL + "/api/flySource-base/wechat/getWechatMpConfig"
+	DormWechatConfigURL = client.DormBaseURL + "/api/flySource-base/wechat/getWechatMpConfig"
 	// DormSignURL 签到地址
-	DormSignURL = constants.DormBaseURL + "/api/flySource-yxgl/dormSignRecord/stuSign"
+	DormSignURL = client.DormBaseURL + "/api/flySource-yxgl/dormSignRecord/stuSign"
 	// DormSignRecordListURL 签到记录列表地址
-	DormSignRecordListURL = constants.DormBaseURL + "/api/flySource-yxgl/dormSignRecord/getListForApp"
+	DormSignRecordListURL = client.DormBaseURL + "/api/flySource-yxgl/dormSignRecord/getListForApp"
 	// DormSignStatusURL 单日签到状态地址
-	DormSignStatusURL = constants.DormBaseURL + "/api/flySource-yxgl/dormSignRecord/getOne"
+	DormSignStatusURL = client.DormBaseURL + "/api/flySource-yxgl/dormSignRecord/getOne"
 )
 
 // ==================== 宿舍绑定（电费查询） ====================

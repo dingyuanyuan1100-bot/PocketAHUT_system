@@ -18,15 +18,27 @@ import (
 	"gorm.io/gorm"
 )
 
-// InitDB 初始化数据库连接并执行自动迁移
-func InitDB(dsn string, maxIdleConns, maxOpenConns, maxLifetime int, debug bool) (*gorm.DB, error) {
-	db, err := connectDB(dsn)
+// InitOptions 数据库初始化参数。
+type InitOptions struct {
+	DSN          string
+	MaxIdleConns int
+	MaxOpenConns int
+	MaxLifetime  int
+	Debug        bool
+	// AutoMigrate 是否在启动时执行 schema 自动迁移与序列同步。
+	// 生产环境可由 database.auto_migrate 关闭，改由外部版本化迁移工具管理 DDL。
+	AutoMigrate bool
+}
+
+// InitDB 初始化数据库连接，并按配置执行 schema 自动迁移。
+func InitDB(opts InitOptions) (*gorm.DB, error) {
+	db, err := connectDB(opts.DSN)
 	if err != nil {
 		logger.FatalLog(err)
 		return nil, err
 	}
 
-	if debug {
+	if opts.Debug {
 		db = db.Debug()
 	}
 
@@ -35,9 +47,9 @@ func InitDB(dsn string, maxIdleConns, maxOpenConns, maxLifetime int, debug bool)
 	if err != nil {
 		return nil, err
 	}
-	sqlDB.SetMaxIdleConns(maxIdleConns)
-	sqlDB.SetMaxOpenConns(maxOpenConns)
-	sqlDB.SetConnMaxLifetime(time.Second * time.Duration(maxLifetime))
+	sqlDB.SetMaxIdleConns(opts.MaxIdleConns)
+	sqlDB.SetMaxOpenConns(opts.MaxOpenConns)
+	sqlDB.SetConnMaxLifetime(time.Second * time.Duration(opts.MaxLifetime))
 
 	// 连接健康检查
 	if err := sqlDB.Ping(); err != nil {
@@ -46,6 +58,12 @@ func InitDB(dsn string, maxIdleConns, maxOpenConns, maxLifetime int, debug bool)
 
 	// 向 logger 注入日志仓库实例（非 DI 场景）
 	logger.SetLogRepo(logDB.NewLogRepo(db))
+
+	if !opts.AutoMigrate {
+		// DDL 由外部迁移工具负责：本进程不做任何 schema 变更（也不启动序列同步）。
+		logger.SysLog("已按配置跳过启动期 schema 自动迁移（database.auto_migrate=false）")
+		return db, nil
+	}
 
 	logger.SysLog("数据库迁移已开始")
 	return db, migrateDB(db)

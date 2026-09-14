@@ -5,6 +5,10 @@ port = 3000
 log_dir = "./logs"
 debug = false
 timezone = "Asia/Shanghai"
+# 可信反向代理 CIDR/IP 列表：仅当请求来自这些地址时才采信 X-Forwarded-For。
+# 默认信任私有网段（同机/同容器网络的 nginx、网关）；无代理时置空数组 []。
+# 若前方代理不在这些网段，必须替换为实际网段，否则限流会把所有客户端视为同一个 IP。
+trusted_proxies = ["127.0.0.1/32", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
 
 [auth]
 jwt_secret = "replace-with-a-secure-random-string"
@@ -21,6 +25,8 @@ max_idle_conns = 10
 max_open_conns = 50
 max_lifetime = 1800
 sys_password_encrypt_key = ""
+# 启动时是否执行 schema 自动迁移与序列同步。生产建议 false，改由外部版本化迁移工具管理 DDL。
+auto_migrate = true
 
 [redis]
 conn_string = "redis://localhost:6379/0"

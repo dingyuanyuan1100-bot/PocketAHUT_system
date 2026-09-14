@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"github.com/domye/campus/pkg/dbutil"
 	"time"
 
 	"github.com/domye/campus/pkg/constants"
@@ -10,7 +11,6 @@ import (
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
 	userDB "github.com/domye/campus/storage/database/user"
-	"gorm.io/gorm"
 )
 
 // ---------- Comment DTO ----------
@@ -116,7 +116,7 @@ func (cs *CommentService) Create(ctx context.Context, windowID, userID int, cont
 		return nil, ErrContentEmpty
 	}
 	if _, err := cs.windowRepo.GetWindowByID(ctx, windowID); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if dbutil.IsNotFound(err) {
 			return nil, errors.New("窗口不存在")
 		}
 		return nil, err

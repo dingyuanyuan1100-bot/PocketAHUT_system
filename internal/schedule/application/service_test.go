@@ -74,6 +74,11 @@ type fakeTaskConfigRepo struct {
 	updateNextRunErr error
 	updateRuntimeErr error
 	disableErr       error
+	claimResult      bool
+	claimErr         error
+	claimCalls       int
+	claimExpected    int64
+	claimNew         int64
 }
 
 func (r *fakeTaskConfigRepo) GetTaskConfigsByUserID(ctx context.Context, userID int) ([]userDB.UserTaskConfig, error) {
@@ -119,6 +124,12 @@ func (r *fakeTaskConfigRepo) UpdateTaskRuntimeNextRunAt(ctx context.Context, tas
 func (r *fakeTaskConfigRepo) UpdateTaskRuntimeAfterRun(ctx context.Context, input userDB.TaskRuntimeUpdate) error {
 	r.runtimeUpdate = input
 	return r.updateRuntimeErr
+}
+func (r *fakeTaskConfigRepo) ClaimTaskRun(ctx context.Context, taskConfigID int, expectedNextRunAt, newNextRunAt int64) (bool, error) {
+	r.claimCalls++
+	r.claimExpected = expectedNextRunAt
+	r.claimNew = newNextRunAt
+	return r.claimResult, r.claimErr
 }
 
 type canceledContextRejectingTaskConfigRepo struct {

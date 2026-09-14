@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/httputil"
 	"golang.org/x/net/publicsuffix"
 )
@@ -23,8 +22,8 @@ type JwxtClient struct {
 }
 
 func NewJwxtClient(transport *http.Transport, proxyURL string) *JwxtClient {
-	httpClient := httputil.NewRestyClient(constants.JwxtBaseURL, transport, proxyURL, map[string]string{
-		"User-Agent":   constants.UA,
+	httpClient := httputil.NewRestyClient(JwxtBaseURL, transport, proxyURL, map[string]string{
+		"User-Agent":   UA,
 		"Content-Type": mimeForm,
 	})
 
@@ -65,16 +64,16 @@ func (c *JwxtClient) loginDirect(ctx context.Context, sysUserAccount, pwd string
 	}
 
 	jar, _ := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
-	loginClient := httputil.NewLoginClient(constants.JwxtBaseURL, c.transport, c.proxyURL, httputil.DefaultHTTPTimeout, jar, map[string]string{"User-Agent": constants.UA, "Content-Type": mimeForm})
+	loginClient := httputil.NewLoginClient(JwxtBaseURL, c.transport, c.proxyURL, httputil.DefaultHTTPTimeout, jar, map[string]string{"User-Agent": UA, "Content-Type": mimeForm})
 
-	baseURL, _ := url.Parse(constants.JwxtBaseURL)
+	baseURL, _ := url.Parse(JwxtBaseURL)
 
 	var sessionID string
 	for attempt := range 2 {
 		resp, err := loginClient.R().SetContext(ctx).
 			SetHeader("Content-Type", mimeForm).
 			SetBody(formData.Encode()).
-			Post(constants.JwxtLoginURL)
+			Post(JwxtLoginURL)
 		if err != nil {
 			return nil, fmt.Errorf("登录失败: %w", err)
 		}
@@ -110,7 +109,7 @@ func (c *JwxtClient) loginDirect(ctx context.Context, sysUserAccount, pwd string
 // extractSessionID 从 cookie jar 中取出 jwxt 会话 Cookie 值；缺失返回空串。
 func extractSessionID(jar *cookiejar.Jar, baseURL *url.URL) string {
 	for _, cookie := range jar.Cookies(baseURL) {
-		if cookie.Name == constants.JwxtCookieSession {
+		if cookie.Name == JwxtCookieSession {
 			return cookie.Value
 		}
 	}
@@ -136,7 +135,7 @@ func (c *JwxtClient) doDirect(ctx context.Context, cookies map[string]string, me
 	}
 
 	for _, cookie := range resp.Cookies() {
-		if cookie.Name == constants.JwxtCookieSession {
+		if cookie.Name == JwxtCookieSession {
 			return resp.Body(), cookie.Value, nil
 		}
 	}

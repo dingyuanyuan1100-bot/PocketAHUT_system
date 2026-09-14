@@ -12,9 +12,9 @@ import (
 	"github.com/domye/campus/pkg/password"
 	"github.com/domye/campus/pkg/session"
 
+	"github.com/domye/campus/internal/client"
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/operationoutcome"
 )
@@ -56,7 +56,7 @@ func (s *Service) dormRequest(ctx context.Context, userID, method, path string, 
 
 // sendDormAPILog 发送API日志
 func (s *Service) sendDormAPILog(ctx context.Context, userID string) error {
-	return s.dormRequest(ctx, userID, "POST", constants.DormAPILogURL, nil, nil)
+	return s.dormRequest(ctx, userID, "POST", client.DormAPILogURL, nil, nil)
 }
 
 // getDormWechatConfig 获取微信签名配置（签名页 URL 内嵌 dorm 账号，需解析一次账号）。

@@ -3,6 +3,7 @@ package dbutil
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"gorm.io/gorm"
 )
@@ -33,4 +34,30 @@ func FirstRecord[T any](db *gorm.DB) (*T, error) {
 		return nil, err
 	}
 	return &record, nil
+}
+
+// IsNotFound 判断错误是否为「记录不存在」。
+//
+// 同时接受两个哨兵：ErrNotFound（FirstRecord 的契约）与 gorm.ErrRecordNotFound
+// （历史裸 First/Take 路径）。业务层统一用本函数判定，从而不必 import ORM；
+// 仓储侧仍应逐步迁移到 FirstRecord，让该判定只剩一个来源。
+func IsNotFound(err error) bool {
+	return errors.Is(err, ErrNotFound) || errors.Is(err, gorm.ErrRecordNotFound)
+}
+
+// IsDuplicateKey 判断错误是否为唯一约束冲突。
+//
+// 先看 ORM 哨兵，再退回驱动错误文案（PostgreSQL 23505 / MySQL 1062 等）。
+// 业务层用它判定冲突，从而不必 import ORM。
+func IsDuplicateKey(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "duplicate") ||
+		strings.Contains(msg, "unique constraint") ||
+		strings.Contains(msg, "23505")
 }

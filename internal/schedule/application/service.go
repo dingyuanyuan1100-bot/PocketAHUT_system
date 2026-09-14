@@ -2,8 +2,8 @@ package application
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"github.com/domye/campus/pkg/dbutil"
 	htmltemplate "html/template"
 	"strconv"
 	"sync"
@@ -15,7 +15,6 @@ import (
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	userDB "github.com/domye/campus/storage/database/user"
 	scheduleStorage "github.com/domye/campus/storage/redis/schedule"
-	"gorm.io/gorm"
 )
 
 // SchedulerConfig 调度器配置参数
@@ -76,7 +75,7 @@ func (s *TaskConfigService) ListTasks(ctx context.Context, userID int) (*ListTas
 		}
 		if cfg.TaskType == userDB.TaskTypeElectricity {
 			detail, err := s.userElecTaskRepo.GetElectricityTaskConfig(ctx, cfg.ID)
-			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			if err != nil && !dbutil.IsNotFound(err) {
 				return nil, err
 			}
 			// 详情行缺失(如从未设置阈值)时视为未配置,保留空阈值返回,不使整个列表查询失败。
@@ -143,6 +142,8 @@ type schedulerTaskRepo interface {
 	EnsureTaskRuntimes(ctx context.Context, seeds []userDB.TaskRuntimeSeed) error
 	UpdateTaskRuntimeNextRunAt(ctx context.Context, taskConfigID int, nextRunAt int64) error
 	UpdateTaskRuntimeAfterRun(ctx context.Context, input userDB.TaskRuntimeUpdate) error
+	// ClaimTaskRun 原子领取一次执行权（多实例互斥），false 表示已被其他实例领取。
+	ClaimTaskRun(ctx context.Context, taskConfigID int, expectedNextRunAt, newNextRunAt int64) (bool, error)
 	DisableTaskConfig(ctx context.Context, taskConfigID int) error
 }
 

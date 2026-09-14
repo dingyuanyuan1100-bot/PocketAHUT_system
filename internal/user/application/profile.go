@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"github.com/domye/campus/pkg/dbutil"
 	"strconv"
 	"strings"
 
@@ -11,7 +12,6 @@ import (
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/password"
 	"github.com/domye/campus/pkg/strutil"
-	"gorm.io/gorm"
 )
 
 // ---------- 用户查询 ----------
@@ -80,7 +80,7 @@ func (s *Service) ChangePassword(ctx context.Context, userID string, req *domain
 
 	user, err := s.userRepo.GetUserByID(ctx, userID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if dbutil.IsNotFound(err) {
 			return apperror.NewAppError(apperror.ErrCodeNotFound, "用户不存在")
 		}
 		return apperror.WrapAppError(apperror.ErrCodeDBError, "读取用户失败", err)
@@ -116,7 +116,7 @@ func (s *Service) ForgotPasswordReset(ctx context.Context, req *domain.ForgotPas
 
 	user, err := s.userRepo.GetUserByEmail(ctx, req.Email)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if dbutil.IsNotFound(err) {
 			return apperror.NewAppError(apperror.ErrCodeNotFound, "该邮箱未注册")
 		}
 		return apperror.WrapAppError(apperror.ErrCodeDBError, "读取用户失败", err)

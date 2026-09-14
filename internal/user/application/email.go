@@ -2,14 +2,13 @@ package application
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"github.com/domye/campus/pkg/dbutil"
 	"strconv"
 	"strings"
 
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
-	"gorm.io/gorm"
 )
 
 // ---------- 邮箱绑定 ----------
@@ -47,7 +46,7 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email string) error 
 	}
 	user, err := s.userRepo.GetUserByEmail(ctx, email)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if dbutil.IsNotFound(err) {
 			return nil
 		}
 		return fmt.Errorf("查询用户失败: %w", err)

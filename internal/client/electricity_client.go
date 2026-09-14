@@ -17,10 +17,10 @@ import (
 	"time"
 
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
-	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/operationoutcome"
 	"github.com/domye/campus/pkg/session"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // ElectricityCredStore 电费系统公共凭证存储接口，用于避免依赖全局变量。
@@ -39,8 +39,8 @@ type ElectricityClient struct {
 
 // NewElectricityClient 初始化电费系统客户端
 func NewElectricityClient(transport *http.Transport, credStore ElectricityCredStore, proxyURL, username, password string) ElectricityClient {
-	httpClient := httputil.NewRestyClient(constants.ElectricityBaseURL, transport, proxyURL, map[string]string{
-		"User-Agent":       constants.UA,
+	httpClient := httputil.NewRestyClient(ElectricityBaseURL, transport, proxyURL, map[string]string{
+		"User-Agent":       UA,
 		"Accept":           "application/json, text/javascript, */*; q=0.01",
 		"Content-Type":     "application/x-www-form-urlencoded; charset=UTF-8",
 		"X-Requested-With": "XMLHttpRequest",
@@ -49,7 +49,7 @@ func NewElectricityClient(transport *http.Transport, credStore ElectricityCredSt
 	// 电费凭证存储为 cookies map（非 JSON token），通过序列化适配到统一 token 形态。
 	// force 登录通过覆盖保存实现，无需独立删除接口。
 	credMgr := session.NewCredentialManager(
-		constants.ElectricitySysCode,
+		extSysUserCache.ElectricitySysCode,
 		func(ctx context.Context, key string) (string, bool, error) {
 			cookies, err := credStore.GetElectricityCredential(ctx)
 			if err != nil {
@@ -85,7 +85,7 @@ func NewElectricityClient(transport *http.Transport, credStore ElectricityCredSt
 func encryptElectricityPassword(password string) (string, error) {
 	pwdBase64 := base64.StdEncoding.EncodeToString([]byte(password))
 
-	block, _ := pem.Decode([]byte("-----BEGIN PUBLIC KEY-----\nMIIBITANBgkqhkiG9w0BAQEFAAOCAQ4AMIIBCQKCAQBwpjFh5e65q6X/L3aRYGLsD2+jvGlzcQ/gwyeZSx/vvbLKf/OcqoUxWst6I8FVfChflFKrWpz2K9GWTeE+be1FSD83abG0TXE6xL7UX6+gbkU+1KfcbZjI8KOx4NJkY2+NG8CQ0g/MrEnYs1lA2j5b84byjPrLycoDg5Ia6yIpad5xFmRLJkwCZB4HdhvpPxDvrR6QtIhz5Q0qM2dSdXeMO11FidTZ9C3bARZ+CqysBTr77Z2NaOhUwSBvvZt/jpbkErSe9Fbv5efH7mVK+w9qPU/zYkUHKFzd1LVlbm1UQMeKCLwHtMyxMHugiOORT7J1hCFeVfU1/UlmSdEFNFK/AgMBAAE=\n-----END PUBLIC KEY-----"))
+	block, _ := pem.Decode([]byte(electricityRSAPublicKeyPEM))
 	if block == nil {
 		return "", errors.New("failed to parse PEM block")
 	}
@@ -123,7 +123,7 @@ func (c *ElectricityClient) ElectricityLogin(ctx context.Context, username, pass
 	}
 
 	resp, err := c.NewRequest(ctx,
-		WithHeaders(map[string]string{"Referer": constants.ElectricityBaseURL + "/Account/Login"}),
+		WithHeaders(map[string]string{"Referer": ElectricityBaseURL + "/Account/Login"}),
 		WithForm(map[string]string{"username": username, "pwd": encryptedPwd}),
 		WithResult(&result),
 	).Post("/Account/LoginService")

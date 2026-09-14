@@ -46,6 +46,10 @@ func applyDatabaseDefaults(cfg *Config) {
 	if cfg.Database.MaxLifetime == 0 {
 		cfg.Database.MaxLifetime = 1800
 	}
+	if cfg.Database.AutoMigrate == nil {
+		autoMigrate := true
+		cfg.Database.AutoMigrate = &autoMigrate
+	}
 }
 
 // applyRedisDefaults 填充 [redis] 段默认值。
@@ -135,12 +139,28 @@ func applyChaoxingDefaults(cfg *Config) {
 	}
 }
 
+// normalizeStringSlice 去除每项首尾空白并丢弃空项；全空时返回 nil（表示“未配置”）。
+func normalizeStringSlice(items []string) []string {
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		trimmed := strings.TrimSpace(item)
+		if trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // normalizeStringFields 去除字符串字段首尾空白，并统一 GinMode 大小写。
 // 配置值常从环境变量或手写 toml 读入，易带空格，未归一化会导致比对/连接失败。
 func normalizeStringFields(cfg *Config) {
 	cfg.App.GinMode = strings.ToLower(cfg.App.GinMode)
 	cfg.App.ConfigVersion = strings.TrimSpace(cfg.App.ConfigVersion)
 	cfg.App.LogDir = strings.TrimSpace(cfg.App.LogDir)
+	cfg.App.TrustedProxies = normalizeStringSlice(cfg.App.TrustedProxies)
 	cfg.Auth.JWTSecret = strings.TrimSpace(cfg.Auth.JWTSecret)
 	cfg.Auth.AdminSecret = strings.TrimSpace(cfg.Auth.AdminSecret)
 	cfg.Dorm.TaskID = strings.TrimSpace(cfg.Dorm.TaskID)

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/domye/campus/internal/shared"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/gopool"
@@ -256,15 +257,15 @@ func extractErrorCode(c *gin.Context, statusCode int) string {
 // errorClassLogTypes 错误分类 → 操作日志类型的映射表。
 // 新增错误分类时只需在此补一行，无需改动投影函数。
 var errorClassLogTypes = map[apperror.ErrorClass]int{
-	apperror.ErrorClassAuth:       constants.LogTypeAuthError,
-	apperror.ErrorClassParam:      constants.LogTypeParamError,
-	apperror.ErrorClassNotFound:   constants.LogTypeNotFoundError,
-	apperror.ErrorClassRateLimit:  constants.LogTypeRateLimitError,
-	apperror.ErrorClassBind:       constants.LogTypeBindError,
-	apperror.ErrorClassVerifyCode: constants.LogTypeVerifyCodeError,
-	apperror.ErrorClassUpstream:   constants.LogTypeUpstreamError,
-	apperror.ErrorClassInternal:   constants.LogTypeInternalError,
-	apperror.ErrorClassMonitor:    constants.LogTypeMonitorError,
+	apperror.ErrorClassAuth:       shared.LogTypeAuthError,
+	apperror.ErrorClassParam:      shared.LogTypeParamError,
+	apperror.ErrorClassNotFound:   shared.LogTypeNotFoundError,
+	apperror.ErrorClassRateLimit:  shared.LogTypeRateLimitError,
+	apperror.ErrorClassBind:       shared.LogTypeBindError,
+	apperror.ErrorClassVerifyCode: shared.LogTypeVerifyCodeError,
+	apperror.ErrorClassUpstream:   shared.LogTypeUpstreamError,
+	apperror.ErrorClassInternal:   shared.LogTypeInternalError,
+	apperror.ErrorClassMonitor:    shared.LogTypeMonitorError,
 }
 
 // mapErrorCodeToLogType 把 apperror 的单一分类目录投影到既有的操作日志数字命名空间；
@@ -272,7 +273,7 @@ var errorClassLogTypes = map[apperror.ErrorClass]int{
 func mapErrorCodeToLogType(code string) int {
 	logType, ok := errorClassLogTypes[apperror.Classify(apperror.ErrorCode(code))]
 	if !ok {
-		return constants.LogTypeMonitorError
+		return shared.LogTypeMonitorError
 	}
 	return logType
 }

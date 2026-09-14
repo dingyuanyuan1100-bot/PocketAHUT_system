@@ -51,6 +51,11 @@ func main() {
 	applyGinMode(cfg)
 
 	server := gin.New()
+	// 固化客户端 IP 信任链：gin 默认信任全部代理，默认值下限流与审计 IP 可被伪造头绕过。
+	if err := middleware.ConfigureTrustedProxies(server, cfg.App.TrustedProxies); err != nil {
+		logger.FatalLog(err.Error())
+		return
+	}
 	registerMiddleware(server)
 
 	// 存储仓库
@@ -134,11 +139,10 @@ func main() {
 		logger.FatalLog("HTTP 服务器关闭异常: " + err.Error())
 	}
 
-	// 通知所有后台 goroutine 退出（perf flush loop、scheduler 等）
+	// 通知所有后台 goroutine 退出（perf flush loop、scheduler、日志/token 清理）
 	close(shutdown)
-	// 确定性等待 perf flush loop 完成最终 flush（替代固定 sleep，避免数据丢失）
-	waitPerfFlush(perfSvc)
-	waitScheduler(app)
+	// 统一等待已登记的后台循环退出（替代此前只等 perf/scheduler、漏掉清理协程的做法）
+	waitBackground(app.Background, perfSvc)
 
 	// Logger flush 剩余日志后关闭（clientFactory 由 defer 兜底关闭，Close 幂等；
 	// app.Logger 与全局 logger 是同一实例，只需一次 Stop）
@@ -211,29 +215,24 @@ func mountFrontends(server *gin.Engine, app *di.Result) error {
 	return nil
 }
 
-// waitPerfFlush 等待 perf flush loop 完成最终 flush，超时则继续关闭。
-func waitPerfFlush(perfSvc *perfapp.Service) {
-	select {
-	case <-perfSvc.Done():
-		logger.SysLog("perf_metrics flush 已完成")
-	case <-time.After(15 * time.Second):
-		// 防御性兜底：DB/Redis 挂起时避免优雅关闭永久阻塞
-		logger.SysError("等待 perf_metrics flush 超时(15s)，继续关闭")
-	}
-}
+// backgroundShutdownTimeout 等待后台循环退出的总上界。
+// Scheduler 内部最多等待在途任务 30 秒，另给清理落库留出余量。
+const backgroundShutdownTimeout = 40 * time.Second
 
-// waitScheduler 等待定时调度器完成在途任务，超时则继续关闭。
-func waitScheduler(app *di.Result) {
-	if app.SchedulerDone == nil {
+// waitBackground 统一等待后台循环退出：perf flush loop 先登记，其余模块自登记。
+// 超时则列出未退出的循环并继续关闭（DB/Redis 挂起时不得让优雅关闭永久阻塞）。
+func waitBackground(workers *di.BackgroundWorkers, perfSvc *perfapp.Service) {
+	workers.Register("perf_metrics_flush", perfSvc.Done())
+
+	ctx, cancel := context.WithTimeout(context.Background(), backgroundShutdownTimeout)
+	defer cancel()
+
+	pending := workers.WaitAll(ctx)
+	if len(pending) == 0 {
+		logger.SysLog(fmt.Sprintf("后台循环已全部退出（%d 个）", workers.Len()))
 		return
 	}
-	select {
-	case <-app.SchedulerDone:
-		logger.SysLog("定时调度器已完成关闭")
-	case <-time.After(35 * time.Second):
-		// Scheduler 内部最多等待在途任务 30 秒，额外留出 finalization 余量。
-		logger.SysError("等待定时调度器关闭超时(35s)，继续关闭")
-	}
+	logger.SysError(fmt.Sprintf("等待后台循环退出超时(%s)，未退出: %v", backgroundShutdownTimeout, pending))
 }
 
 func InitResources() (*gorm.DB, *redis.Client, error) {
@@ -261,7 +260,14 @@ func InitResources() (*gorm.DB, *redis.Client, error) {
 
 	logger.SetupLogger(cfg.App.LogDir, cfg.App.Debug)
 
-	db, err := database.InitDB(cfg.Database.DSN, cfg.Database.MaxIdleConns, cfg.Database.MaxOpenConns, cfg.Database.MaxLifetime, cfg.App.Debug)
+	db, err := database.InitDB(database.InitOptions{
+		DSN:          cfg.Database.DSN,
+		MaxIdleConns: cfg.Database.MaxIdleConns,
+		MaxOpenConns: cfg.Database.MaxOpenConns,
+		MaxLifetime:  cfg.Database.MaxLifetime,
+		Debug:        cfg.App.Debug,
+		AutoMigrate:  cfg.Database.AutoMigrateEnabled(),
+	})
 	if err != nil {
 		logger.FatalLog("初始化数据库失败: " + err.Error())
 		return nil, nil, err

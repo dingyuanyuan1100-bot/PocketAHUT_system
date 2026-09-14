@@ -25,14 +25,31 @@ const (
 	SysCredentialExpiration = 7 * 24 * time.Hour
 )
 
+// 子系统代码（sysCode）：`sys_cred:` 凭证哈希的字段名与 `sys_user.sys_code` 列的取值。
+// 这是本命名空间的唯一来源——新增子系统只在此处加常量，不要在其他包另建一套。
 const (
-	JwxtSysCode     = "jwxt"
-	DormSysCode     = "dorm"
-	VpnCasSysCode   = "vpncas"
-	ChaoxingSysCode = "chaoxing"
-	DrComSysCode    = "drcom"
-	WiseSysCode     = "wise"
+	JwxtSysCode        = "jwxt"
+	DormSysCode        = "dorm"
+	VpnCasSysCode      = "vpncas"
+	ChaoxingSysCode    = "chaoxing"
+	DrComSysCode       = "drcom"
+	WiseSysCode        = "wise"
+	ElectricitySysCode = "electricity"
 )
+
+// AllSysCodes 返回全部已登记的子系统代码。
+// 供装配期校验（如绑定注册表的 key 必须属于本集合），避免出现「凭证层不认识」的 sysCode。
+func AllSysCodes() []string {
+	return []string{
+		JwxtSysCode,
+		DormSysCode,
+		VpnCasSysCode,
+		ChaoxingSysCode,
+		DrComSysCode,
+		WiseSysCode,
+		ElectricitySysCode,
+	}
+}
 
 // ---------- Repo ----------
 

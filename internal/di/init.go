@@ -30,6 +30,7 @@ func Init(in *Input, modules ...Module) *Result {
 
 	ctx := &Context{
 		DB:            in.DB,
+		Background:    NewBackgroundWorkers(),
 		Redis:         in.Redis,
 		Config:        in.Config,
 		Shutdown:      in.Shutdown,
@@ -48,8 +49,8 @@ func Init(in *Input, modules ...Module) *Result {
 	}
 
 	return &Result{
-		Registrants:   registrants,
-		Recorder:      recorder,
-		SchedulerDone: ctx.SchedulerDone,
+		Registrants: registrants,
+		Recorder:    recorder,
+		Background:  ctx.Background,
 	}
 }

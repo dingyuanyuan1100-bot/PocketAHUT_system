@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 	"errors"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -156,6 +157,23 @@ func (r UserTaskConfigRepo) UpdateTaskRuntimeNextRunAt(ctx context.Context, task
 			TaskConfigID: taskConfigID,
 			NextRunAt:    nextRunAt,
 		}).Error
+}
+
+// ClaimTaskRun 原子领取一次任务执行权：仅当 next_run_at 仍等于期望值时推进到新值。
+// 多实例部署下保证同一窗口的任务只被一个实例执行；返回 false 表示已被其他实例
+// 领取或已被配置刷新取代，调用方应跳过本次执行（不得再写运行状态）。
+// expectedNextRunAt 取自加载时的 next_run_at，newNextRunAt 为推进后的下次执行时间。
+func (r UserTaskConfigRepo) ClaimTaskRun(ctx context.Context, taskConfigID int, expectedNextRunAt, newNextRunAt int64) (bool, error) {
+	res := r.db.WithContext(ctx).Model(&UserTaskRuntime{}).
+		Where("task_config_id = ? AND next_run_at = ?", taskConfigID, expectedNextRunAt).
+		Updates(map[string]any{
+			"next_run_at": newNextRunAt,
+			"last_run_at": time.Now().Unix(),
+		})
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected == 1, nil
 }
 
 // UpdateTaskRuntimeAfterRun 在任务执行完成后更新运行状态；无论执行成功或失败都会更新 last_run_at 和 next_run_at。

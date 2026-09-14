@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/testutil"
-	"github.com/domye/campus/pkg/constants"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -149,7 +148,7 @@ func TestJwxtLogout(t *testing.T) {
 	err := c.Logout(context.Background(), map[string]string{"JSESSIONID": "sess-123"})
 
 	require.NoError(t, err)
-	_ = constants.JwxtBaseURL // 保持常量引用，防误删编译
+	_ = JwxtBaseURL // 保持常量引用，防误删编译
 }
 
 // TestJwxtDoRequestTimeout 请求超时返回错误（覆盖 resty 错误上抛分支）。
@@ -162,7 +161,7 @@ func TestJwxtDoRequestTimeout(t *testing.T) {
 
 	tr := testutil.NewRoutingTransport(t, srv)
 	c := &JwxtClient{
-		BaseClient: NewBaseClient(newTestRestyClient(constants.JwxtBaseURL).SetTransport(tr).SetTimeout(5 * time.Millisecond)),
+		BaseClient: NewBaseClient(newTestRestyClient(JwxtBaseURL).SetTransport(tr).SetTimeout(5 * time.Millisecond)),
 		transport:  tr,
 	}
 
