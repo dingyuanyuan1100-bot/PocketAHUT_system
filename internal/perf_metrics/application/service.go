@@ -51,6 +51,10 @@ func (s *Service) StartFlushLoop(shutdown <-chan struct{}) {
 	})
 }
 
+// flushTimeout 一轮 flush 的总上界（Redis 读 + DB 写入）。
+// flush loop 是单线程串行执行的：任一依赖挂起若无上界，会永久卡住后续所有桶的落库。
+const flushTimeout = 30 * time.Second
+
 func (s *Service) flushLoop(shutdown <-chan struct{}) {
 	interval := s.cfg.FlushInterval
 	if interval <= 0 {
@@ -59,23 +63,20 @@ func (s *Service) flushLoop(shutdown <-chan struct{}) {
 	ticker := time.NewTicker(time.Duration(interval) * time.Minute)
 	defer ticker.Stop()
 
-	// 启动后立即执行一次
+	// 启动后立即执行一次：先重建 pending set，再落库
 	s.refreshMonitoredPaths()
 	s.syncPendingSet()
-	s.flushCompletedBuckets()
-	s.cleanupExpiredMetrics()
+	s.flushRound()
 
 	for {
 		select {
 		case <-ticker.C:
 			s.refreshMonitoredPaths()
-			s.flushCompletedBuckets()
-			s.cleanupExpiredMetrics()
+			s.flushRound()
 		case <-shutdown:
 			// 退出前完成最终 flush + cleanup，防止数据丢失
 			logger.SysLog("perf_metrics flush 协程收到退出信号，执行最终刷入...")
-			s.flushCompletedBuckets()
-			s.cleanupExpiredMetrics()
+			s.flushRound()
 			logger.SysLog("perf_metrics flush 协程已退出")
 			s.doneOnce.Do(func() { close(s.done) })
 			return
@@ -83,10 +84,19 @@ func (s *Service) flushLoop(shutdown <-chan struct{}) {
 	}
 }
 
+// flushRound 执行一轮「入队 pending → 落库 → 清理过期」，整轮受 flushTimeout 约束。
+// 启动首轮额外做一次 pending set 重建。
+func (s *Service) flushRound() {
+	ctx, cancel := context.WithTimeout(context.Background(), flushTimeout)
+	defer cancel()
+
+	s.flushCompletedBuckets(ctx)
+	s.cleanupExpiredMetrics(ctx)
+}
+
 // flushCompletedBuckets 将已完成的 Redis 桶刷入 DB。
 // 使用 delete-then-upsert 顺序防止因重试导致数据翻倍（B1 修复）。
-func (s *Service) flushCompletedBuckets() {
-	ctx := context.Background()
+func (s *Service) flushCompletedBuckets(ctx context.Context) {
 	currentBucket := BucketStart(time.Now().Unix())
 
 	// 优先从 pending set 读取待 flush 引用，避免全量 SCAN
@@ -162,20 +172,21 @@ func (s *Service) persistPending(ctx context.Context, pending []*perfdb.PerfMetr
 	}
 }
 
-func (s *Service) cleanupExpiredMetrics() {
+func (s *Service) cleanupExpiredMetrics(ctx context.Context) {
 	if s.cfg.RetentionDays <= 0 {
 		return
 	}
 	cutoff := int64(s.cfg.RetentionDays) * 24 * 3600
 	cutoffTs := time.Now().Unix() - cutoff
-	if err := s.dbRepo.DeleteBefore(cutoffTs); err != nil {
+	if err := s.dbRepo.DeleteBefore(ctx, cutoffTs); err != nil {
 		logger.SysError("perf_metrics 清理过期数据失败: " + err.Error())
 	}
 }
 
 // syncPendingSet 启动时重建 pending set，确保重启无遗漏。
 func (s *Service) syncPendingSet() {
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), flushTimeout)
+	defer cancel()
 	if err := s.redisRepo.SyncPendingSet(ctx); err != nil {
 		logger.SysError("perf_metrics sync pending set 失败: " + err.Error())
 	}

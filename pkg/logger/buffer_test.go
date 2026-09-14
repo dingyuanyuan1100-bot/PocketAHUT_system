@@ -3,6 +3,7 @@ package logger
 import (
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -85,4 +86,70 @@ func TestLoggerStopIsIdempotent(t *testing.T) {
 
 	log.Stop()
 	log.Stop()
+}
+
+// blockingSink 阻塞式 sink（模拟 DB 挂起）。
+type blockingSink struct {
+	release chan struct{}
+}
+
+func (b *blockingSink) BatchCreateOperationLogs([]OperationLogEntry) error {
+	<-b.release
+	return nil
+}
+
+func (b *blockingSink) BatchCreateLoginLogs([]LoginLogEntry) error {
+	<-b.release
+	return nil
+}
+
+// TestLoggerStopTimesOutOnStuckSink 验证 DB 挂起时 Stop 仍在上界内返回。
+// 回归：此前 Stop 直接 wg.Wait()，落库卡住会永久阻塞进程退出。
+func TestLoggerStopTimesOutOnStuckSink(t *testing.T) {
+	old := stopTimeout
+	stopTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { stopTimeout = old })
+
+	sink := &blockingSink{release: make(chan struct{})}
+	defer close(sink.release)
+
+	l := newLogger(sink)
+	l.Push(OperationLogEntry{Action: "stuck"})
+
+	returned := make(chan struct{})
+	go func() {
+		l.Stop()
+		close(returned)
+	}()
+
+	select {
+	case <-returned:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Stop 应在 stopTimeout 后返回，而不是等待落库完成")
+	}
+}
+
+// TestLoggerSinkSwappableConcurrently 验证运行期替换 sink 与 worker 读取不构成数据竞争
+// （配合 -race；回归：此前 SetLogRepo 裸写 logRepo 字段）。
+func TestLoggerSinkSwappableConcurrently(t *testing.T) {
+	l := &Logger{ch: make(chan any, 1), closeCh: make(chan struct{}), done: make(chan struct{})}
+	sink := &fakeSink{}
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			l.setSink(sink)
+		}()
+		go func() {
+			defer wg.Done()
+			_ = l.sink()
+		}()
+	}
+	wg.Wait()
+
+	require.Equal(t, sink, l.sink())
+	l.setSink(nil)
+	require.Nil(t, l.sink())
 }

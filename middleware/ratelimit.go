@@ -106,6 +106,8 @@ func (l *IPRateLimiter) createLimiter(ip string, now int64) *rate.Limiter {
 }
 
 // evictOldest 驱逐 lastSeen 最旧的条目。调用方需持有 l.mu。
+// 用 LoadAndDelete 而非 Delete：只有真正删除成功的调用方才能减计数，
+// 否则与 cleanup/并发重建交叠时 count 会偏离真实条目数。
 func (l *IPRateLimiter) evictOldest() {
 	var oldestIP string
 	var oldestTime int64
@@ -121,8 +123,10 @@ func (l *IPRateLimiter) evictOldest() {
 		return true
 	})
 
-	if oldestIP != "" {
-		l.visitors.Delete(oldestIP)
+	if oldestIP == "" {
+		return
+	}
+	if _, loaded := l.visitors.LoadAndDelete(oldestIP); loaded {
 		l.count.Add(-1)
 	}
 }
@@ -143,23 +147,32 @@ func (l *IPRateLimiter) Middleware() gin.HandlerFunc {
 	}
 }
 
-// cleanup 定期清理闲置超过 visitorTTL 的 IP 条目
+// cleanup 定期清理闲置超过 visitorTTL 的 IP 条目。
+// 与 createLimiter 可能并发（cleanup 不持 l.mu）：删除用 LoadAndDelete，
+// 仅实际删到条目的调用方减计数，避免同一 IP 重建时计数多减而漂移。
 func (l *IPRateLimiter) cleanup(interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
 	for range ticker.C {
-		now := time.Now().UnixNano()
-		ttl := int64(visitorTTL)
-		l.visitors.Range(func(k, v any) bool {
-			e := mustVisitorEntry(v)
-			if now-e.lastSeen.Load() > ttl {
-				l.visitors.Delete(k)
-				l.count.Add(-1)
-			}
-			return true
-		})
+		l.sweepStale(time.Now().UnixNano())
 	}
+}
+
+// sweepStale 清理 lastSeen 早于 now-visitorTTL 的条目并同步 count。
+// 并发语义：可与 getLimiter/createLimiter 并发调用。
+func (l *IPRateLimiter) sweepStale(now int64) {
+	ttl := int64(visitorTTL)
+	l.visitors.Range(func(k, v any) bool {
+		e := mustVisitorEntry(v)
+		if now-e.lastSeen.Load() <= ttl {
+			return true
+		}
+		if _, loaded := l.visitors.LoadAndDelete(k); loaded {
+			l.count.Add(-1)
+		}
+		return true
+	})
 }
 
 // ==================== 工厂函数（参考 new-api 的 rateLimitFactory 模式） ====================

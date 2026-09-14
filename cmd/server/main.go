@@ -67,11 +67,7 @@ func main() {
 	server.Use(middleware.PerfMetricsMiddleware(perfRedisRepo, perfSvc, shutdown))
 
 	// 共享连接池
-	sharedTransport := &http.Transport{
-		MaxIdleConns:        100,
-		MaxIdleConnsPerHost: 20,
-		IdleConnTimeout:     90 * time.Second,
-	}
+	sharedTransport := newSharedTransport()
 
 	clientFactory, err := client.NewClientFactory(sharedTransport, cfg.Client.HTTPProxy, cfg.Dorm.BasicAuth)
 	if err != nil {
@@ -150,6 +146,21 @@ func main() {
 	storageRedis.CloseRedis(redisClient)
 
 	logger.SysLog("HTTP 服务器已安全关闭")
+}
+
+// newSharedTransport 基于 net/http 默认 Transport 克隆后覆盖连接池参数。
+func newSharedTransport() *http.Transport {
+	base, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		// 默认 Transport 被替换过（非常规运行环境）：退回仅设置池参数的字面量，不 panic。
+		return &http.Transport{MaxIdleConns: 100, MaxIdleConnsPerHost: 20, IdleConnTimeout: 90 * time.Second}
+	}
+	transport := base.Clone()
+	transport.MaxIdleConns = 100
+	transport.MaxIdleConnsPerHost = 20
+	transport.IdleConnTimeout = 90 * time.Second
+	transport.Proxy = nil
+	return transport
 }
 
 // applyGinMode 按配置切换 Gin 运行模式并输出调试提示。

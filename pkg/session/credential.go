@@ -54,6 +54,10 @@ func (m *CredentialManager) Ensure(ctx context.Context, key string, force bool, 
 // EnsureWithCacheGuard 与 Ensure 相同，但仅在准备复用已有缓存时执行 cacheGuard。
 // 适用于“缓存只是性能层、外部 authority 仍需确认”的场景；cache miss/force-login
 // 由 loginFn 自身完成 authority 校验，避免重复查询。
+//
+// 并发语义：同一 key 的并发调用合并为一次登录（singleflight）；该次登录由**首个调用者**
+// 的 ctx 驱动，它被取消时等待者会一并拿到取消错误（下次调用重新登录自愈）。
+// 存储读失败原样上抛，不降级为 cache miss。
 func (m *CredentialManager) EnsureWithCacheGuard(
 	ctx context.Context,
 	key string,
@@ -69,15 +73,21 @@ func (m *CredentialManager) EnsureWithCacheGuard(
 		})
 	}
 	return m.doOnce(groupKey, func() (*CachedCredential, error) {
-		if cred, err := m.load(ctx, key); err == nil && cred != nil {
-			if cacheGuard != nil {
-				if err := cacheGuard(ctx); err != nil {
-					return nil, err
-				}
-			}
-			return cred, nil
+		cred, err := m.load(ctx, key)
+		if err != nil {
+			// 仓储读失败必须上抛：当成 cache miss 会在 Redis 故障时对每个请求触发上游登录。
+			return nil, err
 		}
-		return m.loginAndSave(ctx, key, loginFn)
+		if cred == nil {
+			return m.loginAndSave(ctx, key, loginFn)
+		}
+		// 缓存只是性能层：只有 authority（绑定）仍有效时才能复用。
+		if cacheGuard != nil {
+			if err := cacheGuard(ctx); err != nil {
+				return nil, err
+			}
+		}
+		return cred, nil
 	})
 }
 
@@ -113,7 +123,8 @@ func (m *CredentialManager) load(ctx context.Context, key string) (*CachedCreden
 	}
 	var cookies map[string]string
 	if err := json.Unmarshal([]byte(token), &cookies); err != nil {
-		return nil, err
+		// 内容不可解析（历史脏数据/存储格式变更）视为 miss：由登录路径重建，而不是硬失败。
+		return nil, nil
 	}
 	return &CachedCredential{Cookies: cookies}, nil
 }

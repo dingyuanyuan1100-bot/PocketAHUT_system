@@ -37,3 +37,22 @@ func TestCacheMaxEvicts(t *testing.T) {
 		}
 	}
 }
+
+// TestCacheMaxEvictsOldestFirst 超限时淘汰写入时间最早的条目（而非任意键）。
+func TestCacheMaxEvictsOldestFirst(t *testing.T) {
+	c := New[string](2)
+	base := time.Now()
+	c.Set("a", "a", base, time.Hour)
+	c.Set("b", "b", base.Add(time.Minute), time.Hour)
+	c.Set("c", "c", base.Add(2*time.Minute), time.Hour)
+
+	now := base.Add(2 * time.Minute)
+	if _, ok := c.Get("a", now, time.Hour); ok {
+		t.Fatal("最旧条目 a 应被淘汰")
+	}
+	for _, k := range []string{"b", "c"} {
+		if _, ok := c.Get(k, now, time.Hour); !ok {
+			t.Fatalf("较新条目 %q 应保留", k)
+		}
+	}
+}

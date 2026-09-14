@@ -117,3 +117,31 @@ func TestTamperedV1CiphertextFailsClosed(t *testing.T) {
 		t.Fatalf("tampered authenticated ciphertext must not fall back to plaintext: %q", plain)
 	}
 }
+
+// TestSysPasswordKeyFollowsConfigChange 密钥缓存按 passphrase 生效：
+// 切换配置后派生密钥必须随之切换（缓存不得跨 passphrase 串用）。
+func TestSysPasswordKeyFollowsConfigChange(t *testing.T) {
+	t.Cleanup(func() { setCredentialKey(testCredentialKey) })
+
+	setCredentialKey("another-cred-key")
+	encrypted, err := credential.EncryptSysPassword("secret")
+	if err != nil {
+		t.Fatalf("EncryptSysPassword: %v", err)
+	}
+
+	// 换回原密钥后，用新密钥加密的密文必须解不开（GCM 认证失败）。
+	setCredentialKey(testCredentialKey)
+	if _, err := credential.DecryptSysPassword(encrypted); err == nil {
+		t.Fatal("不同 passphrase 派生的密钥不应能解密彼此的数据")
+	}
+
+	// 同一 passphrase 下加解密仍然自洽（缓存可复用）。
+	again, err := credential.EncryptSysPassword("secret")
+	if err != nil {
+		t.Fatalf("EncryptSysPassword: %v", err)
+	}
+	plain, err := credential.DecryptSysPassword(again)
+	if err != nil || plain != "secret" {
+		t.Fatalf("缓存密钥后 round-trip 失败: %q %v", plain, err)
+	}
+}

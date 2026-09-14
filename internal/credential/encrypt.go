@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/pkg/crypto"
@@ -21,12 +22,26 @@ const (
 	PasswordFormatLegacyPlaintext  StoredPasswordFormat = "legacy_plaintext"
 )
 
+// derivedKeyCache 按 passphrase 缓存派生密钥。
+// sysPasswordKey 位于每次凭证加解密路径上，重复做 SHA-256 派生（及配置复制）是纯开销；
+// 按 passphrase 为键同时保证测试/多配置场景下不同密钥互不串用。
+var derivedKeyCache sync.Map // passphrase string -> []byte
+
+// sysPasswordKey 返回当前配置对应的 AES-256 密钥（只读，调用方不得修改）。
 func sysPasswordKey() ([]byte, error) {
 	passphrase := strings.TrimSpace(config.GetConfig().Database.SysPasswordEncryptKey)
 	if passphrase == "" {
 		return nil, ErrSysPasswordEncryptKeyMissing
 	}
-	return crypto.DeriveKey(passphrase), nil
+	if cached, ok := derivedKeyCache.Load(passphrase); ok {
+		key, ok := cached.([]byte)
+		if ok {
+			return key, nil
+		}
+	}
+	key := crypto.DeriveKey(passphrase)
+	derivedKeyCache.Store(passphrase, key)
+	return key, nil
 }
 
 // EncryptSysPassword 使用带版本前缀的 AES-256-GCM 加密子系统密码。

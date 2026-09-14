@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -13,11 +12,12 @@ import (
 )
 
 // Pool 多账号邮件发送池，支持加权轮询与故障自动切换。
+// 并发语义：accounts/totalWeight 在 NewPool 之后不再变化，读取无需加锁；
+// 轮询计数为原子量（置于首字段保证 64 位对齐）。
 type Pool struct {
+	counter     uint64
 	accounts    []*accountEntry
 	totalWeight int
-	mu          sync.Mutex
-	counter     uint64
 }
 
 type accountEntry struct {
@@ -56,28 +56,30 @@ func NewPool(cfg *Config) (*Pool, error) {
 
 	logger.SysLog(fmt.Sprintf("mail pool initialized: accounts=%d total_weight=%d",
 		len(pool.accounts), pool.totalWeight))
+
+	// 权重合计为 0 时轮询取模会除零 panic；此处 fail-fast 而非留给首次发送。
+	if pool.totalWeight <= 0 {
+		return nil, fmt.Errorf("mail: 账号权重合计必须大于 0（weight 未配置时应经 LoadConfig 归一化）")
+	}
+
 	return pool, nil
 }
 
 // Send 发送邮件，按加权轮询选择账号，失败时自动切换到下一个可用账号。
+// 并发语义：无共享可变状态（读取不可变账号表 + 原子计数），支持并发调用。
 func (p *Pool) Send(ctx context.Context, msg *Message) error {
 	if err := msg.Normalize(); err != nil {
 		return err
 	}
 
-	p.mu.Lock()
-	entries := make([]*accountEntry, len(p.accounts))
-	copy(entries, p.accounts)
+	entries := p.accounts
 	poolSize := len(entries)
-	totalWeight := p.totalWeight
-	p.mu.Unlock()
-
 	if poolSize == 0 {
 		return ErrNoAvailableAccount
 	}
 
 	// 加权轮询：用 counter 取模 totalWeight
-	idx := int(atomic.AddUint64(&p.counter, 1) % uint64(totalWeight))
+	idx := int(atomic.AddUint64(&p.counter, 1) % uint64(p.totalWeight))
 
 	startIdx := 0
 	cumWeight := 0
@@ -106,9 +108,6 @@ func (p *Pool) Send(ctx context.Context, msg *Message) error {
 
 // AccountNames 返回池中所有账号名称。
 func (p *Pool) AccountNames() []string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
 	names := make([]string, len(p.accounts))
 	for i, e := range p.accounts {
 		names[i] = e.name

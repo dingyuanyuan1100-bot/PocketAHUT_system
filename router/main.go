@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
@@ -38,14 +39,18 @@ func SetRouter(router *gin.Engine, registrants []Registrant, adminFS *httputil.C
 	// 管理后台 SPA
 	adminIndexPage := adminFS.GetIndexPage()
 
+	// NoRoute 不在任何路由组内，没有组级限流；不在此处兜底则未认证的
+	// /api/* 探测可以无限制造新 path（每个 path 都会在错误聚合缓存里占一个条目）。
+	noRouteLimiter := middleware.PublicRateLimit()
+
 	router.Use(static.Serve("/", adminFS))
 	router.NoRoute(func(c *gin.Context) {
 		// API 路径及独立页面不走 SPA fallback
-		if strings.HasPrefix(c.Request.RequestURI, "/admin/") ||
-			strings.HasPrefix(c.Request.RequestURI, "/api/") ||
-			strings.HasPrefix(c.Request.RequestURI, "/campus-map/") ||
-			strings.HasPrefix(c.Request.RequestURI, "/docs") ||
-			strings.HasPrefix(c.Request.RequestURI, "/status") {
+		if isAPIPath(c.Request.RequestURI) {
+			noRouteLimiter(c)
+			if c.IsAborted() {
+				return
+			}
 			// 走统一响应信封，避免客户端因缺 errorCode 只能降级成通用「请求失败」。
 			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeNotFound, "接口不存在"))
 			return
@@ -53,4 +58,15 @@ func SetRouter(router *gin.Engine, registrants []Registrant, adminFS *httputil.C
 		c.Header("Cache-Control", "no-cache")
 		c.Data(http.StatusOK, "text/html; charset=utf-8", adminIndexPage)
 	})
+}
+
+// isAPIPath 判断未匹配请求是否属于「应当 404 而非回 SPA 首页」的路径。
+// SPA 静态资源与前端路由不走此分支，因此不计入限流。
+func isAPIPath(uri string) bool {
+	for _, prefix := range []string{"/admin/", "/api/", "/campus-map/", "/docs", "/status"} {
+		if strings.HasPrefix(uri, prefix) {
+			return true
+		}
+	}
+	return false
 }

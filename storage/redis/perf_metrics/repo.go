@@ -9,8 +9,12 @@ import (
 	goredis "github.com/go-redis/redis/v8"
 )
 
-// recordSampleScript 原子递增桶计数 + 设置过期 + 记录待 flush 引用
-var recordSampleScript = goredis.NewScript(`
+// pendingSetKey 待 flush 桶引用集合的 Redis key。
+const pendingSetKey = "perf:pending"
+
+// recordSampleScript 原子递增桶计数 + 设置过期 + 记录待 flush 引用。
+// pending 集合 key 由 pendingSetKey 注入，避免 Lua 里的硬编码与 Go 侧常量各自漂移。
+var recordSampleScript = goredis.NewScript(fmt.Sprintf(`
 	local key = KEYS[1]
 	local okVal = tonumber(ARGV[1])
 	local errVal = tonumber(ARGV[2])
@@ -22,9 +26,9 @@ var recordSampleScript = goredis.NewScript(`
 	if errVal > 0 then redis.call('HINCRBY', key, 'err', 1) end
 	if latVal and latVal > 0 then redis.call('HINCRBY', key, 'lat', latVal) end
 	redis.call('EXPIRE', key, 7200)
-	if ref and ref ~= '' then redis.call('SADD', 'perf:pending', ref) end
+	if ref and ref ~= '' then redis.call('SADD', '%s', ref) end
 	return 1
-`)
+`, pendingSetKey))
 
 // RedisCounter Redis 桶中的计数字段
 type RedisCounter struct {
@@ -130,7 +134,7 @@ func (r *Repo) RestoreKey(ctx context.Context, dimension, name string, bucketTs 
 
 // GetPendingMembers 返回所有待 flush 的桶引用。
 func (r *Repo) GetPendingMembers(ctx context.Context) ([]BucketKeyRef, error) {
-	members, err := r.rdb.SMembers(ctx, "perf:pending").Result()
+	members, err := r.rdb.SMembers(ctx, pendingSetKey).Result()
 	if err != nil {
 		return nil, err
 	}
@@ -146,8 +150,12 @@ func (r *Repo) GetPendingMembers(ctx context.Context) ([]BucketKeyRef, error) {
 // RemovePending 从待 flush 集合中移除已处理的桶引用。
 func (r *Repo) RemovePending(ctx context.Context, dimension, name string, bucketTs int64) error {
 	ref := pendingRef(dimension, name, bucketTs)
-	return r.rdb.SRem(ctx, "perf:pending", ref).Err()
+	return r.rdb.SRem(ctx, pendingSetKey, ref).Err()
 }
+
+// syncPendingBatch 单批 SADD 条数：长时间运行后待重建的桶引用可达数万条，
+// 单条 pipeline 会一次性攒满命令并占用大量内存，故分批提交。
+const syncPendingBatch = 500
 
 // SyncPendingSet 重建待 flush 集合：扫描所有 perf:* key 并补齐 perf:pending。
 // 用于重启后确保无遗漏。
@@ -156,14 +164,29 @@ func (r *Repo) SyncPendingSet(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if len(refs) == 0 {
+	return r.addPendingRefs(ctx, refs)
+}
+
+// addPendingRefs 分批把桶引用写入待 flush 集合。
+func (r *Repo) addPendingRefs(ctx context.Context, refs []BucketKeyRef) error {
+	pipe := r.rdb.Pipeline()
+	queued := 0
+	for _, ref := range refs {
+		pipe.SAdd(ctx, pendingSetKey, pendingRef(ref.Dimension, ref.Name, ref.BucketTs))
+		queued++
+		if queued < syncPendingBatch {
+			continue
+		}
+		if _, err := pipe.Exec(ctx); err != nil {
+			return err
+		}
+		pipe = r.rdb.Pipeline()
+		queued = 0
+	}
+	if queued == 0 {
 		return nil
 	}
-	pipe := r.rdb.Pipeline()
-	for _, ref := range refs {
-		pipe.SAdd(ctx, "perf:pending", pendingRef(ref.Dimension, ref.Name, ref.BucketTs))
-	}
-	_, err = pipe.Exec(ctx)
+	_, err := pipe.Exec(ctx)
 	return err
 }
 

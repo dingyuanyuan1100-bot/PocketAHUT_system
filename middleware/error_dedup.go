@@ -3,6 +3,7 @@ package middleware
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"hash/fnv"
 	"net/http"
 	"strconv"
@@ -34,6 +35,11 @@ type errorRecord struct {
 
 // maxBodyCaptureBytes 响应体捕获上限。
 const maxBodyCaptureBytes = 4096
+
+// maxDedupItems 去重缓存条目上限。
+// 聚合键由 method+path+错误文案派生，未认证请求即可制造新 key（NoRoute 的 404 也在采集范围内），
+// 无上限时一个 404 探测洪水就能在 5 分钟窗口内把 items 撑到百万级条目。
+const maxDedupItems = 1000
 
 // bodyCaptureWriter 捕获响应体的 ResponseWriter 包装。
 // 捕获量超过 maxBytes 后仅透传不再拷贝，降低内存占用。
@@ -87,7 +93,17 @@ func (w *bodyCaptureWriter) WriteString(s string) (int, error) {
 type ErrorDedupCache struct {
 	mu       sync.Mutex
 	items    map[string]*errorRecord
+	maxItems int   // 0 时使用 maxDedupItems
+	dropped  int64 // 达上限后丢弃的新 key 数（诊断用，仅首次丢弃时告警）
 	shutdown chan struct{}
+}
+
+// itemLimit 返回有效条目上限；零值使用默认上限（防御直接零值构造）。
+func (c *ErrorDedupCache) itemLimit() int {
+	if c.maxItems <= 0 {
+		return maxDedupItems
+	}
+	return c.maxItems
 }
 
 // NewErrorDedupCache 创建并启动错误去重缓存 flush 协程。
@@ -123,6 +139,15 @@ func (c *ErrorDedupCache) Add(rec errorRecord) {
 		existing.DurationMs = total / int64(existing.Count)
 		if rec.UserID != "" {
 			existing.UserID = rec.UserID
+		}
+		return
+	}
+
+	// 达上限：只丢弃新 key（既有 key 继续聚合），首次丢弃时告警一次而非静默。
+	if len(c.items) >= c.itemLimit() {
+		c.dropped++
+		if c.dropped == 1 {
+			logger.SysError(fmt.Sprintf("错误聚合已达条目上限 %d，未在榜的新错误不再计入（flush 后重置）", c.itemLimit()))
 		}
 		return
 	}

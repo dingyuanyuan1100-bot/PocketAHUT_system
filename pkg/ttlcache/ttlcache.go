@@ -39,7 +39,7 @@ func (c *Cache[T]) Get(key string, now time.Time, ttl time.Duration) (T, bool) {
 	return e.v, true
 }
 
-// Set 写入缓存并执行上限清理（超限先删过期条目，仍超则删任意条目收缩至上限内）。
+// Set 写入缓存并执行上限清理（超限先删过期条目，仍超则淘汰写入时间最早的条目）。
 func (c *Cache[T]) Set(key string, v T, now time.Time, ttl time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -47,20 +47,36 @@ func (c *Cache[T]) Set(key string, v T, now time.Time, ttl time.Duration) {
 	if c.max <= 0 || len(c.m) <= c.max {
 		return
 	}
+	c.evictExpired(now, ttl)
+	for len(c.m) > c.max {
+		c.deleteOldest()
+	}
+}
+
+// evictExpired 删除已过期条目。调用方需持有 c.mu。
+func (c *Cache[T]) evictExpired(now time.Time, ttl time.Duration) {
 	for k, e := range c.m {
 		if now.Sub(e.at) >= ttl {
 			delete(c.m, k)
 		}
 	}
-	if len(c.m) <= c.max {
-		return
-	}
-	for k := range c.m {
-		delete(c.m, k)
-		if len(c.m) <= c.max {
-			break
+}
+
+// deleteOldest 淘汰写入时间最早的条目。
+// map 迭代顺序随机，故必须显式比较时间：淘汰任意键会让热点条目被随机踢出、命中率抖动。
+// 调用方需持有 c.mu。每次 Set 最多超限 1 个条目，故实际只扫一趟。
+func (c *Cache[T]) deleteOldest() {
+	var (
+		oldestKey string
+		oldestAt  time.Time
+		found     bool
+	)
+	for k, e := range c.m {
+		if !found || e.at.Before(oldestAt) {
+			oldestKey, oldestAt, found = k, e.at, true
 		}
 	}
+	delete(c.m, oldestKey)
 }
 
 // Len 返回当前条目数（诊断/测试用）。

@@ -51,6 +51,36 @@ func TestIPRateLimiterEvictsWhenVisitorCountExceedsLimit(t *testing.T) {
 	require.True(t, ok)
 }
 
+// visitorCount 统计 visitors 真实条目数。
+func visitorCount(l *IPRateLimiter) int64 {
+	var n int64
+	l.visitors.Range(func(k, v any) bool {
+		n++
+		return true
+	})
+	return n
+}
+
+// TestIPRateLimiterSweepStaleKeepsCountConsistent 验证清理后 count 与真实条目数一致，
+// 且重复清理不会把计数再减一次（回归：此前 Delete 不看结果就 Add(-1)，与并发重建交叠时漂移）。
+func TestIPRateLimiterSweepStaleKeepsCountConsistent(t *testing.T) {
+	rl := newRateLimiterForTest(rate.Limit(1), 1)
+	_ = rl.getLimiter("10.0.0.1") // 新鲜条目
+
+	stale := &visitorEntry{limiter: rate.NewLimiter(rate.Limit(1), 1)}
+	stale.lastSeen.Store(time.Now().Add(-2 * visitorTTL).UnixNano())
+	rl.visitors.Store("10.0.0.2", stale)
+	rl.count.Store(2)
+
+	now := time.Now().UnixNano()
+	rl.sweepStale(now)
+	require.Equal(t, int64(1), visitorCount(rl), "过期条目应被清理")
+	require.Equal(t, int64(1), rl.count.Load(), "清理后 count 应与真实条目数一致")
+
+	rl.sweepStale(now)
+	require.Equal(t, int64(1), rl.count.Load(), "无删除时不得重复减计数")
+}
+
 func TestIPRateLimiterMiddlewareRejectsExceededRequests(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	rl := newRateLimiterForTest(rate.Limit(1000), 1)

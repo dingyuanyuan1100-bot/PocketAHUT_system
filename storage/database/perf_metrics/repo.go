@@ -1,6 +1,7 @@
 package perfmetricsdb
 
 import (
+	"context"
 	"time"
 
 	"gorm.io/gorm"
@@ -103,11 +104,12 @@ func (r *Repo) UpsertMetrics(metrics []*PerfMetric) error {
 	return nil
 }
 
-func (r *Repo) DeleteBefore(cutoffTs int64) error {
+// DeleteBefore 删除 bucket_ts 早于 cutoffTs 的桶。ctx 用于传播 flush 轮次超时。
+func (r *Repo) DeleteBefore(ctx context.Context, cutoffTs int64) error {
 	if cutoffTs <= 0 {
 		return nil
 	}
-	return r.db.Where("bucket_ts < ?", cutoffTs).Delete(&PerfMetric{}).Error
+	return r.db.WithContext(ctx).Where("bucket_ts < ?", cutoffTs).Delete(&PerfMetric{}).Error
 }
 
 // ---------- MonitoredPath Repo ----------

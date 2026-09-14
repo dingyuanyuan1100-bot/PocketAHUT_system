@@ -140,6 +140,42 @@ func TestEnsureLoginError(t *testing.T) {
 	assert.Nil(t, cred)
 }
 
+// TestEnsurePropagatesStorageReadError 仓储读失败必须上抛，不得当作 cache miss 触发上游登录。
+// 回归：Redis 故障时每个请求都会去上游登录（可触发风控）。
+func TestEnsurePropagatesStorageReadError(t *testing.T) {
+	storageErr := errors.New("redis unreachable")
+	mgr := NewCredentialManager("test",
+		func(ctx context.Context, key string) (string, bool, error) {
+			return "", false, storageErr
+		},
+		func(ctx context.Context, key, token string) error { return nil },
+	)
+	var login atomic.Int64
+
+	cred, err := mgr.Ensure(context.Background(), "k", false, countingLogin(&login))
+
+	require.ErrorIs(t, err, storageErr)
+	assert.Nil(t, cred)
+	assert.Equal(t, int64(0), login.Load(), "存储读失败不得降级为登录")
+}
+
+// TestEnsureTreatsUnparsableCacheAsMiss 缓存内容不可解析（脏数据）时仍走登录重建，不硬失败。
+func TestEnsureTreatsUnparsableCacheAsMiss(t *testing.T) {
+	mgr := NewCredentialManager("test",
+		func(ctx context.Context, key string) (string, bool, error) {
+			return "not-json", true, nil
+		},
+		func(ctx context.Context, key, token string) error { return nil },
+	)
+	var login atomic.Int64
+
+	cred, err := mgr.Ensure(context.Background(), "k", false, countingLogin(&login))
+
+	require.NoError(t, err)
+	require.NotNil(t, cred)
+	assert.Equal(t, int64(1), login.Load(), "脏缓存应触发重登录自愈")
+}
+
 // TestNewSysCredentialManager 基于 token 仓储的构造：found=false（无凭证）时触发登录。
 func TestNewSysCredentialManager(t *testing.T) {
 	var (

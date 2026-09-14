@@ -20,6 +20,37 @@ func newTestCache() *ErrorDedupCache {
 	}
 }
 
+// newTestCacheWithLimit 构造带条目上限的缓存（用于验证内存上界）。
+func newTestCacheWithLimit(maxItems int) *ErrorDedupCache {
+	return &ErrorDedupCache{
+		items:    make(map[string]*errorRecord),
+		maxItems: maxItems,
+		shutdown: make(chan struct{}),
+	}
+}
+
+// TestErrorDedupCache_DropsNewKeysAtItemLimit 验证达条目上限后不再增长，
+// 且已在榜的 key 仍继续聚合（回归：此前 items 无上限，未认证 404 探测可撑爆内存）。
+func TestErrorDedupCache_DropsNewKeysAtItemLimit(t *testing.T) {
+	c := newTestCacheWithLimit(2)
+	c.Add(errorRecord{Path: "/api/a", Method: "GET", StatusCode: 404})
+	c.Add(errorRecord{Path: "/api/b", Method: "GET", StatusCode: 404})
+	c.Add(errorRecord{Path: "/api/c", Method: "GET", StatusCode: 404})
+
+	require.Len(t, c.items, 2, "达上限后条目数不应继续增长")
+	require.Equal(t, int64(1), c.dropped, "被丢弃的新 key 应计数")
+
+	c.Add(errorRecord{Path: "/api/a", Method: "GET", StatusCode: 404})
+	require.Equal(t, 2, c.items[errorKey("GET", "/api/a", 404, "")].Count)
+	require.Equal(t, int64(1), c.dropped, "既有 key 的聚合不应被上限拦下")
+}
+
+// TestErrorDedupCache_DefaultLimit 零值构造时使用默认上限。
+func TestErrorDedupCache_DefaultLimit(t *testing.T) {
+	require.Equal(t, maxDedupItems, newTestCache().itemLimit())
+	require.Equal(t, 2, newTestCacheWithLimit(2).itemLimit())
+}
+
 func TestErrorDedupCache_AddAndFlush(t *testing.T) {
 	c := newTestCache()
 	c.Add(errorRecord{Path: "/api/test", Method: "GET", StatusCode: 500, DurationMs: 100, ClientIP: "1.2.3.4"})
