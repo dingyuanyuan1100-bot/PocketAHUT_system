@@ -225,8 +225,14 @@ func (s *Service) finalizeLogin(ctx context.Context, user *userDB.User, loginTyp
 
 // ---------- 后台清理 ----------
 
-// authTokenCleanupTimeout 单轮清理的总上界：DB 挂起时不得让清理协程永久占住一次循环。
-const authTokenCleanupTimeout = 10 * time.Minute
+const (
+	// authTokenCleanupTimeout 单轮清理的总上界：DB 挂起时不得让清理协程永久占住一次循环。
+	authTokenCleanupTimeout = 10 * time.Minute
+	// refreshTokenRetention 过期 refresh token 的保留窗口（过期超过该时长即物理删除）。
+	refreshTokenRetention = 7 * 24 * time.Hour
+	// refreshTokenCleanupBatch 单批删除条数：分批避免大表长时间持锁。
+	refreshTokenCleanupBatch = 1000
+)
 
 // StartAuthTokenCleanup launches a background goroutine that periodically deletes expired refresh tokens.
 func (s *Service) StartAuthTokenCleanup(shutdown <-chan struct{}) {
@@ -236,7 +242,7 @@ func (s *Service) StartAuthTokenCleanup(shutdown <-chan struct{}) {
 	run := func() {
 		ctx, cancel := context.WithTimeout(context.Background(), authTokenCleanupTimeout)
 		defer cancel()
-		if err := s.cleanupExpiredRefreshTokens(ctx, 7*24*time.Hour, 1000); err != nil {
+		if err := s.cleanupExpiredRefreshTokens(ctx); err != nil {
 			logger.SysError("refresh token 清理失败: " + err.Error())
 		}
 	}
@@ -253,28 +259,21 @@ func (s *Service) StartAuthTokenCleanup(shutdown <-chan struct{}) {
 	}
 }
 
-func (s *Service) cleanupExpiredRefreshTokens(ctx context.Context, retention time.Duration, limit int) error {
-	if retention <= 0 {
-		retention = 7 * 24 * time.Hour
-	}
-	if limit <= 0 {
-		limit = 1000
-	}
-
-	before := time.Now().Add(-retention)
+func (s *Service) cleanupExpiredRefreshTokens(ctx context.Context) error {
+	before := time.Now().Add(-refreshTokenRetention)
 	for {
 		// 达到整轮上界即停止（剩余批次留给下一轮），避免批次无限累积。
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		deleted, err := s.authTokenStore.DeleteExpiredUserSessions(ctx, before, limit)
+		deleted, err := s.authTokenStore.DeleteExpiredUserSessions(ctx, before, refreshTokenCleanupBatch)
 		if err != nil {
 			return err
 		}
 		if deleted > 0 {
 			logger.SysLog(fmt.Sprintf("refresh token 清理完成: deleted=%d before=%s", deleted, before.Format(time.RFC3339)))
 		}
-		if deleted < int64(limit) {
+		if deleted < int64(refreshTokenCleanupBatch) {
 			return nil
 		}
 	}

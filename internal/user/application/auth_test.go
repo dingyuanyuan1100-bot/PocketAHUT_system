@@ -135,12 +135,12 @@ func TestCleanupExpiredRefreshTokens(t *testing.T) {
 		sessionRepo.onDeleteExpired = func(ctx context.Context, before time.Time, limit int) (int64, error) {
 			calls++
 			if calls == 1 {
-				return int64(limit), nil
+				return int64(refreshTokenCleanupBatch), nil
 			}
 			return 5, nil
 		}
 
-		require.NoError(t, svc.cleanupExpiredRefreshTokens(context.Background(), time.Hour, 1000))
+		require.NoError(t, svc.cleanupExpiredRefreshTokens(context.Background()))
 		require.Equal(t, 2, calls)
 	})
 
@@ -150,7 +150,7 @@ func TestCleanupExpiredRefreshTokens(t *testing.T) {
 			return 0, errors.New("redis down")
 		}
 
-		require.EqualError(t, svc.cleanupExpiredRefreshTokens(context.Background(), time.Hour, 1000), "redis down")
+		require.EqualError(t, svc.cleanupExpiredRefreshTokens(context.Background()), "redis down")
 	})
 }
 

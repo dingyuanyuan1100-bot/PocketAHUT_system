@@ -15,13 +15,13 @@ func TestCleanupExpiredRefreshTokensStopsOnCanceledContext(t *testing.T) {
 	calls := 0
 	sessionRepo.onDeleteExpired = func(context.Context, time.Time, int) (int64, error) {
 		calls++
-		return 1000, nil
+		return int64(refreshTokenCleanupBatch), nil
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	err := svc.cleanupExpiredRefreshTokens(ctx, time.Hour, 1000)
+	err := svc.cleanupExpiredRefreshTokens(ctx)
 
 	require.ErrorIs(t, err, context.Canceled)
 	require.Zero(t, calls, "已取消的 ctx 不应再发起删除批次")
@@ -37,24 +37,11 @@ func TestCleanupExpiredRefreshTokensStopsWhenCanceledMidway(t *testing.T) {
 	sessionRepo.onDeleteExpired = func(context.Context, time.Time, int) (int64, error) {
 		calls++
 		cancel()
-		return 1000, nil // 满批表示「还有更多」，但 ctx 已取消
+		return int64(refreshTokenCleanupBatch), nil // 满批表示「还有更多」，但 ctx 已取消
 	}
 
-	err := svc.cleanupExpiredRefreshTokens(ctx, time.Hour, 1000)
+	err := svc.cleanupExpiredRefreshTokens(ctx)
 
 	require.ErrorIs(t, err, context.Canceled)
 	require.Equal(t, 1, calls, "取消后不得继续下一批")
-}
-
-// TestCleanupExpiredRefreshTokensStopsWhenBatchIncomplete 不足一批表示已清理干净，正常返回。
-func TestCleanupExpiredRefreshTokensStopsWhenBatchIncomplete(t *testing.T) {
-	svc, _, _, sessionRepo, _, _, _ := newTestService(t)
-	calls := 0
-	sessionRepo.onDeleteExpired = func(context.Context, time.Time, int) (int64, error) {
-		calls++
-		return 3, nil
-	}
-
-	require.NoError(t, svc.cleanupExpiredRefreshTokens(context.Background(), time.Hour, 1000))
-	require.Equal(t, 1, calls)
 }

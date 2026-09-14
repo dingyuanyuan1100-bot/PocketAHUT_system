@@ -41,20 +41,43 @@ func SetPanicHandler(h func(ctx context.Context, i interface{})) {
 }
 
 // Go 在后台协程池中执行函数，替代 raw go func()。
+//
+// 刻意不转发到 CtxGo：否则所有无 ctx 的调用链（如日志 SysLog → maybeRotate → Go）
+// 都会经过一个接收 context 的函数，被 contextcheck 判为「丢掉 ctx」，
+// 从而把整仓的日志调用变成误报。两条路径各自持配额，互不转发。
 func Go(f func()) {
-	CtxGo(context.Background(), f)
+	if !acquireSlot() {
+		return
+	}
+	backgroundPool.Go(func() {
+		defer releaseSlot()
+		f()
+	})
 }
 
 // CtxGo 在后台协程池中执行函数，支持 context 传递。
-// 超过 maxPendingTasks 时拒绝执行（记一行日志），不阻塞调用方。
 func CtxGo(ctx context.Context, f func()) {
-	if pendingTasks.Add(1) > maxPendingTasks {
-		pendingTasks.Add(-1)
-		log.Printf("gopool: 待处理任务超过上限 %d，丢弃本次任务", maxPendingTasks)
+	if !acquireSlot() {
 		return
 	}
 	backgroundPool.CtxGo(ctx, func() {
-		defer pendingTasks.Add(-1)
+		defer releaseSlot()
 		f()
 	})
+}
+
+// acquireSlot 占用一个任务配额；已满则丢弃本次任务并返回 false。
+// 所有调用点都是 best-effort（日志/采样/轮转），丢弃安全。
+func acquireSlot() bool {
+	if pendingTasks.Add(1) > maxPendingTasks {
+		pendingTasks.Add(-1)
+		log.Printf("gopool: 待处理任务超过上限 %d，丢弃本次任务", maxPendingTasks)
+		return false
+	}
+	return true
+}
+
+// releaseSlot 释放任务配额。
+func releaseSlot() {
+	pendingTasks.Add(-1)
 }

@@ -50,12 +50,10 @@ func (s *Scheduler) claimRun(ctx context.Context, task *schedulerTask) bool {
 
 	claimed, err := s.userTaskConfigRepo.ClaimTaskRun(ctx, task.schedule.TaskConfigID, expected, nextRun.Unix())
 	if err != nil {
-		//nolint:contextcheck // 日志轮转走后台协程（pkg/logger 既有语义），与本次调度 ctx 无关
 		s.deferToNextWindow(task, nextRun, fmt.Sprintf("领取执行权失败: %v", err))
 		return false
 	}
 	if !claimed {
-		//nolint:contextcheck // 同上：仅为记录「被其他实例领取」的调度日志
 		s.deferToNextWindow(task, nextRun, "已被其他实例领取")
 		return false
 	}
@@ -64,7 +62,6 @@ func (s *Scheduler) claimRun(ctx context.Context, task *schedulerTask) bool {
 
 // deferToNextWindow 未领取到执行权时的统一处理：记录原因、推迟内存下次执行时间并重新入队。
 // 不写 DB——next_run_at 由领取成功的实例或原有状态决定。
-// 无 ctx 形参：日志轮转走后台协程，与调用方 ctx 无关。
 func (s *Scheduler) deferToNextWindow(task *schedulerTask, nextRun time.Time, reason string) {
 	logger.SysLog(fmt.Sprintf("定时调度器: 跳过本次执行 task_config_id=%d: %s", task.schedule.TaskConfigID, reason))
 	task.nextRun = nextRun
