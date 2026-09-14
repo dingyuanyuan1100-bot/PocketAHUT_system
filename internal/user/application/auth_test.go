@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/user/domain"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/apperror"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 // newSession 构造有效的刷新会话。
@@ -51,7 +51,7 @@ func TestRefreshToken(t *testing.T) {
 	t.Run("session not found", func(t *testing.T) {
 		svc, _, _, sessionRepo, _, _, _ := newTestService(t)
 		sessionRepo.onGetSessionByHash = func(ctx context.Context, hash string) (*userDB.UserSession, error) {
-			return nil, gorm.ErrRecordNotFound
+			return nil, dbutil.ErrNotFound
 		}
 
 		_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "abc"})
@@ -87,7 +87,7 @@ func TestRefreshToken(t *testing.T) {
 			return newSession(1, 5, time.Hour), nil
 		}
 		userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
-			return nil, gorm.ErrRecordNotFound
+			return nil, dbutil.ErrNotFound
 		}
 
 		_, err := svc.RefreshToken(context.Background(), &domain.RefreshTokenRequest{RefreshToken: "abc"})

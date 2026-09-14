@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/user/domain"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/apperror"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"
@@ -131,7 +132,7 @@ func TestChangePasswordInvalidUserID(t *testing.T) {
 func TestChangePasswordUserNotFound(t *testing.T) {
 	svc, _, userRepo, _, _, _, _ := newTestService(t)
 	userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
-		return nil, gorm.ErrRecordNotFound
+		return nil, dbutil.ErrNotFound
 	}
 
 	err := svc.ChangePassword(context.Background(), "9", &domain.ChangePasswordRequest{NewPassword: "newpass123"})
@@ -228,7 +229,7 @@ func TestForgotPasswordResetUnregistered(t *testing.T) {
 	svc, _, userRepo, _, _, _, kvRepo := newTestService(t)
 	storeEmailCode(t, kvRepo, "ghost@example.com", "123456")
 	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*userDB.User, error) {
-		return nil, gorm.ErrRecordNotFound
+		return nil, dbutil.ErrNotFound
 	}
 
 	err := svc.ForgotPasswordReset(context.Background(), &domain.ForgotPasswordResetRequest{

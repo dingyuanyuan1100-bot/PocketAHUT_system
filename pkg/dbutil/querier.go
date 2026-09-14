@@ -2,7 +2,6 @@ package dbutil
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 
 	"gorm.io/gorm"
@@ -10,18 +9,13 @@ import (
 
 // ErrNotFound 单记录查询未命中。
 //
-// 它包装 gorm.ErrRecordNotFound，因此两层判定同时成立：
-//   - errors.Is(err, dbutil.ErrNotFound) —— 新调用点应使用这个，不依赖 ORM；
-//   - errors.Is(err, gorm.ErrRecordNotFound) —— 既有调用点继续有效，无需一次性迁移。
+// 它是仓储层「记录不存在」的唯一哨兵，由 FirstRecord 返回。
+// 业务层一律用 IsNotFound 判定，因此无需 import ORM。
 //
 // 契约：凡是走 FirstRecord 的仓储，未命中一律返回本哨兵。
-// 未经本包的裸 gorm.First/FirstRecord 路径，errors.Is(err, ErrNotFound) 不成立——
-// 这类仓储应改用 FirstRecord，否则「记录不存在」与「查询失败」无法区分。
-//
-// TODO(ponytail): 单记录查询已统一走 FirstRecord，internal/** 也不再有 gorm.ErrRecordNotFound 判定；
-// 剩余障碍是各模块 *_test.go 仍用 gorm.ErrRecordNotFound 模拟未命中（14 个文件）。
-// 那批替身改用 dbutil.ErrNotFound 后，即可收窄 IsNotFound，并去掉本哨兵对 gorm 的包装。
-var ErrNotFound = fmt.Errorf("dbutil: record not found: %w", gorm.ErrRecordNotFound)
+// 未经本包的裸 gorm.First 路径不会返回它——这类仓储应改用 FirstRecord，
+// 否则「记录不存在」与「查询失败」无法区分。
+var ErrNotFound = errors.New("dbutil: record not found")
 
 // FirstRecord 通用单记录查询，封装 First + 错误处理样板。
 // 调用方传入已构建好 Where/Joins 的 db 即可。
@@ -39,11 +33,11 @@ func FirstRecord[T any](db *gorm.DB) (*T, error) {
 
 // IsNotFound 判断错误是否为「记录不存在」。
 //
-// 同时接受两个哨兵：ErrNotFound（FirstRecord 的契约）与 gorm.ErrRecordNotFound
-// （历史裸 First/Take 路径）。业务层统一用本函数判定，从而不必 import ORM；
-// 仓储侧仍应逐步迁移到 FirstRecord，让该判定只剩一个来源。
+// 只认本包的 ErrNotFound：仓储层统一走 FirstRecord 后，该判定只有一个来源。
+// 裸 gorm.ErrRecordNotFound 刻意**不**命中——ORM 错误不得悄悄冒充业务语义，
+// 否则真实查询故障会被上层当作 404。
 func IsNotFound(err error) bool {
-	return errors.Is(err, ErrNotFound) || errors.Is(err, gorm.ErrRecordNotFound)
+	return errors.Is(err, ErrNotFound)
 }
 
 // IsDuplicateKey 判断错误是否为唯一约束冲突。

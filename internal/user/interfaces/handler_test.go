@@ -13,6 +13,7 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/internal/mail"
 	"github.com/domye/campus/internal/shared"
 	userApp "github.com/domye/campus/internal/user/application"
@@ -27,7 +28,6 @@ import (
 	"github.com/go-redis/redis/v8"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 // TestMain 初始化配置：RegisterRoutes 构造 Auth/限流中间件时依赖 config.GetConfig()。
@@ -198,7 +198,7 @@ func (s *stubExtSysUserRepo) GetSysUserByUserID(ctx context.Context, userID, sys
 	if s.onGetByUserID != nil {
 		return s.onGetByUserID(ctx, userID, sysCode)
 	}
-	return nil, gorm.ErrRecordNotFound
+	return nil, dbutil.ErrNotFound
 }
 
 func (s *stubExtSysUserRepo) DeleteSysUser(ctx context.Context, userID, sysCode string) error {
@@ -462,7 +462,7 @@ func TestRefreshToken_Success(t *testing.T) {
 func TestRefreshToken_InvalidToken(t *testing.T) {
 	h, _, _, sessionRepo, _, _, _ := newTestHandler(t)
 	sessionRepo.onGetSessionByHash = func(context.Context, string) (*userDB.UserSession, error) {
-		return nil, gorm.ErrRecordNotFound
+		return nil, dbutil.ErrNotFound
 	}
 
 	w, resp := perform(h.RefreshToken, http.MethodPost, "/user/token/refresh",
@@ -779,7 +779,7 @@ func TestChangePassword_MissingOldPassword(t *testing.T) {
 func TestChangePassword_UserNotFound(t *testing.T) {
 	h, _, userRepo, _, _, _, _ := newTestHandler(t)
 	userRepo.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
-		return nil, gorm.ErrRecordNotFound
+		return nil, dbutil.ErrNotFound
 	}
 
 	w, resp := perform(h.ChangePassword, http.MethodPut, "/user/password",

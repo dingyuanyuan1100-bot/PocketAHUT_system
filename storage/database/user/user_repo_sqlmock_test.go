@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -96,7 +97,7 @@ func TestUpdateUserPasswordRejectsZeroRowsAffected(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
 	err := repo.UpdateUserPassword(context.Background(), 1, "newhash")
-	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
+	require.ErrorIs(t, err, dbutil.ErrNotFound)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 

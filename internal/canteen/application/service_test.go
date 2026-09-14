@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/internal/canteen/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
@@ -15,7 +16,6 @@ import (
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 // ---------- 食堂 DB 仓库 stub ----------
@@ -379,7 +379,7 @@ func TestListDishes_DBError(t *testing.T) {
 }
 
 func TestCreateDish_WindowNotFound(t *testing.T) {
-	db := &stubCanteenDB{windowErr: gorm.ErrRecordNotFound}
+	db := &stubCanteenDB{windowErr: dbutil.ErrNotFound}
 	svc := newCanteenService(db, &stubCanteenCache{})
 
 	_, err := svc.CreateDish(context.Background(), &CreateDishRequest{WindowID: 99, Name: "x", Price: 1})
@@ -409,7 +409,7 @@ func TestCreateDish_Success(t *testing.T) {
 }
 
 func TestBatchCreateDishes_WindowNotFound(t *testing.T) {
-	db := &stubCanteenDB{windowErr: gorm.ErrRecordNotFound}
+	db := &stubCanteenDB{windowErr: dbutil.ErrNotFound}
 	svc := newCanteenService(db, &stubCanteenCache{})
 
 	_, err := svc.BatchCreateDishes(context.Background(), &BatchCreateDishRequest{WindowID: 99, Dishes: []BatchDishItem{{Name: "a", Price: 1}}})

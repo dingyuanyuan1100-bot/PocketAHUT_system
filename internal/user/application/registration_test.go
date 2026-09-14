@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/jwt"
@@ -75,7 +76,7 @@ func TestRegisterDuplicateUsername(t *testing.T) {
 
 	userRepo.onCreateUser = func(ctx context.Context, u *user.User) error { return gorm.ErrDuplicatedKey }
 	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*user.User, error) {
-		return nil, gorm.ErrRecordNotFound // 邮箱未占用 → 判定为用户名冲突
+		return nil, dbutil.ErrNotFound // 邮箱未占用 → 判定为用户名冲突
 	}
 
 	_, err := svc.Register(context.Background(), &domain.RegisterRequest{
@@ -158,7 +159,7 @@ func TestEmailLoginUnregistered(t *testing.T) {
 	svc, recorder, userRepo, _, _, _, kvRepo := newTestService(t)
 	storeEmailCode(t, kvRepo, "ghost@example.com", "123456")
 	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*user.User, error) {
-		return nil, gorm.ErrRecordNotFound
+		return nil, dbutil.ErrNotFound
 	}
 
 	_, err := svc.EmailLogin(context.Background(), &domain.EmailLoginRequest{
@@ -194,7 +195,7 @@ func TestLoginSuccess(t *testing.T) {
 func TestLoginUserNotFound(t *testing.T) {
 	svc, recorder, userRepo, _, _, _, _ := newTestService(t)
 	userRepo.onGetUserByUsername = func(ctx context.Context, username string) (*user.User, error) {
-		return nil, gorm.ErrRecordNotFound
+		return nil, dbutil.ErrNotFound
 	}
 
 	_, err := svc.Login(context.Background(), &domain.LoginRequest{Username: "ghost", Password: "x"}, "", "")
@@ -265,7 +266,7 @@ func TestLoginByEmailCaseInsensitive(t *testing.T) {
 func TestLoginByEmailNotFound(t *testing.T) {
 	svc, recorder, userRepo, _, _, _, _ := newTestService(t)
 	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*user.User, error) {
-		return nil, gorm.ErrRecordNotFound
+		return nil, dbutil.ErrNotFound
 	}
 
 	_, err := svc.Login(context.Background(), &domain.LoginRequest{Username: "ghost@example.com", Password: "x"}, "", "")

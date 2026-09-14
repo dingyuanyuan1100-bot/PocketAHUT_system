@@ -49,14 +49,14 @@ func (r *Repo) Save(ctx context.Context, row *CalendarEvent) error {
 	}).Error
 }
 
-// Delete 按 ID 删除活动；记录不存在时返回 gorm.ErrRecordNotFound
+// Delete 按 ID 删除活动；记录不存在时返回 dbutil.ErrNotFound
 func (r *Repo) Delete(ctx context.Context, id int) error {
 	res := r.db.WithContext(ctx).Delete(&CalendarEvent{}, id)
 	if res.Error != nil {
 		return res.Error
 	}
 	if res.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
+		return dbutil.ErrNotFound
 	}
 	return nil
 }

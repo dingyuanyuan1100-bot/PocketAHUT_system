@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/internal/canteen/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
@@ -23,7 +24,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 // TestMain 初始化测试配置：路由注册时 AdminAuth/Auth/APIRateLimit 会读取 config。
@@ -565,7 +565,7 @@ func TestCreateDishBindFail(t *testing.T) {
 func TestCreateDishWindowNotFound(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db := &stubDBRepo{getWindowByIDFn: func(ctx context.Context, id int) (*canteenDB.Window, error) {
-		return nil, gorm.ErrRecordNotFound
+		return nil, dbutil.ErrNotFound
 	}}
 	h, _ := newHandlers(db, &stubCommentRepo{}, &stubUserRepo{})
 	c, w := newGin(t, http.MethodPost, "/admin/dish", `{"window_id":99,"name":"红烧肉","price":12.5}`, nil)
@@ -691,7 +691,7 @@ func TestCreateCommentBindFail(t *testing.T) {
 func TestCreateCommentWindowNotFound(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db := &stubDBRepo{getWindowByIDFn: func(ctx context.Context, id int) (*canteenDB.Window, error) {
-		return nil, gorm.ErrRecordNotFound
+		return nil, dbutil.ErrNotFound
 	}}
 	_, ch := newHandlers(db, &stubCommentRepo{}, &stubUserRepo{})
 	c, w := newGin(t, http.MethodPost, "/canteen/window/99/comments", `{"content":"x"}`, gin.Params{{Key: "id", Value: "99"}})

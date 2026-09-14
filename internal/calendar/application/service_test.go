@@ -6,10 +6,10 @@ import (
 	"testing"
 
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	calendarDB "github.com/domye/campus/storage/database/calendar"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 // ---------- mock DB repo ----------
@@ -154,7 +154,7 @@ func TestDelete_RepoError(t *testing.T) {
 
 func TestDelete_NotFound(t *testing.T) {
 	svc := newSvc(&mockDBRepo{deleteFn: func(ctx context.Context, id int) error {
-		return gorm.ErrRecordNotFound
+		return dbutil.ErrNotFound
 	}})
 	err := svc.Delete(context.Background(), 1)
 	require.Error(t, err)

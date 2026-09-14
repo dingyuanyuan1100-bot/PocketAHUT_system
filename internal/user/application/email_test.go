@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -76,7 +77,7 @@ func TestRequestPasswordResetUserFound(t *testing.T) {
 func TestRequestPasswordResetUserNotFound(t *testing.T) {
 	svc, _, userRepo, _, _, _, _ := newTestService(t)
 	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*userDB.User, error) {
-		return nil, gorm.ErrRecordNotFound
+		return nil, dbutil.ErrNotFound
 	}
 
 	// 用户不存在（ErrRecordNotFound）→ 静默返回 nil，不发送验证码（防枚举）

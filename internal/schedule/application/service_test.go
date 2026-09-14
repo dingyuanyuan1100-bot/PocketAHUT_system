@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 func ptrInt(v int) *int { return &v }
@@ -261,7 +261,7 @@ func TestTaskConfigServiceListTasksPropagatesElectricityDetailError(t *testing.T
 
 func TestTaskConfigServiceListTasksIgnoresMissingElectricityDetail(t *testing.T) {
 	repo := &fakeTaskConfigRepo{configs: []userDB.UserTaskConfig{{ID: 7, TaskType: userDB.TaskTypeElectricity, Enabled: true, WindowStartMinute: 480, WindowEndMinute: 720, CheckIntervalMinutes: 30}}}
-	svc := NewTaskConfigService(TaskConfigDeps{UserTaskConfigRepo: repo, UserElecTaskRepo: &fakeElectricityTaskRepo{getErr: gorm.ErrRecordNotFound}})
+	svc := NewTaskConfigService(TaskConfigDeps{UserTaskConfigRepo: repo, UserElecTaskRepo: &fakeElectricityTaskRepo{getErr: dbutil.ErrNotFound}})
 
 	got, err := svc.ListTasks(context.Background(), 42)
 

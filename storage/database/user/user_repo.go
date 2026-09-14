@@ -92,7 +92,7 @@ func (r UserRepo) UpdateUserPassword(ctx context.Context, userID int, hashedPass
 		return result.Error
 	}
 	if result.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
+		return dbutil.ErrNotFound
 	}
 	return nil
 }

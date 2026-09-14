@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/dbutil"
 	notificationDB "github.com/domye/campus/storage/database/notification"
 	notificationCache "github.com/domye/campus/storage/redis/notification"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 // ---------- 通知 DB 仓库 stub ----------
@@ -258,7 +258,7 @@ func TestGetLatest_InvalidSinceFallsBack(t *testing.T) {
 
 func TestGetLatest_NoNotification(t *testing.T) {
 	// 无已发布通知时不应报错，返回空结果（记录不存在是正常状态）。
-	db := &stubNotifDB{latestErr: gorm.ErrRecordNotFound}
+	db := &stubNotifDB{latestErr: dbutil.ErrNotFound}
 	svc := newNotifService(db, &stubNotifCache{getErr: errors.New("miss")})
 
 	got, err := svc.GetLatest(context.Background(), "")

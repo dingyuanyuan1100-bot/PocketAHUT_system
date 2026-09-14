@@ -39,7 +39,7 @@ func (r UserSessionRepo) RotateUserSession(ctx context.Context, id int, oldHash,
 		return result.Error
 	}
 	if result.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
+		return dbutil.ErrNotFound
 	}
 	return nil
 }

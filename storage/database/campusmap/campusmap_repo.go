@@ -2,7 +2,6 @@ package campusmap
 
 import (
 	"context"
-	"errors"
 	"strings"
 
 	"github.com/domye/campus/pkg/dbutil"
@@ -181,6 +180,3 @@ func (r *Repo) Trending(ctx context.Context, campusID, limit int) ([]Place, erro
 		Order("map_places.sort_order asc, map_places.id asc").Limit(limit).Find(&rows).Error
 	return rows, err
 }
-
-// IsNotFound 判断错误是否为 GORM 记录未找到
-func IsNotFound(err error) bool { return errors.Is(err, gorm.ErrRecordNotFound) }

@@ -6,10 +6,10 @@ import (
 	"testing"
 
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 func boolPtr(b bool) *bool { return &b }
@@ -68,7 +68,7 @@ func TestCheckBindStatusBound(t *testing.T) {
 func TestCheckBindStatusNotBound(t *testing.T) {
 	svc, _, _, _, extRepo, _, _ := newTestService(t)
 	extRepo.onGetByUserID = func(ctx context.Context, userID, sysCode string) (*extSysUserDB.SysUser, error) {
-		return nil, gorm.ErrRecordNotFound
+		return nil, dbutil.ErrNotFound
 	}
 
 	err := svc.CheckBindStatus(context.Background(), "5", "jwxt")

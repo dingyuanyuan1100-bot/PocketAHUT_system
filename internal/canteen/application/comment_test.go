@@ -7,10 +7,10 @@ import (
 	"time"
 
 	canteenDB "github.com/domye/campus/storage/database/canteen"
+	"github.com/domye/campus/pkg/dbutil"
 	commentDB "github.com/domye/campus/storage/database/comment"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 // ---------- 评论 DB 仓库 stub ----------
@@ -106,7 +106,7 @@ func TestCommentCreate_EmptyContent(t *testing.T) {
 }
 
 func TestCommentCreate_WindowNotFound(t *testing.T) {
-	svc := newCommentService(&stubCommentDB{}, &stubUserRepo{}, &stubCanteenDB{windowErr: gorm.ErrRecordNotFound})
+	svc := newCommentService(&stubCommentDB{}, &stubUserRepo{}, &stubCanteenDB{windowErr: dbutil.ErrNotFound})
 
 	_, err := svc.Create(context.Background(), 99, 1, "好吃")
 	require.EqualError(t, err, "窗口不存在")
