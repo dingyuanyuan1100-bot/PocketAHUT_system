@@ -40,8 +40,7 @@ type SharedServices struct {
 
 // BuildSharedServices constructs all cross-module services from repos.
 // 只放真正被多个模块消费的能力；单消费者能力（如邮箱验证码服务）由消费模块自行构造。
-//
-//nolint:funlen // DI 装配清单：按依赖顺序逐层构造服务，拆成子函数会引入大量纯转发参数，反而更难跟踪依赖关系。
+// 按依赖顺序（协议层 → 业务层）平铺构造：拆成子函数只会引入大量纯转发参数。
 func BuildSharedServices(
 	clientFactory *client.ClientFactory,
 	credResolver *credential.Resolver,
