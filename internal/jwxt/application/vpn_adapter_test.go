@@ -512,7 +512,7 @@ func TestLoginViaFormVPNLoginPageRetry(t *testing.T) {
 		t.Fatalf("loginViaForm err: %v", err)
 	}
 	if got["JSESSIONID"] != "post" {
-		t.Errorf("VPN 登录页应清凭证重登后重试, got %v", got)
+		t.Errorf("VPN 登录页应强制重登后重试, got %v", got)
 	}
 	if stub.loginCount != 1 {
 		t.Errorf("VPN 登录页应触发重登, loginCount=%d", stub.loginCount)

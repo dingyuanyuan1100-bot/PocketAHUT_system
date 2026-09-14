@@ -15,7 +15,6 @@ import (
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // JwxtAdapter 教务系统 VPN 适配器。
@@ -110,10 +109,9 @@ func (a *JwxtAdapter) loginViaForm(ctx context.Context, userID, sysUserAccount, 
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "登录请求失败", err)
 	}
 
-	// VPN 会话过期时清凭证后重试
+	// VPN 会话过期：强制重登后再试一次
 	if vpncasDomain.IsVpnLoginPage(loginBody) {
-		_ = a.vpn.DeleteCredential(ctx, userID, extSysUserCache.VpnCasSysCode)
-		if vpnCookies, err = a.vpn.EnsureSession(ctx, userID, vpnUser, vpnPass); err != nil {
+		if vpnCookies, err = a.vpn.FreshCookies(ctx, userID, vpnUser, vpnPass); err != nil {
 			return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园重新登录失败", err)
 		}
 		loginBody, err = a.vpn.ProxyRaw(ctx, "POST",
