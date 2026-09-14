@@ -34,7 +34,7 @@ func TestGetWindowByID(t *testing.T) {
 	mock, db, _ := newTestDB(t)
 	repo := NewRepo(db)
 
-	mock.ExpectQuery(`SELECT * FROM "windows" WHERE "windows"."id" = $1 ORDER BY "windows"."id" LIMIT $2`).
+	mock.ExpectQuery(`SELECT * FROM "windows" WHERE id = $1 ORDER BY "windows"."id" LIMIT $2`).
 		WithArgs(5, 1).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(5, "W"))
 

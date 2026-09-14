@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/domye/campus/pkg/dbutil"
 	"gorm.io/gorm"
 )
 
@@ -136,15 +137,11 @@ func (r *Repo) ListPlaces(ctx context.Context, f PlaceFilter) (int64, []Place, e
 
 // GetPlace 根据 ID 获取单个地点，publishedOnly=true 时仅返回已发布的
 func (r *Repo) GetPlace(ctx context.Context, id int, publishedOnly bool) (*Place, error) {
-	var row Place
 	q := r.db.WithContext(ctx).Joins("Category").Where("map_places.id = ?", id)
 	if publishedOnly {
 		q = q.Where("map_places.status = ?", StatusPublished)
 	}
-	if err := q.First(&row).Error; err != nil {
-		return nil, err
-	}
-	return &row, nil
+	return dbutil.FirstRecord[Place](q)
 }
 
 // SavePlace 创建或更新地点

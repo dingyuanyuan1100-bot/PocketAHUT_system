@@ -4,16 +4,13 @@ import (
 	"github.com/domye/campus/internal/schedule/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
-	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/gin-gonic/gin"
 )
 
 // Handler 定时任务 HTTP 处理器
 type Handler struct {
-	scheduler     *application.Scheduler
 	taskConfigSvc *application.TaskConfigService
 }
 
@@ -28,8 +25,8 @@ func (h *Handler) requireBoundEmail(c *gin.Context, userID int) bool {
 }
 
 // NewHandler 创建定时任务处理器
-func NewHandler(scheduler *application.Scheduler, taskConfigSvc *application.TaskConfigService) *Handler {
-	return &Handler{scheduler: scheduler, taskConfigSvc: taskConfigSvc}
+func NewHandler(taskConfigSvc *application.TaskConfigService) *Handler {
+	return &Handler{taskConfigSvc: taskConfigSvc}
 }
 
 // ListTasks 获取当前用户所有任务配置
@@ -77,11 +74,7 @@ func (h *Handler) UpsertElectricityTask(c *gin.Context) {
 	}
 
 	if err := h.taskConfigSvc.UpsertElectricityTask(c.Request.Context(), userID, req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "保存失败"))
-		return
-	}
-	// 刷新调度器任务队列
-	if !h.refreshTask(c, userID, userDB.TaskTypeElectricity) {
+		response.FailWithError(c, apperror.AsAppError(err))
 		return
 	}
 
@@ -112,10 +105,7 @@ func (h *Handler) UpsertGradeTask(c *gin.Context) {
 	}
 
 	if err := h.taskConfigSvc.UpsertGradeTask(c.Request.Context(), userID, req); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "保存失败"))
-		return
-	}
-	if !h.refreshTask(c, userID, userDB.TaskTypeGrade) {
+		response.FailWithError(c, apperror.AsAppError(err))
 		return
 	}
 
@@ -136,42 +126,10 @@ func (h *Handler) DeleteTask(c *gin.Context) {
 	}
 
 	taskType := c.Param("taskType")
-	if !userDB.IsValidTaskType(taskType) {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeBadRequest, "无效的任务类型"))
-		return
-	}
-
-	cfg, err := h.taskConfigSvc.GetTaskConfig(c.Request.Context(), userID, taskType)
-	if err != nil && !dbutil.IsNotFound(err) {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "删除失败"))
-		return
-	}
-
 	if err := h.taskConfigSvc.DeleteTask(c.Request.Context(), userID, taskType); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "删除失败"))
+		response.FailWithError(c, apperror.AsAppError(err))
 		return
-	}
-	if h.scheduler != nil && cfg != nil {
-		h.scheduler.RemoveTask(cfg.ID)
 	}
 
 	response.Success(c, nil)
-}
-
-// refreshTask 在配置保存成功后同步刷新内存调度队列，在任何配置更新后必须被调用
-func (h *Handler) refreshTask(c *gin.Context, userID int, taskType string) bool {
-	if h.scheduler == nil {
-		return true
-	}
-	// 轻量 ID 查询替代全模型 GetTaskConfig,RefreshTask 内部再按 ID 加载调度投影
-	cfgID, err := h.taskConfigSvc.GetTaskConfigID(c.Request.Context(), userID, taskType)
-	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "刷新调度任务失败"))
-		return false
-	}
-	if err := h.scheduler.RefreshTask(c.Request.Context(), cfgID); err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInternal, "刷新调度任务失败"))
-		return false
-	}
-	return true
 }

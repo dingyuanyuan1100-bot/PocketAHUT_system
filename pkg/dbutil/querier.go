@@ -18,8 +18,9 @@ import (
 // 未经本包的裸 gorm.First/FirstRecord 路径，errors.Is(err, ErrNotFound) 不成立——
 // 这类仓储应改用 FirstRecord，否则「记录不存在」与「查询失败」无法区分。
 //
-// TODO(ponytail): 迁移完 internal/** 里遗留的 gorm.ErrRecordNotFound 判定后，
-// 本哨兵可去掉对 gorm 的包装，彻底移除 application 层的 ORM 依赖。
+// TODO(ponytail): 单记录查询已统一走 FirstRecord，internal/** 也不再有 gorm.ErrRecordNotFound 判定；
+// 剩余障碍是各模块 *_test.go 仍用 gorm.ErrRecordNotFound 模拟未命中（14 个文件）。
+// 那批替身改用 dbutil.ErrNotFound 后，即可收窄 IsNotFound，并去掉本哨兵对 gorm 的包装。
 var ErrNotFound = fmt.Errorf("dbutil: record not found: %w", gorm.ErrRecordNotFound)
 
 // FirstRecord 通用单记录查询，封装 First + 错误处理样板。

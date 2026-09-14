@@ -12,8 +12,8 @@ import (
 )
 
 // Context holds shared resources constructed once and consumed by modules.
+// 持久化只以 Repos 形式暴露；模块不应持有裸 *gorm.DB 句柄。
 type Context struct {
-	DB            *gorm.DB
 	Redis         *redis.Client
 	Config        *config.Config
 	Shutdown      chan struct{}

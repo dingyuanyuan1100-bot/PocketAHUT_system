@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/domye/campus/pkg/dbutil"
 	"gorm.io/gorm"
 )
 
@@ -49,11 +50,7 @@ func (r *Repo) ListWindows(ctx context.Context, campusID, canteenID int, keyword
 }
 
 func (r *Repo) GetWindowByID(ctx context.Context, id int) (*Window, error) {
-	var w Window
-	if err := r.db.WithContext(ctx).First(&w, id).Error; err != nil {
-		return nil, err
-	}
-	return &w, nil
+	return dbutil.FirstRecord[Window](r.db.WithContext(ctx).Where("id = ?", id))
 }
 
 func (r *Repo) CreateWindow(ctx context.Context, w *Window) error {

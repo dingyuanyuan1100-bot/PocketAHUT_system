@@ -10,5 +10,5 @@ import (
 type Module struct{}
 
 func (m Module) Register(ctx *di.Context) []router.Registrant {
-	return perfIF.Provide(ctx.PerfSvc, middleware.AdminAuth())
+	return []router.Registrant{perfIF.Provide(ctx.PerfSvc, middleware.AdminAuth())}
 }

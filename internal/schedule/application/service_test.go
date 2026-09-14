@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/domye/campus/pkg/apperror"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -79,13 +80,14 @@ type fakeTaskConfigRepo struct {
 	claimCalls       int
 	claimExpected    int64
 	claimNew         int64
+	cfg              *userDB.UserTaskConfig
 }
 
 func (r *fakeTaskConfigRepo) GetTaskConfigsByUserID(ctx context.Context, userID int) ([]userDB.UserTaskConfig, error) {
 	return r.configs, r.err
 }
 func (r *fakeTaskConfigRepo) GetTaskConfig(ctx context.Context, userID int, taskType string) (*userDB.UserTaskConfig, error) {
-	return nil, nil
+	return r.cfg, nil
 }
 func (r *fakeTaskConfigRepo) GetTaskConfigID(ctx context.Context, userID int, taskType string) (int, error) {
 	if len(r.configs) > 0 {
@@ -169,6 +171,25 @@ func (r *fakeGradeTaskRepo) UpsertGradeTask(ctx context.Context, input userDB.Us
 	return r.err
 }
 
+// fakeTaskQueue 记录调度队列刷新/移除调用，验证配置持久化与内存队列保持一致。
+type fakeTaskQueue struct {
+	refreshed []int
+	removed   []int
+	err       error
+}
+
+func (q *fakeTaskQueue) RefreshTask(ctx context.Context, taskConfigID int) error {
+	if q.err != nil {
+		return q.err
+	}
+	q.refreshed = append(q.refreshed, taskConfigID)
+	return nil
+}
+
+func (q *fakeTaskQueue) RemoveTask(taskConfigID int) {
+	q.removed = append(q.removed, taskConfigID)
+}
+
 func TestTaskConfigServiceHasBoundEmail(t *testing.T) {
 	email := "student@example.com"
 	ctx := context.Background()
@@ -186,7 +207,7 @@ func TestTaskConfigServiceHasBoundEmail(t *testing.T) {
 	for i, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := &fakeUserRepo{users: map[string]*userDB.User{strconv.Itoa(i + 1): tt.user}}
-			svc := NewTaskConfigService(repo, nil, nil, nil)
+			svc := NewTaskConfigService(TaskConfigDeps{UserRepo: repo})
 
 			got, err := svc.HasBoundEmail(ctx, i+1)
 
@@ -198,7 +219,7 @@ func TestTaskConfigServiceHasBoundEmail(t *testing.T) {
 
 func TestTaskConfigServiceHasBoundEmailPropagatesError(t *testing.T) {
 	wantErr := errors.New("db down")
-	svc := NewTaskConfigService(&fakeUserRepo{err: wantErr}, nil, nil, nil)
+	svc := NewTaskConfigService(TaskConfigDeps{UserRepo: &fakeUserRepo{err: wantErr}})
 
 	got, err := svc.HasBoundEmail(context.Background(), 1)
 
@@ -216,7 +237,7 @@ func TestTaskConfigServiceListTasksMapsRepositoryModels(t *testing.T) {
 	elecRepo := &fakeElectricityTaskRepo{detail: &userDB.UserElectricityTaskConfig{
 		TaskConfigID: 7, AirRemindThreshold: &air, RoomRemindThreshold: &room,
 	}}
-	svc := NewTaskConfigService(nil, repo, elecRepo, nil)
+	svc := NewTaskConfigService(TaskConfigDeps{UserTaskConfigRepo: repo, UserElecTaskRepo: elecRepo})
 
 	got, err := svc.ListTasks(context.Background(), 42)
 
@@ -230,7 +251,7 @@ func TestTaskConfigServiceListTasksMapsRepositoryModels(t *testing.T) {
 func TestTaskConfigServiceListTasksPropagatesElectricityDetailError(t *testing.T) {
 	wantErr := errors.New("electricity detail down")
 	repo := &fakeTaskConfigRepo{configs: []userDB.UserTaskConfig{{ID: 7, TaskType: userDB.TaskTypeElectricity}}}
-	svc := NewTaskConfigService(nil, repo, &fakeElectricityTaskRepo{getErr: wantErr}, nil)
+	svc := NewTaskConfigService(TaskConfigDeps{UserTaskConfigRepo: repo, UserElecTaskRepo: &fakeElectricityTaskRepo{getErr: wantErr}})
 
 	got, err := svc.ListTasks(context.Background(), 42)
 
@@ -240,7 +261,7 @@ func TestTaskConfigServiceListTasksPropagatesElectricityDetailError(t *testing.T
 
 func TestTaskConfigServiceListTasksIgnoresMissingElectricityDetail(t *testing.T) {
 	repo := &fakeTaskConfigRepo{configs: []userDB.UserTaskConfig{{ID: 7, TaskType: userDB.TaskTypeElectricity, Enabled: true, WindowStartMinute: 480, WindowEndMinute: 720, CheckIntervalMinutes: 30}}}
-	svc := NewTaskConfigService(nil, repo, &fakeElectricityTaskRepo{getErr: gorm.ErrRecordNotFound}, nil)
+	svc := NewTaskConfigService(TaskConfigDeps{UserTaskConfigRepo: repo, UserElecTaskRepo: &fakeElectricityTaskRepo{getErr: gorm.ErrRecordNotFound}})
 
 	got, err := svc.ListTasks(context.Background(), 42)
 
@@ -256,7 +277,13 @@ func TestTaskConfigServiceUpsertsAndDeletes(t *testing.T) {
 	elecRepo := &fakeElectricityTaskRepo{}
 	gradeRepo := &fakeGradeTaskRepo{}
 	taskRepo := &fakeTaskConfigRepo{}
-	svc := NewTaskConfigService(nil, taskRepo, elecRepo, gradeRepo)
+	queue := &fakeTaskQueue{}
+	svc := NewTaskConfigService(TaskConfigDeps{
+		UserTaskConfigRepo: taskRepo,
+		UserElecTaskRepo:   elecRepo,
+		UserGradeTaskRepo:  gradeRepo,
+		Queue:              queue,
+	})
 	ctx := context.Background()
 
 	err := svc.UpsertElectricityTask(ctx, 7, UpsertElectricityRequest{
@@ -277,6 +304,53 @@ func TestTaskConfigServiceUpsertsAndDeletes(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 9, taskRepo.deleteUserID)
 	require.Equal(t, userDB.TaskTypeGrade, taskRepo.deleteType)
+}
+
+func TestTaskConfigServiceKeepsQueueInSync(t *testing.T) {
+	taskRepo := &fakeTaskConfigRepo{
+		configs: []userDB.UserTaskConfig{{ID: 7}},
+		cfg:     &userDB.UserTaskConfig{ID: 7},
+	}
+	queue := &fakeTaskQueue{}
+	svc := NewTaskConfigService(TaskConfigDeps{
+		UserTaskConfigRepo: taskRepo,
+		UserElecTaskRepo:   &fakeElectricityTaskRepo{},
+		Queue:              queue,
+	})
+	ctx := context.Background()
+
+	require.NoError(t, svc.UpsertElectricityTask(ctx, 7, UpsertElectricityRequest{
+		Enabled: true, WindowStartMinute: ptrInt(10), WindowEndMinute: 20, CheckIntervalMinutes: 5,
+	}))
+	require.Equal(t, []int{7}, queue.refreshed)
+
+	require.NoError(t, svc.DeleteTask(ctx, 7, userDB.TaskTypeGrade))
+	require.Equal(t, []int{7}, queue.removed)
+}
+
+func TestTaskConfigServiceDeleteRejectsInvalidTaskType(t *testing.T) {
+	queue := &fakeTaskQueue{}
+	svc := NewTaskConfigService(TaskConfigDeps{UserTaskConfigRepo: &fakeTaskConfigRepo{}, Queue: queue})
+
+	err := svc.DeleteTask(context.Background(), 1, "foo")
+
+	require.Equal(t, apperror.ErrCodeBadRequest, apperror.AsAppError(err).Code)
+	require.Empty(t, queue.removed)
+}
+
+func TestTaskConfigServicePropagatesQueueFailure(t *testing.T) {
+	queue := &fakeTaskQueue{err: errors.New("queue down")}
+	svc := NewTaskConfigService(TaskConfigDeps{
+		UserTaskConfigRepo: &fakeTaskConfigRepo{},
+		UserElecTaskRepo:   &fakeElectricityTaskRepo{},
+		Queue:              queue,
+	})
+
+	err := svc.UpsertElectricityTask(context.Background(), 1, UpsertElectricityRequest{
+		Enabled: true, WindowStartMinute: ptrInt(10), WindowEndMinute: 20, CheckIntervalMinutes: 5,
+	})
+
+	require.ErrorIs(t, err, queue.err)
 }
 
 func TestSchedulerExecuteTaskRejectsUnsupportedType(t *testing.T) {

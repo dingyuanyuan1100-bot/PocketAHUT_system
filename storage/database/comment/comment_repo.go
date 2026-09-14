@@ -2,9 +2,11 @@ package comment
 
 import (
 	"context"
-	"gorm.io/gorm"
 	"math/rand"
 	"strconv"
+
+	"github.com/domye/campus/pkg/dbutil"
+	"gorm.io/gorm"
 )
 
 // AdminCommentRow 管理后台评论列表查询行
@@ -141,9 +143,5 @@ func (r *Repo) Random(ctx context.Context, limit int) ([]RandomCommentRow, error
 
 // GetByID 根据 ID 获取评论
 func (r *Repo) GetByID(ctx context.Context, id int) (*Comment, error) {
-	var c Comment
-	if err := r.db.WithContext(ctx).First(&c, id).Error; err != nil {
-		return nil, err
-	}
-	return &c, nil
+	return dbutil.FirstRecord[Comment](r.db.WithContext(ctx).Where("id = ?", id))
 }

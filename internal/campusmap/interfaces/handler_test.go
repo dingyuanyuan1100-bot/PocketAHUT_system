@@ -13,6 +13,7 @@ import (
 
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/campusmap/application"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/response"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	"github.com/gin-gonic/gin"
@@ -228,11 +229,19 @@ func TestCampusmapGetPlace(t *testing.T) {
 	})
 
 	t.Run("不存在映射为 404 NOT_FOUND", func(t *testing.T) {
-		db := &stubMapDB{getPlaceErr: errors.New("not found")}
+		db := &stubMapDB{getPlaceErr: dbutil.ErrNotFound}
 		w := mapRequest(newMapRouter(newMapHandler(db, nil)), http.MethodGet, "/campus-map/places/1", nil, false)
 		require.Equal(t, http.StatusNotFound, w.Code)
 		resp := mapDecode(t, w)
 		require.Equal(t, "NOT_FOUND", resp.ErrorCode)
+	})
+
+	t.Run("查询故障不得伪装成 404", func(t *testing.T) {
+		db := &stubMapDB{getPlaceErr: errors.New("db down")}
+		w := mapRequest(newMapRouter(newMapHandler(db, nil)), http.MethodGet, "/campus-map/places/1", nil, false)
+		require.Equal(t, http.StatusInternalServerError, w.Code)
+		resp := mapDecode(t, w)
+		require.Equal(t, "DB_ERROR", resp.ErrorCode)
 	})
 }
 
@@ -355,7 +364,7 @@ func TestCampusmapAdminGetPlace(t *testing.T) {
 	})
 
 	t.Run("不存在映射为 404 NOT_FOUND", func(t *testing.T) {
-		db := &stubMapDB{getPlaceErr: errors.New("not found")}
+		db := &stubMapDB{getPlaceErr: dbutil.ErrNotFound}
 		w := mapRequest(newMapRouter(newMapHandler(db, nil)), http.MethodGet, "/admin/campus-map/places/1", nil, true)
 		require.Equal(t, http.StatusNotFound, w.Code)
 		resp := mapDecode(t, w)

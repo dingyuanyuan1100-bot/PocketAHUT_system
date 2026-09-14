@@ -135,9 +135,7 @@ func (s *stubGradeRepo) UpsertGradeTask(_ context.Context, _ userDB.UserGradeTas
 
 // ---------- 构造与请求辅助 ----------
 
-// newScheduleHandler 构造 Handler。
-// 降级说明：Scheduler 依赖具体 electricity/jwxt Service 与 kvCache 仓储，无法从 interfaces 包构造，
-// 故传 nil（handler 内 refreshTask/DeleteTask 均有 nil 守卫），仅测可独立覆盖的 TaskConfigService 分支。
+// newScheduleHandler 构造 Handler。队列用 noop 替身：本包只覆盖 TaskConfigService 分支。
 func newScheduleHandler(userRepo *stubUserRepo, taskRepo *stubTaskCfgRepo, elecRepo *stubElecRepo, gradeRepo *stubGradeRepo) *Handler {
 	if userRepo == nil {
 		userRepo = &stubUserRepo{}
@@ -151,8 +149,14 @@ func newScheduleHandler(userRepo *stubUserRepo, taskRepo *stubTaskCfgRepo, elecR
 	if gradeRepo == nil {
 		gradeRepo = &stubGradeRepo{}
 	}
-	svc := application.NewTaskConfigService(userRepo, taskRepo, elecRepo, gradeRepo)
-	return NewHandler(nil, svc)
+	svc := application.NewTaskConfigService(application.TaskConfigDeps{
+		UserRepo:           userRepo,
+		UserTaskConfigRepo: taskRepo,
+		UserElecTaskRepo:   elecRepo,
+		UserGradeTaskRepo:  gradeRepo,
+		Queue:              application.NewNoopTaskQueue(),
+	})
+	return NewHandler(svc)
 }
 
 func newScheduleRouter(h *Handler) *gin.Engine {

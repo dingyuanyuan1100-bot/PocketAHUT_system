@@ -17,7 +17,6 @@ import (
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
-	"github.com/domye/campus/internal/mail"
 	networkApp "github.com/domye/campus/internal/network/application"
 )
 
@@ -29,7 +28,6 @@ type SharedServices struct {
 	VpnCasSvc    *vpncasApp.Service
 
 	// Business-level services (shared across modules)
-	MailSvc        *mail.Service
 	DormSvc        *dormApp.Service
 	ElectricitySvc *electricityApp.Service
 	JwxtSvc        *jwxtApp.Service
@@ -41,6 +39,7 @@ type SharedServices struct {
 }
 
 // BuildSharedServices constructs all cross-module services from repos.
+// 只放真正被多个模块消费的能力；单消费者能力（如邮箱验证码服务）由消费模块自行构造。
 //
 //nolint:funlen // DI 装配清单：按依赖顺序逐层构造服务，拆成子函数会引入大量纯转发参数，反而更难跟踪依赖关系。
 func BuildSharedServices(
@@ -49,9 +48,8 @@ func BuildSharedServices(
 	sysCredRepo extSysUserCache.SysCredentialRepoInterface,
 	repos *Repositories,
 	cfg *config.Config,
-	verificationCodeTemplate []byte,
 	recorder shared.Recorder,
-) (*SharedServices, error) {
+) *SharedServices {
 	proxyURL := cfg.Client.HTTPProxy
 
 	// Protocol-level
@@ -65,12 +63,6 @@ func BuildSharedServices(
 	jwxtAdapter := jwxtApp.NewJwxtAdapter(vpnCasSvc)
 	jwxtAppAdapter := jwxtApp.NewJwxtAppAdapter(vpnCasSvc)
 	drComAdapter := networkApp.NewDrComAdapter(vpnCasSvc)
-
-	// Mail service
-	mailSvc, err := mail.NewService(cfg, clientFactory.MailClient(), verificationCodeTemplate, repos.MailCache, repos.User)
-	if err != nil {
-		return nil, err
-	}
 
 	// Dorm service
 	dormSvc := dormApp.NewService(cfg, clientFactory.NewDormClient(), recorder, repos.Dorm, credResolver, sysCredRepo)
@@ -107,12 +99,11 @@ func BuildSharedServices(
 		CredResolver:   credResolver,
 		CasClient:      casClient,
 		VpnCasSvc:      vpnCasSvc,
-		MailSvc:        mailSvc,
 		DormSvc:        dormSvc,
 		ElectricitySvc: electricitySvc,
 		JwxtSvc:        jwxtSvc,
 		ChaoxingSvc:    chaoxingSvc,
 		NetworkSvc:     networkSvc,
 		Binders:        buildBinders(dormSvc, jwxtSvc, chaoxingSvc, vpnCasSvc),
-	}, nil
+	}
 }

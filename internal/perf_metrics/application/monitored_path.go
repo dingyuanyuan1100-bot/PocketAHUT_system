@@ -1,6 +1,10 @@
 package application
 
-import perfdb "github.com/domye/campus/storage/database/perf_metrics"
+import (
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
+	perfdb "github.com/domye/campus/storage/database/perf_metrics"
+)
 
 // MonitoredPathItem 受控路径视图
 // safe for concurrent calls — 不可变值对象
@@ -54,6 +58,9 @@ func (s *Service) CreateMonitoredPath(path string, enabled, visible bool, note s
 func (s *Service) UpdateMonitoredPath(id int, path string, enabled, visible *bool, note string) (*MonitoredPathItem, error) {
 	existing, err := s.dbRepo.GetMonitoredPath(id)
 	if err != nil {
+		if dbutil.IsNotFound(err) {
+			return nil, apperror.NewAppError(apperror.ErrCodeNotFound, "受控路径不存在")
+		}
 		return nil, err
 	}
 	if path != "" {

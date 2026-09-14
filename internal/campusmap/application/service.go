@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/password"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
@@ -138,7 +139,14 @@ func (s *Service) GetPlaceByID(ctx context.Context, id int, public bool) (*campu
 	}
 	row, err := s.dbRepo.GetPlace(ctx, id, public)
 	if err != nil {
-		return nil, err
+		if dbutil.IsNotFound(err) {
+			// 保留公开/管理端各自的既有提示：公开查询受「未发布」过滤影响，管理端不受。
+			if public {
+				return nil, apperror.NewAppError(apperror.ErrCodeNotFound, "地点不存在或未发布")
+			}
+			return nil, apperror.NewAppError(apperror.ErrCodeNotFound, "地点不存在")
+		}
+		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "校园地图数据操作失败", err)
 	}
 	if public {
 		if err := s.cacheRepo.SetPlace(ctx, id, row, cacheTTLPlace); err != nil {

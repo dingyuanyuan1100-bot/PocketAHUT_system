@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/domye/campus/pkg/dbutil"
 	"gorm.io/gorm"
 )
 
@@ -24,12 +25,7 @@ func (r *Repo) Create(ctx context.Context, n *Notification) error {
 
 // GetByID 根据 ID 查询通知
 func (r *Repo) GetByID(ctx context.Context, id int) (*Notification, error) {
-	var n Notification
-	err := r.db.WithContext(ctx).First(&n, id).Error
-	if err != nil {
-		return nil, err
-	}
-	return &n, nil
+	return dbutil.FirstRecord[Notification](r.db.WithContext(ctx).Where("id = ?", id))
 }
 
 // Update 更新通知

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/domye/campus/pkg/dbutil"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -121,12 +122,7 @@ func (r *Repo) ListMonitoredPaths() ([]MonitoredPath, error) {
 }
 
 func (r *Repo) GetMonitoredPath(id int) (*MonitoredPath, error) {
-	var mp MonitoredPath
-	err := r.db.First(&mp, id).Error
-	if err != nil {
-		return nil, err
-	}
-	return &mp, nil
+	return dbutil.FirstRecord[MonitoredPath](r.db.Where("id = ?", id))
 }
 
 func (r *Repo) CreateMonitoredPath(mp *MonitoredPath) error {

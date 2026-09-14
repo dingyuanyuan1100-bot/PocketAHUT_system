@@ -30,21 +30,49 @@ type jwxtGradeService interface {
 // electricityBalanceService 电费余额查询能力（由 electricity 模块实现）。
 type electricityBalanceService interface {
 	GetBalanceByUser(ctx context.Context, userID int) (*electricityApp.BalanceResult, *apperror.AppError)
-} // TaskConfigService 处理用户定时任务配置用例。
+}
+
+// TaskQueue 调度器内存队列能力。调度器未启用时注入 noop 实现，调用方无需判空。
+type TaskQueue interface {
+	RefreshTask(ctx context.Context, taskConfigID int) error
+	RemoveTask(taskConfigID int)
+}
+
+// noopTaskQueue 调度器关闭时的队列实现：配置照常落库，内存队列无操作。
+type noopTaskQueue struct{}
+
+func (noopTaskQueue) RefreshTask(context.Context, int) error { return nil }
+func (noopTaskQueue) RemoveTask(int)                         {}
+
+// NewNoopTaskQueue 返回调度器未启用时使用的队列实现。
+func NewNoopTaskQueue() TaskQueue { return noopTaskQueue{} }
+
+// TaskConfigDeps 装配 TaskConfigService 所需依赖。
+type TaskConfigDeps struct {
+	UserRepo           userDB.UserRepoInterface
+	UserTaskConfigRepo userDB.UserTaskConfigRepoInterface
+	UserElecTaskRepo   userDB.UserElectricityTaskConfigRepoInterface
+	UserGradeTaskRepo  userDB.UserGradeTaskConfigRepoInterface
+	Queue              TaskQueue
+}
+
+// TaskConfigService 处理用户定时任务配置用例：配置持久化与内存调度队列保持一致。
 type TaskConfigService struct {
 	userRepo           userDB.UserRepoInterface
 	userTaskConfigRepo userDB.UserTaskConfigRepoInterface
 	userElecTaskRepo   userDB.UserElectricityTaskConfigRepoInterface
 	userGradeTaskRepo  userDB.UserGradeTaskConfigRepoInterface
+	queue              TaskQueue
 }
 
 // NewTaskConfigService 创建用户定时任务配置服务。
-func NewTaskConfigService(userRepo userDB.UserRepoInterface, userTaskConfigRepo userDB.UserTaskConfigRepoInterface, userElecTaskRepo userDB.UserElectricityTaskConfigRepoInterface, userGradeTaskRepo userDB.UserGradeTaskConfigRepoInterface) *TaskConfigService {
+func NewTaskConfigService(deps TaskConfigDeps) *TaskConfigService {
 	return &TaskConfigService{
-		userRepo:           userRepo,
-		userTaskConfigRepo: userTaskConfigRepo,
-		userElecTaskRepo:   userElecTaskRepo,
-		userGradeTaskRepo:  userGradeTaskRepo,
+		userRepo:           deps.UserRepo,
+		userTaskConfigRepo: deps.UserTaskConfigRepo,
+		userElecTaskRepo:   deps.UserElecTaskRepo,
+		userGradeTaskRepo:  deps.UserGradeTaskRepo,
+		queue:              deps.Queue,
 	}
 }
 
@@ -90,9 +118,9 @@ func (s *TaskConfigService) ListTasks(ctx context.Context, userID int) (*ListTas
 	return &ListTasksResponse{Tasks: tasks}, nil
 }
 
-// UpsertElectricityTask 创建或更新电费提醒任务配置。
+// UpsertElectricityTask 创建或更新电费提醒任务配置，并按新配置刷新调度队列。
 func (s *TaskConfigService) UpsertElectricityTask(ctx context.Context, userID int, req UpsertElectricityRequest) error {
-	return s.userElecTaskRepo.UpsertElectricityTask(ctx, userDB.UserElectricityTaskUpdate{
+	err := s.userElecTaskRepo.UpsertElectricityTask(ctx, userDB.UserElectricityTaskUpdate{
 		UserID:               userID,
 		Enabled:              req.Enabled,
 		WindowStartMinute:    *req.WindowStartMinute,
@@ -101,32 +129,56 @@ func (s *TaskConfigService) UpsertElectricityTask(ctx context.Context, userID in
 		AirRemindThreshold:   req.AirRemindThreshold,
 		RoomRemindThreshold:  req.RoomRemindThreshold,
 	})
+	if err != nil {
+		return apperror.WrapAppError(apperror.ErrCodeInternal, "保存失败", err)
+	}
+	return s.refreshQueue(ctx, userID, userDB.TaskTypeElectricity)
 }
 
-// UpsertGradeTask 创建或更新成绩提醒任务配置。
+// UpsertGradeTask 创建或更新成绩提醒任务配置，并按新配置刷新调度队列。
 func (s *TaskConfigService) UpsertGradeTask(ctx context.Context, userID int, req UpsertGradeRequest) error {
-	return s.userGradeTaskRepo.UpsertGradeTask(ctx, userDB.UserGradeTaskUpdate{
+	err := s.userGradeTaskRepo.UpsertGradeTask(ctx, userDB.UserGradeTaskUpdate{
 		UserID:               userID,
 		Enabled:              req.Enabled,
 		WindowStartMinute:    *req.WindowStartMinute,
 		WindowEndMinute:      req.WindowEndMinute,
 		CheckIntervalMinutes: req.CheckIntervalMinutes,
 	})
+	if err != nil {
+		return apperror.WrapAppError(apperror.ErrCodeInternal, "保存失败", err)
+	}
+	return s.refreshQueue(ctx, userID, userDB.TaskTypeGrade)
 }
 
-// DeleteTask 删除指定类型的任务配置。
+// DeleteTask 删除指定类型的任务配置并从调度队列移除；任务类型非法时返回 BAD_REQUEST。
 func (s *TaskConfigService) DeleteTask(ctx context.Context, userID int, taskType string) error {
-	return s.userTaskConfigRepo.DeleteTaskConfig(ctx, userID, taskType)
+	if !userDB.IsValidTaskType(taskType) {
+		return apperror.NewAppError(apperror.ErrCodeBadRequest, "无效的任务类型")
+	}
+	cfg, err := s.userTaskConfigRepo.GetTaskConfig(ctx, userID, taskType)
+	if err != nil && !dbutil.IsNotFound(err) {
+		return apperror.WrapAppError(apperror.ErrCodeInternal, "删除失败", err)
+	}
+	if err := s.userTaskConfigRepo.DeleteTaskConfig(ctx, userID, taskType); err != nil {
+		return apperror.WrapAppError(apperror.ErrCodeInternal, "删除失败", err)
+	}
+	if cfg != nil {
+		s.queue.RemoveTask(cfg.ID)
+	}
+	return nil
 }
 
-// GetTaskConfig 获取用户指定类型的任务配置。
-func (s *TaskConfigService) GetTaskConfig(ctx context.Context, userID int, taskType string) (*userDB.UserTaskConfig, error) {
-	return s.userTaskConfigRepo.GetTaskConfig(ctx, userID, taskType)
-}
-
-// GetTaskConfigID 仅返回用户指定类型的任务配置 ID(刷新调度队列的轻量查询)。
-func (s *TaskConfigService) GetTaskConfigID(ctx context.Context, userID int, taskType string) (int, error) {
-	return s.userTaskConfigRepo.GetTaskConfigID(ctx, userID, taskType)
+// refreshQueue 按最新配置刷新内存调度队列。
+func (s *TaskConfigService) refreshQueue(ctx context.Context, userID int, taskType string) error {
+	// 轻量 ID 查询替代全模型 GetTaskConfig，RefreshTask 内部再按 ID 加载调度投影
+	cfgID, err := s.userTaskConfigRepo.GetTaskConfigID(ctx, userID, taskType)
+	if err != nil {
+		return apperror.WrapAppError(apperror.ErrCodeInternal, "刷新调度任务失败", err)
+	}
+	if err := s.queue.RefreshTask(ctx, cfgID); err != nil {
+		return apperror.WrapAppError(apperror.ErrCodeInternal, "刷新调度任务失败", err)
+	}
+	return nil
 }
 
 // schedulerUserRepo Scheduler 消费的用户查询窄接口：只暴露调度器实际使用的方法，

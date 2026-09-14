@@ -149,7 +149,7 @@ func (h *Handler) UpdatePath(c *gin.Context) {
 
 	item, err := h.svc.UpdateMonitoredPath(id, input.Path, input.Enabled, input.Visible, input.Note)
 	if err != nil {
-		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "内部错误", err))
+		response.FailWithError(c, apperror.AsAppError(err))
 		return
 	}
 	response.Success(c, item)

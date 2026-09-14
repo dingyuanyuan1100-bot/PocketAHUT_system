@@ -48,7 +48,7 @@ func TestGetNotificationByID(t *testing.T) {
 	mock, db, _ := newTestDB(t)
 	repo := NewRepo(db)
 
-	mock.ExpectQuery(`SELECT * FROM "notifications" WHERE "notifications"."id" = $1 ORDER BY "notifications"."id" LIMIT $2`).
+	mock.ExpectQuery(`SELECT * FROM "notifications" WHERE id = $1 ORDER BY "notifications"."id" LIMIT $2`).
 		WithArgs(5, 1).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "title"}).AddRow(5, "t"))
 

@@ -72,7 +72,7 @@ func (h *Handler) GetPlace(c *gin.Context) {
 	}
 	row, err := h.svc.GetPlaceByID(c.Request.Context(), id, true)
 	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeNotFound, "地点不存在或未发布"))
+		response.FailWithError(c, apperror.AsAppError(err))
 		return
 	}
 	response.Success(c, row)
@@ -181,7 +181,7 @@ func (h *Handler) AdminGetPlace(c *gin.Context) {
 	}
 	row, err := h.svc.GetPlaceByID(c.Request.Context(), id, false)
 	if err != nil {
-		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeNotFound, "地点不存在"))
+		response.FailWithError(c, apperror.AsAppError(err))
 		return
 	}
 	response.Success(c, row)

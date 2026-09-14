@@ -25,8 +25,14 @@ import (
 
 // newPerfSvc 构造一个 DB 查询必然立即失败的 Service（无真实 DB、无网络拨号）。
 func newPerfSvc(t *testing.T) *application.Service {
+	svc, _ := newPerfSvcWithMock(t)
+	return svc
+}
+
+// newPerfSvcWithMock 同 newPerfSvc，但返回 sqlmock 以便声明确定性的 SQL 结果。
+func newPerfSvcWithMock(t *testing.T) (*application.Service, sqlmock.Sqlmock) {
 	t.Helper()
-	sqlDB, _, err := sqlmock.New()
+	sqlDB, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqlDB.Close() })
 
@@ -34,7 +40,7 @@ func newPerfSvc(t *testing.T) *application.Service {
 		DisableAutomaticPing: true,
 	})
 	require.NoError(t, err)
-	return application.NewService(perfdb.NewRepo(db), nil, config.PerfMetricsConfig{BucketMinutes: 5})
+	return application.NewService(perfdb.NewRepo(db), nil, config.PerfMetricsConfig{BucketMinutes: 5}), mock
 }
 
 // newPerfRouter 通过 Provide 注册全部路由（adminAuth 用透传替身）。
@@ -42,9 +48,7 @@ func newPerfRouter(t *testing.T, svc *application.Service) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	for _, reg := range Provide(svc, func(c *gin.Context) { c.Next() }) {
-		reg(r)
-	}
+	Provide(svc, func(c *gin.Context) { c.Next() })(r)
 	return r
 }
 
@@ -180,6 +184,16 @@ func TestPerfUpdatePath(t *testing.T) {
 		require.Equal(t, http.StatusInternalServerError, w.Code)
 		resp := perfDecode(t, w)
 		require.Equal(t, "INTERNAL_ERROR", resp.ErrorCode)
+	})
+
+	t.Run("受控路径不存在映射为 404", func(t *testing.T) {
+		svc, mock := newPerfSvcWithMock(t)
+		mock.ExpectQuery(`SELECT \* FROM "perf_monitored_paths" WHERE id = \$1`).
+			WillReturnRows(sqlmock.NewRows([]string{"id"}))
+		w := perfRequest(newPerfRouter(t, svc), http.MethodPut, "/admin/perf-metrics/paths/1", []byte(`{"path":"/api/foo"}`))
+		require.Equal(t, http.StatusNotFound, w.Code)
+		resp := perfDecode(t, w)
+		require.Equal(t, "NOT_FOUND", resp.ErrorCode)
 	})
 }
 

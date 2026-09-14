@@ -3,6 +3,7 @@ package calendar
 import (
 	"context"
 
+	"github.com/domye/campus/pkg/dbutil"
 	"gorm.io/gorm"
 )
 
@@ -32,12 +33,7 @@ func (r *Repo) AdminList(ctx context.Context) ([]CalendarEvent, error) {
 
 // Get 按 ID 查询活动
 func (r *Repo) Get(ctx context.Context, id int) (*CalendarEvent, error) {
-	var row CalendarEvent
-	err := r.db.WithContext(ctx).First(&row, id).Error
-	if err != nil {
-		return nil, err
-	}
-	return &row, nil
+	return dbutil.FirstRecord[CalendarEvent](r.db.WithContext(ctx).Where("id = ?", id))
 }
 
 // Save 创建或更新活动
