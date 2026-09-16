@@ -13,7 +13,6 @@ import (
 // SysCredential 子系统凭证
 type SysCredential struct {
 	Token     string `json:"token"`
-	BindTime  int64  `json:"bind_time"`
 	UpdatedAt int64  `json:"updated_at"`
 }
 
@@ -116,7 +115,7 @@ func (r *SysCredentialRepo) Set(ctx context.Context, userID, sysCode, token stri
 
 	now := time.Now().Unix()
 	if creds[sysCode] == nil {
-		creds[sysCode] = &SysCredential{BindTime: now}
+		creds[sysCode] = &SysCredential{}
 	}
 	creds[sysCode].Token = token
 	creds[sysCode].UpdatedAt = now

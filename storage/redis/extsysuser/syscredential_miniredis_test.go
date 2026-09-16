@@ -35,11 +35,10 @@ func TestSysCredentialRepo_SetGet(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, cred)
 	require.Equal(t, "tok1", cred.Token)
-	require.Greater(t, cred.BindTime, int64(0), "首次写入应记录绑定时间")
-	require.Equal(t, cred.BindTime, cred.UpdatedAt)
+	require.Greater(t, cred.UpdatedAt, int64(0), "写入应记录更新时间")
 }
 
-// TestSysCredentialRepo_SetOverwrite 验证覆盖写入更新 token 但保留绑定时间。
+// TestSysCredentialRepo_SetOverwrite 验证覆盖写入更新 token 与更新时间。
 func TestSysCredentialRepo_SetOverwrite(t *testing.T) {
 	repo, _ := newTestRepo(t)
 	ctx := context.Background()
@@ -52,7 +51,6 @@ func TestSysCredentialRepo_SetOverwrite(t *testing.T) {
 	second, err := repo.Get(ctx, "u1", JwxtSysCode)
 	require.NoError(t, err)
 	require.Equal(t, "tok2", second.Token, "覆盖应更新 token")
-	require.Equal(t, first.BindTime, second.BindTime, "绑定时间不应被覆盖")
 	require.GreaterOrEqual(t, second.UpdatedAt, first.UpdatedAt)
 }
 
