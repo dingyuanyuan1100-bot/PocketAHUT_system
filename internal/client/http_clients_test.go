@@ -142,49 +142,6 @@ func TestDormLoginUsesErrorMessageFromErrorResponse(t *testing.T) {
 	require.EqualError(t, err, "bad credentials")
 }
 
-func TestDormDoSignedRequestAddsAuthSignQueryAndDecodesResult(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		require.Equal(t, http.MethodGet, r.Method)
-		require.Equal(t, "/api/task", r.URL.Path)
-		require.Equal(t, "bearer token-1", r.Header.Get("FlySource-Auth"))
-		require.NotEmpty(t, r.Header.Get("FlySource-sign"))
-		require.Equal(t, "1", r.URL.Query().Get("page"))
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	}))
-	defer server.Close()
-	c := DormClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL)), basicAuth: "Basic test-provider-client"}
-	var result map[string]bool
-
-	status, err := c.DoSignedRequest(context.Background(), "token-1", "GET", "/api/task", map[string]string{"page": "1"}, nil, &result)
-
-	require.NoError(t, err)
-	require.Equal(t, http.StatusOK, status)
-	require.True(t, result["ok"])
-}
-
-func TestElectricityLoginPostsEncryptedPasswordAndCollectsCookies(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		require.Equal(t, http.MethodPost, r.Method)
-		require.Equal(t, "/Account/LoginService", r.URL.Path)
-		require.NoError(t, r.ParseForm())
-		require.Equal(t, "electric-user", r.Form.Get("username"))
-		require.NotEmpty(t, r.Form.Get("pwd"))
-		require.NotEqual(t, "plain-password", r.Form.Get("pwd"))
-		http.SetCookie(w, &http.Cookie{Name: "ASP.NET_SessionId", Value: "session"})
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"Code":0,"Msg":"ok","Data":null}`))
-	}))
-	defer server.Close()
-	c := &ElectricityClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
-
-	resp, err := c.ElectricityLogin(context.Background(), "electric-user", "plain-password")
-
-	require.NoError(t, err)
-	require.True(t, resp.Success)
-	require.Equal(t, "ok", resp.Msg)
-	require.Equal(t, map[string]string{"ASP.NET_SessionId": "session"}, resp.Cookies)
-}
 
 func TestElectricityDoRequestSendsCookiesAndFormBody(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

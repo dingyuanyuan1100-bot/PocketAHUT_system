@@ -14,6 +14,9 @@ const (
 	SsoServicePath = "http://jwxt.ahut.edu.cn/jsxsd/sso.jsp"
 	// SuperAppService 智慧校园登录地址（CAS service 参数，用于签发 ticket 换取 idToken）
 	SuperAppService = "https://superapp.paas.ahut.edu.cn/page/index/index"
+	// SuperAppPageService 超级 App H5 页面服务地址（CAS service 参数），
+	// wise 与电费免密共用同一已验证接入的 service。
+	SuperAppPageService = "https://superapp.paas.ahut.edu.cn/pages/tab/index/index"
 	// SsoLoginPath cas/login 路径（不含域名）
 	SsoLoginPath = "/cas/login"
 	// LoginToXkPath jwxt 表单登录路径

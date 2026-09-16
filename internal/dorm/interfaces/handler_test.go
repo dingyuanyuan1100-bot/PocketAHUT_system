@@ -34,7 +34,6 @@ func TestMain(m *testing.M) {
 		App:         config.AppConfig{ConfigVersion: "test", GinMode: gin.TestMode, LogDir: "./logs"},
 		Auth:        config.AuthConfig{JWTSecret: "test-secret", AdminSecret: "test-admin"},
 		Database:    config.DatabaseConfig{DSN: "test-dsn", SysPasswordEncryptKey: "test-dorm-key"},
-		Electricity: config.ElectricityConfig{Username: "u", Password: "p"},
 		Dorm:        config.DormConfig{TaskID: "task-1"},
 	})
 	os.Exit(m.Run())
@@ -131,9 +130,6 @@ func (s *stubSysCredRepo) All(ctx context.Context, userID string) (extSysUserCac
 }
 func (s *stubSysCredRepo) Set(ctx context.Context, userID, sysCode, token string) error { return nil }
 func (s *stubSysCredRepo) Delete(ctx context.Context, userID, sysCode string) error     { return nil }
-func (s *stubSysCredRepo) GetElectricityCredential(ctx context.Context) (map[string]string, error) {
-	return nil, nil
-}
 func (s *stubSysCredRepo) SetElectricityCredential(ctx context.Context, cookies map[string]string) error {
 	return nil
 }

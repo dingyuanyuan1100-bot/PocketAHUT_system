@@ -141,19 +141,3 @@ func (r *SysCredentialRepo) Delete(ctx context.Context, userID, sysCode string) 
 	}
 	return r.rc.SetJSON(ctx, key, creds, SysCredentialExpiration)
 }
-
-// ---------- 电费系统公共凭证 ----------
-
-const ElectricityCredentialKey = "campus:electricity:credential"
-
-func (r *SysCredentialRepo) GetElectricityCredential(ctx context.Context) (map[string]string, error) {
-	var cookies map[string]string
-	if err := r.rc.GetJSON(ctx, ElectricityCredentialKey, &cookies); err != nil {
-		return nil, err
-	}
-	return cookies, nil
-}
-
-func (r *SysCredentialRepo) SetElectricityCredential(ctx context.Context, cookies map[string]string) error {
-	return r.rc.SetJSON(ctx, ElectricityCredentialKey, cookies, SysCredentialExpiration)
-}

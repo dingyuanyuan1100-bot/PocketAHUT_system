@@ -35,10 +35,6 @@ func fullTestConfig() Config {
 			PoolSize:   6,
 		},
 		Client: ClientConfig{HTTPProxy: "http://127.0.0.1:7890", JwxtVpnEnabled: true},
-		Electricity: ElectricityConfig{
-			Username: "electric-user",
-			Password: "electric-pass",
-		},
 		EmailVerify: EmailVerifyConfig{
 			CodeLength: 8,
 			CodeTTL:    900,
@@ -78,8 +74,6 @@ func TestSetForTestingExposesClientAndServiceGetters(t *testing.T) {
 
 	require.Equal(t, "http://127.0.0.1:7890", cfg.Client.HTTPProxy)
 	require.True(t, cfg.Client.JwxtVpnEnabled)
-	require.Equal(t, "electric-user", cfg.Electricity.Username)
-	require.Equal(t, "electric-pass", cfg.Electricity.Password)
 	require.Equal(t, "redis://localhost:6379/15", cfg.Redis.ConnString)
 	require.Equal(t, 6, cfg.Redis.PoolSize)
 	require.Equal(t, "postgres://user:pass@localhost:5432/campus_test", cfg.Database.DSN)
@@ -141,10 +135,6 @@ func TestSetForTestingAppliesDefaultsAndTrimsValues(t *testing.T) {
 		Client: ClientConfig{
 			HTTPProxy: "  http://proxy.local  ",
 		},
-		Electricity: ElectricityConfig{
-			Username: "  electric-user  ",
-			Password: "  electric-pass  ",
-		},
 		WeChat: WeChatConfig{
 			AppID:     "  wx-app-id  ",
 			AppSecret: "  wx-secret  ",
@@ -171,8 +161,6 @@ func TestSetForTestingAppliesDefaultsAndTrimsValues(t *testing.T) {
 	require.Equal(t, 10, cfg.Redis.PoolSize)
 	require.Equal(t, "http://proxy.local", cfg.Client.HTTPProxy)
 	require.False(t, cfg.Client.JwxtVpnEnabled)
-	require.Equal(t, "electric-user", cfg.Electricity.Username)
-	require.Equal(t, "electric-pass", cfg.Electricity.Password)
 	require.Equal(t, 6, cfg.EmailVerify.CodeLength)
 	require.Equal(t, 600*time.Second, time.Duration(cfg.EmailVerify.CodeTTL)*time.Second)
 	require.Equal(t, 60*time.Second, time.Duration(cfg.EmailVerify.SendGap)*time.Second)

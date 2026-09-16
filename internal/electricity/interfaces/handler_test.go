@@ -29,7 +29,6 @@ func TestMain(m *testing.M) {
 		App:         config.AppConfig{ConfigVersion: "test", GinMode: gin.TestMode, LogDir: "./logs"},
 		Auth:        config.AuthConfig{JWTSecret: "test-secret", AdminSecret: "test-admin"},
 		Database:    config.DatabaseConfig{DSN: "test-dsn", SysPasswordEncryptKey: "test-key"},
-		Electricity: config.ElectricityConfig{Username: "u", Password: "p"},
 		Dorm:        config.DormConfig{TaskID: "t"},
 	})
 	os.Exit(m.Run())
@@ -39,7 +38,7 @@ func TestMain(m *testing.M) {
 
 // stubGateway 可编程的电费网关替身（并发安全：方法字段在请求前固定，请求期只读）。
 type stubGateway struct {
-	elecFunc  func(ctx context.Context, method, path string, body map[string]string, result any) error
+	elecFunc  func(ctx context.Context, userID int, method, path string, body map[string]string, result any) error
 	roomInfo  *elecDomain.ElectricityRoomInfo
 	roomErr   error
 	orderNo   string
@@ -52,22 +51,22 @@ type stubGateway struct {
 	detailErr error
 }
 
-func (g *stubGateway) ElectricityRequest(ctx context.Context, method, path string, body map[string]string, result any) error {
-	return g.elecFunc(ctx, method, path, body, result)
+func (g *stubGateway) ElectricityRequest(ctx context.Context, userID int, method, path string, body map[string]string, result any) error {
+	return g.elecFunc(ctx, userID, method, path, body, result)
 }
-func (g *stubGateway) GetRoomChargeInfo(ctx context.Context, xiaoqu, ldID, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
+func (g *stubGateway) GetRoomChargeInfo(ctx context.Context, userID int, xiaoqu, ldID, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
 	return g.roomInfo, g.roomErr
 }
-func (g *stubGateway) CreateIMSOrder(ctx context.Context, amt float64, xiaoqu, roomID string) (string, error) {
+func (g *stubGateway) CreateIMSOrder(ctx context.Context, userID int, amt float64, xiaoqu, roomID string) (string, error) {
 	return g.orderNo, g.createErr
 }
-func (g *stubGateway) GetWeChatPayURL(ctx context.Context, orderNo string) (string, error) {
+func (g *stubGateway) GetWeChatPayURL(ctx context.Context, userID int, orderNo string) (string, error) {
 	return g.payURL, g.payErr
 }
-func (g *stubGateway) GetChargeOrderStatus(ctx context.Context, orderNo string) (string, error) {
+func (g *stubGateway) GetChargeOrderStatus(ctx context.Context, userID int, orderNo string) (string, error) {
 	return g.state, g.stateErr
 }
-func (g *stubGateway) GetChargeOrderDetail(ctx context.Context, orderNo string) (*elecDomain.PayHistoryDetailData, error) {
+func (g *stubGateway) GetChargeOrderDetail(ctx context.Context, userID int, orderNo string) (*elecDomain.PayHistoryDetailData, error) {
 	return g.detail, g.detailErr
 }
 
@@ -123,7 +122,7 @@ func newTestHandler(gw application.Gateway, repo *stubDormRepo) *Handler {
 
 // balanceOK 构造余额查询成功的网关：两个并发查询均返回 12.5 度。
 func balanceOK() *stubGateway {
-	return &stubGateway{elecFunc: func(ctx context.Context, method, path string, body map[string]string, result any) error {
+	return &stubGateway{elecFunc: func(ctx context.Context, userID int, method, path string, body map[string]string, result any) error {
 		if r, ok := result.(*elecDomain.ElectricityBalanceResponse); ok {
 			r.Code = 0
 			r.Data = &elecDomain.ElectricityBalanceData{RemainAmp: 12.5}
@@ -181,7 +180,7 @@ func TestGetBalanceNotBound(t *testing.T) {
 // TestGetBalanceUpstreamError 上游查询失败时返回 500 + UPSTREAM_ERROR。
 func TestGetBalanceUpstreamError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	gw := &stubGateway{elecFunc: func(ctx context.Context, method, path string, body map[string]string, result any) error {
+	gw := &stubGateway{elecFunc: func(ctx context.Context, userID int, method, path string, body map[string]string, result any) error {
 		return errors.New("upstream down")
 	}}
 	h := newTestHandler(gw, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
@@ -329,6 +328,7 @@ func TestGetChargeOrderStatusSuccess(t *testing.T) {
 	h := newTestHandler(&stubGateway{state: "S"}, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodGet, "/electricity/charge/orders/NO-001", "", gin.Params{{Key: "orderNo", Value: "NO-001"}})
+	setUserID(c, "42")
 	h.GetChargeOrderStatus(c)
 
 	require.Equal(t, http.StatusOK, w.Code)
@@ -343,6 +343,7 @@ func TestGetChargeOrderStatusInvalidOrderNo(t *testing.T) {
 	h := newTestHandler(&stubGateway{}, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodGet, "/electricity/charge/orders/", "", nil)
+	setUserID(c, "42")
 	h.GetChargeOrderStatus(c)
 
 	require.Equal(t, http.StatusBadRequest, w.Code)
@@ -356,6 +357,7 @@ func TestGetChargeOrderStatusUpstreamError(t *testing.T) {
 	h := newTestHandler(&stubGateway{stateErr: errors.New("upstream down")}, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodGet, "/electricity/charge/orders/NO-001", "", gin.Params{{Key: "orderNo", Value: "NO-001"}})
+	setUserID(c, "42")
 	h.GetChargeOrderStatus(c)
 
 	require.Equal(t, http.StatusInternalServerError, w.Code)
@@ -372,6 +374,7 @@ func TestGetChargeOrderDetailSuccess(t *testing.T) {
 	h := newTestHandler(gw, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodGet, "/electricity/charge/orders/NO-001/detail", "", gin.Params{{Key: "orderNo", Value: "NO-001"}})
+	setUserID(c, "42")
 	h.GetChargeOrderDetail(c)
 
 	require.Equal(t, http.StatusOK, w.Code)
@@ -386,6 +389,7 @@ func TestGetChargeOrderDetailUpstreamError(t *testing.T) {
 	h := newTestHandler(&stubGateway{detailErr: errors.New("upstream down")}, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodGet, "/electricity/charge/orders/NO-001/detail", "", gin.Params{{Key: "orderNo", Value: "NO-001"}})
+	setUserID(c, "42")
 	h.GetChargeOrderDetail(c)
 
 	require.Equal(t, http.StatusInternalServerError, w.Code)

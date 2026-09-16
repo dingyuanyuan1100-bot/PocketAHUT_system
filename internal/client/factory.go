@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/domye/campus/internal/vpncas/cas"
 	"github.com/domye/campus/pkg/mail"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/go-resty/resty/v2"
 )
 
@@ -70,8 +72,8 @@ func (f *ClientFactory) NewWiseClient() WiseClient {
 	return NewWiseClient(f.SharedTransport())
 }
 
-func (f *ClientFactory) NewElectricityClient(credStore ElectricityCredStore, username, password string) ElectricityClient {
-	return NewElectricityClient(f.SharedTransport(), credStore, f.proxyURL, username, password)
+func (f *ClientFactory) NewElectricityClient(credStore extSysUserCache.SysCredentialRepoInterface, vpnCreds VpnCredResolver, casLoginer cas.CASLoginer) ElectricityClient {
+	return NewElectricityClient(f.SharedTransport(), credStore, vpnCreds, casLoginer, f.proxyURL)
 }
 
 func (f *ClientFactory) MailClient() mail.Gateway {

@@ -167,8 +167,6 @@ func normalizeStringFields(cfg *Config) {
 	cfg.Dorm.BasicAuth = strings.TrimSpace(cfg.Dorm.BasicAuth)
 	cfg.Database.DSN = strings.TrimSpace(cfg.Database.DSN)
 	cfg.Database.SysPasswordEncryptKey = strings.TrimSpace(cfg.Database.SysPasswordEncryptKey)
-	cfg.Electricity.Username = strings.TrimSpace(cfg.Electricity.Username)
-	cfg.Electricity.Password = strings.TrimSpace(cfg.Electricity.Password)
 	cfg.WeChat.AppID = strings.TrimSpace(cfg.WeChat.AppID)
 	cfg.WeChat.AppSecret = strings.TrimSpace(cfg.WeChat.AppSecret)
 	cfg.Redis.ConnString = strings.TrimSpace(cfg.Redis.ConnString)

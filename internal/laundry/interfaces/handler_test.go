@@ -28,7 +28,6 @@ func TestMain(m *testing.M) {
 		App:         config.AppConfig{ConfigVersion: "test", GinMode: gin.TestMode, LogDir: "./logs"},
 		Auth:        config.AuthConfig{JWTSecret: "test-secret", AdminSecret: "test-admin"},
 		Database:    config.DatabaseConfig{DSN: "test-dsn", SysPasswordEncryptKey: "test-key"},
-		Electricity: config.ElectricityConfig{Username: "u", Password: "p"},
 		Dorm:        config.DormConfig{TaskID: "t"},
 	})
 	os.Exit(m.Run())

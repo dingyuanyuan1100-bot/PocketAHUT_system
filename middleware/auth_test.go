@@ -24,7 +24,6 @@ func ensureTestConfig(t *testing.T) *config.Config {
 			Auth:        config.AuthConfig{JWTSecret: "unit-test-secret", AdminSecret: "unit-test-admin"},
 			Dorm:        config.DormConfig{TaskID: "test-task"},
 			Database:    config.DatabaseConfig{DSN: "test-dsn", SysPasswordEncryptKey: "test-key"},
-			Electricity: config.ElectricityConfig{Username: "test-user", Password: "test-pass"},
 			EmailVerify: config.EmailVerifyConfig{CodeLength: 6, CodeTTL: 600, SendGap: 60},
 		})
 	})

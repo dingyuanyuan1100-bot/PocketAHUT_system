@@ -93,19 +93,3 @@ func TestSysCredentialRepo_Delete(t *testing.T) {
 	require.False(t, mr.Exists("campus:sys_cred:u1"), "凭证清空后键应删除")
 }
 
-// TestSysCredentialRepo_ElectricityCredential 验证电费公共凭证存取。
-func TestSysCredentialRepo_ElectricityCredential(t *testing.T) {
-	repo, _ := newTestRepo(t)
-	ctx := context.Background()
-
-	// 未写入时 miss 返回错误
-	_, err := repo.GetElectricityCredential(ctx)
-	require.Error(t, err, "未写入的电费凭证应返回错误")
-
-	cookies := map[string]string{"sessionid": "abc", "token": "def"}
-	require.NoError(t, repo.SetElectricityCredential(ctx, cookies))
-
-	got, err := repo.GetElectricityCredential(ctx)
-	require.NoError(t, err)
-	require.Equal(t, cookies, got)
-}

@@ -18,7 +18,6 @@ type Config struct {
 	Database    DatabaseConfig    `toml:"database"`
 	Redis       RedisConfig       `toml:"redis"`
 	Client      ClientConfig      `toml:"client"`
-	Electricity ElectricityConfig `toml:"electricity"`
 	EmailVerify EmailVerifyConfig `toml:"email_verify"`
 	Canteen     CanteenConfig     `toml:"canteen"`
 	RateLimit   RateLimitConfig   `toml:"rate_limit"`
@@ -75,11 +74,6 @@ type RedisConfig struct {
 type ClientConfig struct {
 	HTTPProxy      string `toml:"http_proxy"`
 	JwxtVpnEnabled bool   `toml:"jwxt_vpn_enabled"`
-}
-
-type ElectricityConfig struct {
-	Username string `toml:"username"`
-	Password string `toml:"password"`
 }
 
 type WeChatConfig struct {
@@ -202,8 +196,6 @@ func missingRequiredFields(cfg Config) []string {
 		{"dorm.basic_auth", cfg.Dorm.BasicAuth},
 		{"database.dsn", cfg.Database.DSN},
 		{"database.sys_password_encrypt_key", cfg.Database.SysPasswordEncryptKey},
-		{"electricity.username", cfg.Electricity.Username},
-		{"electricity.password", cfg.Electricity.Password},
 	}
 	var missing []string
 	for _, item := range required {

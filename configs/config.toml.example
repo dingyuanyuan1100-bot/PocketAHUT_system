@@ -40,10 +40,6 @@ jwxt_vpn_enabled = false   # 教务系统是否走 VPN CAS 代理
 semester_start_date = "2026-09-01"  # 开学日期，用于计算教学周
 
 
-[electricity]
-username = ""
-password = ""
-
 [mail]
 host = "smtp.qq.com"
 port = 465

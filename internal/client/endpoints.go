@@ -34,9 +34,12 @@ const (
 const (
 	// ElectricityBaseURL 电费系统基础地址
 	ElectricityBaseURL = "https://pay.ahut.edu.cn"
-	// electricityRSAPublicKeyPEM 电费系统 RSA 公钥（PKIX PEM）。
-	// 与上游约定：登录密码先用该公钥加密再提交。
-	electricityRSAPublicKeyPEM = "-----BEGIN PUBLIC KEY-----\n" +
-		"MIIBITANBgkqhkiG9w0BAQEFAAOCAQ4AMIIBCQKCAQBwpjFh5e65q6X/L3aRYGLsD2+jvGlzcQ/gwyeZSx/vvbLKf/OcqoUxWst6I8FVfChflFKrWpz2K9GWTeE+be1FSD83abG0TXE6xL7UX6+gbkU+1KfcbZjI8KOx4NJkY2+NG8CQ0g/MrEnYs1lA2j5b84byjPrLycoDg5Ia6yIpad5xFmRLJkwCZB4HdhvpPxDvrR6QtIhz5Q0qM2dSdXeMO11FidTZ9C3bARZ+CqysBTr77Z2NaOhUwSBvvZt/jpbkErSe9Fbv5efH7mVK+w9qPU/zYkUHKFzd1LVlbm1UQMeKCLwHtMyxMHugiOORT7J1hCFeVfU1/UlmSdEFNFK/AgMBAAE=" +
-		"\n-----END PUBLIC KEY-----"
+	// ElectricitySSOPath 电费系统 CAS 免密入口：携带 X-Id-Token 换取 EF.* 会话 cookie。
+	ElectricitySSOPath = "/sso/cas/"
+	// ElectricitySSORedirect 免密成功后回跳的业务路径（上游要求，后端不解析其内容）。
+	ElectricitySSORedirect = "/Home/NavMenu/"
+	// ElectricityIDTokenParam idToken 的 URL 参数名，与 superapp 服务配置的 tokenAccept 一致。
+	ElectricityIDTokenParam = "X-Id-Token"
+	// ElectricitySessionCookie 免密成功后上游下发的会话 cookie 名，用于判定登录是否成功。
+	ElectricitySessionCookie = "EF.SessionId"
 )

@@ -153,9 +153,6 @@ func (s *stubSysCredRepo) Set(ctx context.Context, userID, sysCode, token string
 	return s.setErr
 }
 func (s *stubSysCredRepo) Delete(ctx context.Context, userID, sysCode string) error { return nil }
-func (s *stubSysCredRepo) GetElectricityCredential(ctx context.Context) (map[string]string, error) {
-	return nil, nil
-}
 func (s *stubSysCredRepo) SetElectricityCredential(ctx context.Context, cookies map[string]string) error {
 	return nil
 }

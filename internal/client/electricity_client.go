@@ -2,12 +2,6 @@ package client
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/http"
@@ -17,28 +11,35 @@ import (
 	"time"
 
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
+	"github.com/domye/campus/internal/vpncas/cas"
+	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/operationoutcome"
 	"github.com/domye/campus/pkg/session"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
-// ElectricityCredStore 电费系统公共凭证存储接口，用于避免依赖全局变量。
-type ElectricityCredStore interface {
-	GetElectricityCredential(ctx context.Context) (map[string]string, error)
-	SetElectricityCredential(ctx context.Context, cookies map[string]string) error
+// VpnCredResolver 智慧校园账号解析器：按 userID 取用户绑定的 vpncas 账号密码。
+type VpnCredResolver interface {
+	ResolveByUserID(ctx context.Context, userID, sysCode, notBoundMsg string) (account, password string, err error)
+	// RequireBinding 校验绑定仍存在；缓存只是性能层，复用前必须确认授权未撤销。
+	RequireBinding(ctx context.Context, userID, sysCode, notBoundMsg string) error
 }
 
-// ElectricityClient 电费系统客户端
+// ElectricityClient 电费系统客户端。
+//
+// 凭证为**用户维度**：用户的智慧校园(vpncas)账号 → CAS 登录取 idToken →
+// 请求电费系统 /sso/cas/ 换取 EF.* 会话 cookie，全程不接触电费系统密码。
+// 并发语义：同 userID 的并发调用由 singleflight 合并为一次登录。
 type ElectricityClient struct {
 	BaseClient
 	credMgr  *session.CredentialManager
-	username string
-	password string
+	vpnCreds VpnCredResolver
+	cas      cas.CASLoginer
 }
 
-// NewElectricityClient 初始化电费系统客户端
-func NewElectricityClient(transport *http.Transport, credStore ElectricityCredStore, proxyURL, username, password string) ElectricityClient {
+// NewElectricityClient 初始化电费系统客户端。
+func NewElectricityClient(transport *http.Transport, credStore extSysUserCache.SysCredentialRepoInterface, vpnCreds VpnCredResolver, casLoginer cas.CASLoginer, proxyURL string) ElectricityClient {
 	httpClient := httputil.NewRestyClient(ElectricityBaseURL, transport, proxyURL, map[string]string{
 		"User-Agent":       UA,
 		"Accept":           "application/json, text/javascript, */*; q=0.01",
@@ -46,135 +47,108 @@ func NewElectricityClient(transport *http.Transport, credStore ElectricityCredSt
 		"X-Requested-With": "XMLHttpRequest",
 	}).OnBeforeRequest(httputil.InjectForgedIPHeaders())
 
-	// 电费凭证存储为 cookies map（非 JSON token），通过序列化适配到统一 token 形态。
+	// 会话 cookie 以 JSON map 存于 sys_cred:<userID> 的 electricity 槽位。
 	// force 登录通过覆盖保存实现，无需独立删除接口。
 	credMgr := session.NewCredentialManager(
 		extSysUserCache.ElectricitySysCode,
-		func(ctx context.Context, key string) (string, bool, error) {
-			cookies, err := credStore.GetElectricityCredential(ctx)
+		func(ctx context.Context, userID string) (string, bool, error) {
+			cred, err := credStore.Get(ctx, userID, extSysUserCache.ElectricitySysCode)
 			if err != nil {
 				return "", false, err
 			}
-			if cookies == nil {
+			if cred == nil || cred.Token == "" {
 				return "", false, nil
 			}
-			data, err := json.Marshal(cookies)
-			if err != nil {
-				return "", false, err
-			}
-			return string(data), true, nil
+			return cred.Token, true, nil
 		},
-		func(ctx context.Context, key, token string) error {
-			var cookies map[string]string
-			if err := json.Unmarshal([]byte(token), &cookies); err != nil {
-				return err
-			}
-			return credStore.SetElectricityCredential(ctx, cookies)
+		func(ctx context.Context, userID, token string) error {
+			return credStore.Set(ctx, userID, extSysUserCache.ElectricitySysCode, token)
 		},
 	)
 
 	return ElectricityClient{
 		BaseClient: NewBaseClient(httpClient),
 		credMgr:    credMgr,
-		username:   username,
-		password:   password,
+		vpnCreds:   vpnCreds,
+		cas:        casLoginer,
 	}
 }
 
-// encryptElectricityPassword 加密电费系统密码
-func encryptElectricityPassword(password string) (string, error) {
-	pwdBase64 := base64.StdEncoding.EncodeToString([]byte(password))
-
-	block, _ := pem.Decode([]byte(electricityRSAPublicKeyPEM))
-	if block == nil {
-		return "", errors.New("failed to parse PEM block")
-	}
-
-	pubKey, err := x509.ParsePKIXPublicKey(block.Bytes)
+// ssoLogin 用用户绑定的智慧校园账号换取电费系统会话 cookie。
+func (c *ElectricityClient) ssoLogin(ctx context.Context, userID string) (*session.CachedCredential, error) {
+	account, password, err := c.vpnCreds.ResolveByUserID(ctx, userID, extSysUserCache.VpnCasSysCode, "请先绑定智慧校园账号")
 	if err != nil {
-		return "", fmt.Errorf("failed to parse public key: %w", err)
+		return nil, err
 	}
-
-	rsaPubKey, ok := pubKey.(*rsa.PublicKey)
-	if !ok {
-		return "", errors.New("not an RSA public key")
-	}
-
-	encryptedBytes, err := rsa.EncryptPKCS1v15(rand.Reader, rsaPubKey, []byte(pwdBase64)) //nolint:staticcheck // 上游电费系统只接受 PKCS#1 v1.5 填充（与其前端 JS 一致），换 OAEP 会导致登录失败。
+	idToken, err := c.cas.LoginByCAS(ctx, account, password, vpncasDomain.SuperAppPageService)
 	if err != nil {
-		return "", fmt.Errorf("failed to encrypt password: %w", err)
+		return nil, fmt.Errorf("智慧校园登录失败: %w", err)
 	}
-
-	return base64.StdEncoding.EncodeToString(encryptedBytes), nil
+	return c.exchangeIDToken(ctx, idToken)
 }
 
-// ElectricityLogin 电费系统登录
-func (c *ElectricityClient) ElectricityLogin(ctx context.Context, username, password string) (*elecDomain.ElectricityLoginResult, error) {
-	encryptedPwd, err := encryptElectricityPassword(password)
+// exchangeIDToken 请求电费系统 CAS 免密入口，用 idToken 换取会话 cookie。
+// 上游以 302 + Set-Cookie 响应，故不跟随重定向。
+func (c *ElectricityClient) exchangeIDToken(ctx context.Context, idToken string) (*session.CachedCredential, error) {
+	fetchCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
+	httpClient := &http.Client{
+		Transport: c.Transport(),
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+
+	endpoint := strings.TrimRight(c.BaseURL(), "/") + ElectricitySSOPath +
+		"?" + ElectricityIDTokenParam + "=" + url.QueryEscape(idToken) +
+		"&redirectUrl=" + url.QueryEscape(ElectricitySSORedirect)
+	req, err := http.NewRequestWithContext(fetchCtx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return nil, fmt.Errorf("密码加密失败: %w", err)
+		return nil, fmt.Errorf("构造电费免密请求失败: %w", err)
 	}
+	req.Header.Set("User-Agent", UA)
 
-	// 内部响应结构
-	var result struct {
-		Code int    `json:"Code"`
-		Msg  string `json:"Msg"`
-		Data any    `json:"Data"`
-	}
-
-	resp, err := c.NewRequest(ctx,
-		WithHeaders(map[string]string{"Referer": ElectricityBaseURL + "/Account/Login"}),
-		WithForm(map[string]string{"username": username, "pwd": encryptedPwd}),
-		WithResult(&result),
-	).Post("/Account/LoginService")
-
+	resp, err := httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("登录请求失败: %w", err)
+		return nil, fmt.Errorf("发起电费免密请求失败: %w", err)
 	}
+	defer resp.Body.Close()
 
-	if resp.StatusCode() != 200 {
-		return nil, fmt.Errorf("登录请求失败，状态码: %d", resp.StatusCode())
+	cookies := make(map[string]string)
+	for _, ck := range resp.Cookies() {
+		cookies[ck.Name] = ck.Value
 	}
-
-	loginResult := &elecDomain.ElectricityLoginResult{Code: result.Code, Msg: result.Msg}
-	if result.Code == 0 {
-		loginResult.Success = true
-		cookies := resp.Cookies()
-		loginResult.Cookies = make(map[string]string)
-		for _, cookie := range cookies {
-			loginResult.Cookies[cookie.Name] = cookie.Value
-		}
+	if cookies[ElectricitySessionCookie] == "" {
+		return nil, fmt.Errorf("电费免密登录失败：未获得会话 cookie（状态码 %d）", resp.StatusCode)
 	}
-
-	return loginResult, nil
+	return &session.CachedCredential{Cookies: cookies}, nil
 }
 
-// ensureLogin 确保 cookie 有效，无效则登录。
-// 支持并发调用：内部 singleflight 合并同 key 登录。
-func (c *ElectricityClient) ensureLogin(ctx context.Context) (map[string]string, error) {
-	cred, err := c.credMgr.Ensure(ctx, "default", false, c.loginFn)
+// ensureLogin 确保该用户的 cookie 有效，无效则免密登录。
+// 缓存命中时仍需校验绑定：解绑后应立即失效，而不是等凭证过期。
+func (c *ElectricityClient) ensureLogin(ctx context.Context, userID string) (map[string]string, error) {
+	guard := func(ctx context.Context) error {
+		return c.vpnCreds.RequireBinding(ctx, userID, extSysUserCache.VpnCasSysCode, "请先绑定智慧校园账号")
+	}
+	cred, err := c.credMgr.EnsureWithCacheGuard(ctx, userID, false, guard, c.loginFn(userID))
 	if err != nil {
 		return nil, err
 	}
 	return cred.Cookies, nil
 }
 
-// loginFn 电费系统登录，返回新凭证。
-func (c *ElectricityClient) loginFn(ctx context.Context) (*session.CachedCredential, error) {
-	loginResult, err := c.ElectricityLogin(ctx, c.username, c.password)
-	if err != nil {
-		return nil, fmt.Errorf("登录失败: %w", err)
+// loginFn 返回绑定到该 userID 的登录闭包。
+func (c *ElectricityClient) loginFn(userID string) func(context.Context) (*session.CachedCredential, error) {
+	return func(ctx context.Context) (*session.CachedCredential, error) {
+		return c.ssoLogin(ctx, userID)
 	}
-	if !loginResult.Success {
-		return nil, fmt.Errorf("登录失败: %s", loginResult.Msg)
-	}
-	return &session.CachedCredential{Cookies: loginResult.Cookies}, nil
 }
 
-// reloginAndStore 强制重新登录电费系统并回写凭证，返回新 cookie。
+// reloginAndStore 强制重新免密登录并回写凭证，返回新 cookie。
 // 供 ElectricityRequest / GetWeChatPayURL 复用，避免重复登录逻辑。
-func (c *ElectricityClient) reloginAndStore(ctx context.Context) (map[string]string, error) {
-	cred, err := c.credMgr.Ensure(ctx, "default", true, c.loginFn)
+func (c *ElectricityClient) reloginAndStore(ctx context.Context, userID string) (map[string]string, error) {
+	cred, err := c.credMgr.Ensure(ctx, userID, true, c.loginFn(userID))
 	if err != nil {
 		return nil, err
 	}
@@ -201,8 +175,9 @@ func checkUnauthorized(result any) bool {
 // electricityRequest executes an upstream request and optionally marks dispatch
 // failures as effect-unknown. Login/relogin failures occur before a mutation is
 // dispatched and therefore remain ordinary errors.
-func (c *ElectricityClient) electricityRequest(ctx context.Context, method, path string, body map[string]string, result any, mutation bool) error {
-	cookies, err := c.ensureLogin(ctx)
+func (c *ElectricityClient) electricityRequest(ctx context.Context, userID int, method, path string, body map[string]string, result any, mutation bool) error {
+	key := strconv.Itoa(userID)
+	cookies, err := c.ensureLogin(ctx, key)
 	if err != nil {
 		return err
 	}
@@ -222,7 +197,7 @@ func (c *ElectricityClient) electricityRequest(ctx context.Context, method, path
 	// A concrete unauthorized response proves this attempt did not succeed;
 	// refresh credentials before a second dispatch.
 	if checkUnauthorized(result) {
-		cookies, err = c.reloginAndStore(ctx)
+		cookies, err = c.reloginAndStore(ctx, key)
 		if err != nil {
 			return err
 		}
@@ -233,15 +208,15 @@ func (c *ElectricityClient) electricityRequest(ctx context.Context, method, path
 }
 
 // ElectricityRequest is the generic non-mutating/request-shaped entry point.
-func (c *ElectricityClient) ElectricityRequest(ctx context.Context, method, path string, body map[string]string, result any) error {
-	return c.electricityRequest(ctx, method, path, body, result, false)
+func (c *ElectricityClient) ElectricityRequest(ctx context.Context, userID int, method, path string, body map[string]string, result any) error {
+	return c.electricityRequest(ctx, userID, method, path, body, result, false)
 }
 
 // GetRoomChargeInfo 查询房间充值信息（含 room_id），房间无效返回上游错误。
 // 支持并发调用：内部通过 ElectricityRequest 自动登录与重登。
-func (c *ElectricityClient) GetRoomChargeInfo(ctx context.Context, xiaoqu, ldID, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
+func (c *ElectricityClient) GetRoomChargeInfo(ctx context.Context, userID int, xiaoqu, ldID, roomNo, etype string) (*elecDomain.ElectricityRoomInfo, error) {
 	result := &elecDomain.ElectricityRoomInfoResponse{}
-	err := c.ElectricityRequest(ctx, "POST", "/Charge/GetIMS_AHUTService", map[string]string{
+	err := c.ElectricityRequest(ctx, userID, "POST", "/Charge/GetIMS_AHUTService", map[string]string{
 		"xiaoqu": xiaoqu, "ld_Id": ldID, "Room_No": roomNo, "etype": etype,
 	}, result)
 	if err != nil {
@@ -258,9 +233,9 @@ func (c *ElectricityClient) GetRoomChargeInfo(ctx context.Context, xiaoqu, ldID,
 
 // CreateIMSOrder 创建电费充值订单，返回平台订单号。
 // 支持并发调用：内部通过 ElectricityRequest 自动登录与重登。
-func (c *ElectricityClient) CreateIMSOrder(ctx context.Context, amt float64, xiaoqu, roomID string) (string, error) {
+func (c *ElectricityClient) CreateIMSOrder(ctx context.Context, userID int, amt float64, xiaoqu, roomID string) (string, error) {
 	result := &elecDomain.CreateIMSOrderResponse{}
-	err := c.electricityRequest(ctx, "POST", "/Charge/CreateIMSOrder", map[string]string{
+	err := c.electricityRequest(ctx, userID, "POST", "/Charge/CreateIMSOrder", map[string]string{
 		"amt": strconv.FormatFloat(amt, 'f', 2, 64), "xiaoqu": xiaoqu, "room_id": roomID,
 	}, result, true)
 	if err != nil {
@@ -277,8 +252,9 @@ func (c *ElectricityClient) CreateIMSOrder(ctx context.Context, amt float64, xia
 
 // GetWeChatPayURL 获取订单的微信 Native 支付链接（weixin://wxpay/bizpayurl?pr=...）。
 // 链接存在时效，应下单后立即返回给用户；过期后需重新创建订单。
-func (c *ElectricityClient) GetWeChatPayURL(ctx context.Context, orderNo string) (string, error) {
-	cookies, err := c.ensureLogin(ctx)
+func (c *ElectricityClient) GetWeChatPayURL(ctx context.Context, userID int, orderNo string) (string, error) {
+	key := strconv.Itoa(userID)
+	cookies, err := c.ensureLogin(ctx, key)
 	if err != nil {
 		return "", err
 	}
@@ -292,7 +268,7 @@ func (c *ElectricityClient) GetWeChatPayURL(ctx context.Context, orderNo string)
 	}
 
 	// 未拿到支付链接（多为会话失效 302 到登录页），重登后重试一次。
-	freshCookies, err := c.reloginAndStore(ctx)
+	freshCookies, err := c.reloginAndStore(ctx, key)
 	if err != nil {
 		return "", err
 	}
@@ -354,9 +330,9 @@ func (c *ElectricityClient) fetchWeChatPayURL(ctx context.Context, orderNo strin
 
 // GetChargeOrderStatus 查询订单支付状态，返回平台 TradeState（W=等待支付 S=支付成功）。
 // 支持并发调用：内部通过 ElectricityRequest 自动登录与重登。
-func (c *ElectricityClient) GetChargeOrderStatus(ctx context.Context, orderNo string) (string, error) {
+func (c *ElectricityClient) GetChargeOrderStatus(ctx context.Context, userID int, orderNo string) (string, error) {
 	result := &elecDomain.GetOrderStatusResponse{}
-	err := c.ElectricityRequest(ctx, "POST", "/Pay/GetOrderStatusService", map[string]string{
+	err := c.ElectricityRequest(ctx, userID, "POST", "/Pay/GetOrderStatusService", map[string]string{
 		"orderNo": orderNo,
 	}, result)
 	if err != nil {
@@ -373,9 +349,9 @@ func (c *ElectricityClient) GetChargeOrderStatus(ctx context.Context, orderNo st
 
 // GetChargeOrderDetail 查询订单支付明细。
 // 支持并发调用：内部通过 ElectricityRequest 自动登录与重登。
-func (c *ElectricityClient) GetChargeOrderDetail(ctx context.Context, orderNo string) (*elecDomain.PayHistoryDetailData, error) {
+func (c *ElectricityClient) GetChargeOrderDetail(ctx context.Context, userID int, orderNo string) (*elecDomain.PayHistoryDetailData, error) {
 	result := &elecDomain.PayHistoryDetailResponse{}
-	err := c.ElectricityRequest(ctx, "POST", "/Pay/PayHistoryDetailService", map[string]string{
+	err := c.ElectricityRequest(ctx, userID, "POST", "/Pay/PayHistoryDetailService", map[string]string{
 		"tranNo": "", "orderNo": orderNo,
 	}, result)
 	if err != nil {

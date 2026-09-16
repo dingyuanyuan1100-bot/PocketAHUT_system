@@ -100,8 +100,12 @@ func (h *Handler) CreateChargeOrder(c *gin.Context) {
 // @Failure 401 {object} response.Response "未登录"
 // @Router /electricity/charge/orders/{orderNo} [get]
 func (h *Handler) GetChargeOrderStatus(c *gin.Context) {
+	userID, ok := middleware.MustGetUserIDInt(c)
+	if !ok {
+		return
+	}
 	orderNo := c.Param("orderNo")
-	status, appErr := h.svc.GetChargeOrderStatus(c.Request.Context(), orderNo)
+	status, appErr := h.svc.GetChargeOrderStatus(c.Request.Context(), userID, orderNo)
 	if appErr != nil {
 		response.FailWithError(c, appErr)
 		return
@@ -121,8 +125,12 @@ func (h *Handler) GetChargeOrderStatus(c *gin.Context) {
 // @Failure 401 {object} response.Response "未登录"
 // @Router /electricity/charge/orders/{orderNo}/detail [get]
 func (h *Handler) GetChargeOrderDetail(c *gin.Context) {
+	userID, ok := middleware.MustGetUserIDInt(c)
+	if !ok {
+		return
+	}
 	orderNo := c.Param("orderNo")
-	detail, appErr := h.svc.GetChargeOrderDetail(c.Request.Context(), orderNo)
+	detail, appErr := h.svc.GetChargeOrderDetail(c.Request.Context(), userID, orderNo)
 	if appErr != nil {
 		response.FailWithError(c, appErr)
 		return
