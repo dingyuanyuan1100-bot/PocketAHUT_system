@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/domye/campus/pkg/constants"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -148,6 +149,37 @@ func TestErrorDedupCache_EmptyFlushNoPanic(t *testing.T) {
 	c := newTestCache()
 	require.NotPanics(t, c.flush, "空缓存 flush 不应 panic")
 	require.NotPanics(t, c.Stop, "空缓存 stop 不应 panic")
+}
+
+// ---------- shouldRecordError / recordDedupError ----------
+
+// TestShouldRecordError_SkipsUserSideFailures 用户侧可预期失败（登录/绑定/验证码）不写入监控错误日志。
+func TestShouldRecordError_SkipsUserSideFailures(t *testing.T) {
+	skipped := []string{"NOT_BOUND", "BIND_FAILED", "ALREADY_BOUND", "LOGIN_FAILED", "UNAUTHORIZED", "VERIFY_CODE_INVALID", "VERIFY_CODE_EXPIRED"}
+	for _, code := range skipped {
+		require.False(t, shouldRecordError(code), "%s 不应入库", code)
+	}
+
+	recorded := []string{"UPSTREAM_ERROR", "INTERNAL_ERROR", "INVALID_PARAM", "NOT_FOUND", "RATE_LIMITED", "UNKNOWN_CODE"}
+	for _, code := range recorded {
+		require.True(t, shouldRecordError(code), "%s 应入库", code)
+	}
+}
+
+// TestRecordDedupError_SkipsBindError 绑定类错误不进入去重缓存，其它错误照常采集。
+func TestRecordDedupError_SkipsBindError(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cache := newTestCache()
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/bind", nil)
+
+	c.Set(string(constants.ContextKeyErrorCode), "NOT_BOUND")
+	recordDedupError(cache, c, "", "/api/bind", http.StatusBadRequest, 10)
+	require.Empty(t, cache.items, "绑定类错误不应进入去重缓存")
+
+	c.Set(string(constants.ContextKeyErrorCode), "UPSTREAM_ERROR")
+	recordDedupError(cache, c, "", "/api/bind", http.StatusInternalServerError, 10)
+	require.Len(t, cache.items, 1, "上游错误应照常采集")
 }
 
 // ---------- GetUserID ----------

@@ -268,6 +268,19 @@ var errorClassLogTypes = map[apperror.ErrorClass]int{
 	apperror.ErrorClassMonitor:    shared.LogTypeMonitorError,
 }
 
+// skipLogClasses 不进入监控错误日志的错误分类：登录/认证、绑定、验证码失败都是
+// 用户侧可预期结果（账号密码错误、未绑定、验证码过期），高频写入只会淹没有效信号。
+var skipLogClasses = map[apperror.ErrorClass]bool{
+	apperror.ErrorClassAuth:       true,
+	apperror.ErrorClassBind:       true,
+	apperror.ErrorClassVerifyCode: true,
+}
+
+// shouldRecordError 判断该错误码是否应进入监控错误日志。
+func shouldRecordError(code string) bool {
+	return !skipLogClasses[apperror.Classify(apperror.ErrorCode(code))]
+}
+
 // mapErrorCodeToLogType 把 apperror 的单一分类目录投影到既有的操作日志数字命名空间；
 // 未识别的分类归入监控兜底。
 func mapErrorCodeToLogType(code string) int {

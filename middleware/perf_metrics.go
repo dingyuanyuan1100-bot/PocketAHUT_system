@@ -59,11 +59,15 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, svc *perfapp.Service, shut
 
 // recordDedupError 把一次 HTTP 4xx/5xx 错误写入去重缓存。
 func recordDedupError(errCache *ErrorDedupCache, c *gin.Context, body, path string, status int, latencyMs int64) {
+	code := extractErrorCode(c, status)
+	if !shouldRecordError(code) {
+		return
+	}
 	errCache.Add(errorRecord{
 		Path:         path,
 		Method:       c.Request.Method,
 		StatusCode:   status,
-		ErrorCode:    extractErrorCode(c, status),
+		ErrorCode:    code,
 		ErrorMessage: extractErrorMsg(c, status, body),
 		DurationMs:   latencyMs,
 		RequestID:    c.GetString(constants.RequestIDKey),
