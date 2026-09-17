@@ -25,6 +25,7 @@ type stubGateway struct {
 
 	failAuth              error
 	failOpen              error
+	openUnauthorizedFirst bool
 	chatErr               error
 	chatUnauthorizedFirst bool
 	chunks                []dpaiDomain.Chunk
@@ -50,10 +51,14 @@ func (g *stubGateway) Authenticate(ctx context.Context) (string, error) {
 }
 
 func (g *stubGateway) OpenConversation(ctx context.Context, token string) (string, error) {
+	n := g.openCalls.Add(1)
+	if g.openUnauthorizedFirst && n == 1 {
+		return "", dpaiDomain.ErrUnauthorized
+	}
 	if g.failOpen != nil {
 		return "", g.failOpen
 	}
-	return "conv-" + itoa(g.openCalls.Add(1)), nil
+	return "conv-" + itoa(n), nil
 }
 
 func (g *stubGateway) ChatMessageStream(ctx context.Context, token, conversationID, message string, fn func(dpaiDomain.Chunk) bool) error {
@@ -92,8 +97,9 @@ func (g *stubGateway) ChatRecords(ctx context.Context, token, conversationID str
 
 func itoa(n int64) string { return string(rune('0' + n)) }
 
-// memStore 内存会话缓存。
+// memStore 内存会话缓存。并发调用（并发首聊测试）下必须加锁：map 并发写会 fatal。
 type memStore struct {
+	mu   sync.Mutex
 	data map[string]*dpaiDomain.Session
 }
 
@@ -102,10 +108,14 @@ func newMemStore() *memStore {
 }
 
 func (s *memStore) Get(ctx context.Context, userID string) (*dpaiDomain.Session, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.data[userID], nil
 }
 
 func (s *memStore) Save(ctx context.Context, userID string, session *dpaiDomain.Session) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.data[userID] = session
 	return nil
 }
@@ -391,4 +401,41 @@ func TestGatewayUnauthorizedContractRefreshesTokenOnce(t *testing.T) {
 			assert.Equal(t, original, store.data["3"].ConversationID, "会话应保留")
 		})
 	}
+}
+
+// ---------- 新建对话 ----------
+
+// TestNewConversationRotatesConversationAndKeepsToken 新建对话只換 conversation_id，保留 token。
+func TestNewConversationRotatesConversationAndKeepsToken(t *testing.T) {
+	gw := &stubGateway{}
+	store := newMemStore()
+	svc := NewService(gw, store)
+	original := createConversation(t, svc, 7)
+	tokenBefore := store.data["7"].Token
+
+	opened, appErr := svc.NewConversation(context.Background(), 7)
+
+	require.Nil(t, appErr)
+	assert.NotEqual(t, original, opened, "应拿到一条新会话")
+	assert.Equal(t, opened, store.data["7"].ConversationID, "新会话应覆盖缓存")
+	assert.Equal(t, tokenBefore, store.data["7"].Token, "无需重新认证，token 应保留")
+	assert.Equal(t, int64(2), gw.openCalls.Load())
+	assert.Equal(t, int64(1), gw.authCalls.Load(), "只应在首次建会话时认证一次")
+}
+
+// TestNewConversationRefreshesTokenOnUnauthorized 会话失效时先刷新 token 再建新会话。
+func TestNewConversationRefreshesTokenOnUnauthorized(t *testing.T) {
+	gw := &stubGateway{openUnauthorizedFirst: true}
+	store := newMemStore()
+	// 预置已有会话：建新会话时的首次 chat/open 即返回 401。
+	store.data["7"] = &dpaiDomain.Session{Token: "tok-seed", ConversationID: "conv-seed"}
+	svc := NewService(gw, store)
+
+	opened, appErr := svc.NewConversation(context.Background(), 7)
+
+	require.Nil(t, appErr)
+	assert.Equal(t, "conv-2", opened, "刷新 token 后重试应成功")
+	assert.Equal(t, opened, store.data["7"].ConversationID)
+	assert.Equal(t, int64(1), gw.authCalls.Load(), "应重新认证一次")
+	assert.NotEqual(t, "tok-seed", store.data["7"].Token, "token 应被刷新")
 }

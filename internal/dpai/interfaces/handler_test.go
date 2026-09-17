@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/domye/campus/config"
@@ -33,11 +35,12 @@ func TestMain(m *testing.M) {
 // ---------- 测试替身 ----------
 
 type stubGateway struct {
-	chunks  []dpaiDomain.Chunk
-	chatErr error
-	lastMsg string
-	records []dpaiDomain.ChatRecord
-	convErr error
+	chunks    []dpaiDomain.Chunk
+	chatErr   error
+	lastMsg   string
+	records   []dpaiDomain.ChatRecord
+	convErr   error
+	openCalls atomic.Int64
 }
 
 func (g *stubGateway) Authenticate(ctx context.Context) (string, error) { return "tok", nil }
@@ -46,7 +49,7 @@ func (g *stubGateway) OpenConversation(ctx context.Context, token string) (strin
 	if g.convErr != nil {
 		return "", g.convErr
 	}
-	return "conv-1", nil
+	return "conv-" + strconv.Itoa(int(g.openCalls.Add(1))), nil
 }
 
 func (g *stubGateway) ChatMessageStream(ctx context.Context, token, conversationID, message string, fn func(dpaiDomain.Chunk) bool) error {
@@ -162,7 +165,7 @@ func TestChatStreamsChatCompletionChunks(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := newHandler(&stubGateway{})
 
-	c, w := newGin(t, http.MethodPost, "/dpai/chat", `{"message":"hi"}`, true)
+	c, w := newGin(t, http.MethodPost, "/dpai/v1/chat/completions", `{"message":"hi"}`, true)
 	h.Chat(c)
 
 	require.Equal(t, http.StatusOK, w.Code)
@@ -217,7 +220,7 @@ func TestChatAcceptsOpenAIMessagesBody(t *testing.T) {
 	h := newHandler(gw)
 
 	body := `{"model":"gpt-4o-mini","messages":[{"role":"system","content":"x"},{"role":"user","content":[{"type":"text","text":"你好"}]}],"stream":true}`
-	c, w := newGin(t, http.MethodPost, "/dpai/chat", body, true)
+	c, w := newGin(t, http.MethodPost, "/dpai/v1/chat/completions", body, true)
 	h.Chat(c)
 
 	require.Equal(t, http.StatusOK, w.Code)
@@ -231,7 +234,7 @@ func TestChatStreamFalseReturnsCompletion(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := newHandler(&stubGateway{})
 
-	c, w := newGin(t, http.MethodPost, "/dpai/chat", `{"message":"你好","stream":false}`, true)
+	c, w := newGin(t, http.MethodPost, "/dpai/v1/chat/completions", `{"message":"你好","stream":false}`, true)
 	h.Chat(c)
 
 	require.Equal(t, http.StatusOK, w.Code)
@@ -255,7 +258,7 @@ func TestChatRejectsEmptyMessage(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := newHandler(&stubGateway{})
 
-	c, w := newGin(t, http.MethodPost, "/dpai/chat", `{"messages":[{"role":"assistant","content":"x"}]}`, true)
+	c, w := newGin(t, http.MethodPost, "/dpai/v1/chat/completions", `{"messages":[{"role":"assistant","content":"x"}]}`, true)
 	h.Chat(c)
 
 	require.Equal(t, http.StatusBadRequest, w.Code)
@@ -271,7 +274,7 @@ func TestChatUpstreamFailureBeforeStreamReturnsErrorEnvelope(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := newHandlerWithoutSession(&stubGateway{convErr: assert.AnError})
 
-	c, w := newGin(t, http.MethodPost, "/dpai/chat", `{"message":"hi"}`, true)
+	c, w := newGin(t, http.MethodPost, "/dpai/v1/chat/completions", `{"message":"hi"}`, true)
 	h.Chat(c)
 
 	require.Equal(t, http.StatusInternalServerError, w.Code)
@@ -285,7 +288,7 @@ func TestChatStreamsErrorInsideStreamWhenUpstreamFailsAfterStart(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := newHandler(&stubGateway{chatErr: assert.AnError})
 
-	c, w := newGin(t, http.MethodPost, "/dpai/chat", `{"message":"hi"}`, true)
+	c, w := newGin(t, http.MethodPost, "/dpai/v1/chat/completions", `{"message":"hi"}`, true)
 	h.Chat(c)
 
 	require.Equal(t, http.StatusOK, w.Code, "响应头已提交，不能回退为 4xx")
@@ -328,7 +331,7 @@ func TestChatStreamReportsIncompleteUpstreamInStream(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := newHandler(&stubGateway{chatErr: dpaiDomain.ErrStreamIncomplete})
 
-	c, w := newGin(t, http.MethodPost, "/dpai/chat", `{"message":"hi"}`, true)
+	c, w := newGin(t, http.MethodPost, "/dpai/v1/chat/completions", `{"message":"hi"}`, true)
 	h.Chat(c)
 
 	require.Equal(t, http.StatusOK, w.Code)
@@ -336,4 +339,53 @@ func TestChatStreamReportsIncompleteUpstreamInStream(t *testing.T) {
 	assert.Contains(t, body, `"error"`)
 	assert.Contains(t, body, "回答可能不完整")
 	assert.True(t, strings.HasSuffix(body, "data: [DONE]\n\n"), "流仍应以 [DONE] 收尾")
+}
+
+// ---------- 新建对话 ----------
+
+// TestNewConversationReturnsFreshID 新建对话返回一条新会话 ID。
+func TestNewConversationReturnsFreshID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := NewHandler(dpaiApp.NewService(&stubGateway{}, &memStore{}))
+
+	c, w := newGin(t, http.MethodPost, "/dpai/conversation", "", true)
+	h.NewConversation(c)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var resp struct {
+		Data ConversationResponse `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	assert.NotEmpty(t, resp.Data.ConversationID)
+}
+
+// TestNewConversationRotatesOnSecondCall 第二次调用拿到不同会话。
+func TestNewConversationRotatesOnSecondCall(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := NewHandler(dpaiApp.NewService(&stubGateway{}, &memStore{}))
+
+	ids := make([]string, 2)
+	for i := range ids {
+		c, w := newGin(t, http.MethodPost, "/dpai/conversation", "", true)
+		h.NewConversation(c)
+		require.Equal(t, http.StatusOK, w.Code)
+		var resp struct {
+			Data ConversationResponse `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		ids[i] = resp.Data.ConversationID
+	}
+
+	assert.NotEqual(t, ids[0], ids[1], "每次新建都应拿到不同会话")
+}
+
+// TestNewConversationWithoutUserIsRejected 未认证请求被拒。
+func TestNewConversationWithoutUserIsRejected(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newHandler(&stubGateway{})
+
+	c, w := newGin(t, http.MethodPost, "/dpai/conversation", "", false)
+	h.NewConversation(c)
+
+	require.Equal(t, http.StatusBadRequest, w.Code)
 }

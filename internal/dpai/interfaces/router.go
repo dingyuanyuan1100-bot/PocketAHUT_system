@@ -13,7 +13,7 @@ func RegisterRoutes(h *Handler) router.Registrant {
 		auth.Use(middleware.APIRateLimit(), middleware.Auth())
 		{
 			auth.GET("/conversation", h.GetConversation)
-			auth.POST("/chat", h.Chat)
+			auth.POST("/conversation", h.NewConversation)
 			auth.POST("/v1/chat/completions", h.Chat)
 			auth.GET("/conversation/messages", h.GetHistory)
 		}

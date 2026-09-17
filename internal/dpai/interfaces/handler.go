@@ -52,6 +52,29 @@ type ConversationResponse struct {
 	ConversationID string `json:"conversationId"`
 }
 
+// NewConversation godoc
+// @Summary 开启新对话
+// @Description 为当前用户建立一条新会话并返回其 ID；旧会话不再被引用（历史接口此后只返回新会话的消息）。
+// @Tags 安工小智
+// @Security BearerAuth
+// @Produce json
+// @Success 200 {object} response.Response{data=ConversationResponse}
+// @Failure 401 {object} response.Response "未登录"
+// @Failure 502 {object} response.Response "上游不可用"
+// @Router /dpai/conversation [post]
+func (h *Handler) NewConversation(c *gin.Context) {
+	userID, ok := middleware.MustGetUserIDInt(c)
+	if !ok {
+		return
+	}
+	conversationID, appErr := h.svc.NewConversation(c.Request.Context(), userID)
+	if appErr != nil {
+		response.FailWithError(c, appErr)
+		return
+	}
+	response.Success(c, ConversationResponse{ConversationID: conversationID})
+}
+
 // GetHistory godoc
 // @Summary 查询当前用户的聊天记录
 // @Tags 安工小智

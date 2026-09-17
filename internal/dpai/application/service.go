@@ -61,6 +61,28 @@ func (s *Service) Conversation(ctx context.Context, userID int) (string, *apperr
 	return session.ConversationID, nil
 }
 
+// NewConversation 为当前用户开启一条新会话（旧会话不再被引用）。
+// 复用既有 token：上游 chat/open 每次都会分配新的 conversation_id，因此无需重新认证；
+// token 失效时由 runWithSession 刷新后重试。
+func (s *Service) NewConversation(ctx context.Context, userID int) (string, *apperror.AppError) {
+	var conversationID string
+	appErr := s.runWithSession(ctx, userID, func(token, _ string) *apperror.AppError {
+		opened, err := s.client.OpenConversation(ctx, token)
+		if err != nil {
+			return apperror.WrapAppError(apperror.ErrCodeUpstreamError, "创建安工小智会话失败", err)
+		}
+		if _, appErr := s.saveSession(ctx, userID, token, opened); appErr != nil {
+			return appErr
+		}
+		conversationID = opened
+		return nil
+	})
+	if appErr != nil {
+		return "", appErr
+	}
+	return conversationID, nil
+}
+
 // SendMessageStream 发送消息，把回答分块逐块交给 fn。
 // fn 返回 false 时提前停止读取上游（不视为错误）。
 func (s *Service) SendMessageStream(ctx context.Context, userID int, message string, fn func(dpaiDomain.Chunk) bool) *apperror.AppError {
