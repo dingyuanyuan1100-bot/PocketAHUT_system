@@ -8,6 +8,7 @@ import (
 	"github.com/domye/campus/internal/chaoxing"
 	"github.com/domye/campus/internal/di"
 	"github.com/domye/campus/internal/dorm"
+	dpaiModule "github.com/domye/campus/internal/dpai"
 	"github.com/domye/campus/internal/electricity"
 	"github.com/domye/campus/internal/jwxt"
 	"github.com/domye/campus/internal/laundry"
@@ -32,6 +33,7 @@ func Modules() []di.Module {
 		canteen.Module{},
 		chaoxing.Module{},
 		dorm.Module{},
+		dpaiModule.Module{},
 		electricity.Module{},
 		jwxt.Module{},
 		laundry.Module{},

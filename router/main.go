@@ -66,7 +66,7 @@ func SetRouter(router *gin.Engine, registrants []Registrant, adminFS *httputil.C
 // isAPIPath 判断未匹配请求是否属于「应当 404 而非回 SPA 首页」的路径。
 // SPA 静态资源与前端路由不走此分支，因此不计入限流。
 func isAPIPath(uri string) bool {
-	for _, prefix := range []string{"/admin/", "/api/", "/campus-map/", "/docs", "/status"} {
+	for _, prefix := range []string{"/admin/", "/api/", "/campus-map/", "/dpai/", "/docs", "/status"} {
 		if strings.HasPrefix(uri, prefix) {
 			return true
 		}

@@ -32,6 +32,9 @@ auto_migrate = true
 conn_string = "redis://localhost:6379/0"
 pool_size = 10
 
+[dpai]
+base_url = "https://dpai.ahut.edu.cn"
+
 [client]
 http_proxy = ""
 jwxt_vpn_enabled = false   # 教务系统是否走 VPN CAS 代理
@@ -56,7 +59,6 @@ code_ttl = 600
 send_gap = 60
 
 [wechat]
-app_id = ""
 app_secret = ""
 
 [campus_map]

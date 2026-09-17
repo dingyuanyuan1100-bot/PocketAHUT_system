@@ -18,6 +18,7 @@ type Config struct {
 	Database    DatabaseConfig    `toml:"database"`
 	Redis       RedisConfig       `toml:"redis"`
 	Client      ClientConfig      `toml:"client"`
+	Dpai        DpaiConfig        `toml:"dpai"`
 	EmailVerify EmailVerifyConfig `toml:"email_verify"`
 	Canteen     CanteenConfig     `toml:"canteen"`
 	RateLimit   RateLimitConfig   `toml:"rate_limit"`
@@ -74,6 +75,15 @@ type RedisConfig struct {
 type ClientConfig struct {
 	HTTPProxy      string `toml:"http_proxy"`
 	JwxtVpnEnabled bool   `toml:"jwxt_vpn_enabled"`
+}
+
+// DpaiConfig 安工小智（Dify 私有 App API）接入配置。
+// access_token 与 app_id 均可留空：留空时自动发现（站点首页 302 → /ui/chat/<token>，
+// 以及 authentication 返回 token 的 application_id），填写则显式覆盖。
+type DpaiConfig struct {
+	BaseURL     string `toml:"base_url"`
+	AccessToken string `toml:"access_token"`
+	AppID       string `toml:"app_id"`
 }
 
 type WeChatConfig struct {
@@ -196,6 +206,7 @@ func missingRequiredFields(cfg Config) []string {
 		{"dorm.basic_auth", cfg.Dorm.BasicAuth},
 		{"database.dsn", cfg.Database.DSN},
 		{"database.sys_password_encrypt_key", cfg.Database.SysPasswordEncryptKey},
+		{"dpai.base_url", cfg.Dpai.BaseURL},
 	}
 	var missing []string
 	for _, item := range required {

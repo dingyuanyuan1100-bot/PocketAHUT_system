@@ -14,10 +14,12 @@ import (
 const gzipMinSize = 1024
 
 // gzipSkippedContentTypes 已压缩/二进制内容类型，二次压缩无收益且浪费 CPU。
+// text/event-stream 属流式响应：压缩引入的缓冲会扣住分块，破坏逐块送达语义。
 var gzipSkippedContentTypes = []string{
 	"image/", "video/", "audio/",
 	"application/zip", "application/gzip", "application/pdf",
 	"application/octet-stream", "font/",
+	"text/event-stream",
 }
 
 // isGzipSkippableType 判断响应 Content-Type 是否需要跳过压缩。
@@ -140,9 +142,16 @@ func (g *gzipWriter) WriteHeader(code int) {
 	}
 }
 
+// Flush 立即冲刷：Flush 的语义就是「已写内容立刻送达」，因此未压缩时必须把缓冲一并写出。
+// 一旦发生 Flush 就锁定透传：已送出的明文与随后的 gzip 流混在一起客户端无法解析。
 func (g *gzipWriter) Flush() {
-	if g.compressing && g.gz != nil {
+	if g.compressing {
 		_ = g.gz.Flush()
+	} else {
+		g.skipped = true
+		g.Header().Del("Content-Encoding")
+		// writeBuffered 在未压缩时直接写底层；缓冲已清空，Close 不再重复写。
+		_ = g.writeBuffered()
 	}
 	if f, ok := g.ResponseWriter.(http.Flusher); ok {
 		f.Flush()
