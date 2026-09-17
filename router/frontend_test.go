@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -135,4 +136,46 @@ func TestRealAssetsServedWithCorrectContentType(t *testing.T) {
 	require.Contains(t, root.Header().Get("Content-Type"), "text/html")
 	require.Equal(t, "no-cache", root.Header().Get("Cache-Control"),
 		"根路径必须回落 SPA 首页且不可长缓存")
+}
+
+// TestEmbeddedIndexReferencesResolve index.html 引用的每个构建产物都必须存在于 embed 中。
+//
+// 覆盖「只同步了 index.html 而漏了 assets/」或「index 与产物不同步」这类故障：
+// 它们在启动期与任何日志里都没有征兆，只表现为前端 404 白屏。
+// 旧方案下这里曾真实潜伏——仓库提交的 index.html 引用 index-CcdjOUak.js，
+// 而磁盘产物是 index-B1oMahUN.js.gz。
+func TestEmbeddedIndexReferencesResolve(t *testing.T) {
+	for _, build := range []struct {
+		name string
+		dir  string
+		fsys fs.FS
+	}{
+		{"admin", "web/admin/dist", assets.AdminBuildFS},
+		{"status", "web/status/dist", assets.StatusBuildFS},
+	} {
+		frontend, err := NewFrontend(build.fsys, build.dir)
+		require.NoError(t, err)
+
+		refs := assetRefs(frontend.IndexPage())
+		require.NotEmpty(t, refs, "%s: index.html 应引用构建产物", build.name)
+		joined := strings.Join(refs, " ")
+		require.Contains(t, joined, ".js", "%s: 应解析出脚本引用（否则提取逻辑静默失效）", build.name)
+		require.Contains(t, joined, ".css", "%s: 应解析出样式引用", build.name)
+		for _, ref := range refs {
+			require.True(t, frontend.Exists("/", ref),
+				"%s: index.html 引用的 %s 在 embed 中不存在", build.name, ref)
+		}
+	}
+}
+
+// assetRefs 从 index.html 中提取构建产物路径，归一化为 FS 根相对路径（/assets/...）。
+func assetRefs(index []byte) []string {
+	matches := regexp.MustCompile(`(?:src|href)="([^"]*assets/[^"]+)"`).FindAllStringSubmatch(string(index), -1)
+	refs := make([]string, 0, len(matches))
+	for _, m := range matches {
+		if i := strings.Index(m[1], "assets/"); i >= 0 {
+			refs = append(refs, "/"+m[1][i:])
+		}
+	}
+	return refs
 }
