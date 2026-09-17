@@ -2,7 +2,6 @@ package interfaces
 
 import (
 	"github.com/domye/campus/internal/network/application"
-	"net/http"
 
 	networkDomain "github.com/domye/campus/internal/network/domain"
 	"github.com/domye/campus/middleware"
@@ -121,9 +120,4 @@ func (h *Handler) ForceOffline(c *gin.Context) {
 		return
 	}
 	response.Success(c, result)
-}
-
-// Ping 健康检查
-func (h *Handler) Ping(c *gin.Context) {
-	c.String(http.StatusOK, "pong")
 }

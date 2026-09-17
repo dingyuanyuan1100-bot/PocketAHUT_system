@@ -176,11 +176,6 @@ func (s *Service) sendVerificationCode(ctx context.Context, codeKey, rateLimitKe
 	return nil
 }
 
-// VerifyCode 验证用户验证码（按 userID）
-func (s *Service) VerifyCode(ctx context.Context, userID, code string) error {
-	return s.verifyAndDeleteCode(ctx, verificationCodeCacheKey(userID), code)
-}
-
 // VerifyEmailCode 验证邮箱验证码（按 email，用于注册/忘记密码等场景）
 func (s *Service) VerifyEmailCode(ctx context.Context, email, code string) error {
 	normalizedEmail := normalizeVerificationEmail(email)
