@@ -36,14 +36,25 @@ type SessionStore interface {
 // 并发语义：会话缓存以 userID 为键；同一用户并发首聊由 singleflight 合并为一次建会话，
 // 合并由首个调用者的 ctx 驱动（其取消会让等待者一并失败，下次调用重建）。
 type Service struct {
-	client   Gateway
-	sessions SessionStore
-	group    singleflight.Group
+	client       Gateway
+	sessions     SessionStore
+	systemPrompt string
+	group        singleflight.Group
 }
 
-// NewService 创建安工小智服务。
-func NewService(client Gateway, sessions SessionStore) *Service {
-	return &Service{client: client, sessions: sessions}
+// NewService 创建安工小智服务。systemPrompt 非空时前置拼接到每条用户消息。
+func NewService(client Gateway, sessions SessionStore, systemPrompt string) *Service {
+	return &Service{client: client, sessions: sessions, systemPrompt: systemPrompt}
+}
+
+// withSystemPrompt 把系统指令前置到用户消息。
+// 上游 chat_message 没有 system 字段、应用也未声明可注入的输入变量，
+// 所以这是后端影响提示词的唯一途径。
+func (s *Service) withSystemPrompt(message string) string {
+	if s.systemPrompt == "" {
+		return message
+	}
+	return s.systemPrompt + "\n\n" + message
 }
 
 // 历史消息分页上界，防御客户端传入超大 size。
@@ -89,6 +100,7 @@ func (s *Service) SendMessageStream(ctx context.Context, userID int, message str
 	if strings.TrimSpace(message) == "" {
 		return apperror.NewAppError(apperror.ErrCodeInvalidParam, "消息不能为空")
 	}
+	message = s.withSystemPrompt(message)
 	return s.runWithSession(ctx, userID, func(token, conversationID string) *apperror.AppError {
 		err := s.client.ChatMessageStream(ctx, token, conversationID, message, fn)
 		if errors.Is(err, dpaiDomain.ErrStreamIncomplete) {

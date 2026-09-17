@@ -143,7 +143,7 @@ func collectStream(t *testing.T, svc *Service, userID int, message string) (stri
 
 func TestConversationCreatesAndCachesSession(t *testing.T) {
 	gw := &stubGateway{}
-	svc := NewService(gw, newMemStore())
+	svc := NewService(gw, newMemStore(), "")
 
 	first := createConversation(t, svc, 42)
 	second := createConversation(t, svc, 42)
@@ -155,7 +155,7 @@ func TestConversationCreatesAndCachesSession(t *testing.T) {
 
 func TestConversationIsolatedPerUser(t *testing.T) {
 	gw := &stubGateway{}
-	svc := NewService(gw, newMemStore())
+	svc := NewService(gw, newMemStore(), "")
 
 	first := createConversation(t, svc, 1)
 	second := createConversation(t, svc, 2)
@@ -170,7 +170,7 @@ func TestConversationIsolatedPerUser(t *testing.T) {
 func TestConversationConcurrentFirstCallCreatesSingleSession(t *testing.T) {
 	gw := &stubGateway{authBlock: make(chan struct{})}
 	store := newMemStore()
-	svc := NewService(gw, store)
+	svc := NewService(gw, store, "")
 
 	const n = 8
 	ids := make([]string, n)
@@ -202,7 +202,7 @@ func TestConversationConcurrentFirstCallCreatesSingleSession(t *testing.T) {
 // TestConversationConcurrentDifferentUsersAreNotMerged 并发合并只作用于同一 userID。
 func TestConversationConcurrentDifferentUsersAreNotMerged(t *testing.T) {
 	gw := &stubGateway{}
-	svc := NewService(gw, newMemStore())
+	svc := NewService(gw, newMemStore(), "")
 
 	const n = 4
 	ids := make([]string, n)
@@ -225,7 +225,7 @@ func TestConversationConcurrentDifferentUsersAreNotMerged(t *testing.T) {
 }
 
 func TestConversationAuthenticateFailureSurfacesUpstreamError(t *testing.T) {
-	svc := NewService(&stubGateway{failAuth: errors.New("boom")}, newMemStore())
+	svc := NewService(&stubGateway{failAuth: errors.New("boom")}, newMemStore(), "")
 
 	_, appErr := svc.Conversation(context.Background(), 1)
 
@@ -234,7 +234,7 @@ func TestConversationAuthenticateFailureSurfacesUpstreamError(t *testing.T) {
 }
 
 func TestConversationOpenFailureSurfacesUpstreamError(t *testing.T) {
-	svc := NewService(&stubGateway{failOpen: errors.New("boom")}, newMemStore())
+	svc := NewService(&stubGateway{failOpen: errors.New("boom")}, newMemStore(), "")
 
 	_, appErr := svc.Conversation(context.Background(), 1)
 
@@ -245,7 +245,7 @@ func TestConversationOpenFailureSurfacesUpstreamError(t *testing.T) {
 // ---------- 发消息 ----------
 
 func TestSendMessageRejectsEmptyMessage(t *testing.T) {
-	svc := NewService(&stubGateway{}, newMemStore())
+	svc := NewService(&stubGateway{}, newMemStore(), "")
 
 	appErr := svc.SendMessageStream(context.Background(), 1, "   ", func(dpaiDomain.Chunk) bool { return true })
 
@@ -255,7 +255,7 @@ func TestSendMessageRejectsEmptyMessage(t *testing.T) {
 
 func TestSendMessageStreamUsesCachedConversation(t *testing.T) {
 	gw := &stubGateway{}
-	svc := NewService(gw, newMemStore())
+	svc := NewService(gw, newMemStore(), "")
 	conversationID := createConversation(t, svc, 7)
 
 	content, appErr := collectStream(t, svc, 7, "你好")
@@ -273,7 +273,7 @@ func TestSendMessageStreamStopsWhenCallbackReturnsFalse(t *testing.T) {
 		{Content: "b"},
 		{Content: "c", IsEnd: true},
 	}}
-	svc := NewService(gw, newMemStore())
+	svc := NewService(gw, newMemStore(), "")
 
 	var seen []string
 	appErr := svc.SendMessageStream(context.Background(), 1, "hi", func(chunk dpaiDomain.Chunk) bool {
@@ -288,7 +288,7 @@ func TestSendMessageStreamStopsWhenCallbackReturnsFalse(t *testing.T) {
 func TestSendMessageStreamRefreshesTokenOnUnauthorizedKeepingConversation(t *testing.T) {
 	gw := &stubGateway{chatUnauthorizedFirst: true}
 	store := newMemStore()
-	svc := NewService(gw, store)
+	svc := NewService(gw, store, "")
 	original := createConversation(t, svc, 7)
 	oldToken := store.data["7"].Token
 
@@ -303,7 +303,7 @@ func TestSendMessageStreamRefreshesTokenOnUnauthorizedKeepingConversation(t *tes
 }
 
 func TestSendMessageStreamUpstreamFailureIsWrapped(t *testing.T) {
-	svc := NewService(&stubGateway{chatErr: errors.New("dial fail")}, newMemStore())
+	svc := NewService(&stubGateway{chatErr: errors.New("dial fail")}, newMemStore(), "")
 
 	_, appErr := collectStream(t, svc, 1, "hi")
 
@@ -314,7 +314,7 @@ func TestSendMessageStreamUpstreamFailureIsWrapped(t *testing.T) {
 // ---------- 非流式聚合 ----------
 
 func TestSendMessageCollectAggregatesContentAndUsage(t *testing.T) {
-	svc := NewService(&stubGateway{}, newMemStore())
+	svc := NewService(&stubGateway{}, newMemStore(), "")
 
 	content, usage, appErr := svc.SendMessageCollect(context.Background(), 1, "你好")
 
@@ -327,7 +327,7 @@ func TestSendMessageCollectAggregatesContentAndUsage(t *testing.T) {
 
 func TestHistoryNormalizesPagingAndReturnsRecords(t *testing.T) {
 	gw := &stubGateway{records: []dpaiDomain.ChatRecord{{ID: "r1"}}}
-	svc := NewService(gw, newMemStore())
+	svc := NewService(gw, newMemStore(), "")
 
 	records, appErr := svc.History(context.Background(), 1, 0, 999)
 
@@ -339,7 +339,7 @@ func TestHistoryNormalizesPagingAndReturnsRecords(t *testing.T) {
 func TestHistoryRefreshesTokenOnUnauthorized(t *testing.T) {
 	gw := &stubGateway{recordsErr: dpaiDomain.ErrUnauthorized}
 	store := newMemStore()
-	svc := NewService(gw, store)
+	svc := NewService(gw, store, "")
 	original := createConversation(t, svc, 9)
 
 	_, appErr := svc.History(context.Background(), 9, 1, 20)
@@ -351,7 +351,7 @@ func TestHistoryRefreshesTokenOnUnauthorized(t *testing.T) {
 
 // TestSendMessageStreamIncompleteStreamIsPartialResult 截断的流标记为部分结果，而不是当作完整回答。
 func TestSendMessageStreamIncompleteStreamIsPartialResult(t *testing.T) {
-	svc := NewService(&stubGateway{chatErr: dpaiDomain.ErrStreamIncomplete}, newMemStore())
+	svc := NewService(&stubGateway{chatErr: dpaiDomain.ErrStreamIncomplete}, newMemStore(), "")
 
 	_, appErr := collectStream(t, svc, 1, "hi")
 
@@ -391,7 +391,7 @@ func TestGatewayUnauthorizedContractRefreshesTokenOnce(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newMemStore()
-			svc := NewService(tc.gateway, store)
+			svc := NewService(tc.gateway, store, "")
 			original := createConversation(t, svc, 3)
 			authBefore := tc.gateway.authCalls.Load()
 
@@ -409,7 +409,7 @@ func TestGatewayUnauthorizedContractRefreshesTokenOnce(t *testing.T) {
 func TestNewConversationRotatesConversationAndKeepsToken(t *testing.T) {
 	gw := &stubGateway{}
 	store := newMemStore()
-	svc := NewService(gw, store)
+	svc := NewService(gw, store, "")
 	original := createConversation(t, svc, 7)
 	tokenBefore := store.data["7"].Token
 
@@ -429,7 +429,7 @@ func TestNewConversationRefreshesTokenOnUnauthorized(t *testing.T) {
 	store := newMemStore()
 	// 预置已有会话：建新会话时的首次 chat/open 即返回 401。
 	store.data["7"] = &dpaiDomain.Session{Token: "tok-seed", ConversationID: "conv-seed"}
-	svc := NewService(gw, store)
+	svc := NewService(gw, store, "")
 
 	opened, appErr := svc.NewConversation(context.Background(), 7)
 
@@ -438,4 +438,41 @@ func TestNewConversationRefreshesTokenOnUnauthorized(t *testing.T) {
 	assert.Equal(t, opened, store.data["7"].ConversationID)
 	assert.Equal(t, int64(1), gw.authCalls.Load(), "应重新认证一次")
 	assert.NotEqual(t, "tok-seed", store.data["7"].Token, "token 应被刷新")
+}
+
+// ---------- 系统提示词 ----------
+
+// TestSendMessageStreamPrependsSystemPrompt 配置了系统提示词时前置拼接到用户消息。
+func TestSendMessageStreamPrependsSystemPrompt(t *testing.T) {
+	gw := &stubGateway{}
+	svc := NewService(gw, newMemStore(), "只回答校内问题")
+
+	_, appErr := collectStream(t, svc, 1, "你好")
+
+	require.Nil(t, appErr)
+	assert.Equal(t, "只回答校内问题\n\n你好", gw.lastMessage)
+}
+
+// TestSendMessageStreamWithoutSystemPromptSendsRawMessage 未配置时不改动用户消息。
+func TestSendMessageStreamWithoutSystemPromptSendsRawMessage(t *testing.T) {
+	gw := &stubGateway{}
+	svc := NewService(gw, newMemStore(), "")
+
+	_, appErr := collectStream(t, svc, 1, "你好")
+
+	require.Nil(t, appErr)
+	assert.Equal(t, "你好", gw.lastMessage)
+}
+
+// TestHistoryDoesNotCarrySystemPrompt 系统提示词只作用于发消息，不影响历史查询。
+func TestHistoryDoesNotCarrySystemPrompt(t *testing.T) {
+	gw := &stubGateway{records: []dpaiDomain.ChatRecord{{ID: "r1"}}}
+	svc := NewService(gw, newMemStore(), "只回答校内问题")
+
+	records, appErr := svc.History(context.Background(), 1, 1, 20)
+
+	require.Nil(t, appErr)
+	require.Len(t, records, 1)
+	assert.Equal(t, "conv-1", gw.lastConv)
+	assert.Empty(t, gw.lastMessage, "历史查询不应触发消息拼接")
 }

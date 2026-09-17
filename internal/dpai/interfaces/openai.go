@@ -3,6 +3,7 @@ package interfaces
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,7 +15,7 @@ import (
 )
 
 // chatCompletionRequest OpenAI Chat Completions 请求体。
-// 同时兼容本模块早期的 `{message}` 简写形式。
+// 上游 Dify 私有接口只接受单条 message，故这里只取最后一条用户输入。
 type chatCompletionRequest struct {
 	Model    string        `json:"model"`
 	Messages []chatMessage `json:"messages"`
@@ -27,14 +28,38 @@ type chatMessage struct {
 	Content json.RawMessage `json:"content"`
 }
 
-// userPrompt 取 messages 中最后一条 user 消息。
-func (r *chatCompletionRequest) userPrompt() string {
-	for i := len(r.Messages) - 1; i >= 0; i-- {
-		if r.Messages[i].Role == roleUser {
-			return messageContentText(r.Messages[i].Content)
+// userPrompt 取 messages 中最后一条内容非空的 user 消息，并返回可直接展示的空因。
+func (r *chatCompletionRequest) userPrompt() (string, string) {
+	if prompt := lastUserText(r.Messages); prompt != "" {
+		return prompt, ""
+	}
+	if hasUserMessage(r.Messages) {
+		return "", "最后一条用户消息的 content 为空"
+	}
+	return "", "messages 里没有 role=user 的消息"
+}
+
+// lastUserText 取最后一条内容非空的 user 消息文本。
+func lastUserText(messages []chatMessage) string {
+	for _, message := range slices.Backward(messages) {
+		if message.Role != roleUser {
+			continue
+		}
+		if text := messageContentText(message.Content); text != "" {
+			return text
 		}
 	}
 	return ""
+}
+
+// hasUserMessage 判断是否存在任意 user 消息（用于区分“没有用户消息”与“内容为空”）。
+func hasUserMessage(messages []chatMessage) bool {
+	for i := range messages {
+		if messages[i].Role == roleUser {
+			return true
+		}
+	}
+	return false
 }
 
 // messageContentText 兼容 content 为字符串或分片数组两种写法。
@@ -83,9 +108,9 @@ func (h *Handler) Chat(c *gin.Context) {
 	if !httputil.BindJSON(c, &req) {
 		return
 	}
-	prompt := req.userPrompt()
-	if strings.TrimSpace(prompt) == "" {
-		writeOpenAIError(c, http.StatusBadRequest, "消息不能为空")
+	prompt, reason := req.userPrompt()
+	if prompt == "" {
+		writeOpenAIError(c, http.StatusBadRequest, reason)
 		return
 	}
 	model := req.Model

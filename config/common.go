@@ -80,10 +80,15 @@ type ClientConfig struct {
 // DpaiConfig 安工小智（Dify 私有 App API）接入配置。
 // access_token 与 app_id 均可留空：留空时自动发现（站点首页 302 → /ui/chat/<token>，
 // 以及 authentication 返回 token 的 application_id），填写则显式覆盖。
+//
+// SystemPrompt 非空时会前置拼接进用户消息：上游 chat_message 没有 system 字段，
+// 该应用也未声明可注入的输入变量，因此这是后端能影响提示词的唯一途径
+// （代价：指令会出现在用户消息与历史记录里）。
 type DpaiConfig struct {
-	BaseURL     string `toml:"base_url"`
-	AccessToken string `toml:"access_token"`
-	AppID       string `toml:"app_id"`
+	BaseURL      string `toml:"base_url"`
+	AccessToken  string `toml:"access_token"`
+	AppID        string `toml:"app_id"`
+	SystemPrompt string `toml:"system_prompt"`
 }
 
 type WeChatConfig struct {

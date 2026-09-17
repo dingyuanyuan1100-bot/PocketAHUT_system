@@ -88,12 +88,12 @@ func (s *memStore) Save(ctx context.Context, userID string, session *dpaiDomain.
 }
 
 func newHandler(gw *stubGateway) *Handler {
-	return NewHandler(dpaiApp.NewService(gw, &memStore{session: &dpaiDomain.Session{Token: "tok", ConversationID: "conv-1"}}))
+	return NewHandler(dpaiApp.NewService(gw, &memStore{session: &dpaiDomain.Session{Token: "tok", ConversationID: "conv-1"}}, ""))
 }
 
 // newHandlerWithoutSession 无预置会话：首次调用会真正建会话（用于验证建会话失败的路径）。
 func newHandlerWithoutSession(gw *stubGateway) *Handler {
-	return NewHandler(dpaiApp.NewService(gw, &memStore{}))
+	return NewHandler(dpaiApp.NewService(gw, &memStore{}, ""))
 }
 
 // newGin 构造 gin 测试上下文；withUser 为 false 时模拟未认证请求。
@@ -253,22 +253,6 @@ func TestChatStreamFalseReturnsCompletion(t *testing.T) {
 	assert.Equal(t, float64(2), usage["completion_tokens"])
 }
 
-// TestChatRejectsEmptyMessage 无有效提问时返回 OpenAI 风格错误对象。
-func TestChatRejectsEmptyMessage(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	h := newHandler(&stubGateway{})
-
-	c, w := newGin(t, http.MethodPost, "/dpai/v1/chat/completions", `{"messages":[{"role":"assistant","content":"x"}]}`, true)
-	h.Chat(c)
-
-	require.Equal(t, http.StatusBadRequest, w.Code)
-	var resp map[string]any
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
-	errObj := resp["error"].(map[string]any)
-	assert.Equal(t, "消息不能为空", errObj["message"])
-	assert.Equal(t, "invalid_request_error", errObj["type"])
-}
-
 // TestChatUpstreamFailureBeforeStreamReturnsErrorEnvelope 流开始前的失败仍是标准错误响应。
 func TestChatUpstreamFailureBeforeStreamReturnsErrorEnvelope(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -335,7 +319,7 @@ func TestChatStreamReportsIncompleteUpstreamInStream(t *testing.T) {
 // TestNewConversationReturnsFreshID 新建对话返回一条新会话 ID。
 func TestNewConversationReturnsFreshID(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewHandler(dpaiApp.NewService(&stubGateway{}, &memStore{}))
+	h := NewHandler(dpaiApp.NewService(&stubGateway{}, &memStore{}, ""))
 
 	c, w := newGin(t, http.MethodPost, "/dpai/conversation", "", true)
 	h.NewConversation(c)
@@ -351,7 +335,7 @@ func TestNewConversationReturnsFreshID(t *testing.T) {
 // TestNewConversationRotatesOnSecondCall 第二次调用拿到不同会话。
 func TestNewConversationRotatesOnSecondCall(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewHandler(dpaiApp.NewService(&stubGateway{}, &memStore{}))
+	h := NewHandler(dpaiApp.NewService(&stubGateway{}, &memStore{}, ""))
 
 	ids := make([]string, 2)
 	for i := range ids {
@@ -377,4 +361,63 @@ func TestNewConversationWithoutUserIsRejected(t *testing.T) {
 	h.NewConversation(c)
 
 	require.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+// ---------- 请求体兼容面 ----------
+
+// ---------- 请求体（只接受 Chat Completions 标准形态） ----------
+
+// TestChatAcceptsMessagesRequest messages 是唯一请求形态；content 支持字符串或分片数组。
+func TestChatAcceptsMessagesRequest(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+	}{
+		{"content-string", `{"messages":[{"role":"user","content":"你好"}]}`},
+		{"content-parts", `{"messages":[{"role":"user","content":[{"type":"text","text":"你好"}]}]}`},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gin.SetMode(gin.TestMode)
+			gw := &stubGateway{}
+			h := newHandler(gw)
+
+			c, w := newGin(t, http.MethodPost, "/dpai/v1/chat/completions", tc.body, true)
+			h.Chat(c)
+
+			require.Equal(t, http.StatusOK, w.Code, "响应体: %s", w.Body.String())
+			assert.Equal(t, "你好", gw.lastMsg)
+		})
+	}
+}
+
+// TestChatEmptyInputReportsActionableReason 取不到用户输入时，错误要指出问题出在哪。
+func TestChatEmptyInputReportsActionableReason(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{"no-messages", `{}`, "没有 role=user"},
+		{"no-user-role", `{"messages":[{"role":"assistant","content":"x"}]}`, "没有 role=user"},
+		{"empty-content", `{"messages":[{"role":"user","content":""}]}`, "content 为空"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gin.SetMode(gin.TestMode)
+			h := newHandler(&stubGateway{})
+
+			c, w := newGin(t, http.MethodPost, "/dpai/v1/chat/completions", tc.body, true)
+			h.Chat(c)
+
+			require.Equal(t, http.StatusBadRequest, w.Code)
+			var resp map[string]any
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+			errObj := resp["error"].(map[string]any)
+			assert.Contains(t, errObj["message"], tc.want)
+			assert.Equal(t, "invalid_request_error", errObj["type"])
+		})
+	}
 }

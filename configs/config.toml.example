@@ -34,6 +34,8 @@ pool_size = 10
 
 [dpai]
 base_url = "https://dpai.ahut.edu.cn"
+# system_prompt 非空时前置拼接到每条用户消息（上游无 system 字段可传）
+system_prompt = ""
 
 [client]
 http_proxy = ""
