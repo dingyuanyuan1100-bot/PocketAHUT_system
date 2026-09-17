@@ -20,7 +20,7 @@ task_id = ""
 basic_auth = ""
 
 [database]
-dsn = "root:password@tcp(127.0.0.1:5432)"
+dsn = "postgresql://user:password@127.0.0.1:5432/campus"
 max_idle_conns = 10
 max_open_conns = 50
 max_lifetime = 1800
@@ -45,15 +45,7 @@ jwxt_vpn_enabled = false   # 教务系统是否走 VPN CAS 代理
 semester_start_date = "2026-09-01"  # 开学日期，用于计算教学周
 
 
-[mail]
-host = "smtp.qq.com"
-port = 465
-username = "example@qq.com"
-password = "your-smtp-auth-code"
-from = "example@qq.com"
-from_name = "PocketAHUT"
-use_tls = true
-timeout = 10
+# 邮件账号不在此文件配置：见 configs/mail.toml（支持多账号加权轮询，凭据与主配置隔离）。
 
 [email_verify]
 code_length = 6
@@ -62,15 +54,6 @@ send_gap = 60
 
 [wechat]
 app_secret = ""
-
-[campus_map]
-# 填入腾讯 WebService Key 后可改为 tencent；后续也可切换为 astar。
-route_engine = "disabled"
-tencent_key = ""
-tencent_secret = ""
-# 默认不阻断正式规划；需要强制执行 20 条路线验收时再改为 true。
-require_benchmark_approval = false
-
 
 [scheduler]
 enabled = true            # 调度器开关
