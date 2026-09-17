@@ -50,4 +50,5 @@ func TestDpaiE2EAgainstRealUpstream(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, records, "会话应留下一条记录")
 	require.NotEmpty(t, records[0].Question)
+	require.NotEmpty(t, records[0].CreatedAt, "create_time 应映射到 CreatedAt（上游无 created_at）")
 }

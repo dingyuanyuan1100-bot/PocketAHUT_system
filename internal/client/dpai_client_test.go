@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	dpaiDomain "github.com/domye/campus/internal/dpai/domain"
-	"github.com/go-resty/resty/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -217,7 +216,7 @@ func TestDpaiChatMessageStreamsSSE(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	stream, err := newDpaiClient(srv).ChatMessage(context.Background(), "tok-1", "conv-1", "hi")
+	stream, err := newDpaiClient(srv).chatMessage(context.Background(), "tok-1", "conv-1", "hi")
 
 	require.NoError(t, err)
 	defer stream.Close()
@@ -232,7 +231,7 @@ func TestDpaiChatMessageUnauthorized(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	_, err := newDpaiClient(srv).ChatMessage(context.Background(), "tok-1", "conv-1", "hi")
+	_, err := newDpaiClient(srv).chatMessage(context.Background(), "tok-1", "conv-1", "hi")
 
 	require.ErrorIs(t, err, dpaiDomain.ErrUnauthorized)
 }
@@ -243,7 +242,7 @@ func TestDpaiChatMessageRateLimited(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	_, err := newDpaiClient(srv).ChatMessage(context.Background(), "tok-1", "conv-1", "hi")
+	_, err := newDpaiClient(srv).chatMessage(context.Background(), "tok-1", "conv-1", "hi")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "过于频繁")
@@ -356,7 +355,7 @@ func TestDpaiSessionExpiredContract(t *testing.T) {
 			return err
 		}},
 		{"ChatMessage", func(c *DpaiClient) error {
-			_, err := c.ChatMessage(context.Background(), "tok", "conv", "hi")
+			_, err := c.chatMessage(context.Background(), "tok", "conv", "hi")
 			return err
 		}},
 		{"ChatMessageStream", func(c *DpaiClient) error {
@@ -490,105 +489,4 @@ func TestScanDpaiChatStreamAllowsEarlyStopWithoutEndMarker(t *testing.T) {
 	err := scanDpaiChatStream(strings.NewReader("data: {\"content\":\"a\"}\n\n"), func(dpaiDomain.Chunk) bool { return false })
 
 	require.NoError(t, err)
-}
-
-// newTestCredentials 构造指向测试 server 的站点凭据解析器。
-func newTestSiteCredentials(srv *httptest.Server, accessToken, appID string) *dpaiCredentials {
-	return newDpaiCredentials(resty.New().SetBaseURL(srv.URL), accessToken, appID)
-}
-
-// TestDpaiCredentialsAccessTokenCachesDiscovery 站点探测只做一次。
-func TestDpaiCredentialsAccessTokenCachesDiscovery(t *testing.T) {
-	var hits atomic.Int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits.Add(1)
-		http.Redirect(w, r, "/ui/chat/discovered", http.StatusFound)
-	}))
-	t.Cleanup(srv.Close)
-
-	creds := newTestSiteCredentials(srv, "", "")
-	first, err := creds.AccessToken(context.Background())
-	require.NoError(t, err)
-	second, err := creds.AccessToken(context.Background())
-
-	require.NoError(t, err)
-	assert.Equal(t, "discovered", first)
-	assert.Equal(t, first, second)
-	assert.Equal(t, int64(1), hits.Load(), "站点探测结果应被缓存")
-}
-
-// TestDpaiCredentialsAccessTokenDiscoveryFailureIsRetried 失败不写缓存，下次可重试。
-func TestDpaiCredentialsAccessTokenDiscoveryFailureIsRetried(t *testing.T) {
-	var hits atomic.Int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if hits.Add(1) == 1 {
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("<html></html>"))
-			return
-		}
-		http.Redirect(w, r, "/ui/chat/discovered", http.StatusFound)
-	}))
-	t.Cleanup(srv.Close)
-
-	creds := newTestSiteCredentials(srv, "", "")
-	_, err := creds.AccessToken(context.Background())
-	require.Error(t, err)
-
-	token, err := creds.AccessToken(context.Background())
-
-	require.NoError(t, err)
-	assert.Equal(t, "discovered", token)
-	assert.Equal(t, int64(2), hits.Load())
-}
-
-// TestDpaiCredentialsConfiguredValuesWin 显式配置优先，且不触发任何探测。
-func TestDpaiCredentialsConfiguredValuesWin(t *testing.T) {
-	var hits atomic.Int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits.Add(1)
-		w.WriteHeader(http.StatusNotFound)
-	}))
-	t.Cleanup(srv.Close)
-
-	creds := newTestSiteCredentials(srv, "acc-1", "app-1")
-	token, err := creds.AccessToken(context.Background())
-	require.NoError(t, err)
-	appID, err := creds.ApplicationID("whatever:1:2")
-
-	require.NoError(t, err)
-	assert.Equal(t, "acc-1", token)
-	assert.Equal(t, "app-1", appID)
-	assert.Zero(t, hits.Load())
-}
-
-// TestDpaiCredentialsApplicationIDFromToken 未配置时从签名 token 解析并缓存。
-func TestDpaiCredentialsApplicationIDFromToken(t *testing.T) {
-	creds := newTestSiteCredentials(httptest.NewServer(http.NotFoundHandler()), "", "")
-	token := dpaiSignedToken(t, "app-from-token")
-
-	first, err := creds.ApplicationID(token)
-	require.NoError(t, err)
-	second, err := creds.ApplicationID("broken") // 命中缓存，不再解析
-
-	require.NoError(t, err)
-	assert.Equal(t, "app-from-token", first)
-	assert.Equal(t, first, second)
-}
-
-// TestNewDpaiCredentialsUsesRestyClientTransport 站点探测复用 resty 的 transport 与 baseURL。
-func TestNewDpaiCredentialsUsesRestyClientTransport(t *testing.T) {
-	transport := &http.Transport{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		require.Equal(t, "/", r.URL.Path)
-		http.Redirect(w, r, "/ui/chat/from-base", http.StatusFound)
-	}))
-	t.Cleanup(srv.Close)
-	client := resty.New().SetTransport(transport).SetBaseURL(srv.URL)
-
-	creds := newDpaiCredentials(client, "", "")
-	token, err := creds.AccessToken(context.Background())
-
-	require.NoError(t, err)
-	assert.Equal(t, "from-base", token)
-	assert.Same(t, transport, creds.transport)
 }

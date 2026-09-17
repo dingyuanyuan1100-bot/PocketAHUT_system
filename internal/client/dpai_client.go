@@ -17,7 +17,6 @@ import (
 
 	dpaiDomain "github.com/domye/campus/internal/dpai/domain"
 	"github.com/domye/campus/pkg/httputil"
-	"github.com/go-resty/resty/v2"
 )
 
 // dpai（安工小智）私有 App API 契约。
@@ -30,18 +29,24 @@ const (
 	dpaiChatRecordOrder = "true"
 )
 
-// DpaiClient dpai 上游客户端：只用 token 调上游业务接口。
+// DpaiClient dpai 上游客户端：站点引导（access_token / app_id 的发现与缓存）
+// 加逐请求聊天传输。
 //
-// 站点级引导（access_token / app_id 的发现与缓存）由 dpaiCredentials 承担，
-// 两者生命周期不同：站点常量 vs 逐请求传输。
-//
-// 并发安全：无可变状态（缓存在 dpaiCredentials 内部）。
+// 并发安全：站点常量由 RWMutex 保护；发现失败不写缓存，下次调用可重试。
 type DpaiClient struct {
 	BaseClient
-	creds *dpaiCredentials
+
+	configuredAccessToken string
+	configuredAppID       string
+	baseURL               string
+	transport             http.RoundTripper
+
+	mu          sync.RWMutex
+	accessToken string
+	appID       string
 }
 
-// NewDpaiClient 初始化 dpai 客户端；accessToken/appID 为空时由 dpaiCredentials 自动发现。
+// NewDpaiClient 初始化 dpai 客户端；accessToken/appID 为空时自动发现。
 func NewDpaiClient(transport *http.Transport, proxyURL, baseURL, accessToken, appID string) *DpaiClient {
 	httpClient := httputil.NewRestyClient(baseURL, transport, proxyURL, map[string]string{
 		"Accept":          "application/json, text/plain, */*",
@@ -49,8 +54,11 @@ func NewDpaiClient(transport *http.Transport, proxyURL, baseURL, accessToken, ap
 		"Accept-Language": "zh-CN",
 	})
 	return &DpaiClient{
-		BaseClient: NewBaseClient(httpClient),
-		creds:      newDpaiCredentials(httpClient, accessToken, appID),
+		BaseClient:            NewBaseClient(httpClient),
+		configuredAccessToken: accessToken,
+		configuredAppID:       appID,
+		baseURL:               baseURL,
+		transport:             httpClient.GetClient().Transport,
 	}
 }
 
@@ -65,7 +73,7 @@ type dpaiEnvelope struct {
 // 每次调用上游都会分配新的 client_id，即一个独立的会话可见域；
 // 同时解析 token 内的 application_id 作为 app_id。
 func (c *DpaiClient) Authenticate(ctx context.Context) (string, error) {
-	accessToken, err := c.creds.AccessToken(ctx)
+	accessToken, err := c.accessTokenFor(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -87,7 +95,7 @@ func (c *DpaiClient) Authenticate(ctx context.Context) (string, error) {
 		return "", errors.New("换取会话 token 失败: 响应为空")
 	}
 	// 认证同时确认 app_id 可得，避免把「解析不到应用」推迟到后续业务请求才暴露。
-	if _, err := c.creds.ApplicationID(token); err != nil {
+	if _, err := c.applicationIDFor(token); err != nil {
 		return "", err
 	}
 	return token, nil
@@ -95,7 +103,7 @@ func (c *DpaiClient) Authenticate(ctx context.Context) (string, error) {
 
 // OpenConversation 创建新会话，返回 conversation_id。
 func (c *DpaiClient) OpenConversation(ctx context.Context, token string) (string, error) {
-	appID, err := c.creds.ApplicationID(token)
+	appID, err := c.applicationIDFor(token)
 	if err != nil {
 		return "", err
 	}
@@ -122,9 +130,9 @@ func (c *DpaiClient) OpenConversation(ctx context.Context, token string) (string
 	return conversationID, nil
 }
 
-// ChatMessage 发送消息并返回上游 SSE 响应体，由调用方负责 Close。
+// chatMessage 发送消息并返回上游 SSE 响应体，由调用方负责 Close。
 // 上游以 text/event-stream 逐块返回 `data: {json}\n\n`，此处不解码、不改写。
-func (c *DpaiClient) ChatMessage(ctx context.Context, token, conversationID, message string) (io.ReadCloser, error) {
+func (c *DpaiClient) chatMessage(ctx context.Context, token, conversationID, message string) (io.ReadCloser, error) {
 	body := map[string]any{
 		"message":   message,
 		"re_chat":   false,
@@ -175,13 +183,13 @@ type dpaiChatRecordPayload struct {
 	ChatID      string `json:"chat_id"`
 	ProblemText string `json:"problem_text"`
 	AnswerText  string `json:"answer_text"`
-	CreatedAt   string `json:"created_at"`
+	CreatedAt   string `json:"create_time"`
 }
 
 // ChatRecords 拉取会话历史消息（升序）。
 // 上游要求 order_asc 参数，缺失时返回 500。
 func (c *DpaiClient) ChatRecords(ctx context.Context, token, conversationID string, page, size int) ([]dpaiDomain.ChatRecord, error) {
-	appID, err := c.creds.ApplicationID(token)
+	appID, err := c.applicationIDFor(token)
 	if err != nil {
 		return nil, err
 	}
@@ -253,7 +261,7 @@ type dpaiStreamPayload struct {
 
 // ChatMessageStream 发送消息并把上游分块逐块回调；fn 返回 false 时提前停止（不视为错误）。
 func (c *DpaiClient) ChatMessageStream(ctx context.Context, token, conversationID, message string, fn func(dpaiDomain.Chunk) bool) error {
-	stream, err := c.ChatMessage(ctx, token, conversationID, message)
+	stream, err := c.chatMessage(ctx, token, conversationID, message)
 	if err != nil {
 		return err
 	}
@@ -305,36 +313,8 @@ const dpaiChatUIPrefix = "/ui/chat/"
 // dpaiDiscoverTimeout access_token 自动发现的探测超时。
 const dpaiDiscoverTimeout = 10 * time.Second
 
-// dpaiCredentials 负责站点级引导：access_token 与 app_id 的发现与缓存。
-//
-// 这两者是站点常量（只在站点变更时改变），与逐请求聊天传输是两种生命周期，
-// 因此独立成一个 module：interface 只有两个方法，implementation 藏住探测、
-// 解析 Django 签名 token 与进程内缓存。
-//
-// 并发语义：发现结果由 RWMutex 保护；发现失败不写缓存，下次调用可重试。
-type dpaiCredentials struct {
-	configuredAccessToken string
-	configuredAppID       string
-	baseURL               string
-	transport             http.RoundTripper
-
-	mu          sync.RWMutex
-	accessToken string
-	appID       string
-}
-
-// newSiteCredentials 创建站点凭据解析器；两个入参为空时按站点自动发现。
-func newDpaiCredentials(restyClient *resty.Client, accessToken, appID string) *dpaiCredentials {
-	return &dpaiCredentials{
-		configuredAccessToken: accessToken,
-		configuredAppID:       appID,
-		baseURL:               restyClient.BaseURL,
-		transport:             restyClient.GetClient().Transport,
-	}
-}
-
-// AccessToken 返回站点 access_token：配置优先，其次进程内缓存，最后探测站点根路径。
-func (c *dpaiCredentials) AccessToken(ctx context.Context) (string, error) {
+// accessTokenFor 返回站点 access_token：配置优先，其次进程内缓存，最后探测站点根路径。
+func (c *DpaiClient) accessTokenFor(ctx context.Context) (string, error) {
 	if c.configuredAccessToken != "" {
 		return c.configuredAccessToken, nil
 	}
@@ -355,8 +335,8 @@ func (c *dpaiCredentials) AccessToken(ctx context.Context) (string, error) {
 	return discovered, nil
 }
 
-// ApplicationID 返回应用 ID：配置优先，其次进程内缓存，最后解析签名 token 的 payload。
-func (c *dpaiCredentials) ApplicationID(token string) (string, error) {
+// applicationIDFor 返回应用 ID：配置优先，其次进程内缓存，最后解析签名 token 的 payload。
+func (c *DpaiClient) applicationIDFor(token string) (string, error) {
 	if c.configuredAppID != "" {
 		return c.configuredAppID, nil
 	}
@@ -378,7 +358,7 @@ func (c *dpaiCredentials) ApplicationID(token string) (string, error) {
 }
 
 // discoverAccessToken 请求站点根路径，从 302 Location 解析 access_token。
-func (c *dpaiCredentials) discoverAccessToken(ctx context.Context) (string, error) {
+func (c *DpaiClient) discoverAccessToken(ctx context.Context) (string, error) {
 	discoverCtx, cancel := context.WithTimeout(ctx, dpaiDiscoverTimeout)
 	defer cancel()
 

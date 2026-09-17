@@ -99,9 +99,6 @@ func (h *Handler) GetHistory(c *gin.Context) {
 		response.FailWithError(c, appErr)
 		return
 	}
-	if records == nil {
-		records = []dpaiDomain.ChatRecord{}
-	}
 	response.Success(c, HistoryResponse{Records: records})
 }
 

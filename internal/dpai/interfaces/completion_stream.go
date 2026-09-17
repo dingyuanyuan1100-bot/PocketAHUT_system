@@ -91,8 +91,9 @@ func newChatCompletionStream(w io.Writer, model string, now time.Time) *chatComp
 }
 
 // Start 写首块（role=assistant），符合 Chat Completions 约定。
-func (s *chatCompletionStream) Start() error {
-	return s.emit(chatDelta{Role: roleAssistant}, nil, nil)
+// 不返回错误：写失败只能放弃本次流，由 Chunk 的返回值统一表达。
+func (s *chatCompletionStream) Start() {
+	_ = s.emit(chatDelta{Role: roleAssistant}, nil, nil)
 }
 
 // Chunk 写一个上游分块；返回 false 表示本流已收尾，调用方应停止读取上游。

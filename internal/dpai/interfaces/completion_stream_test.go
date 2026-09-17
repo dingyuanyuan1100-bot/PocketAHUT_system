@@ -17,7 +17,7 @@ func TestChatCompletionStreamWritesRoleDeltaFinishAndDone(t *testing.T) {
 	now := time.Unix(1700000000, 0)
 	s := newChatCompletionStream(&buf, "m", now)
 
-	require.NoError(t, s.Start())
+	s.Start()
 	require.True(t, s.Chunk(dpaiDomain.Chunk{Content: "你"}))
 	require.True(t, s.Chunk(dpaiDomain.Chunk{ReasoningContent: "想"}))
 	require.False(t, s.Chunk(dpaiDomain.Chunk{
@@ -52,7 +52,7 @@ func TestChatCompletionStreamWritesRoleDeltaFinishAndDone(t *testing.T) {
 func TestChatCompletionStreamSkipsEmptyDelta(t *testing.T) {
 	var buf bytes.Buffer
 	s := newChatCompletionStream(&buf, "m", time.Unix(0, 0))
-	require.NoError(t, s.Start())
+	s.Start()
 
 	require.True(t, s.Chunk(dpaiDomain.Chunk{Content: ""}))
 
@@ -63,7 +63,7 @@ func TestChatCompletionStreamSkipsEmptyDelta(t *testing.T) {
 func TestChatCompletionStreamIsClosedAfterEnd(t *testing.T) {
 	var buf bytes.Buffer
 	s := newChatCompletionStream(&buf, "m", time.Unix(0, 0))
-	require.NoError(t, s.Start())
+	s.Start()
 	require.False(t, s.Chunk(dpaiDomain.Chunk{IsEnd: true}))
 
 	assert.False(t, s.Chunk(dpaiDomain.Chunk{Content: "late"}), "收尾后不再接受分块")
@@ -73,7 +73,7 @@ func TestChatCompletionStreamIsClosedAfterEnd(t *testing.T) {
 func TestChatCompletionStreamFailWritesErrorThenDone(t *testing.T) {
 	var buf bytes.Buffer
 	s := newChatCompletionStream(&buf, "m", time.Unix(0, 0))
-	require.NoError(t, s.Start())
+	s.Start()
 
 	require.NoError(t, s.Fail("上游炸了"))
 

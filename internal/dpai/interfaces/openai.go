@@ -17,7 +17,6 @@ import (
 // 同时兼容本模块早期的 `{message}` 简写形式。
 type chatCompletionRequest struct {
 	Model    string        `json:"model"`
-	Message  string        `json:"message"`
 	Messages []chatMessage `json:"messages"`
 	Stream   *bool         `json:"stream"`
 }
@@ -28,11 +27,8 @@ type chatMessage struct {
 	Content json.RawMessage `json:"content"`
 }
 
-// userPrompt 取用户提问：优先显式 message，其次 messages 中最后一条 user 消息。
+// userPrompt 取 messages 中最后一条 user 消息。
 func (r *chatCompletionRequest) userPrompt() string {
-	if strings.TrimSpace(r.Message) != "" {
-		return r.Message
-	}
 	for i := len(r.Messages) - 1; i >= 0; i-- {
 		if r.Messages[i].Role == roleUser {
 			return messageContentText(r.Messages[i].Content)
@@ -65,7 +61,7 @@ func messageContentText(raw json.RawMessage) string {
 
 // Chat godoc
 // @Summary 与安工小智对话（OpenAI Chat Completions 兼容）
-// @Description 请求体兼容 OpenAI Chat Completions（messages）与本模块早期的 message 简写；
+// @Description 请求体为 OpenAI Chat Completions 的 messages；
 // @Description 默认流式返回 `data: {chat.completion.chunk}` 分块并以 `data: [DONE]` 结束，
 // @Description 传 `stream: false` 时返回完整 `chat.completion` 对象。
 // @Tags 安工小智
@@ -116,7 +112,7 @@ func (h *Handler) streamCompletion(c *gin.Context, userID int, prompt, model str
 
 	prepareSSE(c)
 	stream := newChatCompletionStream(c.Writer, model, time.Now())
-	_ = stream.Start()
+	stream.Start()
 	c.Writer.Flush()
 
 	appErr := h.svc.SendMessageStream(ctx, userID, prompt, func(chunk dpaiDomain.Chunk) bool {

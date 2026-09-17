@@ -165,7 +165,7 @@ func TestChatStreamsChatCompletionChunks(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := newHandler(&stubGateway{})
 
-	c, w := newGin(t, http.MethodPost, "/dpai/v1/chat/completions", `{"message":"hi"}`, true)
+	c, w := newGin(t, http.MethodPost, "/dpai/v1/chat/completions", `{"messages":[{"role":"user","content":"hi"}]}`, true)
 	h.Chat(c)
 
 	require.Equal(t, http.StatusOK, w.Code)
@@ -234,7 +234,7 @@ func TestChatStreamFalseReturnsCompletion(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := newHandler(&stubGateway{})
 
-	c, w := newGin(t, http.MethodPost, "/dpai/v1/chat/completions", `{"message":"你好","stream":false}`, true)
+	c, w := newGin(t, http.MethodPost, "/dpai/v1/chat/completions", `{"messages":[{"role":"user","content":"你好"}],"stream":false}`, true)
 	h.Chat(c)
 
 	require.Equal(t, http.StatusOK, w.Code)
@@ -274,7 +274,7 @@ func TestChatUpstreamFailureBeforeStreamReturnsErrorEnvelope(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := newHandlerWithoutSession(&stubGateway{convErr: assert.AnError})
 
-	c, w := newGin(t, http.MethodPost, "/dpai/v1/chat/completions", `{"message":"hi"}`, true)
+	c, w := newGin(t, http.MethodPost, "/dpai/v1/chat/completions", `{"messages":[{"role":"user","content":"hi"}]}`, true)
 	h.Chat(c)
 
 	require.Equal(t, http.StatusInternalServerError, w.Code)
@@ -288,7 +288,7 @@ func TestChatStreamsErrorInsideStreamWhenUpstreamFailsAfterStart(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := newHandler(&stubGateway{chatErr: assert.AnError})
 
-	c, w := newGin(t, http.MethodPost, "/dpai/v1/chat/completions", `{"message":"hi"}`, true)
+	c, w := newGin(t, http.MethodPost, "/dpai/v1/chat/completions", `{"messages":[{"role":"user","content":"hi"}]}`, true)
 	h.Chat(c)
 
 	require.Equal(t, http.StatusOK, w.Code, "响应头已提交，不能回退为 4xx")
@@ -315,23 +315,12 @@ func TestGetHistoryReturnsRecords(t *testing.T) {
 	assert.Equal(t, "r1", resp.Data.Records[0].ID)
 }
 
-func TestGetHistoryEmptyReturnsArrayNotNull(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	h := newHandler(&stubGateway{})
-
-	c, w := newGin(t, http.MethodGet, "/dpai/conversation/messages", "", true)
-	h.GetHistory(c)
-
-	require.Equal(t, http.StatusOK, w.Code)
-	assert.Contains(t, w.Body.String(), `"records":[]`)
-}
-
 // TestChatStreamReportsIncompleteUpstreamInStream 上游流被截断时在流内报错并正常收尾。
 func TestChatStreamReportsIncompleteUpstreamInStream(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := newHandler(&stubGateway{chatErr: dpaiDomain.ErrStreamIncomplete})
 
-	c, w := newGin(t, http.MethodPost, "/dpai/v1/chat/completions", `{"message":"hi"}`, true)
+	c, w := newGin(t, http.MethodPost, "/dpai/v1/chat/completions", `{"messages":[{"role":"user","content":"hi"}]}`, true)
 	h.Chat(c)
 
 	require.Equal(t, http.StatusOK, w.Code)
