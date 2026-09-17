@@ -98,7 +98,7 @@ func messageContentText(raw json.RawMessage) string {
 // @Failure 400 {object} response.Response "参数错误"
 // @Failure 401 {object} response.Response "未登录"
 // @Failure 502 {object} response.Response "上游不可用"
-// @Router /dpai/v1/chat/completions [post]
+// @Router /dpai/chat/completions [post]
 func (h *Handler) Chat(c *gin.Context) {
 	userID, ok := middleware.MustGetUserIDInt(c)
 	if !ok {

@@ -8,16 +8,28 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
+	"github.com/domye/campus/config"
+	"github.com/domye/campus/internal/credential"
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/internal/vpncas/cas"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/operationoutcome"
 	"github.com/domye/campus/pkg/session"
-	"github.com/go-resty/resty/v2"
+	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// TestMain 注入测试配置：解密智慧校园绑定密码依赖 config.GetConfig()，未初始化会 os.Exit(1)。
+func TestMain(m *testing.M) {
+	config.SetForTesting(config.Config{
+		Database: config.DatabaseConfig{SysPasswordEncryptKey: "test-electricity-key"},
+	})
+	m.Run()
+}
 
 const (
 	testUserID  = 42
@@ -26,43 +38,85 @@ const (
 
 // ---------- 测试替身 ----------
 
-// newMemManager 内存凭证管理器替身（map 模拟 token 存储），供电费客户端测试注入。
-func newMemManager() *session.CredentialManager {
-	var (
-		mu    sync.Mutex
-		creds = map[string]string{}
-	)
-	return session.NewCredentialManager(
-		"test",
-		func(ctx context.Context, key string) (string, bool, error) {
-			mu.Lock()
-			defer mu.Unlock()
-			token, ok := creds[key]
-			return token, ok, nil
-		},
-		func(ctx context.Context, key, token string) error {
-			mu.Lock()
-			defer mu.Unlock()
-			creds[key] = token
-			return nil
-		},
-	)
+// memTokenRepo 内存 token 仓储替身，模拟 sys_cred:<userID> 槽位。
+type memTokenRepo struct {
+	mu     sync.Mutex
+	tokens map[string]string
 }
 
-// stubVpnCreds 智慧校园账号解析替身。
-type stubVpnCreds struct {
-	account    string
-	password   string
-	err        error
-	requireErr error
+func newMemTokenRepo() *memTokenRepo {
+	return &memTokenRepo{tokens: map[string]string{}}
 }
 
-func (s stubVpnCreds) ResolveByUserID(ctx context.Context, userID, sysCode, notBoundMsg string) (string, string, error) {
-	return s.account, s.password, s.err
+func (m *memTokenRepo) Get(_ context.Context, key, sysCode string) (string, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	token, ok := m.tokens[sysCode+":"+key]
+	return token, ok, nil
 }
 
-func (s stubVpnCreds) RequireBinding(ctx context.Context, userID, sysCode, notBoundMsg string) error {
-	return s.requireErr
+func (m *memTokenRepo) Set(_ context.Context, key, sysCode, token string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.tokens[sysCode+":"+key] = token
+	return nil
+}
+
+var _ session.TokenCredentialRepo = (*memTokenRepo)(nil)
+
+// stubExtUserRepo 绑定仓储替身：只认已 add 的 (userID, sysCode) 行。
+type stubExtUserRepo struct {
+	mu   sync.Mutex
+	rows map[string]*extSysUserDB.SysUser
+}
+
+func newStubExtUserRepo() *stubExtUserRepo {
+	return &stubExtUserRepo{rows: map[string]*extSysUserDB.SysUser{}}
+}
+
+func (r *stubExtUserRepo) add(u *extSysUserDB.SysUser) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.rows[u.UserID+"|"+u.SysCode] = u
+}
+
+func (r *stubExtUserRepo) GetSysUserByUserID(_ context.Context, userID, sysCode string) (*extSysUserDB.SysUser, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if u, ok := r.rows[userID+"|"+sysCode]; ok {
+		return u, nil
+	}
+	return nil, dbutil.ErrNotFound
+}
+
+func (r *stubExtUserRepo) GetSysUserByUsername(_ context.Context, _, _ string) (*extSysUserDB.SysUser, error) {
+	return nil, dbutil.ErrNotFound
+}
+
+func (r *stubExtUserRepo) UpsertSysUser(context.Context, string, string, string, string) error {
+	return nil
+}
+func (r *stubExtUserRepo) DeleteSysUser(context.Context, string, string) error { return nil }
+func (r *stubExtUserRepo) ListSysUsersByUserID(context.Context, string) ([]extSysUserDB.SysUser, error) {
+	return nil, nil
+}
+func (r *stubExtUserRepo) UpdateVpnEnabled(context.Context, string, string, *bool) error { return nil }
+
+var _ extSysUserDB.ExtUserRepoInterface = (*stubExtUserRepo)(nil)
+
+// vpnBoundRepo 含 testUserID 智慧校园绑定的仓储（电费凭证的授权来源）。
+func vpnBoundRepo(t *testing.T) *stubExtUserRepo {
+	t.Helper()
+	enc, err := credential.EncryptSysPassword("secret")
+	require.NoError(t, err)
+	repo := newStubExtUserRepo()
+	repo.add(&extSysUserDB.SysUser{
+		UserID:   strconv.Itoa(testUserID),
+		SysCode:  extSysUserCache.VpnCasSysCode,
+		Username: "20260001",
+		Password: enc,
+	})
+	return repo
 }
 
 // stubCASLoginer CAS 登录替身：记录调用参数，返回预置 idToken。
@@ -73,7 +127,7 @@ type stubCASLoginer struct {
 	lastSe atomic.Value
 }
 
-func (s *stubCASLoginer) LoginByCAS(ctx context.Context, username, password, serviceURL string) (string, error) {
+func (s *stubCASLoginer) LoginByCAS(_ context.Context, _, _, serviceURL string) (string, error) {
 	s.calls.Add(1)
 	s.lastSe.Store(serviceURL)
 	if s.err != nil {
@@ -84,29 +138,30 @@ func (s *stubCASLoginer) LoginByCAS(ctx context.Context, username, password, ser
 
 var _ cas.CASLoginer = (*stubCASLoginer)(nil)
 
-// newElectricityClient 构造指向测试 server 的 ElectricityClient（依赖可注入）。
-func newElectricityClient(t *testing.T, srv *httptest.Server, credMgr *session.CredentialManager, casLoginer cas.CASLoginer, vpnCreds VpnCredResolver) *ElectricityClient {
+// newElectricityClient 用真实构造函数装配指向测试 server 的客户端。
+func newElectricityClient(t *testing.T, srv *httptest.Server, tokens session.TokenCredentialRepo, repo *stubExtUserRepo, casLoginer cas.CASLoginer) *ElectricityClient {
 	t.Helper()
-	return &ElectricityClient{
-		BaseClient: NewBaseClient(resty.New().SetBaseURL(srv.URL).SetTimeout(5 * time.Second)),
-		credMgr:    credMgr,
-		vpnCreds:   vpnCreds,
-		cas:        casLoginer,
-	}
+	c := NewElectricityClient(ElectricityOptions{
+		BaseURL:  srv.URL,
+		Resolver: credential.NewResolver(repo),
+		Tokens:   tokens,
+		CAS:      casLoginer,
+	})
+	return &c
 }
 
 // newDefaultClient 用默认替身（已绑定智慧校园账号）构造客户端。
-func newDefaultClient(t *testing.T, srv *httptest.Server, credMgr *session.CredentialManager) (*ElectricityClient, *stubCASLoginer) {
+func newDefaultClient(t *testing.T, srv *httptest.Server, tokens session.TokenCredentialRepo) (*ElectricityClient, *stubCASLoginer) {
 	t.Helper()
 	casLoginer := &stubCASLoginer{token: testIDToken}
-	return newElectricityClient(t, srv, credMgr, casLoginer, stubVpnCreds{account: "20260001", password: "secret"}), casLoginer
+	return newElectricityClient(t, srv, tokens, vpnBoundRepo(t), casLoginer), casLoginer
 }
 
 // presaveElectricityCreds 预置有效凭证，跳过首登。
-func presaveElectricityCreds(t *testing.T, credMgr *session.CredentialManager) {
+func presaveElectricityCreds(t *testing.T, tokens session.TokenCredentialRepo) {
 	t.Helper()
-	require.NoError(t, credMgr.Save(context.Background(), strconv.Itoa(testUserID),
-		&session.CachedCredential{Cookies: map[string]string{"SID": "sess-1"}}))
+	require.NoError(t, tokens.Set(context.Background(), strconv.Itoa(testUserID),
+		extSysUserCache.ElectricitySysCode, `{"SID":"sess-1"}`))
 }
 
 // ssoLoginHandler 模拟电费系统 CAS 免密入口：校验 idToken 参数并下发会话 cookie。
@@ -139,8 +194,8 @@ func TestElectricitySSOLoginUsesVpnCasAccount(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	mgr := newMemManager()
-	c, casLoginer := newDefaultClient(t, srv, mgr)
+	tokens := newMemTokenRepo()
+	c, casLoginer := newDefaultClient(t, srv, tokens)
 
 	cookies, err := c.ensureLogin(context.Background(), strconv.Itoa(testUserID))
 
@@ -157,15 +212,19 @@ func TestElectricityEnsureLoginRejectsUnboundUserWithCachedCookie(t *testing.T) 
 	srv := httptest.NewServer(http.HandlerFunc(ssoLoginHandler(t, &ssoHits)))
 	t.Cleanup(srv.Close)
 
-	mgr := newMemManager()
-	presaveElectricityCreds(t, mgr)
+	tokens := newMemTokenRepo()
+	presaveElectricityCreds(t, tokens)
 	casLoginer := &stubCASLoginer{token: testIDToken}
-	c := newElectricityClient(t, srv, mgr, casLoginer, stubVpnCreds{requireErr: assert.AnError})
+	// 智慧校园绑定已被解绑：仓储里没有 vpncas 行
+	c := newElectricityClient(t, srv, tokens, newStubExtUserRepo(), casLoginer)
 
 	_, err := c.ensureLogin(context.Background(), strconv.Itoa(testUserID))
 
-	require.ErrorIs(t, err, assert.AnError)
+	var appErr *apperror.AppError
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
 	assert.Zero(t, ssoHits.Load(), "绑定失效时不应回退到重新登录")
+	assert.Zero(t, casLoginer.calls.Load(), "绑定失效时不应发起 CAS 登录")
 }
 
 // TestElectricitySSOLoginWithoutSessionCookieFails 上游未下发会话 cookie 时视为登录失败。
@@ -175,7 +234,7 @@ func TestElectricitySSOLoginWithoutSessionCookieFails(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	c, _ := newDefaultClient(t, srv, newMemManager())
+	c, _ := newDefaultClient(t, srv, newMemTokenRepo())
 
 	_, err := c.ensureLogin(context.Background(), strconv.Itoa(testUserID))
 
@@ -190,12 +249,13 @@ func TestElectricitySSOLoginWithoutBindingFails(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	casLoginer := &stubCASLoginer{token: testIDToken}
-	c := newElectricityClient(t, srv, newMemManager(), casLoginer,
-		stubVpnCreds{err: assert.AnError})
+	c := newElectricityClient(t, srv, newMemTokenRepo(), newStubExtUserRepo(), casLoginer)
 
 	_, err := c.ensureLogin(context.Background(), strconv.Itoa(testUserID))
 
-	require.ErrorIs(t, err, assert.AnError)
+	var appErr *apperror.AppError
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
 	assert.Zero(t, ssoHits.Load(), "未绑定时不应对上游发起免密请求")
 	assert.Equal(t, int64(0), casLoginer.calls.Load())
 }
@@ -221,7 +281,7 @@ func TestElectricityRequestAutoLoginAndReloginOnUnauthorized(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	c, _ := newDefaultClient(t, srv, newMemManager())
+	c, _ := newDefaultClient(t, srv, newMemTokenRepo())
 
 	var result elecDomain.ElectricityRoomInfoResponse
 	err := c.ElectricityRequest(context.Background(), testUserID, "POST", "/Charge/GetIMS_AHUTService", map[string]string{"xiaoqu": "东区"}, &result)
@@ -239,7 +299,7 @@ func TestElectricityRequestLoginFailure(t *testing.T) {
 		_, _ = w.Write([]byte(`{"Code":10001,"Msg":"登录失败"}`))
 	}))
 	t.Cleanup(srv.Close)
-	c, _ := newDefaultClient(t, srv, newMemManager())
+	c, _ := newDefaultClient(t, srv, newMemTokenRepo())
 
 	var result elecDomain.ElectricityRoomInfoResponse
 	err := c.ElectricityRequest(context.Background(), testUserID, "POST", "/x", nil, &result)
@@ -261,9 +321,9 @@ func TestElectricityGetRoomChargeInfo(t *testing.T) {
 		_, _ = w.Write([]byte(`{"Code":0,"Msg":"ok","Data":{"room_id":"301","RemainAmp":12.5}}`))
 	}))
 	t.Cleanup(srv.Close)
-	mgr := newMemManager()
-	presaveElectricityCreds(t, mgr)
-	c, _ := newDefaultClient(t, srv, mgr)
+	tokens := newMemTokenRepo()
+	presaveElectricityCreds(t, tokens)
+	c, _ := newDefaultClient(t, srv, tokens)
 
 	info, err := c.GetRoomChargeInfo(context.Background(), testUserID, "东区", "1", "301", "room")
 
@@ -280,9 +340,9 @@ func TestElectricityGetRoomChargeInfoNoData(t *testing.T) {
 		_, _ = w.Write([]byte(`{"Code":0,"Msg":"ok","Data":null}`))
 	}))
 	t.Cleanup(srv.Close)
-	mgr := newMemManager()
-	presaveElectricityCreds(t, mgr)
-	c, _ := newDefaultClient(t, srv, mgr)
+	tokens := newMemTokenRepo()
+	presaveElectricityCreds(t, tokens)
+	c, _ := newDefaultClient(t, srv, tokens)
 
 	_, err := c.GetRoomChargeInfo(context.Background(), testUserID, "东区", "1", "301", "room")
 
@@ -298,9 +358,9 @@ func TestElectricityCreateIMSOrder(t *testing.T) {
 		_, _ = w.Write([]byte(`{"Code":0,"Msg":"ok","Data":{"OrderNo":"ORD-1"}}`))
 	}))
 	t.Cleanup(srv.Close)
-	mgr := newMemManager()
-	presaveElectricityCreds(t, mgr)
-	c, _ := newDefaultClient(t, srv, mgr)
+	tokens := newMemTokenRepo()
+	presaveElectricityCreds(t, tokens)
+	c, _ := newDefaultClient(t, srv, tokens)
 
 	orderNo, err := c.CreateIMSOrder(context.Background(), testUserID, 50.5, "东区", "301")
 
@@ -315,9 +375,9 @@ func TestElectricityCreateIMSOrderEmptyOrderNo(t *testing.T) {
 		_, _ = w.Write([]byte(`{"Code":0,"Msg":"ok","Data":{"OrderNo":""}}`))
 	}))
 	t.Cleanup(srv.Close)
-	mgr := newMemManager()
-	presaveElectricityCreds(t, mgr)
-	c, _ := newDefaultClient(t, srv, mgr)
+	tokens := newMemTokenRepo()
+	presaveElectricityCreds(t, tokens)
+	c, _ := newDefaultClient(t, srv, tokens)
 
 	_, err := c.CreateIMSOrder(context.Background(), testUserID, 10, "东区", "301")
 
@@ -341,9 +401,9 @@ func TestElectricityCreateIMSOrderDispatchFailureIsEffectUnknown(t *testing.T) {
 		_ = conn.Close()
 	}))
 	t.Cleanup(srv.Close)
-	mgr := newMemManager()
-	presaveElectricityCreds(t, mgr)
-	c, _ := newDefaultClient(t, srv, mgr)
+	tokens := newMemTokenRepo()
+	presaveElectricityCreds(t, tokens)
+	c, _ := newDefaultClient(t, srv, tokens)
 
 	_, err := c.CreateIMSOrder(context.Background(), testUserID, 10, "东区", "301")
 
@@ -364,7 +424,7 @@ func TestElectricityCreateIMSOrderLoginFailureIsNotEffectUnknown(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	c, _ := newDefaultClient(t, srv, newMemManager())
+	c, _ := newDefaultClient(t, srv, newMemTokenRepo())
 
 	_, err := c.CreateIMSOrder(context.Background(), testUserID, 10, "东区", "301")
 
@@ -381,9 +441,9 @@ func TestElectricityGetChargeOrderStatus(t *testing.T) {
 		_, _ = w.Write([]byte(`{"Code":0,"Msg":"ok","Data":{"TradeState":"S"}}`))
 	}))
 	t.Cleanup(srv.Close)
-	mgr := newMemManager()
-	presaveElectricityCreds(t, mgr)
-	c, _ := newDefaultClient(t, srv, mgr)
+	tokens := newMemTokenRepo()
+	presaveElectricityCreds(t, tokens)
+	c, _ := newDefaultClient(t, srv, tokens)
 
 	state, err := c.GetChargeOrderStatus(context.Background(), testUserID, "ORD-1")
 
@@ -399,9 +459,9 @@ func TestElectricityGetChargeOrderDetail(t *testing.T) {
 		_, _ = w.Write([]byte(`{"Code":0,"Msg":"ok","Data":{"PayWayName":"微信","TranNo":"T-1","TranAmt":50.5}}`))
 	}))
 	t.Cleanup(srv.Close)
-	mgr := newMemManager()
-	presaveElectricityCreds(t, mgr)
-	c, _ := newDefaultClient(t, srv, mgr)
+	tokens := newMemTokenRepo()
+	presaveElectricityCreds(t, tokens)
+	c, _ := newDefaultClient(t, srv, tokens)
 
 	detail, err := c.GetChargeOrderDetail(context.Background(), testUserID, "ORD-1")
 
@@ -420,9 +480,9 @@ func TestElectricityGetWeChatPayURL(t *testing.T) {
 		w.WriteHeader(http.StatusFound)
 	}))
 	t.Cleanup(srv.Close)
-	mgr := newMemManager()
-	presaveElectricityCreds(t, mgr)
-	c, _ := newDefaultClient(t, srv, mgr)
+	tokens := newMemTokenRepo()
+	presaveElectricityCreds(t, tokens)
+	c, _ := newDefaultClient(t, srv, tokens)
 
 	payURL, err := c.GetWeChatPayURL(context.Background(), testUserID, "ORD-1")
 
@@ -448,9 +508,9 @@ func TestElectricityGetWeChatPayURLReloginRetry(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	mgr := newMemManager()
-	presaveElectricityCreds(t, mgr)
-	c, _ := newDefaultClient(t, srv, mgr)
+	tokens := newMemTokenRepo()
+	presaveElectricityCreds(t, tokens)
+	c, _ := newDefaultClient(t, srv, tokens)
 
 	payURL, err := c.GetWeChatPayURL(context.Background(), testUserID, "ORD-1")
 
@@ -473,9 +533,9 @@ func TestElectricityGetWeChatPayURLNoPayURL(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	mgr := newMemManager()
-	presaveElectricityCreds(t, mgr)
-	c, _ := newDefaultClient(t, srv, mgr)
+	tokens := newMemTokenRepo()
+	presaveElectricityCreds(t, tokens)
+	c, _ := newDefaultClient(t, srv, tokens)
 
 	_, err := c.GetWeChatPayURL(context.Background(), testUserID, "ORD-1")
 

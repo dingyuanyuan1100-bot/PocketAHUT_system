@@ -9,5 +9,5 @@ import (
 type Module struct{}
 
 func (m Module) Register(ctx *di.Context) []router.Registrant {
-	return []router.Registrant{chaoxingIF.Provide(ctx.Services.ChaoxingSvc)}
+	return []router.Registrant{chaoxingIF.RegisterRoutes(chaoxingIF.NewHandler(ctx.Services.ChaoxingSvc))}
 }

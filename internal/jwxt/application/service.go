@@ -8,7 +8,6 @@ import (
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/internal/shared"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
-	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/session"
 	"github.com/domye/campus/pkg/ttlcache"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
@@ -22,6 +21,9 @@ type JwxtGateway interface {
 	DoRequest(ctx context.Context, cookies map[string]string, method, path string, params map[string]string) ([]byte, string, error)
 	Logout(ctx context.Context, cookies map[string]string) error
 }
+
+// notBoundJwxt 未绑定教务系统的统一文案。
+const notBoundJwxt = "未绑定教务系统"
 
 // VpnAdapter 教务系统 VPN 能力（由 vpncas 包的 JwxtAdapter 实现）。
 // 封装 jwxt 特有的登录与业务请求编排，jwxt 模块不感知 VPN 细节。
@@ -45,7 +47,7 @@ type Service struct {
 	credResolver  *credential.Resolver
 	sysCredRepo   extSysUserCache.SysCredentialRepoInterface
 	jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface
-	credMgr       *session.CredentialManager
+	sys           *credential.BoundSystem
 	forceVpn      bool
 	recorder      shared.Recorder
 
@@ -56,7 +58,21 @@ type Service struct {
 // NewService 新建教务系统服务
 // vpnSession 为 nil 时走直连，非 nil 时走 VPN 代理。
 func NewService(jwxtClient JwxtGateway, vpnSession vpncasApp.VpnSessionManager, vpnAdapter VpnAdapter, vpnAppAdapter VpnAppAdapter, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface, jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface, forceVpn bool, recorder shared.Recorder) *Service {
-	credMgr := session.NewSysCredentialManager(extSysUserCache.JwxtSysCode, extSysUserCache.TokenRepo{Inner: sysCredRepo})
+	// 凭证生命周期（缓存、绑定 authority 校验、并发合并）全部交给 BoundSystem：
+	// 本模块只提供「怎么登录」——解析绑定账号密码后调用上游登录并记登录日志。
+	sys := credential.NewBoundSystem(credential.BoundSystemOptions{
+		Resolver:    credResolver,
+		Tokens:      extSysUserCache.TokenRepo{Inner: sysCredRepo},
+		SysCode:     extSysUserCache.JwxtSysCode,
+		NotBoundMsg: notBoundJwxt,
+		Login: func(ctx context.Context, userID string) (*session.CachedCredential, error) {
+			account, password, err := credResolver.ResolveByUserID(ctx, userID, extSysUserCache.JwxtSysCode, notBoundJwxt)
+			if err != nil {
+				return nil, err
+			}
+			return loginJwxtWithLog(ctx, jwxtClient, recorder, account, password)
+		},
+	})
 	return &Service{
 		jwxtClient:    jwxtClient,
 		vpnSession:    vpnSession,
@@ -65,7 +81,7 @@ func NewService(jwxtClient JwxtGateway, vpnSession vpncasApp.VpnSessionManager, 
 		credResolver:  credResolver,
 		sysCredRepo:   sysCredRepo,
 		jwxtCacheRepo: jwxtCacheRepo,
-		credMgr:       credMgr,
+		sys:           sys,
 		forceVpn:      forceVpn,
 		recorder:      recorder,
 		tokenCache:    ttlcache.New[string](jwxtAppTokenCacheMax),
@@ -81,9 +97,9 @@ func (s *Service) JwxtRequest(ctx context.Context, userID, method, path string, 
 		return s.jwxtRequestViaVPN(ctx, userID, method, path, params)
 	}
 
-	sysUser, err := s.credResolver.GetBinding(ctx, userID, extSysUserCache.JwxtSysCode)
-	if err != nil {
-		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "未绑定教务系统")
+	sysUser, appErr := s.credResolver.RequireBindingRow(ctx, userID, extSysUserCache.JwxtSysCode, notBoundJwxt)
+	if appErr != nil {
+		return nil, appErr
 	}
 
 	if s.vpnSession != nil && sysUser.VpnEnabled != nil && *sysUser.VpnEnabled {
