@@ -81,13 +81,14 @@ type fakeTaskConfigRepo struct {
 	claimExpected    int64
 	claimNew         int64
 	cfg              *userDB.UserTaskConfig
+	getCfgErr        error
 }
 
 func (r *fakeTaskConfigRepo) GetTaskConfigsByUserID(ctx context.Context, userID int) ([]userDB.UserTaskConfig, error) {
 	return r.configs, r.err
 }
 func (r *fakeTaskConfigRepo) GetTaskConfig(ctx context.Context, userID int, taskType string) (*userDB.UserTaskConfig, error) {
-	return r.cfg, nil
+	return r.cfg, r.getCfgErr
 }
 func (r *fakeTaskConfigRepo) GetTaskConfigID(ctx context.Context, userID int, taskType string) (int, error) {
 	if len(r.configs) > 0 {
@@ -646,3 +647,17 @@ func TestSchedulerDoneClosesAfterCancellation(t *testing.T) {
 }
 
 func ptrString(s string) *string { return &s }
+
+// TestTaskConfigServiceDeleteMissingTaskSucceeds 删除「本就无配置」的任务应视为成功（幂等），
+// 而非报「删除失败」。
+// 回归：GetTaskConfig 曾走裸 gorm.First 返回 gorm.ErrRecordNotFound，而这里用 dbutil.IsNotFound
+// 判定——判定不到就落到错误分支，用户删一个不存在的任务会收到 500。
+func TestTaskConfigServiceDeleteMissingTaskSucceeds(t *testing.T) {
+	taskRepo := &fakeTaskConfigRepo{getCfgErr: dbutil.ErrNotFound}
+	queue := &fakeTaskQueue{}
+	svc := NewTaskConfigService(TaskConfigDeps{UserTaskConfigRepo: taskRepo, Queue: queue})
+
+	require.NoError(t, svc.DeleteTask(context.Background(), 7, userDB.TaskTypeGrade))
+	require.Equal(t, 7, taskRepo.deleteUserID, "未命中仍应执行幂等删除")
+	require.Empty(t, queue.removed, "无配置行可移除时不应调用队列移除")
+}

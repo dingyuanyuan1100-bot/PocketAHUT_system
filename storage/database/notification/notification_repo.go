@@ -66,29 +66,21 @@ func (r *Repo) List(ctx context.Context, status string, offset, limit int) ([]No
 	return list, err
 }
 
-// GetLatestPublished 获取最新已发布通知
+// GetLatestPublished 获取最新已发布通知。
+// 未命中返回 dbutil.ErrNotFound（与其它单记录查询同一契约），由上层判定为「暂无公告」。
 func (r *Repo) GetLatestPublished(ctx context.Context) (*Notification, error) {
-	var n Notification
-	err := r.withStatus(r.baseQuery(ctx), statusPublished).
-		Order("created_at DESC").
-		First(&n).Error
-	if err != nil {
-		return nil, err
-	}
-	return &n, nil
+	return dbutil.FirstRecord[Notification](r.latestQuery(ctx))
 }
 
-// GetLatestPublishedSince 获取指定时间之后的最新已发布通知
+// GetLatestPublishedSince 获取指定时间之后的最新已发布通知（未命中同上）。
 func (r *Repo) GetLatestPublishedSince(ctx context.Context, since time.Time) (*Notification, error) {
-	var n Notification
-	err := r.withStatus(r.baseQuery(ctx), statusPublished).
-		Where("created_at >= ?", since).
-		Order("created_at DESC").
-		First(&n).Error
-	if err != nil {
-		return nil, err
-	}
-	return &n, nil
+	return dbutil.FirstRecord[Notification](r.latestQuery(ctx).Where("created_at >= ?", since))
+}
+
+// latestQuery 最新已发布通知的公共查询：状态过滤 + 按创建时间倒序。
+// 不走 First，由 FirstRecord 统一处理未命中与错误分类。
+func (r *Repo) latestQuery(ctx context.Context) *gorm.DB {
+	return r.withStatus(r.baseQuery(ctx), statusPublished).Order("created_at DESC")
 }
 
 func (r *Repo) baseQuery(ctx context.Context) *gorm.DB {

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -110,5 +111,36 @@ func TestGetLatestPublishedFiltersStatus(t *testing.T) {
 	got, err := repo.GetLatestPublished(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, "latest", got.Title)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// TestGetLatestPublishedNotFoundReturnsSentinel 无已发布通知时返回契约哨兵，
+// 而非裸 gorm.ErrRecordNotFound：上层用 dbutil.IsNotFound 判定「正常状态」，
+// 判定不到会把它当查询故障报 500。
+func TestGetLatestPublishedNotFoundReturnsSentinel(t *testing.T) {
+	mock, db, _ := newTestDB(t)
+	repo := NewRepo(db)
+
+	mock.ExpectQuery(`SELECT * FROM "notifications" WHERE status = $1 ORDER BY created_at DESC,"notifications"."id" LIMIT $2`).
+		WithArgs("published", 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}))
+
+	_, err := repo.GetLatestPublished(context.Background())
+	require.ErrorIs(t, err, dbutil.ErrNotFound)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// TestGetLatestPublishedSinceNotFoundReturnsSentinel 客户端带 since 查询无新公告（最常见路径）。
+func TestGetLatestPublishedSinceNotFoundReturnsSentinel(t *testing.T) {
+	mock, db, _ := newTestDB(t)
+	repo := NewRepo(db)
+
+	since := time.Date(2026, 9, 8, 11, 5, 24, 0, time.UTC)
+	mock.ExpectQuery(`SELECT * FROM "notifications" WHERE status = $1 AND created_at >= $2 ORDER BY created_at DESC,"notifications"."id" LIMIT $3`).
+		WithArgs("published", since, 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}))
+
+	_, err := repo.GetLatestPublishedSince(context.Background(), since)
+	require.ErrorIs(t, err, dbutil.ErrNotFound)
 	require.NoError(t, mock.ExpectationsWereMet())
 }

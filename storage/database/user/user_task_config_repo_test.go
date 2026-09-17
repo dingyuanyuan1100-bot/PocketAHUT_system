@@ -6,6 +6,8 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 
+	"github.com/domye/campus/pkg/dbutil"
+
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -128,5 +130,36 @@ func TestClaimTaskRunReportsClaimByRowsAffected(t *testing.T) {
 	claimed, err = repo.ClaimTaskRun(context.Background(), 7, 1000, 2000)
 	require.NoError(t, err)
 	require.True(t, claimed)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// TestGetTaskConfigNotFoundReturnsSentinel 未命中返回契约哨兵。
+// 调用方（schedule 删除任务配置）用 dbutil.IsNotFound 判定「本就无配置」；
+// 裸 gorm.ErrRecordNotFound 判定不到，会被误报为「删除失败」。
+func TestGetTaskConfigNotFoundReturnsSentinel(t *testing.T) {
+	mock, db, _ := newTestDB(t)
+	repo := NewUserTaskConfigRepo(db)
+
+	mock.ExpectQuery(`SELECT * FROM "user_task_configs" WHERE user_id = $1 AND task_type = $2 ORDER BY "user_task_configs"."id" LIMIT $3`).
+		WithArgs(7, "electricity", 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}))
+
+	_, err := repo.GetTaskConfig(context.Background(), 7, "electricity")
+	require.ErrorIs(t, err, dbutil.ErrNotFound)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// TestGetTaskConfigHit 命中时正常返回，错误分类不改变命中语义。
+func TestGetTaskConfigHit(t *testing.T) {
+	mock, db, _ := newTestDB(t)
+	repo := NewUserTaskConfigRepo(db)
+
+	mock.ExpectQuery(`SELECT * FROM "user_task_configs" WHERE user_id = $1 AND task_type = $2 ORDER BY "user_task_configs"."id" LIMIT $3`).
+		WithArgs(7, "electricity", 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "user_id", "task_type", "enabled"}).AddRow(3, 7, "electricity", true))
+
+	got, err := repo.GetTaskConfig(context.Background(), 7, "electricity")
+	require.NoError(t, err)
+	require.Equal(t, 3, got.ID)
 	require.NoError(t, mock.ExpectationsWereMet())
 }

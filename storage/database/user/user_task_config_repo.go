@@ -65,16 +65,10 @@ func (r UserTaskConfigRepo) GetTaskConfigsByUserID(ctx context.Context, userID i
 	return configs, err
 }
 
-// GetTaskConfig 获取单个任务配置
+// GetTaskConfig 获取单个任务配置（未命中返回 dbutil.ErrNotFound）。
 func (r UserTaskConfigRepo) GetTaskConfig(ctx context.Context, userID int, taskType string) (*UserTaskConfig, error) {
-	var cfg UserTaskConfig
-	err := r.db.WithContext(ctx).
-		Where("user_id = ? AND task_type = ?", userID, taskType).
-		First(&cfg).Error
-	if err != nil {
-		return nil, err
-	}
-	return &cfg, nil
+	return dbutil.FirstRecord[UserTaskConfig](r.db.WithContext(ctx).
+		Where("user_id = ? AND task_type = ?", userID, taskType))
 }
 
 // GetTaskConfigID 仅返回任务配置 ID，供 handler 保存成功后刷新调度队列使用(轻量查询)。
@@ -248,8 +242,12 @@ func upsertTaskConfigWithDetail(ctx context.Context, db *gorm.DB, taskCfg *UserT
 		return err
 	}
 	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 事务内「存在则更新、否则创建」的分支判断，不是单记录查询：未命中是正常分支，
+		// 故显式按 ORM 哨兵分派，而非走 dbutil.FirstRecord（那个契约把未命中当业务错误返回）。
 		var existing UserTaskConfig
-		if err := tx.Where("user_id = ? AND task_type = ?", taskCfg.UserID, taskCfg.TaskType).First(&existing).Error; err != nil {
+		err := tx.Where("user_id = ? AND task_type = ?", taskCfg.UserID, taskCfg.TaskType).
+			First(&existing).Error // dbutil:allow-raw-first
+		if err != nil {
 			if !errors.Is(err, gorm.ErrRecordNotFound) {
 				return err
 			}
