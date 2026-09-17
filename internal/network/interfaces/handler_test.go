@@ -380,15 +380,6 @@ func TestGetBoundDevices_UpstreamError(t *testing.T) {
 }
 
 // ---------- Ping ----------
-
-func TestPing(t *testing.T) {
-	c, rec := newGinContext(t, "/network/ping", "")
-	NewHandler(nil).Ping(c)
-
-	require.Equal(t, http.StatusOK, rec.Code)
-	require.Equal(t, "pong", rec.Body.String())
-}
-
 // ---------- 路由注册与可达性 ----------
 
 func TestRegisterRoutes_NetworkRoutesRegistered(t *testing.T) {

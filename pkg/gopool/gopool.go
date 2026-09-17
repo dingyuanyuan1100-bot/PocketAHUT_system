@@ -55,17 +55,6 @@ func Go(f func()) {
 	})
 }
 
-// CtxGo 在后台协程池中执行函数，支持 context 传递。
-func CtxGo(ctx context.Context, f func()) {
-	if !acquireSlot() {
-		return
-	}
-	backgroundPool.CtxGo(ctx, func() {
-		defer releaseSlot()
-		f()
-	})
-}
-
 // acquireSlot 占用一个任务配额；已满则丢弃本次任务并返回 false。
 // 所有调用点都是 best-effort（日志/采样/轮转），丢弃安全。
 func acquireSlot() bool {

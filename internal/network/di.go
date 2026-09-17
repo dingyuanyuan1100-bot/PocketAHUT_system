@@ -9,5 +9,5 @@ import (
 type Module struct{}
 
 func (m Module) Register(ctx *di.Context) []router.Registrant {
-	return []router.Registrant{networkIF.Provide(ctx.Services.NetworkSvc)}
+	return []router.Registrant{networkIF.RegisterRoutes(networkIF.NewHandler(ctx.Services.NetworkSvc))}
 }

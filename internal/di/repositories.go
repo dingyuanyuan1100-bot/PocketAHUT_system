@@ -13,6 +13,7 @@ import (
 	"github.com/domye/campus/storage/redis"
 	campusmapCache "github.com/domye/campus/storage/redis/campusmap"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
+	dpaiCache "github.com/domye/campus/storage/redis/dpai"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
 	mailStorage "github.com/domye/campus/storage/redis/mail"
@@ -31,6 +32,7 @@ type Repositories struct {
 	CanteenCache   *canteenCache.CanteenCacheRepo
 	Comment        *commentDB.Repo
 	Dorm           *dormDB.DormRepo
+	DpaiSession    *dpaiCache.SessionRepo
 	ExtSysUser     *extSysUserDB.ExtUserRepo
 	ExtSysUserCred *extSysUserCache.SysCredentialRepo
 	Log            *logDB.LogRepo
@@ -57,6 +59,7 @@ func BuildRepositories(db *gorm.DB, rdb *redis.Client) *Repositories {
 		CanteenCache:   canteenCache.NewCanteenCacheRepo(rdb),
 		Comment:        commentDB.NewRepo(db),
 		Dorm:           dormDB.NewDormRepo(db),
+		DpaiSession:    dpaiCache.NewSessionRepo(rdb),
 		ExtSysUser:     extSysUserDB.NewExtUserRepo(db),
 		ExtSysUserCred: extSysUserCache.NewSysCredentialRepo(rdb),
 		Log:            logDB.NewLogRepo(db),

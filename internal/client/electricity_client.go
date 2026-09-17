@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/domye/campus/internal/credential"
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/internal/vpncas/cas"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
@@ -19,88 +20,117 @@ import (
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
-// VpnCredResolver 智慧校园账号解析器：按 userID 取用户绑定的 vpncas 账号密码。
-type VpnCredResolver interface {
-	ResolveByUserID(ctx context.Context, userID, sysCode, notBoundMsg string) (account, password string, err error)
-	// RequireBinding 校验绑定仍存在；缓存只是性能层，复用前必须确认授权未撤销。
-	RequireBinding(ctx context.Context, userID, sysCode, notBoundMsg string) error
+// vpnSysCode 授权电费凭证的绑定来源：电费走智慧校园 CAS 免密，没有独立的绑定行，
+// 因此「解绑智慧校园」必须让电费缓存 cookie 立即失效。
+const vpnSysCode = extSysUserCache.VpnCasSysCode
+
+// bindVpnMsg 免密登录的前置绑定文案。
+const bindVpnMsg = "请先绑定智慧校园账号"
+
+// ElectricityOptions 电费客户端依赖。
+type ElectricityOptions struct {
+	Transport *http.Transport
+	ProxyURL  string
+	// BaseURL 上游基础地址；空则用生产地址（测试可指向本地 server，与内部 CAS 兑换共用）。
+	BaseURL string
+	// Resolver 解析/校验智慧校园绑定（电费凭证的授权来源）。
+	Resolver *credential.Resolver
+	// Tokens 电费会话 cookie 的缓存槽位（sys_cred:<userID> 的 electricity 字段）。
+	Tokens session.TokenCredentialRepo
+	// CAS 智慧校园 CAS 登录。
+	CAS cas.CASLoginer
 }
 
 // ElectricityClient 电费系统客户端。
 //
 // 凭证为**用户维度**：用户的智慧校园(vpncas)账号 → CAS 登录取 idToken →
 // 请求电费系统 /sso/cas/ 换取 EF.* 会话 cookie，全程不接触电费系统密码。
+// 会话凭证的缓存、授权校验与并发合并由 credential.BoundSystem 承担。
 // 并发语义：同 userID 的并发调用由 singleflight 合并为一次登录。
 type ElectricityClient struct {
 	BaseClient
-	credMgr  *session.CredentialManager
-	vpnCreds VpnCredResolver
-	cas      cas.CASLoginer
+	sys *credential.BoundSystem
 }
 
 // NewElectricityClient 初始化电费系统客户端。
-func NewElectricityClient(transport *http.Transport, credStore extSysUserCache.SysCredentialRepoInterface, vpnCreds VpnCredResolver, casLoginer cas.CASLoginer, proxyURL string) ElectricityClient {
-	httpClient := httputil.NewRestyClient(ElectricityBaseURL, transport, proxyURL, map[string]string{
+func NewElectricityClient(opts ElectricityOptions) ElectricityClient {
+	baseURL := opts.BaseURL
+	if baseURL == "" {
+		baseURL = ElectricityBaseURL
+	}
+	httpClient := httputil.NewRestyClient(baseURL, opts.Transport, opts.ProxyURL, map[string]string{
 		"User-Agent":       UA,
 		"Accept":           "application/json, text/javascript, */*; q=0.01",
 		"Content-Type":     "application/x-www-form-urlencoded; charset=UTF-8",
 		"X-Requested-With": "XMLHttpRequest",
 	}).OnBeforeRequest(httputil.InjectForgedIPHeaders())
 
-	// 会话 cookie 以 JSON map 存于 sys_cred:<userID> 的 electricity 槽位。
-	// force 登录通过覆盖保存实现，无需独立删除接口。
-	credMgr := session.NewCredentialManager(
-		extSysUserCache.ElectricitySysCode,
-		func(ctx context.Context, userID string) (string, bool, error) {
-			cred, err := credStore.Get(ctx, userID, extSysUserCache.ElectricitySysCode)
-			if err != nil {
-				return "", false, err
-			}
-			if cred == nil || cred.Token == "" {
-				return "", false, nil
-			}
-			return cred.Token, true, nil
-		},
-		func(ctx context.Context, userID, token string) error {
-			return credStore.Set(ctx, userID, extSysUserCache.ElectricitySysCode, token)
-		},
-	)
-
-	return ElectricityClient{
-		BaseClient: NewBaseClient(httpClient),
-		credMgr:    credMgr,
-		vpnCreds:   vpnCreds,
-		cas:        casLoginer,
+	// 电费凭证由智慧校园绑定授权：Authorize 校验的是 vpncas 绑定，而不是（不存在的）electricity 绑定行。
+	sso := casSession{
+		resolver:  opts.Resolver,
+		cas:       opts.CAS,
+		transport: opts.Transport,
+		baseURL:   baseURL,
 	}
+	sys := credential.NewBoundSystem(credential.BoundSystemOptions{
+		Resolver:    opts.Resolver,
+		Tokens:      opts.Tokens,
+		SysCode:     extSysUserCache.ElectricitySysCode,
+		NotBoundMsg: bindVpnMsg,
+		Authorize: func(ctx context.Context, userID string) error {
+			return opts.Resolver.RequireBinding(ctx, userID, vpnSysCode, bindVpnMsg)
+		},
+		Login: sso.login,
+	})
+
+	return ElectricityClient{BaseClient: NewBaseClient(httpClient), sys: sys}
 }
 
-// ssoLogin 用用户绑定的智慧校园账号换取电费系统会话 cookie。
-func (c *ElectricityClient) ssoLogin(ctx context.Context, userID string) (*session.CachedCredential, error) {
-	account, password, err := c.vpnCreds.ResolveByUserID(ctx, userID, extSysUserCache.VpnCasSysCode, "请先绑定智慧校园账号")
+// casSession 电费免密登录：智慧校园账号 → CAS idToken → 电费会话 cookie。
+// transport 与客户端共享，避免自建请求另起连接池（nil 时用 http 默认，测试注入本地 server）。
+type casSession struct {
+	resolver  *credential.Resolver
+	cas       cas.CASLoginer
+	transport *http.Transport
+	baseURL   string
+}
+
+// login 用用户绑定的智慧校园账号换取电费系统会话 cookie。
+func (s casSession) login(ctx context.Context, userID string) (*session.CachedCredential, error) {
+	account, password, err := s.resolver.ResolveByUserID(ctx, userID, vpnSysCode, bindVpnMsg)
 	if err != nil {
 		return nil, err
 	}
-	idToken, err := c.cas.LoginByCAS(ctx, account, password, vpncasDomain.SuperAppPageService)
+	idToken, err := s.cas.LoginByCAS(ctx, account, password, vpncasDomain.SuperAppPageService)
 	if err != nil {
 		return nil, fmt.Errorf("智慧校园登录失败: %w", err)
 	}
-	return c.exchangeIDToken(ctx, idToken)
+	return s.exchangeIDToken(ctx, idToken)
 }
 
-// exchangeIDToken 请求电费系统 CAS 免密入口，用 idToken 换取会话 cookie。
-// 上游以 302 + Set-Cookie 响应，故不跟随重定向。
-func (c *ElectricityClient) exchangeIDToken(ctx context.Context, idToken string) (*session.CachedCredential, error) {
-	fetchCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-
-	httpClient := &http.Client{
-		Transport: c.Transport(),
+// newNoRedirectClient 构造「不跟随重定向」的客户端；transport 为空时用 http 默认。
+// 注意：不能把 typed-nil 的 *http.Transport 赋给 Transport 字段，否则 http.Client 会 panic。
+func (s casSession) newNoRedirectClient() *http.Client {
+	client := &http.Client{
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
+	if s.transport != nil {
+		client.Transport = s.transport
+	}
+	return client
+}
 
-	endpoint := strings.TrimRight(c.BaseURL(), "/") + ElectricitySSOPath +
+// exchangeIDToken 请求电费系统 CAS 免密入口，用 idToken 换取会话 cookie。
+// 上游以 302 + Set-Cookie 响应，故不跟随重定向。
+func (s casSession) exchangeIDToken(ctx context.Context, idToken string) (*session.CachedCredential, error) {
+	fetchCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
+	httpClient := s.newNoRedirectClient()
+
+	endpoint := strings.TrimRight(s.baseURL, "/") + ElectricitySSOPath +
 		"?" + ElectricityIDTokenParam + "=" + url.QueryEscape(idToken) +
 		"&redirectUrl=" + url.QueryEscape(ElectricitySSORedirect)
 	req, err := http.NewRequestWithContext(fetchCtx, http.MethodGet, endpoint, nil)
@@ -128,31 +158,13 @@ func (c *ElectricityClient) exchangeIDToken(ctx context.Context, idToken string)
 // ensureLogin 确保该用户的 cookie 有效，无效则免密登录。
 // 缓存命中时仍需校验绑定：解绑后应立即失效，而不是等凭证过期。
 func (c *ElectricityClient) ensureLogin(ctx context.Context, userID string) (map[string]string, error) {
-	guard := func(ctx context.Context) error {
-		return c.vpnCreds.RequireBinding(ctx, userID, extSysUserCache.VpnCasSysCode, "请先绑定智慧校园账号")
-	}
-	cred, err := c.credMgr.EnsureWithCacheGuard(ctx, userID, false, guard, c.loginFn(userID))
-	if err != nil {
-		return nil, err
-	}
-	return cred.Cookies, nil
-}
-
-// loginFn 返回绑定到该 userID 的登录闭包。
-func (c *ElectricityClient) loginFn(userID string) func(context.Context) (*session.CachedCredential, error) {
-	return func(ctx context.Context) (*session.CachedCredential, error) {
-		return c.ssoLogin(ctx, userID)
-	}
+	return c.sys.EnsureCookies(ctx, userID, false)
 }
 
 // reloginAndStore 强制重新免密登录并回写凭证，返回新 cookie。
 // 供 ElectricityRequest / GetWeChatPayURL 复用，避免重复登录逻辑。
 func (c *ElectricityClient) reloginAndStore(ctx context.Context, userID string) (map[string]string, error) {
-	cred, err := c.credMgr.Ensure(ctx, userID, true, c.loginFn(userID))
-	if err != nil {
-		return nil, err
-	}
-	return cred.Cookies, nil
+	return c.sys.EnsureCookies(ctx, userID, true)
 }
 
 // doRequest 执行单次请求
@@ -175,6 +187,8 @@ func checkUnauthorized(result any) bool {
 // electricityRequest executes an upstream request and optionally marks dispatch
 // failures as effect-unknown. Login/relogin failures occur before a mutation is
 // dispatched and therefore remain ordinary errors.
+//
+// 重试信号是上游业务码（10001），不是 HTTP 状态码，故不套用 session.RetryWithSession。
 func (c *ElectricityClient) electricityRequest(ctx context.Context, userID int, method, path string, body map[string]string, result any, mutation bool) error {
 	key := strconv.Itoa(userID)
 	cookies, err := c.ensureLogin(ctx, key)

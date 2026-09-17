@@ -24,13 +24,13 @@ func (s *Service) updateSession(ctx context.Context, userID, sessionID string, c
 		cookies = map[string]string{}
 	}
 	cookies[client.JwxtCookieSession] = sessionID
-	return s.credMgr.Save(ctx, userID, &session.CachedCredential{Cookies: cookies})
+	return s.sys.SaveCookies(ctx, userID, cookies)
 }
 
-// loginWithLog 教务系统登录并记录登录日志，返回凭证。
-func (s *Service) loginWithLog(ctx context.Context, sysUserAccount, password string) (*session.CachedCredential, error) {
-	newCookies, err := s.jwxtClient.JwxtLogin(ctx, sysUserAccount, password)
-	shared.RecordLoginResult(s.recorder, shared.LoginParams{
+// loginJwxtWithLog 教务系统登录并记录登录日志，返回凭证。
+func loginJwxtWithLog(ctx context.Context, gateway JwxtGateway, recorder shared.Recorder, sysUserAccount, password string) (*session.CachedCredential, error) {
+	newCookies, err := gateway.JwxtLogin(ctx, sysUserAccount, password)
+	shared.RecordLoginResult(recorder, shared.LoginParams{
 		UserID:    sysUserAccount,
 		Username:  sysUserAccount,
 		LoginType: shared.LoginTypeJwxt,
@@ -45,53 +45,48 @@ func (s *Service) loginWithLog(ctx context.Context, sysUserAccount, password str
 	return &session.CachedCredential{Cookies: newCookies}, nil
 }
 
+// hasJwxtSession 判断缓存凭证是否含教务会话字段（历史脏数据可能只有 SERVERID）。
+func hasJwxtSession(cred *session.CachedCredential) bool {
+	return cred.Cookies[client.JwxtCookieSession] != ""
+}
+
 // ensureSession 确保用户有有效的 session，返回 sessionID 和完整 cookies。
-// userID 为后端缓存 key；sysUserAccount/password 仅用于上游登录。支持并发调用（CredentialManager 合并同用户登录）。
-func (s *Service) ensureSession(ctx context.Context, userID, sysUserAccount, password string, forceRelogin bool) (string, map[string]string, error) {
-	loginFn := func(ctx context.Context) (*session.CachedCredential, error) {
-		return s.loginWithLog(ctx, sysUserAccount, password)
-	}
-	cred, err := s.credMgr.Ensure(ctx, userID, forceRelogin, loginFn)
+// userID 为后端缓存 key；binding 为调用方已取得并用于路由决策的绑定行，
+// 以其作为 authority 证明可避免缓存命中路径上重复查库。
+func (s *Service) ensureSession(ctx context.Context, userID string, binding *extSysUserDB.SysUser, forceRelogin bool) (string, map[string]string, error) {
+	cred, err := s.sys.EnsureFor(ctx, userID, credential.EnsureOptions{
+		Force:   forceRelogin,
+		Binding: binding,
+		Valid:   hasJwxtSession,
+	})
 	if err != nil {
 		return "", nil, err
 	}
-	if !forceRelogin && cred.Cookies[client.JwxtCookieSession] == "" {
-		// 缓存无有效 JSESSIONID（历史脏数据）：强制重登一次，避免请求必失败。
-		cred, err = s.credMgr.Ensure(ctx, userID, true, loginFn)
-		if err != nil {
-			return "", nil, err
-		}
-	}
-	cookies := cred.Cookies
-	return cookies[client.JwxtCookieSession], cookies, nil
+	return cred.Cookies[client.JwxtCookieSession], cred.Cookies, nil
 }
 
 // ---------- 请求入口 ----------
 
-// jwxtRequestDirectWithUser 直连模式请求（复用已解析的 jwxt 绑定，避免重复查询）。
+// jwxtRequestDirectWithUser 直连模式请求（复用已校验的 jwxt 绑定行，避免重复查询）。
 func (s *Service) jwxtRequestDirectWithUser(ctx context.Context, sysUser *extSysUserDB.SysUser, method, path string, params map[string]string) ([]byte, error) {
-	sysUserAccount, password, err := credential.ResolveSysUserCreds(sysUser)
-	if err != nil {
-		return nil, err
-	}
 	var doFn doDirectFn = func(cookies map[string]string) ([]byte, string, error) {
 		return s.jwxtClient.DoRequest(ctx, cookies, method, path, params)
 	}
-	return s.jwxtDirectWithRetry(ctx, sysUser.UserID, sysUserAccount, password, doFn)
+	return s.jwxtDirectWithRetry(ctx, sysUser, doFn)
 }
 
 // doDirectFn 执行一次直连请求，返回 body、新 sessionID 和错误。
 type doDirectFn func(cookies map[string]string) ([]byte, string, error)
 
 // jwxtDirectWithRetry 直连请求通用重试逻辑：session 确保 → 请求 → session 过期重试
-func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, sysUserAccount, password string, doFn doDirectFn) ([]byte, error) {
+func (s *Service) jwxtDirectWithRetry(ctx context.Context, sysUser *extSysUserDB.SysUser, doFn doDirectFn) ([]byte, error) {
 	policy := session.SessionRetryPolicy{MaxAttempts: 6, Backoff: 200 * time.Millisecond}
 	var currentSessionID string
 	var currentCookies map[string]string
 
 	result, err := session.RetryWithSession(ctx, policy,
 		func(ctx context.Context, force bool) (map[string]string, error) {
-			sid, cookies, err := s.ensureSession(ctx, userID, sysUserAccount, password, force)
+			sid, cookies, err := s.ensureSession(ctx, sysUser.UserID, sysUser, force)
 			if err != nil {
 				return nil, err
 			}
@@ -111,7 +106,7 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, sysUserAccoun
 
 	if result.SessionID != "" && result.SessionID != currentSessionID {
 		// cookies 已在内存中，传入避免重复 Redis 读取
-		if err := s.updateSession(ctx, userID, result.SessionID, currentCookies); err != nil {
+		if err := s.updateSession(ctx, sysUser.UserID, result.SessionID, currentCookies); err != nil {
 			logger.SysError("更新教务系统 session 失败: " + err.Error())
 		}
 	}

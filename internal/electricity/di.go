@@ -9,5 +9,5 @@ import (
 type Module struct{}
 
 func (m Module) Register(ctx *di.Context) []router.Registrant {
-	return []router.Registrant{electricityIF.Provide(ctx.Services.ElectricitySvc)}
+	return []router.Registrant{electricityIF.RegisterRoutes(electricityIF.NewHandler(ctx.Services.ElectricitySvc))}
 }

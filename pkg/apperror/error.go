@@ -141,14 +141,25 @@ type AppError struct {
 	Cause      error     `json:"-"`
 }
 
+// Error 实现 error 接口。nil 接收者返回空串：typed-nil 的 *AppError 作为 error 传递时
+// （例如成功回调返回 (*AppError)(nil)）不应在格式化过程中崩溃。
 func (e *AppError) Error() string {
+	if e == nil {
+		return ""
+	}
 	if e.Cause != nil {
 		return string(e.Code) + ": " + e.Message + " (cause: " + e.Cause.Error() + ")"
 	}
 	return string(e.Code) + ": " + e.Message
 }
 
-func (e *AppError) Unwrap() error { return e.Cause }
+// Unwrap 暴露 cause。nil 接收者返回 nil，否则 errors.Is/As 遇到 typed-nil 会崩溃。
+func (e *AppError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Cause
+}
 
 // NewAppError 创建 AppError，不包装原始错误
 func NewAppError(code ErrorCode, message string) *AppError {

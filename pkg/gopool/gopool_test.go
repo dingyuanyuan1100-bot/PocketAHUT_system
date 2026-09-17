@@ -10,7 +10,7 @@ import (
 )
 
 // TestCtxGoRunsTaskAndReleasesSlot 正常投递的任务被执行且计数回落。
-func TestCtxGoRunsTaskAndReleasesSlot(t *testing.T) {
+func TestGoRunsTaskAndReleasesSlot(t *testing.T) {
 	ran := make(chan struct{})
 	Go(func() { close(ran) })
 
@@ -24,7 +24,7 @@ func TestCtxGoRunsTaskAndReleasesSlot(t *testing.T) {
 
 // TestCtxGoRejectsWhenPendingExceedsLimit 待处理任务达上限时拒绝投递而非无界积压。
 // 回归：依赖池的任务链表无上限（CtxGo 不阻塞也不拒绝），积压只增不减。
-func TestCtxGoRejectsWhenPendingExceedsLimit(t *testing.T) {
+func TestGoRejectsWhenPendingExceedsLimit(t *testing.T) {
 	oldLimit := maxPendingTasks
 	maxPendingTasks = 2
 	t.Cleanup(func() {
@@ -36,7 +36,7 @@ func TestCtxGoRejectsWhenPendingExceedsLimit(t *testing.T) {
 	var started sync.WaitGroup
 	started.Add(2)
 	for i := 0; i < 2; i++ {
-		CtxGo(context.Background(), func() {
+		Go(func() {
 			started.Done()
 			<-release
 		})
@@ -58,7 +58,7 @@ func TestCtxGoRejectsWhenPendingExceedsLimit(t *testing.T) {
 }
 
 // TestCtxGoInvokesPanicHandlerAndReleasesSlot panic 被处理器接管且不占配额。
-func TestCtxGoInvokesPanicHandlerAndReleasesSlot(t *testing.T) {
+func TestGoInvokesPanicHandlerAndReleasesSlot(t *testing.T) {
 	panicked := make(chan any, 1)
 	SetPanicHandler(func(_ context.Context, i any) { panicked <- i })
 	t.Cleanup(func() { SetPanicHandler(nil) })

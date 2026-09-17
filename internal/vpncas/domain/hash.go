@@ -61,39 +61,6 @@ func computeDomainHash(domain string) string {
 	return ivHex + cipherHex
 }
 
-// VpnHashToDomain VPN Hash → 内部域名
-func VpnHashToDomain(hash string) (string, error) {
-	ivHexLen := len(vpnKeyHex)
-	if len(hash) <= ivHexLen {
-		return "", fmt.Errorf("hash 长度不足: %d", len(hash))
-	}
-
-	key := []byte(vpnKey)
-	iv := []byte(vpnIv)
-	cipherHex := hash[ivHexLen:]
-	domainLen := len(cipherHex) / 2
-
-	// 补齐到 16 字节倍数
-	paddedHex := rightPad(cipherHex, 32)
-	ciphertext, err := hex.DecodeString(paddedHex)
-	if err != nil {
-		return "", fmt.Errorf("hash hex 解码失败: %w", err)
-	}
-
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return "", fmt.Errorf("aes 初始化失败: %w", err)
-	}
-
-	// AES-128-CFB 解密（Wengine VPN 标准，必须用 CFB 以兼容）
-	//nolint:staticcheck // CFB 已被标准库标记 deprecated，但 Wengine VPN 协议强制要求该模式
-	stream := cipher.NewCFBDecrypter(block, iv)
-	plaintext := make([]byte, len(ciphertext))
-	stream.XORKeyStream(plaintext, ciphertext)
-
-	return string(plaintext[:domainLen]), nil
-}
-
 // BuildVpnURL 根据内部域名、路径和协议生成完整的 VPN 代理 URL
 func BuildVpnURL(domain, path, protocol string) string {
 	hash := DomainToVpnHash(domain)

@@ -23,7 +23,6 @@ const maxLogCount = 1000000
 
 var logCount atomic.Int64
 var setupLogLock sync.Mutex
-var currentLogPath string
 var currentLogPathMu sync.RWMutex
 var currentLogFile *os.File
 
@@ -31,12 +30,6 @@ var currentLogFile *os.File
 // 在日志文件轮换期间。通过writers读/写时获取RLock，
 // 在交换写入器和关闭旧文件时获取锁。
 var LogWriterMu sync.RWMutex
-
-func GetCurrentLogPath() string {
-	currentLogPathMu.RLock()
-	defer currentLogPathMu.RUnlock()
-	return currentLogPath
-}
 
 var globalLogDir string
 var globalDebug bool
@@ -71,7 +64,6 @@ func SetupLogger(logDir string, debug bool) {
 		}
 		currentLogPathMu.Lock()
 		oldFile := currentLogFile
-		currentLogPath = logPath
 		currentLogFile = fd
 		currentLogPathMu.Unlock()
 

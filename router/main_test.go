@@ -32,8 +32,14 @@ func newTestFrontendFS(t *testing.T, index string) *httputil.CompressedEmbedFS {
 // newTestEngine 组装带 NoRoute 兜底的引擎。
 func newTestEngine(t *testing.T, index string) *gin.Engine {
 	t.Helper()
+	return newTestEngineWith(t, index, nil)
+}
+
+// newTestEngineWith 额外注入业务路由注册者，用于覆盖「已注册前缀」的判定。
+func newTestEngineWith(t *testing.T, index string, registrants []Registrant) *gin.Engine {
+	t.Helper()
 	engine := gin.New()
-	SetRouter(engine, nil, newTestFrontendFS(t, index), newTestFrontendFS(t, "<html>status</html>"))
+	SetRouter(engine, registrants, newTestFrontendFS(t, index), newTestFrontendFS(t, "<html>status</html>"))
 	return engine
 }
 
@@ -41,6 +47,55 @@ func doGet(engine *gin.Engine, path string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 	return rec
+}
+
+// TestNoRouteUnderModulePrefixStaysAPI 已注册模块前缀下的未注册子路径返回 404 信封，
+// 裸前缀与未注册首段仍回落 SPA（前端入口/静态资源）。
+// 回归：此前 isAPIPath 维护着一份手工清单，模块前缀大多不在其中，
+// /dorm/{typo} 会返回 200 + SPA HTML。
+func TestNoRouteUnderModulePrefixStaysAPI(t *testing.T) {
+	engine := newTestEngineWith(t, "<html>admin</html>", []Registrant{
+		func(r gin.IRouter) {
+			r.GET("/dorm/buildings", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
+		},
+	})
+
+	for _, path := range []string{"/dorm/buldings", "/dorm/buildings/extra"} {
+		rec := doGet(engine, path)
+		require.Equal(t, http.StatusNotFound, rec.Code, "%s 应为 404", path)
+		require.JSONEq(t, `{"code":404,"errorCode":"NOT_FOUND","message":"接口不存在"}`, rec.Body.String())
+	}
+
+	require.Equal(t, http.StatusOK, doGet(engine, "/dorm/buildings").Code, "已注册路由不受影响")
+	// 裸前缀无路由注册，是前端入口形态（如 /admin），不得被当成 API。
+	for _, path := range []string{"/portal/page", "/", "/dorm", "/admin"} {
+		require.Equal(t, http.StatusOK, doGet(engine, path).Code, "%s 应回落 SPA", path)
+	}
+}
+
+// TestAPIPathMatcher 前缀归属判定：子路径+已注册首段才算 API。
+func TestAPIPathMatcher(t *testing.T) {
+	matcher := newAPIPathMatcher(gin.RoutesInfo{
+		{Method: http.MethodGet, Path: "/dorm/buildings"},
+		{Method: http.MethodGet, Path: "/admin/calendar"},
+		{Method: http.MethodGet, Path: "/status"},
+	})
+
+	for path, want := range map[string]bool{
+		"/dorm/buldings":        true,
+		"/dorm/buildings/extra": true,
+		"/admin/calendar/x":     true,
+		"/admin":                false, // 裸前缀 → SPA 入口
+		"/admin/":               false,
+		"/dorm":                 false,
+		"/status":               false, // 裸路径不会进 NoRoute，判定为 false 不影响实际路由
+		"/api/anything":         true,  // 非模块化 API 前缀
+		"/portal/page":          false,
+		"":                      false,
+		"/":                     false,
+	} {
+		require.Equal(t, want, matcher.matches(path), "path=%q", path)
+	}
 }
 
 // TestNoRouteAPIStaysUniformEnvelope 未匹配的 API 路径仍走统一错误信封。

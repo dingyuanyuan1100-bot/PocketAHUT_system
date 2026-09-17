@@ -30,7 +30,7 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 		Queue:              queue,
 	})
 
-	return []router.Registrant{schedulerIF.Provide(taskConfigSvc)}
+	return []router.Registrant{schedulerIF.RegisterRoutes(schedulerIF.NewHandler(taskConfigSvc))}
 }
 
 // startScheduler 构造并启动调度器，返回可注入 TaskConfigService 的队列能力。

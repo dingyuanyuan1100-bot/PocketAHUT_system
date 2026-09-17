@@ -111,18 +111,6 @@ func GetBuildings(xiaoqu string) []BuildingItem {
 	return items
 }
 
-// ValidCampus 检查校区代码是否有效。
-func ValidCampus(xiaoqu string) bool {
-	_, ok := buildingsIndex[xiaoqu]
-	return ok
-}
-
-// ValidBuilding 检查某校区下是否有该楼栋。
-func ValidBuilding(xiaoqu, ldID string) bool {
-	_, ok := buildingsIndex[xiaoqu][ldID]
-	return ok
-}
-
 // GetBuildingShortCode 获取楼栋的洗衣系统简编码。
 func GetBuildingShortCode(xiaoqu, ldID string) (string, bool) {
 	b, ok := buildingsIndex[xiaoqu][ldID]
@@ -130,13 +118,4 @@ func GetBuildingShortCode(xiaoqu, ldID string) (string, bool) {
 		return "", false
 	}
 	return b.ShortCode, true
-}
-
-// GetBuildingName 获取楼栋名称。
-func GetBuildingName(xiaoqu, ldID string) (string, bool) {
-	b, ok := buildingsIndex[xiaoqu][ldID]
-	if !ok {
-		return "", false
-	}
-	return b.LdName, true
 }

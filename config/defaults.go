@@ -169,6 +169,10 @@ func normalizeStringFields(cfg *Config) {
 	cfg.Database.SysPasswordEncryptKey = strings.TrimSpace(cfg.Database.SysPasswordEncryptKey)
 	cfg.WeChat.AppID = strings.TrimSpace(cfg.WeChat.AppID)
 	cfg.WeChat.AppSecret = strings.TrimSpace(cfg.WeChat.AppSecret)
+	cfg.Dpai.BaseURL = strings.TrimRight(strings.TrimSpace(cfg.Dpai.BaseURL), "/")
+	cfg.Dpai.AccessToken = strings.TrimSpace(cfg.Dpai.AccessToken)
+	cfg.Dpai.AppID = strings.TrimSpace(cfg.Dpai.AppID)
+	cfg.Dpai.SystemPrompt = strings.TrimSpace(cfg.Dpai.SystemPrompt)
 	cfg.Redis.ConnString = strings.TrimSpace(cfg.Redis.ConnString)
 	cfg.Client.HTTPProxy = strings.TrimSpace(cfg.Client.HTTPProxy)
 }

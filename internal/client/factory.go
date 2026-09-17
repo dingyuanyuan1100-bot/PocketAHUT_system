@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/vpncas/cas"
 	"github.com/domye/campus/pkg/mail"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
@@ -72,8 +73,19 @@ func (f *ClientFactory) NewWiseClient() WiseClient {
 	return NewWiseClient(f.SharedTransport())
 }
 
-func (f *ClientFactory) NewElectricityClient(credStore extSysUserCache.SysCredentialRepoInterface, vpnCreds VpnCredResolver, casLoginer cas.CASLoginer) ElectricityClient {
-	return NewElectricityClient(f.SharedTransport(), credStore, vpnCreds, casLoginer, f.proxyURL)
+// NewDpaiClient 创建安工小智（dpai）客户端。
+func (f *ClientFactory) NewDpaiClient(baseURL, accessToken, appID string) *DpaiClient {
+	return NewDpaiClient(f.SharedTransport(), f.proxyURL, baseURL, accessToken, appID)
+}
+
+func (f *ClientFactory) NewElectricityClient(credStore extSysUserCache.SysCredentialRepoInterface, resolver *credential.Resolver, casLoginer cas.CASLoginer) ElectricityClient {
+	return NewElectricityClient(ElectricityOptions{
+		Transport: f.SharedTransport(),
+		ProxyURL:  f.proxyURL,
+		Resolver:  resolver,
+		Tokens:    extSysUserCache.TokenRepo{Inner: credStore},
+		CAS:       casLoginer,
+	})
 }
 
 func (f *ClientFactory) MailClient() mail.Gateway {

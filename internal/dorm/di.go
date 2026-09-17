@@ -9,5 +9,5 @@ import (
 type Module struct{}
 
 func (m Module) Register(ctx *di.Context) []router.Registrant {
-	return []router.Registrant{dormIF.Provide(ctx.Services.DormSvc)}
+	return []router.Registrant{dormIF.RegisterRoutes(dormIF.NewHandler(ctx.Services.DormSvc))}
 }
