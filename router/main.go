@@ -6,15 +6,14 @@ import (
 
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-contrib/static"
 	"github.com/gin-gonic/gin"
 	"github.com/leehainuo/coco"
 )
 
-// SetRouter 注册全局路由。
-func SetRouter(router *gin.Engine, registrants []Registrant, adminFS *httputil.CompressedEmbedFS, statusFS *httputil.CompressedEmbedFS) {
+// SetRouter 注册全局路由。admin/status 为内嵌前端产物视图。
+func SetRouter(router *gin.Engine, registrants []Registrant, admin, status *Frontend) {
 	// 最先注册：内部构建产物（内容哈希文件名）加长缓存，覆盖后续注册的全部路由与 NoRoute。
 	router.Use(cacheImmutableAssets())
 
@@ -27,12 +26,12 @@ func SetRouter(router *gin.Engine, registrants []Registrant, adminFS *httputil.C
 	router.GET("/docs/*any", gin.WrapH(docsRouter))
 
 	// /status 公开监控页面
-	statusIndexPage := statusFS.GetIndexPage()
+	statusIndexPage := status.IndexPage()
 	router.GET("/status", func(c *gin.Context) {
 		c.Header("Cache-Control", "no-cache")
 		c.Data(http.StatusOK, "text/html; charset=utf-8", statusIndexPage)
 	})
-	router.StaticFS("/status/", statusFS)
+	router.StaticFS("/status/", status)
 
 	// 业务路由 — 逐模块注册
 	for _, reg := range registrants {
@@ -40,13 +39,13 @@ func SetRouter(router *gin.Engine, registrants []Registrant, adminFS *httputil.C
 	}
 
 	// 管理后台 SPA
-	adminIndexPage := adminFS.GetIndexPage()
+	adminIndexPage := admin.IndexPage()
 
 	// NoRoute 不在任何路由组内，没有组级限流；不在此处兜底则未认证的
 	// /api/* 探测可以无限制造新 path（每个 path 都会在错误聚合缓存里占一个条目）。
 	noRouteLimiter := middleware.PublicRateLimit()
 
-	router.Use(static.Serve("/", adminFS))
+	router.Use(static.Serve("/", admin))
 	router.NoRoute(func(c *gin.Context) {
 		// API 路径及独立页面不走 SPA fallback
 		if isAPIPath(c.Request.RequestURI) {

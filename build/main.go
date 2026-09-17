@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"compress/gzip"
 	"fmt"
 	"io"
 	"os"
@@ -61,6 +60,7 @@ var releasePlatforms = []targetPlatform{
 }
 
 // main 解析构建目标并分发到对应的构建任务。
+//
 //nolint:cyclop,funlen // CLI 子命令分发表：复杂度与语句数都等于子命令数量，改写为 map 会让 help/default 等异构分支变得不直观。
 func main() {
 	if len(os.Args) < 2 {
@@ -193,20 +193,15 @@ func depsStatus() error {
 	return runCmd("pnpm", "--dir", statusDir, "install")
 }
 
-// adminBuild 构建管理后台前端静态资源并压缩。
+// adminBuild 构建管理后台前端静态资源。
+// 不再预压缩：产物由 embed 原样带上，运行时压缩交给全局 Gzip 中间件。
 func adminBuild() error {
-	if err := runCmd("pnpm", "--dir", adminDir, "build"); err != nil {
-		return err
-	}
-	return compressDist(adminDistDir)
+	return runCmd("pnpm", "--dir", adminDir, "build")
 }
 
-// statusBuild 构建状态监控前端静态资源并压缩。
+// statusBuild 构建状态监控前端静态资源（同上，不预压缩）。
 func statusBuild() error {
-	if err := runCmd("pnpm", "--dir", statusDir, "build"); err != nil {
-		return err
-	}
-	return compressDist(statusDistDir)
+	return runCmd("pnpm", "--dir", statusDir, "build")
 }
 
 // buildFrontends 构建两个前端静态资源。
@@ -382,74 +377,6 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	return out.Close()
-}
-
-// compressDist 将目录下所有非 .gz/.html 文件 gzip 压缩并替换原文件。
-func compressDist(dir string) error {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return fmt.Errorf("read dist dir %s: %w", dir, err)
-	}
-
-	for _, entry := range entries {
-		path := filepath.Join(dir, entry.Name())
-		if entry.IsDir() {
-			// 递归处理子目录（如 assets/）
-			if err := compressDist(path); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := compressFile(path); err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-// compressFile gzip 压缩单个文件并替换原文件；.gz 与 .html 跳过。
-func compressFile(srcPath string) error {
-	if strings.HasSuffix(srcPath, ".gz") || strings.HasSuffix(srcPath, ".html") {
-		return nil
-	}
-
-	gzPath := srcPath + ".gz"
-
-	src, err := os.Open(srcPath)
-	if err != nil {
-		return fmt.Errorf("open %s: %w", srcPath, err)
-	}
-
-	gzFile, err := os.Create(gzPath)
-	if err != nil {
-		src.Close()
-		return fmt.Errorf("create %s: %w", gzPath, err)
-	}
-
-	gw := gzip.NewWriter(gzFile)
-	gw.Name = filepath.Base(srcPath)
-
-	if _, err := io.Copy(gw, src); err != nil {
-		src.Close()
-		gzFile.Close()
-		return fmt.Errorf("compress %s: %w", srcPath, err)
-	}
-
-	src.Close()
-	gw.Close()
-	gzFile.Close()
-
-	// 压缩成功后删除原始文件
-	if err := os.Remove(srcPath); err != nil {
-		return fmt.Errorf("remove original %s: %w", srcPath, err)
-	}
-
-	fmt.Printf("  ✓ compressed %s\n", srcPath)
-	return nil
 }
 
 // isRaceBuildFailure 判断输出是否指示 -race 构建失败（而非测试失败/data race）。

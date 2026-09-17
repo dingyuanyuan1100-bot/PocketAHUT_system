@@ -23,7 +23,6 @@ import (
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/gopool"
-	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/response"
 	"github.com/domye/campus/router"
@@ -203,16 +202,16 @@ func closeClientFactory(factory *client.ClientFactory) {
 
 // mountFrontends 挂载 admin/status 内嵌前端资源，并注册全部业务路由。
 func mountFrontends(server *gin.Engine, app *di.Result) error {
-	adminFS, err := httputil.NewCompressedEmbedFS(assets.AdminBuildFS, "web/admin/dist")
+	admin, err := router.NewFrontend(assets.AdminBuildFS, "web/admin/dist")
 	if err != nil {
-		return fmt.Errorf("初始化 admin 前端文件系统失败: %w", err)
+		return fmt.Errorf("初始化 admin 前端资源失败: %w", err)
 	}
-	statusFS, err := httputil.NewCompressedEmbedFS(assets.StatusBuildFS, "web/status/dist")
+	status, err := router.NewFrontend(assets.StatusBuildFS, "web/status/dist")
 	if err != nil {
-		return fmt.Errorf("初始化 status 前端文件系统失败: %w", err)
+		return fmt.Errorf("初始化 status 前端资源失败: %w", err)
 	}
 
-	router.SetRouter(server, app.Registrants, adminFS, statusFS)
+	router.SetRouter(server, app.Registrants, admin, status)
 	return nil
 }
 

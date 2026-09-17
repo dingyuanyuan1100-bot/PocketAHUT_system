@@ -8,7 +8,6 @@ import (
 	"testing/fstest"
 
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/pkg/httputil"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -20,13 +19,13 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func newTestFrontendFS(t *testing.T, index string) *httputil.CompressedEmbedFS {
+func newTestFrontendFS(t *testing.T, index string) *Frontend {
 	t.Helper()
-	fs, err := httputil.NewCompressedEmbedFS(fstest.MapFS{
+	frontend, err := NewFrontend(fstest.MapFS{
 		"dist/index.html": &fstest.MapFile{Data: []byte(index)},
 	}, "dist")
 	require.NoError(t, err)
-	return fs
+	return frontend
 }
 
 // newTestEngine 组装带 NoRoute 兜底的引擎。
@@ -100,14 +99,14 @@ func TestImmutableAssetPathDetection(t *testing.T) {
 // TestAssetResponsesAreCacheable 构建产物响应带 immutable 长缓存头。
 // 回归：此前 /assets/* 无任何 Cache-Control，浏览器每次都重新下载。
 func TestAssetResponsesAreCacheable(t *testing.T) {
-	fs, err := httputil.NewCompressedEmbedFS(fstest.MapFS{
+	admin, err := NewFrontend(fstest.MapFS{
 		"dist/index.html":           &fstest.MapFile{Data: []byte("<html>admin</html>")},
 		"dist/assets/app-abc123.js": &fstest.MapFile{Data: []byte("console.log(1)")},
 	}, "dist")
 	require.NoError(t, err)
 
 	engine := gin.New()
-	SetRouter(engine, nil, fs, newTestFrontendFS(t, "<html>status</html>"))
+	SetRouter(engine, nil, admin, newTestFrontendFS(t, "<html>status</html>"))
 
 	rec := doGet(engine, "/assets/app-abc123.js")
 	require.Equal(t, http.StatusOK, rec.Code)
