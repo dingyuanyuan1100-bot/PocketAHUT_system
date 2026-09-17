@@ -13,7 +13,7 @@ import (
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/dbutil"
@@ -362,7 +362,7 @@ var _ jwxtCache.JwxtCacheRepoInterface = (*stubJwxtCache)(nil)
 
 // newDirectService 构造直连模式 Service（vpnSession=nil）。
 func newDirectService(g *stubJwxtGateway, repo *stubExtUserRepo, cred *stubSysCredRepo, cache *stubJwxtCache) *Service {
-	return NewService(g, nil, nil, nil, credential.NewResolver(repo), cred, cache, false, shared.NewRecorder())
+	return NewService(g, nil, nil, nil, credential.NewResolver(repo), cred, cache, false, oplog.NewRecorder())
 }
 
 // TestJwxtRequest_NotBound 未绑定教务时 JwxtRequest 返回 NOT_BOUND。
@@ -416,7 +416,7 @@ func TestJwxtRequest_VpnEnabledDispatch(t *testing.T) {
 		UserID: "u1", SysCode: extSysUserCache.VpnCasSysCode,
 		Username: "20260001", Password: encryptPwd(t, "vpnpass"),
 	})
-	svc := NewService(g, vpn, NewJwxtAdapter(vpn), nil, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, false, shared.NewRecorder())
+	svc := NewService(g, vpn, NewJwxtAdapter(vpn), nil, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
 
 	body, err := svc.JwxtRequest(context.Background(), "u1", "GET", "xskb/xskb_list.do", map[string]string{"xnxqid": "2026-2027-1"})
 	require.NoError(t, err)
@@ -439,7 +439,7 @@ func TestJwxtRequest_ForceVpn(t *testing.T) {
 		UserID: "u1", SysCode: extSysUserCache.VpnCasSysCode,
 		Username: "vpn1", Password: encryptPwd(t, "vpnpass"),
 	})
-	svc := NewService(g, vpn, NewJwxtAdapter(vpn), nil, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, true, shared.NewRecorder())
+	svc := NewService(g, vpn, NewJwxtAdapter(vpn), nil, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, true, oplog.NewRecorder())
 
 	body, err := svc.JwxtRequest(context.Background(), "u1", "GET", "dzqd/cjpmzmdy.do", map[string]string{"dyz": "0"})
 	require.NoError(t, err)
@@ -664,7 +664,7 @@ func TestJwxtRequestViaVPNWithUser_ResolveVPNCreds(t *testing.T) {
 		UserID: "u1", SysCode: extSysUserCache.VpnCasSysCode,
 		Username: "20260001", Password: encryptPwd(t, "vpnpass"),
 	})
-	svc := NewService(g, vpn, NewJwxtAdapter(vpn), nil, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, false, shared.NewRecorder())
+	svc := NewService(g, vpn, NewJwxtAdapter(vpn), nil, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
 
 	body, err := svc.JwxtRequest(context.Background(), "u1", "GET", "dzqd/cjpmzmdy.do", map[string]string{"dyz": "0"})
 	require.NoError(t, err)
@@ -680,7 +680,7 @@ func TestJwxtRequestViaVPN_VpnNotBound(t *testing.T) {
 	g := &stubJwxtGateway{}
 	vpn := &stubVpnSessionManager{}
 	repo := newStubExtUserRepo()
-	svc := NewService(g, vpn, nil, nil, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, true, shared.NewRecorder())
+	svc := NewService(g, vpn, nil, nil, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, true, oplog.NewRecorder())
 
 	_, err := svc.JwxtRequest(context.Background(), "u1", "GET", "xskb/xskb_list.do", nil)
 	var appErr *apperror.AppError
@@ -699,7 +699,7 @@ func TestJwxtRequestViaVPN_ProxyError(t *testing.T) {
 		UserID: "u1", SysCode: extSysUserCache.VpnCasSysCode,
 		Username: "vpn1", Password: encryptPwd(t, "vpnpass"),
 	})
-	svc := NewService(g, vpn, NewJwxtAdapter(vpn), nil, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, true, shared.NewRecorder())
+	svc := NewService(g, vpn, NewJwxtAdapter(vpn), nil, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, true, oplog.NewRecorder())
 
 	_, err := svc.JwxtRequest(context.Background(), "u1", "GET", "xskb/xskb_list.do", nil)
 	require.EqualError(t, err, "vpn upstream error")
@@ -726,7 +726,7 @@ func TestJwxtRequestViaVPN_FormFallbackPrefersJwxtCreds(t *testing.T) {
 		Username: "20260001", Password: encryptPwd(t, "jwxtpass"),
 	})
 	svc := NewService(&stubJwxtGateway{}, vpn, NewJwxtAdapter(vpn), nil,
-		credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, true, shared.NewRecorder())
+		credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, true, oplog.NewRecorder())
 
 	body, err := svc.JwxtRequest(context.Background(), "u1", "GET", "xskb/xskb_list.do", nil)
 	require.NoError(t, err)
@@ -749,7 +749,7 @@ func TestJwxtRequestViaVPN_FormFallbackUsesVpnCredsWhenJwxtUnbound(t *testing.T)
 		Username: "20260001", Password: encryptPwd(t, "vpnpass"),
 	})
 	svc := NewService(&stubJwxtGateway{}, vpn, NewJwxtAdapter(vpn), nil,
-		credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, true, shared.NewRecorder())
+		credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, true, oplog.NewRecorder())
 
 	body, err := svc.JwxtRequest(context.Background(), "u1", "GET", "xskb/xskb_list.do", nil)
 	require.NoError(t, err)

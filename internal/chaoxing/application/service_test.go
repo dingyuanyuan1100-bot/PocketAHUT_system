@@ -9,7 +9,7 @@ import (
 
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/credential"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/dbutil"
 	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
@@ -149,14 +149,12 @@ func (s *stubSysCredRepo) Set(_ context.Context, userID, sysCode, token string) 
 
 func (s *stubSysCredRepo) Delete(context.Context, string, string) error { return nil }
 
-
-
 var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 
 // ---------- Helpers ----------
 
 func newChaoxingService(gw Gateway, userRepo *stubExtUserRepo, credRepo *stubSysCredRepo) *Service {
-	return NewService(gw, credRepo, credential.NewResolver(userRepo), shared.NewRecorder())
+	return NewService(gw, credRepo, credential.NewResolver(userRepo), oplog.NewRecorder())
 }
 
 func boundChaoxingUser(t *testing.T) *extSysUserDB.SysUser {

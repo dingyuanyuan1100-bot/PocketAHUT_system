@@ -15,7 +15,7 @@ import (
 	"github.com/domye/campus/internal/credential"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/dbutil"
@@ -31,10 +31,10 @@ import (
 // TestMain 初始化测试配置：加解密子系统密码与路由中间件均依赖 config。
 func TestMain(m *testing.M) {
 	config.SetForTesting(config.Config{
-		App:         config.AppConfig{ConfigVersion: "test", GinMode: gin.TestMode, LogDir: "./logs"},
-		Auth:        config.AuthConfig{JWTSecret: "test-secret", AdminSecret: "test-admin"},
-		Database:    config.DatabaseConfig{DSN: "test-dsn", SysPasswordEncryptKey: "test-dorm-key"},
-		Dorm:        config.DormConfig{TaskID: "task-1"},
+		App:      config.AppConfig{ConfigVersion: "test", GinMode: gin.TestMode, LogDir: "./logs"},
+		Auth:     config.AuthConfig{JWTSecret: "test-secret", AdminSecret: "test-admin"},
+		Database: config.DatabaseConfig{DSN: "test-dsn", SysPasswordEncryptKey: "test-dorm-key"},
+		Dorm:     config.DormConfig{TaskID: "task-1"},
 	})
 	os.Exit(m.Run())
 }
@@ -52,10 +52,10 @@ func encryptPwd(t *testing.T, plain string) string {
 // stubRecorder 记录登录日志的 Recorder 替身。仅串行使用。
 type stubRecorder struct{}
 
-func (r *stubRecorder) RecordLogin(p *shared.LoginParams) {}
-func (r *stubRecorder) RecordOp(p *shared.OpParams)       {}
+func (r *stubRecorder) RecordLogin(p *oplog.LoginParams) {}
+func (r *stubRecorder) RecordOp(p *oplog.OpParams)       {}
 
-var _ shared.Recorder = (*stubRecorder)(nil)
+var _ oplog.Recorder = (*stubRecorder)(nil)
 
 // stubDormGateway 可配置的晚寝网关替身。
 type stubDormGateway struct {

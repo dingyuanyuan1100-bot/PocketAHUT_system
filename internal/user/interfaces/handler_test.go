@@ -13,11 +13,11 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/internal/mail"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	userApp "github.com/domye/campus/internal/user/application"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/dbutil"
 	pkgmail "github.com/domye/campus/pkg/mail"
 	"github.com/domye/campus/pkg/password"
 	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
@@ -41,10 +41,10 @@ func TestMain(m *testing.M) {
 // stubRecorder 记录登录/操作日志的 Recorder 替身（串行使用，无锁）。
 type stubRecorder struct{}
 
-func (r *stubRecorder) RecordLogin(*shared.LoginParams) {}
-func (r *stubRecorder) RecordOp(*shared.OpParams)       {}
+func (r *stubRecorder) RecordLogin(*oplog.LoginParams) {}
+func (r *stubRecorder) RecordOp(*oplog.OpParams)       {}
 
-var _ shared.Recorder = (*stubRecorder)(nil)
+var _ oplog.Recorder = (*stubRecorder)(nil)
 
 // stubUserRepo 可编程行为的用户仓储替身；未设置的钩子返回零值，不触碰真实 DB。
 type stubUserRepo struct {

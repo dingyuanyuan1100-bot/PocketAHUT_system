@@ -6,8 +6,8 @@ import (
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/credential"
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
-	"github.com/domye/campus/internal/shared"
-	sharedDomain "github.com/domye/campus/internal/shared/domain"
+	"github.com/domye/campus/internal/shared/campus"
+	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/session"
 	dormDB "github.com/domye/campus/storage/database/dorm"
@@ -32,7 +32,7 @@ const notBoundDorm = "未绑定晚寝系统"
 type Service struct {
 	cfg         *config.Config
 	dormGateway DormGateway
-	recorder    shared.Recorder
+	recorder    oplog.Recorder
 	dormRepo    dormDB.DormRepoInterface
 	dorm        *credential.BoundSystem
 }
@@ -52,7 +52,7 @@ func loginDorm(ctx context.Context, gateway DormGateway, credResolver *credentia
 }
 
 // NewService 创建宿舍领域服务
-func NewService(cfg *config.Config, gateway DormGateway, recorder shared.Recorder, dormRepo dormDB.DormRepoInterface, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
+func NewService(cfg *config.Config, gateway DormGateway, recorder oplog.Recorder, dormRepo dormDB.DormRepoInterface, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
 	// 凭证管理：token 为按 sysCode 存取的 refresh_token；登录仅在缓存 miss / force 时发生。
 	sys := credential.NewBoundSystem(credResolver, extSysUserCache.TokenRepo{Inner: sysCredRepo},
 		extSysUserCache.DormSysCode, notBoundDorm,
@@ -69,6 +69,6 @@ func NewService(cfg *config.Config, gateway DormGateway, recorder shared.Recorde
 }
 
 // GetBuildings 获取楼栋列表（本地硬编码数据）
-func (s *Service) GetBuildings(xiaoqu string) []sharedDomain.BuildingItem {
-	return sharedDomain.GetBuildings(xiaoqu)
+func (s *Service) GetBuildings(xiaoqu string) []campus.BuildingItem {
+	return campus.GetBuildings(xiaoqu)
 }

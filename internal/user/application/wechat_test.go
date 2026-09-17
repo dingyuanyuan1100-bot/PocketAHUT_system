@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -42,7 +42,7 @@ func TestWeChatLoginExistingUser(t *testing.T) {
 
 		lg := recorder.lastLogin()
 		require.NotNil(t, lg)
-		require.Equal(t, shared.LoginTypeWeChat, lg.LoginType)
+		require.Equal(t, oplog.LoginTypeWeChat, lg.LoginType)
 		require.Equal(t, 1, lg.Success)
 	})
 }
@@ -70,7 +70,7 @@ func TestWeChatLoginAutoRegister(t *testing.T) {
 
 		lg := recorder.lastLogin()
 		require.NotNil(t, lg)
-		require.Equal(t, shared.LoginTypeRegister, lg.LoginType)
+		require.Equal(t, oplog.LoginTypeRegister, lg.LoginType)
 	})
 }
 

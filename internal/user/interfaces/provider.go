@@ -2,7 +2,7 @@ package interfaces
 
 import (
 	"github.com/domye/campus/internal/mail"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/internal/user/application"
 	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/gopool"
@@ -13,7 +13,7 @@ import (
 
 // ProvideDeps 聚合 user 模块 Provide 所需的所有依赖。
 type ProvideDeps struct {
-	Recorder           shared.Recorder
+	Recorder           oplog.Recorder
 	MailSvc            *mail.Service
 	Binders            map[string]domain.SystemBinder
 	Shutdown           chan struct{}

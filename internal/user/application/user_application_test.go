@@ -8,7 +8,7 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/mail"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	pkgmail "github.com/domye/campus/pkg/mail"
 	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 	userDB "github.com/domye/campus/storage/database/user"
@@ -22,15 +22,15 @@ import (
 
 // stubRecorder 记录登录/操作日志调用的 Recorder 替身。仅串行使用（无锁，勿在并发用例中调用）。
 type stubRecorder struct {
-	loginCalls []shared.LoginParams
-	opCalls    []shared.OpParams
+	loginCalls []oplog.LoginParams
+	opCalls    []oplog.OpParams
 }
 
-func (r *stubRecorder) RecordLogin(p *shared.LoginParams) { r.loginCalls = append(r.loginCalls, *p) }
-func (r *stubRecorder) RecordOp(p *shared.OpParams)       { r.opCalls = append(r.opCalls, *p) }
+func (r *stubRecorder) RecordLogin(p *oplog.LoginParams) { r.loginCalls = append(r.loginCalls, *p) }
+func (r *stubRecorder) RecordOp(p *oplog.OpParams)       { r.opCalls = append(r.opCalls, *p) }
 
 // lastLogin 返回最近一次登录日志，无则返回 nil。
-func (r *stubRecorder) lastLogin() *shared.LoginParams {
+func (r *stubRecorder) lastLogin() *oplog.LoginParams {
 	if len(r.loginCalls) == 0 {
 		return nil
 	}

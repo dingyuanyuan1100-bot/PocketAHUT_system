@@ -1,4 +1,4 @@
-package domain
+package campus
 
 // 校区代码常量
 const (

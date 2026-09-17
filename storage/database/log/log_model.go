@@ -1,24 +1,24 @@
 // Package log 定义登录/操作日志的持久化模型。
-// 登录类型枚举的唯一数据源在 internal/shared（Recorder），此处不重复定义，
-// 避免与 shared.LoginType 数值漂移（曾出现 type=8 同时表示邮箱登录与学习通登录）。
+// 登录类型枚举的唯一数据源在 internal/shared/oplog（Recorder），此处不重复定义，
+// 避免与 oplog.LoginType 数值漂移（曾出现 type=8 同时表示邮箱登录与学习通登录）。
 package log
 
 import (
 	"time"
 
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 )
 
 type LoginLog struct {
-	ID         int64            `gorm:"primaryKey;autoIncrement"`
-	UserID     string           `gorm:"index:idx_login_user;size:32;not null"`
-	Username   string           `gorm:"size:64;not null"`
-	IP         string           `gorm:"size:45;not null"`
-	UserAgent  string           `gorm:"size:512;not null;default:''"`
-	Type       shared.LoginType `gorm:"index;not null;default:0"` // 登录类型
-	Success    int              `gorm:"index;not null"`           // 1-成功 0-失败（不用 default）
-	FailReason *string          `gorm:"size:128"`
-	CreatedAt  time.Time        `gorm:"index:idx_login_created;not null;autoCreateTime"`
+	ID         int64           `gorm:"primaryKey;autoIncrement"`
+	UserID     string          `gorm:"index:idx_login_user;size:32;not null"`
+	Username   string          `gorm:"size:64;not null"`
+	IP         string          `gorm:"size:45;not null"`
+	UserAgent  string          `gorm:"size:512;not null;default:''"`
+	Type       oplog.LoginType `gorm:"index;not null;default:0"` // 登录类型
+	Success    int             `gorm:"index;not null"`           // 1-成功 0-失败（不用 default）
+	FailReason *string         `gorm:"size:128"`
+	CreatedAt  time.Time       `gorm:"index:idx_login_created;not null;autoCreateTime"`
 }
 
 // ---------- 操作日志（统一记录关键操作，含成功/失败和请求内容） ----------

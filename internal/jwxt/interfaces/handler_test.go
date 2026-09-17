@@ -15,7 +15,7 @@ import (
 	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/jwxt/application"
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/middleware"
 	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
@@ -331,7 +331,7 @@ func newJwxtHandler(gateway *stubJwxtGateway, repo *stubExtUserRepo, cache *stub
 	if len(opts) > 0 {
 		appAdapter = opts[0]
 	}
-	svc := application.NewService(gateway, vpn, &stubVpnLoginAdapter{}, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), cache, false, shared.NewRecorder())
+	svc := application.NewService(gateway, vpn, &stubVpnLoginAdapter{}, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), cache, false, oplog.NewRecorder())
 	return NewHandler(svc)
 }
 

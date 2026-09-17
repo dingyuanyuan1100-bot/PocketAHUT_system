@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/internal/status/domain"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/logger"
@@ -128,7 +128,7 @@ func (s *Service) doCleanup() {
 
 	// 监控错误保留 7 天
 	monitorCutoff := time.Now().AddDate(0, 0, -7)
-	if err := s.logRepo.BatchDeleteByType(ctx, "operation_logs", shared.LogTypeMonitorError, monitorCutoff); err != nil {
+	if err := s.logRepo.BatchDeleteByType(ctx, "operation_logs", oplog.LogTypeMonitorError, monitorCutoff); err != nil {
 		logger.SysError("清理监控错误日志失败: " + err.Error())
 	}
 }

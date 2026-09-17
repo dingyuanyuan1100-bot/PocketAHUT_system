@@ -11,7 +11,7 @@ import (
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/credential"
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/operationoutcome"
@@ -43,14 +43,14 @@ func encryptPwd(t *testing.T, plain string) string {
 
 // stubRecorder 记录登录日志的 Recorder 替身。仅串行使用。
 type stubRecorder struct {
-	loginCalls []shared.LoginParams
+	loginCalls []oplog.LoginParams
 }
 
-func (r *stubRecorder) RecordLogin(p *shared.LoginParams) { r.loginCalls = append(r.loginCalls, *p) }
-func (r *stubRecorder) RecordOp(p *shared.OpParams)       {}
+func (r *stubRecorder) RecordLogin(p *oplog.LoginParams) { r.loginCalls = append(r.loginCalls, *p) }
+func (r *stubRecorder) RecordOp(p *oplog.OpParams)       {}
 
 // lastLogin 返回最近一次登录日志，无则返回 nil。
-func (r *stubRecorder) lastLogin() *shared.LoginParams {
+func (r *stubRecorder) lastLogin() *oplog.LoginParams {
 	if len(r.loginCalls) == 0 {
 		return nil
 	}
@@ -200,7 +200,7 @@ func TestBindDormSuccess(t *testing.T) {
 	log := recorder.lastLogin()
 	require.NotNil(t, log)
 	assert.Equal(t, 1, log.Success)
-	assert.Equal(t, shared.LoginTypeDorm, log.LoginType)
+	assert.Equal(t, oplog.LoginTypeDorm, log.LoginType)
 	assert.Equal(t, int64(1), extRepo.upsertCalls.Load())
 	assert.Equal(t, int64(1), sysCred.setCalls.Load())
 }

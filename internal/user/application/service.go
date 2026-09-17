@@ -2,7 +2,7 @@ package application
 
 import (
 	"github.com/domye/campus/internal/mail"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/strutil"
 	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
@@ -13,7 +13,7 @@ import (
 
 // ServiceDeps 聚合 user Service 所有依赖。
 type ServiceDeps struct {
-	Recorder           shared.Recorder
+	Recorder           oplog.Recorder
 	MailSvc            *mail.Service
 	UserRepo           userDB.UserRepoInterface
 	UserSessionRepo    userDB.UserSessionRepoInterface
@@ -24,7 +24,7 @@ type ServiceDeps struct {
 
 // Service provides all user-domain business logic.
 type Service struct {
-	recorder           shared.Recorder
+	recorder           oplog.Recorder
 	mailSvc            *mail.Service
 	userRepo           userDB.UserRepoInterface
 	userSessionRepo    userDB.UserSessionRepoInterface

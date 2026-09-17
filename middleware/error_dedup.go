@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/gopool"
@@ -263,15 +263,15 @@ func extractErrorCode(c *gin.Context, statusCode int) string {
 // errorClassLogTypes 错误分类 → 操作日志类型的映射表。
 // 新增错误分类时只需在此补一行，无需改动投影函数。
 var errorClassLogTypes = map[apperror.ErrorClass]int{
-	apperror.ErrorClassAuth:       shared.LogTypeAuthError,
-	apperror.ErrorClassParam:      shared.LogTypeParamError,
-	apperror.ErrorClassNotFound:   shared.LogTypeNotFoundError,
-	apperror.ErrorClassRateLimit:  shared.LogTypeRateLimitError,
-	apperror.ErrorClassBind:       shared.LogTypeBindError,
-	apperror.ErrorClassVerifyCode: shared.LogTypeVerifyCodeError,
-	apperror.ErrorClassUpstream:   shared.LogTypeUpstreamError,
-	apperror.ErrorClassInternal:   shared.LogTypeInternalError,
-	apperror.ErrorClassMonitor:    shared.LogTypeMonitorError,
+	apperror.ErrorClassAuth:       oplog.LogTypeAuthError,
+	apperror.ErrorClassParam:      oplog.LogTypeParamError,
+	apperror.ErrorClassNotFound:   oplog.LogTypeNotFoundError,
+	apperror.ErrorClassRateLimit:  oplog.LogTypeRateLimitError,
+	apperror.ErrorClassBind:       oplog.LogTypeBindError,
+	apperror.ErrorClassVerifyCode: oplog.LogTypeVerifyCodeError,
+	apperror.ErrorClassUpstream:   oplog.LogTypeUpstreamError,
+	apperror.ErrorClassInternal:   oplog.LogTypeInternalError,
+	apperror.ErrorClassMonitor:    oplog.LogTypeMonitorError,
 }
 
 // skipLogClasses 不进入监控错误日志的错误分类：登录/认证、绑定、验证码失败都是
@@ -292,7 +292,7 @@ func shouldRecordError(code string) bool {
 func mapErrorCodeToLogType(code string) int {
 	logType, ok := errorClassLogTypes[apperror.Classify(apperror.ErrorCode(code))]
 	if !ok {
-		return shared.LogTypeMonitorError
+		return oplog.LogTypeMonitorError
 	}
 	return logType
 }

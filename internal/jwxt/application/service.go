@@ -6,7 +6,7 @@ import (
 
 	"github.com/domye/campus/internal/credential"
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/session"
@@ -47,7 +47,7 @@ type Service struct {
 	jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface
 	credMgr       *session.CredentialManager
 	forceVpn      bool
-	recorder      shared.Recorder
+	recorder      oplog.Recorder
 
 	tokenCache *ttlcache.Cache[string]
 	tokenGroup singleflight.Group
@@ -55,7 +55,7 @@ type Service struct {
 
 // NewService 新建教务系统服务
 // vpnSession 为 nil 时走直连，非 nil 时走 VPN 代理。
-func NewService(jwxtClient JwxtGateway, vpnSession vpncasApp.VpnSessionManager, vpnAdapter VpnAdapter, vpnAppAdapter VpnAppAdapter, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface, jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface, forceVpn bool, recorder shared.Recorder) *Service {
+func NewService(jwxtClient JwxtGateway, vpnSession vpncasApp.VpnSessionManager, vpnAdapter VpnAdapter, vpnAppAdapter VpnAppAdapter, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface, jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface, forceVpn bool, recorder oplog.Recorder) *Service {
 	credMgr := session.NewSysCredentialManager(extSysUserCache.JwxtSysCode, extSysUserCache.TokenRepo{Inner: sysCredRepo})
 	return &Service{
 		jwxtClient:    jwxtClient,

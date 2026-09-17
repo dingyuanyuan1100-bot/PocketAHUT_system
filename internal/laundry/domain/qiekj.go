@@ -3,7 +3,7 @@ package domain
 import (
 	"strings"
 
-	sharedDomain "github.com/domye/campus/internal/shared/domain"
+	"github.com/domye/campus/internal/shared/campus"
 )
 
 // ---------- qiekj 洗衣机数据源 ----------
@@ -43,7 +43,7 @@ const QiekjMachineTypeID = "c9892cb4-bd78-40f6-83c2-ba73383b090a"
 // qiekjShopScopes qiekj 片区 shopID → 覆盖楼栋 ID（从 reqable 实抓数据整理）。
 // 一个 shopID 是"片区"，覆盖多栋楼；一栋楼可同时属于多个片区（如 K 栋既有新机也有窗户侧机器）。
 var qiekjShopScopes = map[string]map[string][]string{
-	sharedDomain.CampusNewS: {
+	campus.CampusNewS: {
 		// G1 栋
 		"202605040008490000013837919062": {"20"},
 		// 新洗衣机大片区：K2/G2/H2/J1/J2/山上6/7号楼/G3/G4/L1/L2/K1/K3/A/B/C/D/F 栋
@@ -56,7 +56,7 @@ var qiekjShopScopes = map[string]map[string][]string{
 		// 研楼
 		"S201811111518320000094337": {"32", "33", "34"},
 	},
-	sharedDomain.CampusOldS: {
+	campus.CampusOldS: {
 		// 本部二号楼/三号楼
 		"202110311031530000044454824023": {"02", "03"},
 	},
@@ -91,12 +91,12 @@ func slicesContains(ss []string, target string) bool {
 
 // isShanShang 是否为山上楼（NewS 06/07 栋）
 func isShanShang(xiaoqu, ldID string) bool {
-	return xiaoqu == sharedDomain.CampusNewS && (ldID == "06" || ldID == "07")
+	return xiaoqu == campus.CampusNewS && (ldID == "06" || ldID == "07")
 }
 
 // isResearch 是否为研楼（NewS 32-39 栋）
 func isResearch(xiaoqu, ldID string) bool {
-	return xiaoqu == sharedDomain.CampusNewS && researchNoOf(ldID) != ""
+	return xiaoqu == campus.CampusNewS && researchNoOf(ldID) != ""
 }
 
 // researchNoOf 返回研楼编号（32→研5, 33→研6, ... 39→研4）
@@ -163,7 +163,7 @@ func MatchQiekjBuilding(name, xiaoqu, ldID string) bool {
 		no := extractBuildingNoAfter("研", name)
 		return no == researchNoOf(ldID)
 	default:
-		code, ok := sharedDomain.GetBuildingShortCode(xiaoqu, ldID)
+		code, ok := campus.GetBuildingShortCode(xiaoqu, ldID)
 		if !ok {
 			return false
 		}

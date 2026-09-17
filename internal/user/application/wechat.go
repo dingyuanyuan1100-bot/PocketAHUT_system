@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/strutil"
@@ -50,11 +50,11 @@ func (s *Service) WeChatLogin(ctx context.Context, code, ip, userAgent string) (
 		return nil, err
 	}
 
-	loginType := shared.LoginTypeWeChat
+	loginType := oplog.LoginTypeWeChat
 	if isNew {
-		loginType = shared.LoginTypeRegister
+		loginType = oplog.LoginTypeRegister
 	}
-	shared.RecordLoginResult(s.recorder, shared.LoginParams{
+	oplog.RecordLoginResult(s.recorder, oplog.LoginParams{
 		UserID:    strconv.Itoa(user.ID),
 		Username:  user.Username,
 		IP:        ip,

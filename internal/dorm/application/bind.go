@@ -6,7 +6,7 @@ import (
 	"time"
 
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/logger"
@@ -17,10 +17,10 @@ import (
 // BindDorm 绑定晚寝系统
 func (s *Service) BindDorm(ctx context.Context, userID, sysUserAccount, password string) (*dormDomain.DormBindResponse, *apperror.AppError) {
 	loginResp, err := s.dormGateway.DormLogin(ctx, sysUserAccount, password)
-	shared.RecordLoginResult(s.recorder, shared.LoginParams{
+	oplog.RecordLoginResult(s.recorder, oplog.LoginParams{
 		UserID:    userID,
 		Username:  sysUserAccount,
-		LoginType: shared.LoginTypeDorm,
+		LoginType: oplog.LoginTypeDorm,
 	}, err)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeBindFailed, "登录失败，请检查账号密码", err)

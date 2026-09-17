@@ -1,4 +1,4 @@
-package shared
+package oplog
 
 // 操作日志类型：error 分类投影到 operation_logs.type 的数值命名空间。
 //

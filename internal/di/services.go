@@ -5,7 +5,7 @@ import (
 
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	userDomain "github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/internal/vpncas"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
@@ -47,7 +47,7 @@ func BuildSharedServices(
 	sysCredRepo extSysUserCache.SysCredentialRepoInterface,
 	repos *Repositories,
 	cfg *config.Config,
-	recorder shared.Recorder,
+	recorder oplog.Recorder,
 ) *SharedServices {
 	proxyURL := cfg.Client.HTTPProxy
 

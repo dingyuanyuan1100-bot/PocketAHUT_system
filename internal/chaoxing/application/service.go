@@ -8,7 +8,7 @@ import (
 	"github.com/domye/campus/internal/chaoxing/domain"
 	"github.com/domye/campus/internal/chaoxing/infrastructure/parser"
 	"github.com/domye/campus/internal/credential"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/session"
@@ -30,20 +30,20 @@ const notBoundChaoxing = "请先绑定学习通账号"
 type Service struct {
 	client   Gateway
 	sys      *credential.BoundSystem
-	recorder shared.Recorder
+	recorder oplog.Recorder
 }
 
 // loginChaoxing 解析绑定凭证并登录，同时记录登录日志。
-func loginChaoxing(ctx context.Context, gw Gateway, credResolver *credential.Resolver, recorder shared.Recorder, userID string) (*session.CachedCredential, error) {
+func loginChaoxing(ctx context.Context, gw Gateway, credResolver *credential.Resolver, recorder oplog.Recorder, userID string) (*session.CachedCredential, error) {
 	username, password, err := credResolver.ResolveByUserID(ctx, userID, extSysUserCache.ChaoxingSysCode, notBoundChaoxing)
 	if err != nil {
 		return nil, err
 	}
 	cookies, err := gw.Login(ctx, username, password)
-	shared.RecordLoginResult(recorder, shared.LoginParams{
+	oplog.RecordLoginResult(recorder, oplog.LoginParams{
 		UserID:    userID,
 		Username:  username,
-		LoginType: shared.LoginTypeChaoxing,
+		LoginType: oplog.LoginTypeChaoxing,
 	}, err)
 	if err != nil {
 		return nil, err
@@ -52,7 +52,7 @@ func loginChaoxing(ctx context.Context, gw Gateway, credResolver *credential.Res
 }
 
 // NewService 创建学习通服务。
-func NewService(gw Gateway, sysCredRepo extSysUserCache.SysCredentialRepoInterface, credResolver *credential.Resolver, recorder shared.Recorder) *Service {
+func NewService(gw Gateway, sysCredRepo extSysUserCache.SysCredentialRepoInterface, credResolver *credential.Resolver, recorder oplog.Recorder) *Service {
 	// 凭证管理：token 为 JSON 序列化的 cookies map（与既有存储格式一致）。
 	sys := credential.NewBoundSystem(credResolver, extSysUserCache.TokenRepo{Inner: sysCredRepo},
 		extSysUserCache.ChaoxingSysCode, notBoundChaoxing,
@@ -84,10 +84,10 @@ func clientIsSessionExpired(body []byte) bool {
 func (s *Service) BindChaoxing(ctx context.Context, userID, username, password string) error {
 	cookies, err := s.client.Login(ctx, username, password)
 	if err != nil {
-		shared.RecordLoginResult(s.recorder, shared.LoginParams{
+		oplog.RecordLoginResult(s.recorder, oplog.LoginParams{
 			UserID:    userID,
 			Username:  username,
-			LoginType: shared.LoginTypeChaoxing,
+			LoginType: oplog.LoginTypeChaoxing,
 		}, err)
 		return fmt.Errorf("学习通登录验证失败: %w", err)
 	}
@@ -100,10 +100,10 @@ func (s *Service) BindChaoxing(ctx context.Context, userID, username, password s
 		logger.SysError("存储学习通凭证失败: " + err.Error())
 	}
 
-	shared.RecordLoginResult(s.recorder, shared.LoginParams{
+	oplog.RecordLoginResult(s.recorder, oplog.LoginParams{
 		UserID:    userID,
 		Username:  username,
-		LoginType: shared.LoginTypeChaoxing,
+		LoginType: oplog.LoginTypeChaoxing,
 	}, nil)
 	return nil
 }

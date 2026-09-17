@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/jwt"
@@ -196,7 +196,7 @@ func (s *Service) Logout(ctx context.Context, refreshToken string) error {
 }
 
 // finalizeLogin 更新登录时间、签发令牌、记录日志，返回统一的 LoginResponse。
-func (s *Service) finalizeLogin(ctx context.Context, user *userDB.User, loginType shared.LoginType, ip, userAgent string) (*domain.LoginResponse, error) {
+func (s *Service) finalizeLogin(ctx context.Context, user *userDB.User, loginType oplog.LoginType, ip, userAgent string) (*domain.LoginResponse, error) {
 	now := time.Now().Unix()
 	if err := s.userRepo.UpdateLastLoginTime(ctx, user.ID, now); err != nil {
 		logger.SysError("更新用户登录时间失败: " + err.Error())
@@ -208,7 +208,7 @@ func (s *Service) finalizeLogin(ctx context.Context, user *userDB.User, loginTyp
 		return nil, err
 	}
 
-	shared.RecordLoginResult(s.recorder, shared.LoginParams{
+	oplog.RecordLoginResult(s.recorder, oplog.LoginParams{
 		UserID:    strconv.Itoa(user.ID),
 		Username:  user.Username,
 		IP:        ip,

@@ -13,7 +13,7 @@ import (
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/chaoxing/application"
 	"github.com/domye/campus/internal/credential"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/jwt"
@@ -139,7 +139,7 @@ func newChaoxingHandler(gw application.Gateway, user *extSysUserDB.SysUser, user
 	if cred == nil {
 		cred = newStubSysCredRepo()
 	}
-	return NewHandler(application.NewService(gw, cred, credential.NewResolver(&stubExtUserRepo{user: user, err: userErr}), shared.NewRecorder()))
+	return NewHandler(application.NewService(gw, cred, credential.NewResolver(&stubExtUserRepo{user: user, err: userErr}), oplog.NewRecorder()))
 }
 
 // boundUserWithCred 构造已绑定用户 + 已缓存凭证（key 为用户名|sysCode）。

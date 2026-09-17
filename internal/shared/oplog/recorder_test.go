@@ -1,4 +1,4 @@
-package shared
+package oplog
 
 import (
 	"errors"

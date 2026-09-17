@@ -2,7 +2,7 @@ package interfaces
 
 import (
 	"github.com/domye/campus/internal/dorm/application"
-	sharedDomain "github.com/domye/campus/internal/shared/domain"
+	"github.com/domye/campus/internal/shared/campus"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
@@ -23,7 +23,7 @@ func NewHandler(svc *application.Service) *Handler {
 // @Description 根据校区获取宿舍楼栋列表
 // @Tags 宿舍
 // @Param xiaoqu query string true "校区代码：OldS(本部)/NewS(东区)" Enums(OldS, NewS)
-// @Success 200 {object} response.Response{data=[]sharedDomain.BuildingItem}
+// @Success 200 {object} response.Response{data=[]campus.BuildingItem}
 // @Failure 400 {object} response.Response "参数错误"
 // @Router /dorm/buildings [get]
 func (h *Handler) GetBuildings(c *gin.Context) {
@@ -37,7 +37,7 @@ func (h *Handler) GetBuildings(c *gin.Context) {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "校区代码无效，可选值: OldS(本部), NewS(东区)"))
 		return
 	}
-	// 显式引用 sharedDomain.BuildingItem 以便 swag 解析注释中的类型引用
-	var _ []sharedDomain.BuildingItem = items
+	// 显式引用 campus.BuildingItem 以便 swag 解析注释中的类型引用
+	var _ []campus.BuildingItem = items
 	response.Success(c, items)
 }

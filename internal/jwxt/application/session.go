@@ -8,7 +8,7 @@ import (
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/logger"
@@ -32,10 +32,10 @@ func (s *Service) updateSession(ctx context.Context, userID, sessionID string, c
 // loginWithLog 教务系统登录并记录登录日志，返回凭证。
 func (s *Service) loginWithLog(ctx context.Context, sysUserAccount, password string) (*session.CachedCredential, error) {
 	newCookies, err := s.jwxtClient.JwxtLogin(ctx, sysUserAccount, password)
-	shared.RecordLoginResult(s.recorder, shared.LoginParams{
+	oplog.RecordLoginResult(s.recorder, oplog.LoginParams{
 		UserID:    sysUserAccount,
 		Username:  sysUserAccount,
-		LoginType: shared.LoginTypeJwxt,
+		LoginType: oplog.LoginTypeJwxt,
 	}, err)
 	if err != nil {
 		return nil, err

@@ -5,10 +5,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/domye/campus/internal/shared"
-	"github.com/domye/campus/pkg/dbutil"
+	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/password"
 	"github.com/domye/campus/storage/database/user"
@@ -55,7 +55,7 @@ func TestRegisterSuccess(t *testing.T) {
 	// 注册成功应记录登录日志（LoginTypeRegister）
 	lg := recorder.lastLogin()
 	require.NotNil(t, lg)
-	require.Equal(t, shared.LoginTypeRegister, lg.LoginType)
+	require.Equal(t, oplog.LoginTypeRegister, lg.LoginType)
 	require.Equal(t, "42", lg.UserID)
 	require.Equal(t, 1, lg.Success)
 }
@@ -136,7 +136,7 @@ func TestEmailLoginSuccess(t *testing.T) {
 	// 登录成功日志
 	lg := recorder.lastLogin()
 	require.NotNil(t, lg)
-	require.Equal(t, shared.LoginTypeEmail, lg.LoginType)
+	require.Equal(t, oplog.LoginTypeEmail, lg.LoginType)
 	require.Equal(t, 1, lg.Success)
 }
 
@@ -150,7 +150,7 @@ func TestEmailLoginVerifyCodeFailed(t *testing.T) {
 
 	lg := recorder.lastLogin()
 	require.NotNil(t, lg)
-	require.Equal(t, shared.LoginTypeEmail, lg.LoginType)
+	require.Equal(t, oplog.LoginTypeEmail, lg.LoginType)
 	require.Equal(t, 0, lg.Success)
 	require.Equal(t, "user@example.com", lg.Username)
 }
@@ -188,7 +188,7 @@ func TestLoginSuccess(t *testing.T) {
 
 	lg := recorder.lastLogin()
 	require.NotNil(t, lg)
-	require.Equal(t, shared.LoginTypePassword, lg.LoginType)
+	require.Equal(t, oplog.LoginTypePassword, lg.LoginType)
 	require.Equal(t, 1, lg.Success)
 }
 
@@ -247,7 +247,7 @@ func TestLoginByEmail(t *testing.T) {
 
 	lg := recorder.lastLogin()
 	require.NotNil(t, lg)
-	require.Equal(t, shared.LoginTypePassword, lg.LoginType)
+	require.Equal(t, oplog.LoginTypePassword, lg.LoginType)
 	require.Equal(t, 1, lg.Success)
 }
 

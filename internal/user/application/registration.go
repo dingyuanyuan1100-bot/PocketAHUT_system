@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/domye/campus/internal/mail"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/password"
@@ -69,12 +69,12 @@ func (s *Service) Register(ctx context.Context, req *domain.RegisterRequest, ip,
 	}
 
 	vo := toUserVO(user)
-	shared.RecordLoginResult(s.recorder, shared.LoginParams{
+	oplog.RecordLoginResult(s.recorder, oplog.LoginParams{
 		UserID:    strconv.Itoa(vo.ID),
 		Username:  vo.Username,
 		IP:        ip,
 		UserAgent: userAgent,
-		LoginType: shared.LoginTypeRegister,
+		LoginType: oplog.LoginTypeRegister,
 	}, nil)
 	return vo, nil
 }
@@ -86,11 +86,11 @@ func (s *Service) EmailLogin(ctx context.Context, req *domain.EmailLoginRequest,
 	normalizedEmail := strings.ToLower(strings.TrimSpace(req.Email))
 
 	if err := s.mailSvc.VerifyEmailCode(ctx, normalizedEmail, req.VerifyCode); err != nil {
-		shared.RecordLoginResult(s.recorder, shared.LoginParams{
+		oplog.RecordLoginResult(s.recorder, oplog.LoginParams{
 			Username:   normalizedEmail,
 			IP:         ip,
 			UserAgent:  userAgent,
-			LoginType:  shared.LoginTypeEmail,
+			LoginType:  oplog.LoginTypeEmail,
 			FailReason: "验证码错误或已过期",
 		}, err)
 		if errors.Is(err, mail.ErrVerificationCodeInvalid) || errors.Is(err, mail.ErrVerificationCodeExpired) {
@@ -108,17 +108,17 @@ func (s *Service) EmailLogin(ctx context.Context, req *domain.EmailLoginRequest,
 	}
 	if user == nil {
 		appErr := apperror.NewAppError(apperror.ErrCodeLoginFailed, "该邮箱未注册")
-		shared.RecordLoginResult(s.recorder, shared.LoginParams{
+		oplog.RecordLoginResult(s.recorder, oplog.LoginParams{
 			Username:   normalizedEmail,
 			IP:         ip,
 			UserAgent:  userAgent,
-			LoginType:  shared.LoginTypeEmail,
+			LoginType:  oplog.LoginTypeEmail,
 			FailReason: "邮箱未注册",
 		}, appErr)
 		return nil, appErr
 	}
 
-	return s.finalizeLogin(ctx, user, shared.LoginTypeEmail, ip, userAgent)
+	return s.finalizeLogin(ctx, user, oplog.LoginTypeEmail, ip, userAgent)
 }
 
 // Login authenticates a user and issues auth tokens.
@@ -131,18 +131,18 @@ func (s *Service) Login(ctx context.Context, req *domain.LoginRequest, ip, userA
 		// 只记录业务层登录失败，DB 错误不记录（由上层监控）
 		var appErr *apperror.AppError
 		if errors.As(err, &appErr) && appErr.Code == apperror.ErrCodeLoginFailed {
-			shared.RecordLoginResult(s.recorder, shared.LoginParams{
+			oplog.RecordLoginResult(s.recorder, oplog.LoginParams{
 				Username:   account,
 				IP:         ip,
 				UserAgent:  userAgent,
-				LoginType:  shared.LoginTypePassword,
+				LoginType:  oplog.LoginTypePassword,
 				FailReason: appErr.Message,
 			}, appErr)
 		}
 		return nil, err
 	}
 
-	return s.finalizeLogin(ctx, user, shared.LoginTypePassword, ip, userAgent)
+	return s.finalizeLogin(ctx, user, oplog.LoginTypePassword, ip, userAgent)
 }
 
 // resolveUserByAccount 根据输入自动判定用户名或邮箱，查找用户。

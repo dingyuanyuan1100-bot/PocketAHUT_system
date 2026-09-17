@@ -2,7 +2,7 @@ package di
 
 import (
 	"github.com/domye/campus/internal/credential"
-	"github.com/domye/campus/internal/shared"
+	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/router"
 	"github.com/domye/campus/storage/redis"
@@ -16,7 +16,7 @@ func Init(in *Input, modules ...Module) *Result {
 
 	// Build shared logger & recorder
 	logger.NewLogger(repos.Log)
-	recorder := shared.NewRecorder()
+	recorder := oplog.NewRecorder()
 
 	// Build shared credential resolver
 	credResolver := credential.NewResolver(repos.ExtSysUser)
