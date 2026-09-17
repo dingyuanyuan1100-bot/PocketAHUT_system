@@ -10,6 +10,6 @@ import (
 type Module struct{}
 
 func (m Module) Register(ctx *di.Context) []router.Registrant {
-	svc := application.NewService(ctx.Repos.NewsCache, ctx.ClientFactory.NewNewsClient(), ctx.Services.VpnCasSvc)
-	return []router.Registrant{newsIF.Provide(ctx.Services.VpnCasSvc, svc)}
+	svc := application.NewService(ctx.Repos.NewsCache, ctx.ClientFactory.NewNewsClient(), ctx.VpnCasSvc)
+	return []router.Registrant{newsIF.Provide(ctx.VpnCasSvc, svc)}
 }

@@ -12,8 +12,8 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 	return []router.Registrant{
 		wiseIF.Provide(
 			ctx.ClientFactory,
-			ctx.Services.CasClient,
-			ctx.Services.CredResolver,
+			ctx.CasClient,
+			ctx.CredResolver,
 			ctx.Repos.WiseCache,
 			ctx.Repos.ExtSysUserCred,
 		),

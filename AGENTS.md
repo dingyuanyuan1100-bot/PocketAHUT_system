@@ -24,27 +24,32 @@ Go + Gin + GORM 校园服务后端，REST API，DDD 分层架构。
 
 装配分三层，**没有 `internal/di/provider.go`**：
 
-1. `internal/di/` — 共享内核。`Context` 携带 `Repos`（`Repositories`）、`Services`（`SharedServices`）、`ClientFactory`、`Config` 等；`Init()` 构造它们并遍历 `Module`。
-2. `internal/composition/modules.go` — 生产模块清单 `Modules() []di.Module`。**新模块必须在这里登记。**
-3. `internal/<module>/di.go` — 每模块的 `type Module struct{}` 实现：
+1. `internal/di/` — 共享内核。`Context` 携带 `Repos`（`Repositories`）、`ClientFactory`、`Config` 等，以及**跨模块能力槽位**（`CasClient`/`VpnCasSvc`/`JwxtSvc`/`ElectricitySvc`）；`Init()` 先建共享内核（repos / logger / `CredResolver`），再按 `Modules()` 顺序遍历 `Module`，最后校验槽位已全部填充，缺失即启动失败。
+2. `internal/composition/modules.go` — 生产模块清单 `Modules() []di.Module`。**新模块必须在这里登记。** 清单**顺序有语义**：提供方模块必须排在消费方之前（见该文件的分组注释），顺序错了会在启动期报「跨模块能力未装配」。
+3. `internal/<module>/di.go` — 每模块的 `type Module struct{}` 实现。**模块自己构造自己的服务**（不是由中央函数构造），并把对外能力写进 `Context`：
 
 ```go
 func (m Module) Register(ctx *di.Context) []router.Registrant {
-    return []router.Registrant{
-        someIF.Provide(ctx.Repos.Some, ctx.Services.Some),
-    }
+    svc := someApp.NewService(ctx.Repos.Some, ctx.VpnCasSvc, ctx.Recorder)
+    ctx.SomeSvc = svc                                    // 供其它模块消费（仅当确实有外部消费者）
+    ctx.ProvideBinder(extSysUserCache.SomeSysCode, someBinder{svc})  // 若该模块支持绑定
+    return []router.Registrant{someIF.Provide(svc)}
 }
 ```
+
+**跨模块绑定能力**：`user` 模块对外提供统一的绑定入口，但绑定逻辑在各业务模块。各模块用 `ctx.ProvideBinder(sysCode, binder)` 登记，`user` 在 `Register` 里用 `ctx.Binders(requiredBinders...)` 取出并校验完整性。因此**支持绑定的模块必须排在 `user` 之前**。
+
+**单消费者能力不要放进 `Context`**：只被自己路由消费的服务直接 `someIF.Provide(svc)` 即可，不要新增槽位（例如邮箱验证码服务由 `user` 自行构造）。
 
 启动：`cmd/server/main.go` → `di.Init(&di.Input{...}, composition.Modules()...)` → `router.SetRouter(server, app.Registrants, ...)`。
 
 ## Adding a module
 
 1. 创建 `internal/<module>/{interfaces,application,domain}`（按需）。
-2. `interfaces/provider.go`：`func Provide(deps...) router.Registrant` —— 构造 service + handler，返回 `RegisterRoutes(...)`。
+2. `interfaces/provider.go`：`func Provide(svc ...) router.Registrant` —— 接已构造好的 service，装配 handler，返回 `RegisterRoutes(...)`。service 的构造属于 `di.go`。
 3. `interfaces/router.go`：`func RegisterRoutes(...) router.Registrant`，在闭包里注册路由组。
-4. 模块根 `di.go`：`type Module struct{}` + `Register(ctx *di.Context) []router.Registrant`。
-5. 在 `internal/composition/modules.go` 的 `Modules()` 追加 `<module>.Module{}`。
+4. 模块根 `di.go`：`type Module struct{}` + `Register(ctx *di.Context) []router.Registrant` —— **在这里构造本模块服务**；有外部消费者时写进 `Context` 槽位，支持绑定时 `ctx.ProvideBinder`。
+5. 在 `internal/composition/modules.go` 的 `Modules()` 追加 `<module>.Module{}`，位置遵循该文件的分组与顺序规则。
 6. 有持久化则在 `storage/database/migrate.go` 的 `migrateModels` 追加模型。
 
 > 路由前缀由各模块的 `RegisterRoutes` 自行 `r.Group("/<prefix>")` 声明；`router/main.go` 的 SPA fallback 排除清单需手工同步新前缀。

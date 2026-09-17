@@ -29,6 +29,13 @@ const (
 	JwxtCookieSession = "JSESSIONID"
 )
 
+// ---------- 统一认证（CAS） ----------
+
+const (
+	// CasLoginURL 统一身份认证 CAS 登录页地址（直连，不经 VPN 代理）。
+	CasLoginURL = "https://cas.paas.ahut.edu.cn/cas/login"
+)
+
 // ---------- 电费系统 ----------
 
 const (

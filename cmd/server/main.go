@@ -83,7 +83,7 @@ func main() {
 
 	// ---------- DI 装配 ----------
 
-	app := di.Init(&di.Input{
+	app, err := di.Init(&di.Input{
 		ClientFactory: clientFactory,
 		Config:        cfg,
 		Shutdown:      shutdown,
@@ -96,8 +96,9 @@ func main() {
 		Redis:   redisClient,
 		PerfSvc: perfSvc,
 	}, composition.Modules()...)
-	if app == nil {
-		return // Init 内部已打 FatalLog
+	if err != nil {
+		logger.FatalLog(err.Error())
+		return
 	}
 
 	// ---------- 路由注册 ----------

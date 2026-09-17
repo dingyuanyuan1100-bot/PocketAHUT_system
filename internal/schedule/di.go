@@ -39,8 +39,8 @@ func startScheduler(ctx *di.Context) application.TaskQueue {
 		AirThreshold:  ctx.Config.Scheduler.AirThreshold,
 		RoomThreshold: ctx.Config.Scheduler.RoomThreshold,
 	}, application.SchedulerDeps{
-		ElectricityService: ctx.Services.ElectricitySvc,
-		JwxtService:        ctx.Services.JwxtSvc,
+		ElectricityService: ctx.ElectricitySvc,
+		JwxtService:        ctx.JwxtSvc,
 		MailGW:             ctx.ClientFactory.MailClient(),
 		CacheRepo:          scheduleStorage.NewCacheRepo(redis.NewClient(ctx.Redis)),
 		UserRepo:           &ctx.Repos.User,
