@@ -82,14 +82,33 @@ func (a *JwxtAdapter) loginViaSSO(ctx context.Context, userID, vpnUser, vpnPass 
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "SSO 触发请求失败", err)
 	}
 
-	// 2. 业务判定：SSO 是否已生效
-	if !isJwxtLoggedInBody(body) {
-		return nil, errors.New("SSO 自动登录未生效")
+	// 2. CAS 会话随 VPN 会话失效：命中 CAS 登录页时强制重登一次再试
+	// （与表单回退/FetchIDToken 同一恢复通道；不重登则免密路径对无教务密码的用户永久失效）
+	if vpncasDomain.IsVpnLoginPage(body) {
+		if vpnCookies, err = a.vpn.FreshCookies(ctx, userID, vpnUser, vpnPass); err != nil {
+			return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "智慧校园重新登录失败", err)
+		}
+		if body, err = a.vpn.ProxyRaw(ctx, "GET", casURL, vpnCookies, nil, nil); err != nil {
+			return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "SSO 重试请求失败", err)
+		}
 	}
 
-	// 3. 强制同步 post-auth cookies（跳过 pre-auth 缓存）
+	// 3. 业务判定：SSO 是否已生效
+	if !isJwxtLoggedInBody(body) {
+		return nil, errors.New(ssoFailureReason(body))
+	}
+
+	// 4. 强制同步 post-auth cookies（跳过 pre-auth 缓存）
 	postAuthCookies := a.vpn.ForceSyncCookies(ctx, userID, vpnUser, vpnPass, vpnCookies, vpncasDomain.JwxtHost, vpncasDomain.JwxtScheme, "/")
 	return mergeCookieMaps(vpnCookies, postAuthCookies), nil
+}
+
+// ssoFailureReason 区分 SSO 未生效的两种成因，让生产日志能直接定位链路断点。
+func ssoFailureReason(body []byte) string {
+	if vpncasDomain.IsVpnLoginPage(body) {
+		return "SSO 自动登录未生效: CAS 会话已失效（重登后仍返回 CAS 登录页）"
+	}
+	return "SSO 自动登录未生效: 返回页面不是已登录的教务主框架"
 }
 
 // ---------- 表单登录 ----------

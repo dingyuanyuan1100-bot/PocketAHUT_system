@@ -48,7 +48,7 @@ func (a *DrComAdapter) LoginDrCom(ctx context.Context, userID, vpnUser, vpnPass 
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "Dr.COM 登录请求失败", err)
 	}
 	if !isDrComLoggedIn(body) {
-		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "Dr.COM 自动登录失败，token 可能已过期")
+		return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, "Dr.COM 自动登录失败：未返回已登录页面（token 或会话无效）")
 	}
 
 	// 深操作：确保 VPN 会话 + 同步 Dr.COM cookie + 按 DrComSysCode 持久化。

@@ -63,6 +63,8 @@ func casSystem(key string) (vpncasDomain.VpnSystemInfo, error) {
 
 // FetchIDToken 通过 CAS(cas) 换取 idToken（Dr.COM 场景）。
 // 编排：SyncCookies(cas) 初始化上游 → BuildCasLoginURL → GetLocation 取 Location → ticket → idToken JWT 解析。
+// 不做重试：CAS 会话失效时本方法直接返回错误，由调用方 FreshCookies 重登后重试
+// （参见 network.DrComAdapter.fetchIDTokenWithRelogin）；新增调用方必须自己补这一步。
 func (c *Coordinator) FetchIDToken(ctx context.Context, proxyCaller ProxyCaller, userID, vpnUser, vpnPass string, vpnCookies map[string]string) (string, error) {
 	casInfo, err := casSystem("cas")
 	if err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -221,6 +222,40 @@ func TestScanDeviceSuccess(t *testing.T) {
 	require.Len(t, cache.sessions, 1)
 	assert.NotNil(t, cache.sessions["u1"])
 	assert.Equal(t, "https://88wise.com/am/test?b=123&i=456", cache.portals["u1"])
+}
+
+// TestScanDeviceReloginAfterCachedSessionRejected 回归：缓存的 88wise 会话被上游提前吊销时
+// （TTL 无法感知），扫码必须清缓存 → 用缓存的 portal 重登一次 → 重试，而不是把上游错误直接抛给用户。
+func TestScanDeviceReloginAfterCachedSessionRejected(t *testing.T) {
+	var scanCalls, loginCalls atomic.Int64
+	gw := &stubWiseGateway{
+		loginFunc: func(_ context.Context, portalURL, _ string) (*wiseDomain.Session, error) {
+			loginCalls.Add(1)
+			sess := newSession()
+			sess.PortalURL = portalURL
+			return sess, nil
+		},
+		scanPosFunc: func(_ context.Context, _ string, _ map[string]string) (*wiseDomain.ScanPosResponse, error) {
+			if scanCalls.Add(1) == 1 {
+				return nil, errors.New("session expired")
+			}
+			return &wiseDomain.ScanPosResponse{
+				Site: wiseDomain.ScanSite{ID: 267, Name: "安徽工业大学"},
+				Pos:  wiseDomain.ScanPos{ID: 163315, Name: "J1-401", Mode: wiseDomain.PosMode{ID: 1001}},
+			}, nil
+		},
+	}
+	cache := newStubSessionCache()
+	cache.sessions["u1"] = newSession()
+	cache.portals["u1"] = newSession().PortalURL
+	svc := newTestService(t, gw, cache)
+
+	result, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", newSession().PortalURL)
+	require.Nil(t, appErr)
+	require.NotNil(t, result)
+	assert.Equal(t, "安徽工业大学", result.SiteName)
+	assert.Equal(t, int64(2), scanCalls.Load(), "应重试一次扫码")
+	assert.Equal(t, int64(1), loginCalls.Load(), "应用缓存的 portal 重登一次")
 }
 
 func TestScanDeviceReusesCachedSession(t *testing.T) {

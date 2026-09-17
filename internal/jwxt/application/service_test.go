@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/shared"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
@@ -101,6 +102,7 @@ type stubVpnSessionManager struct {
 	appRequestBody    []byte
 	appRequestErr     error
 	lastProxyReq      vpncasApp.VpnProxyRequest
+	lastRawForm       map[string]string
 	proxyCalls        atomic.Int64
 }
 
@@ -120,7 +122,8 @@ func (v *stubVpnSessionManager) GetLocation(context.Context, map[string]string, 
 	return "", nil
 }
 
-func (v *stubVpnSessionManager) ProxyRaw(context.Context, string, string, map[string]string, map[string]string, map[string]string) ([]byte, error) {
+func (v *stubVpnSessionManager) ProxyRaw(_ context.Context, _, _ string, _ map[string]string, formBody, _ map[string]string) ([]byte, error) {
+	v.lastRawForm = formBody
 	return nil, nil
 }
 
@@ -700,6 +703,58 @@ func TestJwxtRequestViaVPN_ProxyError(t *testing.T) {
 
 	_, err := svc.JwxtRequest(context.Background(), "u1", "GET", "xskb/xskb_list.do", nil)
 	require.EqualError(t, err, "vpn upstream error")
+}
+
+// TestJwxtRequestViaVPN_FormFallbackPrefersJwxtCreds forceVpn 表单回退凭据回归：
+// 用户绑定的教务账密在绑定时经 jsxsd 验证，回退登录必须优先用它，而不是只对上智慧校园
+// 生效的 VPN 账密（后者会让 jsxsd 拒绝登录 → 400 LOGIN_FAILED）。
+func TestJwxtRequestViaVPN_FormFallbackPrefersJwxtCreds(t *testing.T) {
+	vpn := &stubVpnSessionManager{proxyFunc: func(req vpncasApp.VpnProxyRequest) ([]byte, error) {
+		// 模拟 VPN 内核：业务 session 过期时回调调用方提供的重登函数
+		if _, err := req.ReLogin(context.Background()); err != nil {
+			return nil, err
+		}
+		return []byte("<html>xskb</html>"), nil
+	}}
+	repo := newStubExtUserRepo()
+	repo.add(&extSysUserDB.SysUser{
+		UserID: "u1", SysCode: extSysUserCache.VpnCasSysCode,
+		Username: "20260001", Password: encryptPwd(t, "vpnpass"),
+	})
+	repo.add(&extSysUserDB.SysUser{
+		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
+		Username: "20260001", Password: encryptPwd(t, "jwxtpass"),
+	})
+	svc := NewService(&stubJwxtGateway{}, vpn, NewJwxtAdapter(vpn), nil,
+		credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, true, shared.NewRecorder())
+
+	body, err := svc.JwxtRequest(context.Background(), "u1", "GET", "xskb/xskb_list.do", nil)
+	require.NoError(t, err)
+	require.Equal(t, "<html>xskb</html>", string(body))
+	require.Equal(t, client.BuildEncoded("20260001", "jwxtpass"), vpn.lastRawForm["encoded"])
+}
+
+// TestJwxtRequestViaVPN_FormFallbackUsesVpnCredsWhenJwxtUnbound 纯智慧校园绑定（未绑教务）时，
+// 表单回退仍使用智慧校园账密。
+func TestJwxtRequestViaVPN_FormFallbackUsesVpnCredsWhenJwxtUnbound(t *testing.T) {
+	vpn := &stubVpnSessionManager{proxyFunc: func(req vpncasApp.VpnProxyRequest) ([]byte, error) {
+		if _, err := req.ReLogin(context.Background()); err != nil {
+			return nil, err
+		}
+		return []byte("<html>xskb</html>"), nil
+	}}
+	repo := newStubExtUserRepo()
+	repo.add(&extSysUserDB.SysUser{
+		UserID: "u1", SysCode: extSysUserCache.VpnCasSysCode,
+		Username: "20260001", Password: encryptPwd(t, "vpnpass"),
+	})
+	svc := NewService(&stubJwxtGateway{}, vpn, NewJwxtAdapter(vpn), nil,
+		credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, true, shared.NewRecorder())
+
+	body, err := svc.JwxtRequest(context.Background(), "u1", "GET", "xskb/xskb_list.do", nil)
+	require.NoError(t, err)
+	require.Equal(t, "<html>xskb</html>", string(body))
+	require.Equal(t, client.BuildEncoded("20260001", "vpnpass"), vpn.lastRawForm["encoded"])
 }
 
 // TestCredentialManagerIntegration 凭证管理器 Save/Ensure 往返（覆盖 updateSession 落库与缓存命中）。

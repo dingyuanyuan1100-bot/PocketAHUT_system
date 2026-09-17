@@ -381,6 +381,50 @@ func TestLoginViaSSOProxyError(t *testing.T) {
 	}
 }
 
+// TestLoginViaSSOReloginOnCASLoginPage 回归：SSO 探测命中 CAS 登录页（VPN ticket 仍有效但
+// CAS 会话已失效）时必须强制重登后重试一次 —— 否则免密路径对无教务密码的用户永久失效，
+// 生产日志只能看到笼统的「SSO 自动登录未生效」。
+func TestLoginViaSSOReloginOnCASLoginPage(t *testing.T) {
+	repo := newMemSysCredRepo()
+	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+		Token:     testVPNSessionCookie,
+		UpdatedAt: time.Now().Unix(),
+	})
+	var mu sync.Mutex
+	probes := 0
+	stub := &flowGatewayStub{
+		loginFunc: func(context.Context, string, string) (map[string]string, error) {
+			return validVPNCookies(), nil
+		},
+		syncFunc: queueSync([]byte("JSESSIONID=pre"), []byte("JSESSIONID=post")),
+		proxyFunc: func(context.Context, string, string, map[string]string, map[string]string, map[string]string) ([]byte, error) {
+			mu.Lock()
+			probes++
+			n := probes
+			mu.Unlock()
+			if n == 1 {
+				return vpnLoginPageBody(), nil // CAS 登录页：CAS 会话失效
+			}
+			return jwxtLoggedInBody(), nil
+		},
+	}
+	_, adapter := newTestVPNService(stub, repo)
+
+	got, err := adapter.loginViaSSO(context.Background(), "vpnU", "vpnU", "vpnP", validVPNCookies())
+	if err != nil {
+		t.Fatalf("命中 CAS 登录页应重登后重试成功, err=%v", err)
+	}
+	if got["JSESSIONID"] != "post" {
+		t.Errorf("重试成功后应返回 post-auth 会话, got %v", got)
+	}
+	if stub.loginCount != 1 {
+		t.Errorf("应强制重登一次, loginCount=%d", stub.loginCount)
+	}
+	if probes != 2 {
+		t.Errorf("应重试一次探测, probes=%d", probes)
+	}
+}
+
 // ---------- loginVPNWithCreds ----------
 
 func TestLoginVPNWithCredsSSOPriority(t *testing.T) {

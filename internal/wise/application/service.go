@@ -162,6 +162,26 @@ func (s *Service) ensureSession(ctx context.Context, userID, headerToken string)
 	return s.login(ctx, userID, token, portal)
 }
 
+// withSessionRetry 执行只读会话操作：缓存会话的 TTL 无法感知上游提前吊销，
+// 因此失败时清缓存 → 用缓存的 portal 重登一次 → 重试一次。
+// mutation（Pay/CtrlOrderPort）不可盲目重放，不适用本包装。
+func (s *Service) withSessionRetry(ctx context.Context, userID, headerToken string, op func(sess *wiseDomain.Session) *apperror.AppError) *apperror.AppError {
+	sess, appErr := s.ensureSession(ctx, userID, headerToken)
+	if appErr != nil {
+		return appErr
+	}
+	if opErr := op(sess); opErr != nil {
+		if err := s.sessionCache.DelSession(ctx, userID); err != nil {
+			return apperror.WrapAppError(apperror.ErrCodeInternal, "清除会话缓存失败", err)
+		}
+		if sess, appErr = s.ensureSession(ctx, userID, headerToken); appErr != nil {
+			return appErr
+		}
+		return op(sess)
+	}
+	return nil
+}
+
 // ---------- 公开接口 ----------
 
 // DeviceInfo 设备信息 VO
@@ -181,14 +201,16 @@ func (s *Service) ScanDevice(ctx context.Context, userID, headerToken, portalURL
 	if err := s.sessionCache.SetPortal(ctx, userID, portalURL, portalTTL); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "缓存portal失败", err)
 	}
-	sess, appErr := s.ensureSession(ctx, userID, headerToken)
-	if appErr != nil {
+	var scanResp *wiseDomain.ScanPosResponse
+	if appErr := s.withSessionRetry(ctx, userID, headerToken, func(sess *wiseDomain.Session) *apperror.AppError {
+		resp, err := s.client.ScanPos(ctx, portalURL, sess.Cookies)
+		if err != nil {
+			return apperror.WrapAppError(apperror.ErrCodeUpstreamError, "识别设备失败", err)
+		}
+		scanResp = resp
+		return nil
+	}); appErr != nil {
 		return nil, appErr
-	}
-
-	scanResp, err := s.client.ScanPos(ctx, portalURL, sess.Cookies)
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "识别设备失败", err)
 	}
 
 	return &DeviceInfo{
@@ -304,13 +326,16 @@ func (s *Service) CtrlOrderPort(ctx context.Context, userID, headerToken string,
 
 // TodayOrders 查询当日订单
 func (s *Service) TodayOrders(ctx context.Context, userID, headerToken string) ([]OrderVO, *apperror.AppError) {
-	sess, appErr := s.ensureSession(ctx, userID, headerToken)
-	if appErr != nil {
+	var orders []wiseDomain.OrderListResponse
+	if appErr := s.withSessionRetry(ctx, userID, headerToken, func(sess *wiseDomain.Session) *apperror.AppError {
+		list, err := s.client.QueryOrderList(ctx, sess.Cookies)
+		if err != nil {
+			return apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询订单失败", err)
+		}
+		orders = list
+		return nil
+	}); appErr != nil {
 		return nil, appErr
-	}
-	orders, err := s.client.QueryOrderList(ctx, sess.Cookies)
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询订单失败", err)
 	}
 
 	result := make([]OrderVO, 0, len(orders))
