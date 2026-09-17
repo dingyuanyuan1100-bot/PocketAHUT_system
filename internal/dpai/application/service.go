@@ -4,19 +4,20 @@ package application
 import (
 	"context"
 	"errors"
-	"io"
 	"strconv"
 	"strings"
 
 	dpaiDomain "github.com/domye/campus/internal/dpai/domain"
 	"github.com/domye/campus/pkg/apperror"
+	"golang.org/x/sync/singleflight"
 )
 
 // Gateway 安工小智上游接口。并发语义：实现须支持并发调用。
 type Gateway interface {
 	Authenticate(ctx context.Context) (string, error)
 	OpenConversation(ctx context.Context, token string) (string, error)
-	ChatMessage(ctx context.Context, token, conversationID, message string) (io.ReadCloser, error)
+	// ChatMessageStream 逐块回调上游回答；fn 返回 false 表示调用方不再需要后续分块。
+	ChatMessageStream(ctx context.Context, token, conversationID, message string, fn func(dpaiDomain.Chunk) bool) error
 	ChatRecords(ctx context.Context, token, conversationID string, page, size int) ([]dpaiDomain.ChatRecord, error)
 }
 
@@ -27,11 +28,12 @@ type SessionStore interface {
 }
 
 // Service 安工小智服务。
-// 并发语义：会话缓存以 userID 为键；同一用户并发首聊可能各自建一次会话，
-// 后写覆盖（无害：旧会话不再被引用）。
+// 并发语义：会话缓存以 userID 为键；同一用户并发首聊由 singleflight 合并为一次建会话，
+// 合并由首个调用者的 ctx 驱动（其取消会让等待者一并失败，下次调用重建）。
 type Service struct {
 	client   Gateway
 	sessions SessionStore
+	group    singleflight.Group
 }
 
 // NewService 创建安工小智服务。
@@ -54,47 +56,73 @@ func (s *Service) Conversation(ctx context.Context, userID int) (string, *apperr
 	return session.ConversationID, nil
 }
 
-// SendMessage 发送消息，返回上游 SSE 流（调用方负责 Close 并透传给客户端）。
-func (s *Service) SendMessage(ctx context.Context, userID int, message string) (io.ReadCloser, *apperror.AppError) {
+// SendMessageStream 发送消息，把回答分块逐块交给 fn。
+// fn 返回 false 时提前停止读取上游（不视为错误）。
+func (s *Service) SendMessageStream(ctx context.Context, userID int, message string, fn func(dpaiDomain.Chunk) bool) *apperror.AppError {
 	if strings.TrimSpace(message) == "" {
-		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "消息不能为空")
+		return apperror.NewAppError(apperror.ErrCodeInvalidParam, "消息不能为空")
 	}
-	session, appErr := s.ensureSession(ctx, userID)
-	if appErr != nil {
-		return nil, appErr
-	}
-	stream, err := s.client.ChatMessage(ctx, session.Token, session.ConversationID, message)
-	if errors.Is(err, dpaiDomain.ErrUnauthorized) {
-		// token 失效：只换 token，保留既有会话（上游 conversation 跨 token 有效）。
-		if session, appErr = s.refreshToken(ctx, userID, session); appErr != nil {
-			return nil, appErr
+	return s.runWithSession(ctx, userID, func(token, conversationID string) *apperror.AppError {
+		if err := s.client.ChatMessageStream(ctx, token, conversationID, message, fn); err != nil {
+			return apperror.WrapAppError(apperror.ErrCodeUpstreamError, "安工小智回复失败，请稍后重试", err)
 		}
-		stream, err = s.client.ChatMessage(ctx, session.Token, session.ConversationID, message)
+		return nil
+	})
+}
+
+// SendMessageCollect 发送消息并等整条回答结束，返回完整正文与用量（非流式调用方使用）。
+func (s *Service) SendMessageCollect(ctx context.Context, userID int, message string) (string, dpaiDomain.Usage, *apperror.AppError) {
+	var content strings.Builder
+	var usage dpaiDomain.Usage
+	appErr := s.SendMessageStream(ctx, userID, message, func(chunk dpaiDomain.Chunk) bool {
+		content.WriteString(chunk.Content)
+		if chunk.IsEnd {
+			usage = chunk.Usage
+			return false
+		}
+		return true
+	})
+	if appErr != nil {
+		return "", dpaiDomain.Usage{}, appErr
 	}
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "安工小智回复失败，请稍后重试", err)
-	}
-	return stream, nil
+	return content.String(), usage, nil
 }
 
 // History 查询当前用户会话的历史消息（升序）。
 func (s *Service) History(ctx context.Context, userID, page, size int) ([]dpaiDomain.ChatRecord, *apperror.AppError) {
 	page, size = normalizePaging(page, size)
-	session, appErr := s.ensureSession(ctx, userID)
+	var records []dpaiDomain.ChatRecord
+	appErr := s.runWithSession(ctx, userID, func(token, conversationID string) *apperror.AppError {
+		result, err := s.client.ChatRecords(ctx, token, conversationID, page, size)
+		if err != nil {
+			return apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询聊天记录失败", err)
+		}
+		records = result
+		return nil
+	})
 	if appErr != nil {
 		return nil, appErr
 	}
-	records, err := s.client.ChatRecords(ctx, session.Token, session.ConversationID, page, size)
-	if errors.Is(err, dpaiDomain.ErrUnauthorized) {
-		if session, appErr = s.refreshToken(ctx, userID, session); appErr != nil {
-			return nil, appErr
-		}
-		records, err = s.client.ChatRecords(ctx, session.Token, session.ConversationID, page, size)
-	}
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询聊天记录失败", err)
-	}
 	return records, nil
+}
+
+// runWithSession 在有效会话上执行一次操作；上游报 token 失效时刷新 token 后重试一次
+// （只换 token、保留 conversation，避免丢失上下文）。
+func (s *Service) runWithSession(ctx context.Context, userID int, op func(token, conversationID string) *apperror.AppError) *apperror.AppError {
+	session, appErr := s.ensureSession(ctx, userID)
+	if appErr != nil {
+		return appErr
+	}
+	// opErr 成功时为 typed-nil（*AppError），必须先判空：typed-nil 传给 errors.Is
+	// 会被当成非 nil error 并调用 Unwrap 而崩溃。
+	opErr := op(session.Token, session.ConversationID)
+	if opErr == nil || !errors.Is(opErr, dpaiDomain.ErrUnauthorized) {
+		return opErr
+	}
+	if session, appErr = s.refreshToken(ctx, userID, session); appErr != nil {
+		return appErr
+	}
+	return op(session.Token, session.ConversationID)
 }
 
 // normalizePaging 收敛分页参数到上游可接受范围。
@@ -126,8 +154,33 @@ func (s *Service) ensureSession(ctx context.Context, userID int) (*dpaiDomain.Se
 	return s.newSession(ctx, userID)
 }
 
-// newSession 首次建立会话：认证并创建 conversation，覆盖写入缓存。
+// newSession 首次建立会话；同一 userID 的并发调用合并为一次。
+// 不合并会各建一个会话并互相覆盖，留下不再被引用的「孤儿会话」，
+// 落在其中的消息上下文随之丢失。
 func (s *Service) newSession(ctx context.Context, userID int) (*dpaiDomain.Session, *apperror.AppError) {
+	value, err, _ := s.group.Do(toKey(userID), func() (any, error) {
+		session, appErr := s.createSession(ctx, userID)
+		if appErr != nil {
+			return nil, appErr
+		}
+		return session, nil
+	})
+	if err != nil {
+		var appErr *apperror.AppError
+		if errors.As(err, &appErr) {
+			return nil, appErr
+		}
+		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "创建安工小智会话失败", err)
+	}
+	session, ok := value.(*dpaiDomain.Session)
+	if !ok {
+		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "安工小智会话缓存类型异常")
+	}
+	return session, nil
+}
+
+// createSession 真实建立会话：认证 + 创建 conversation + 落库。
+func (s *Service) createSession(ctx context.Context, userID int) (*dpaiDomain.Session, *apperror.AppError) {
 	token, err := s.client.Authenticate(ctx)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "安工小智登录失败，请稍后重试", err)

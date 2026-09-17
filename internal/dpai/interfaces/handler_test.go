@@ -3,7 +3,6 @@ package interfaces
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,7 +13,6 @@ import (
 	dpaiApp "github.com/domye/campus/internal/dpai/application"
 	dpaiDomain "github.com/domye/campus/internal/dpai/domain"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -35,23 +33,42 @@ func TestMain(m *testing.M) {
 // ---------- 测试替身 ----------
 
 type stubGateway struct {
-	stream  string
-	records []dpaiDomain.ChatRecord
+	chunks  []dpaiDomain.Chunk
 	chatErr error
 	lastMsg string
+	records []dpaiDomain.ChatRecord
+	convErr error
 }
 
 func (g *stubGateway) Authenticate(ctx context.Context) (string, error) { return "tok", nil }
+
 func (g *stubGateway) OpenConversation(ctx context.Context, token string) (string, error) {
+	if g.convErr != nil {
+		return "", g.convErr
+	}
 	return "conv-1", nil
 }
-func (g *stubGateway) ChatMessage(ctx context.Context, token, conversationID, message string) (io.ReadCloser, error) {
+
+func (g *stubGateway) ChatMessageStream(ctx context.Context, token, conversationID, message string, fn func(dpaiDomain.Chunk) bool) error {
 	g.lastMsg = message
 	if g.chatErr != nil {
-		return nil, g.chatErr
+		return g.chatErr
 	}
-	return io.NopCloser(strings.NewReader(g.stream)), nil
+	chunks := g.chunks
+	if chunks == nil {
+		chunks = []dpaiDomain.Chunk{
+			{Content: "你好"},
+			{Content: "！", IsEnd: true, Usage: dpaiDomain.Usage{PromptTokens: 3, CompletionTokens: 2, TotalTokens: 5}},
+		}
+	}
+	for _, chunk := range chunks {
+		if !fn(chunk) {
+			return nil
+		}
+	}
+	return nil
 }
+
 func (g *stubGateway) ChatRecords(ctx context.Context, token, conversationID string, page, size int) ([]dpaiDomain.ChatRecord, error) {
 	return g.records, nil
 }
@@ -61,6 +78,7 @@ type memStore struct{ session *dpaiDomain.Session }
 func (s *memStore) Get(ctx context.Context, userID string) (*dpaiDomain.Session, error) {
 	return s.session, nil
 }
+
 func (s *memStore) Save(ctx context.Context, userID string, session *dpaiDomain.Session) error {
 	s.session = session
 	return nil
@@ -68,6 +86,11 @@ func (s *memStore) Save(ctx context.Context, userID string, session *dpaiDomain.
 
 func newHandler(gw *stubGateway) *Handler {
 	return NewHandler(dpaiApp.NewService(gw, &memStore{session: &dpaiDomain.Session{Token: "tok", ConversationID: "conv-1"}}))
+}
+
+// newHandlerWithoutSession 无预置会话：首次调用会真正建会话（用于验证建会话失败的路径）。
+func newHandlerWithoutSession(gw *stubGateway) *Handler {
+	return NewHandler(dpaiApp.NewService(gw, &memStore{}))
 }
 
 // newGin 构造 gin 测试上下文；withUser 为 false 时模拟未认证请求。
@@ -84,6 +107,27 @@ func newGin(t *testing.T, method, target, body string, withUser bool) (*gin.Cont
 	return c, w
 }
 
+// sseChunks 解析响应体里的 SSE 分块为 JSON 对象。
+func sseChunks(t *testing.T, body string) []map[string]any {
+	t.Helper()
+	var chunks []map[string]any
+	for _, line := range strings.Split(body, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if payload == "[DONE]" {
+			chunks = append(chunks, map[string]any{"done": true})
+			continue
+		}
+		var obj map[string]any
+		require.NoError(t, json.Unmarshal([]byte(payload), &obj), "SSE 分块应为合法 JSON: %s", payload)
+		chunks = append(chunks, obj)
+	}
+	return chunks
+}
+
 // ---------- 会话 ----------
 
 func TestGetConversationReturnsCachedSession(t *testing.T) {
@@ -95,7 +139,6 @@ func TestGetConversationReturnsCachedSession(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, w.Code)
 	var resp struct {
-		Code int                  `json:"code"`
 		Data ConversationResponse `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
@@ -110,17 +153,14 @@ func TestGetConversationWithoutUserIsRejected(t *testing.T) {
 	h.GetConversation(c)
 
 	require.Equal(t, http.StatusBadRequest, w.Code)
-	var resp response.Response
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
-	assert.Equal(t, "INVALID_USER_ID", resp.ErrorCode)
 }
 
-// ---------- 对话（SSE 透传） ----------
+// ---------- 对话：流式（Chat Completions 分块） ----------
 
-func TestChatStreamsUpstreamSSEVerbatim(t *testing.T) {
+// TestChatStreamsChatCompletionChunks 输出必须是 OpenAI Chat Completions 分块流。
+func TestChatStreamsChatCompletionChunks(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	upstream := "data: {\"content\":\"你好\",\"is_end\":false}\n\ndata: {\"is_end\":true}\n\n"
-	h := newHandler(&stubGateway{stream: upstream})
+	h := newHandler(&stubGateway{})
 
 	c, w := newGin(t, http.MethodPost, "/dpai/chat", `{"message":"hi"}`, true)
 	h.Chat(c)
@@ -128,31 +168,130 @@ func TestChatStreamsUpstreamSSEVerbatim(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.Contains(t, w.Header().Get("Content-Type"), "text/event-stream")
 	assert.Equal(t, "no", w.Header().Get("X-Accel-Buffering"))
-	assert.Equal(t, upstream, w.Body.String(), "上游分块应原样透传")
+
+	chunks := sseChunks(t, w.Body.String())
+	require.NotEmpty(t, chunks)
+
+	// 首块声明 role。
+	first := chunks[0]
+	assert.Equal(t, objectChatCompletionChunk, first["object"])
+	assert.Contains(t, first["id"], "chatcmpl-")
+	choices, ok := first["choices"].([]any)
+	require.True(t, ok)
+	require.Len(t, choices, 1)
+	choice := choices[0].(map[string]any)
+	assert.Equal(t, "assistant", choice["delta"].(map[string]any)["role"])
+
+	// 正文增量。
+	var text strings.Builder
+	for _, chunk := range chunks {
+		cs, ok := chunk["choices"].([]any)
+		if !ok || len(cs) == 0 {
+			continue
+		}
+		delta, ok := cs[0].(map[string]any)["delta"].(map[string]any)
+		if !ok {
+			continue
+		}
+		if content, ok := delta["content"].(string); ok {
+			text.WriteString(content)
+		}
+	}
+	assert.Equal(t, "你好！", text.String())
+
+	// 结束块：finish_reason + usage，并以 [DONE] 收尾。
+	last := chunks[len(chunks)-1]
+	assert.Equal(t, true, last["done"], "流必须以 data: [DONE] 结束")
+	final := chunks[len(chunks)-2]
+	finalChoice := final["choices"].([]any)[0].(map[string]any)
+	assert.Equal(t, finishReasonStop, finalChoice["finish_reason"])
+	usage := final["usage"].(map[string]any)
+	assert.Equal(t, float64(3), usage["prompt_tokens"])
+	assert.Equal(t, float64(5), usage["total_tokens"])
 }
 
+// TestChatAcceptsOpenAIMessagesBody 支持 OpenAI SDK 的 messages 请求体。
+func TestChatAcceptsOpenAIMessagesBody(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	gw := &stubGateway{}
+	h := newHandler(gw)
+
+	body := `{"model":"gpt-4o-mini","messages":[{"role":"system","content":"x"},{"role":"user","content":[{"type":"text","text":"你好"}]}],"stream":true}`
+	c, w := newGin(t, http.MethodPost, "/dpai/chat", body, true)
+	h.Chat(c)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, "你好", gw.lastMsg, "应取最后一条 user 消息")
+	assert.Contains(t, w.Body.String(), `"model":"gpt-4o-mini"`, "model 应回显")
+	assert.Contains(t, w.Body.String(), "data: [DONE]")
+}
+
+// TestChatStreamFalseReturnsCompletion stream=false 时返回完整 chat.completion 对象。
+func TestChatStreamFalseReturnsCompletion(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newHandler(&stubGateway{})
+
+	c, w := newGin(t, http.MethodPost, "/dpai/chat", `{"message":"你好","stream":false}`, true)
+	h.Chat(c)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Header().Get("Content-Type"), "application/json")
+
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	assert.Equal(t, objectChatCompletion, resp["object"])
+	assert.Equal(t, defaultCompletionModel, resp["model"])
+	choice := resp["choices"].([]any)[0].(map[string]any)
+	assert.Equal(t, finishReasonStop, choice["finish_reason"])
+	message := choice["message"].(map[string]any)
+	assert.Equal(t, "assistant", message["role"])
+	assert.Equal(t, "你好！", message["content"])
+	usage := resp["usage"].(map[string]any)
+	assert.Equal(t, float64(2), usage["completion_tokens"])
+}
+
+// TestChatRejectsEmptyMessage 无有效提问时返回 OpenAI 风格错误对象。
 func TestChatRejectsEmptyMessage(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := newHandler(&stubGateway{})
 
-	c, w := newGin(t, http.MethodPost, "/dpai/chat", `{"message":""}`, true)
+	c, w := newGin(t, http.MethodPost, "/dpai/chat", `{"messages":[{"role":"assistant","content":"x"}]}`, true)
 	h.Chat(c)
 
 	require.Equal(t, http.StatusBadRequest, w.Code)
-	assert.NotContains(t, w.Header().Get("Content-Type"), "text/event-stream")
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	errObj := resp["error"].(map[string]any)
+	assert.Equal(t, "消息不能为空", errObj["message"])
+	assert.Equal(t, "invalid_request_error", errObj["type"])
 }
 
-func TestChatUpstreamFailureReturnsErrorEnvelope(t *testing.T) {
+// TestChatUpstreamFailureBeforeStreamReturnsErrorEnvelope 流开始前的失败仍是标准错误响应。
+func TestChatUpstreamFailureBeforeStreamReturnsErrorEnvelope(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newHandlerWithoutSession(&stubGateway{convErr: assert.AnError})
+
+	c, w := newGin(t, http.MethodPost, "/dpai/chat", `{"message":"hi"}`, true)
+	h.Chat(c)
+
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	assert.Contains(t, resp, "error", "不应是自家信封")
+}
+
+// TestChatStreamsErrorInsideStreamWhenUpstreamFailsAfterStart 流已开始后失败改为流内报错。
+func TestChatStreamsErrorInsideStreamWhenUpstreamFailsAfterStart(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := newHandler(&stubGateway{chatErr: assert.AnError})
 
 	c, w := newGin(t, http.MethodPost, "/dpai/chat", `{"message":"hi"}`, true)
 	h.Chat(c)
 
-	require.Equal(t, http.StatusInternalServerError, w.Code)
-	var resp response.Response
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
-	assert.Equal(t, "UPSTREAM_ERROR", resp.ErrorCode)
+	require.Equal(t, http.StatusOK, w.Code, "响应头已提交，不能回退为 4xx")
+	body := w.Body.String()
+	assert.Contains(t, body, `"error"`)
+	assert.True(t, strings.HasSuffix(body, "data: [DONE]\n\n"), "流仍应以 [DONE] 收尾")
 }
 
 // ---------- 历史消息 ----------

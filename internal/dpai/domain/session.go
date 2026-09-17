@@ -27,3 +27,20 @@ type ChatRecord struct {
 	VoteStatus  string `json:"vote_status"`
 	CreatedAt   string `json:"created_at,omitempty"`
 }
+
+// Chunk 上游流式回答的一个分块（已归一化为本项目词汇）。
+type Chunk struct {
+	// Content 回答正文增量；ReasoningContent 推理过程增量（思考型模型）。
+	Content          string
+	ReasoningContent string
+	// IsEnd 标记流的最后一块（仅它携带 Usage）。
+	IsEnd bool
+	Usage Usage
+}
+
+// Usage 一次回答的 token 用量。
+type Usage struct {
+	PromptTokens     int `json:"prompt_tokens"`
+	CompletionTokens int `json:"completion_tokens"`
+	TotalTokens      int `json:"total_tokens"`
+}

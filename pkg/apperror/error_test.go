@@ -124,3 +124,16 @@ func TestUpstreamPartialResultSemantics(t *testing.T) {
 	require.Equal(t, http.StatusBadGateway, sem.HTTPStatus)
 	require.Equal(t, ErrorClassUpstream, sem.Class)
 }
+
+// TestAppErrorTypedNilIsSafe typed-nil 的 *AppError 不应让 errors.Is / Error() 崩溃。
+// 回归：业务层把「成功」写成 `return (*AppError)(nil)` 时，errors.Is 会调用 Unwrap
+// 并解引用 nil 接收者。
+func TestAppErrorTypedNilIsSafe(t *testing.T) {
+	var appErr *AppError
+
+	require.NotPanics(t, func() { _ = appErr.Error() })
+	require.NotPanics(t, func() {
+		require.False(t, errors.Is(appErr, errors.New("target")))
+	})
+	require.Nil(t, appErr.Unwrap())
+}

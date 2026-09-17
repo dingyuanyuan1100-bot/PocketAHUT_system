@@ -3,12 +3,14 @@ package application
 import (
 	"context"
 	"errors"
-	"io"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	dpaiDomain "github.com/domye/campus/internal/dpai/domain"
+	"github.com/domye/campus/pkg/apperror"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -25,15 +27,22 @@ type stubGateway struct {
 	failOpen              error
 	chatErr               error
 	chatUnauthorizedFirst bool
+	chunks                []dpaiDomain.Chunk
 	records               []dpaiDomain.ChatRecord
 	recordsErr            error
 
 	lastToken   string
 	lastConv    string
 	lastMessage string
+
+	// authBlock 非 nil 时 Authenticate 阻塞至其关闭，用于制造并发首聊窗口。
+	authBlock chan struct{}
 }
 
 func (g *stubGateway) Authenticate(ctx context.Context) (string, error) {
+	if g.authBlock != nil {
+		<-g.authBlock
+	}
 	if g.failAuth != nil {
 		return "", g.failAuth
 	}
@@ -47,17 +56,29 @@ func (g *stubGateway) OpenConversation(ctx context.Context, token string) (strin
 	return "conv-" + itoa(g.openCalls.Add(1)), nil
 }
 
-func (g *stubGateway) ChatMessage(ctx context.Context, token, conversationID, message string) (io.ReadCloser, error) {
+func (g *stubGateway) ChatMessageStream(ctx context.Context, token, conversationID, message string, fn func(dpaiDomain.Chunk) bool) error {
 	g.lastToken = token
 	g.lastConv = conversationID
 	g.lastMessage = message
 	if g.chatUnauthorizedFirst && g.chatCalls.Add(1) == 1 {
-		return nil, dpaiDomain.ErrUnauthorized
+		return dpaiDomain.ErrUnauthorized
 	}
 	if g.chatErr != nil {
-		return nil, g.chatErr
+		return g.chatErr
 	}
-	return io.NopCloser(strings.NewReader("data: {\"is_end\":true}\n\n")), nil
+	chunks := g.chunks
+	if chunks == nil {
+		chunks = []dpaiDomain.Chunk{
+			{Content: "你好"},
+			{Content: "！", IsEnd: true, Usage: dpaiDomain.Usage{PromptTokens: 3, CompletionTokens: 2, TotalTokens: 5}},
+		}
+	}
+	for _, chunk := range chunks {
+		if !fn(chunk) {
+			return nil
+		}
+	}
+	return nil
 }
 
 func (g *stubGateway) ChatRecords(ctx context.Context, token, conversationID string, page, size int) ([]dpaiDomain.ChatRecord, error) {
@@ -97,6 +118,17 @@ func createConversation(t *testing.T, svc *Service, userID int) string {
 	return conversationID
 }
 
+// collectStream 收集一次流式回答的正文。
+func collectStream(t *testing.T, svc *Service, userID int, message string) (string, *apperror.AppError) {
+	t.Helper()
+	var sb strings.Builder
+	appErr := svc.SendMessageStream(context.Background(), userID, message, func(chunk dpaiDomain.Chunk) bool {
+		sb.WriteString(chunk.Content)
+		return !chunk.IsEnd
+	})
+	return sb.String(), appErr
+}
+
 // ---------- 会话建立 ----------
 
 func TestConversationCreatesAndCachesSession(t *testing.T) {
@@ -122,6 +154,66 @@ func TestConversationIsolatedPerUser(t *testing.T) {
 	assert.Equal(t, int64(2), gw.openCalls.Load(), "每用户独立认证与建会话")
 }
 
+// TestConversationConcurrentFirstCallCreatesSingleSession 并发首聊只能建出一个会话。
+// 回归：缓存都 miss 时各建一个会话，后写覆盖后会留下不再被引用的「孤儿会话」，
+// 落在其中的消息上下文随之丢失。
+func TestConversationConcurrentFirstCallCreatesSingleSession(t *testing.T) {
+	gw := &stubGateway{authBlock: make(chan struct{})}
+	store := newMemStore()
+	svc := NewService(gw, store)
+
+	const n = 8
+	ids := make([]string, n)
+	errs := make([]*apperror.AppError, n)
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			ids[idx], errs[idx] = svc.Conversation(context.Background(), 5)
+		}(i)
+	}
+
+	// 等所有 goroutine 都进入 ensureSession（首个阻塞在 Authenticate，其余等待合并）。
+	time.Sleep(200 * time.Millisecond)
+	close(gw.authBlock)
+	wg.Wait()
+
+	for i, appErr := range errs {
+		require.Nil(t, appErr, "index=%d", i)
+	}
+	for i := range ids {
+		assert.Equal(t, ids[0], ids[i], "并发首聊应拿到同一会话")
+	}
+	assert.Equal(t, int64(1), gw.authCalls.Load(), "只应认证一次")
+	assert.Equal(t, int64(1), gw.openCalls.Load(), "只应创建一个会话")
+}
+
+// TestConversationConcurrentDifferentUsersAreNotMerged 并发合并只作用于同一 userID。
+func TestConversationConcurrentDifferentUsersAreNotMerged(t *testing.T) {
+	gw := &stubGateway{}
+	svc := NewService(gw, newMemStore())
+
+	const n = 4
+	ids := make([]string, n)
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			ids[idx], _ = svc.Conversation(context.Background(), 100+idx)
+		}(i)
+	}
+	wg.Wait()
+
+	seen := map[string]bool{}
+	for _, id := range ids {
+		seen[id] = true
+	}
+	assert.Len(t, seen, n, "不同用户必须各自建会话")
+	assert.Equal(t, int64(n), gw.openCalls.Load())
+}
+
 func TestConversationAuthenticateFailureSurfacesUpstreamError(t *testing.T) {
 	svc := NewService(&stubGateway{failAuth: errors.New("boom")}, newMemStore())
 
@@ -145,37 +237,54 @@ func TestConversationOpenFailureSurfacesUpstreamError(t *testing.T) {
 func TestSendMessageRejectsEmptyMessage(t *testing.T) {
 	svc := NewService(&stubGateway{}, newMemStore())
 
-	_, appErr := svc.SendMessage(context.Background(), 1, "   ")
+	appErr := svc.SendMessageStream(context.Background(), 1, "   ", func(dpaiDomain.Chunk) bool { return true })
 
 	require.NotNil(t, appErr)
 	assert.Equal(t, "INVALID_PARAM", string(appErr.Code))
 }
 
-func TestSendMessageUsesCachedConversation(t *testing.T) {
+func TestSendMessageStreamUsesCachedConversation(t *testing.T) {
 	gw := &stubGateway{}
 	svc := NewService(gw, newMemStore())
 	conversationID := createConversation(t, svc, 7)
 
-	stream, appErr := svc.SendMessage(context.Background(), 7, "你好")
+	content, appErr := collectStream(t, svc, 7, "你好")
 
 	require.Nil(t, appErr)
-	defer stream.Close()
+	assert.Equal(t, "你好！", content)
 	assert.Equal(t, conversationID, gw.lastConv)
 	assert.Equal(t, "你好", gw.lastMessage)
 	assert.Equal(t, int64(1), gw.openCalls.Load(), "已有会话不应重复创建")
 }
 
-func TestSendMessageRefreshesTokenOnUnauthorizedKeepingConversation(t *testing.T) {
+func TestSendMessageStreamStopsWhenCallbackReturnsFalse(t *testing.T) {
+	gw := &stubGateway{chunks: []dpaiDomain.Chunk{
+		{Content: "a"},
+		{Content: "b"},
+		{Content: "c", IsEnd: true},
+	}}
+	svc := NewService(gw, newMemStore())
+
+	var seen []string
+	appErr := svc.SendMessageStream(context.Background(), 1, "hi", func(chunk dpaiDomain.Chunk) bool {
+		seen = append(seen, chunk.Content)
+		return false // 只接受第一块
+	})
+
+	require.Nil(t, appErr)
+	assert.Equal(t, []string{"a"}, seen, "回调返回 false 后不应继续读取")
+}
+
+func TestSendMessageStreamRefreshesTokenOnUnauthorizedKeepingConversation(t *testing.T) {
 	gw := &stubGateway{chatUnauthorizedFirst: true}
 	store := newMemStore()
 	svc := NewService(gw, store)
 	original := createConversation(t, svc, 7)
 	oldToken := store.data["7"].Token
 
-	stream, appErr := svc.SendMessage(context.Background(), 7, "你好")
+	_, appErr := collectStream(t, svc, 7, "你好")
 
 	require.Nil(t, appErr)
-	defer stream.Close()
 	assert.Equal(t, int64(2), gw.chatCalls.Load(), "401 后应重试一次")
 	assert.Equal(t, int64(2), gw.authCalls.Load(), "401 后应重新认证")
 	assert.Equal(t, original, gw.lastConv, "会话应保留，token 过期不应丢历史")
@@ -183,13 +292,25 @@ func TestSendMessageRefreshesTokenOnUnauthorizedKeepingConversation(t *testing.T
 	assert.NotEqual(t, oldToken, store.data["7"].Token, "token 应被刷新")
 }
 
-func TestSendMessageUpstreamFailureIsWrapped(t *testing.T) {
+func TestSendMessageStreamUpstreamFailureIsWrapped(t *testing.T) {
 	svc := NewService(&stubGateway{chatErr: errors.New("dial fail")}, newMemStore())
 
-	_, appErr := svc.SendMessage(context.Background(), 1, "hi")
+	_, appErr := collectStream(t, svc, 1, "hi")
 
 	require.NotNil(t, appErr)
 	assert.Equal(t, "UPSTREAM_ERROR", string(appErr.Code))
+}
+
+// ---------- 非流式聚合 ----------
+
+func TestSendMessageCollectAggregatesContentAndUsage(t *testing.T) {
+	svc := NewService(&stubGateway{}, newMemStore())
+
+	content, usage, appErr := svc.SendMessageCollect(context.Background(), 1, "你好")
+
+	require.Nil(t, appErr)
+	assert.Equal(t, "你好！", content)
+	assert.Equal(t, dpaiDomain.Usage{PromptTokens: 3, CompletionTokens: 2, TotalTokens: 5}, usage)
 }
 
 // ---------- 历史消息 ----------

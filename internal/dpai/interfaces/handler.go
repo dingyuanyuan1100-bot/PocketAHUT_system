@@ -7,13 +7,9 @@ import (
 	dpaiApp "github.com/domye/campus/internal/dpai/application"
 	dpaiDomain "github.com/domye/campus/internal/dpai/domain"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 )
-
-// sseBufferSize 透传读缓冲；栈上数组，避免每次请求在热点路径上分配。
-const sseBufferSize = 4096
 
 // Handler 安工小智 HTTP 处理器。
 type Handler struct {
@@ -51,58 +47,6 @@ func (h *Handler) GetConversation(c *gin.Context) {
 // ConversationResponse 会话响应。
 type ConversationResponse struct {
 	ConversationID string `json:"conversationId"`
-}
-
-// ChatRequest 发送消息请求。
-type ChatRequest struct {
-	Message string `json:"message" binding:"required"` // 用户消息
-}
-
-// Chat godoc
-// @Summary 与安工小智对话（SSE 流式）
-// @Description 转发用户消息，原样透传上游 SSE 流（`data: {...}` 分块，`is_end` 表示结束）。
-// @Tags 安工小智
-// @Security BearerAuth
-// @Accept json
-// @Produce text/event-stream
-// @Param request body ChatRequest true "消息"
-// @Success 200 {string} string "SSE 流"
-// @Failure 400 {object} response.Response "参数错误"
-// @Failure 401 {object} response.Response "未登录"
-// @Failure 502 {object} response.Response "上游不可用"
-// @Router /dpai/chat [post]
-func (h *Handler) Chat(c *gin.Context) {
-	userID, ok := middleware.MustGetUserIDInt(c)
-	if !ok {
-		return
-	}
-	var req ChatRequest
-	if !httputil.BindJSON(c, &req) {
-		return
-	}
-
-	stream, appErr := h.svc.SendMessage(c.Request.Context(), userID, req.Message)
-	if appErr != nil {
-		response.FailWithError(c, appErr)
-		return
-	}
-	defer stream.Close()
-
-	prepareSSE(c)
-	// 固定栈缓冲：逐块转发并立即 flush，保证前端逐字输出而非等整段完成。
-	var buf [sseBufferSize]byte
-	for {
-		n, err := stream.Read(buf[:])
-		if n > 0 {
-			if _, writeErr := c.Writer.Write(buf[:n]); writeErr != nil {
-				return
-			}
-			c.Writer.Flush()
-		}
-		if err != nil {
-			return
-		}
-	}
 }
 
 // GetHistory godoc

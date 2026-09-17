@@ -1,15 +1,13 @@
 package client
 
 import (
-	"bufio"
 	"context"
-	"encoding/json"
 	"net/http"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
+	dpaiDomain "github.com/domye/campus/internal/dpai/domain"
 	"github.com/stretchr/testify/require"
 )
 
@@ -33,33 +31,18 @@ func TestDpaiE2EAgainstRealUpstream(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, conversationID)
 
-	stream, err := c.ChatMessage(ctx, token, conversationID, "你好")
-	require.NoError(t, err)
-	defer stream.Close()
-
 	var sawEnd, sawContent bool
-	scanner := bufio.NewScanner(stream)
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	for scanner.Scan() {
-		line := scanner.Text()
-		if !strings.HasPrefix(line, "data:") {
-			continue
-		}
-		var chunk struct {
-			Content string `json:"content"`
-			IsEnd   bool   `json:"is_end"`
-		}
-		if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data:")), &chunk); err != nil {
-			t.Fatalf("SSE 分块不是合法 JSON: %v", err)
-		}
+	err = c.ChatMessageStream(ctx, token, conversationID, "你好", func(chunk dpaiDomain.Chunk) bool {
 		if chunk.Content != "" {
 			sawContent = true
 		}
 		if chunk.IsEnd {
 			sawEnd = true
-			break
+			return false
 		}
-	}
+		return true
+	})
+	require.NoError(t, err)
 	require.True(t, sawContent, "SSE 流应包含回复内容")
 	require.True(t, sawEnd, "SSE 流应以 is_end 结束")
 
