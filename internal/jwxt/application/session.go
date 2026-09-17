@@ -26,11 +26,12 @@ func (s *Service) updateSession(ctx context.Context, userID, sessionID string, c
 		cookies = map[string]string{}
 	}
 	cookies[client.JwxtCookieSession] = sessionID
-	return s.credMgr.Save(ctx, userID, &session.CachedCredential{Cookies: cookies})
+	return s.sys.SaveCookies(ctx, userID, cookies)
 }
 
 // loginWithLog 教务系统登录并记录登录日志，返回凭证。
-func (s *Service) loginWithLog(ctx context.Context, sysUserAccount, password string) (*session.CachedCredential, error) {
+// account/password 由 BoundSystem 解析绑定后传入。
+func (s *Service) loginWithLog(ctx context.Context, _, sysUserAccount, password string) (*session.CachedCredential, error) {
 	newCookies, err := s.jwxtClient.JwxtLogin(ctx, sysUserAccount, password)
 	oplog.RecordLoginResult(s.recorder, oplog.LoginParams{
 		UserID:    sysUserAccount,
@@ -48,19 +49,16 @@ func (s *Service) loginWithLog(ctx context.Context, sysUserAccount, password str
 }
 
 // ensureSession 确保用户有有效的 session，返回 sessionID 和完整 cookies。
-// userID 为后端缓存 key；sysUserAccount/password 仅用于上游登录。支持并发调用（CredentialManager 合并同用户登录）。
-func (s *Service) ensureSession(ctx context.Context, userID, sysUserAccount, password string, forceRelogin bool) (string, map[string]string, error) {
-	loginFn := func(ctx context.Context) (*session.CachedCredential, error) {
-		return s.loginWithLog(ctx, sysUserAccount, password)
-	}
-	cred, err := s.credMgr.Ensure(ctx, userID, forceRelogin, loginFn)
+// binding 为调用方路由时已解析的 jwxt 绑定，复用它使缓存复用前不再重复查库。
+// 支持并发调用（BoundSystem 合并同用户登录）。
+func (s *Service) ensureSession(ctx context.Context, binding *extSysUserDB.SysUser, forceRelogin bool) (string, map[string]string, error) {
+	cred, err := s.sys.EnsureResolved(ctx, binding, forceRelogin)
 	if err != nil {
 		return "", nil, err
 	}
 	if !forceRelogin && cred.Cookies[client.JwxtCookieSession] == "" {
 		// 缓存无有效 JSESSIONID（历史脏数据）：强制重登一次，避免请求必失败。
-		cred, err = s.credMgr.Ensure(ctx, userID, true, loginFn)
-		if err != nil {
+		if cred, err = s.sys.EnsureResolved(ctx, binding, true); err != nil {
 			return "", nil, err
 		}
 	}
@@ -70,30 +68,26 @@ func (s *Service) ensureSession(ctx context.Context, userID, sysUserAccount, pas
 
 // ---------- 请求入口 ----------
 
-// jwxtRequestDirectWithUser 直连模式请求（复用已解析的 jwxt 绑定，避免重复查询）。
+// jwxtRequestDirectWithUser 直连模式请求（绑定行已在路由时解析，直接复用）。
 func (s *Service) jwxtRequestDirectWithUser(ctx context.Context, sysUser *extSysUserDB.SysUser, method, path string, params map[string]string) ([]byte, error) {
-	sysUserAccount, password, err := credential.ResolveSysUserCreds(sysUser)
-	if err != nil {
-		return nil, err
-	}
 	var doFn doDirectFn = func(cookies map[string]string) ([]byte, string, error) {
 		return s.jwxtClient.DoRequest(ctx, cookies, method, path, params)
 	}
-	return s.jwxtDirectWithRetry(ctx, sysUser.UserID, sysUserAccount, password, doFn)
+	return s.jwxtDirectWithRetry(ctx, sysUser, doFn)
 }
 
 // doDirectFn 执行一次直连请求，返回 body、新 sessionID 和错误。
 type doDirectFn func(cookies map[string]string) ([]byte, string, error)
 
 // jwxtDirectWithRetry 直连请求通用重试逻辑：session 确保 → 请求 → session 过期重试
-func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, sysUserAccount, password string, doFn doDirectFn) ([]byte, error) {
+func (s *Service) jwxtDirectWithRetry(ctx context.Context, binding *extSysUserDB.SysUser, doFn doDirectFn) ([]byte, error) {
 	policy := session.SessionRetryPolicy{MaxAttempts: 6, Backoff: 200 * time.Millisecond}
 	var currentSessionID string
 	var currentCookies map[string]string
 
 	result, err := session.RetryWithSession(ctx, policy,
 		func(ctx context.Context, force bool) (map[string]string, error) {
-			sid, cookies, err := s.ensureSession(ctx, userID, sysUserAccount, password, force)
+			sid, cookies, err := s.ensureSession(ctx, binding, force)
 			if err != nil {
 				return nil, err
 			}
@@ -113,7 +107,7 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID, sysUserAccoun
 
 	if result.SessionID != "" && result.SessionID != currentSessionID {
 		// cookies 已在内存中，传入避免重复 Redis 读取
-		if err := s.updateSession(ctx, userID, result.SessionID, currentCookies); err != nil {
+		if err := s.updateSession(ctx, binding.UserID, result.SessionID, currentCookies); err != nil {
 			logger.SysError("更新教务系统 session 失败: " + err.Error())
 		}
 	}

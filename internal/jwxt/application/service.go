@@ -9,7 +9,6 @@ import (
 	"github.com/domye/campus/internal/shared/oplog"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/session"
 	"github.com/domye/campus/pkg/ttlcache"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
@@ -36,6 +35,9 @@ type VpnAppAdapter interface {
 	JwxtAppRequest(ctx context.Context, userID, vpnUser, vpnPass, path string, params url.Values, token string) ([]byte, error)
 }
 
+// notBoundJwxt 未绑定教务系统的统一文案。
+const notBoundJwxt = "未绑定教务系统"
+
 // Service 教务系统业务层，负责会话管理和请求编排
 type Service struct {
 	jwxtClient    JwxtGateway
@@ -45,7 +47,7 @@ type Service struct {
 	credResolver  *credential.Resolver
 	sysCredRepo   extSysUserCache.SysCredentialRepoInterface
 	jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface
-	credMgr       *session.CredentialManager
+	sys           *credential.BoundSystem
 	forceVpn      bool
 	recorder      oplog.Recorder
 
@@ -56,8 +58,7 @@ type Service struct {
 // NewService 新建教务系统服务
 // vpnSession 为 nil 时走直连，非 nil 时走 VPN 代理。
 func NewService(jwxtClient JwxtGateway, vpnSession vpncasApp.VpnSessionManager, vpnAdapter VpnAdapter, vpnAppAdapter VpnAppAdapter, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface, jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface, forceVpn bool, recorder oplog.Recorder) *Service {
-	credMgr := session.NewSysCredentialManager(extSysUserCache.JwxtSysCode, extSysUserCache.TokenRepo{Inner: sysCredRepo})
-	return &Service{
+	s := &Service{
 		jwxtClient:    jwxtClient,
 		vpnSession:    vpnSession,
 		vpnAdapter:    vpnAdapter,
@@ -65,11 +66,20 @@ func NewService(jwxtClient JwxtGateway, vpnSession vpncasApp.VpnSessionManager, 
 		credResolver:  credResolver,
 		sysCredRepo:   sysCredRepo,
 		jwxtCacheRepo: jwxtCacheRepo,
-		credMgr:       credMgr,
 		forceVpn:      forceVpn,
 		recorder:      recorder,
 		tokenCache:    ttlcache.New[string](jwxtAppTokenCacheMax),
 	}
+	// 教务会话缓存：登录入口统一收敛到 BoundSystem。
+	// 直连路径由调用方传入已解析的绑定行（EnsureResolved），缓存复用前不重复查库。
+	s.sys = credential.NewBoundSystem(credential.BoundSystemOptions{
+		Resolver:    credResolver,
+		Tokens:      extSysUserCache.TokenRepo{Inner: sysCredRepo},
+		SysCode:     extSysUserCache.JwxtSysCode,
+		NotBoundMsg: notBoundJwxt,
+		Login:       s.loginWithLog,
+	})
+	return s
 }
 
 // ---------- 通用请求入口 ----------
@@ -83,7 +93,7 @@ func (s *Service) JwxtRequest(ctx context.Context, userID, method, path string, 
 
 	sysUser, err := s.credResolver.GetBinding(ctx, userID, extSysUserCache.JwxtSysCode)
 	if err != nil {
-		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "未绑定教务系统")
+		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, notBoundJwxt)
 	}
 
 	if s.vpnSession != nil && sysUser.VpnEnabled != nil && *sysUser.VpnEnabled {

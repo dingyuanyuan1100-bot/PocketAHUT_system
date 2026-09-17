@@ -37,14 +37,9 @@ type Service struct {
 	dorm        *credential.BoundSystem
 }
 
-// loginDorm 惰性解析子系统账号密码并登录，返回新 token 凭证。
-// 仅在缓存 miss 或 401 重试（确需登录）时调用，避免 cache hit 时的无用查表。
-func loginDorm(ctx context.Context, gateway DormGateway, credResolver *credential.Resolver, userID string) (*session.CachedCredential, error) {
-	username, pwd, err := credResolver.ResolveByUserID(ctx, userID, extSysUserCache.DormSysCode, notBoundDorm)
-	if err != nil {
-		return nil, err
-	}
-	loginResp, err := gateway.DormLogin(ctx, username, pwd)
+// loginDorm 登录晚寝系统，返回新 token 凭证。account/password 由 BoundSystem 解析后传入。
+func loginDorm(ctx context.Context, gateway DormGateway, sysUserAccount, password string) (*session.CachedCredential, error) {
+	loginResp, err := gateway.DormLogin(ctx, sysUserAccount, password)
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeBindFailed, "登录失败", err)
 	}
@@ -54,11 +49,15 @@ func loginDorm(ctx context.Context, gateway DormGateway, credResolver *credentia
 // NewService 创建宿舍领域服务
 func NewService(cfg *config.Config, gateway DormGateway, recorder oplog.Recorder, dormRepo dormDB.DormRepoInterface, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
 	// 凭证管理：token 为按 sysCode 存取的 refresh_token；登录仅在缓存 miss / force 时发生。
-	sys := credential.NewBoundSystem(credResolver, extSysUserCache.TokenRepo{Inner: sysCredRepo},
-		extSysUserCache.DormSysCode, notBoundDorm,
-		func(ctx context.Context, userID string) (*session.CachedCredential, error) {
-			return loginDorm(ctx, gateway, credResolver, userID)
-		})
+	sys := credential.NewBoundSystem(credential.BoundSystemOptions{
+		Resolver:    credResolver,
+		Tokens:      extSysUserCache.TokenRepo{Inner: sysCredRepo},
+		SysCode:     extSysUserCache.DormSysCode,
+		NotBoundMsg: notBoundDorm,
+		Login: func(ctx context.Context, _, account, password string) (*session.CachedCredential, error) {
+			return loginDorm(ctx, gateway, account, password)
+		},
+	})
 	return &Service{
 		cfg:         cfg,
 		dormGateway: gateway,

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/vpncas/cas"
 	"github.com/domye/campus/pkg/mail"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
@@ -77,8 +78,8 @@ func (f *ClientFactory) NewDpaiClient(baseURL, accessToken, appID string) *DpaiC
 	return NewDpaiClient(f.SharedTransport(), f.proxyURL, baseURL, accessToken, appID)
 }
 
-func (f *ClientFactory) NewElectricityClient(credStore extSysUserCache.SysCredentialRepoInterface, vpnCreds VpnCredResolver, casLoginer cas.CASLoginer) ElectricityClient {
-	return NewElectricityClient(f.SharedTransport(), credStore, vpnCreds, casLoginer, f.proxyURL)
+func (f *ClientFactory) NewElectricityClient(credStore extSysUserCache.SysCredentialRepoInterface, credResolver *credential.Resolver, casLoginer cas.CASLoginer) *ElectricityClient {
+	return NewElectricityClient(f.SharedTransport(), credStore, credResolver, casLoginer, f.proxyURL)
 }
 
 func (f *ClientFactory) MailClient() mail.Gateway {

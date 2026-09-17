@@ -68,7 +68,7 @@ func BuildSharedServices(
 
 	// Electricity service
 	elecClient := clientFactory.NewElectricityClient(sysCredRepo, credResolver, casClient)
-	electricitySvc := electricityApp.NewService(&elecClient, repos.Dorm)
+	electricitySvc := electricityApp.NewService(elecClient, repos.Dorm)
 
 	// JWXT service
 	jwxtSvc := jwxtApp.NewService(
