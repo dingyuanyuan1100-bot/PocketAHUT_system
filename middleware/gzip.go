@@ -129,6 +129,12 @@ func (g *gzipWriter) WriteString(s string) (int, error) {
 	return g.Write([]byte(s))
 }
 
+// Unwrap 暴露被包装的 ResponseWriter，供 http.ResponseController 穿透到真实 writer
+// （流式响应需要按请求清除 http.Server.WriteTimeout）。
+func (g *gzipWriter) Unwrap() http.ResponseWriter {
+	return g.ResponseWriter
+}
+
 func (g *gzipWriter) WriteHeader(code int) {
 	// 二进制/已压缩类型直接透传（不压缩）。
 	if !g.compressing && isGzipSkippableType(g.Header().Get("Content-Type")) {

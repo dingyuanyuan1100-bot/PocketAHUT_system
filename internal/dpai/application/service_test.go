@@ -338,3 +338,57 @@ func TestHistoryRefreshesTokenOnUnauthorized(t *testing.T) {
 	assert.Equal(t, original, store.data["9"].ConversationID, "会话应保留")
 	assert.Equal(t, int64(2), gw.authCalls.Load())
 }
+
+// TestSendMessageStreamIncompleteStreamIsPartialResult 截断的流标记为部分结果，而不是当作完整回答。
+func TestSendMessageStreamIncompleteStreamIsPartialResult(t *testing.T) {
+	svc := NewService(&stubGateway{chatErr: dpaiDomain.ErrStreamIncomplete}, newMemStore())
+
+	_, appErr := collectStream(t, svc, 1, "hi")
+
+	require.NotNil(t, appErr)
+	assert.Equal(t, "UPSTREAM_PARTIAL_RESULT", string(appErr.Code))
+}
+
+// TestGatewayUnauthorizedContractRefreshesTokenOnce 任何走会话的方法遇到会话失效，
+// 都应恰好刷新一次 token 并保留既有会话。
+func TestGatewayUnauthorizedContractRefreshesTokenOnce(t *testing.T) {
+	cases := []struct {
+		name    string
+		gateway *stubGateway
+		run     func(t *testing.T, svc *Service)
+	}{
+		{
+			name:    "History",
+			gateway: &stubGateway{recordsErr: dpaiDomain.ErrUnauthorized},
+			run: func(t *testing.T, svc *Service) {
+				t.Helper()
+				records, appErr := svc.History(context.Background(), 3, 1, 20)
+				require.Nil(t, appErr)
+				assert.Empty(t, records)
+			},
+		},
+		{
+			name:    "SendMessageStream",
+			gateway: &stubGateway{chatUnauthorizedFirst: true},
+			run: func(t *testing.T, svc *Service) {
+				t.Helper()
+				_, appErr := collectStream(t, svc, 3, "hi")
+				require.Nil(t, appErr)
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newMemStore()
+			svc := NewService(tc.gateway, store)
+			original := createConversation(t, svc, 3)
+			authBefore := tc.gateway.authCalls.Load()
+
+			tc.run(t, svc)
+
+			assert.Equal(t, authBefore+1, tc.gateway.authCalls.Load(), "会话失效应恰好刷新一次 token")
+			assert.Equal(t, original, store.data["3"].ConversationID, "会话应保留")
+		})
+	}
+}

@@ -7,6 +7,10 @@ import "errors"
 // 定义在 domain 层：上游适配层负责识别，业务层负责重建会话，两边都不互相依赖。
 var ErrUnauthorized = errors.New("dpai token 失效")
 
+// ErrStreamIncomplete 上游流在结束前未给出终止标记（is_end）。
+// 只有上游适配层知道终止标记是否必需，故完成契约在此定义，消费者不再自行猜测。
+var ErrStreamIncomplete = errors.New("dpai 流未正常结束")
+
 // Session 用户在 dpai 上的会话状态。
 //
 // Token 由 access_token 换取，其内部 client_id 决定 chat/client 列表可见范围，
@@ -18,14 +22,15 @@ type Session struct {
 	ConversationID string `json:"conversation_id"`
 }
 
-// ChatRecord 会话内的一条问答记录。
+// ChatRecord 会话内的一条问答记录（对外视图）。
+// 使用本项目词汇：上游私有字段名（problem_text/answer_text/chat_id 等）由适配层吸收，
+// 否则上游重命名会直接变成我们对外契约的破坏性变更。
 type ChatRecord struct {
-	ID          string `json:"id"`
-	ChatID      string `json:"chat_id"`
-	ProblemText string `json:"problem_text"`
-	AnswerText  string `json:"answer_text"`
-	VoteStatus  string `json:"vote_status"`
-	CreatedAt   string `json:"created_at,omitempty"`
+	ID             string `json:"id"`
+	ConversationID string `json:"conversationId"`
+	Question       string `json:"question"`
+	Answer         string `json:"answer"`
+	CreatedAt      string `json:"createdAt,omitempty"`
 }
 
 // Chunk 上游流式回答的一个分块（已归一化为本项目词汇）。

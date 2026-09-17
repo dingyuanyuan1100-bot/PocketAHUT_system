@@ -2,10 +2,7 @@ package interfaces
 
 import (
 	"encoding/json"
-	"fmt"
-	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -14,17 +11,6 @@ import (
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"
 	"github.com/gin-gonic/gin"
-)
-
-// 本模块对外输出遵循 OpenAI Chat Completions 协议（流式分块 / 完整对象），
-// 以便直接用 OpenAI SDK 或兼容前端对接；上游 Dify 私有分块在本层被改写，不外泄。
-const (
-	objectChatCompletion      = "chat.completion"
-	objectChatCompletionChunk = "chat.completion.chunk"
-	defaultCompletionModel    = "angong-xiaozhi"
-	roleAssistant             = "assistant"
-	roleUser                  = "user"
-	finishReasonStop          = "stop"
 )
 
 // chatCompletionRequest OpenAI Chat Completions 请求体。
@@ -77,50 +63,6 @@ func messageContentText(raw json.RawMessage) string {
 	return joined.String()
 }
 
-// ---------- 响应结构 ----------
-
-type chatCompletionChunk struct {
-	ID      string       `json:"id"`
-	Object  string       `json:"object"`
-	Created int64        `json:"created"`
-	Model   string       `json:"model"`
-	Choices []chatChoice `json:"choices"`
-	Usage   *usageBody   `json:"usage,omitempty"`
-}
-
-type chatChoice struct {
-	Index        int       `json:"index"`
-	Delta        chatDelta `json:"delta"`
-	FinishReason *string   `json:"finish_reason"`
-}
-
-type chatDelta struct {
-	Role             string `json:"role,omitempty"`
-	Content          string `json:"content,omitempty"`
-	ReasoningContent string `json:"reasoning_content,omitempty"`
-}
-
-type chatCompletionResponse struct {
-	ID      string           `json:"id"`
-	Object  string           `json:"object"`
-	Created int64            `json:"created"`
-	Model   string           `json:"model"`
-	Choices []chatCompletion `json:"choices"`
-	Usage   *usageBody       `json:"usage,omitempty"`
-}
-
-type chatCompletion struct {
-	Index        int       `json:"index"`
-	Message      chatDelta `json:"message"`
-	FinishReason string    `json:"finish_reason"`
-}
-
-type usageBody struct {
-	PromptTokens     int `json:"prompt_tokens"`
-	CompletionTokens int `json:"completion_tokens"`
-	TotalTokens      int `json:"total_tokens"`
-}
-
 // Chat godoc
 // @Summary 与安工小智对话（OpenAI Chat Completions 兼容）
 // @Description 请求体兼容 OpenAI Chat Completions（messages）与本模块早期的 message 简写；
@@ -163,6 +105,7 @@ func (h *Handler) Chat(c *gin.Context) {
 }
 
 // streamCompletion 以 Chat Completions 分块流式返回回答。
+// 协议形状由 chatCompletionStream 独占，这里只做会话预建、SSE 头与 flush。
 func (h *Handler) streamCompletion(c *gin.Context, userID int, prompt, model string) {
 	ctx := c.Request.Context()
 	// 先建立会话：失败时尚能返回标准错误响应，而不是已提交的 200 流。
@@ -171,51 +114,21 @@ func (h *Handler) streamCompletion(c *gin.Context, userID int, prompt, model str
 		return
 	}
 
-	id := newCompletionID()
-	created := time.Now().Unix()
 	prepareSSE(c)
-	// 首块声明 role，符合 Chat Completions 约定。
-	_ = writeChunk(c.Writer, id, model, created, chatDelta{Role: roleAssistant}, nil, nil)
+	stream := newChatCompletionStream(c.Writer, model, time.Now())
+	_ = stream.Start()
 	c.Writer.Flush()
 
-	finished := false
 	appErr := h.svc.SendMessageStream(ctx, userID, prompt, func(chunk dpaiDomain.Chunk) bool {
-		delta := chatDelta{Content: chunk.Content, ReasoningContent: chunk.ReasoningContent}
-		if delta != (chatDelta{}) {
-			if err := writeChunk(c.Writer, id, model, created, delta, nil, nil); err != nil {
-				return false
-			}
-			c.Writer.Flush()
-		}
-		if chunk.IsEnd {
-			finished = true
-			writeFinalChunk(c.Writer, id, model, created, &usageBody{
-				PromptTokens:     chunk.Usage.PromptTokens,
-				CompletionTokens: chunk.Usage.CompletionTokens,
-				TotalTokens:      chunk.Usage.TotalTokens,
-			})
-			return false
-		}
-		return true
+		keepGoing := stream.Chunk(chunk)
+		c.Writer.Flush()
+		return keepGoing
 	})
 	if appErr != nil {
 		// 响应头已提交，无法回退为 4xx：按 Chat Completions 惯例在流内报错后正常收尾。
-		_ = writeStreamError(c.Writer, appErr.Message)
-		_, _ = io.WriteString(c.Writer, "data: [DONE]\n\n")
+		_ = stream.Fail(appErr.Message)
 		c.Writer.Flush()
-		return
 	}
-	if !finished {
-		// 上游流意外结束（未给 is_end）：补上正常结束块，避免客户端一直等 [DONE]。
-		writeFinalChunk(c.Writer, id, model, created, nil)
-	}
-}
-
-// writeFinalChunk 写结束块（finish_reason=stop，可带 usage）并跟一个 [DONE]。
-func writeFinalChunk(w io.Writer, id, model string, created int64, usage *usageBody) {
-	stop := finishReasonStop
-	_ = writeChunk(w, id, model, created, chatDelta{}, &stop, usage)
-	_, _ = io.WriteString(w, "data: [DONE]\n\n")
 }
 
 // completeOnce 以完整 chat.completion 对象返回回答（stream=false）。
@@ -226,10 +139,11 @@ func (h *Handler) completeOnce(c *gin.Context, userID int, prompt, model string)
 		writeOpenAIError(c, apperror.CodeToHTTPStatus(appErr.Code), appErr.Message)
 		return
 	}
+	now := time.Now()
 	c.JSON(http.StatusOK, chatCompletionResponse{
-		ID:      newCompletionID(),
+		ID:      newCompletionID(now),
 		Object:  objectChatCompletion,
-		Created: time.Now().Unix(),
+		Created: now.Unix(),
 		Model:   model,
 		Choices: []chatCompletion{{
 			Index:        0,
@@ -244,35 +158,8 @@ func (h *Handler) completeOnce(c *gin.Context, userID int, prompt, model string)
 	})
 }
 
-// writeChunk 写一个 Chat Completions 分块；usage 非 nil 时附在结束块上。
-func writeChunk(w io.Writer, id, model string, created int64, delta chatDelta, finishReason *string, usage *usageBody) error {
-	chunk := chatCompletionChunk{
-		ID:      id,
-		Object:  objectChatCompletionChunk,
-		Created: created,
-		Model:   model,
-		Choices: []chatChoice{{Index: 0, Delta: delta, FinishReason: finishReason}},
-		Usage:   usage,
-	}
-	data, err := json.Marshal(chunk)
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintf(w, "data: %s\n\n", data)
-	return err
-}
-
-// writeStreamError 在已开始的流内报告错误（OpenAI 兼容客户端识别 error 字段）。
-func writeStreamError(w io.Writer, message string) error {
-	data, err := json.Marshal(gin.H{"error": gin.H{"message": message, "type": "upstream_error"}})
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintf(w, "data: %s\n\n", data)
-	return err
-}
-
 // writeOpenAIError 返回 OpenAI 风格错误对象，便于 SDK 直接读取 error.message。
+// 这里是本模块刻意不复用项目响应信封的地方：OpenAI 兼容面需要它自己的错误形状。
 func writeOpenAIError(c *gin.Context, status int, message string) {
 	c.JSON(status, gin.H{"error": gin.H{"message": message, "type": openAIErrorType(status)}})
 }
@@ -291,9 +178,4 @@ func openAIErrorType(status int) string {
 	default:
 		return "api_error"
 	}
-}
-
-// newCompletionID 生成本次回答的 id（chatcmpl- 前缀与 OpenAI 一致）。
-func newCompletionID() string {
-	return "chatcmpl-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 }

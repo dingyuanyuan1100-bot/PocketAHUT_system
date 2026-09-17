@@ -1,6 +1,7 @@
 package client
 
 import (
+	"bufio"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -16,6 +17,7 @@ import (
 
 	dpaiDomain "github.com/domye/campus/internal/dpai/domain"
 	"github.com/domye/campus/pkg/httputil"
+	"github.com/go-resty/resty/v2"
 )
 
 // dpai（安工小智）私有 App API 契约。
@@ -26,30 +28,20 @@ const (
 	dpaiChatMessagePath = "/api/application/chat_message/%s"
 	dpaiChatRecordPath  = "/api/application/%s/chat/%s/chat_record/%d/%d"
 	dpaiChatRecordOrder = "true"
-	// dpaiChatUIPrefix 站点首页 302 的跳转前缀：/ui/chat/<access_token>
-	dpaiChatUIPrefix = "/ui/chat/"
-	// dpaiDiscoverTimeout access_token 自动发现的探测超时。
-	dpaiDiscoverTimeout = 10 * time.Second
 )
 
-// DpaiClient dpai 上游客户端。
+// DpaiClient dpai 上游客户端：只用 token 调上游业务接口。
 //
-// access_token 与 app_id 都可留空自动发现（站点级常量，解析后进程内缓存，显式配置优先）：
-//   - access_token：请求站点根路径，从其 302 Location `/ui/chat/<token>` 解析；
-//   - app_id：从 authentication 返回的签名 token payload 里读 application_id。
+// 站点级引导（access_token / app_id 的发现与缓存）由 dpaiCredentials 承担，
+// 两者生命周期不同：站点常量 vs 逐请求传输。
 //
-// 并发安全：发现结果由 RWMutex 保护；发现失败不写缓存，下次调用可重试。
+// 并发安全：无可变状态（缓存在 dpaiCredentials 内部）。
 type DpaiClient struct {
 	BaseClient
-	configuredAccessToken string
-	configuredAppID       string
-
-	mu          sync.RWMutex
-	accessToken string
-	appID       string
+	creds *dpaiCredentials
 }
 
-// NewDpaiClient 初始化 dpai 客户端；accessToken/appID 为空时按上述规则自动发现。
+// NewDpaiClient 初始化 dpai 客户端；accessToken/appID 为空时由 dpaiCredentials 自动发现。
 func NewDpaiClient(transport *http.Transport, proxyURL, baseURL, accessToken, appID string) *DpaiClient {
 	httpClient := httputil.NewRestyClient(baseURL, transport, proxyURL, map[string]string{
 		"Accept":          "application/json, text/plain, */*",
@@ -57,9 +49,8 @@ func NewDpaiClient(transport *http.Transport, proxyURL, baseURL, accessToken, ap
 		"Accept-Language": "zh-CN",
 	})
 	return &DpaiClient{
-		BaseClient:            NewBaseClient(httpClient),
-		configuredAccessToken: accessToken,
-		configuredAppID:       appID,
+		BaseClient: NewBaseClient(httpClient),
+		creds:      newDpaiCredentials(httpClient, accessToken, appID),
 	}
 }
 
@@ -74,7 +65,7 @@ type dpaiEnvelope struct {
 // 每次调用上游都会分配新的 client_id，即一个独立的会话可见域；
 // 同时解析 token 内的 application_id 作为 app_id。
 func (c *DpaiClient) Authenticate(ctx context.Context) (string, error) {
-	accessToken, err := c.accessTokenFor(ctx)
+	accessToken, err := c.creds.AccessToken(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -96,7 +87,7 @@ func (c *DpaiClient) Authenticate(ctx context.Context) (string, error) {
 		return "", errors.New("换取会话 token 失败: 响应为空")
 	}
 	// 认证同时确认 app_id 可得，避免把「解析不到应用」推迟到后续业务请求才暴露。
-	if _, err := c.appIDFor(token); err != nil {
+	if _, err := c.creds.ApplicationID(token); err != nil {
 		return "", err
 	}
 	return token, nil
@@ -104,7 +95,7 @@ func (c *DpaiClient) Authenticate(ctx context.Context) (string, error) {
 
 // OpenConversation 创建新会话，返回 conversation_id。
 func (c *DpaiClient) OpenConversation(ctx context.Context, token string) (string, error) {
-	appID, err := c.appIDFor(token)
+	appID, err := c.creds.ApplicationID(token)
 	if err != nil {
 		return "", err
 	}
@@ -115,7 +106,7 @@ func (c *DpaiClient) OpenConversation(ctx context.Context, token string) (string
 	if err != nil {
 		return "", fmt.Errorf("创建会话失败: %w", err)
 	}
-	if resp.StatusCode() == http.StatusUnauthorized {
+	if dpaiSessionExpired(resp.StatusCode()) {
 		return "", dpaiDomain.ErrUnauthorized
 	}
 	if env.Code != 0 && env.Code != 200 {
@@ -176,10 +167,21 @@ func upstreamMessage(body io.ReadCloser, status int) string {
 	return env.Message
 }
 
+// dpaiChatRecordPayload 上游历史记录形状。
+// 私有字段名（problem_text/answer_text/chat_id）只允许出现在适配层，
+// 转成 domain.ChatRecord 后就不再外泄。
+type dpaiChatRecordPayload struct {
+	ID          string `json:"id"`
+	ChatID      string `json:"chat_id"`
+	ProblemText string `json:"problem_text"`
+	AnswerText  string `json:"answer_text"`
+	CreatedAt   string `json:"created_at"`
+}
+
 // ChatRecords 拉取会话历史消息（升序）。
 // 上游要求 order_asc 参数，缺失时返回 500。
 func (c *DpaiClient) ChatRecords(ctx context.Context, token, conversationID string, page, size int) ([]dpaiDomain.ChatRecord, error) {
-	appID, err := c.appIDFor(token)
+	appID, err := c.creds.ApplicationID(token)
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +190,7 @@ func (c *DpaiClient) ChatRecords(ctx context.Context, token, conversationID stri
 		Code    int    `json:"code"`
 		Message string `json:"message"`
 		Data    struct {
-			Records []dpaiDomain.ChatRecord `json:"records"`
+			Records []dpaiChatRecordPayload `json:"records"`
 		} `json:"data"`
 	}
 	resp, err := c.NewRequest(ctx,
@@ -199,19 +201,140 @@ func (c *DpaiClient) ChatRecords(ctx context.Context, token, conversationID stri
 	if err != nil {
 		return nil, fmt.Errorf("查询会话记录失败: %w", err)
 	}
-	if resp.StatusCode() == http.StatusUnauthorized {
+	if dpaiSessionExpired(resp.StatusCode()) {
 		return nil, dpaiDomain.ErrUnauthorized
 	}
 	if env.Code != 0 && env.Code != 200 {
 		return nil, fmt.Errorf("查询会话记录失败: %s", env.Message)
 	}
-	return env.Data.Records, nil
+	return toChatRecords(env.Data.Records), nil
 }
 
-// ---------- access_token / app_id 自动发现 ----------
+// toChatRecords 把上游记录映射为对外视图。
+func toChatRecords(payloads []dpaiChatRecordPayload) []dpaiDomain.ChatRecord {
+	records := make([]dpaiDomain.ChatRecord, 0, len(payloads))
+	for _, p := range payloads {
+		records = append(records, dpaiDomain.ChatRecord{
+			ID:             p.ID,
+			ConversationID: p.ChatID,
+			Question:       p.ProblemText,
+			Answer:         p.AnswerText,
+			CreatedAt:      p.CreatedAt,
+		})
+	}
+	return records
+}
 
-// accessTokenFor 返回站点 access_token：配置优先，其次进程内缓存，最后探测站点根路径。
-func (c *DpaiClient) accessTokenFor(ctx context.Context) (string, error) {
+// dpaiSessionExpired 判断响应是否表示用户会话失效。
+// 判定集中在一处：Gateway 契约要求每个使用 token 的方法都归一为 ErrUnauthorized，
+// 漏掉一处会让重认证静默失效。
+func dpaiSessionExpired(status int) bool {
+	return status == http.StatusUnauthorized
+}
+
+// dpaiAuthHeader 构造上游要求的裸 AUTHORIZATION 头。
+func dpaiAuthHeader(token string) map[string]string {
+	return map[string]string{"AUTHORIZATION": token}
+}
+
+// dpaiSSEDataPrefix 上游 SSE 行的数据前缀（`data: {json}`）。
+const dpaiSSEDataPrefix = "data:"
+
+// maxDpaiChunkBytes 单行上限；长回答的分块可能较大，留足余量。
+const maxDpaiChunkBytes = 1 << 20
+
+// dpaiStreamPayload 上游分块中与业务相关的字段（其余 node_*/view_type 等属上游内部结构，不透出）。
+type dpaiStreamPayload struct {
+	Content          string           `json:"content"`
+	ReasoningContent string           `json:"reasoning_content"`
+	IsEnd            bool             `json:"is_end"`
+	Usage            dpaiDomain.Usage `json:"usage"`
+}
+
+// ChatMessageStream 发送消息并把上游分块逐块回调；fn 返回 false 时提前停止（不视为错误）。
+func (c *DpaiClient) ChatMessageStream(ctx context.Context, token, conversationID, message string, fn func(dpaiDomain.Chunk) bool) error {
+	stream, err := c.ChatMessage(ctx, token, conversationID, message)
+	if err != nil {
+		return err
+	}
+	defer stream.Close()
+	return scanDpaiChatStream(stream, fn)
+}
+
+// scanDpaiChatStream 逐块解析上游 SSE；fn 返回 false 时提前停止（不视为错误）。
+//
+// 完成契约由本函数独占：读到 EOF 却从未见过终止标记时返回 ErrStreamIncomplete，
+// 避免「把截断的流当完整回答」散到各消费者自行兜底。
+func scanDpaiChatStream(r io.Reader, fn func(dpaiDomain.Chunk) bool) error {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 0, 64*1024), maxDpaiChunkBytes)
+	sawEnd := false
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if !strings.HasPrefix(line, dpaiSSEDataPrefix) {
+			continue
+		}
+		var payload dpaiStreamPayload
+		if err := json.Unmarshal([]byte(strings.TrimSpace(strings.TrimPrefix(line, dpaiSSEDataPrefix))), &payload); err != nil {
+			return fmt.Errorf("解析上游流分块失败: %w", err)
+		}
+		if payload.IsEnd {
+			sawEnd = true
+		}
+		if !fn(dpaiDomain.Chunk{
+			Content:          payload.Content,
+			ReasoningContent: payload.ReasoningContent,
+			IsEnd:            payload.IsEnd,
+			Usage:            payload.Usage,
+		}) {
+			return nil
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return err
+	}
+	if !sawEnd {
+		return dpaiDomain.ErrStreamIncomplete
+	}
+	return nil
+}
+
+// dpaiChatUIPrefix 站点首页 302 的跳转前缀：/ui/chat/<access_token>
+const dpaiChatUIPrefix = "/ui/chat/"
+
+// dpaiDiscoverTimeout access_token 自动发现的探测超时。
+const dpaiDiscoverTimeout = 10 * time.Second
+
+// dpaiCredentials 负责站点级引导：access_token 与 app_id 的发现与缓存。
+//
+// 这两者是站点常量（只在站点变更时改变），与逐请求聊天传输是两种生命周期，
+// 因此独立成一个 module：interface 只有两个方法，implementation 藏住探测、
+// 解析 Django 签名 token 与进程内缓存。
+//
+// 并发语义：发现结果由 RWMutex 保护；发现失败不写缓存，下次调用可重试。
+type dpaiCredentials struct {
+	configuredAccessToken string
+	configuredAppID       string
+	baseURL               string
+	transport             http.RoundTripper
+
+	mu          sync.RWMutex
+	accessToken string
+	appID       string
+}
+
+// newSiteCredentials 创建站点凭据解析器；两个入参为空时按站点自动发现。
+func newDpaiCredentials(restyClient *resty.Client, accessToken, appID string) *dpaiCredentials {
+	return &dpaiCredentials{
+		configuredAccessToken: accessToken,
+		configuredAppID:       appID,
+		baseURL:               restyClient.BaseURL,
+		transport:             restyClient.GetClient().Transport,
+	}
+}
+
+// AccessToken 返回站点 access_token：配置优先，其次进程内缓存，最后探测站点根路径。
+func (c *dpaiCredentials) AccessToken(ctx context.Context) (string, error) {
 	if c.configuredAccessToken != "" {
 		return c.configuredAccessToken, nil
 	}
@@ -232,18 +355,40 @@ func (c *DpaiClient) accessTokenFor(ctx context.Context) (string, error) {
 	return discovered, nil
 }
 
+// ApplicationID 返回应用 ID：配置优先，其次进程内缓存，最后解析签名 token 的 payload。
+func (c *dpaiCredentials) ApplicationID(token string) (string, error) {
+	if c.configuredAppID != "" {
+		return c.configuredAppID, nil
+	}
+	c.mu.RLock()
+	cached := c.appID
+	c.mu.RUnlock()
+	if cached != "" {
+		return cached, nil
+	}
+
+	appID, err := parseApplicationID(token)
+	if err != nil {
+		return "", err
+	}
+	c.mu.Lock()
+	c.appID = appID
+	c.mu.Unlock()
+	return appID, nil
+}
+
 // discoverAccessToken 请求站点根路径，从 302 Location 解析 access_token。
-func (c *DpaiClient) discoverAccessToken(ctx context.Context) (string, error) {
+func (c *dpaiCredentials) discoverAccessToken(ctx context.Context) (string, error) {
 	discoverCtx, cancel := context.WithTimeout(ctx, dpaiDiscoverTimeout)
 	defer cancel()
 
 	httpClient := &http.Client{
-		Transport: c.Transport(),
+		Transport: c.transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
-	req, err := http.NewRequestWithContext(discoverCtx, http.MethodGet, strings.TrimRight(c.BaseURL(), "/")+"/", nil)
+	req, err := http.NewRequestWithContext(discoverCtx, http.MethodGet, strings.TrimRight(c.baseURL, "/")+"/", nil)
 	if err != nil {
 		return "", fmt.Errorf("构造站点探测请求失败: %w", err)
 	}
@@ -282,28 +427,6 @@ func parseAccessTokenFromLocation(location string) string {
 	return token
 }
 
-// appIDFor 返回应用 ID：配置优先，其次进程内缓存，最后解析签名 token 的 payload。
-func (c *DpaiClient) appIDFor(token string) (string, error) {
-	if c.configuredAppID != "" {
-		return c.configuredAppID, nil
-	}
-	c.mu.RLock()
-	cached := c.appID
-	c.mu.RUnlock()
-	if cached != "" {
-		return cached, nil
-	}
-
-	appID, err := parseApplicationID(token)
-	if err != nil {
-		return "", err
-	}
-	c.mu.Lock()
-	c.appID = appID
-	c.mu.Unlock()
-	return appID, nil
-}
-
 // parseApplicationID 解析 Django 签名 token（base64payload:timestamp:signature）中的 application_id。
 func parseApplicationID(token string) (string, error) {
 	payload := token
@@ -327,9 +450,4 @@ func parseApplicationID(token string) (string, error) {
 		return "", errors.New("会话 token 中缺少 application_id")
 	}
 	return claims.ApplicationID, nil
-}
-
-// dpaiAuthHeader 构造上游要求的裸 AUTHORIZATION 头。
-func dpaiAuthHeader(token string) map[string]string {
-	return map[string]string{"AUTHORIZATION": token}
 }

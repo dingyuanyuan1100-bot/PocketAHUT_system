@@ -13,6 +13,11 @@ import (
 )
 
 // Gateway 安工小智上游接口。并发语义：实现须支持并发调用。
+//
+// 会话失效契约：任何**使用 token** 的方法在收到上游 401 时必须返回
+// dpaiDomain.ErrUnauthorized，由本层统一决定刷新 token 并重试一次。
+// Authenticate 是例外：它校验的是站点 access_token，不代表用户会话失效，
+// 因此返回普通错误（否则会被当成会话失效而反复重试）。
 type Gateway interface {
 	Authenticate(ctx context.Context) (string, error)
 	OpenConversation(ctx context.Context, token string) (string, error)
@@ -63,7 +68,12 @@ func (s *Service) SendMessageStream(ctx context.Context, userID int, message str
 		return apperror.NewAppError(apperror.ErrCodeInvalidParam, "消息不能为空")
 	}
 	return s.runWithSession(ctx, userID, func(token, conversationID string) *apperror.AppError {
-		if err := s.client.ChatMessageStream(ctx, token, conversationID, message, fn); err != nil {
+		err := s.client.ChatMessageStream(ctx, token, conversationID, message, fn)
+		if errors.Is(err, dpaiDomain.ErrStreamIncomplete) {
+			// 上游未给出终止标记：内容可能被截断，标记为部分结果而不是当作完整回答。
+			return apperror.WrapAppError(apperror.ErrCodeUpstreamPartialResult, "回答可能不完整，请重试", err)
+		}
+		if err != nil {
 			return apperror.WrapAppError(apperror.ErrCodeUpstreamError, "安工小智回复失败，请稍后重试", err)
 		}
 		return nil

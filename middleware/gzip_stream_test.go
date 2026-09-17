@@ -1,9 +1,13 @@
 package middleware
 
 import (
+	"compress/gzip"
 	"context"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -91,4 +95,61 @@ func TestGzipFlushReleasesBufferedChunk(t *testing.T) {
 
 	require.NoError(t, err, "Flush 后的缓冲内容应立即送达")
 	require.Contains(t, string(buf[:n]), "partial")
+}
+
+// TestWrappedResponseWriterExposesUnwrap 两层包装器必须把 Unwrap 接到下一层，
+// 否则 http.ResponseController 穿不到真实 writer，无法按请求清除 WriteTimeout。
+func TestWrappedResponseWriterExposesUnwrap(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+
+	capture := &bodyCaptureWriter{ResponseWriter: c.Writer, maxBytes: maxBodyCaptureBytes}
+	gw := &gzipWriter{ResponseWriter: capture}
+	gw.gz = gzip.NewWriter(nil)
+
+	require.Equal(t, http.ResponseWriter(capture), gw.Unwrap())
+	require.Equal(t, http.ResponseWriter(c.Writer), capture.Unwrap())
+}
+
+// TestResponseControllerClearsServerWriteTimeoutForStream 长流必须能活过 http.Server.WriteTimeout。
+// 回归：WriteTimeout 是整条响应的一次性截止，Flush 不重置它，SSE 会在预算耗尽时被硬切断。
+func TestResponseControllerClearsServerWriteTimeoutForStream(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	const chunks = 6
+	const chunkInterval = 300 * time.Millisecond
+
+	r := gin.New()
+	r.Use(Gzip())
+	r.GET("/sse", func(c *gin.Context) {
+		c.Header("Content-Type", "text/event-stream")
+		if err := http.NewResponseController(c.Writer).SetWriteDeadline(time.Time{}); err != nil {
+			// 在主 goroutine 断言，这里只把失败写进响应体。
+			_, _ = c.Writer.WriteString("DEADLINE-ERR:" + err.Error())
+			return
+		}
+		c.Status(http.StatusOK)
+		c.Writer.Flush()
+		for i := 0; i < chunks; i++ {
+			_, _ = fmt.Fprintf(c.Writer, "data: %d\n\n", i)
+			c.Writer.Flush()
+			time.Sleep(chunkInterval)
+		}
+	})
+
+	srv := httptest.NewUnstartedServer(r)
+	// 写预算远短于整条流的时长。
+	srv.Config.WriteTimeout = 2 * chunkInterval
+	srv.Start()
+	t.Cleanup(srv.Close)
+
+	resp, err := http.Get(srv.URL + "/sse")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = resp.Body.Close() })
+
+	body, err := io.ReadAll(resp.Body)
+
+	require.NoError(t, err, "长流不应被 WriteTimeout 切断")
+	require.NotContains(t, string(body), "DEADLINE-ERR", "ResponseController 应能穿透包装器")
+	require.Equal(t, chunks, strings.Count(string(body), "data: "))
 }

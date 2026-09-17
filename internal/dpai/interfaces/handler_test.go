@@ -298,7 +298,7 @@ func TestChatStreamsErrorInsideStreamWhenUpstreamFailsAfterStart(t *testing.T) {
 
 func TestGetHistoryReturnsRecords(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newHandler(&stubGateway{records: []dpaiDomain.ChatRecord{{ID: "r1", ProblemText: "hi"}}})
+	h := newHandler(&stubGateway{records: []dpaiDomain.ChatRecord{{ID: "r1", Question: "hi"}}})
 
 	c, w := newGin(t, http.MethodGet, "/dpai/conversation/messages?page=1&size=20", "", true)
 	h.GetHistory(c)
@@ -321,4 +321,19 @@ func TestGetHistoryEmptyReturnsArrayNotNull(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.Contains(t, w.Body.String(), `"records":[]`)
+}
+
+// TestChatStreamReportsIncompleteUpstreamInStream 上游流被截断时在流内报错并正常收尾。
+func TestChatStreamReportsIncompleteUpstreamInStream(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newHandler(&stubGateway{chatErr: dpaiDomain.ErrStreamIncomplete})
+
+	c, w := newGin(t, http.MethodPost, "/dpai/chat", `{"message":"hi"}`, true)
+	h.Chat(c)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	body := w.Body.String()
+	assert.Contains(t, body, `"error"`)
+	assert.Contains(t, body, "回答可能不完整")
+	assert.True(t, strings.HasSuffix(body, "data: [DONE]\n\n"), "流仍应以 [DONE] 收尾")
 }

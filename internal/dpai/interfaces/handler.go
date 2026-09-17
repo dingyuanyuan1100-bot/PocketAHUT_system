@@ -3,10 +3,13 @@ package interfaces
 import (
 	"net/http"
 	"strconv"
+	"sync"
+	"time"
 
 	dpaiApp "github.com/domye/campus/internal/dpai/application"
 	dpaiDomain "github.com/domye/campus/internal/dpai/domain"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -84,13 +87,24 @@ type HistoryResponse struct {
 	Records []dpaiDomain.ChatRecord `json:"records"`
 }
 
-// prepareSSE 设置 SSE 响应头并立即提交，确保首块到达时客户端已进入流式读取。
+// sseWriteDeadlineWarnOnce 只首次记录「不支持清除写截止」：能力由进程环境决定，
+// 每请求重复记录只会刷屏，但不记录又会变成静默降级。
+var sseWriteDeadlineWarnOnce sync.Once
+
+// prepareSSE 设置 SSE 响应头、清除本请求的写截止并立即提交，确保首块到达时客户端已进入流式读取。
 // 不设 Connection：HTTP/1.1 默认 keep-alive，HTTP/2 禁止该头。
 func prepareSSE(c *gin.Context) {
 	c.Header("Content-Type", "text/event-stream; charset=utf-8")
 	c.Header("Cache-Control", "no-cache")
 	// 反向代理（nginx）默认缓冲会破坏流式输出。
 	c.Header("X-Accel-Buffering", "no")
+	// http.Server.WriteTimeout 是整条响应的一次性截止，Flush 不会重置它；
+	// 不清除的话超过该预算的 AI 回答会被硬切断（客户端只看到 unexpected EOF）。
+	if err := http.NewResponseController(c.Writer).SetWriteDeadline(time.Time{}); err != nil {
+		sseWriteDeadlineWarnOnce.Do(func() {
+			logger.SysError("清除流式响应写截止失败，长回答将受全局 WriteTimeout 约束: " + err.Error())
+		})
+	}
 	c.Status(http.StatusOK)
 	c.Writer.Flush()
 }

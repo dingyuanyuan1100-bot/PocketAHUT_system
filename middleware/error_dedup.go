@@ -87,6 +87,12 @@ func (w *bodyCaptureWriter) WriteString(s string) (int, error) {
 	return w.ResponseWriter.WriteString(s)
 }
 
+// Unwrap 暴露被包装的 ResponseWriter，供 http.ResponseController 穿透到真实 writer
+// （流式响应需要按请求清除 http.Server.WriteTimeout）。
+func (w *bodyCaptureWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
 // ErrorDedupCache 监控错误去重聚合缓存。
 // 5 分钟窗口内相同路径+状态码+错误消息的错误聚合为一条（count++）。
 // 每 5 分钟 flush 到 logger buffer 异步写入 DB。

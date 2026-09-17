@@ -49,5 +49,5 @@ func TestDpaiE2EAgainstRealUpstream(t *testing.T) {
 	records, err := c.ChatRecords(ctx, token, conversationID, 1, 20)
 	require.NoError(t, err)
 	require.NotEmpty(t, records, "会话应留下一条记录")
-	require.NotEmpty(t, records[0].ProblemText)
+	require.NotEmpty(t, records[0].Question)
 }
