@@ -25,6 +25,36 @@ func newMapFrontend(t *testing.T) *Frontend {
 	return f
 }
 
+// buildTarget 一个内嵌前端产物的目标。
+type buildTarget struct {
+	name string
+	fsys fs.FS
+	dir  string
+}
+
+// realBuildTargets 两个真实内嵌产物目标。
+func realBuildTargets() []buildTarget {
+	return []buildTarget{
+		{"admin", assets.AdminBuildFS, "web/admin/dist"},
+		{"status", assets.StatusBuildFS, "web/status/dist"},
+	}
+}
+
+// requireRealFrontend 断言真实前端产物已就位，并返回其视图。
+//
+// dist 被 gitignore，embed 目录在干净检出时只有占位的 index.html（无 assets/）。
+// 产物缺失时报出可执行的修复步骤，而不是让上层抛出晦涩的 "file does not exist"。
+func requireRealFrontend(t *testing.T, b buildTarget) *Frontend {
+	t.Helper()
+	if _, err := fs.ReadDir(b.fsys, b.dir+"/assets"); err != nil {
+		t.Fatalf("%s 前端产物缺失（embed 内 %s/assets 不存在）——请先构建前端："+
+			"本地 `make build`；CI 需在断言前把 web/*/dist 同步进 assets/web/*/dist", b.name, b.dir)
+	}
+	frontend, err := NewFrontend(b.fsys, b.dir)
+	require.NoError(t, err)
+	return frontend
+}
+
 // TestNewFrontendReadsIndex index.html 内容成为 SPA fallback 与 /status 的首页。
 func TestNewFrontendReadsIndex(t *testing.T) {
 	require.Equal(t, "<html>admin</html>", string(newMapFrontend(t).IndexPage()))
@@ -73,16 +103,8 @@ func TestExistsDrivesStaticServe(t *testing.T) {
 // 这是无法启动进程时的替代验证——确认 dist 里是可直接服务的原始文件，
 // 而不是需要预解压的 .gz。
 func TestFrontendServesRealAdminBuild(t *testing.T) {
-	for _, build := range []struct {
-		name string
-		fsys fs.FS
-		dir  string
-	}{
-		{"admin", assets.AdminBuildFS, "web/admin/dist"},
-		{"status", assets.StatusBuildFS, "web/status/dist"},
-	} {
-		frontend, err := NewFrontend(build.fsys, build.dir)
-		require.NoError(t, err, build.name)
+	for _, build := range realBuildTargets() {
+		frontend := requireRealFrontend(t, build)
 		require.NotEmpty(t, frontend.IndexPage(), "%s: index.html 不应为空", build.name)
 
 		entries, err := fs.ReadDir(build.fsys, build.dir+"/assets")
@@ -106,10 +128,8 @@ func TestFrontendServesRealAdminBuild(t *testing.T) {
 // 这是无法启动进程时的替代验证，覆盖本次改造最核心的风险：若 dist 里仍是预压缩的
 // .gz，浏览器会收到 application/gzip 而不是可执行的 JS，前端直接白屏。
 func TestRealAssetsServedWithCorrectContentType(t *testing.T) {
-	admin, err := NewFrontend(assets.AdminBuildFS, "web/admin/dist")
-	require.NoError(t, err)
-	status, err := NewFrontend(assets.StatusBuildFS, "web/status/dist")
-	require.NoError(t, err)
+	admin := requireRealFrontend(t, buildTarget{"admin", assets.AdminBuildFS, "web/admin/dist"})
+	status := requireRealFrontend(t, buildTarget{"status", assets.StatusBuildFS, "web/status/dist"})
 
 	engine := gin.New()
 	SetRouter(engine, nil, admin, status)
@@ -145,16 +165,8 @@ func TestRealAssetsServedWithCorrectContentType(t *testing.T) {
 // 旧方案下这里曾真实潜伏——仓库提交的 index.html 引用 index-CcdjOUak.js，
 // 而磁盘产物是 index-B1oMahUN.js.gz。
 func TestEmbeddedIndexReferencesResolve(t *testing.T) {
-	for _, build := range []struct {
-		name string
-		dir  string
-		fsys fs.FS
-	}{
-		{"admin", "web/admin/dist", assets.AdminBuildFS},
-		{"status", "web/status/dist", assets.StatusBuildFS},
-	} {
-		frontend, err := NewFrontend(build.fsys, build.dir)
-		require.NoError(t, err)
+	for _, build := range realBuildTargets() {
+		frontend := requireRealFrontend(t, build)
 
 		refs := assetRefs(frontend.IndexPage())
 		require.NotEmpty(t, refs, "%s: index.html 应引用构建产物", build.name)

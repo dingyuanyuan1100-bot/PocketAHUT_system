@@ -69,12 +69,17 @@ jobs:
           pnpm --dir web/status install --frozen-lockfile
           pnpm --dir web/status build
 
-      # dist is gitignored; a clean checkout otherwise cannot compile //go:embed.
-      - name: Ensure frontend embed placeholders
+      # dist 被 gitignore：干净检出时 embed 目录里只有 index.html，没有 assets/。
+      # 上面两个 Validate 步骤已构建出 web/*/dist，这里同步进 embed 目录，使 //go:embed
+      # 打包真实产物、且依赖产物的测试（router.Frontend 的产物/MIME/引用一致性）真正被执行。
+      # 此前只放占位的 <html></html>，让 embed 里没有产物却能编译通过——前端产物正确性
+      # 在这条链路上没有任何验证。
+      - name: Sync built frontends into embed dirs
         run: |
+          rm -rf assets/web/admin/dist assets/web/status/dist
           mkdir -p assets/web/admin/dist assets/web/status/dist
-          test -f assets/web/admin/dist/index.html || echo '<html></html>' > assets/web/admin/dist/index.html
-          test -f assets/web/status/dist/index.html || echo '<html></html>' > assets/web/status/dist/index.html
+          cp -r web/admin/dist/. assets/web/admin/dist/
+          cp -r web/status/dist/. assets/web/status/dist/
 
       - name: Run tests with race and coverage gate
         run: go run ./build test
