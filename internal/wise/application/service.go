@@ -10,6 +10,7 @@ import (
 	"github.com/domye/campus/internal/vpncas/cas"
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/logger"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	wiseCache "github.com/domye/campus/storage/redis/wise"
 )
@@ -171,15 +172,21 @@ func (s *Service) withSessionRetry(ctx context.Context, userID, headerToken stri
 		return appErr
 	}
 	if opErr := op(sess); opErr != nil {
-		if err := s.sessionCache.DelSession(ctx, userID); err != nil {
-			return apperror.WrapAppError(apperror.ErrCodeInternal, "清除会话缓存失败", err)
-		}
+		s.invalidateSession(ctx, userID)
 		if sess, appErr = s.ensureSession(ctx, userID, headerToken); appErr != nil {
 			return appErr
 		}
 		return op(sess)
 	}
 	return nil
+}
+
+// invalidateSession 清除缓存会话，让下一次请求用持久化的 portal 重建。
+// 用于「会话已不可用、但不允许重放」的 mutation 失败路径：不重放，只让下次重试自愈。
+func (s *Service) invalidateSession(ctx context.Context, userID string) {
+	if err := s.sessionCache.DelSession(ctx, userID); err != nil {
+		logger.SysError("清除 88wise 会话缓存失败: " + err.Error())
+	}
 }
 
 // ---------- 公开接口 ----------
@@ -244,11 +251,13 @@ func (s *Service) Pay(ctx context.Context, userID, headerToken string, req *PayR
 	}
 
 	if _, err := s.client.SelectPurse(ctx, sess.SiteID, sess.PurseNum, sess.Cookies); err != nil {
+		s.invalidateSession(ctx, userID)
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "选择钱包失败", err)
 	}
 
 	quote, err := s.client.GetQuote(ctx, sess.SiteID, wiseDomain.SingleRouteWaterMode, 1, sess.Cookies)
 	if err != nil {
+		s.invalidateSession(ctx, userID)
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取计费选项失败", err)
 	}
 
@@ -278,6 +287,7 @@ func (s *Service) Pay(ctx context.Context, userID, headerToken string, req *PayR
 		if errors.As(err, &wiseErr) {
 			return nil, apperror.NewAppError(apperror.ErrCodeUpstreamError, wiseErr.Msg)
 		}
+		s.invalidateSession(ctx, userID)
 		return nil, apperror.WrapUpstreamOutcome("发起支付失败", err)
 	}
 	return &PayResult{Serial: resp.Serial}, nil
@@ -319,6 +329,7 @@ func (s *Service) CtrlOrderPort(ctx context.Context, userID, headerToken string,
 		return appErr
 	}
 	if err := s.client.CmdCtrlOrderPort(ctx, req, sess.Cookies); err != nil {
+		s.invalidateSession(ctx, userID)
 		return apperror.WrapUpstreamOutcome("控制端口失败", err)
 	}
 	return nil

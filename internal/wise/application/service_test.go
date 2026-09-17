@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/domye/campus/pkg/operationoutcome"
 	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
+	wiseCache "github.com/domye/campus/storage/redis/wise"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -101,7 +103,10 @@ var _ extSysUserDB.ExtUserRepoInterface = (*stubExtUserRepo)(nil)
 
 // stubSysCredRepo 凭证缓存仓库替身。
 type stubSysCredRepo struct {
-	store map[string]*extSysUserCache.SysCredential
+	mu     sync.Mutex
+	store  map[string]*extSysUserCache.SysCredential
+	getErr error
+	setErr error
 }
 
 func newStubSysCredRepo() *stubSysCredRepo {
@@ -109,12 +114,22 @@ func newStubSysCredRepo() *stubSysCredRepo {
 }
 
 func (s *stubSysCredRepo) Get(_ context.Context, userID, sysCode string) (*extSysUserCache.SysCredential, error) {
+	if s.getErr != nil {
+		return nil, s.getErr
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.store[userID+"|"+sysCode], nil
 }
 func (s *stubSysCredRepo) All(_ context.Context, userID string) (extSysUserCache.SysCredentials, error) {
 	return make(extSysUserCache.SysCredentials), nil
 }
 func (s *stubSysCredRepo) Set(_ context.Context, userID, sysCode, token string) error {
+	if s.setErr != nil {
+		return s.setErr
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.store[userID+"|"+sysCode] = &extSysUserCache.SysCredential{Token: token, UpdatedAt: time.Now().Unix()}
 	return nil
 }
@@ -129,8 +144,14 @@ func (s *stubSysCredRepo) SetElectricityCredential(_ context.Context, _ map[stri
 var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 
 type stubSessionCache struct {
-	sessions map[string]*wiseDomain.Session
-	portals  map[string]string
+	mu           sync.Mutex
+	sessions     map[string]*wiseDomain.Session
+	portals      map[string]string
+	getErr       error
+	getPortalErr error
+	delErr       error
+	setErr       error
+	setPortalErr error
 }
 
 func newStubSessionCache() *stubSessionCache {
@@ -138,20 +159,45 @@ func newStubSessionCache() *stubSessionCache {
 }
 
 func (c *stubSessionCache) GetSession(_ context.Context, key string) (*wiseDomain.Session, error) {
+	if c.getErr != nil {
+		return nil, c.getErr
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return c.sessions[key], nil
 }
 func (c *stubSessionCache) SetSession(_ context.Context, key string, session *wiseDomain.Session, _ time.Duration) error {
+	if c.setErr != nil {
+		return c.setErr
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.sessions[key] = session
 	return nil
 }
 func (c *stubSessionCache) DelSession(_ context.Context, key string) error {
+	if c.delErr != nil {
+		return c.delErr
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	delete(c.sessions, key)
 	return nil
 }
 func (c *stubSessionCache) GetPortal(_ context.Context, key string) (string, error) {
+	if c.getPortalErr != nil {
+		return "", c.getPortalErr
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return c.portals[key], nil
 }
 func (c *stubSessionCache) SetPortal(_ context.Context, key, portalURL string, _ time.Duration) error {
+	if c.setPortalErr != nil {
+		return c.setPortalErr
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.portals[key] = portalURL
 	return nil
 }
@@ -166,7 +212,13 @@ func newSession() *wiseDomain.Session {
 }
 
 // newTestService 构造被测服务，绑定校园账号 acc1，测试默认带请求头 token（跳过 CAS 登录）。
-func newTestService(t *testing.T, gw *stubWiseGateway, cache *stubSessionCache) *Service {
+func newTestService(t *testing.T, gw *stubWiseGateway, cache wiseCache.SessionCacheRepoInterface) *Service {
+	t.Helper()
+	return newTestServiceWithCred(t, gw, cache, newStubSysCredRepo())
+}
+
+// newTestServiceWithCred 允许注入凭证缓存替身，覆盖 resolveToken 的缓存异常分支。
+func newTestServiceWithCred(t *testing.T, gw *stubWiseGateway, cache wiseCache.SessionCacheRepoInterface, cred *stubSysCredRepo) *Service {
 	t.Helper()
 	enc, err := credential.EncryptSysPassword("pass1")
 	require.NoError(t, err)
@@ -178,7 +230,7 @@ func newTestService(t *testing.T, gw *stubWiseGateway, cache *stubSessionCache) 
 			return "cas-token", nil
 		},
 	}
-	return NewService(gw, cache, newStubSysCredRepo(), cas, resolver)
+	return NewService(gw, cache, cred, cas, resolver)
 }
 
 // ---------- ScanDevice ----------
@@ -473,6 +525,69 @@ func TestScanDeviceCachedSessionDoesNotOutliveBinding(t *testing.T) {
 
 // ---------- Pay ----------
 
+// TestPayFailureInvalidatesSessionWithoutReplay mutation 失败不得重放，但必须清掉失效会话，
+// 否则用户在 TTL 到期前重试会一直撞同一个死会话。
+func TestPayFailureInvalidatesSessionWithoutReplay(t *testing.T) {
+	var purseCalls atomic.Int64
+	gw := &stubWiseGateway{
+		selectPurseFunc: func(_ context.Context, _, _ int, _ map[string]string) (*wiseDomain.PurseInfo, error) {
+			purseCalls.Add(1)
+			return nil, errors.New("session expired")
+		},
+	}
+	cache := newStubSessionCache()
+	cache.sessions["u1"] = newSession()
+	svc := newTestService(t, gw, cache)
+
+	result, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 0})
+	require.NotNil(t, appErr)
+	require.Nil(t, result)
+	assert.Equal(t, int64(1), purseCalls.Load(), "mutation 不得重放")
+	assert.Nil(t, cache.sessions["u1"], "失效会话应被清除，供下次请求重建")
+}
+
+// TestPayBusinessErrorKeepsSession 上游业务错误（如余额不足）不是会话问题，不得误清会话。
+func TestPayBusinessErrorKeepsSession(t *testing.T) {
+	gw := &stubWiseGateway{
+		selectPurseFunc: func(_ context.Context, _, _ int, _ map[string]string) (*wiseDomain.PurseInfo, error) {
+			return &wiseDomain.PurseInfo{}, nil
+		},
+		getQuoteFunc: func(_ context.Context, _, _, _ int, _ map[string]string) (*wiseDomain.QuoteResponse, error) {
+			return &wiseDomain.QuoteResponse{Options: []wiseDomain.QuoteOption{{Index: 0, Qty: 1, Price: 1, Active: true}}}, nil
+		},
+		startOrderFunc: func(_ context.Context, _ *wiseDomain.StartOrderRequest, _ map[string]string) (*wiseDomain.StartOrderResponse, error) {
+			return nil, &wiseDomain.WiseAPIError{Code: 2001, Msg: "余额不足"}
+		},
+	}
+	cache := newStubSessionCache()
+	cache.sessions["u1"] = newSession()
+	svc := newTestService(t, gw, cache)
+
+	_, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 0})
+	require.NotNil(t, appErr)
+	assert.Equal(t, "余额不足", appErr.Message)
+	assert.NotNil(t, cache.sessions["u1"], "业务错误不得清会话")
+}
+
+// TestCtrlOrderPortFailureInvalidatesSession 控制端口失败同样只清会话、不重放。
+func TestCtrlOrderPortFailureInvalidatesSession(t *testing.T) {
+	var ctrlCalls atomic.Int64
+	gw := &stubWiseGateway{
+		cmdCtrlOrderPortFunc: func(_ context.Context, _ *wiseDomain.CmdCtrlOrderPortRequest, _ map[string]string) error {
+			ctrlCalls.Add(1)
+			return errors.New("session expired")
+		},
+	}
+	cache := newStubSessionCache()
+	cache.sessions["u1"] = newSession()
+	svc := newTestService(t, gw, cache)
+
+	appErr := svc.CtrlOrderPort(context.Background(), "u1", "header-token", &wiseDomain.CmdCtrlOrderPortRequest{})
+	require.NotNil(t, appErr)
+	assert.Equal(t, int64(1), ctrlCalls.Load(), "mutation 不得重放")
+	assert.Nil(t, cache.sessions["u1"], "失效会话应被清除")
+}
+
 func TestPaySuccess(t *testing.T) {
 	gw := &stubWiseGateway{
 		selectPurseFunc: func(_ context.Context, _, _ int, _ map[string]string) (*wiseDomain.PurseInfo, error) {
@@ -669,4 +784,308 @@ func TestCtrlOrderPortCachedSessionDoesNotOutliveBinding(t *testing.T) {
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
 	assert.False(t, called, "绑定已删除时不应复用旧 session 控制设备")
+}
+
+// ---------- 覆盖补齐：缓存异常与失败分支 ----------
+
+// TestScanDeviceSessionCacheReadError 会话缓存读取失败 → INTERNAL，不建会话、不打上游。
+func TestScanDeviceSessionCacheReadError(t *testing.T) {
+	cache := newStubSessionCache()
+	cache.getErr = errors.New("redis down")
+	svc := newTestService(t, &stubWiseGateway{}, cache)
+
+	_, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", "https://88wise.com/am/x")
+
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeInternal, appErr.Code)
+	assert.Equal(t, "读取会话缓存失败", appErr.Message)
+}
+
+// TestScanDeviceRetryAlsoFails 重登后重试仍失败 → 原样返回上游错误，不吞。
+func TestScanDeviceRetryAlsoFails(t *testing.T) {
+	gw := &stubWiseGateway{
+		loginFunc: func(_ context.Context, portalURL, _ string) (*wiseDomain.Session, error) {
+			sess := newSession()
+			sess.PortalURL = portalURL
+			return sess, nil
+		},
+		scanPosFunc: func(context.Context, string, map[string]string) (*wiseDomain.ScanPosResponse, error) {
+			return nil, errors.New("upstream down")
+		},
+	}
+	cache := newStubSessionCache()
+	cache.sessions["u1"] = newSession()
+	cache.portals["u1"] = newSession().PortalURL
+	svc := newTestService(t, gw, cache)
+
+	_, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", newSession().PortalURL)
+
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
+	assert.Equal(t, "识别设备失败", appErr.Message)
+}
+
+// TestTodayOrdersReloginAfterCachedSessionRejected 订单查询与扫码一样具备会话恢复。
+func TestTodayOrdersReloginAfterCachedSessionRejected(t *testing.T) {
+	var calls, logins atomic.Int64
+	gw := &stubWiseGateway{
+		loginFunc: func(_ context.Context, portalURL, _ string) (*wiseDomain.Session, error) {
+			logins.Add(1)
+			sess := newSession()
+			sess.PortalURL = portalURL
+			return sess, nil
+		},
+		queryOrderListFunc: func(context.Context, map[string]string) ([]wiseDomain.OrderListResponse, error) {
+			if calls.Add(1) == 1 {
+				return nil, errors.New("session expired")
+			}
+			return []wiseDomain.OrderListResponse{{Serial: "S1"}}, nil
+		},
+	}
+	cache := newStubSessionCache()
+	cache.sessions["u1"] = newSession()
+	cache.portals["u1"] = newSession().PortalURL
+	svc := newTestService(t, gw, cache)
+
+	orders, appErr := svc.TodayOrders(context.Background(), "u1", "header-token")
+
+	require.Nil(t, appErr)
+	require.Len(t, orders, 1)
+	assert.Equal(t, int64(2), calls.Load(), "应重试一次查询")
+	assert.Equal(t, int64(1), logins.Load(), "应重登一次")
+}
+
+// TestTodayOrdersRefreshWithoutPortal 会话失效且无 portal（从未扫码）→ 明确要求重新扫码，不误报上游错误。
+func TestTodayOrdersRefreshWithoutPortal(t *testing.T) {
+	gw := &stubWiseGateway{queryOrderListFunc: func(context.Context, map[string]string) ([]wiseDomain.OrderListResponse, error) {
+		return nil, errors.New("session expired")
+	}}
+	cache := newStubSessionCache()
+	cache.sessions["u1"] = newSession() // 无 portal
+	svc := newTestService(t, gw, cache)
+
+	_, appErr := svc.TodayOrders(context.Background(), "u1", "header-token")
+
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeBadRequest, appErr.Code)
+	assert.Equal(t, "请先扫码建立会话", appErr.Message)
+}
+
+// TestLoginSetSessionFailure 建会话后写缓存失败 → INTERNAL（不静默成功）。
+func TestLoginSetSessionFailure(t *testing.T) {
+	gw := &stubWiseGateway{loginFunc: func(context.Context, string, string) (*wiseDomain.Session, error) {
+		return newSession(), nil
+	}}
+	cache := newStubSessionCache()
+	cache.portals["u1"] = newSession().PortalURL
+	cache.setErr = errors.New("redis down")
+	svc := newTestService(t, gw, cache)
+
+	_, appErr := svc.TodayOrders(context.Background(), "u1", "header-token")
+
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeInternal, appErr.Code)
+	assert.Equal(t, "缓存会话失败", appErr.Message)
+}
+
+// TestLoginSetPortalFailure 建会话后写 portal 失败 → INTERNAL。
+func TestLoginSetPortalFailure(t *testing.T) {
+	gw := &stubWiseGateway{loginFunc: func(context.Context, string, string) (*wiseDomain.Session, error) {
+		return newSession(), nil
+	}}
+	cache := newStubSessionCache()
+	cache.portals["u1"] = newSession().PortalURL
+	cache.setPortalErr = errors.New("redis down")
+	svc := newTestService(t, gw, cache)
+
+	_, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 1, OptionIndex: 0})
+
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeInternal, appErr.Code)
+	assert.Equal(t, "缓存portal失败", appErr.Message)
+}
+
+// TestInvalidateSessionDelFailureDoesNotMaskUpstreamError 清缓存失败只记日志，不掩盖原始上游错误。
+func TestInvalidateSessionDelFailureDoesNotMaskUpstreamError(t *testing.T) {
+	gw := &stubWiseGateway{
+		cmdCtrlOrderPortFunc: func(context.Context, *wiseDomain.CmdCtrlOrderPortRequest, map[string]string) error {
+			return errors.New("session expired")
+		},
+	}
+	cache := newStubSessionCache()
+	cache.sessions["u1"] = newSession()
+	cache.delErr = errors.New("redis down")
+	svc := newTestService(t, gw, cache)
+
+	appErr := svc.CtrlOrderPort(context.Background(), "u1", "header-token",
+		&wiseDomain.CmdCtrlOrderPortRequest{Serial: "S1", OrderAct: wiseDomain.OrderActStop})
+
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
+	assert.Equal(t, "控制端口失败", appErr.Message)
+}
+
+// TestResolveTokenCredCacheReadError 无请求头 token 且凭证缓存读取失败 → INTERNAL。
+func TestResolveTokenCredCacheReadError(t *testing.T) {
+	cred := newStubSysCredRepo()
+	cred.getErr = errors.New("redis down")
+	cache := newStubSessionCache()
+	cache.portals["u1"] = newSession().PortalURL
+	svc := newTestServiceWithCred(t, &stubWiseGateway{}, cache, cred)
+
+	_, appErr := svc.TodayOrders(context.Background(), "u1", "")
+
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeInternal, appErr.Code)
+	assert.Equal(t, "读取凭证缓存失败", appErr.Message)
+}
+
+// TestResolveTokenHeaderTokenStoreError 请求头 token 回写缓存失败 → INTERNAL。
+func TestResolveTokenHeaderTokenStoreError(t *testing.T) {
+	cred := newStubSysCredRepo()
+	cred.setErr = errors.New("redis down")
+	cache := newStubSessionCache()
+	cache.portals["u1"] = newSession().PortalURL
+	svc := newTestServiceWithCred(t, &stubWiseGateway{}, cache, cred)
+
+	_, appErr := svc.TodayOrders(context.Background(), "u1", "header-token")
+
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeInternal, appErr.Code)
+	assert.Equal(t, "缓存88wise idToken失败", appErr.Message)
+}
+
+// coldStartCache 冷启动缓存：并发调用全部阻塞到齐后一起 miss，复现并发冷启动窗口。
+type coldStartCache struct {
+	*stubSessionCache
+	ready   chan struct{}
+	release chan struct{}
+}
+
+func (c *coldStartCache) GetSession(context.Context, string) (*wiseDomain.Session, error) {
+	c.ready <- struct{}{}
+	<-c.release
+	return nil, nil
+}
+
+// TestConcurrentColdStartDuplicateLogins 记录当前缺口：冷缓存下同用户并发请求各自建立一次 88wise 会话
+// （无 singleflight 合并），对应上游登录风控风险。补上并发合并后本断言应改为 loginCalls == 1。
+func TestConcurrentColdStartDuplicateLogins(t *testing.T) {
+	const concurrency = 5
+	var logins atomic.Int64
+	gw := &stubWiseGateway{
+		loginFunc: func(_ context.Context, portalURL, _ string) (*wiseDomain.Session, error) {
+			logins.Add(1)
+			sess := newSession()
+			sess.PortalURL = portalURL
+			return sess, nil
+		},
+		queryOrderListFunc: func(context.Context, map[string]string) ([]wiseDomain.OrderListResponse, error) {
+			return nil, nil
+		},
+	}
+	cache := &coldStartCache{
+		stubSessionCache: newStubSessionCache(),
+		ready:            make(chan struct{}, concurrency),
+		release:          make(chan struct{}),
+	}
+	cache.portals["u1"] = newSession().PortalURL
+	svc := newTestService(t, gw, cache)
+
+	var wg sync.WaitGroup
+	for range concurrency {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _ = svc.TodayOrders(context.Background(), "u1", "header-token")
+		}()
+	}
+	for range concurrency {
+		<-cache.ready
+	}
+	close(cache.release)
+	wg.Wait()
+
+	assert.Equal(t, int64(concurrency), logins.Load(), "当前实现无 singleflight：并发冷启动各自登录")
+}
+
+// TestScanDeviceSetPortalFailure 扫码入口写 portal 失败 → INTERNAL（不继续建会话）。
+func TestScanDeviceSetPortalFailure(t *testing.T) {
+	cache := newStubSessionCache()
+	cache.setPortalErr = errors.New("redis down")
+	svc := newTestService(t, &stubWiseGateway{}, cache)
+
+	_, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", "https://88wise.com/am/x")
+
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeInternal, appErr.Code)
+	assert.Equal(t, "缓存portal失败", appErr.Message)
+}
+
+// TestEnsureSessionPortalCacheReadError portal 缓存读取失败 → INTERNAL。
+func TestEnsureSessionPortalCacheReadError(t *testing.T) {
+	cache := newStubSessionCache()
+	cache.getPortalErr = errors.New("redis down")
+	svc := newTestService(t, &stubWiseGateway{}, cache)
+
+	_, appErr := svc.TodayOrders(context.Background(), "u1", "header-token")
+
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeInternal, appErr.Code)
+	assert.Equal(t, "读取portal缓存失败", appErr.Message)
+}
+
+// TestPayQuoteFailureInvalidatesSession 计费选项获取失败同样清会话（mutation 不重放）。
+func TestPayQuoteFailureInvalidatesSession(t *testing.T) {
+	gw := &stubWiseGateway{
+		selectPurseFunc: func(context.Context, int, int, map[string]string) (*wiseDomain.PurseInfo, error) {
+			return &wiseDomain.PurseInfo{}, nil
+		},
+		getQuoteFunc: func(context.Context, int, int, int, map[string]string) (*wiseDomain.QuoteResponse, error) {
+			return nil, errors.New("session expired")
+		},
+	}
+	cache := newStubSessionCache()
+	cache.sessions["u1"] = newSession()
+	svc := newTestService(t, gw, cache)
+
+	_, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 1, OptionIndex: 0})
+
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
+	assert.Equal(t, "获取计费选项失败", appErr.Message)
+	assert.Nil(t, cache.sessions["u1"], "失败会话应被清除")
+}
+
+// TestResolveTokenCASLoginThenStoreFailure CAS 取得 idToken 后回写失败 → INTERNAL。
+func TestResolveTokenCASLoginThenStoreFailure(t *testing.T) {
+	cred := newStubSysCredRepo()
+	cred.setErr = errors.New("redis down")
+	cache := newStubSessionCache()
+	cache.portals["u1"] = newSession().PortalURL
+	svc := newTestServiceWithCred(t, &stubWiseGateway{}, cache, cred)
+
+	_, appErr := svc.TodayOrders(context.Background(), "u1", "")
+
+	require.NotNil(t, appErr)
+	assert.Equal(t, apperror.ErrCodeInternal, appErr.Code)
+	assert.Equal(t, "缓存凭证失败", appErr.Message)
+}
+
+// TestCtrlOrderPortSuccess 控制端口成功路径（无重试、会话保留）。
+func TestCtrlOrderPortSuccess(t *testing.T) {
+	gw := &stubWiseGateway{
+		cmdCtrlOrderPortFunc: func(context.Context, *wiseDomain.CmdCtrlOrderPortRequest, map[string]string) error {
+			return nil
+		},
+	}
+	cache := newStubSessionCache()
+	cache.sessions["u1"] = newSession()
+	svc := newTestService(t, gw, cache)
+
+	appErr := svc.CtrlOrderPort(context.Background(), "u1", "header-token",
+		&wiseDomain.CmdCtrlOrderPortRequest{Serial: "S1", OrderAct: wiseDomain.OrderActStop})
+
+	require.Nil(t, appErr)
+	assert.NotNil(t, cache.sessions["u1"], "成功路径不得清会话")
 }
