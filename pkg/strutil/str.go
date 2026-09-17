@@ -4,40 +4,25 @@ import (
 	"crypto/rand"
 )
 
-// alnumCharset 包含大小写字母和数字的字符集，用于随机字符串生成
+// alnumCharset 随机字符串的字符集：大小写字母与数字（不含 - _ ，避免与用户名后缀分隔符混淆）。
 const alnumCharset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
-// GetRandomString 生成长度为 length 的随机字符串（加密安全）
-// 批量读取随机字节，通过位掩码取样，减少 crypto/rand 系统调用次数。
+// GetRandomString 生成长度为 length 的随机字符串（字符集 [a-zA-Z0-9]）。
+//
+// 用途是非密钥标识：request_id 尾数、微信用户名后缀。密钥材料请直接用 crypto/rand。
+// 取模存在可忽略的分布偏差（256%62），此处只要求不可预测、不要求均匀；
+// 换取的是不再需要位掩码 + 拒绝采样的取样循环。
 func GetRandomString(length int) string {
 	if length <= 0 {
 		return ""
 	}
-	const mask = 64 - 1 // alnumCharset (62 chars) 用 6bit 表示
-	charsetLen := byte(len(alnumCharset))
-	buf := make([]byte, length*2) // 充足余量以应对掩码拒绝 (拒绝率 ≈ 3%)
-
-	result := make([]byte, length)
-	written := 0
-	for written < length {
-		_, err := rand.Read(buf)
-		if err != nil {
-			result[written] = 'a'
-			written++
-			continue
-		}
-		for _, b := range buf {
-			if written >= length {
-				break
-			}
-			idx := byte(b & mask)
-			if idx < charsetLen {
-				result[written] = alnumCharset[idx]
-				written++
-			}
-		}
+	buf := make([]byte, length)
+	// Go 1.24 起 crypto/rand.Read 保证填满且永不返回错误。
+	_, _ = rand.Read(buf)
+	for i, b := range buf {
+		buf[i] = alnumCharset[int(b)%len(alnumCharset)]
 	}
-	return string(result)
+	return string(buf)
 }
 
 // StringPtr 返回字符串指针；空字符串返回 nil，用于表达可空业务字段。

@@ -33,17 +33,13 @@ func GetPathPositiveInt(c *gin.Context, name string) int {
 	return v
 }
 
-// GetQueryInt 从查询参数中提取整数值，解析失败返回 0
+// GetQueryInt 从查询参数中提取整数值，解析失败返回 0。
 func GetQueryInt(c *gin.Context, name string) int {
-	v, _ := strconv.Atoi(c.Query(name))
-	return v
+	return ParseIntQuery(c.Query(name))
 }
 
-// ParseIntQuery 将查询参数转为 int，空字符串返回 0
+// ParseIntQuery 将查询参数转为 int，空字符串或非法值返回 0。
 func ParseIntQuery(v string) int {
-	if v == "" {
-		return 0
-	}
 	n, err := strconv.Atoi(v)
 	if err != nil {
 		return 0
