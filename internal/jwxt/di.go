@@ -9,5 +9,5 @@ import (
 type Module struct{}
 
 func (m Module) Register(ctx *di.Context) []router.Registrant {
-	return []router.Registrant{jwxtIF.RegisterRoutes(jwxtIF.NewHandler(ctx.Services.JwxtSvc))}
+	return []router.Registrant{jwxtIF.Provide(ctx.Services.JwxtSvc)}
 }

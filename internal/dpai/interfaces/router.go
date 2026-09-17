@@ -14,7 +14,7 @@ func RegisterRoutes(h *Handler) router.Registrant {
 		{
 			auth.GET("/conversation", h.GetConversation)
 			auth.POST("/conversation", h.NewConversation)
-			auth.POST("/chat/completions", h.Chat)
+			auth.POST("/v1/chat/completions", h.Chat)
 			auth.GET("/conversation/messages", h.GetHistory)
 		}
 	}

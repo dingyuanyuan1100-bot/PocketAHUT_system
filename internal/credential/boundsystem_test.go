@@ -26,13 +26,7 @@ var _ session.TokenCredentialRepo = (*memTokenRepo)(nil)
 
 func newBoundSystem(t *testing.T, repo *mockRepo, tokens *memTokenRepo, login credential.LoginFunc) *credential.BoundSystem {
 	t.Helper()
-	return credential.NewBoundSystem(credential.BoundSystemOptions{
-		Resolver:    credential.NewResolver(repo),
-		Tokens:      tokens,
-		SysCode:     "sys",
-		NotBoundMsg: "未绑定",
-		Login:       login,
-	})
+	return credential.NewBoundSystem(credential.NewResolver(repo), tokens, "sys", "未绑定", login)
 }
 
 func loginOnce(calls *int, count int) credential.LoginFunc {
@@ -89,66 +83,5 @@ func TestBoundSystem_CacheMissLogins(t *testing.T) {
 	}
 	if _, ok := tokens.tokens["sys:u1"]; !ok {
 		t.Fatal("token not persisted after login")
-	}
-}
-
-// 调用方已持有绑定行：缓存命中时不得再查库（教务直连路径的热路径约束）。
-func TestBoundSystem_EnsureForWithBindingSkipsQuery(t *testing.T) {
-	tokens := &memTokenRepo{tokens: map[string]string{"sys:u1": `{"tk":"cached"}`}}
-	binding := &extSysUserDB.SysUser{UserID: "u1", SysCode: "sys"}
-	repo := &mockRepo{byUserID: binding}
-	calls := 0
-	sys := newBoundSystem(t, repo, tokens, loginOnce(&calls, 0))
-
-	cred, err := sys.EnsureFor(context.Background(), "u1", credential.EnsureOptions{Binding: binding})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cred.Cookies["tk"] != "cached" || calls != 0 {
-		t.Fatalf("got cookies %v, login calls %d", cred.Cookies, calls)
-	}
-	if repo.queries.Load() != 0 {
-		t.Fatalf("binding 已提供时不应查库，实际查询 %d 次", repo.queries.Load())
-	}
-}
-
-// Valid 判定缓存内容不可用时强制重登一次，而不是把坏凭证交给调用方。
-func TestBoundSystem_EnsureForInvalidCacheRelogins(t *testing.T) {
-	tokens := &memTokenRepo{tokens: map[string]string{"sys:u1": `{"tk":""}`}}
-	repo := &mockRepo{byUserID: &extSysUserDB.SysUser{Username: "u", Password: "x"}}
-	calls := 0
-	sys := newBoundSystem(t, repo, tokens, loginOnce(&calls, 0))
-
-	cred, err := sys.EnsureFor(context.Background(), "u1", credential.EnsureOptions{
-		Valid: func(c *session.CachedCredential) bool { return c.Cookies["tk"] != "" },
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cred.Cookies["tk"] != "new" || calls != 1 {
-		t.Fatalf("got cookies %v, login calls %d", cred.Cookies, calls)
-	}
-}
-
-// Authorize 覆盖默认的 sysCode 绑定校验：授权来源为其他系统时，本系统绑定行不存在仍可复用缓存。
-func TestBoundSystem_AuthorizeOverride(t *testing.T) {
-	tokens := &memTokenRepo{tokens: map[string]string{"sys:u1": `{"tk":"cached"}`}}
-	repo := &mockRepo{err: errors.New("record not found")}
-	calls := 0
-	sys := credential.NewBoundSystem(credential.BoundSystemOptions{
-		Resolver:    credential.NewResolver(repo),
-		Tokens:      tokens,
-		SysCode:     "sys",
-		NotBoundMsg: "未绑定",
-		Authorize:   func(context.Context, string) error { return nil },
-		Login:       loginOnce(&calls, 0),
-	})
-
-	cred, err := sys.EnsureCookies(context.Background(), "u1", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cred["tk"] != "cached" || calls != 0 {
-		t.Fatalf("got cookies %v, login calls %d", cred, calls)
 	}
 }

@@ -40,26 +40,15 @@ func (r *Resolver) GetBinding(ctx context.Context, userID, sysCode string) (*ext
 	return r.repo.GetSysUserByUserID(ctx, userID, sysCode)
 }
 
-// RequireBindingRow 验证用户仍绑定指定系统并返回该行（不解密凭证）。
-// 未绑定时返回 NOT_BOUND，查询本身失败返回 DB_ERROR；
-// 需要同时读取绑定字段（如 vpnEnabled）做路由决策时用它，避免再查一次库。
-func (r *Resolver) RequireBindingRow(ctx context.Context, userID, sysCode, notBoundMsg string) (*extSysUserDB.SysUser, *apperror.AppError) {
-	rec, err := r.repo.GetSysUserByUserID(ctx, userID, sysCode)
-	if errors.Is(err, dbutil.ErrNotFound) {
-		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, notBoundMsg)
-	}
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "查询绑定状态失败", err)
-	}
-	return rec, nil
-}
-
 // RequireBinding 验证用户仍绑定指定系统，不解密凭证。
 // 缓存/session 只能在该 authority check 通过后复用。
 func (r *Resolver) RequireBinding(ctx context.Context, userID, sysCode, notBoundMsg string) error {
-	// 注意：不得直接 `return err`，typed-nil 的 *AppError 会让调用方误判为非 nil。
-	if _, appErr := r.RequireBindingRow(ctx, userID, sysCode, notBoundMsg); appErr != nil {
-		return appErr
+	_, err := r.repo.GetSysUserByUserID(ctx, userID, sysCode)
+	if errors.Is(err, dbutil.ErrNotFound) {
+		return apperror.NewAppError(apperror.ErrCodeNotBound, notBoundMsg)
+	}
+	if err != nil {
+		return apperror.WrapAppError(apperror.ErrCodeDBError, "查询绑定状态失败", err)
 	}
 	return nil
 }

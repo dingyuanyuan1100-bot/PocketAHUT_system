@@ -54,15 +54,11 @@ func loginChaoxing(ctx context.Context, gw Gateway, credResolver *credential.Res
 // NewService 创建学习通服务。
 func NewService(gw Gateway, sysCredRepo extSysUserCache.SysCredentialRepoInterface, credResolver *credential.Resolver, recorder shared.Recorder) *Service {
 	// 凭证管理：token 为 JSON 序列化的 cookies map（与既有存储格式一致）。
-	sys := credential.NewBoundSystem(credential.BoundSystemOptions{
-		Resolver:    credResolver,
-		Tokens:      extSysUserCache.TokenRepo{Inner: sysCredRepo},
-		SysCode:     extSysUserCache.ChaoxingSysCode,
-		NotBoundMsg: notBoundChaoxing,
-		Login: func(ctx context.Context, userID string) (*session.CachedCredential, error) {
+	sys := credential.NewBoundSystem(credResolver, extSysUserCache.TokenRepo{Inner: sysCredRepo},
+		extSysUserCache.ChaoxingSysCode, notBoundChaoxing,
+		func(ctx context.Context, userID string) (*session.CachedCredential, error) {
 			return loginChaoxing(ctx, gw, credResolver, recorder, userID)
-		},
-	})
+		})
 	return &Service{
 		client:   gw,
 		sys:      sys,

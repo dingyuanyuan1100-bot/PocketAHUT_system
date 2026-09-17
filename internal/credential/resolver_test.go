@@ -3,7 +3,6 @@ package credential_test
 import (
 	"context"
 	"errors"
-	"sync/atomic"
 	"testing"
 
 	"github.com/domye/campus/internal/credential"
@@ -15,12 +14,9 @@ type mockRepo struct {
 	byUserID *extSysUserDB.SysUser
 	byUser   *extSysUserDB.SysUser
 	err      error
-	// queries 统计按 userID 的绑定查询次数，用于验证「已持有绑定行则不重复查库」。
-	queries atomic.Int64
 }
 
 func (m *mockRepo) GetSysUserByUserID(_ context.Context, _, _ string) (*extSysUserDB.SysUser, error) {
-	m.queries.Add(1)
 	return m.byUserID, m.err
 }
 func (m *mockRepo) GetSysUserByUsername(_ context.Context, _, _ string) (*extSysUserDB.SysUser, error) {

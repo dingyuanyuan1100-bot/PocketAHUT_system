@@ -54,15 +54,11 @@ func loginDorm(ctx context.Context, gateway DormGateway, credResolver *credentia
 // NewService 创建宿舍领域服务
 func NewService(cfg *config.Config, gateway DormGateway, recorder shared.Recorder, dormRepo dormDB.DormRepoInterface, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
 	// 凭证管理：token 为按 sysCode 存取的 refresh_token；登录仅在缓存 miss / force 时发生。
-	sys := credential.NewBoundSystem(credential.BoundSystemOptions{
-		Resolver:    credResolver,
-		Tokens:      extSysUserCache.TokenRepo{Inner: sysCredRepo},
-		SysCode:     extSysUserCache.DormSysCode,
-		NotBoundMsg: notBoundDorm,
-		Login: func(ctx context.Context, userID string) (*session.CachedCredential, error) {
+	sys := credential.NewBoundSystem(credResolver, extSysUserCache.TokenRepo{Inner: sysCredRepo},
+		extSysUserCache.DormSysCode, notBoundDorm,
+		func(ctx context.Context, userID string) (*session.CachedCredential, error) {
 			return loginDorm(ctx, gateway, credResolver, userID)
-		},
-	})
+		})
 	return &Service{
 		cfg:         cfg,
 		dormGateway: gateway,
