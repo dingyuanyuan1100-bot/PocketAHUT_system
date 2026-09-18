@@ -31,6 +31,9 @@ const (
 	// JwxtAppBasePath jwxtapp 业务 API 基础路径（不含域名）
 	JwxtAppBasePath = "/njwhd"
 
+	// DpaiHost 安工小智（dpai，Dify 私有 App API）内部域名
+	DpaiHost = "dpai.ahut.edu.cn"
+
 	// DrComHost 校园网自助服务（Dr.COM）内部域名
 	DrComHost = "zzportalapp.ahut.edu.cn"
 	// DrComScheme Dr.COM 内部协议

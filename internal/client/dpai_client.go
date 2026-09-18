@@ -47,12 +47,16 @@ type DpaiClient struct {
 }
 
 // NewDpaiClient 初始化 dpai 客户端；accessToken/appID 为空时自动发现。
-func NewDpaiClient(transport *http.Transport, proxyURL, baseURL, accessToken, appID string) *DpaiClient {
+// rt 非 nil 时作为实际传输层（如智慧校园 VPN 隧道）；nil 时用 transport 直连。
+func NewDpaiClient(transport *http.Transport, rt http.RoundTripper, proxyURL, baseURL, accessToken, appID string) *DpaiClient {
 	httpClient := httputil.NewRestyClient(baseURL, transport, proxyURL, map[string]string{
 		"Accept":          "application/json, text/plain, */*",
 		"Content-Type":    "application/json",
 		"Accept-Language": "zh-CN",
 	})
+	if rt != nil {
+		httpClient.SetTransport(rt)
+	}
 	return &DpaiClient{
 		BaseClient:            NewBaseClient(httpClient),
 		configuredAccessToken: accessToken,

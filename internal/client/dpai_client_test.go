@@ -26,12 +26,12 @@ func dpaiSignedToken(t *testing.T, applicationID string) string {
 
 // newTestClient 构造显式配置了 access_token / app_id 的客户端。
 func newDpaiClient(srv *httptest.Server) *DpaiClient {
-	return NewDpaiClient(&http.Transport{}, "", srv.URL, "acc-1", "app-1")
+	return NewDpaiClient(&http.Transport{}, nil, "", srv.URL, "acc-1", "app-1")
 }
 
 // newAutoTestClient 构造两者都留空的客户端（走自动发现）。
 func newAutoDpaiClient(srv *httptest.Server) *DpaiClient {
-	return NewDpaiClient(&http.Transport{}, "", srv.URL, "", "")
+	return NewDpaiClient(&http.Transport{}, nil, "", srv.URL, "", "")
 }
 
 // ---------- 认证 ----------

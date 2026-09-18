@@ -73,9 +73,9 @@ func (f *ClientFactory) NewWiseClient() WiseClient {
 	return NewWiseClient(f.SharedTransport())
 }
 
-// NewDpaiClient 创建安工小智（dpai）客户端。
-func (f *ClientFactory) NewDpaiClient(baseURL, accessToken, appID string) *DpaiClient {
-	return NewDpaiClient(f.SharedTransport(), f.proxyURL, baseURL, accessToken, appID)
+// NewDpaiClient 创建安工小智（dpai）客户端；rt 非 nil 时经其传输（如智慧校园 VPN 隧道）。
+func (f *ClientFactory) NewDpaiClient(rt http.RoundTripper, baseURL, accessToken, appID string) *DpaiClient {
+	return NewDpaiClient(f.SharedTransport(), rt, f.proxyURL, baseURL, accessToken, appID)
 }
 
 func (f *ClientFactory) NewElectricityClient(credStore extSysUserCache.SysCredentialRepoInterface, credResolver *credential.Resolver, casLoginer cas.CASLoginer) *ElectricityClient {

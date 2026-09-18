@@ -19,7 +19,7 @@ func TestDpaiE2EAgainstRealUpstream(t *testing.T) {
 	}
 	// access_token 与 app_id 留空：走站点自动发现。
 	const baseURL = "https://dpai.ahut.edu.cn"
-	c := NewDpaiClient(&http.Transport{}, "", baseURL, "", "")
+	c := NewDpaiClient(&http.Transport{}, nil, "", baseURL, "", "")
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
