@@ -233,6 +233,7 @@ func (s *Service) doCookieSync(ctx context.Context, userID, account, password st
 		return nil
 	}
 
+
 	if vpncasDomain.IsVpnLoginPage(body) {
 		logger.SysLog("[VPN] CookieSync 检测到登录页，重新登录")
 		if err := s.refreshCookies(ctx, userID, account, password, cookies); err != nil {

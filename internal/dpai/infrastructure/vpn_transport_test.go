@@ -19,11 +19,20 @@ type stubVPNSession struct {
 	gotUser, gotAccount, gotPass string
 	cookies                      map[string]string
 	err                          error
+	synced                       map[string]string
 }
 
 func (s *stubVPNSession) EnsureSession(_ context.Context, userID, vpnUser, vpnPass string) (map[string]string, error) {
 	s.gotUser, s.gotAccount, s.gotPass = userID, vpnUser, vpnPass
 	return s.cookies, s.err
+}
+
+func (s *stubVPNSession) FreshCookies(_ context.Context, _, _, _ string) (map[string]string, error) {
+	return s.cookies, s.err
+}
+
+func (s *stubVPNSession) SyncCookies(_ context.Context, _, _, _ string, _ map[string]string, _, _, _ string) map[string]string {
+	return s.synced
 }
 
 type stubCreds struct {
@@ -47,7 +56,7 @@ func TestVPNTransportRewritesToTunnel(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	vpn := &stubVPNSession{cookies: map[string]string{"wengine_vpn_ticket": "t-1"}}
+	vpn := &stubVPNSession{cookies: map[string]string{"wengine_vpn_ticket": "t-1"}, synced: map[string]string{"dpai_cookie": "v-1"}}
 	creds := &stubCreds{account: "20260001", password: "pw"}
 	tr := NewVPNTransport(testutil.NewRoutingTransport(t, srv), vpn, creds)
 

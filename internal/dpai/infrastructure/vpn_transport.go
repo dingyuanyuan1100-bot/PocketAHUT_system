@@ -3,6 +3,8 @@ package infrastructure
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 
@@ -17,6 +19,8 @@ const dpaiVPNNotBoundMsg = "智慧校园未绑定，请先绑定智慧校园账�
 // vpnSessionProvider VPNTransport 对 vpncas 会话能力的最小依赖面。
 type vpnSessionProvider interface {
 	EnsureSession(ctx context.Context, userID, vpnUser, vpnPass string) (map[string]string, error)
+	FreshCookies(ctx context.Context, userID, vpnUser, vpnPass string) (map[string]string, error)
+	SyncCookies(ctx context.Context, userID, vpnUser, vpnPass string, cookies map[string]string, host, scheme, path string) map[string]string
 }
 
 // credentialProvider VPNTransport 对绑定凭证解析的最小依赖面。
@@ -55,7 +59,30 @@ func (t *VPNTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return t.base.RoundTrip(rewriteToVPN(req, host, cookies))
+	// 同步目标系统的 VPN cookie（与 jwxt/drcom 适配器一致）。
+	synced := t.vpn.SyncCookies(req.Context(), userID, account, password, cookies, host, "https", req.URL.Path)
+	if synced != nil {
+		maps.Copy(cookies, synced)
+	}
+	vpnReq := rewriteToVPN(req, host, cookies)
+	resp, err := t.base.RoundTrip(vpnReq)
+	if err != nil {
+		return nil, err
+	}
+	// VPN 302 = 会话失效：强制重登 → 重试一次。
+	if resp.StatusCode == http.StatusFound || resp.StatusCode == http.StatusMovedPermanently {
+		_ = resp.Body.Close()
+		fresh, ferr := t.vpn.FreshCookies(req.Context(), userID, account, password)
+		if ferr != nil {
+			return nil, fmt.Errorf("VPN 重新登录失败: %w", ferr)
+		}
+		synced := t.vpn.SyncCookies(req.Context(), userID, account, password, fresh, host, "https", req.URL.Path)
+		if synced != nil {
+			maps.Copy(fresh, synced)
+		}
+		return t.base.RoundTrip(rewriteToVPN(req, host, fresh))
+	}
+	return resp, nil
 }
 
 // rewriteToVPN 返回重写到 vpncas 网关 URL 的请求副本，并注入 VPN cookies。

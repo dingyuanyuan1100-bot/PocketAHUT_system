@@ -52,6 +52,7 @@ func NewAdapter(transport *http.Transport, rt http.RoundTripper, proxyURL, baseU
 		"Content-Type":    "application/json",
 		"Accept-Language": "zh-CN",
 	})
+	httpClient.SetRedirectPolicy(resty.NoRedirectPolicy())
 	if rt != nil {
 		httpClient.SetTransport(rt)
 	}

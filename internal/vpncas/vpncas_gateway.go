@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+
+	"github.com/domye/campus/pkg/logger"
 	"strings"
 	"time"
 
@@ -17,7 +19,6 @@ import (
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	"github.com/domye/campus/pkg/httputil"
-	"github.com/domye/campus/pkg/logger"
 	"github.com/go-resty/resty/v2"
 	"golang.org/x/net/publicsuffix"
 )
