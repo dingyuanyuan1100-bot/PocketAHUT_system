@@ -1,7 +1,3 @@
-// Package interfaces 提供安工小智（dpai）的 HTTP 接口层。
-//
-// OpenAI Chat Completions 协议适配：请求解析、流式/完整响应改写、错误协议。
-// 上游 Dify 私有 API 的分块格式改写集中在此，不外泄。
 package interfaces
 
 import (
@@ -12,12 +8,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	dpaiDomain "github.com/domye/campus/internal/dpai/domain"
-	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/httputil"
+	"github.com/domye/campus/pkg/logger"
 	"github.com/gin-gonic/gin"
 )
 
@@ -34,8 +29,6 @@ const (
 
 // ---------- 请求体 ----------
 
-// chatCompletionRequest OpenAI Chat Completions 请求体。
-// 上游 Dify 私有接口只接受单条 message，故这里只取最后一条用户输入。
 type chatCompletionRequest struct {
 	Model    string        `json:"model"`
 	Messages []chatMessage `json:"messages"`
@@ -145,6 +138,46 @@ type usageBody struct {
 	TotalTokens      int `json:"total_tokens"`
 }
 
+// ---------- 错误协议 ----------
+
+func writeOpenAIError(c *gin.Context, status int, message string) {
+	c.JSON(status, gin.H{"error": gin.H{"message": message, "type": openAIErrorType(status)}})
+}
+
+func openAIErrorType(status int) string {
+	switch status {
+	case http.StatusBadRequest:
+		return "invalid_request_error"
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return "authentication_error"
+	case http.StatusTooManyRequests:
+		return "rate_limit_error"
+	case http.StatusNotFound:
+		return "not_found_error"
+	default:
+		return "api_error"
+	}
+}
+
+// ---------- SSE 工具 ----------
+
+// sseWriteDeadlineWarnOnce 只首次记录「不支持清除写截止」。
+var sseWriteDeadlineWarnOnce sync.Once
+
+// prepareSSE 设置 SSE 响应头、清除本请求的写截止并立即提交。
+func prepareSSE(c *gin.Context) {
+	c.Header("Content-Type", "text/event-stream; charset=utf-8")
+	c.Header("Cache-Control", "no-cache")
+	c.Header("X-Accel-Buffering", "no")
+	if err := http.NewResponseController(c.Writer).SetWriteDeadline(time.Time{}); err != nil {
+		sseWriteDeadlineWarnOnce.Do(func() {
+			logger.SysError("清除流式响应写截止失败，长回答将受全局 WriteTimeout 约束: " + err.Error())
+		})
+	}
+	c.Status(http.StatusOK)
+	c.Writer.Flush()
+}
+
 // ---------- 流式改写器 ----------
 
 // chatCompletionStream 把上游 Chunk 序列改写成 Chat Completions SSE 格式。
@@ -232,110 +265,4 @@ func (s *chatCompletionStream) close() error {
 
 func newCompletionID(now time.Time) string {
 	return "chatcmpl-" + strconv.FormatInt(now.UnixNano(), 36)
-}
-
-// ---------- Handler 方法 ----------
-
-// Chat godoc
-// @Summary 与安工小智对话（OpenAI Chat Completions 兼容）
-// @Tags 安工小智
-// @Security BearerAuth
-// @Accept json
-// @Produce text/event-stream
-// @Param request body chatCompletionRequest true "对话请求"
-// @Success 200 {string} string "SSE 流或 chat.completion 对象"
-// @Failure 400 {object} response.Response "参数错误"
-// @Failure 401 {object} response.Response "未登录"
-// @Failure 502 {object} response.Response "上游不可用"
-// @Router /dpai/v1/chat/completions [post]
-func (h *Handler) Chat(c *gin.Context) {
-	userID, ok := middleware.MustGetUserIDInt(c)
-	if !ok {
-		return
-	}
-	var req chatCompletionRequest
-	if !httputil.BindJSON(c, &req) {
-		return
-	}
-	prompt, reason := req.userPrompt()
-	if prompt == "" {
-		writeOpenAIError(c, http.StatusBadRequest, reason)
-		return
-	}
-	model := req.Model
-	if model == "" {
-		model = defaultCompletionModel
-	}
-	if req.Stream == nil || *req.Stream {
-		h.streamCompletion(c, userID, prompt, model)
-		return
-	}
-	h.completeOnce(c, userID, prompt, model)
-}
-
-func (h *Handler) streamCompletion(c *gin.Context, userID int, prompt, model string) {
-	ctx := c.Request.Context()
-	if _, appErr := h.svc.Conversation(ctx, userID); appErr != nil {
-		writeOpenAIError(c, apperror.CodeToHTTPStatus(appErr.Code), appErr.Message)
-		return
-	}
-
-	prepareSSE(c)
-	stream := newChatCompletionStream(c.Writer, model, time.Now())
-	stream.Start()
-	c.Writer.Flush()
-
-	appErr := h.svc.SendMessageStream(ctx, userID, prompt, func(chunk dpaiDomain.Chunk) bool {
-		keepGoing := stream.Chunk(chunk)
-		c.Writer.Flush()
-		return keepGoing
-	})
-	if appErr != nil {
-		_ = stream.Fail(appErr.Message)
-		c.Writer.Flush()
-	}
-}
-
-func (h *Handler) completeOnce(c *gin.Context, userID int, prompt, model string) {
-	content, usage, appErr := h.svc.SendMessageCollect(c.Request.Context(), userID, prompt)
-	if appErr != nil {
-		writeOpenAIError(c, apperror.CodeToHTTPStatus(appErr.Code), appErr.Message)
-		return
-	}
-	now := time.Now()
-	c.JSON(http.StatusOK, chatCompletionResponse{
-		ID:      newCompletionID(now),
-		Object:  objectChatCompletion,
-		Created: now.Unix(),
-		Model:   model,
-		Choices: []chatCompletion{{
-			Index:        0,
-			Message:      chatDelta{Role: roleAssistant, Content: content},
-			FinishReason: finishReasonStop,
-		}},
-		Usage: &usageBody{
-			PromptTokens:     usage.PromptTokens,
-			CompletionTokens: usage.CompletionTokens,
-			TotalTokens:      usage.TotalTokens,
-		},
-	})
-}
-
-func writeOpenAIError(c *gin.Context, status int, message string) {
-	c.JSON(status, gin.H{"error": gin.H{"message": message, "type": openAIErrorType(status)}})
-}
-
-func openAIErrorType(status int) string {
-	switch status {
-	case http.StatusBadRequest:
-		return "invalid_request_error"
-	case http.StatusUnauthorized, http.StatusForbidden:
-		return "authentication_error"
-	case http.StatusTooManyRequests:
-		return "rate_limit_error"
-	case http.StatusNotFound:
-		return "not_found_error"
-	default:
-		return "api_error"
-	}
 }

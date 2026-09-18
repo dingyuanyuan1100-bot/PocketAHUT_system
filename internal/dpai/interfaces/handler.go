@@ -3,13 +3,13 @@ package interfaces
 import (
 	"net/http"
 	"strconv"
-	"sync"
 	"time"
 
 	dpaiApp "github.com/domye/campus/internal/dpai/application"
 	dpaiDomain "github.com/domye/campus/internal/dpai/domain"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -24,15 +24,14 @@ func NewHandler(svc *dpaiApp.Service) *Handler {
 	return &Handler{svc: svc}
 }
 
+// ---------- JSON 端点 ----------
+
 // GetConversation godoc
 // @Summary 获取当前用户的安工小智会话
-// @Description 返回当前用户的会话 ID（不存在则自动创建）。后续聊天与历史查询都基于该会话。
 // @Tags 安工小智
 // @Security BearerAuth
 // @Produce json
 // @Success 200 {object} response.Response{data=ConversationResponse}
-// @Failure 401 {object} response.Response "未登录"
-// @Failure 502 {object} response.Response "上游不可用"
 // @Router /dpai/conversation [get]
 func (h *Handler) GetConversation(c *gin.Context) {
 	userID, ok := middleware.MustGetUserIDInt(c)
@@ -54,13 +53,10 @@ type ConversationResponse struct {
 
 // NewConversation godoc
 // @Summary 开启新对话
-// @Description 为当前用户建立一条新会话并返回其 ID；旧会话不再被引用（历史接口此后只返回新会话的消息）。
 // @Tags 安工小智
 // @Security BearerAuth
 // @Produce json
 // @Success 200 {object} response.Response{data=ConversationResponse}
-// @Failure 401 {object} response.Response "未登录"
-// @Failure 502 {object} response.Response "上游不可用"
 // @Router /dpai/conversation [post]
 func (h *Handler) NewConversation(c *gin.Context) {
 	userID, ok := middleware.MustGetUserIDInt(c)
@@ -83,8 +79,6 @@ func (h *Handler) NewConversation(c *gin.Context) {
 // @Param page query int false "页码，从 1 开始"
 // @Param size query int false "每页条数，默认 20，上限 50"
 // @Success 200 {object} response.Response{data=HistoryResponse}
-// @Failure 401 {object} response.Response "未登录"
-// @Failure 502 {object} response.Response "上游不可用"
 // @Router /dpai/conversation/messages [get]
 func (h *Handler) GetHistory(c *gin.Context) {
 	userID, ok := middleware.MustGetUserIDInt(c)
@@ -107,24 +101,89 @@ type HistoryResponse struct {
 	Records []dpaiDomain.ChatRecord `json:"records"`
 }
 
-// sseWriteDeadlineWarnOnce 只首次记录「不支持清除写截止」：能力由进程环境决定，
-// 每请求重复记录只会刷屏，但不记录又会变成静默降级。
-var sseWriteDeadlineWarnOnce sync.Once
+// ---------- OpenAI Chat Completions 端点 ----------
 
-// prepareSSE 设置 SSE 响应头、清除本请求的写截止并立即提交，确保首块到达时客户端已进入流式读取。
-// 不设 Connection：HTTP/1.1 默认 keep-alive，HTTP/2 禁止该头。
-func prepareSSE(c *gin.Context) {
-	c.Header("Content-Type", "text/event-stream; charset=utf-8")
-	c.Header("Cache-Control", "no-cache")
-	// 反向代理（nginx）默认缓冲会破坏流式输出。
-	c.Header("X-Accel-Buffering", "no")
-	// http.Server.WriteTimeout 是整条响应的一次性截止，Flush 不会重置它；
-	// 不清除的话超过该预算的 AI 回答会被硬切断（客户端只看到 unexpected EOF）。
-	if err := http.NewResponseController(c.Writer).SetWriteDeadline(time.Time{}); err != nil {
-		sseWriteDeadlineWarnOnce.Do(func() {
-			logger.SysError("清除流式响应写截止失败，长回答将受全局 WriteTimeout 约束: " + err.Error())
-		})
+// Chat godoc
+// @Summary 与安工小智对话（OpenAI Chat Completions 兼容）
+// @Tags 安工小智
+// @Security BearerAuth
+// @Accept json
+// @Produce text/event-stream
+// @Param request body chatCompletionRequest true "对话请求"
+// @Success 200 {string} string "SSE 流或 chat.completion 对象"
+// @Failure 400 {object} response.Response "参数错误"
+// @Failure 401 {object} response.Response "未登录"
+// @Failure 502 {object} response.Response "上游不可用"
+// @Router /dpai/v1/chat/completions [post]
+func (h *Handler) Chat(c *gin.Context) {
+	userID, ok := middleware.MustGetUserIDInt(c)
+	if !ok {
+		return
 	}
-	c.Status(http.StatusOK)
+	var req chatCompletionRequest
+	if !httputil.BindJSON(c, &req) {
+		return
+	}
+	prompt, reason := req.userPrompt()
+	if prompt == "" {
+		writeOpenAIError(c, http.StatusBadRequest, reason)
+		return
+	}
+	model := req.Model
+	if model == "" {
+		model = defaultCompletionModel
+	}
+	if req.Stream == nil || *req.Stream {
+		h.streamCompletion(c, userID, prompt, model)
+		return
+	}
+	h.completeOnce(c, userID, prompt, model)
+}
+
+func (h *Handler) streamCompletion(c *gin.Context, userID int, prompt, model string) {
+	ctx := c.Request.Context()
+	if _, appErr := h.svc.Conversation(ctx, userID); appErr != nil {
+		writeOpenAIError(c, apperror.CodeToHTTPStatus(appErr.Code), appErr.Message)
+		return
+	}
+
+	prepareSSE(c)
+	stream := newChatCompletionStream(c.Writer, model, time.Now())
+	stream.Start()
 	c.Writer.Flush()
+
+	appErr := h.svc.SendMessageStream(ctx, userID, prompt, func(chunk dpaiDomain.Chunk) bool {
+		keepGoing := stream.Chunk(chunk)
+		c.Writer.Flush()
+		return keepGoing
+	})
+	if appErr != nil {
+		_ = stream.Fail(appErr.Message)
+		c.Writer.Flush()
+	}
+}
+
+func (h *Handler) completeOnce(c *gin.Context, userID int, prompt, model string) {
+	content, usage, appErr := h.svc.SendMessageCollect(c.Request.Context(), userID, prompt)
+	if appErr != nil {
+		writeOpenAIError(c, apperror.CodeToHTTPStatus(appErr.Code), appErr.Message)
+		return
+	}
+	now := time.Now()
+	c.JSON(http.StatusOK, chatCompletionResponse{
+		ID:      newCompletionID(now),
+		Object:  objectChatCompletion,
+		Created: now.Unix(),
+		Model:   model,
+		Choices: []chatCompletion{{
+			Index:        0,
+			Message:      chatDelta{Role: roleAssistant, Content: content},
+			FinishReason: finishReasonStop,
+		}},
+		Usage: &usageBody{
+			PromptTokens:     usage.PromptTokens,
+			CompletionTokens: usage.CompletionTokens,
+			TotalTokens:      usage.TotalTokens,
+		},
+	})
 }
