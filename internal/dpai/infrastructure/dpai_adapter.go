@@ -1,20 +1,15 @@
-// Package infrastructure 提供安工小智（dpai）的外部系统适配器：上游 HTTP 客户端与 VPN 隧道传输层。
 package infrastructure
 
 import (
-	"bufio"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	dpaiDomain "github.com/domye/campus/internal/dpai/domain"
 	"github.com/domye/campus/internal/client"
@@ -188,7 +183,6 @@ func (c *Adapter) ChatRecords(ctx context.Context, token, conversationID string,
 // ---------- 信封与通用解析 ----------
 
 // doEnvelope 发起请求并解析标准 {code,message,data} 信封，返回 data 反序列化到 result。
-// 泛型消除 Authenticate/OpenConversation 中重复的信封处理样板。
 func doEnvelope[T any](c *Adapter, ctx context.Context, result *T, opts []client.RequestOption, method, path, opName string) (*resty.Response, error) {
 	var env dpaiEnvelope
 	req := c.NewRequest(ctx, opts...).SetResult(&env).SetHeaders(map[string]string{"Accept": "application/json"})
@@ -205,7 +199,6 @@ func doEnvelope[T any](c *Adapter, ctx context.Context, result *T, opts []client
 	if err != nil {
 		return nil, fmt.Errorf("%s失败: %w", opName, err)
 	}
-	// 非 200 且非 JSON 信封时 body 可能为空，跳过后续解析。
 	if resp.StatusCode() != http.StatusOK {
 		return resp, nil
 	}
@@ -243,189 +236,4 @@ func upstreamMessage(body io.ReadCloser, status int) string {
 		return strconv.Itoa(status)
 	}
 	return env.Message
-}
-
-// ---------- SSE 流解析 ----------
-
-const (
-	dpaiSSEDataPrefix   = "data:"
-	maxDpaiChunkBytes   = 1 << 20
-	dpaiChatUIPrefix    = "/ui/chat/"
-	dpaiDiscoverTimeout = 10 * time.Second
-)
-
-type dpaiStreamPayload struct {
-	Content          string           `json:"content"`
-	ReasoningContent string           `json:"reasoning_content"`
-	IsEnd            bool             `json:"is_end"`
-	Usage            dpaiDomain.Usage `json:"usage"`
-}
-
-func scanDpaiChatStream(r io.Reader, fn func(dpaiDomain.Chunk) bool) error {
-	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 0, 64*1024), maxDpaiChunkBytes)
-	sawEnd := false
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if !strings.HasPrefix(line, dpaiSSEDataPrefix) {
-			continue
-		}
-		var payload dpaiStreamPayload
-		if err := json.Unmarshal([]byte(strings.TrimSpace(strings.TrimPrefix(line, dpaiSSEDataPrefix))), &payload); err != nil {
-			return fmt.Errorf("解析上游流分块失败: %w", err)
-		}
-		if payload.IsEnd {
-			sawEnd = true
-		}
-		if !fn(dpaiDomain.Chunk{
-			Content:          payload.Content,
-			ReasoningContent: payload.ReasoningContent,
-			IsEnd:            payload.IsEnd,
-			Usage:            payload.Usage,
-		}) {
-			return nil
-		}
-	}
-	if err := scanner.Err(); err != nil {
-		return err
-	}
-	if !sawEnd {
-		return dpaiDomain.ErrStreamIncomplete
-	}
-	return nil
-}
-
-// ---------- 历史记录映射 ----------
-
-type dpaiChatRecordPayload struct {
-	ID          string `json:"id"`
-	ChatID      string `json:"chat_id"`
-	ProblemText string `json:"problem_text"`
-	AnswerText  string `json:"answer_text"`
-	CreatedAt   string `json:"create_time"`
-}
-
-func toChatRecords(payloads []dpaiChatRecordPayload) []dpaiDomain.ChatRecord {
-	records := make([]dpaiDomain.ChatRecord, 0, len(payloads))
-	for _, p := range payloads {
-		records = append(records, dpaiDomain.ChatRecord{
-			ID:             p.ID,
-			ConversationID: p.ChatID,
-			Question:       p.ProblemText,
-			Answer:         p.AnswerText,
-			CreatedAt:      p.CreatedAt,
-		})
-	}
-	return records
-}
-
-// ---------- 站点 access_token 发现 ----------
-
-func (c *Adapter) accessTokenFor(ctx context.Context) (string, error) {
-	if c.configuredAccessToken != "" {
-		return c.configuredAccessToken, nil
-	}
-	c.mu.RLock()
-	cached := c.accessToken
-	c.mu.RUnlock()
-	if cached != "" {
-		return cached, nil
-	}
-	discovered, err := c.discoverAccessToken(ctx)
-	if err != nil {
-		return "", err
-	}
-	c.mu.Lock()
-	c.accessToken = discovered
-	c.mu.Unlock()
-	return discovered, nil
-}
-
-func (c *Adapter) applicationIDFor(token string) (string, error) {
-	if c.configuredAppID != "" {
-		return c.configuredAppID, nil
-	}
-	c.mu.RLock()
-	cached := c.appID
-	c.mu.RUnlock()
-	if cached != "" {
-		return cached, nil
-	}
-	appID, err := parseApplicationID(token)
-	if err != nil {
-		return "", err
-	}
-	c.mu.Lock()
-	c.appID = appID
-	c.mu.Unlock()
-	return appID, nil
-}
-
-func (c *Adapter) discoverAccessToken(ctx context.Context) (string, error) {
-	discoverCtx, cancel := context.WithTimeout(ctx, dpaiDiscoverTimeout)
-	defer cancel()
-	httpClient := &http.Client{
-		Transport: c.transport,
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
-	req, err := http.NewRequestWithContext(discoverCtx, http.MethodGet, strings.TrimRight(c.baseURL, "/")+"/", nil)
-	if err != nil {
-		return "", fmt.Errorf("构造站点探测请求失败: %w", err)
-	}
-	req.Header.Set("User-Agent", client.UA)
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("探测站点 access_token 失败: %w", err)
-	}
-	defer resp.Body.Close()
-	token := parseAccessTokenFromLocation(resp.Header.Get("Location"))
-	if token == "" {
-		return "", fmt.Errorf("未能从站点跳转解析 access_token（状态码 %d）", resp.StatusCode)
-	}
-	return token, nil
-}
-
-func parseAccessTokenFromLocation(location string) string {
-	if location == "" {
-		return ""
-	}
-	path := location
-	if u, err := url.Parse(location); err == nil && u.Path != "" {
-		path = u.Path
-	}
-	idx := strings.Index(path, dpaiChatUIPrefix)
-	if idx < 0 {
-		return ""
-	}
-	token := path[idx+len(dpaiChatUIPrefix):]
-	if i := strings.IndexAny(token, "/?#"); i >= 0 {
-		token = token[:i]
-	}
-	return token
-}
-
-func parseApplicationID(token string) (string, error) {
-	payload := token
-	if i := strings.Index(token, ":"); i >= 0 {
-		payload = token[:i]
-	}
-	raw, err := base64.RawURLEncoding.DecodeString(payload)
-	if err != nil {
-		raw, err = base64.URLEncoding.DecodeString(payload)
-	}
-	if err != nil {
-		return "", fmt.Errorf("解析会话 token 失败: %w", err)
-	}
-	var claims struct {
-		ApplicationID string `json:"application_id"`
-	}
-	if err := json.Unmarshal(raw, &claims); err != nil {
-		return "", fmt.Errorf("解析会话 token 载荷失败: %w", err)
-	}
-	if claims.ApplicationID == "" {
-		return "", errors.New("会话 token 中缺少 application_id")
-	}
-	return claims.ApplicationID, nil
 }

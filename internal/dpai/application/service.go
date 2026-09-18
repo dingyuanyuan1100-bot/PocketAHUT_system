@@ -65,7 +65,7 @@ const (
 
 // Conversation 返回当前用户的会话 ID，不存在时创建。
 func (s *Service) Conversation(ctx context.Context, userID int) (string, *apperror.AppError) {
-	ctx = dpaiDomain.WithUserID(ctx, toKey(userID))
+	ctx = dpaiDomain.WithUserID(ctx, strconv.Itoa(userID))
 	session, appErr := s.ensureSession(ctx, userID)
 	if appErr != nil {
 		return "", appErr
@@ -77,7 +77,7 @@ func (s *Service) Conversation(ctx context.Context, userID int) (string, *apperr
 // 复用既有 token：上游 chat/open 每次都会分配新的 conversation_id，因此无需重新认证；
 // token 失效时由 runWithSession 刷新后重试。
 func (s *Service) NewConversation(ctx context.Context, userID int) (string, *apperror.AppError) {
-	ctx = dpaiDomain.WithUserID(ctx, toKey(userID))
+	ctx = dpaiDomain.WithUserID(ctx, strconv.Itoa(userID))
 	var conversationID string
 	appErr := s.runWithSession(ctx, userID, func(token, _ string) *apperror.AppError {
 		opened, err := s.client.OpenConversation(ctx, token)
@@ -99,7 +99,7 @@ func (s *Service) NewConversation(ctx context.Context, userID int) (string, *app
 // SendMessageStream 发送消息，把回答分块逐块交给 fn。
 // fn 返回 false 时提前停止读取上游（不视为错误）。
 func (s *Service) SendMessageStream(ctx context.Context, userID int, message string, fn func(dpaiDomain.Chunk) bool) *apperror.AppError {
-	ctx = dpaiDomain.WithUserID(ctx, toKey(userID))
+	ctx = dpaiDomain.WithUserID(ctx, strconv.Itoa(userID))
 	if strings.TrimSpace(message) == "" {
 		return apperror.NewAppError(apperror.ErrCodeInvalidParam, "消息不能为空")
 	}
@@ -137,7 +137,7 @@ func (s *Service) SendMessageCollect(ctx context.Context, userID int, message st
 
 // History 查询当前用户会话的历史消息（升序）。
 func (s *Service) History(ctx context.Context, userID, page, size int) ([]dpaiDomain.ChatRecord, *apperror.AppError) {
-	ctx = dpaiDomain.WithUserID(ctx, toKey(userID))
+	ctx = dpaiDomain.WithUserID(ctx, strconv.Itoa(userID))
 	page, size = normalizePaging(page, size)
 	var records []dpaiDomain.ChatRecord
 	appErr := s.runWithSession(ctx, userID, func(token, conversationID string) *apperror.AppError {
@@ -187,12 +187,10 @@ func normalizePaging(page, size int) (int, int) {
 	return page, size
 }
 
-// toKey 会话缓存键：与其余 sys_cred 一致，用 userID 字符串。
-func toKey(userID int) string { return strconv.Itoa(userID) }
 
 // ensureSession 返回可用会话；缓存缺失时创建并落库。
 func (s *Service) ensureSession(ctx context.Context, userID int) (*dpaiDomain.Session, *apperror.AppError) {
-	session, err := s.sessions.Get(ctx, toKey(userID))
+	session, err := s.sessions.Get(ctx, strconv.Itoa(userID))
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取安工小智会话失败", err)
 	}
@@ -206,7 +204,7 @@ func (s *Service) ensureSession(ctx context.Context, userID int) (*dpaiDomain.Se
 // 不合并会各建一个会话并互相覆盖，留下不再被引用的「孤儿会话」，
 // 落在其中的消息上下文随之丢失。
 func (s *Service) newSession(ctx context.Context, userID int) (*dpaiDomain.Session, *apperror.AppError) {
-	value, err, _ := s.group.Do(toKey(userID), func() (any, error) {
+	value, err, _ := s.group.Do(strconv.Itoa(userID), func() (any, error) {
 		session, appErr := s.createSession(ctx, userID)
 		if appErr != nil {
 			return nil, appErr
@@ -253,7 +251,7 @@ func (s *Service) refreshToken(ctx context.Context, userID int, current *dpaiDom
 // saveSession 落库并返回会话。
 func (s *Service) saveSession(ctx context.Context, userID int, token, conversationID string) (*dpaiDomain.Session, *apperror.AppError) {
 	session := &dpaiDomain.Session{Token: token, ConversationID: conversationID}
-	if err := s.sessions.Save(ctx, toKey(userID), session); err != nil {
+	if err := s.sessions.Save(ctx, strconv.Itoa(userID), session); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "保存安工小智会话失败", err)
 	}
 	return session, nil
