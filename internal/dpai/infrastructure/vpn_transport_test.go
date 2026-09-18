@@ -1,4 +1,4 @@
-package application
+package infrastructure
 
 import (
 	"context"
@@ -37,8 +37,6 @@ func (s *stubCreds) ResolveByUserID(_ context.Context, _, sysCode, _ string) (st
 	return s.account, s.password, s.err
 }
 
-// TestVPNTransportRewritesToTunnel 校验：改写为 vpncas 隧道 URL、保留 query、注入 VPN cookie，
-// 且用请求上下文中的 userID 解析智慧校园凭证建会话。
 func TestVPNTransportRewritesToTunnel(t *testing.T) {
 	var gotPath, gotQuery, gotCookie string
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -72,7 +70,6 @@ func TestVPNTransportRewritesToTunnel(t *testing.T) {
 	assert.Equal(t, extSysUserCache.VpnCasSysCode, creds.gotSysCode)
 }
 
-// TestVPNTransportRequiresUserID 缺少 userID 时显式报错，不静默直连。
 func TestVPNTransportRequiresUserID(t *testing.T) {
 	tr := NewVPNTransport(testutil.ErrRoundTripper{}, &stubVPNSession{}, &stubCreds{})
 
@@ -87,7 +84,6 @@ func TestVPNTransportRequiresUserID(t *testing.T) {
 	assert.Contains(t, err.Error(), "缺少用户标识")
 }
 
-// TestVPNTransportPropagatesResolveError 凭证解析失败向上返回。
 func TestVPNTransportPropagatesResolveError(t *testing.T) {
 	creds := &stubCreds{err: errors.New("智慧校园未绑定")}
 	tr := NewVPNTransport(testutil.ErrRoundTripper{}, &stubVPNSession{}, creds)

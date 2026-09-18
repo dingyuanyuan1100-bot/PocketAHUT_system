@@ -1,4 +1,4 @@
-package client
+package infrastructure
 
 import (
 	"context"
@@ -24,14 +24,14 @@ func dpaiSignedToken(t *testing.T, applicationID string) string {
 	return base64.RawURLEncoding.EncodeToString(payload) + ":1x2y:signature"
 }
 
-// newTestClient 构造显式配置了 access_token / app_id 的客户端。
-func newDpaiClient(srv *httptest.Server) *DpaiClient {
-	return NewDpaiClient(&http.Transport{}, nil, "", srv.URL, "acc-1", "app-1")
+// newAdapter 构造显式配置了 access_token / app_id 的适配器。
+func newAdapter(srv *httptest.Server) *Adapter {
+	return NewAdapter(&http.Transport{}, nil, "", srv.URL, "acc-1", "app-1")
 }
 
-// newAutoTestClient 构造两者都留空的客户端（走自动发现）。
-func newAutoDpaiClient(srv *httptest.Server) *DpaiClient {
-	return NewDpaiClient(&http.Transport{}, nil, "", srv.URL, "", "")
+// newAutoAdapter 构造两者都留空的适配器（走自动发现）。
+func newAutoAdapter(srv *httptest.Server) *Adapter {
+	return NewAdapter(&http.Transport{}, nil, "", srv.URL, "", "")
 }
 
 // ---------- 认证 ----------
@@ -55,7 +55,7 @@ func TestDpaiAuthenticateUsesConfiguredAccessToken(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	token, err := newDpaiClient(srv).Authenticate(context.Background())
+	token, err := newAdapter(srv).Authenticate(context.Background())
 
 	require.NoError(t, err)
 	assert.NotEmpty(t, token)
@@ -84,7 +84,7 @@ func TestDpaiAuthenticateAutoDiscoversAccessTokenAndAppID(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	c := newAutoDpaiClient(srv)
+	c := newAutoAdapter(srv)
 	token, err := c.Authenticate(context.Background())
 	require.NoError(t, err)
 
@@ -107,7 +107,7 @@ func TestDpaiAutoDiscoveryCachesResults(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	c := newAutoDpaiClient(srv)
+	c := newAutoAdapter(srv)
 	_, err := c.Authenticate(context.Background())
 	require.NoError(t, err)
 	_, err = c.Authenticate(context.Background())
@@ -121,7 +121,6 @@ func TestDpaiAutoDiscoveryFailureIsRetried(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" {
 			if hits.Add(1) == 1 {
-				// 首次模拟站点未按预期跳转。
 				w.WriteHeader(http.StatusOK)
 				_, _ = w.Write([]byte("<html></html>"))
 				return
@@ -134,7 +133,7 @@ func TestDpaiAutoDiscoveryFailureIsRetried(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	c := newAutoDpaiClient(srv)
+	c := newAutoAdapter(srv)
 	_, err := c.Authenticate(context.Background())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "未能从站点跳转解析 access_token")
@@ -152,7 +151,7 @@ func TestDpaiAuthenticateEmptyTokenIsError(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	_, err := newDpaiClient(srv).Authenticate(context.Background())
+	_, err := newAdapter(srv).Authenticate(context.Background())
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "响应为空")
@@ -169,7 +168,7 @@ func TestDpaiAuthenticateRejectsTokenWithoutApplicationID(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	_, err := newAutoDpaiClient(srv).Authenticate(context.Background())
+	_, err := newAutoAdapter(srv).Authenticate(context.Background())
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "缺少 application_id")
@@ -180,14 +179,13 @@ func TestDpaiAuthenticateRejectsTokenWithoutApplicationID(t *testing.T) {
 func TestDpaiOpenConversationUsesBareAuthorizationHeader(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, "/api/application/app-1/chat/open", r.URL.Path)
-		// 上游要求裸 token，无 Bearer 前缀。
 		require.Equal(t, "tok-1", r.Header.Get("AUTHORIZATION"))
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"code":200,"message":"成功","data":"conv-1"}`))
 	}))
 	t.Cleanup(srv.Close)
 
-	conversationID, err := newDpaiClient(srv).OpenConversation(context.Background(), "tok-1")
+	conversationID, err := newAdapter(srv).OpenConversation(context.Background(), "tok-1")
 
 	require.NoError(t, err)
 	assert.Equal(t, "conv-1", conversationID)
@@ -199,7 +197,7 @@ func TestDpaiOpenConversationUnauthorized(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	_, err := newDpaiClient(srv).OpenConversation(context.Background(), "tok-1")
+	_, err := newAdapter(srv).OpenConversation(context.Background(), "tok-1")
 
 	require.ErrorIs(t, err, dpaiDomain.ErrUnauthorized)
 }
@@ -216,7 +214,7 @@ func TestDpaiChatMessageStreamsSSE(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	stream, err := newDpaiClient(srv).chatMessage(context.Background(), "tok-1", "conv-1", "hi")
+	stream, err := newAdapter(srv).chatMessage(context.Background(), "tok-1", "conv-1", "hi")
 
 	require.NoError(t, err)
 	defer stream.Close()
@@ -231,7 +229,7 @@ func TestDpaiChatMessageUnauthorized(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	_, err := newDpaiClient(srv).chatMessage(context.Background(), "tok-1", "conv-1", "hi")
+	_, err := newAdapter(srv).chatMessage(context.Background(), "tok-1", "conv-1", "hi")
 
 	require.ErrorIs(t, err, dpaiDomain.ErrUnauthorized)
 }
@@ -242,7 +240,7 @@ func TestDpaiChatMessageRateLimited(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	_, err := newDpaiClient(srv).chatMessage(context.Background(), "tok-1", "conv-1", "hi")
+	_, err := newAdapter(srv).chatMessage(context.Background(), "tok-1", "conv-1", "hi")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "过于频繁")
@@ -253,14 +251,13 @@ func TestDpaiChatMessageRateLimited(t *testing.T) {
 func TestDpaiChatRecordsRequiresOrderAscParam(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, "/api/application/app-1/chat/conv-1/chat_record/2/10", r.URL.Path)
-		// 上游缺失 order_asc 时返回 500，必须带上。
 		require.Equal(t, "true", r.URL.Query().Get("order_asc"))
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"code":200,"message":"成功","data":{"total":1,"records":[{"id":"r1","chat_id":"conv-1","problem_text":"hi","answer_text":"yo","vote_status":"-1"}]}}`))
 	}))
 	t.Cleanup(srv.Close)
 
-	records, err := newDpaiClient(srv).ChatRecords(context.Background(), "tok-1", "conv-1", 2, 10)
+	records, err := newAdapter(srv).ChatRecords(context.Background(), "tok-1", "conv-1", 2, 10)
 
 	require.NoError(t, err)
 	require.Len(t, records, 1)
@@ -276,7 +273,7 @@ func TestDpaiChatRecordsUpstreamErrorSurfacesMessage(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	_, err := newDpaiClient(srv).ChatRecords(context.Background(), "tok-1", "conv-1", 1, 20)
+	_, err := newAdapter(srv).ChatRecords(context.Background(), "tok-1", "conv-1", 1, 20)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "该字段不能为 null")
@@ -306,7 +303,6 @@ func TestParseApplicationID(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "app-9", got)
 
-	// 带 padding 的标准 base64 也应接受。
 	padded := base64.URLEncoding.EncodeToString([]byte(`{"application_id":"app-pad"}`))
 	got, err = parseApplicationID(padded + ":1x2y:sig")
 	require.NoError(t, err)
@@ -317,7 +313,6 @@ func TestParseApplicationID(t *testing.T) {
 	assert.Contains(t, err.Error(), "缺少 application_id")
 }
 
-// TestToChatRecordsMapsUpstreamFields 上游私有字段名在适配层被吸收为项目词汇。
 func TestToChatRecordsMapsUpstreamFields(t *testing.T) {
 	records := toChatRecords([]dpaiChatRecordPayload{{
 		ID:          "r1",
@@ -335,7 +330,6 @@ func TestToChatRecordsMapsUpstreamFields(t *testing.T) {
 	assert.Equal(t, "2026-09-17T10:00:00", records[0].CreatedAt)
 }
 
-// TestToChatRecordsEmptyStaysEmpty 空输入返回空切片而非 nil，便于直接序列化。
 func TestToChatRecordsEmptyStaysEmpty(t *testing.T) {
 	records := toChatRecords(nil)
 
@@ -343,25 +337,23 @@ func TestToChatRecordsEmptyStaysEmpty(t *testing.T) {
 	assert.Empty(t, records)
 }
 
-// TestDpaiSessionExpiredContract 每个使用 token 的方法都必须把上游 401 归一为会话失效哨兵。
-// 漏掉一处会让 application 层的重认证静默失效，故在 seam 契约层逐一钉住。
 func TestDpaiSessionExpiredContract(t *testing.T) {
 	cases := []struct {
 		name string
-		call func(c *DpaiClient) error
+		call func(c *Adapter) error
 	}{
-		{"OpenConversation", func(c *DpaiClient) error {
+		{"OpenConversation", func(c *Adapter) error {
 			_, err := c.OpenConversation(context.Background(), "tok")
 			return err
 		}},
-		{"ChatMessage", func(c *DpaiClient) error {
+		{"ChatMessage", func(c *Adapter) error {
 			_, err := c.chatMessage(context.Background(), "tok", "conv", "hi")
 			return err
 		}},
-		{"ChatMessageStream", func(c *DpaiClient) error {
+		{"ChatMessageStream", func(c *Adapter) error {
 			return c.ChatMessageStream(context.Background(), "tok", "conv", "hi", func(dpaiDomain.Chunk) bool { return true })
 		}},
-		{"ChatRecords", func(c *DpaiClient) error {
+		{"ChatRecords", func(c *Adapter) error {
 			_, err := c.ChatRecords(context.Background(), "tok", "conv", 1, 20)
 			return err
 		}},
@@ -374,26 +366,23 @@ func TestDpaiSessionExpiredContract(t *testing.T) {
 			}))
 			t.Cleanup(srv.Close)
 
-			require.ErrorIs(t, tc.call(newDpaiClient(srv)), dpaiDomain.ErrUnauthorized)
+			require.ErrorIs(t, tc.call(newAdapter(srv)), dpaiDomain.ErrUnauthorized)
 		})
 	}
 }
 
-// TestDpaiAuthenticateIsNotSessionExpired Authenticate 校验的是站点 access_token，
-// 不代表用户会话失效，不能归一为哨兵（否则 application 会反复重试）。
 func TestDpaiAuthenticateIsNotSessionExpired(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	t.Cleanup(srv.Close)
 
-	_, err := newDpaiClient(srv).Authenticate(context.Background())
+	_, err := newAdapter(srv).Authenticate(context.Background())
 
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, dpaiDomain.ErrUnauthorized)
 }
 
-// upstreamSSE 上游原始分块（含 node_* 等内部字段，解析时应被忽略）。
 const upstreamSSE = "data: {\"chat_id\":\"c1\",\"content\":\"你\",\"is_end\":false,\"node_id\":\"n1\",\"usage\":{\"prompt_tokens\":0,\"completion_tokens\":0,\"total_tokens\":0}}\n\n" +
 	"data: {\"content\":\"好\",\"reasoning_content\":\"想一想\",\"is_end\":false}\n\n" +
 	"data: {\"content\":\"\",\"is_end\":true,\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2,\"total_tokens\":5}}\n\n"
@@ -456,7 +445,7 @@ func TestDpaiChatMessageStreamCallback(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	var content strings.Builder
-	err := newDpaiClient(srv).ChatMessageStream(context.Background(), "tok-1", "conv-1", "hi", func(chunk dpaiDomain.Chunk) bool {
+	err := newAdapter(srv).ChatMessageStream(context.Background(), "tok-1", "conv-1", "hi", func(chunk dpaiDomain.Chunk) bool {
 		content.WriteString(chunk.Content)
 		return true
 	})
@@ -471,20 +460,17 @@ func TestDpaiChatMessageStreamPropagatesUnauthorized(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	err := newDpaiClient(srv).ChatMessageStream(context.Background(), "tok-1", "conv-1", "hi", func(dpaiDomain.Chunk) bool { return true })
+	err := newAdapter(srv).ChatMessageStream(context.Background(), "tok-1", "conv-1", "hi", func(dpaiDomain.Chunk) bool { return true })
 
 	require.ErrorIs(t, err, dpaiDomain.ErrUnauthorized)
 }
 
-// TestScanDpaiChatStreamRejectsStreamWithoutEndMarker 读到 EOF 却没有终止标记 = 流被截断。
-// 契约由 adapter 独占，消费者不再各自兜底。
 func TestScanDpaiChatStreamRejectsStreamWithoutEndMarker(t *testing.T) {
 	err := scanDpaiChatStream(strings.NewReader("data: {\"content\":\"半\"}\n\n"), func(dpaiDomain.Chunk) bool { return true })
 
 	require.ErrorIs(t, err, dpaiDomain.ErrStreamIncomplete)
 }
 
-// TestScanDpaiChatStreamAllowsEarlyStopWithoutEndMarker 调用方主动停止不算流不完整。
 func TestScanDpaiChatStreamAllowsEarlyStopWithoutEndMarker(t *testing.T) {
 	err := scanDpaiChatStream(strings.NewReader("data: {\"content\":\"a\"}\n\n"), func(dpaiDomain.Chunk) bool { return false })
 
