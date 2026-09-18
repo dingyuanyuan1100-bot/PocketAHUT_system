@@ -132,11 +132,7 @@ type chatDelta struct {
 	ReasoningContent string `json:"reasoning_content,omitempty"`
 }
 
-type usageBody struct {
-	PromptTokens     int `json:"prompt_tokens"`
-	CompletionTokens int `json:"completion_tokens"`
-	TotalTokens      int `json:"total_tokens"`
-}
+type usageBody = dpaiDomain.Usage
 
 // ---------- 错误协议 ----------
 
@@ -216,11 +212,8 @@ func (s *chatCompletionStream) Chunk(chunk dpaiDomain.Chunk) bool {
 		return true
 	}
 	stop := finishReasonStop
-	_ = s.emit(chatDelta{}, &stop, &usageBody{
-		PromptTokens:     chunk.Usage.PromptTokens,
-		CompletionTokens: chunk.Usage.CompletionTokens,
-		TotalTokens:      chunk.Usage.TotalTokens,
-	})
+	u := chunk.Usage
+	_ = s.emit(chatDelta{}, &stop, &u)
 	_ = s.close()
 	return false
 }

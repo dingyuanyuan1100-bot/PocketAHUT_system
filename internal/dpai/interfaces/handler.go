@@ -180,10 +180,6 @@ func (h *Handler) completeOnce(c *gin.Context, userID int, prompt, model string)
 			Message:      chatDelta{Role: roleAssistant, Content: content},
 			FinishReason: finishReasonStop,
 		}},
-		Usage: &usageBody{
-			PromptTokens:     usage.PromptTokens,
-			CompletionTokens: usage.CompletionTokens,
-			TotalTokens:      usage.TotalTokens,
-		},
+		Usage: &usage,
 	})
 }

@@ -157,28 +157,22 @@ func (c *Adapter) ChatRecords(ctx context.Context, token, conversationID string,
 	if err != nil {
 		return nil, err
 	}
-	var env struct {
-		Code    int    `json:"code"`
-		Message string `json:"message"`
-		Data    struct {
-			Records []dpaiChatRecordPayload `json:"records"`
-		} `json:"data"`
+	var data struct {
+		Records []dpaiChatRecordPayload `json:"records"`
 	}
-	resp, err := c.NewRequest(ctx,
-		client.WithHeaders(dpaiAuthHeader(token)),
-		client.WithQuery(map[string]string{"order_asc": dpaiChatRecordOrder}),
-		client.WithResult(&env),
-	).Get(fmt.Sprintf(dpaiChatRecordPath, appID, conversationID, page, size))
+	resp, err := doEnvelope(ctx, c, &data,
+		[]client.RequestOption{
+			client.WithHeaders(dpaiAuthHeader(token)),
+			client.WithQuery(map[string]string{"order_asc": dpaiChatRecordOrder}),
+		},
+		http.MethodGet, fmt.Sprintf(dpaiChatRecordPath, appID, conversationID, page, size), "查询会话记录")
 	if err != nil {
-		return nil, fmt.Errorf("查询会话记录失败: %w", err)
+		return nil, err
 	}
 	if dpaiSessionExpired(resp.StatusCode()) {
 		return nil, dpaiDomain.ErrUnauthorized
 	}
-	if env.Code != 0 && env.Code != 200 {
-		return nil, fmt.Errorf("查询会话记录失败: %s", env.Message)
-	}
-	return toChatRecords(env.Data.Records), nil
+	return toChatRecords(data.Records), nil
 }
 
 // ---------- 信封与通用解析 ----------

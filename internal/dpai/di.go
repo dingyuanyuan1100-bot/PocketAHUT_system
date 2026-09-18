@@ -15,6 +15,6 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 	dc := dpaiInfra.NewAdapter(ctx.ClientFactory.SharedTransport(), rt, ctx.Config.Client.HTTPProxy, ctx.Config.Dpai.BaseURL, ctx.Config.Dpai.AccessToken, ctx.Config.Dpai.AppID)
 	svc := dpaiApp.NewService(dc, ctx.Repos.DpaiSession, ctx.Config.Dpai.SystemPrompt)
 	return []router.Registrant{
-		dpaiIF.Provide(svc),
+		dpaiIF.RegisterRoutes(dpaiIF.NewHandler(svc)),
 	}
 }
