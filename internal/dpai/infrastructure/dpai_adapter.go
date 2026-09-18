@@ -74,7 +74,7 @@ func (c *Adapter) Authenticate(ctx context.Context) (string, error) {
 		return "", err
 	}
 	var token string
-	_, err = doEnvelope(c, ctx, &token,
+	_, err = doEnvelope(ctx, c, &token,
 		[]client.RequestOption{client.WithBody(map[string]string{"access_token": accessToken})},
 		http.MethodPost, dpaiAuthPath, "换取会话 token")
 	if err != nil {
@@ -96,7 +96,7 @@ func (c *Adapter) OpenConversation(ctx context.Context, token string) (string, e
 		return "", err
 	}
 	var conversationID string
-	resp, err := doEnvelope(c, ctx, &conversationID,
+	resp, err := doEnvelope(ctx, c, &conversationID,
 		[]client.RequestOption{client.WithHeaders(dpaiAuthHeader(token))},
 		http.MethodGet, fmt.Sprintf(dpaiChatOpenPath, appID), "创建会话")
 	if err != nil {
@@ -184,7 +184,7 @@ func (c *Adapter) ChatRecords(ctx context.Context, token, conversationID string,
 // ---------- 信封与通用解析 ----------
 
 // doEnvelope 发起请求并解析标准 {code,message,data} 信封，返回 data 反序列化到 result。
-func doEnvelope[T any](c *Adapter, ctx context.Context, result *T, opts []client.RequestOption, method, path, opName string) (*resty.Response, error) {
+func doEnvelope[T any](ctx context.Context, c *Adapter, result *T, opts []client.RequestOption, method, path, opName string) (*resty.Response, error) {
 	var env dpaiEnvelope
 	req := c.NewRequest(ctx, opts...).SetResult(&env).SetHeaders(map[string]string{"Accept": "application/json"})
 	var resp *resty.Response
