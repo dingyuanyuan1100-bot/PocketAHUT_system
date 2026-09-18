@@ -79,7 +79,10 @@ func TestVPNTransportRequiresUserID(t *testing.T) {
 	req, err := http.NewRequest(http.MethodGet, "https://dpai.ahut.edu.cn/", nil)
 	require.NoError(t, err)
 
-	_, err = tr.RoundTrip(req)
+	resp, err := tr.RoundTrip(req)
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "缺少用户标识")
 }
@@ -94,7 +97,10 @@ func TestVPNTransportPropagatesResolveError(t *testing.T) {
 		http.MethodGet, "https://dpai.ahut.edu.cn/", nil)
 	require.NoError(t, err)
 
-	_, err = tr.RoundTrip(req)
+	resp, err := tr.RoundTrip(req)
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "智慧校园未绑定")
 }
