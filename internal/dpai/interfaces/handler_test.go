@@ -76,6 +76,10 @@ func (g *stubGateway) ChatRecords(ctx context.Context, token, conversationID str
 	return g.records, nil
 }
 
+func (g *stubGateway) ChatClientList(ctx context.Context, token string, page, size int) ([]dpaiDomain.ClientConversation, error) {
+	return nil, nil
+}
+
 type memStore struct{ session *dpaiDomain.Session }
 
 func (s *memStore) Get(ctx context.Context, userID string) (*dpaiDomain.Session, error) {

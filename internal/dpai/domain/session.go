@@ -49,3 +49,10 @@ type Usage struct {
 	CompletionTokens int `json:"completion_tokens"`
 	TotalTokens      int `json:"total_tokens"`
 }
+
+// ClientConversation 对话列表中的一条记录（对外视图）。
+type ClientConversation struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	ClientID string `json:"clientId"`
+}

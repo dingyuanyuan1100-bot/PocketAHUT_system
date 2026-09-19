@@ -25,6 +25,7 @@ const (
 	dpaiChatMessagePath = "/api/application/chat_message/%s"
 	dpaiChatRecordPath  = "/api/application/%s/chat/%s/chat_record/%d/%d"
 	dpaiChatRecordOrder = "true"
+	dpaiChatClientPath  = "/api/application/%s/chat/client/%d/%d"
 )
 
 // Adapter dpai 上游 HTTP 适配器：站点引导（access_token / app_id 的发现与缓存）
@@ -173,6 +174,32 @@ func (c *Adapter) ChatRecords(ctx context.Context, token, conversationID string,
 		return nil, dpaiDomain.ErrUnauthorized
 	}
 	return toChatRecords(data.Records), nil
+}
+
+// ChatClientList 拉取对话列表（分页）。
+func (c *Adapter) ChatClientList(ctx context.Context, token string, page, size int) ([]dpaiDomain.ClientConversation, error) {
+	appID, err := c.applicationIDFor(token)
+	if err != nil {
+		return nil, err
+	}
+	var data struct {
+		Total   int                    `json:"total"`
+		Records []dpaiChatClientPayload `json:"records"`
+		Current int                    `json:"current"`
+		Size    int                    `json:"size"`
+	}
+	resp, err := doEnvelope(ctx, c, &data,
+		[]client.RequestOption{
+			client.WithHeaders(dpaiAuthHeader(token)),
+		},
+		http.MethodGet, fmt.Sprintf(dpaiChatClientPath, appID, page, size), "查询对话列表")
+	if err != nil {
+		return nil, err
+	}
+	if dpaiSessionExpired(resp.StatusCode()) {
+		return nil, dpaiDomain.ErrUnauthorized
+	}
+	return toClientConversations(data.Records), nil
 }
 
 // ---------- 信封与通用解析 ----------

@@ -24,6 +24,7 @@ type Gateway interface {
 	// ChatMessageStream 逐块回调上游回答；fn 返回 false 表示调用方不再需要后续分块。
 	ChatMessageStream(ctx context.Context, token, conversationID, message string, fn func(dpaiDomain.Chunk) bool) error
 	ChatRecords(ctx context.Context, token, conversationID string, page, size int) ([]dpaiDomain.ChatRecord, error)
+	ChatClientList(ctx context.Context, token string, page, size int) ([]dpaiDomain.ClientConversation, error)
 }
 
 // SessionStore 用户会话缓存。
@@ -135,13 +136,37 @@ func (s *Service) SendMessageCollect(ctx context.Context, userID int, message st
 	return content.String(), usage, nil
 }
 
-// History 查询当前用户会话的历史消息（升序）。
-func (s *Service) History(ctx context.Context, userID, page, size int) ([]dpaiDomain.ChatRecord, *apperror.AppError) {
+// ClientList 查询当前用户的对话列表（分页）。
+func (s *Service) ClientList(ctx context.Context, userID, page, size int) ([]dpaiDomain.ClientConversation, *apperror.AppError) {
+	ctx = dpaiDomain.WithUserID(ctx, strconv.Itoa(userID))
+	page, size = normalizePaging(page, size)
+	var convs []dpaiDomain.ClientConversation
+	appErr := s.runWithSession(ctx, userID, func(token, _ string) *apperror.AppError {
+		result, err := s.client.ChatClientList(ctx, token, page, size)
+		if err != nil {
+			return apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询对话列表失败", err)
+		}
+		convs = result
+		return nil
+	})
+	if appErr != nil {
+		return nil, appErr
+	}
+	return convs, nil
+}
+
+// History 查询指定对话的历史消息（升序）。
+// conversationID 为空时走缓存会话，非空时查指定对话（支持切换）。
+func (s *Service) History(ctx context.Context, userID int, conversationID string, page, size int) ([]dpaiDomain.ChatRecord, *apperror.AppError) {
 	ctx = dpaiDomain.WithUserID(ctx, strconv.Itoa(userID))
 	page, size = normalizePaging(page, size)
 	var records []dpaiDomain.ChatRecord
-	appErr := s.runWithSession(ctx, userID, func(token, conversationID string) *apperror.AppError {
-		result, err := s.client.ChatRecords(ctx, token, conversationID, page, size)
+	appErr := s.runWithSession(ctx, userID, func(token, cid string) *apperror.AppError {
+		target := cid
+		if conversationID != "" {
+			target = conversationID
+		}
+		result, err := s.client.ChatRecords(ctx, token, target, page, size)
 		if err != nil {
 			return apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询聊天记录失败", err)
 		}

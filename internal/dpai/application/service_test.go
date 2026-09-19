@@ -95,6 +95,10 @@ func (g *stubGateway) ChatRecords(ctx context.Context, token, conversationID str
 	return g.records, nil
 }
 
+func (g *stubGateway) ChatClientList(ctx context.Context, token string, page, size int) ([]dpaiDomain.ClientConversation, error) {
+	return nil, nil
+}
+
 func itoa(n int64) string { return string(rune('0' + n)) }
 
 // memStore 内存会话缓存。并发调用（并发首聊测试）下必须加锁：map 并发写会 fatal。
@@ -329,7 +333,7 @@ func TestHistoryNormalizesPagingAndReturnsRecords(t *testing.T) {
 	gw := &stubGateway{records: []dpaiDomain.ChatRecord{{ID: "r1"}}}
 	svc := NewService(gw, newMemStore(), "")
 
-	records, appErr := svc.History(context.Background(), 1, 0, 999)
+	records, appErr := svc.History(context.Background(), 1, "", 0, 999)
 
 	require.Nil(t, appErr)
 	require.Len(t, records, 1)
@@ -342,7 +346,7 @@ func TestHistoryRefreshesTokenOnUnauthorized(t *testing.T) {
 	svc := NewService(gw, store, "")
 	original := createConversation(t, svc, 9)
 
-	_, appErr := svc.History(context.Background(), 9, 1, 20)
+	_, appErr := svc.History(context.Background(), 9, "", 1, 20)
 
 	require.Nil(t, appErr)
 	assert.Equal(t, original, store.data["9"].ConversationID, "会话应保留")
@@ -372,7 +376,7 @@ func TestGatewayUnauthorizedContractRefreshesTokenOnce(t *testing.T) {
 			gateway: &stubGateway{recordsErr: dpaiDomain.ErrUnauthorized},
 			run: func(t *testing.T, svc *Service) {
 				t.Helper()
-				records, appErr := svc.History(context.Background(), 3, 1, 20)
+				records, appErr := svc.History(context.Background(), 3, "", 1, 20)
 				require.Nil(t, appErr)
 				assert.Empty(t, records)
 			},
@@ -469,7 +473,7 @@ func TestHistoryDoesNotCarrySystemPrompt(t *testing.T) {
 	gw := &stubGateway{records: []dpaiDomain.ChatRecord{{ID: "r1"}}}
 	svc := NewService(gw, newMemStore(), "只回答校内问题")
 
-	records, appErr := svc.History(context.Background(), 1, 1, 20)
+	records, appErr := svc.History(context.Background(), 1, "", 1, 20)
 
 	require.Nil(t, appErr)
 	require.Len(t, records, 1)

@@ -87,8 +87,9 @@ func (h *Handler) GetHistory(c *gin.Context) {
 	}
 	page, _ := strconv.Atoi(c.Query("page"))
 	size, _ := strconv.Atoi(c.Query("size"))
+	conversationID := c.Query("conversationId")
 
-	records, appErr := h.svc.History(c.Request.Context(), userID, page, size)
+	records, appErr := h.svc.History(c.Request.Context(), userID, conversationID, page, size)
 	if appErr != nil {
 		response.FailWithError(c, appErr)
 		return
@@ -99,6 +100,36 @@ func (h *Handler) GetHistory(c *gin.Context) {
 // HistoryResponse 历史消息响应。
 type HistoryResponse struct {
 	Records []dpaiDomain.ChatRecord `json:"records"`
+}
+
+// GetClientList godoc
+// @Summary 查询对话列表
+// @Tags 安工小智
+// @Security BearerAuth
+// @Produce json
+// @Param page query int false "页码，从 1 开始"
+// @Param size query int false "每页条数，默认 20，上限 50"
+// @Success 200 {object} response.Response{data=ClientListResponse}
+// @Router /dpai/conversation/list [get]
+func (h *Handler) GetClientList(c *gin.Context) {
+	userID, ok := middleware.MustGetUserIDInt(c)
+	if !ok {
+		return
+	}
+	page, _ := strconv.Atoi(c.Query("page"))
+	size, _ := strconv.Atoi(c.Query("size"))
+
+	convs, appErr := h.svc.ClientList(c.Request.Context(), userID, page, size)
+	if appErr != nil {
+		response.FailWithError(c, appErr)
+		return
+	}
+	response.Success(c, ClientListResponse{Conversations: convs})
+}
+
+// ClientListResponse 对话列表响应。
+type ClientListResponse struct {
+	Conversations []dpaiDomain.ClientConversation `json:"conversations"`
 }
 
 // ---------- OpenAI Chat Completions 端点 ----------

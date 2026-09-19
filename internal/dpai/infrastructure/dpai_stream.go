@@ -81,3 +81,31 @@ func toChatRecords(payloads []dpaiChatRecordPayload) []dpaiDomain.ChatRecord {
 	}
 	return records
 }
+
+// ---------- 对话列表映射 ----------
+
+type dpaiChatClientPayload struct {
+	ID            string `json:"id"`
+	ApplicationID string `json:"application_id"`
+	Abstract      string `json:"abstract"`
+	ClientID      string `json:"client_id"`
+}
+
+func toClientConversations(payloads []dpaiChatClientPayload) []dpaiDomain.ClientConversation {
+	convs := make([]dpaiDomain.ClientConversation, 0, len(payloads))
+	for _, p := range payloads {
+		name := p.Abstract
+		if len(name) > 40 {
+			name = name[:40] + "…"
+		}
+		if name == "" {
+			name = "新对话"
+		}
+		convs = append(convs, dpaiDomain.ClientConversation{
+			ID:       p.ID,
+			Name:     name,
+			ClientID: p.ClientID,
+		})
+	}
+	return convs
+}
