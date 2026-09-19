@@ -13,9 +13,9 @@ import (
 func GetTimeString() string {
 	now := time.Now().UTC()
 	// ponytail: strconv.AppendInt 替代 fmt.Sprintf，省 1 次反射分配
-	var buf [24]byte // 15 (time) + 9 (nano suffix)
-	copy(buf[:15], now.Format("20060102150405"))
-	return string(buf[:15]) + strconv.FormatInt(now.UnixNano()%1e9, 10)
+	var buf [23]byte // 14 (time) + 9 (nano suffix)
+	copy(buf[:14], now.Format("20060102150405"))
+	return string(buf[:14]) + strconv.FormatInt(now.UnixNano()%1e9, 10)
 }
 
 // TodayZero 返回今天 00:00:00 的本地时间，用于日期边界比较。

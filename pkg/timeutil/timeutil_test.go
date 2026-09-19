@@ -13,6 +13,14 @@ func TestWeekNumberByDate(t *testing.T) {
 	require.Equal(t, 0, WeekNumberByDate("2026-09-01", "2026-08-31")) // 开学前
 }
 
+func TestGetTimeStringNoNul(t *testing.T) {
+	for range 100 {
+		s := GetTimeString()
+		require.NotEmpty(t, s)
+		require.NotContains(t, s, "\x00", "GetTimeString returned NUL byte")
+	}
+}
+
 func TestDateToWeekday(t *testing.T) {
 	// 2026-09-07 是周一
 	require.Equal(t, "星期一", DateToWeekday("2026-09-07"))
