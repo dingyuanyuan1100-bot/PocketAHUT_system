@@ -56,7 +56,7 @@ var bodyCaptureWriterPool = sync.Pool{
 }
 
 func acquireBodyCaptureWriter(w gin.ResponseWriter, maxBytes int) *bodyCaptureWriter {
-	bw := bodyCaptureWriterPool.Get().(*bodyCaptureWriter)
+	bw, _ := bodyCaptureWriterPool.Get().(*bodyCaptureWriter)
 	bw.ResponseWriter = w
 	bw.maxBytes = maxBytes
 	bw.body.Reset()
@@ -252,7 +252,7 @@ var errorDetailPool = sync.Pool{
 }
 
 func (c *ErrorDedupCache) buildDetail(rec *errorRecord) string {
-	d := errorDetailPool.Get().(*errorDetail)
+	d, _ := errorDetailPool.Get().(*errorDetail)
 	d.Count = rec.Count
 	d.FirstSeen = rec.FirstSeen.Format(time.RFC3339)
 	// ponytail: last_seen 用 Format 复用 d 的 string field 避免额外分配

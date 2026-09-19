@@ -32,7 +32,7 @@ func SetUpLogger(server *gin.Engine) {
 			tag = "web"
 		}
 
-		b := loggerBuilderPool.Get().(*loggerBuilder)
+		b, _ := loggerBuilderPool.Get().(*loggerBuilder)
 		b.Reset()
 		// [GIN] 2006/01/02 - 15:04:05 | tag | requestID | 200 |        0s | 127.0.0.1 | GET /path
 		b.WriteString("[GIN] ")
