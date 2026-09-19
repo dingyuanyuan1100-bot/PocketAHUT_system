@@ -30,6 +30,11 @@ FROM alpine:latest
 RUN apk --no-cache add ca-certificates tzdata wget su-exec
 ENV TZ=Asia/Shanghai
 
+# ponytail: GOMEMLIMIT 让 GC 在接近上限时提前回收，防 OOM kill
+# 留 20% 余量给 goroutine 栈、OS 缓存等非堆内存
+ENV GOMEMLIMIT=400MiB
+ENV GOGC=100
+
 WORKDIR /app
 
 # 从构建阶段拷贝二进制、示例配置、入口脚本

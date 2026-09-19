@@ -175,17 +175,13 @@ func (l *IPRateLimiter) sweepStale(now int64) {
 	})
 }
 
-// ==================== 工厂函数（参考 new-api 的 rateLimitFactory 模式） ====================
+// ==================== 工厂函数（sync.OnceValue 延迟初始化） ====================
 
-// 三个分类限流器实例，延迟初始化，各自独立配置。
+// 三个分类限流器实例：sync.OnceValue 保证只初始化一次，返回值直接缓存。
 var (
-	authOnce   sync.Once
-	apiOnce    sync.Once
-	publicOnce sync.Once
-
-	authLimiter   *IPRateLimiter
-	apiLimiter    *IPRateLimiter
-	publicLimiter *IPRateLimiter
+	authLimiter   = sync.OnceValue(func() *IPRateLimiter { rlc := config.GetConfig().RateLimit; return NewIPRateLimiter(rate.Limit(rlc.Auth.Rate), rlc.Auth.Burst) })
+	apiLimiter    = sync.OnceValue(func() *IPRateLimiter { rlc := config.GetConfig().RateLimit; return NewIPRateLimiter(rate.Limit(rlc.API.Rate), rlc.API.Burst) })
+	publicLimiter = sync.OnceValue(func() *IPRateLimiter { rlc := config.GetConfig().RateLimit; return NewIPRateLimiter(rate.Limit(rlc.Public.Rate), rlc.Public.Burst) })
 )
 
 // AuthRateLimit 认证接口限流中间件（登录/注册等敏感操作）。
@@ -193,11 +189,7 @@ var (
 // 配置键：rate_limit.auth.rate / rate_limit.auth.burst
 // 默认值：5 req/s, burst 10
 func AuthRateLimit() gin.HandlerFunc {
-	authOnce.Do(func() {
-		rlc := config.GetConfig().RateLimit
-		authLimiter = NewIPRateLimiter(rate.Limit(rlc.Auth.Rate), rlc.Auth.Burst)
-	})
-	return authLimiter.Middleware()
+	return authLimiter().Middleware()
 }
 
 // APIRateLimit 一般 API 限流中间件（课表/电费/洗衣机等查询）。
@@ -205,11 +197,7 @@ func AuthRateLimit() gin.HandlerFunc {
 // 配置键：rate_limit.api.rate / rate_limit.api.burst
 // 默认值：30 req/s, burst 60
 func APIRateLimit() gin.HandlerFunc {
-	apiOnce.Do(func() {
-		rlc := config.GetConfig().RateLimit
-		apiLimiter = NewIPRateLimiter(rate.Limit(rlc.API.Rate), rlc.API.Burst)
-	})
-	return apiLimiter.Middleware()
+	return apiLimiter().Middleware()
 }
 
 // PublicRateLimit 公开接口限流中间件（楼栋列表等无需认证的查询）。
@@ -217,11 +205,7 @@ func APIRateLimit() gin.HandlerFunc {
 // 配置键：rate_limit.public.rate / rate_limit.public.burst
 // 默认值：20 req/s, burst 40
 func PublicRateLimit() gin.HandlerFunc {
-	publicOnce.Do(func() {
-		rlc := config.GetConfig().RateLimit
-		publicLimiter = NewIPRateLimiter(rate.Limit(rlc.Public.Rate), rlc.Public.Burst)
-	})
-	return publicLimiter.Middleware()
+	return publicLimiter().Middleware()
 }
 
 // ==================== 测试辅助 ====================
