@@ -144,24 +144,26 @@ func (s *Service) GetCourses(ctx context.Context, userID string) (*domain.Course
 	return &domain.CoursesResponse{Success: true, Courses: courses, Count: len(courses)}, nil
 }
 
-// fetchMyWorks 获取作业列表并按参数过滤完成/未完成。
-func (s *Service) fetchMyWorks(ctx context.Context, userID string, filterFinished bool) (*domain.WorksResponse, error) {
+func (s *Service) GetWorks(ctx context.Context, userID string) (*domain.WorksResponse, error) {
 	body, err := s.doRequestWithRetry(ctx, userID, func(cookies map[string]string) ([]byte, error) {
 		return s.client.FetchMyWork(ctx, cookies)
 	})
 	if err != nil {
 		return nil, err
 	}
-	works := parser.ParseMyWork(body, filterFinished)
+	works := parser.ParseAllWorks(body)
 	return &domain.WorksResponse{Success: true, Result: works}, nil
 }
 
-func (s *Service) GetWorks(ctx context.Context, userID string) (*domain.WorksResponse, error) {
-	return s.fetchMyWorks(ctx, userID, true)
-}
-
 func (s *Service) GetUnfinishedWorks(ctx context.Context, userID string) (*domain.WorksResponse, error) {
-	return s.fetchMyWorks(ctx, userID, false)
+	body, err := s.doRequestWithRetry(ctx, userID, func(cookies map[string]string) ([]byte, error) {
+		return s.client.FetchMyWork(ctx, cookies)
+	})
+	if err != nil {
+		return nil, err
+	}
+	works := parser.ParseUnfinishedWorks(body)
+	return &domain.WorksResponse{Success: true, Result: works}, nil
 }
 
 // GetCourseWorks 获取指定课程的作业列表（task-list 接口）。

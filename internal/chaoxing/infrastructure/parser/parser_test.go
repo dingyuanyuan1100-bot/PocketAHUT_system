@@ -43,7 +43,7 @@ func TestParseMyWorkGroupsByCourseAndFiltersUnsubmitted(t *testing.T) {
 	</ul></body></html>`)
 
 	// 过滤模式：仅未提交/未交
-	result := ParseMyWork(html, false)
+	result := ParseUnfinishedWorks(html)
 
 	require.Len(t, result, 2)
 	byName := make(map[string]int)
@@ -54,7 +54,7 @@ func TestParseMyWorkGroupsByCourseAndFiltersUnsubmitted(t *testing.T) {
 	require.Equal(t, 1, byName["大学英语"])
 
 	// 不过滤模式：全部保留
-	all := ParseMyWork(html, true)
+	all := ParseAllWorks(html)
 	require.Len(t, all, 2)
 	total := 0
 	for _, cw := range all {
@@ -70,7 +70,7 @@ func TestParseMyWorkFallsBackToHtmlStructureWhenAriaLabelMissing(t *testing.T) {
 		</li>
 	</ul></body></html>`)
 
-	result := ParseMyWork(html, false)
+	result := ParseUnfinishedWorks(html)
 
 	require.Len(t, result, 1)
 	require.Equal(t, "线性代数", result[0].Name)
@@ -131,7 +131,7 @@ func TestParseMyWorkAcceptsEquivalentOnclickWhitespace(t *testing.T) {
 		</li>
 	</ul></body></html>`)
 
-	result := ParseMyWork(html, true)
+	result := ParseAllWorks(html)
 
 	require.Len(t, result, 1)
 	require.Equal(t, "高等数学", result[0].Name)
@@ -185,7 +185,7 @@ func TestParseMyWorkRealChaoxingHtml(t *testing.T) {
 	</ul>
 </body></html>`)
 
-	result := ParseMyWork(html, true)
+	result := ParseAllWorks(html)
 
 	require.Len(t, result, 3)
 
@@ -233,7 +233,7 @@ func TestParseMyWorkExtractsTimeFromFrSpan(t *testing.T) {
 	</li>
 	</ul></body></html>`)
 
-	result := ParseMyWork(html, true)
+	result := ParseAllWorks(html)
 
 	require.Len(t, result, 1)
 	require.Equal(t, "数学", result[0].Name)

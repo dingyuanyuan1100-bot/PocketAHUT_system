@@ -14,9 +14,18 @@ var (
 	courseRe = regexp.MustCompile(`《([^》]+)》`)
 )
 
-// ParseMyWork 从 my_work 页面 HTML 中提取作业信息。
-// unfiltered=false 时仅返回状态为"未交"的作业。
-func ParseMyWork(html []byte, unfiltered bool) []domain.CourseWork {
+// ParseAllWorks 从 my_work 页面 HTML 中提取全部作业信息。
+func ParseAllWorks(html []byte) []domain.CourseWork {
+	return parseWorks(html, false)
+}
+
+// ParseUnfinishedWorks 从 my_work 页面 HTML 中提取未提交且未截止的作业。
+func ParseUnfinishedWorks(html []byte) []domain.CourseWork {
+	return parseWorks(html, true)
+}
+
+// parseWorks 内部实现：unfinished=true 时仅保留未提交且未截止的作业。
+func parseWorks(html []byte, unfinished bool) []domain.CourseWork {
 	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(html))
 	if err != nil {
 		return nil
@@ -32,14 +41,8 @@ func ParseMyWork(html []byte, unfiltered bool) []domain.CourseWork {
 			return
 		}
 
-		// unfiltered=false → 仅保留未提交且未截止
-		if !unfiltered {
-			if workStatus != "未提交" && workStatus != "未交" {
-				return
-			}
-			if isExpiredWorkItem(sel) {
-				return
-			}
+		if unfinished && !isUnfinishedWork(sel, workStatus) {
+			return
 		}
 
 		if _, ok := courseMap[courseName]; !ok {
@@ -56,6 +59,18 @@ func ParseMyWork(html []byte, unfiltered bool) []domain.CourseWork {
 		result = append(result, *cw)
 	}
 	return result
+}
+
+// isUnfinishedWork 判断作业是否未提交且未截止。
+func isUnfinishedWork(sel *goquery.Selection, workStatus string) bool {
+	if workStatus != "未提交" && workStatus != "未交" {
+		return false
+	}
+	html, err := sel.Html()
+	if err != nil {
+		return false
+	}
+	return !strings.Contains(html, "task-work-gray")
 }
 
 // extractWorkFields 从单个作业条目提取字段：优先 aria-label，
@@ -118,13 +133,4 @@ func parseAriaLabel(label string) (workName, workStatus, courseName, timeLeft st
 	}
 
 	return strings.TrimSpace(workName), strings.TrimSpace(workStatus), strings.TrimSpace(courseName), strings.TrimSpace(timeLeft)
-}
-
-// isExpiredWorkItem 判断作业条目是否已截止（含灰色图标）。
-func isExpiredWorkItem(sel *goquery.Selection) bool {
-	html, err := sel.Html()
-	if err != nil {
-		return false
-	}
-	return strings.Contains(html, "task-work-gray")
 }
