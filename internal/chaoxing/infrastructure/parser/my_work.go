@@ -32,9 +32,14 @@ func ParseMyWork(html []byte, unfiltered bool) []domain.CourseWork {
 			return
 		}
 
-		// unfiltered=false → 仅保留未提交
-		if !unfiltered && workStatus != "未提交" && workStatus != "未交" {
-			return
+		// unfiltered=false → 仅保留未提交且未截止
+		if !unfiltered {
+			if workStatus != "未提交" && workStatus != "未交" {
+				return
+			}
+			if isExpiredWorkItem(sel) {
+				return
+			}
 		}
 
 		if _, ok := courseMap[courseName]; !ok {
@@ -113,4 +118,13 @@ func parseAriaLabel(label string) (workName, workStatus, courseName, timeLeft st
 	}
 
 	return strings.TrimSpace(workName), strings.TrimSpace(workStatus), strings.TrimSpace(courseName), strings.TrimSpace(timeLeft)
+}
+
+// isExpiredWorkItem 判断作业条目是否已截止（含灰色图标）。
+func isExpiredWorkItem(sel *goquery.Selection) bool {
+	html, err := sel.Html()
+	if err != nil {
+		return false
+	}
+	return strings.Contains(html, "task-work-gray")
 }

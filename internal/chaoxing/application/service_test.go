@@ -299,6 +299,11 @@ const myWorkHTML = `<html><body><ul>
 		<a aria-label="作业名称听力作业作业状态未交所属课程大学英语">听力作业</a>
 		<p>听力作业</p><span aria-hidden="true">未交</span>
 	</li>
+	<li onclick="goTask(this);" data="d4">
+		<a aria-label="作业名称已截止作业作业状态未提交所属课程高等数学">已截止作业</a>
+		<p>已截止作业</p><span aria-hidden="true">未提交</span>
+		<img aria-hidden="true" src="//mooc1-api.chaoxing.com/mooc-ans/images/work/phone/task-work-gray.png">
+	</li>
 </ul></body></html>`
 
 func TestGetWorks(t *testing.T) {
@@ -316,10 +321,26 @@ func TestGetWorks(t *testing.T) {
 		for _, cw := range resp.Result {
 			total += len(cw.Works)
 		}
-		require.Equal(t, 3, total)
+		require.Equal(t, 4, total)
 	})
 
 	t.Run("unfinished only", func(t *testing.T) {
+		svc, gw, _ := setupBoundUser(t)
+		gw.fetchMyWork = func(map[string]string) ([]byte, error) {
+			return []byte(myWorkHTML), nil
+		}
+
+		resp, err := svc.GetUnfinishedWorks(context.Background(), "u1")
+
+		require.NoError(t, err)
+		total := 0
+		for _, cw := range resp.Result {
+			total += len(cw.Works)
+		}
+		require.Equal(t, 2, total)
+	})
+
+	t.Run("unfinished exclude expired", func(t *testing.T) {
 		svc, gw, _ := setupBoundUser(t)
 		gw.fetchMyWork = func(map[string]string) ([]byte, error) {
 			return []byte(myWorkHTML), nil
