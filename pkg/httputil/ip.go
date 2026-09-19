@@ -1,8 +1,8 @@
 package httputil
 
 import (
-	"fmt"
 	"math/rand"
+	"strconv"
 	"sync"
 	"time"
 
@@ -70,7 +70,16 @@ func RandomIPAddrV4() string {
 			continue
 		}
 
-		return fmt.Sprintf("%d.%d.%d.%d", a, b, c, d)
+		// ponytail: strconv.AppendInt 替代 fmt.Sprintf 省 reflect 分配
+		buf := make([]byte, 0, 15) // max "255.255.255.255" = 15 bytes
+		buf = strconv.AppendInt(buf, int64(a), 10)
+		buf = append(buf, '.')
+		buf = strconv.AppendInt(buf, int64(b), 10)
+		buf = append(buf, '.')
+		buf = strconv.AppendInt(buf, int64(c), 10)
+		buf = append(buf, '.')
+		buf = strconv.AppendInt(buf, int64(d), 10)
+		return string(buf)
 	}
 }
 

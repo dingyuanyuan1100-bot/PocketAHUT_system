@@ -2,15 +2,20 @@
 package timeutil
 
 import (
-	"fmt"
 	"math/rand/v2"
+	"strconv"
 	"time"
+
+	"github.com/domye/campus/pkg/strutil"
 )
 
 // GetTimeString 返回紧凑时间戳字符串（格式 20060102150405 + 纳秒尾数），用于 request_id 等唯一标识。
 func GetTimeString() string {
 	now := time.Now().UTC()
-	return fmt.Sprintf("%s%d", now.Format("20060102150405"), now.UnixNano()%1e9)
+	// ponytail: strconv.AppendInt 替代 fmt.Sprintf，省 1 次反射分配
+	var buf [24]byte // 15 (time) + 9 (nano suffix)
+	copy(buf[:15], now.Format("20060102150405"))
+	return string(buf[:15]) + strconv.FormatInt(now.UnixNano()%1e9, 10)
 }
 
 // TodayZero 返回今天 00:00:00 的本地时间，用于日期边界比较。
@@ -25,18 +30,15 @@ func TodayZero() time.Time {
 func GetCurrentSemester() string {
 	year, month, _ := time.Now().Date()
 
-	// 3月~8月：春季学期
+	// ponytail: strutil.Build 替代 fmt.Sprintf，省反射分配
+	y1, y2 := strconv.Itoa(year-1), strconv.Itoa(year)
 	if month >= 3 && month <= 8 {
-		return fmt.Sprintf("%d-%d-2", year-1, year)
+		return strutil.Build(y1, "-", y2, "-2")
 	}
-
-	// 9月~12月：秋季学期
 	if month >= 9 {
-		return fmt.Sprintf("%d-%d-1", year, year+1)
+		return strutil.Build(y2, "-", strconv.Itoa(year+1), "-1")
 	}
-
-	// 1月~2月：延续上一年的秋季学期
-	return fmt.Sprintf("%d-%d-1", year-1, year)
+	return strutil.Build(y1, "-", y2, "-1")
 }
 
 // AddRandomTimeShift 在 [lo, hi) 范围内产生随机偏移，用于缓存 TTL 抖动防雪崩。

@@ -5,17 +5,16 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/domye/campus/pkg/constants"
 	"github.com/domye/campus/pkg/gopool"
-	"net"
-	"strings"
-
 	"github.com/gin-gonic/gin"
 )
 
@@ -80,19 +79,28 @@ func SetupLogger(logDir string, debug bool) {
 // ---- 以下从 common/sys_log.go 迁入（日志基础设施） ----
 
 // SysLog 输出系统信息日志（写入 stdout 与日志文件）。
+// ponytail: 直接 Write 替代 fmt.Fprintf，省去 interface boxing + reflect 分配
 func SysLog(s string) {
-	t := time.Now()
 	LogWriterMu.RLock()
-	_, _ = fmt.Fprintf(gin.DefaultWriter, "[SYS] %v | %s \n", t.Format("2006/01/02 - 15:04:05"), s)
+	ts := time.Now().Format("2006/01/02 - 15:04:05")
+	_, _ = io.WriteString(gin.DefaultWriter, "[SYS] ")
+	_, _ = io.WriteString(gin.DefaultWriter, ts)
+	_, _ = io.WriteString(gin.DefaultWriter, " | ")
+	_, _ = io.WriteString(gin.DefaultWriter, s)
+	_, _ = io.WriteString(gin.DefaultWriter, "\n")
 	LogWriterMu.RUnlock()
 	maybeRotate()
 }
 
 // SysError 输出系统错误日志（写入 stderr 与日志文件）。
 func SysError(s string) {
-	t := time.Now()
 	LogWriterMu.RLock()
-	_, _ = fmt.Fprintf(gin.DefaultErrorWriter, "[SYS] %v | %s \n", t.Format("2006/01/02 - 15:04:05"), s)
+	ts := time.Now().Format("2006/01/02 - 15:04:05")
+	_, _ = io.WriteString(gin.DefaultErrorWriter, "[SYS] ")
+	_, _ = io.WriteString(gin.DefaultErrorWriter, ts)
+	_, _ = io.WriteString(gin.DefaultErrorWriter, " | ")
+	_, _ = io.WriteString(gin.DefaultErrorWriter, s)
+	_, _ = io.WriteString(gin.DefaultErrorWriter, "\n")
 	LogWriterMu.RUnlock()
 	maybeRotate()
 }
@@ -112,9 +120,13 @@ func maybeRotate() {
 }
 
 func FatalLog(v ...any) {
-	t := time.Now()
 	LogWriterMu.RLock()
-	_, _ = fmt.Fprintf(gin.DefaultErrorWriter, "[FATAL] %v | %v \n", t.Format("2006/01/02 - 15:04:05"), v)
+	ts := time.Now().Format("2006/01/02 - 15:04:05")
+	_, _ = io.WriteString(gin.DefaultErrorWriter, "[FATAL] ")
+	_, _ = io.WriteString(gin.DefaultErrorWriter, ts)
+	_, _ = io.WriteString(gin.DefaultErrorWriter, " | ")
+	_, _ = io.WriteString(gin.DefaultErrorWriter, fmt.Sprint(v...))
+	_, _ = io.WriteString(gin.DefaultErrorWriter, "\n")
 	LogWriterMu.RUnlock()
 	// 使用 panic 而非 os.Exit(1)，确保 defer 链被执行
 	panic(fmt.Sprint(v...))

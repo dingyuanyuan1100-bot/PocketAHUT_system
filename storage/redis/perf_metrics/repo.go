@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/domye/campus/pkg/strutil"
 	goredis "github.com/go-redis/redis/v8"
 )
 
@@ -194,7 +195,7 @@ func (r *Repo) addPendingRefs(ctx context.Context, refs []BucketKeyRef) error {
 
 // pendingRef 构建待 flush 集合中的引用字符串
 func pendingRef(dimension, name string, bucketTs int64) string {
-	return fmt.Sprintf("%s:%s:%d", dimension, name, bucketTs)
+	return strutil.Build(dimension, ":", name, ":", strconv.FormatInt(bucketTs, 10))
 }
 
 // parsePendingRef 从 "{dimension}:{name}:{bucketTs}" 解析，name 可能含冒号
@@ -229,7 +230,7 @@ func parsePendingRef(ref string) (BucketKeyRef, bool) {
 }
 
 func redisKey(dimension, name string, bucketTs int64) string {
-	return fmt.Sprintf("perf:%s:%s:%d", dimension, name, bucketTs)
+	return strutil.Build("perf:", dimension, ":", name, ":", strconv.FormatInt(bucketTs, 10))
 }
 
 type BucketKeyRef struct {

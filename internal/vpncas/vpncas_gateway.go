@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
-
-	"github.com/domye/campus/pkg/logger"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/pkg/strutil"
 
 	"github.com/domye/campus/internal/client"
 	application "github.com/domye/campus/internal/vpncas/application"
@@ -110,7 +112,7 @@ func (c *VpnCasClient) CookieSyncRequest(ctx context.Context, cookies map[string
 			"host":          host,
 			"scheme":        scheme,
 			"path":          path,
-			"vpn_timestamp": fmt.Sprintf("%d", time.Now().UnixMilli()),
+			"vpn_timestamp": strconv.FormatInt(time.Now().UnixMilli(), 10),
 		}),
 	)
 
@@ -162,7 +164,16 @@ func (c *VpnCasClient) TriggerSession(ctx context.Context, cookies map[string]st
 	defer cancel()
 
 	hash := vpncasDomain.DomainToVpnHash(host)
-	triggerURL := fmt.Sprintf("%s/%s/%s/", vpncasDomain.VpnCasBaseURL, scheme, hash)
+	// ponytail: strings.Builder 替代 fmt.Sprintf，省反射分配
+	var b strings.Builder
+	b.Grow(len(vpncasDomain.VpnCasBaseURL) + 1 + len(scheme) + 1 + len(hash) + 1)
+	b.WriteString(vpncasDomain.VpnCasBaseURL)
+	b.WriteByte('/')
+	b.WriteString(scheme)
+	b.WriteByte('/')
+	b.WriteString(hash)
+	b.WriteByte('/')
+	triggerURL := b.String()
 
 	req := c.NewRequest(ctx,
 		client.WithCookies(cookies),
@@ -198,7 +209,7 @@ func (c *VpnCasClient) GetLocation(ctx context.Context, cookies map[string]strin
 func (c *VpnCasClient) getLoginPage(ctx context.Context, jar *cookiejar.Jar) (string, error) {
 	casHash := vpncasDomain.VpnHashMapping["cas"].Hash
 	serviceURL := url.QueryEscape("https://vpncas.ahut.edu.cn/login?cas_login=true")
-	path := fmt.Sprintf("/https/%s/cas/login?service=%s", casHash, serviceURL)
+	path := strutil.Build("/https/", casHash, "/cas/login?service=", serviceURL)
 
 	loginClient := httputil.NewLoginClient("", c.transport, c.proxyURL, 30*time.Second, jar, map[string]string{"User-Agent": client.UA})
 	loginClient.SetRedirectPolicy(resty.FlexibleRedirectPolicy(10))
@@ -221,7 +232,7 @@ func (c *VpnCasClient) getLoginPage(ctx context.Context, jar *cookiejar.Jar) (st
 func (c *VpnCasClient) submitLogin(ctx context.Context, jar *cookiejar.Jar, username, password, execution string) error {
 	casHash := vpncasDomain.VpnHashMapping["cas"].Hash
 	serviceURL := url.QueryEscape("https://vpncas.ahut.edu.cn/login?cas_login=true")
-	loginURL := fmt.Sprintf("%s/https/%s/cas/login?service=%s", vpncasDomain.VpnCasBaseURL, casHash, serviceURL)
+	loginURL := strutil.Build(vpncasDomain.VpnCasBaseURL, "/https/", casHash, "/cas/login?service=", serviceURL)
 
 	resp, err := c.postCasLogin(ctx, jar, loginURL, casLoginForm(username, password, execution))
 	if err != nil {
@@ -247,7 +258,7 @@ func casLoginForm(username, password, execution string) url.Values {
 		"rememberMe":  {"true"},
 		"currentMenu": {"1"},
 		"failN":       {"0"},
-		"fpVisitorId": {"go_" + fmt.Sprintf("%d", time.Now().UnixNano())},
+		"fpVisitorId": {"go_" + strconv.FormatInt(time.Now().UnixNano(), 10)},
 	}
 }
 

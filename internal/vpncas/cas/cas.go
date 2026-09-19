@@ -12,12 +12,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/url"
 	"strings"
 
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/strutil"
 )
 
 // VpnClient CAS 协调所需的 VPN 会话管理接口子集。
@@ -128,5 +128,5 @@ func ExtractIDToken(ticket string) (string, error) {
 
 // BuildCasLoginURL 构造 CAS 登录 URL（service 参数需先 url.QueryEscape）。
 func BuildCasLoginURL(info vpncasDomain.VpnSystemInfo, service string) string {
-	return fmt.Sprintf("%s/%s/%s%s?service=%s", vpncasDomain.VpnCasBaseURL, info.Protocol, info.Hash, vpncasDomain.SsoLoginPath, service)
+	return strutil.Build(vpncasDomain.VpnCasBaseURL, "/", info.Protocol, "/", info.Hash, vpncasDomain.SsoLoginPath, "?service=", service)
 }

@@ -3,7 +3,7 @@ package application
 import (
 	"context"
 	"errors"
-	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/domye/campus/internal/credential"
@@ -355,7 +355,7 @@ func (s *Service) TodayOrders(ctx context.Context, userID, headerToken string) (
 			Serial:     o.Serial,
 			CreateDate: o.CreateDate,
 			SceneName:  o.Scene.Name,
-			PosName:    fmt.Sprintf("%d %s", o.Pos.ID, o.Pos.Name),
+			PosName:    strconv.Itoa(o.Pos.ID) + " " + o.Pos.Name,
 			Prepay:     o.Prepay,
 			ActualPay:  o.ActualPay,
 			StateName:  o.State.Name,

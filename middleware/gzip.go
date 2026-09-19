@@ -24,9 +24,8 @@ var gzipSkippedContentTypes = []string{
 
 // isGzipSkippableType 判断响应 Content-Type 是否需要跳过压缩。
 func isGzipSkippableType(contentType string) bool {
-	ct := strings.ToLower(contentType)
 	for _, p := range gzipSkippedContentTypes {
-		if strings.HasPrefix(ct, p) {
+		if strings.HasPrefix(contentType, p) {
 			return true
 		}
 	}

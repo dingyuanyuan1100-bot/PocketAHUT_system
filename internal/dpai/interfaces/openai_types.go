@@ -2,7 +2,6 @@ package interfaces
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -136,8 +135,21 @@ type usageBody = dpaiDomain.Usage
 
 // ---------- 错误协议 ----------
 
+// openAIErrorBody 用于 writeOpenAIError 的 typed struct，替代 gin.H 避免 map 分配
+// ponytail: typed struct 省去 map[string]any 的 interface boxing
+
+type openAIErrorBody struct {
+	Error struct {
+		Message string `json:"message"`
+		Type    string `json:"type"`
+	} `json:"error"`
+}
+
 func writeOpenAIError(c *gin.Context, status int, message string) {
-	c.JSON(status, gin.H{"error": gin.H{"message": message, "type": openAIErrorType(status)}})
+	var body openAIErrorBody
+	body.Error.Message = message
+	body.Error.Type = openAIErrorType(status)
+	c.JSON(status, body)
 }
 
 func openAIErrorType(status int) string {
@@ -246,7 +258,16 @@ func (s *chatCompletionStream) send(payload any) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(s.w, "data: %s\n\n", data)
+	// ponytail: 直接写入避免 fmt.Fprintf 的反射分配
+	_, err = s.w.(io.StringWriter).WriteString("data: ")
+	if err != nil {
+		return err
+	}
+	_, err = s.w.Write(data)
+	if err != nil {
+		return err
+	}
+	_, err = io.WriteString(s.w, "\n\n")
 	return err
 }
 

@@ -157,12 +157,19 @@ func newSharedTransport() *http.Transport {
 	base, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
 		// 默认 Transport 被替换过（非常规运行环境）：退回仅设置池参数的字面量，不 panic。
-		return &http.Transport{MaxIdleConns: 100, MaxIdleConnsPerHost: 20, IdleConnTimeout: 90 * time.Second}
+		return &http.Transport{
+			MaxIdleConns:        100,
+			MaxIdleConnsPerHost: 20,
+			MaxConnsPerHost:     50,
+			IdleConnTimeout:     90 * time.Second,
+		}
 	}
 	transport := base.Clone()
 	transport.MaxIdleConns = 100
 	transport.MaxIdleConnsPerHost = 20
+	transport.MaxConnsPerHost = 50 // ponytail: 防止单上游连接风暴
 	transport.IdleConnTimeout = 90 * time.Second
+	transport.ExpectContinueTimeout = 0 // ponytail: 无 100-continue 场景，跳过等待
 	transport.Proxy = nil
 	return transport
 }

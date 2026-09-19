@@ -2,11 +2,11 @@ package extsysuser
 
 import (
 	"context"
-	"fmt"
 	"hash/fnv"
 	"sync"
 	"time"
 
+	"github.com/domye/campus/pkg/strutil"
 	"github.com/domye/campus/storage/redis"
 )
 
@@ -62,7 +62,7 @@ func NewSysCredentialRepo(client *redis.Client) *SysCredentialRepo {
 }
 
 func sysCredentialKey(userID string) string {
-	return fmt.Sprintf("%s%s", SysCredentialKeyPrefix, userID)
+	return strutil.Build(SysCredentialKeyPrefix, userID)
 }
 
 func (r *SysCredentialRepo) Get(ctx context.Context, userID, sysCode string) (*SysCredential, error) {

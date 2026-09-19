@@ -23,19 +23,15 @@ func (c *Adapter) accessTokenFor(ctx context.Context) (string, error) {
 	if c.configuredAccessToken != "" {
 		return c.configuredAccessToken, nil
 	}
-	c.mu.RLock()
-	cached := c.accessToken
-	c.mu.RUnlock()
-	if cached != "" {
-		return cached, nil
+	// ponytail: atomic.Load 读端零锁竞争，写端只做一次 Store
+	if cached := c.accessToken.Load(); cached != nil && *cached != "" {
+		return *cached, nil
 	}
 	discovered, err := c.discoverAccessToken(ctx)
 	if err != nil {
 		return "", err
 	}
-	c.mu.Lock()
-	c.accessToken = discovered
-	c.mu.Unlock()
+	c.accessToken.Store(&discovered)
 	return discovered, nil
 }
 
@@ -43,19 +39,14 @@ func (c *Adapter) applicationIDFor(token string) (string, error) {
 	if c.configuredAppID != "" {
 		return c.configuredAppID, nil
 	}
-	c.mu.RLock()
-	cached := c.appID
-	c.mu.RUnlock()
-	if cached != "" {
-		return cached, nil
+	if cached := c.appID.Load(); cached != nil && *cached != "" {
+		return *cached, nil
 	}
 	appID, err := parseApplicationID(token)
 	if err != nil {
 		return "", err
 	}
-	c.mu.Lock()
-	c.appID = appID
-	c.mu.Unlock()
+	c.appID.Store(&appID)
 	return appID, nil
 }
 

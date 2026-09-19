@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/domye/campus/config"
@@ -15,11 +16,13 @@ import (
 
 // Service 性能监控业务服务
 type Service struct {
-	dbRepo      *perfdb.Repo
-	redisRepo   *perfredis.Repo
-	cfg         config.PerfMetricsConfig
-	pathCache   []perfdb.MonitoredPath
-	pathCacheMu sync.RWMutex
+	dbRepo    *perfdb.Repo
+	redisRepo *perfredis.Repo
+	cfg       config.PerfMetricsConfig
+	// ponytail: atomic.Pointer 替代 RWMutex 保护的 pathCache：
+	// 路径列表只在 flush loop 里每 N 分钟写一次，读热路径每请求都走，
+	// atomic.Pointer 读端零锁竞争，写端只做一次 Store。
+	pathCache atomic.Pointer[[]perfdb.MonitoredPath]
 
 	done     chan struct{} // flush loop 退出信号（含最终 flush 完成）
 	doneOnce sync.Once
@@ -192,22 +195,22 @@ func (s *Service) syncPendingSet() {
 	}
 }
 
-// refreshMonitoredPaths 刷新受控路径缓存
+// refreshMonitoredPaths 刷新受控路径缓存（写端：flush loop 每 N 分钟调用一次）
 func (s *Service) refreshMonitoredPaths() {
 	paths, err := s.dbRepo.ListMonitoredPaths()
 	if err != nil || paths == nil {
 		return
 	}
-	s.pathCacheMu.Lock()
-	s.pathCache = paths
-	s.pathCacheMu.Unlock()
+	s.pathCache.Store(&paths)
 }
 
-// getMonitoredPaths 安全读取缓存的受控路径列表
+// getMonitoredPaths 读端：atomic.Load 无锁，热路径零竞争
 func (s *Service) getMonitoredPaths() []perfdb.MonitoredPath {
-	s.pathCacheMu.RLock()
-	defer s.pathCacheMu.RUnlock()
-	return s.pathCache
+	p := s.pathCache.Load()
+	if p == nil {
+		return nil
+	}
+	return *p
 }
 
 // GetMonitoredPaths 公开返回当前缓存的受控路径列表（并发安全快照）。

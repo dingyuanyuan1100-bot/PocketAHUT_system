@@ -33,8 +33,10 @@ func scanDpaiChatStream(r io.Reader, fn func(dpaiDomain.Chunk) bool) error {
 		if !strings.HasPrefix(line, dpaiSSEDataPrefix) {
 			continue
 		}
+		// ponytail: trimPrefix 后直接 trim 空格，省一次中间 string 分配
+		data := strings.TrimSpace(line[len(dpaiSSEDataPrefix):])
 		var payload dpaiStreamPayload
-		if err := json.Unmarshal([]byte(strings.TrimSpace(strings.TrimPrefix(line, dpaiSSEDataPrefix))), &payload); err != nil {
+		if err := json.Unmarshal([]byte(data), &payload); err != nil {
 			return fmt.Errorf("解析上游流分块失败: %w", err)
 		}
 		if payload.IsEnd {

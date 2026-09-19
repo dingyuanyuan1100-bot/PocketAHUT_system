@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
+
+	"github.com/domye/campus/pkg/strutil"
 
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
 	"github.com/domye/campus/pkg/operationoutcome"
@@ -167,7 +170,7 @@ func (c WiseClient) ScanPos(ctx context.Context, portalURL string, cookies map[s
 
 // GetQuote 获取计费模板
 func (c WiseClient) GetQuote(ctx context.Context, siteID, posMode, num int, cookies map[string]string) (*wiseDomain.QuoteResponse, error) {
-	path := fmt.Sprintf("/api/userApp/site/%d.wise/config/quote/%d/%d.wise", siteID, posMode, num)
+	path := strutil.Build("/api/userApp/site/", strconv.Itoa(siteID), ".wise/config/quote/", strconv.Itoa(posMode), "/", strconv.Itoa(num), ".wise")
 	envelope, err := c.doRequest(ctx, http.MethodGet, path, nil, cookies)
 	if err != nil {
 		return nil, err
@@ -181,7 +184,7 @@ func (c WiseClient) GetQuote(ctx context.Context, siteID, posMode, num int, cook
 
 // SelectPurse 选择并查询一卡通钱包（余额）
 func (c WiseClient) SelectPurse(ctx context.Context, siteID, purseNum int, cookies map[string]string) (*wiseDomain.PurseInfo, error) {
-	path := fmt.Sprintf("/api/userApp/site/%d.wise/purse/%d.wise/select", siteID, purseNum)
+	path := strutil.Build("/api/userApp/site/", strconv.Itoa(siteID), ".wise/purse/", strconv.Itoa(purseNum), ".wise/select")
 	envelope, err := c.doRequest(ctx, http.MethodPost, path, struct{}{}, cookies)
 	if err != nil {
 		return nil, err

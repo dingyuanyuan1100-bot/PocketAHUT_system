@@ -2,6 +2,7 @@ package strutil
 
 import (
 	"crypto/rand"
+	"strings"
 )
 
 // alnumCharset 随机字符串的字符集：大小写字母与数字（不含 - _ ，避免与用户名后缀分隔符混淆）。
@@ -39,4 +40,21 @@ func StringValue(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// Build 拼接字符串片段，替代 strings.Builder 样板。
+// separator 直接作为 parts 的一个元素传入即可，例如 Build(a, "/", b)。
+func Build(parts ...string) string {
+	// ponytail: 先算总长一次 Grow，再逐段 WriteString，最终一次 string() 转换。
+	// 对比 fmt.Sprintf 省去 reflect 分配；对比手写 Builder 省去 10 行样板。
+	total := 0
+	for _, p := range parts {
+		total += len(p)
+	}
+	var b strings.Builder
+	b.Grow(total)
+	for _, p := range parts {
+		b.WriteString(p)
+	}
+	return b.String()
 }

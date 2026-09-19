@@ -9,11 +9,12 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
+	"sync/atomic"
 
 	dpaiDomain "github.com/domye/campus/internal/dpai/domain"
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/pkg/httputil"
+	"github.com/domye/campus/pkg/strutil"
 	"github.com/go-resty/resty/v2"
 )
 
@@ -40,9 +41,9 @@ type Adapter struct {
 	baseURL               string
 	transport             http.RoundTripper
 
-	mu          sync.RWMutex
-	accessToken string
-	appID       string
+	// ponytail: atomic.Pointer 替代 RWMutex：token/appID 只写一次（首次发现），之后只读
+	accessToken atomic.Pointer[string]
+	appID       atomic.Pointer[string]
 }
 
 // NewAdapter 初始化 dpai 客户端；accessToken/appID 为空时自动发现。
@@ -99,7 +100,7 @@ func (c *Adapter) OpenConversation(ctx context.Context, token string) (string, e
 	var conversationID string
 	resp, err := doEnvelope(ctx, c, &conversationID,
 		[]client.RequestOption{client.WithHeaders(dpaiAuthHeader(token))},
-		http.MethodGet, fmt.Sprintf(dpaiChatOpenPath, appID), "创建会话")
+		http.MethodGet, strutil.Build("/api/application/", appID, "/chat/open"), "创建会话")
 	if err != nil {
 		return "", err
 	}
@@ -120,7 +121,7 @@ func (c *Adapter) chatMessage(ctx context.Context, token, conversationID, messag
 		"form_data": map[string]any{},
 	}
 	req := c.NewRequest(ctx, client.WithHeaders(dpaiAuthHeader(token)), client.WithBody(body)).SetDoNotParseResponse(true)
-	resp, err := req.Post(fmt.Sprintf(dpaiChatMessagePath, conversationID))
+	resp, err := req.Post(strutil.Build("/api/application/chat_message/", conversationID))
 	if err != nil {
 		return nil, fmt.Errorf("发送消息失败: %w", err)
 	}
@@ -166,7 +167,7 @@ func (c *Adapter) ChatRecords(ctx context.Context, token, conversationID string,
 			client.WithHeaders(dpaiAuthHeader(token)),
 			client.WithQuery(map[string]string{"order_asc": dpaiChatRecordOrder}),
 		},
-		http.MethodGet, fmt.Sprintf(dpaiChatRecordPath, appID, conversationID, page, size), "查询会话记录")
+		http.MethodGet, strutil.Build("/api/application/", appID, "/chat/", conversationID, "/chat_record/", strconv.Itoa(page), "/", strconv.Itoa(size)), "查询会话记录")
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +193,7 @@ func (c *Adapter) ChatClientList(ctx context.Context, token string, page, size i
 		[]client.RequestOption{
 			client.WithHeaders(dpaiAuthHeader(token)),
 		},
-		http.MethodGet, fmt.Sprintf(dpaiChatClientPath, appID, page, size), "查询对话列表")
+		http.MethodGet, strutil.Build("/api/application/", appID, "/chat/client/", strconv.Itoa(page), "/", strconv.Itoa(size)), "查询对话列表")
 	if err != nil {
 		return nil, err
 	}

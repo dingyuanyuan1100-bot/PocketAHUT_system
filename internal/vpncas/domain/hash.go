@@ -4,9 +4,10 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"encoding/hex"
-	"fmt"
 	"net/url"
 	"strings"
+
+	"github.com/domye/campus/pkg/strutil"
 )
 
 // VPN Hash 算法
@@ -67,7 +68,7 @@ func BuildVpnURL(domain, path, protocol string) string {
 	if len(path) > 0 && path[0] != '/' {
 		path = "/" + path
 	}
-	return fmt.Sprintf("%s/%s/%s%s", VpnCasBaseURL, protocol, hash, path)
+	return strutil.Build(VpnCasBaseURL, "/", protocol, "/", hash, path)
 }
 
 // BuildVpnURLWithParams 构建 VPN 代理 URL（含查询参数），复用 BuildVpnURL。
