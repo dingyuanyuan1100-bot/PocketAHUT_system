@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/domye/campus/internal/client"
@@ -10,7 +9,6 @@ import (
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/session"
 	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
@@ -133,41 +131,29 @@ func (s *Service) jwxtRequestViaVPN(ctx context.Context, userID, method, path st
 	})
 }
 
-// formLoginCreds 选定 SSO 未生效后的表单回退凭据：已绑定的教务账密优先
-// （绑定即经 jsxsd 校验；智慧校园密码只对上统一认证有效，jsxsd 会拒），
-// 未绑定教务或未存密码（纯智慧校园绑定）时回退智慧校园账密。
-func (s *Service) formLoginCreds(ctx context.Context, userID, vpnUser, vpnPass string) (string, string, error) {
-	sysUser, err := s.credResolver.GetBinding(ctx, userID, extSysUserCache.JwxtSysCode)
-	if errors.Is(err, dbutil.ErrNotFound) {
-		return vpnUser, vpnPass, nil
+// formLoginCreds 从 context 读前端注入的教务凭证，无凭证时回退智慧校园账密。
+func (s *Service) formLoginCreds(ctx context.Context, _, vpnUser, vpnPass string) (string, string, error) {
+	if creds := credential.SystemCredsFromContext(ctx, extSysUserCache.JwxtSysCode); creds != nil {
+		return creds.Account, creds.Password, nil
 	}
-	if err != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeDBError, "查询教务绑定失败", err)
-	}
-	account, password, err := credential.ResolveSysUserCreds(sysUser)
-	if err != nil {
-		return "", "", err
-	}
-	if account == "" || password == "" {
-		return vpnUser, vpnPass, nil
-	}
-	return account, password, nil
+	// 无教务凭证时回退智慧校园账密
+	return vpnUser, vpnPass, nil
 }
 
-// jwxtRequestViaVPNWithUser 通过 VPN 代理请求教务系统（复用已解析的 jwxt 绑定，避免重复查询）。
+// jwxtRequestViaVPNWithUser 通过 VPN 代理请求教务系统（从 context 读凭证）。
 func (s *Service) jwxtRequestViaVPNWithUser(ctx context.Context, sysUser *extSysUserDB.SysUser, method, path string, params map[string]string) ([]byte, error) {
-	sysUserAccount, password, err := credential.ResolveSysUserCreds(sysUser)
-	if err != nil {
-		return nil, err
+	creds := credential.SystemCredsFromContext(ctx, extSysUserCache.JwxtSysCode)
+	if creds == nil {
+		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "教务系统未绑定，请重新绑定")
 	}
-	vpnUser, vpnPass, err := s.credResolver.ResolveByUsername(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
+	vpnUser, vpnPass, err := s.credResolver.ResolveByUsername(ctx, creds.Account, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if err != nil {
 		return nil, err
 	}
 	return s.jwxtProxy(ctx, jwxtDomain.JwxtProxyRequest{
 		UserID: sysUser.UserID, VpnUser: vpnUser, VpnPass: vpnPass,
 		Method: method, Path: path, Params: params,
-		LoginAccount: sysUserAccount, LoginPassword: password,
+		LoginAccount: creds.Account, LoginPassword: creds.Password,
 	})
 }
 

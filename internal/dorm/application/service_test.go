@@ -201,7 +201,8 @@ func TestBindDormSuccess(t *testing.T) {
 	require.NotNil(t, log)
 	assert.Equal(t, 1, log.Success)
 	assert.Equal(t, oplog.LoginTypeDorm, log.LoginType)
-	assert.Equal(t, int64(1), extRepo.upsertCalls.Load())
+	// 密码不再落库（凭证由前端设备持有），extRepo 不再被调用
+	assert.Equal(t, int64(0), extRepo.upsertCalls.Load())
 	assert.Equal(t, int64(1), sysCred.setCalls.Load())
 }
 
@@ -221,16 +222,16 @@ func TestBindDormLoginFail(t *testing.T) {
 	assert.Equal(t, "invalid credentials", log.FailReason)
 }
 
-// TestBindDormSaveCredFail 保存绑定信息失败返回 DB 错误。
+// TestBindDormSaveCredFail 密码不再落库，即使 extRepo 有错误也不影响绑定。
 func TestBindDormSaveCredFail(t *testing.T) {
 	svc, gateway, _, _, extRepo, _ := newTestService(t)
 	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "t", Username: "u", NickName: "n"}
 	extRepo.upsertErr = errors.New("db down")
 
 	resp, appErr := svc.BindDorm(context.Background(), "u1", "2021001", "pwd123")
-	require.Nil(t, resp)
-	require.NotNil(t, appErr)
-	assert.Equal(t, apperror.ErrCodeDBError, appErr.Code)
+	require.Nil(t, appErr)
+	require.NotNil(t, resp)
+	assert.Equal(t, "dorm", resp.SysCode)
 }
 
 // TestBindDormRoomSuccess 绑定宿舍成功。

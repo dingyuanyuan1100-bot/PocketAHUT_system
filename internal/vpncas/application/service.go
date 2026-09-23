@@ -101,14 +101,12 @@ func (s *Service) ForceSyncCookies(ctx context.Context, userID, sysUserAccount, 
 	return s.cookieSync(ctx, userID, sysUserAccount, password, cookies, host, scheme, path, true)
 }
 
-// Bind 绑定 VPN CAS 账号（登录验证 + 保存凭证）
+// Bind 验证 VPN CAS 登录并缓存 session，不持久化密码（凭证由前端设备持有）。
 func (s *Service) Bind(ctx context.Context, userID, sysUserAccount, password string) (*vpncasDomain.VpnCasLoginResponse, *apperror.AppError) {
 	if err := s.Login(ctx, userID, sysUserAccount, password); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeBindFailed, "智慧校园登录失败", err)
 	}
-	if appErr := s.credResolver.Save(ctx, userID, extSysUserCache.VpnCasSysCode, sysUserAccount, password); appErr != nil {
-		return nil, appErr
-	}
+	// 密码不落库，仅验证登录有效性；凭证由前端设备本地持有
 	return &vpncasDomain.VpnCasLoginResponse{Message: "智慧校园绑定成功"}, nil
 }
 

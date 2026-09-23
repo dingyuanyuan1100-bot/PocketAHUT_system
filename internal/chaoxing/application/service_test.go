@@ -185,11 +185,8 @@ func TestBindChaoxing(t *testing.T) {
 		err := svc.BindChaoxing(context.Background(), "u1", "stu", "secret")
 
 		require.NoError(t, err)
-		require.NotNil(t, userRepo.upserted)
-		require.Equal(t, "stu", userRepo.upserted.Username)
-		plain, derr := credential.DecryptSysPassword(userRepo.upserted.Password)
-		require.NoError(t, derr)
-		require.Equal(t, "secret", plain)
+		// 密码不再落库（凭证由前端设备持有）
+		require.Nil(t, userRepo.upserted)
 		cred, err := credRepo.Get(context.Background(), "u1", extSysUserCache.ChaoxingSysCode)
 		require.NoError(t, err)
 		require.Equal(t, cookiesJSON(t, map[string]string{"cx_cookie": "v1"}), cred.Token)
@@ -205,14 +202,15 @@ func TestBindChaoxing(t *testing.T) {
 		require.Contains(t, err.Error(), "学习通登录验证失败")
 	})
 
-	t.Run("upsert failure", func(t *testing.T) {
+	t.Run("upsert failure ignored", func(t *testing.T) {
+		// 密码不再落库，extRepo 错误不影响绑定
 		userRepo := &stubExtUserRepo{upsertErr: errors.New("db down")}
 		gw := &stubChaoxingGateway{loginCookies: map[string]string{"cx_cookie": "v1"}}
 		svc := newChaoxingService(gw, userRepo, newStubSysCredRepo())
 
 		err := svc.BindChaoxing(context.Background(), "u1", "stu", "secret")
 
-		require.Error(t, err)
+		require.NoError(t, err)
 	})
 }
 

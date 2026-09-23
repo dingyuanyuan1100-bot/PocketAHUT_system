@@ -11,13 +11,9 @@ import (
 
 // ---------- 绑定 ----------
 
-// finalizeBind 保存教务系统绑定并返回响应
-func (s *Service) finalizeBind(ctx context.Context, userID, sysUserAccount, password string, cookies map[string]string) (*JwxtBindResponse, error) {
-	// 先写持久存储（MySQL），再写缓存（Redis）。
-	// MySQL 成功后 Redis 失败不影响绑定，下次请求自动重新登录。
-	if appErr := s.credResolver.Save(ctx, userID, extSysUserCache.JwxtSysCode, sysUserAccount, password); appErr != nil {
-		return nil, appErr
-	}
+// finalizeBind 验证登录并缓存 session，不持久化密码（凭证由前端设备持有）。
+// 首次绑定只写 Redis session cookie；密码不落库，消除集中存储风险。
+func (s *Service) finalizeBind(ctx context.Context, userID, sysUserAccount, _ string, cookies map[string]string) (*JwxtBindResponse, error) {
 	if err := s.sys.SaveCookies(ctx, userID, cookies); err != nil {
 		logger.SysError("存储凭证失败: " + err.Error())
 	}

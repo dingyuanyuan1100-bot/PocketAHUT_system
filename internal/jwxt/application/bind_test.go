@@ -43,11 +43,9 @@ func TestBindJwxt_ForceVpn(t *testing.T) {
 	require.Equal(t, extSysUserCache.JwxtSysCode, resp.SysCode)
 	require.Equal(t, "20260001", resp.Username)
 
-	// 绑定应落库（密码为加密态）
-	got, err := repo.GetSysUserByUserID(context.Background(), "u1", extSysUserCache.JwxtSysCode)
-	require.NoError(t, err)
-	require.Equal(t, "20260001", got.Username)
-	require.NotEqual(t, "pass123", got.Password, "入库密码必须加密")
+	// 密码不再落库（凭证由前端设备持有）
+	_, err = repo.GetSysUserByUserID(context.Background(), "u1", extSysUserCache.JwxtSysCode)
+	require.Error(t, err, "密码不再写入 DB")
 }
 
 // TestBindJwxt_ForceVpnNoManager 强制 VPN 但未初始化 VPN 服务时报错。
@@ -140,15 +138,16 @@ func TestBindJwxt_CancelledCtx(t *testing.T) {
 	require.Error(t, err)
 }
 
-// TestFinalizeBind_PersistError 持久化失败时返回错误且不写缓存。
+// TestFinalizeBind_PersistError 密码不再落库，DB 错误不影响绑定。
 func TestFinalizeBind_PersistError(t *testing.T) {
 	g := &stubJwxtGateway{}
 	repo := &stubExtUserRepo{byUserID: make(map[string]*extSysUserDB.SysUser), byUser: make(map[string]*extSysUserDB.SysUser)}
 	repo.upsertErr = errors.New("db down")
 	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{})
 
-	_, err := svc.finalizeBind(context.Background(), "u1", "20260001", "pass123", map[string]string{"JSESSIONID": "s"})
-	require.Error(t, err)
+	resp, err := svc.finalizeBind(context.Background(), "u1", "20260001", "pass123", map[string]string{"JSESSIONID": "s"})
+	require.NoError(t, err)
+	require.NotNil(t, resp)
 }
 
 // TestVpnLogin_NoManager 直连模式下 vpnLogin 报错。

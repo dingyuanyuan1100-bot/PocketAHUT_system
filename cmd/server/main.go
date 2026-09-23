@@ -197,6 +197,7 @@ func registerMiddleware(server *gin.Engine) {
 	server.Use(middleware.Gzip())
 	server.Use(middleware.RequestID())
 	server.Use(middleware.PoweredBy())
+	server.Use(middleware.SystemCredsMiddleware())
 	middleware.SetUpLogger(server)
 }
 

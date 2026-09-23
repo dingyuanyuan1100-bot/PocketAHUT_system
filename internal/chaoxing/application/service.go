@@ -92,10 +92,7 @@ func (s *Service) BindChaoxing(ctx context.Context, userID, username, password s
 		return fmt.Errorf("学习通登录验证失败: %w", err)
 	}
 
-	if appErr := s.sys.SaveBinding(ctx, userID, username, password); appErr != nil {
-		return appErr
-	}
-
+	// 只缓存 session cookie，密码不落库（凭证由前端设备持有）
 	if err := s.sys.SaveCookies(ctx, userID, cookies); err != nil {
 		logger.SysError("存储学习通凭证失败: " + err.Error())
 	}
