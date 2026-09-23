@@ -85,8 +85,3 @@ func (b *BoundSystem) SaveCookies(ctx context.Context, userID string, cookies ma
 func (b *BoundSystem) Resolve(ctx context.Context, userID string) (string, string, error) {
 	return b.resolveBinding(ctx, userID)
 }
-
-// SaveBinding 已废弃（密码不再落库）。
-func (b *BoundSystem) SaveBinding(_ context.Context, _, _, _ string) error {
-	return nil
-}

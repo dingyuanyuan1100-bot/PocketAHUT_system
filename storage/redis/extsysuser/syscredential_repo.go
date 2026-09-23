@@ -2,16 +2,11 @@ package extsysuser
 
 import (
 	"context"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"fmt"
 	"hash/fnv"
 	"sync"
 	"time"
 
+	cryptoUtil "github.com/domye/campus/pkg/crypto"
 	"github.com/domye/campus/pkg/strutil"
 	"github.com/domye/campus/storage/redis"
 )
@@ -42,18 +37,21 @@ const (
 	ElectricitySysCode = "electricity"
 )
 
+// allSysCodes 已登记的子系统代码列表，与上方常量一一对应。
+var allSysCodes = []string{
+	JwxtSysCode,
+	DormSysCode,
+	VpnCasSysCode,
+	ChaoxingSysCode,
+	DrComSysCode,
+	WiseSysCode,
+	ElectricitySysCode,
+}
+
 // AllSysCodes 返回全部已登记的子系统代码。
 // 供装配期校验（如绑定注册表的 key 必须属于本集合），避免出现「凭证层不认识」的 sysCode。
 func AllSysCodes() []string {
-	return []string{
-		JwxtSysCode,
-		DormSysCode,
-		VpnCasSysCode,
-		ChaoxingSysCode,
-		DrComSysCode,
-		WiseSysCode,
-		ElectricitySysCode,
-	}
+	return allSysCodes
 }
 
 // ---------- Repo ----------
@@ -68,8 +66,7 @@ type SysCredentialRepo struct {
 func NewSysCredentialRepo(client *redis.Client, encryptionSecret string) *SysCredentialRepo {
 	var key []byte
 	if encryptionSecret != "" {
-		h := sha256.Sum256([]byte(encryptionSecret))
-		key = h[:]
+		key = cryptoUtil.DeriveKey(encryptionSecret)
 	}
 	return &SysCredentialRepo{rc: client, aesKey: key}
 }
@@ -92,7 +89,7 @@ func (r *SysCredentialRepo) Get(ctx context.Context, userID, sysCode string) (*S
 		return nil, nil
 	}
 	if r.aesKey != nil {
-		if plaintext, err := decryptWithKey(sc.Token, r.aesKey); err == nil {
+		if plaintext, err := cryptoUtil.DecryptSecret(sc.Token, r.aesKey); err == nil {
 			sc.Token = plaintext
 		}
 	}
@@ -141,7 +138,7 @@ func (r *SysCredentialRepo) Set(ctx context.Context, userID, sysCode, token stri
 	}
 	storeToken := token
 	if r.aesKey != nil {
-		encrypted, err := encryptWithKey(token, r.aesKey)
+		encrypted, err := cryptoUtil.EncryptSecret(token, r.aesKey)
 		if err != nil {
 			return err
 		}
@@ -153,46 +150,7 @@ func (r *SysCredentialRepo) Set(ctx context.Context, userID, sysCode, token stri
 	return r.rc.SetJSON(ctx, key, creds, SysCredentialExpiration)
 }
 
-// ==================== Token at-rest encryption ====================
 
-func encryptWithKey(plaintext string, key []byte) (string, error) {
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return "", err
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return "", err
-	}
-	iv := make([]byte, gcm.NonceSize())
-	if _, err := rand.Read(iv); err != nil {
-		return "", err
-	}
-	return base64.StdEncoding.EncodeToString(gcm.Seal(iv, iv, []byte(plaintext), nil)), nil
-}
-
-func decryptWithKey(ciphertext string, key []byte) (string, error) {
-	data, err := base64.StdEncoding.DecodeString(ciphertext)
-	if err != nil {
-		return "", err
-	}
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return "", err
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return "", err
-	}
-	if len(data) < gcm.NonceSize() {
-		return "", fmt.Errorf("密文长度不足")
-	}
-	plaintext, err := gcm.Open(nil, data[:gcm.NonceSize()], data[gcm.NonceSize():], nil)
-	if err != nil {
-		return "", err
-	}
-	return string(plaintext), nil
-}
 
 func (r *SysCredentialRepo) Delete(ctx context.Context, userID, sysCode string) error {
 	mu := getUserCredMu(userID)

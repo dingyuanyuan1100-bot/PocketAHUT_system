@@ -78,6 +78,7 @@ func (kp *KeyPair) PublicKeyPEM() string {
 }
 
 // Encrypt 用公钥加密明文，返回 base64 编码的密文。
+// 主要供测试使用（生产环境前端直接加密，后端只解密）。
 func (kp *KeyPair) Encrypt(plaintext string) (string, error) {
 	ciphertext, err := rsa.EncryptOAEP(
 		sha256.New(),
