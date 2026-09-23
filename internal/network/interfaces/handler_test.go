@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"github.com/domye/campus/pkg/dbutil"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -18,10 +19,9 @@ import (
 	networkDomain "github.com/domye/campus/internal/network/domain"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/response"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
+	
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -107,26 +107,24 @@ var _ vpncasApp.VpnSessionManager = (*stubVpnSessMgr)(nil)
 
 // stubExtUserRepo 外部系统用户仓库替身，校园网业务仅使用 GetSysUserByUserID。
 type stubExtUserRepo struct {
-	user *extSysUserDB.SysUser
+	user *credential.BindingInfo
 	err  error
 }
 
-func (r *stubExtUserRepo) GetSysUserByUserID(context.Context, string, string) (*extSysUserDB.SysUser, error) {
+func (r *stubExtUserRepo) GetSysUserByUserID(context.Context, string, string) (*credential.BindingInfo, error) {
 	return r.user, r.err
 }
 func (r *stubExtUserRepo) DeleteSysUser(context.Context, string, string) error { return nil }
-func (r *stubExtUserRepo) ListSysUsersByUserID(context.Context, string) ([]extSysUserDB.SysUser, error) {
+func (r *stubExtUserRepo) ListSysUsersByUserID(context.Context, string) ([]credential.BindingInfo, error) {
 	return nil, nil
 }
 func (r *stubExtUserRepo) UpsertSysUser(context.Context, string, string, string, string) error {
 	return nil
 }
-func (r *stubExtUserRepo) GetSysUserByUsername(context.Context, string, string) (*extSysUserDB.SysUser, error) {
+func (r *stubExtUserRepo) GetSysUserByUsername(context.Context, string, string) (*credential.BindingInfo, error) {
 	return nil, nil
 }
 func (r *stubExtUserRepo) UpdateVpnEnabled(context.Context, string, string, *bool) error { return nil }
-
-var _ extSysUserDB.ExtUserRepoInterface = (*stubExtUserRepo)(nil)
 
 // stubSysCredRepo 凭证仓库替身，校园网 Service 不消费凭证缓存。
 type stubSysCredRepo struct{}
@@ -159,14 +157,14 @@ func encryptPwd(t *testing.T, plain string) string {
 }
 
 // boundUser 构造已绑定校园网的用户（含加密密码）。
-func boundUser(t *testing.T) *extSysUserDB.SysUser {
+func boundUser(t *testing.T) *credential.BindingInfo {
 	t.Helper()
-	return &extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}
+	return &credential.BindingInfo{Username: "stu",}
 }
 
 // newHandler 构造注入替身的 Handler。
-func newHandler(user *extSysUserDB.SysUser, userErr error, drcom func(method, path string, q url.Values) ([]byte, error)) *Handler {
-	return NewHandler(application.NewService(&stubVpnSessMgr{drcomFunc: drcom}, credential.NewResolver(&stubExtUserRepo{user: user, err: userErr}), &stubSysCredRepo{}))
+func newHandler(user *credential.BindingInfo, userErr error, drcom func(method, path string, q url.Values) ([]byte, error)) *Handler {
+	return NewHandler(application.NewService(&stubVpnSessMgr{drcomFunc: drcom}, credential.NewResolver(nil), &stubSysCredRepo{}))
 }
 
 // newGinContext 构造直接调用 handler 的 gin 上下文（注入 userID）。
@@ -181,7 +179,7 @@ func newGinContext(t *testing.T, target, userID string) (*gin.Context, *httptest
 	return c, rec
 }
 
-var networkTestCreds = credential.SystemCredsMap{"vpncas": {Account: "vpn_u", Password: "vpn_p"}}
+var networkTestCreds = credential.SystemCredsMap{"vpncas": {Account: "vpn_u",}}
 
 func newGinContextWithCreds(t *testing.T, target, userID string) (*gin.Context, *httptest.ResponseRecorder) {
 	t.Helper()

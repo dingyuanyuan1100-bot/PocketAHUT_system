@@ -9,8 +9,7 @@ import (
 	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/pkg/apperror"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
+	
 	"github.com/stretchr/testify/require"
 )
 
@@ -60,12 +59,7 @@ func TestGetJwxtGrades(t *testing.T) {
 			return []byte("<html>grades</html>"), "", nil
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
 
 	body, err := svc.GetJwxtGrades(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1", Type: "必修"})
 	require.NoError(t, err)
@@ -85,12 +79,7 @@ func TestGetJwxtGradeDetail(t *testing.T) {
 			return []byte(detailHTML), "", nil
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
 
 	detail, err := svc.GetJwxtGradeDetail(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtGradeDetailRequest{Jx0404id: "2", Cj0708id: "3", Zcj: "91"})
 	require.NoError(t, err)
@@ -106,12 +95,7 @@ func TestGetJwxtGradeDetail_UpstreamError(t *testing.T) {
 			return nil, "", errors.New("upstream down")
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
 
 	_, err := svc.GetJwxtGradeDetail(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtGradeDetailRequest{})
 	var appErr *apperror.AppError
@@ -127,12 +111,7 @@ func TestGetJwxtGradeDetail_ParseError(t *testing.T) {
 			return []byte(`<html>no dataList</html>`), "", nil
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
 
 	_, err := svc.GetJwxtGradeDetail(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtGradeDetailRequest{})
 	var appErr *apperror.AppError
@@ -222,13 +201,8 @@ func TestGetJwxtRankingProof_FullChain(t *testing.T) {
 			return rankingProofPDF(), "", nil
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
 	cache := &stubJwxtCache{getErr: errors.New("miss")} // get 返回错误表示缓存未命中
-	svc := newDirectService(g, repo, newStubSysCredRepo(), cache)
+	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), cache)
 
 	result, err := svc.GetJwxtRankingProof(testCtx(jwxtCreds("20260001", "pass")), "u1", "0")
 	require.NoError(t, err)
@@ -241,14 +215,9 @@ func TestGetJwxtRankingProof_FullChain(t *testing.T) {
 // TestGetJwxtRankingProof_CacheHit 缓存命中直接返回，不发教务请求。
 func TestGetJwxtRankingProof_CacheHit(t *testing.T) {
 	g := &stubJwxtGateway{}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
 	// get 成功且写入了缓存值
 	cache := &stubJwxtCache{getErr: nil, rankProof: &JwxtRankingProofResponse{MajorRank: "1", MajorTotal: "100", AvgScore: "4.2"}}
-	svc := newDirectService(g, repo, newStubSysCredRepo(), cache)
+	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), cache)
 
 	result, err := svc.GetJwxtRankingProof(testCtx(jwxtCreds("20260001", "pass")), "u1", "0")
 	require.NoError(t, err)
@@ -264,12 +233,7 @@ func TestGetJwxtRankingProof_NotPDF(t *testing.T) {
 			return []byte("<html>login page</html>"), "", nil
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
+	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
 
 	_, err := svc.GetJwxtRankingProof(testCtx(jwxtCreds("20260001", "pass")), "u1", "0")
 	var appErr *apperror.AppError
@@ -285,12 +249,7 @@ func TestGetJwxtRankingProof_UpstreamError(t *testing.T) {
 			return nil, "", errors.New("upstream down")
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
+	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
 
 	_, err := svc.GetJwxtRankingProof(testCtx(jwxtCreds("20260001", "pass")), "u1", "0")
 	var appErr *apperror.AppError
@@ -312,17 +271,8 @@ func TestGetJwxtGradesWithPlan_AppScoreFill(t *testing.T) {
 	// jwxtapp 返回成绩 JSON
 	appJSON := `{"code":"1","Msg":"success","data":[{"studentID":"20260001","name":"张三","achievement":[{"courseName":"高等数学","fraction":"92","credit":4}]}]}`
 	vpn := &stubVpnSessionManager{loginJwxtAppToken: "token-1", appRequestBody: []byte(appJSON)}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.VpnCasSysCode,
-		Username: "vpn1", Password: encryptPwd(t, "vpnpass"),
-	})
 	appAdapter := &stubVpnAppAdapter{body: []byte(appJSON)}
-	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
+	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(&stubExtUserRepo{}), newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
 
 	grades, err := svc.GetJwxtGradesWithPlan(testCtx(appJwxtCreds()), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1"})
 	require.NoError(t, err)
@@ -342,21 +292,12 @@ func TestGetJwxtGradesWithPlan_PlanFallback(t *testing.T) {
 	// jwxtapp 返回空结果 → buildAppScoreMap 返回 nil
 	appJSON := `{"code":"1","Msg":"success","data":[]}`
 	vpn := &stubVpnSessionManager{loginJwxtAppToken: "token-1", appRequestBody: []byte(appJSON)}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.VpnCasSysCode,
-		Username: "vpn1", Password: encryptPwd(t, "vpnpass"),
-	})
 	// 培养方案缓存命中：高等数学 已修(88)
 	cache := &stubJwxtCache{getErr: nil, trainingPlan: []JwxtTrainingPlanItem{
 		{CourseName: "高等数学", Completion: "已修(88)"},
 	}}
 	appAdapter := &stubVpnAppAdapter{body: []byte(appJSON)}
-	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), cache, false, oplog.NewRecorder())
+	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(&stubExtUserRepo{}), newStubSysCredRepo(), cache, false, oplog.NewRecorder())
 
 	grades, err := svc.GetJwxtGradesWithPlan(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1"})
 	require.NoError(t, err)
@@ -375,19 +316,10 @@ func TestGetJwxtGradesWithPlan_NoScoreSource(t *testing.T) {
 	}
 	// jwxtapp 返回错误 → buildAppScoreMap 返回 nil
 	vpn := &stubVpnSessionManager{appRequestErr: errors.New("app down")}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.VpnCasSysCode,
-		Username: "vpn1", Password: encryptPwd(t, "vpnpass"),
-	})
 	// 培养方案缓存 miss
 	cache := &stubJwxtCache{getErr: errors.New("miss")}
 	appAdapter := &stubVpnAppAdapter{bodyErr: errors.New("app down")}
-	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), cache, false, oplog.NewRecorder())
+	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(&stubExtUserRepo{}), newStubSysCredRepo(), cache, false, oplog.NewRecorder())
 
 	grades, err := svc.GetJwxtGradesWithPlan(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1"})
 	// 主数据源成功：成绩必须带回，同时用 partial 标记声明补全失败。

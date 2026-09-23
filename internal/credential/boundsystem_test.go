@@ -77,7 +77,7 @@ func TestBoundSystem_CacheHitReused(t *testing.T) {
 		return nil, nil
 	})
 
-	ctx := CredsCtx(credential.SystemCredsMap{"sys": {Account: "u", Password: "p"}})
+	ctx := CredsCtx(credential.SystemCredsMap{"sys": {Account: "u",}})
 	cookies, err := sys.EnsureCookies(ctx, "u1", false)
 	if err != nil {
 		t.Fatal(err)

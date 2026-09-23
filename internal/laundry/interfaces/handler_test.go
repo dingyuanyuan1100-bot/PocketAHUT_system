@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"github.com/domye/campus/pkg/dbutil"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,7 +15,6 @@ import (
 	"github.com/domye/campus/internal/laundry/application"
 	"github.com/domye/campus/internal/laundry/domain"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/response"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	"github.com/gin-gonic/gin"

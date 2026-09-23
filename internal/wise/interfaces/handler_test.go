@@ -20,7 +20,7 @@ import (
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/response"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
+	
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	wiseCache "github.com/domye/campus/storage/redis/wise"
 	"github.com/gin-gonic/gin"
@@ -132,11 +132,11 @@ func (s *stubCredRepo) Set(_ context.Context, _, _, token string) error {
 }
 
 type stubUserRepo struct {
-	extSysUserDB.ExtUserRepoInterface
+	any
 }
 
-func (s *stubUserRepo) GetSysUserByUserID(context.Context, string, string) (*extSysUserDB.SysUser, error) {
-	return &extSysUserDB.SysUser{UserID: "u1", Username: "acc1"}, nil
+func (s *stubUserRepo) GetSysUserByUserID(context.Context, string, string) (*credential.BindingInfo, error) {
+	return &credential.BindingInfo{UserID: "u1", Username: "acc1"}, nil
 }
 
 // newTestRouter 构造完整路由链（含 APIRateLimit + Auth 中间件），返回 engine 与替身。
@@ -165,7 +165,7 @@ func authToken(t *testing.T) string {
 	return token
 }
 
-var wiseTestCreds = credential.SystemCredsMap{"vpncas": {Account: "vpn_u", Password: "vpn_p"}}
+var wiseTestCreds = credential.SystemCredsMap{"vpncas": {Account: "vpn_u",}}
 
 func doRequest(t *testing.T, engine *gin.Engine, method, target, token, body string) *httptest.ResponseRecorder {
 	t.Helper()

@@ -15,14 +15,14 @@ import (
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/internal/vpncas/cas"
 	"github.com/domye/campus/pkg/operationoutcome"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
+	
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/go-resty/resty/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-var electricityTestCreds = credential.SystemCredsMap{"vpncas": {Account: "vpn_u", Password: "vpn_p"}}
+var electricityTestCreds = credential.SystemCredsMap{"vpncas": {Account: "vpn_u",}}
 
 func ctxWithCreds() context.Context {
 	return credential.WithSystemCredsMap(context.Background(), electricityTestCreds)
@@ -85,22 +85,22 @@ var _ extSysUserCache.SysCredentialRepoInterface = (*memCredStore)(nil)
 
 // stubExtUserRepo 智慧校园绑定解析替身（credential.Resolver 依赖）。
 type stubExtUserRepo struct {
-	byUserID *extSysUserDB.SysUser
+	byUserID *credential.BindingInfo
 	err      error
 }
 
-func (s stubExtUserRepo) GetSysUserByUserID(_ context.Context, _, _ string) (*extSysUserDB.SysUser, error) {
+func (s stubExtUserRepo) GetSysUserByUserID(_ context.Context, _, _ string) (*credential.BindingInfo, error) {
 	if s.err != nil {
 		return nil, s.err
 	}
 	return s.byUserID, nil
 }
 
-func (s stubExtUserRepo) GetSysUserByUsername(_ context.Context, _, _ string) (*extSysUserDB.SysUser, error) {
+func (s stubExtUserRepo) GetSysUserByUsername(_ context.Context, _, _ string) (*credential.BindingInfo, error) {
 	return nil, nil
 }
 func (s stubExtUserRepo) DeleteSysUser(_ context.Context, _, _ string) error { return nil }
-func (s stubExtUserRepo) ListSysUsersByUserID(_ context.Context, _ string) ([]extSysUserDB.SysUser, error) {
+func (s stubExtUserRepo) ListSysUsersByUserID(_ context.Context, _ string) ([]credential.BindingInfo, error) {
 	return nil, nil
 }
 func (s stubExtUserRepo) UpsertSysUser(_ context.Context, _, _, _, _ string) error { return nil }
@@ -108,14 +108,11 @@ func (s stubExtUserRepo) UpdateVpnEnabled(_ context.Context, _, _ string, _ *boo
 	return nil
 }
 
-var _ extSysUserDB.ExtUserRepoInterface = stubExtUserRepo{}
-
 // boundVpnCasUser 已绑定的智慧校园账号（等价于旧的 stubVpnCreds{account, password}）。
-func boundVpnCasUser() *extSysUserDB.SysUser {
-	return &extSysUserDB.SysUser{
+func boundVpnCasUser() *credential.BindingInfo {
+	return &credential.BindingInfo{
 		UserID:   strconv.Itoa(testUserID),
 		Username: "20260001",
-		Password: "secret",
 	}
 }
 
@@ -139,14 +136,14 @@ func (s *stubCASLoginer) LoginByCAS(ctx context.Context, username, password, ser
 var _ cas.CASLoginer = (*stubCASLoginer)(nil)
 
 // newElectricityClient 构造指向测试 server 的 ElectricityClient（依赖可注入）。
-func newElectricityClient(t *testing.T, srv *httptest.Server, store extSysUserCache.SysCredentialRepoInterface, casLoginer cas.CASLoginer, extRepo extSysUserDB.ExtUserRepoInterface) *ElectricityClient {
+func newElectricityClient(t *testing.T, srv *httptest.Server, store extSysUserCache.SysCredentialRepoInterface, casLoginer cas.CASLoginer, extRepo any) *ElectricityClient {
 	t.Helper()
 	c := &ElectricityClient{
 		BaseClient: NewBaseClient(resty.New().SetBaseURL(srv.URL).SetTimeout(5 * time.Second)),
 		cas:        casLoginer,
 	}
 	c.sys = credential.NewBoundSystem(credential.BoundSystemOptions{
-		Resolver:    credential.NewResolver(extRepo),
+		Resolver:    credential.NewResolver(nil),
 		Tokens:      extSysUserCache.TokenRepo{Inner: store},
 		SysCode:     extSysUserCache.ElectricitySysCode,
 		NotBoundMsg: "请先绑定智慧校园账号",

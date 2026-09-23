@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"github.com/domye/campus/pkg/dbutil"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,15 +19,23 @@ import (
 	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/response"
 	dormDB "github.com/domye/campus/storage/database/dorm"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
+	
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// stubExtUserRepo 最小 DB 仓库替身。
+type stubExtUserRepo struct{}
+func (r *stubExtUserRepo) GetSysUserByUserID(_ context.Context, _, _ string) (*credential.BindingInfo, error) { return nil, nil }
+func (r *stubExtUserRepo) GetSysUserByUsername(_ context.Context, _, _ string) (*credential.BindingInfo, error) { return nil, nil }
+func (r *stubExtUserRepo) ListSysUsersByUserID(_ context.Context, _ string) ([]credential.BindingInfo, error) { return nil, nil }
+func (r *stubExtUserRepo) UpsertSysUser(_ context.Context, _, _, _, _ string) error { return nil }
+func (r *stubExtUserRepo) DeleteSysUser(_ context.Context, _, _ string) error { return nil }
+func (r *stubExtUserRepo) UpdateVpnEnabled(_ context.Context, _, _ string, _ *bool) error { return nil }
 
 // TestMain 初始化测试配置：加解密子系统密码与路由中间件均依赖 config。
 func TestMain(m *testing.M) {
@@ -94,30 +103,28 @@ var _ dormDB.DormRepoInterface = (*stubDormRepo)(nil)
 
 // stubExtSysUserRepo 可配置的外部系统绑定仓储替身（仅登记用到的三个方法）。
 type stubExtSysUserRepo struct {
-	sysUser *extSysUserDB.SysUser
+	sysUser *credential.BindingInfo
 	getErr  error
 }
 
-func (s *stubExtSysUserRepo) GetSysUserByUserID(ctx context.Context, userID, sysCode string) (*extSysUserDB.SysUser, error) {
+func (s *stubExtSysUserRepo) GetSysUserByUserID(ctx context.Context, userID, sysCode string) (*credential.BindingInfo, error) {
 	return s.sysUser, s.getErr
 }
 func (s *stubExtSysUserRepo) DeleteSysUser(ctx context.Context, userID, sysCode string) error {
 	return nil
 }
-func (s *stubExtSysUserRepo) ListSysUsersByUserID(ctx context.Context, userID string) ([]extSysUserDB.SysUser, error) {
+func (s *stubExtSysUserRepo) ListSysUsersByUserID(ctx context.Context, userID string) ([]credential.BindingInfo, error) {
 	return nil, nil
 }
 func (s *stubExtSysUserRepo) UpsertSysUser(ctx context.Context, userID, sysCode, username, password string) error {
 	return nil
 }
-func (s *stubExtSysUserRepo) GetSysUserByUsername(ctx context.Context, username, sysCode string) (*extSysUserDB.SysUser, error) {
+func (s *stubExtSysUserRepo) GetSysUserByUsername(ctx context.Context, username, sysCode string) (*credential.BindingInfo, error) {
 	return nil, nil
 }
 func (s *stubExtSysUserRepo) UpdateVpnEnabled(ctx context.Context, userID, sysCode string, enabled *bool) error {
 	return nil
 }
-
-var _ extSysUserDB.ExtUserRepoInterface = (*stubExtSysUserRepo)(nil)
 
 // stubSysCredRepo 可配置的子系统凭证缓存仓储替身。
 type stubSysCredRepo struct{}
@@ -190,7 +197,7 @@ func setSystemCreds(c *gin.Context, credsMap credential.SystemCredsMap) {
 	c.Request = c.Request.WithContext(ctx)
 }
 
-var dormTestCreds = credential.SystemCredsMap{"dorm": {Account: "u", Password: "pwd123"}}
+var dormTestCreds = credential.SystemCredsMap{"dorm": {Account: "u",}}
 
 // decodeResp 解析统一响应结构。
 func decodeResp(t *testing.T, w *httptest.ResponseRecorder) response.Response {
@@ -219,7 +226,7 @@ func assertSuccess(t *testing.T, w *httptest.ResponseRecorder) {
 
 // newTestHandler 构造被测 Handler。
 func newTestHandler(gw *stubDormGateway, repo *stubDormRepo, extRepo *stubExtSysUserRepo) *Handler {
-	svc := dormApp.NewService(config.GetConfig(), gw, &stubRecorder{}, repo, credential.NewResolver(extRepo), &stubSysCredRepo{})
+	svc := dormApp.NewService(config.GetConfig(), gw, &stubRecorder{}, repo, credential.NewResolver(nil), &stubSysCredRepo{})
 	return NewHandler(svc)
 }
 
@@ -373,7 +380,7 @@ func TestGetDormTaskInfoSuccess(t *testing.T) {
 			return 200, nil
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}}
+	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
 	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
 
 	c, w := newGin(t, http.MethodGet, "/dorm/task", "", nil)
@@ -392,7 +399,7 @@ func TestGetDormTaskInfoUpstreamError(t *testing.T) {
 			return 0, errors.New("upstream down")
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}}
+	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
 	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
 
 	c, w := newGin(t, http.MethodGet, "/dorm/task", "", nil)
@@ -428,7 +435,7 @@ func TestGetDormSignRecordsSuccess(t *testing.T) {
 			return 200, nil
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}}
+	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
 	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
 
 	c, w := newGin(t, http.MethodGet, "/dorm/sign-records", "", nil)
@@ -449,7 +456,7 @@ func TestGetDormSignRecordsUpstreamFail(t *testing.T) {
 			return 0, errors.New("upstream down")
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}}
+	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
 	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
 
 	c, w := newGin(t, http.MethodGet, "/dorm/sign-records", "", nil)
@@ -483,7 +490,7 @@ func TestGetDormSignStatusSuccess(t *testing.T) {
 			return 200, nil
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}}
+	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
 	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
 
 	c, w := newGin(t, http.MethodGet, "/dorm/sign-status", "", nil)
@@ -503,7 +510,7 @@ func TestGetDormSignStatusUpstreamFail(t *testing.T) {
 			return 0, errors.New("upstream down")
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}}
+	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
 	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
 
 	c, w := newGin(t, http.MethodGet, "/dorm/sign-status", "", nil)
@@ -538,7 +545,7 @@ func TestDoDormSignSuccess(t *testing.T) {
 			return 200, nil
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}}
+	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
 	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
 
 	c, w := newGin(t, http.MethodPost, "/dorm/sign", "", nil)
@@ -561,7 +568,7 @@ func TestDoDormSignFail(t *testing.T) {
 			return 200, nil
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}}
+	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
 	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
 
 	c, w := newGin(t, http.MethodPost, "/dorm/sign", "", nil)

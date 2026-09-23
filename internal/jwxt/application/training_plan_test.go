@@ -4,8 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
+	
 	"github.com/stretchr/testify/require"
 )
 
@@ -22,16 +21,11 @@ func trainingPlanHTML(rows ...string) string {
 // TestGetJwxtTrainingPlan_CacheHit 缓存命中直接筛选。
 func TestGetJwxtTrainingPlan_CacheHit(t *testing.T) {
 	g := &stubJwxtGateway{}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
 	cache := &stubJwxtCache{getErr: nil, trainingPlan: []JwxtTrainingPlanItem{
 		{CourseName: "高等数学", CourseAttr: "必修", Semester: "1"},
 		{CourseName: "大学英语", CourseAttr: "必修", Semester: "2"},
 	}}
-	svc := newDirectService(g, repo, newStubSysCredRepo(), cache)
+	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), cache)
 
 	// 无筛选条件返回全量
 	all, err := svc.GetJwxtTrainingPlan(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTrainingPlanFilter{})
@@ -57,13 +51,8 @@ func TestGetJwxtTrainingPlan_FullChain(t *testing.T) {
 			)), "", nil
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
 	cache := &stubJwxtCache{getErr: errors.New("miss")}
-	svc := newDirectService(g, repo, newStubSysCredRepo(), cache)
+	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), cache)
 
 	items, err := svc.GetJwxtTrainingPlan(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTrainingPlanFilter{})
 	require.NoError(t, err)
@@ -82,12 +71,7 @@ func TestGetJwxtTrainingPlan_UpstreamError(t *testing.T) {
 			return nil, "", errors.New("upstream down")
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
+	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
 
 	_, err := svc.GetJwxtTrainingPlan(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTrainingPlanFilter{})
 	require.Error(t, err)
@@ -101,12 +85,7 @@ func TestGetJwxtTrainingPlan_EmptyHtml(t *testing.T) {
 			return []byte(`<html>no table</html>`), "", nil
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
+	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
 
 	items, err := svc.GetJwxtTrainingPlan(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTrainingPlanFilter{})
 	require.NoError(t, err)

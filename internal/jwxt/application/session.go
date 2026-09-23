@@ -11,7 +11,6 @@ import (
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/session"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
@@ -49,14 +48,14 @@ func (s *Service) loginWithLog(ctx context.Context, _, sysUserAccount, password 
 // ensureSession 确保用户有有效的 session，返回 sessionID 和完整 cookies。
 // binding 为调用方路由时已解析的 jwxt 绑定，复用它使缓存复用前不再重复查库。
 // 支持并发调用（BoundSystem 合并同用户登录）。
-func (s *Service) ensureSession(ctx context.Context, binding *extSysUserDB.SysUser, forceRelogin bool) (string, map[string]string, error) {
-	cred, err := s.sys.EnsureResolved(ctx, binding, forceRelogin)
+func (s *Service) ensureSession(ctx context.Context, binding *credential.BindingInfo, forceRelogin bool) (string, map[string]string, error) {
+	cred, err := s.sys.Ensure(ctx, binding.UserID, forceRelogin)
 	if err != nil {
 		return "", nil, err
 	}
 	if !forceRelogin && cred.Cookies[client.JwxtCookieSession] == "" {
 		// 缓存无有效 JSESSIONID（历史脏数据）：强制重登一次，避免请求必失败。
-		if cred, err = s.sys.EnsureResolved(ctx, binding, true); err != nil {
+		if cred, err = s.sys.Ensure(ctx, binding.UserID, true); err != nil {
 			return "", nil, err
 		}
 	}
@@ -67,7 +66,7 @@ func (s *Service) ensureSession(ctx context.Context, binding *extSysUserDB.SysUs
 // ---------- 请求入口 ----------
 
 // jwxtRequestDirectWithUser 直连模式请求（绑定行已在路由时解析，直接复用）。
-func (s *Service) jwxtRequestDirectWithUser(ctx context.Context, sysUser *extSysUserDB.SysUser, method, path string, params map[string]string) ([]byte, error) {
+func (s *Service) jwxtRequestDirectWithUser(ctx context.Context, sysUser *credential.BindingInfo, method, path string, params map[string]string) ([]byte, error) {
 	var doFn doDirectFn = func(cookies map[string]string) ([]byte, string, error) {
 		return s.jwxtClient.DoRequest(ctx, cookies, method, path, params)
 	}
@@ -78,7 +77,7 @@ func (s *Service) jwxtRequestDirectWithUser(ctx context.Context, sysUser *extSys
 type doDirectFn func(cookies map[string]string) ([]byte, string, error)
 
 // jwxtDirectWithRetry 直连请求通用重试逻辑：session 确保 → 请求 → session 过期重试
-func (s *Service) jwxtDirectWithRetry(ctx context.Context, binding *extSysUserDB.SysUser, doFn doDirectFn) ([]byte, error) {
+func (s *Service) jwxtDirectWithRetry(ctx context.Context, binding *credential.BindingInfo, doFn doDirectFn) ([]byte, error) {
 	policy := session.SessionRetryPolicy{MaxAttempts: 6, Backoff: 200 * time.Millisecond}
 	var currentSessionID string
 	var currentCookies map[string]string
@@ -141,7 +140,7 @@ func (s *Service) formLoginCreds(ctx context.Context, _, vpnUser, vpnPass string
 }
 
 // jwxtRequestViaVPNWithUser 通过 VPN 代理请求教务系统（从 context 读凭证）。
-func (s *Service) jwxtRequestViaVPNWithUser(ctx context.Context, sysUser *extSysUserDB.SysUser, method, path string, params map[string]string) ([]byte, error) {
+func (s *Service) jwxtRequestViaVPNWithUser(ctx context.Context, sysUser *credential.BindingInfo, method, path string, params map[string]string) ([]byte, error) {
 	creds := credential.SystemCredsFromContext(ctx, extSysUserCache.JwxtSysCode)
 	if creds == nil {
 		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "教务系统未绑定，请重新绑定")

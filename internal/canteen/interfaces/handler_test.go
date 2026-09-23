@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"github.com/domye/campus/pkg/dbutil"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,8 +13,8 @@ import (
 	"time"
 
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/internal/canteen/application"
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
@@ -25,6 +26,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// stubExtUserRepo 最小 DB 仓库替身。
+type stubExtUserRepo struct{}
+func (r *stubExtUserRepo) GetSysUserByUserID(_ context.Context, _, _ string) (*credential.BindingInfo, error) { return nil, nil }
+func (r *stubExtUserRepo) GetSysUserByUsername(_ context.Context, _, _ string) (*credential.BindingInfo, error) { return nil, nil }
+func (r *stubExtUserRepo) ListSysUsersByUserID(_ context.Context, _ string) ([]credential.BindingInfo, error) { return nil, nil }
+func (r *stubExtUserRepo) UpsertSysUser(_ context.Context, _, _, _, _ string) error { return nil }
+func (r *stubExtUserRepo) DeleteSysUser(_ context.Context, _, _ string) error { return nil }
+func (r *stubExtUserRepo) UpdateVpnEnabled(_ context.Context, _, _ string, _ *bool) error { return nil }
 
 // TestMain 初始化测试配置：路由注册时 AdminAuth/Auth/APIRateLimit 会读取 config。
 func TestMain(m *testing.M) {
@@ -326,7 +336,7 @@ func decodeResp(t *testing.T, w *httptest.ResponseRecorder) response.Response {
 func newHandlers(dbRepo *stubDBRepo, commentRepo *stubCommentRepo, userRepo *stubUserRepo) (*Handler, *CommentHandler) {
 	ttl := application.CacheTTLConfig{Windows: 300, Categories: 300, Dishes: 120, Compare: 120}
 	svc := application.NewService(dbRepo, &stubCacheRepo{}, ttl)
-	commentSvc := application.NewCommentService(commentRepo, userRepo, dbRepo)
+	commentSvc := application.NewCommentService(commentRepo, &stubUserRepo{}, dbRepo)
 	return NewHandler(svc), NewCommentHandler(commentSvc)
 }
 

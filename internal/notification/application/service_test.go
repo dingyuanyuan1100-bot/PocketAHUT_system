@@ -1,6 +1,7 @@
 package application
 
 import (
+	"github.com/domye/campus/pkg/dbutil"
 	"context"
 	"errors"
 	"sync/atomic"
@@ -8,7 +9,6 @@ import (
 	"time"
 
 	"github.com/domye/campus/pkg/constants"
-	"github.com/domye/campus/pkg/dbutil"
 	notificationDB "github.com/domye/campus/storage/database/notification"
 	notificationCache "github.com/domye/campus/storage/redis/notification"
 	"github.com/stretchr/testify/require"

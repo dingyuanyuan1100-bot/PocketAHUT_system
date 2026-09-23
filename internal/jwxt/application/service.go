@@ -91,13 +91,13 @@ func (s *Service) JwxtRequest(ctx context.Context, userID, method, path string, 
 		return s.jwxtRequestViaVPN(ctx, userID, method, path, params)
 	}
 
-	sysUser, err := s.credResolver.GetBinding(ctx, userID, extSysUserCache.JwxtSysCode)
+	binding, err := s.credResolver.GetBinding(ctx, userID, extSysUserCache.JwxtSysCode)
 	if err != nil {
 		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, notBoundJwxt)
 	}
 
-	if s.vpnSession != nil && sysUser.VpnEnabled != nil && *sysUser.VpnEnabled {
-		return s.jwxtRequestViaVPNWithUser(ctx, sysUser, method, path, params)
+	if s.vpnSession != nil && binding.VpnEnabled {
+		return s.jwxtRequestViaVPNWithUser(ctx, binding, method, path, params)
 	}
-	return s.jwxtRequestDirectWithUser(ctx, sysUser, method, path, params)
+	return s.jwxtRequestDirectWithUser(ctx, binding, method, path, params)
 }

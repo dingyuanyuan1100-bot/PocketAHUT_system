@@ -1,6 +1,7 @@
 package application
 
 import (
+	"github.com/domye/campus/pkg/dbutil"
 	"context"
 	"errors"
 	"testing"
@@ -8,7 +9,6 @@ import (
 
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/dbutil"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

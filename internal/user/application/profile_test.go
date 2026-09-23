@@ -14,6 +14,7 @@ import (
 	"gorm.io/gorm"
 )
 
+
 func TestGetUserByIDSuccess(t *testing.T) {
 	svc, _, userRepo, _, _, _, _ := newTestService(t)
 	userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
@@ -211,7 +212,7 @@ func TestForgotPasswordResetSuccess(t *testing.T) {
 	}
 
 	err := svc.ForgotPasswordReset(context.Background(), &domain.ForgotPasswordResetRequest{
-		Email: "user@example.com", VerifyCode: "123456", NewPassword: "newpass123",
+		Email: "user@example.com", VerifyCode: "123456", NewPassword: "newpass",
 	})
 	require.NoError(t, err)
 }
@@ -220,7 +221,7 @@ func TestForgotPasswordResetVerifyCodeFailed(t *testing.T) {
 	svc, _, _, _, _, _, _ := newTestService(t)
 	// 未预置验证码 → 已过期/不存在，而不是内部故障。
 	err := svc.ForgotPasswordReset(context.Background(), &domain.ForgotPasswordResetRequest{
-		Email: "user@example.com", VerifyCode: "000000", NewPassword: "newpass123",
+		Email: "user@example.com", VerifyCode: "000000", NewPassword: "newpass",
 	})
 	_ = assertAppError(t, err, apperror.ErrCodeVerifyCodeExpired, "验证码已过期")
 }
@@ -233,7 +234,7 @@ func TestForgotPasswordResetUnregistered(t *testing.T) {
 	}
 
 	err := svc.ForgotPasswordReset(context.Background(), &domain.ForgotPasswordResetRequest{
-		Email: "ghost@example.com", VerifyCode: "123456", NewPassword: "newpass123",
+		Email: "ghost@example.com", VerifyCode: "123456", NewPassword: "newpass",
 	})
 	_ = assertAppError(t, err, apperror.ErrCodeNotFound, "该邮箱未注册")
 }

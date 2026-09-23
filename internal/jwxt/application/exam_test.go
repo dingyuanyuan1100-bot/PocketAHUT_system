@@ -6,8 +6,7 @@ import (
 	"testing"
 	"time"
 
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
+	
 	"github.com/stretchr/testify/require"
 )
 
@@ -23,12 +22,7 @@ func examHTML(rows ...string) string {
 // TestGetJwxtExamSchedule_CacheHit 缓存命中直接返回。
 func TestGetJwxtExamSchedule_CacheHit(t *testing.T) {
 	g := &stubJwxtGateway{}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{getErr: nil, exams: []JwxtExamScheduleResponse{
+	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{getErr: nil, exams: []JwxtExamScheduleResponse{
 		{CourseName: "高数", ExamTime: "2026-06-15 09:00"},
 	}})
 
@@ -60,13 +54,8 @@ func TestGetJwxtExamSchedule_FullChain(t *testing.T) {
 			return nil, "", nil
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
 	cache := &stubJwxtCache{getErr: errors.New("miss")}
-	svc := newDirectService(g, repo, newStubSysCredRepo(), cache)
+	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), cache)
 
 	exams, err := svc.GetJwxtExamSchedule(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtExamScheduleRequest{Semester: "2026-2027-1"})
 	require.NoError(t, err)
@@ -87,13 +76,8 @@ func TestGetJwxtExamSchedule_FetchError(t *testing.T) {
 			return []byte(examHTML()), "", nil
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
 	cache := &stubJwxtCache{getErr: errors.New("miss")}
-	svc := newDirectService(g, repo, newStubSysCredRepo(), cache)
+	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), cache)
 
 	_, err := svc.GetJwxtExamSchedule(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtExamScheduleRequest{Semester: "2026-2027-1"})
 	require.Error(t, err)

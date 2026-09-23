@@ -142,7 +142,6 @@ func TestDormLoginUsesErrorMessageFromErrorResponse(t *testing.T) {
 	require.EqualError(t, err, "bad credentials")
 }
 
-
 func TestElectricityDoRequestSendsCookiesAndFormBody(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, http.MethodPost, r.Method)

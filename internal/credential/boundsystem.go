@@ -3,9 +3,7 @@ package credential
 import (
 	"context"
 
-	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/session"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 )
 
 // LoginFunc 向上游系统建立凭证。
@@ -22,7 +20,6 @@ type BoundSystemOptions struct {
 }
 
 // BoundSystem 已绑定子系统的一次凭证入口：context 凭证 + Redis session 缓存。
-// 服务端不再持有用户密码，凭证由前端设备通过请求头注入。
 type BoundSystem struct {
 	mgr         *session.CredentialManager
 	resolver    *Resolver
@@ -48,18 +45,8 @@ func NewBoundSystem(opts BoundSystemOptions) *BoundSystem {
 	}
 }
 
-// Ensure 返回有效凭证：缓存命中直接复用，miss 时从 context 取凭证登录并回写。
+// Ensure 返回有效凭证：缓存命中复用，miss 时从 context 取凭证登录并回写。
 func (b *BoundSystem) Ensure(ctx context.Context, userID string, force bool) (*session.CachedCredential, error) {
-	return b.ensure(ctx, userID, force, nil)
-}
-
-// EnsureResolved 复用调用方已解析的绑定行（仅用于 VpnEnabled 判断）。
-func (b *BoundSystem) EnsureResolved(ctx context.Context, binding *extSysUserDB.SysUser, force bool) (*session.CachedCredential, error) {
-	return b.ensure(ctx, binding.UserID, force, binding)
-}
-
-func (b *BoundSystem) ensure(ctx context.Context, userID string, force bool, _ *extSysUserDB.SysUser) (*session.CachedCredential, error) {
-	// 缓存命中时也检查凭证是否仍在 context 中（绑定已删除时不应复用旧缓存）
 	guard := func(ctx context.Context) error {
 		return b.resolver.RequireBinding(ctx, userID, b.authSysCode, b.notBoundMsg)
 	}
@@ -74,7 +61,6 @@ func (b *BoundSystem) ensure(ctx context.Context, userID string, force bool, _ *
 
 // resolveBinding 从 context 读前端注入的凭证。
 func (b *BoundSystem) resolveBinding(ctx context.Context, _ string) (string, string, error) {
-	// 先查 authSysCode，再查 sysCode（处理二者不一致的情况）
 	if creds := SystemCredsFromContext(ctx, b.authSysCode); creds != nil {
 		return creds.Account, creds.Password, nil
 	}
@@ -105,7 +91,7 @@ func (b *BoundSystem) Resolve(ctx context.Context, userID string) (string, strin
 	return b.resolveBinding(ctx, userID)
 }
 
-// SaveBinding 已废弃（密码不再落库）。保留签名以兼容编译。
-func (b *BoundSystem) SaveBinding(_ context.Context, _, _, _ string) *apperror.AppError {
+// SaveBinding 已废弃（密码不再落库）。
+func (b *BoundSystem) SaveBinding(_ context.Context, _, _, _ string) error {
 	return nil
 }

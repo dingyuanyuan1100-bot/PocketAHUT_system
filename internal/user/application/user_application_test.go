@@ -1,6 +1,7 @@
 package application
 
 import (
+	"github.com/domye/campus/internal/credential"
 	"context"
 	"testing"
 	"time"
@@ -10,13 +11,13 @@ import (
 	"github.com/domye/campus/internal/mail"
 	"github.com/domye/campus/internal/shared/oplog"
 	pkgmail "github.com/domye/campus/pkg/mail"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 	userDB "github.com/domye/campus/storage/database/user"
 	storageRedis "github.com/domye/campus/storage/redis"
 	mailStorage "github.com/domye/campus/storage/redis/mail"
 	"github.com/go-redis/redis/v8"
 	"github.com/stretchr/testify/require"
 )
+
 
 // ---------- 测试替身 ----------
 
@@ -189,13 +190,13 @@ var _ userDB.UserSessionRepoInterface = (*stubSessionRepo)(nil)
 
 // stubExtSysUserRepo 可编程行为的外部系统绑定仓储替身。
 type stubExtSysUserRepo struct {
-	onGetByUserID  func(ctx context.Context, userID, sysCode string) (*extSysUserDB.SysUser, error)
+	onGetByUserID  func(ctx context.Context, userID, sysCode string) (*credential.BindingInfo, error)
 	onDelete       func(ctx context.Context, userID, sysCode string) error
-	onListByUserID func(ctx context.Context, userID string) ([]extSysUserDB.SysUser, error)
+	onListByUserID func(ctx context.Context, userID string) ([]credential.BindingInfo, error)
 	onUpdateVpn    func(ctx context.Context, userID, sysCode string, enabled *bool) error
 }
 
-func (s *stubExtSysUserRepo) GetSysUserByUserID(ctx context.Context, userID, sysCode string) (*extSysUserDB.SysUser, error) {
+func (s *stubExtSysUserRepo) GetSysUserByUserID(ctx context.Context, userID, sysCode string) (*credential.BindingInfo, error) {
 	if s.onGetByUserID != nil {
 		return s.onGetByUserID(ctx, userID, sysCode)
 	}
@@ -209,7 +210,7 @@ func (s *stubExtSysUserRepo) DeleteSysUser(ctx context.Context, userID, sysCode 
 	return nil
 }
 
-func (s *stubExtSysUserRepo) ListSysUsersByUserID(ctx context.Context, userID string) ([]extSysUserDB.SysUser, error) {
+func (s *stubExtSysUserRepo) ListSysUsersByUserID(ctx context.Context, userID string) ([]credential.BindingInfo, error) {
 	if s.onListByUserID != nil {
 		return s.onListByUserID(ctx, userID)
 	}
@@ -220,7 +221,7 @@ func (s *stubExtSysUserRepo) UpsertSysUser(ctx context.Context, userID, sysCode,
 	return nil
 }
 
-func (s *stubExtSysUserRepo) GetSysUserByUsername(ctx context.Context, username, sysCode string) (*extSysUserDB.SysUser, error) {
+func (s *stubExtSysUserRepo) GetSysUserByUsername(ctx context.Context, username, sysCode string) (*credential.BindingInfo, error) {
 	return nil, nil
 }
 
@@ -231,7 +232,7 @@ func (s *stubExtSysUserRepo) UpdateVpnEnabled(ctx context.Context, userID, sysCo
 	return nil
 }
 
-var _ extSysUserDB.ExtUserRepoInterface = (*stubExtSysUserRepo)(nil)
+var _ any = (*stubExtSysUserRepo)(nil)
 
 // ---------- 邮件网关替身 ----------
 
@@ -280,6 +281,6 @@ func newTestService(t *testing.T) (*Service, *stubRecorder, *stubUserRepo, *stub
 	sessionRepo := &stubSessionRepo{}
 	extRepo := &stubExtSysUserRepo{}
 
-	svc := NewService(ServiceDeps{Recorder: recorder, MailSvc: mailSvc, UserRepo: userRepo, UserSessionRepo: sessionRepo, ExtSysUserRepo: extRepo, JWTSecret: "test-secret"})
+	svc := NewService(ServiceDeps{Recorder: recorder, MailSvc: mailSvc, UserRepo: userRepo, UserSessionRepo: sessionRepo, JWTSecret: "test-secret"})
 	return svc, recorder, userRepo, sessionRepo, extRepo, mailSvc, cacheRepo
 }

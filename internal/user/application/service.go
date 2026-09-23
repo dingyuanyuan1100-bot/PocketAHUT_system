@@ -5,7 +5,6 @@ import (
 	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/strutil"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 	userDB "github.com/domye/campus/storage/database/user"
 )
 
@@ -18,7 +17,6 @@ type ServiceDeps struct {
 	UserRepo           userDB.UserRepoInterface
 	UserSessionRepo    userDB.UserSessionRepoInterface
 	UserTaskConfigRepo userDB.UserTaskConfigRepoInterface
-	ExtSysUserRepo     extSysUserDB.ExtUserRepoInterface
 	JWTSecret          string
 }
 
@@ -29,7 +27,6 @@ type Service struct {
 	userRepo           userDB.UserRepoInterface
 	userSessionRepo    userDB.UserSessionRepoInterface
 	userTaskConfigRepo userDB.UserTaskConfigRepoInterface
-	extSysUserRepo     extSysUserDB.ExtUserRepoInterface
 	authTokenStore     authTokenStore
 	jwtSecret          string
 }
@@ -42,7 +39,6 @@ func NewService(deps ServiceDeps) *Service {
 		userRepo:           deps.UserRepo,
 		userSessionRepo:    deps.UserSessionRepo,
 		userTaskConfigRepo: deps.UserTaskConfigRepo,
-		extSysUserRepo:     deps.ExtSysUserRepo,
 		authTokenStore:     modelAuthTokenStore{userRepo: deps.UserRepo, sessionRepo: deps.UserSessionRepo},
 		jwtSecret:          deps.JWTSecret,
 	}

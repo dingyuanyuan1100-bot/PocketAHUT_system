@@ -2,60 +2,30 @@ package application
 
 import (
 	"context"
-	"github.com/domye/campus/pkg/dbutil"
 
 	"github.com/domye/campus/pkg/apperror"
-	userDB "github.com/domye/campus/storage/database/user"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
-// ---------- 系统绑定 ----------
+// ---------- 系统绑定（本地凭证模式） ----------
 
-// ListSysBinds returns all system bindings for the given user.
-func (s *Service) ListSysBinds(ctx context.Context, userID string) ([]userDB.SysUserVO, error) {
-	sysUsers, err := s.extSysUserRepo.ListSysUsersByUserID(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	vos := make([]userDB.SysUserVO, 0, len(sysUsers))
-	for _, su := range sysUsers {
-		vos = append(vos, userDB.SysUserVO{
-			UserID:      su.UserID,
-			SysCode:     su.SysCode,
-			Username:    su.Username,
-			VpnEnabled:  su.VpnEnabled,
-			CreatedAt:   su.CreatedAt,
-			LastLoginAt: su.LastLoginAt,
-		})
-	}
-	return vos, nil
+// ListSysBinds 返回用户绑定列表。
+// 服务端不再存储绑定记录，返回空列表（前端用本地凭证判断）。
+func (s *Service) ListSysBinds(_ context.Context, _ string) ([]struct{}, error) {
+	return []struct{}{}, nil
 }
 
-// DeleteSysBind removes a system binding.
-func (s *Service) DeleteSysBind(ctx context.Context, userID string, sysCode string) error {
-	if err := s.extSysUserRepo.DeleteSysUser(ctx, userID, sysCode); err != nil {
-		return apperror.WrapAppError(apperror.ErrCodeDBError, "解绑失败", err)
-	}
+// DeleteSysBind 解绑操作（前端负责清除本地凭证）。
+func (s *Service) DeleteSysBind(_ context.Context, _ string, _ string) error {
 	return nil
 }
 
-// CheckBindStatus returns an error if the user is not bound to the given system.
-func (s *Service) CheckBindStatus(ctx context.Context, userID, sysCode string) error {
-	_, err := s.extSysUserRepo.GetSysUserByUserID(ctx, userID, sysCode)
-	if err != nil {
-		if dbutil.IsNotFound(err) {
-			return apperror.NewAppError(apperror.ErrCodeNotBound, "未绑定")
-		}
-		return apperror.WrapAppError(apperror.ErrCodeDBError, "获取绑定状态失败", err)
-	}
+// CheckBindStatus 检查绑定状态。
+// 服务端不再存储绑定记录，始终返回已绑定（前端用本地凭证判断）。
+func (s *Service) CheckBindStatus(_ context.Context, _ string, _ string) error {
 	return nil
 }
 
-// ToggleVpnEnabled 切换教务系统 VPN 开关
-func (s *Service) ToggleVpnEnabled(ctx context.Context, userID string, enabled bool) error {
-	v := enabled
-	if err := s.extSysUserRepo.UpdateVpnEnabled(ctx, userID, extSysUserCache.JwxtSysCode, &v); err != nil {
-		return apperror.WrapAppError(apperror.ErrCodeDBError, "切换失败", err)
-	}
-	return nil
+// ToggleVpnEnabled 切换教务系统 VPN 开关（已废弃，前端控制）。
+func (s *Service) ToggleVpnEnabled(_ context.Context, _ string, _ bool) error {
+	return apperror.NewAppError(apperror.ErrCodeInternal, "VPN 开关已移至前端控制")
 }

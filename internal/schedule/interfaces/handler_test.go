@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/domye/campus/config"
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/schedule/application"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/response"
@@ -18,6 +19,15 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
+
+// stubExtUserRepo 最小 DB 仓库替身。
+type stubExtUserRepo struct{}
+func (r *stubExtUserRepo) GetSysUserByUserID(_ context.Context, _, _ string) (*credential.BindingInfo, error) { return nil, nil }
+func (r *stubExtUserRepo) GetSysUserByUsername(_ context.Context, _, _ string) (*credential.BindingInfo, error) { return nil, nil }
+func (r *stubExtUserRepo) ListSysUsersByUserID(_ context.Context, _ string) ([]credential.BindingInfo, error) { return nil, nil }
+func (r *stubExtUserRepo) UpsertSysUser(_ context.Context, _, _, _, _ string) error { return nil }
+func (r *stubExtUserRepo) DeleteSysUser(_ context.Context, _, _ string) error { return nil }
+func (r *stubExtUserRepo) UpdateVpnEnabled(_ context.Context, _, _ string, _ *bool) error { return nil }
 
 // TestMain 初始化配置：Auth/APIRateLimit 中间件依赖 config.GetConfig()。
 func TestMain(m *testing.M) {
@@ -264,8 +274,8 @@ func TestScheduleUpsertElectricityTask(t *testing.T) {
 	})
 
 	t.Run("启用但未绑定邮箱返回 400", func(t *testing.T) {
-		userRepo := &stubUserRepo{email: nil} // 未绑定
-		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(userRepo, nil, nil, nil)), http.MethodPut, "/user/tasks/electricity", electricityBody, "42")
+		_ = &stubUserRepo{email: nil} // 未绑定
+		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(&stubUserRepo{}, nil, nil, nil)), http.MethodPut, "/user/tasks/electricity", electricityBody, "42")
 		resp := scheduleDecode(t, w)
 		require.Equal(t, 400, resp.Code)
 		require.Equal(t, "请先绑定邮箱", resp.Message)
@@ -273,8 +283,8 @@ func TestScheduleUpsertElectricityTask(t *testing.T) {
 
 	t.Run("启用且已绑定邮箱保存成功", func(t *testing.T) {
 		email := "a@b.com"
-		userRepo := &stubUserRepo{email: &email}
-		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(userRepo, nil, &stubElecRepo{}, nil)), http.MethodPut, "/user/tasks/electricity", electricityBody, "42")
+		_ = &stubUserRepo{email: &email}
+		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(&stubUserRepo{}, nil, &stubElecRepo{}, nil)), http.MethodPut, "/user/tasks/electricity", electricityBody, "42")
 		resp := scheduleDecode(t, w)
 		require.Equal(t, 200, resp.Code)
 	})
@@ -306,8 +316,8 @@ func TestScheduleUpsertElectricityTask(t *testing.T) {
 
 func TestScheduleUpsertGradeTask(t *testing.T) {
 	t.Run("启用但未绑定邮箱返回 400", func(t *testing.T) {
-		userRepo := &stubUserRepo{email: nil}
-		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(userRepo, nil, nil, nil)), http.MethodPut, "/user/tasks/grade", gradeBody, "42")
+		_ = &stubUserRepo{email: nil}
+		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(&stubUserRepo{}, nil, nil, nil)), http.MethodPut, "/user/tasks/grade", gradeBody, "42")
 		resp := scheduleDecode(t, w)
 		require.Equal(t, 400, resp.Code)
 		require.Equal(t, "请先绑定邮箱", resp.Message)
@@ -315,8 +325,8 @@ func TestScheduleUpsertGradeTask(t *testing.T) {
 
 	t.Run("启用且已绑定邮箱保存成功", func(t *testing.T) {
 		email := "a@b.com"
-		userRepo := &stubUserRepo{email: &email}
-		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(userRepo, nil, nil, &stubGradeRepo{})), http.MethodPut, "/user/tasks/grade", gradeBody, "42")
+		_ = &stubUserRepo{email: &email}
+		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(&stubUserRepo{}, nil, nil, &stubGradeRepo{})), http.MethodPut, "/user/tasks/grade", gradeBody, "42")
 		resp := scheduleDecode(t, w)
 		require.Equal(t, 200, resp.Code)
 	})

@@ -11,8 +11,7 @@ import (
 	"github.com/domye/campus/internal/shared/oplog"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/ttlcache"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
+	
 	"github.com/stretchr/testify/require"
 )
 
@@ -131,12 +130,7 @@ func TestJwxtAppToken_DifferentUsersIsolated(t *testing.T) {
 
 // newJwxtAppService 构造带 VPN 绑定与 jwxtapp 通道的 Service。
 func newJwxtAppService(t *testing.T, vpn *stubVpnSessionManager, adapter *stubVpnAppAdapter) *Service {
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.VpnCasSysCode,
-		Username: "vpn1", Password: encryptPwd(t, "vpnpass"),
-	})
-	return NewService(&stubJwxtGateway{}, vpn, nil, adapter, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
+	return NewService(&stubJwxtGateway{}, vpn, nil, adapter, credential.NewResolver(&stubExtUserRepo{}), newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
 }
 
 // TestQueryJwxtAppGrade 学期成绩 JSON 直取。
@@ -180,7 +174,7 @@ func TestQueryJwxtAppGrade_UpstreamCode(t *testing.T) {
 
 // TestQueryJwxtAppGrade_NotEnabled vpnSession 为 nil（直连模式）时 jwxtapp 通道报错。
 func TestQueryJwxtAppGrade_NotEnabled(t *testing.T) {
-	svc := newDirectService(&stubJwxtGateway{}, newStubExtUserRepo(), newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newDirectService(&stubJwxtGateway{}, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
 	_, err := svc.QueryJwxtAppGrade(testCtx(appJwxtCreds()), "u1", "2026-2027-1")
 	require.Error(t, err)
 }

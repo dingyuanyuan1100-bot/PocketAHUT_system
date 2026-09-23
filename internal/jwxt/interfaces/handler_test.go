@@ -18,7 +18,6 @@ import (
 	"github.com/domye/campus/internal/shared/oplog"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/middleware"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
 	"github.com/gin-gonic/gin"
@@ -158,25 +157,25 @@ var _ vpncasApp.VpnSessionManager = (*stubVpnSessionManager)(nil)
 
 // stubExtUserRepo 按 (userID, sysCode) 存储绑定记录的内存替身。
 type stubExtUserRepo struct {
-	byUserID map[string]*extSysUserDB.SysUser
+	byUserID map[string]*credential.BindingInfo
 }
 
 func newStubExtUserRepo() *stubExtUserRepo {
-	return &stubExtUserRepo{byUserID: make(map[string]*extSysUserDB.SysUser)}
+	return &stubExtUserRepo{byUserID: make(map[string]*credential.BindingInfo)}
 }
 
-func (r *stubExtUserRepo) add(user *extSysUserDB.SysUser) {
+func (r *stubExtUserRepo) add(user *credential.BindingInfo) {
 	r.byUserID[user.UserID+"|"+user.SysCode] = user
 }
 
-func (r *stubExtUserRepo) GetSysUserByUserID(_ context.Context, userID, sysCode string) (*extSysUserDB.SysUser, error) {
+func (r *stubExtUserRepo) GetSysUserByUserID(_ context.Context, userID, sysCode string) (*credential.BindingInfo, error) {
 	if u, ok := r.byUserID[userID+"|"+sysCode]; ok {
 		return u, nil
 	}
 	return nil, errors.New("not found")
 }
 
-func (r *stubExtUserRepo) GetSysUserByUsername(_ context.Context, username, sysCode string) (*extSysUserDB.SysUser, error) {
+func (r *stubExtUserRepo) GetSysUserByUsername(_ context.Context, username, sysCode string) (*credential.BindingInfo, error) {
 	return nil, errors.New("not found")
 }
 
@@ -186,13 +185,12 @@ func (r *stubExtUserRepo) UpsertSysUser(context.Context, string, string, string,
 
 func (r *stubExtUserRepo) DeleteSysUser(context.Context, string, string) error { return nil }
 
-func (r *stubExtUserRepo) ListSysUsersByUserID(context.Context, string) ([]extSysUserDB.SysUser, error) {
+func (r *stubExtUserRepo) ListSysUsersByUserID(context.Context, string) ([]credential.BindingInfo, error) {
 	return nil, nil
 }
 
 func (r *stubExtUserRepo) UpdateVpnEnabled(context.Context, string, string, *bool) error { return nil }
 
-var _ extSysUserDB.ExtUserRepoInterface = (*stubExtUserRepo)(nil)
 
 // ---------- SysCredentialRepoInterface 替身 ----------
 
@@ -359,9 +357,7 @@ func newJwxtHandler(gateway *stubJwxtGateway, repo *stubExtUserRepo, cache *stub
 // withJwxtBinding 在替身仓储中登记一条教务绑定记录（密码加密）。
 func withJwxtBinding(t *testing.T, repo *stubExtUserRepo, userID, account string) {
 	t.Helper()
-	enc, err := credential.EncryptSysPassword("pass123")
-	require.NoError(t, err)
-	repo.add(&extSysUserDB.SysUser{UserID: userID, SysCode: extSysUserCache.JwxtSysCode, Username: account, Password: enc})
+	repo.add(&credential.BindingInfo{UserID: userID, SysCode: extSysUserCache.JwxtSysCode, Username: account})
 }
 
 // ---------- 路由注册 ----------
@@ -679,9 +675,7 @@ func TestGetJwxtAppSchedule_ChannelDisabled(t *testing.T) {
 // withVpnBinding 在替身仓储中登记 VPN 绑定记录（jwxtapp 通道 resolveVpnByUserID 使用）。
 func withVpnBinding(t *testing.T, repo *stubExtUserRepo, userID, account string) {
 	t.Helper()
-	enc, err := credential.EncryptSysPassword("vpnpass")
-	require.NoError(t, err)
-	repo.add(&extSysUserDB.SysUser{UserID: userID, SysCode: extSysUserCache.VpnCasSysCode, Username: account, Password: enc})
+	repo.add(&credential.BindingInfo{UserID: userID, SysCode: extSysUserCache.VpnCasSysCode, Username: account})
 }
 
 // ---------- 实体课表查询（班级/教师/教室/课程） ----------

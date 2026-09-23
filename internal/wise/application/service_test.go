@@ -14,16 +14,15 @@ import (
 	"github.com/domye/campus/internal/vpncas/cas"
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/operationoutcome"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
+	
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	wiseCache "github.com/domye/campus/storage/redis/wise"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-var wiseTestCreds = credential.SystemCredsMap{"vpncas": {Account: "vpn_u", Password: "vpn_p"}}
+var wiseTestCreds = credential.SystemCredsMap{"vpncas": {Account: "vpn_u",}}
 
 func ctxWithCreds() context.Context {
 	return credential.WithSystemCredsMap(context.Background(), wiseTestCreds)
@@ -86,26 +85,24 @@ var _ cas.CASLoginer = (*stubCASLoginer)(nil)
 
 // stubExtUserRepo 外部系统用户仓库替身，仅使用 GetSysUserByUserID。
 type stubExtUserRepo struct {
-	user *extSysUserDB.SysUser
+	user *credential.BindingInfo
 	err  error
 }
 
-func (r *stubExtUserRepo) GetSysUserByUserID(context.Context, string, string) (*extSysUserDB.SysUser, error) {
+func (r *stubExtUserRepo) GetSysUserByUserID(context.Context, string, string) (*credential.BindingInfo, error) {
 	return r.user, r.err
 }
 func (r *stubExtUserRepo) DeleteSysUser(context.Context, string, string) error { return nil }
-func (r *stubExtUserRepo) ListSysUsersByUserID(context.Context, string) ([]extSysUserDB.SysUser, error) {
+func (r *stubExtUserRepo) ListSysUsersByUserID(context.Context, string) ([]credential.BindingInfo, error) {
 	return nil, nil
 }
 func (r *stubExtUserRepo) UpsertSysUser(context.Context, string, string, string, string) error {
 	return nil
 }
-func (r *stubExtUserRepo) GetSysUserByUsername(context.Context, string, string) (*extSysUserDB.SysUser, error) {
+func (r *stubExtUserRepo) GetSysUserByUsername(context.Context, string, string) (*credential.BindingInfo, error) {
 	return nil, nil
 }
 func (r *stubExtUserRepo) UpdateVpnEnabled(context.Context, string, string, *bool) error { return nil }
-
-var _ extSysUserDB.ExtUserRepoInterface = (*stubExtUserRepo)(nil)
 
 // stubSysCredRepo 凭证缓存仓库替身。
 type stubSysCredRepo struct {
@@ -226,10 +223,8 @@ func newTestService(t *testing.T, gw *stubWiseGateway, cache wiseCache.SessionCa
 // newTestServiceWithCred 允许注入凭证缓存替身，覆盖 resolveToken 的缓存异常分支。
 func newTestServiceWithCred(t *testing.T, gw *stubWiseGateway, cache wiseCache.SessionCacheRepoInterface, cred *stubSysCredRepo) *Service {
 	t.Helper()
-	enc, err := credential.EncryptSysPassword("pass1")
-	require.NoError(t, err)
 	resolver := credential.NewResolver(&stubExtUserRepo{
-		user: &extSysUserDB.SysUser{Username: "acc1", Password: enc},
+		user: &credential.BindingInfo{Username: "acc1"},
 	})
 	cas := &stubCASLoginer{
 		loginFunc: func(_ context.Context, _, _, _ string) (string, error) {
@@ -381,10 +376,8 @@ func TestScanDeviceLoginFailure(t *testing.T) {
 // newAuthIdentityService 构造被测服务：绑定校园账号 acc1，CAS 登录行为由 loginFunc 注入；返回共享的会话缓存和凭证缓存。
 func newAuthIdentityService(t *testing.T, loginFunc func(ctx context.Context, username, password, serviceURL string) (string, error)) (*Service, *stubSessionCache, *stubSysCredRepo) {
 	t.Helper()
-	enc, err := credential.EncryptSysPassword("pass1")
-	require.NoError(t, err)
 	resolver := credential.NewResolver(&stubExtUserRepo{
-		user: &extSysUserDB.SysUser{Username: "acc1", Password: enc},
+		user: &credential.BindingInfo{Username: "acc1"},
 	})
 	cache := newStubSessionCache()
 	sysCred := newStubSysCredRepo()
@@ -502,7 +495,7 @@ func TestScanDeviceReusesCachedSessionWithoutCASLogin(t *testing.T) {
 }
 
 func TestScanDeviceUnboundAccount(t *testing.T) {
-	resolver := credential.NewResolver(&stubExtUserRepo{err: dbutil.ErrNotFound})
+	resolver := credential.NewResolver(nil)
 	svc := NewService(&stubWiseGateway{}, newStubSessionCache(), newStubSysCredRepo(), &stubCASLoginer{}, resolver)
 
 	// 不注入凭证 → 无绑定 → NOT_BOUND
@@ -513,7 +506,7 @@ func TestScanDeviceUnboundAccount(t *testing.T) {
 }
 
 func TestScanDeviceCachedSessionDoesNotOutliveBinding(t *testing.T) {
-	resolver := credential.NewResolver(&stubExtUserRepo{err: dbutil.ErrNotFound})
+	resolver := credential.NewResolver(nil)
 	cache := newStubSessionCache()
 	cache.sessions["u1"] = newSession()
 	called := false
@@ -774,7 +767,7 @@ func TestCtrlOrderPortEffectUnknown(t *testing.T) {
 
 // TestCtrlOrderPortCachedSessionDoesNotOutliveBinding 回归：解绑智慧校园后旧 88wise session 不能继续控制设备。
 func TestCtrlOrderPortCachedSessionDoesNotOutliveBinding(t *testing.T) {
-	resolver := credential.NewResolver(&stubExtUserRepo{err: dbutil.ErrNotFound})
+	resolver := credential.NewResolver(nil)
 	cache := newStubSessionCache()
 	cache.sessions["u1"] = newSession()
 	called := false

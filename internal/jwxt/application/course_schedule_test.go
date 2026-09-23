@@ -4,8 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
+	
 	"github.com/stretchr/testify/require"
 )
 
@@ -18,12 +17,7 @@ const tableHTML = `<table id="kbtable">
 
 func newTestService(t *testing.T, g *stubJwxtGateway) *Service {
 	t.Helper()
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	return newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{})
+	return newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
 }
 
 // TestGetJwxtMySchedule 课表请求透传（BuildJwxtURL 回归：xskb/xskb_list.do 无前导 / 拼出 /jsxsd/xskb/xskb_list.do）。

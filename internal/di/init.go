@@ -39,7 +39,7 @@ func Init(in *Input, modules ...Module) (*Result, error) {
 		binders:       make(map[string]userDomain.SystemBinder),
 	}
 	// 凭证解析器是内核原语（无模块归属），在遍历模块前就绪。
-	ctx.CredResolver = credential.NewResolver(repos.ExtSysUser)
+	ctx.CredResolver = credential.NewResolver(nil)
 
 	// Build all modules
 	var registrants []router.Registrant

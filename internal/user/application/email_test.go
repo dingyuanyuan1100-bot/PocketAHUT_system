@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 )
 
+
 func TestBindEmailSuccess(t *testing.T) {
 	svc, _, userRepo, _, _, _, kvRepo := newTestService(t)
 	storeEmailCode(t, kvRepo, "new@example.com", "123456")
@@ -109,6 +110,6 @@ func TestRequestPasswordResetDBError(t *testing.T) {
 
 func TestRequestPasswordResetMailSvcNil(t *testing.T) {
 	// mailSvc 为 nil 时记录错误日志并返回 nil，不崩溃
-	svc := NewService(ServiceDeps{Recorder: &stubRecorder{}, UserRepo: &stubUserRepo{}, UserSessionRepo: &stubSessionRepo{}, ExtSysUserRepo: &stubExtSysUserRepo{}, JWTSecret: "test-secret"})
+	svc := NewService(ServiceDeps{Recorder: &stubRecorder{}, UserRepo: &stubUserRepo{}, UserSessionRepo: &stubSessionRepo{}, JWTSecret: "test-secret"})
 	require.NoError(t, svc.RequestPasswordReset(context.Background(), "user@example.com"))
 }

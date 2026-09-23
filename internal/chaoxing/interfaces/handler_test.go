@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"github.com/domye/campus/pkg/dbutil"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -16,10 +17,9 @@ import (
 	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/response"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
+	
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -27,7 +27,7 @@ import (
 
 func setChaoxingCreds(c *gin.Context) {
 	ctx := credential.WithSystemCredsMap(c.Request.Context(), credential.SystemCredsMap{
-		"chaoxing": {Account: "stu", Password: "secret"},
+		"chaoxing": {Account: "stu",},
 	})
 	c.Request = c.Request.WithContext(ctx)
 }
@@ -80,26 +80,24 @@ var _ application.Gateway = (*stubChaoxingGateway)(nil)
 
 // stubExtUserRepo 外部系统用户仓库替身。
 type stubExtUserRepo struct {
-	user *extSysUserDB.SysUser
+	user *credential.BindingInfo
 	err  error
 }
 
-func (r *stubExtUserRepo) GetSysUserByUserID(context.Context, string, string) (*extSysUserDB.SysUser, error) {
+func (r *stubExtUserRepo) GetSysUserByUserID(context.Context, string, string) (*credential.BindingInfo, error) {
 	return r.user, r.err
 }
 func (r *stubExtUserRepo) DeleteSysUser(context.Context, string, string) error { return nil }
-func (r *stubExtUserRepo) ListSysUsersByUserID(context.Context, string) ([]extSysUserDB.SysUser, error) {
+func (r *stubExtUserRepo) ListSysUsersByUserID(context.Context, string) ([]credential.BindingInfo, error) {
 	return nil, nil
 }
 func (r *stubExtUserRepo) UpsertSysUser(context.Context, string, string, string, string) error {
 	return nil
 }
-func (r *stubExtUserRepo) GetSysUserByUsername(context.Context, string, string) (*extSysUserDB.SysUser, error) {
+func (r *stubExtUserRepo) GetSysUserByUsername(context.Context, string, string) (*credential.BindingInfo, error) {
 	return nil, nil
 }
 func (r *stubExtUserRepo) UpdateVpnEnabled(context.Context, string, string, *bool) error { return nil }
-
-var _ extSysUserDB.ExtUserRepoInterface = (*stubExtUserRepo)(nil)
 
 // stubSysCredRepo 有状态凭证仓库替身（key: userID|sysCode，token 为 JSON cookies）。
 type stubSysCredRepo struct {
@@ -143,21 +141,21 @@ func encryptPwd(t *testing.T, plain string) string {
 }
 
 // newChaoxingHandler 构造注入替身的 Handler；cred 非 nil 时预置学习通凭证。
-func newChaoxingHandler(gw application.Gateway, user *extSysUserDB.SysUser, userErr error, cred *stubSysCredRepo) *Handler {
+func newChaoxingHandler(gw application.Gateway, user *credential.BindingInfo, userErr error, cred *stubSysCredRepo) *Handler {
 	if cred == nil {
 		cred = newStubSysCredRepo()
 	}
-	return NewHandler(application.NewService(gw, cred, credential.NewResolver(&stubExtUserRepo{user: user, err: userErr}), oplog.NewRecorder()))
+	return NewHandler(application.NewService(gw, cred, credential.NewResolver(nil), oplog.NewRecorder()))
 }
 
 // boundUserWithCred 构造已绑定用户 + 已缓存凭证（key 为用户名|sysCode）。
-func boundUserWithCred(t *testing.T) (*extSysUserDB.SysUser, *stubSysCredRepo) {
+func boundUserWithCred(t *testing.T) (*credential.BindingInfo, *stubSysCredRepo) {
 	t.Helper()
 	cred := newStubSysCredRepo()
 	raw, err := json.Marshal(map[string]string{"cx_cookie": "v1"})
 	require.NoError(t, err)
 	cred.store["stu|"+extSysUserCache.ChaoxingSysCode] = &extSysUserCache.SysCredential{Token: string(raw)}
-	return &extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}, cred
+	return &credential.BindingInfo{Username: "stu",}, cred
 }
 
 // newGinContext 构造直接调用 handler 的 gin 上下文；userID 为空时不注入（模拟未认证）。
@@ -172,7 +170,7 @@ func newGinContext(t *testing.T, target, userID string) (*gin.Context, *httptest
 	return c, rec
 }
 
-var chaoxingTestCreds = credential.SystemCredsMap{"chaoxing": {Account: "stu", Password: "secret"}}
+var chaoxingTestCreds = credential.SystemCredsMap{"chaoxing": {Account: "stu",}}
 
 // newGinContextWithCreds 同 newGinContext 但额外注入子系统凭证。
 func newGinContextWithCreds(t *testing.T, target, userID string) (*gin.Context, *httptest.ResponseRecorder) {

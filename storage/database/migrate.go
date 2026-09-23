@@ -10,7 +10,6 @@ import (
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	commentDB "github.com/domye/campus/storage/database/comment"
 	dormDB "github.com/domye/campus/storage/database/dorm"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 	logDB "github.com/domye/campus/storage/database/log"
 	notificationDB "github.com/domye/campus/storage/database/notification"
 	perfmetricsdb "github.com/domye/campus/storage/database/perf_metrics"
@@ -73,7 +72,6 @@ func InitDB(opts InitOptions) (*gorm.DB, error) {
 var migrateModels = []any{
 	&userDB.User{},
 	&userDB.UserSession{},
-	&extSysUserDB.SysUser{},
 	&dormDB.DormBinding{},
 	&logDB.LoginLog{},
 	&logDB.OperationLog{},

@@ -18,35 +18,35 @@ func newEmptyCoordinator(t *testing.T) *BindCoordinator {
 
 func TestBindCoordinatorUnsupportedSysCode(t *testing.T) {
 	c := newEmptyCoordinator(t)
-	_, appErr := c.Bind(context.Background(), "5", &domain.BindRequest{SysCode: "unknown", Account: "a", Password: "p"})
+	_, appErr := c.Bind(context.Background(), "5", &domain.BindRequest{SysCode: "unknown", Account: "a",})
 	require.NotNil(t, appErr)
 	require.Equal(t, apperror.ErrCodeInvalidParam, appErr.Code)
 }
 
 func TestBindCoordinatorDormNotInitialized(t *testing.T) {
 	c := newEmptyCoordinator(t)
-	_, appErr := c.Bind(context.Background(), "5", &domain.BindRequest{SysCode: "dorm", Account: "a", Password: "p"})
+	_, appErr := c.Bind(context.Background(), "5", &domain.BindRequest{SysCode: "dorm", Account: "a",})
 	require.NotNil(t, appErr)
 	require.Equal(t, apperror.ErrCodeInvalidParam, appErr.Code)
 }
 
 func TestBindCoordinatorChaoxingNotInitialized(t *testing.T) {
 	c := newEmptyCoordinator(t)
-	_, appErr := c.Bind(context.Background(), "5", &domain.BindRequest{SysCode: "chaoxing", Account: "a", Password: "p"})
+	_, appErr := c.Bind(context.Background(), "5", &domain.BindRequest{SysCode: "chaoxing", Account: "a",})
 	require.NotNil(t, appErr)
 	require.Equal(t, apperror.ErrCodeInvalidParam, appErr.Code)
 }
 
 func TestBindCoordinatorJwxtNotInitialized(t *testing.T) {
 	c := newEmptyCoordinator(t)
-	_, appErr := c.Bind(context.Background(), "5", &domain.BindRequest{SysCode: "jwxt", Account: "a", Password: "p"})
+	_, appErr := c.Bind(context.Background(), "5", &domain.BindRequest{SysCode: "jwxt", Account: "a",})
 	require.NotNil(t, appErr)
 	require.Equal(t, apperror.ErrCodeInvalidParam, appErr.Code)
 }
 
 func TestBindCoordinatorVpnCasNotInitialized(t *testing.T) {
 	c := newEmptyCoordinator(t)
-	_, appErr := c.Bind(context.Background(), "5", &domain.BindRequest{SysCode: "vpncas", Account: "a", Password: "p"})
+	_, appErr := c.Bind(context.Background(), "5", &domain.BindRequest{SysCode: "vpncas", Account: "a",})
 	require.NotNil(t, appErr)
 	require.Equal(t, apperror.ErrCodeInvalidParam, appErr.Code)
 }
