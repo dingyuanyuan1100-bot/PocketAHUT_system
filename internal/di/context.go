@@ -43,17 +43,11 @@ type Context struct {
 
 // ProvideBinder 登记子系统的绑定能力。各业务模块在 Register 中调用。
 func (c *Context) ProvideBinder(sysCode string, binder domain.SystemBinder) {
-	if c.binders == nil {
-		c.binders = make(map[string]domain.SystemBinder)
-	}
 	c.binders[sysCode] = binder
 }
 
 // Binder 返回指定子系统的绑定能力，未登记时返回 nil。
 func (c *Context) Binder(sysCode string) domain.SystemBinder {
-	if c.binders == nil {
-		return nil
-	}
 	return c.binders[sysCode]
 }
 
@@ -61,7 +55,7 @@ func (c *Context) Binder(sysCode string) domain.SystemBinder {
 func (c *Context) RequiredBinders(sysCodes ...string) {
 	for _, code := range sysCodes {
 		if c.Binder(code) == nil {
-		panic(fmt.Sprintf("子系统 %q 的绑定能力未登记，模块顺序是否正确？", code))
+			panic(fmt.Sprintf("子系统 %q 的绑定能力未登记，模块顺序是否正确？", code))
 		}
 	}
 }

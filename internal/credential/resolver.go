@@ -7,12 +7,11 @@ import "context"
 type Resolver struct{}
 
 // NewResolver 创建凭证解析器。
-func NewResolver(_ any) *Resolver {
+func NewResolver() *Resolver {
 	return &Resolver{}
 }
 
-// ResolveByUserID 从 context 提取指定子系统的凭证。
-func (r *Resolver) ResolveByUserID(ctx context.Context, _, sysCode, notBoundMsg string) (account, password string, err error) {
+func (r *Resolver) resolveFromContext(ctx context.Context, _, sysCode, notBoundMsg string) (account, password string, err error) {
 	creds := SystemCredsFromContext(ctx, sysCode)
 	if creds == nil {
 		return "", "", errNotBound(notBoundMsg)
@@ -20,13 +19,14 @@ func (r *Resolver) ResolveByUserID(ctx context.Context, _, sysCode, notBoundMsg 
 	return creds.Account, creds.Password, nil
 }
 
+// ResolveByUserID 从 context 提取指定子系统的凭证。
+func (r *Resolver) ResolveByUserID(ctx context.Context, id, sysCode, notBoundMsg string) (string, string, error) {
+	return r.resolveFromContext(ctx, id, sysCode, notBoundMsg)
+}
+
 // ResolveByUsername 从 context 提取指定子系统的凭证。
-func (r *Resolver) ResolveByUsername(ctx context.Context, _, sysCode, notBoundMsg string) (account, password string, err error) {
-	creds := SystemCredsFromContext(ctx, sysCode)
-	if creds == nil {
-		return "", "", errNotBound(notBoundMsg)
-	}
-	return creds.Account, creds.Password, nil
+func (r *Resolver) ResolveByUsername(ctx context.Context, username, sysCode, notBoundMsg string) (string, string, error) {
+	return r.resolveFromContext(ctx, username, sysCode, notBoundMsg)
 }
 
 // RequireBinding 检查 context 中是否存在指定子系统的凭证。

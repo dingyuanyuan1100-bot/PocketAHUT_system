@@ -138,7 +138,7 @@ func newChaoxingHandler(gw application.Gateway, user *credential.BindingInfo, us
 	if cred == nil {
 		cred = newStubSysCredRepo()
 	}
-	return NewHandler(application.NewService(gw, cred, credential.NewResolver(nil), oplog.NewRecorder()))
+	return NewHandler(application.NewService(gw, cred, credential.NewResolver(), oplog.NewRecorder()))
 }
 
 // boundUserWithCred 构造已绑定用户 + 已缓存凭证（key 为用户名|sysCode）。

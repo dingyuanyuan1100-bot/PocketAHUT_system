@@ -143,7 +143,7 @@ func newElectricityClient(t *testing.T, srv *httptest.Server, store extSysUserCa
 		cas:        casLoginer,
 	}
 	c.sys = credential.NewBoundSystem(credential.BoundSystemOptions{
-		Resolver:    credential.NewResolver(nil),
+		Resolver:    credential.NewResolver(),
 		Tokens:      extSysUserCache.TokenRepo{Inner: store},
 		SysCode:     extSysUserCache.ElectricitySysCode,
 		NotBoundMsg: "请先绑定智慧校园账号",

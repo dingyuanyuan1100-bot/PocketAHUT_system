@@ -24,7 +24,7 @@ var _ session.TokenCredentialRepo = (*memTokenRepo)(nil)
 
 func newBoundSystem(tokens *memTokenRepo, login credential.LoginFunc) *credential.BoundSystem {
 	return credential.NewBoundSystem(credential.BoundSystemOptions{
-		Resolver:    credential.NewResolver(nil),
+		Resolver:    credential.NewResolver(),
 		Tokens:      tokens,
 		SysCode:     "sys",
 		NotBoundMsg: "未绑定",
@@ -110,7 +110,7 @@ func TestBoundSystem_AuthSysCodeDrivesAuthority(t *testing.T) {
 	tokens := &memTokenRepo{tokens: map[string]string{}}
 	calls := 0
 	sys := credential.NewBoundSystem(credential.BoundSystemOptions{
-		Resolver:    credential.NewResolver(nil),
+		Resolver:    credential.NewResolver(),
 		Tokens:      tokens,
 		SysCode:     "electricity",
 		NotBoundMsg: "请先绑定智慧校园账号",

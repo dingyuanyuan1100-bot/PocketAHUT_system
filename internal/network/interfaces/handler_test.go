@@ -157,7 +157,7 @@ func boundUser(t *testing.T) *credential.BindingInfo {
 
 // newHandler 构造注入替身的 Handler。
 func newHandler(user *credential.BindingInfo, userErr error, drcom func(method, path string, q url.Values) ([]byte, error)) *Handler {
-	return NewHandler(application.NewService(&stubVpnSessMgr{drcomFunc: drcom}, credential.NewResolver(nil), &stubSysCredRepo{}))
+	return NewHandler(application.NewService(&stubVpnSessMgr{drcomFunc: drcom}, credential.NewResolver(), &stubSysCredRepo{}))
 }
 
 // newGinContext 构造直接调用 handler 的 gin 上下文（注入 userID）。

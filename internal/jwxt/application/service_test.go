@@ -290,7 +290,7 @@ var _ jwxtCache.JwxtCacheRepoInterface = (*stubJwxtCache)(nil)
 
 // newDirectService 构造直连模式 Service（vpnSession=nil）。
 func newDirectService(g *stubJwxtGateway, repo *stubExtUserRepo, cred *stubSysCredRepo, cache *stubJwxtCache) *Service {
-	return NewService(g, nil, nil, nil, credential.NewResolver(nil), cred, cache, false, oplog.NewRecorder())
+	return NewService(g, nil, nil, nil, credential.NewResolver(), cred, cache, false, oplog.NewRecorder())
 }
 
 // testCtx 返回注入了凭证的 context。
@@ -365,7 +365,7 @@ func TestJwxtRequest_VpnEnabledDispatch(t *testing.T) {
 	g := &stubJwxtGateway{}
 	vpn := &stubVpnSessionManager{}
 	// VPN 绑定：VPN 记录的 Username 需与教务账号一致（resolveVPNCreds 按教务账号查询）
-	svc := NewService(g, vpn, NewJwxtAdapter(vpn), nil, credential.NewResolver(nil), newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
+	svc := NewService(g, vpn, NewJwxtAdapter(vpn), nil, credential.NewResolver(), newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
 
 	body, err := svc.JwxtRequest(testCtx(jwxtAndVpnCreds("20260001", "pass", "20260001", "vpnpass")), "u1", "GET", "xskb/xskb_list.do", map[string]string{"xnxqid": "2026-2027-1"})
 	require.NoError(t, err)
@@ -383,7 +383,7 @@ func TestJwxtRequest_VpnEnabledDispatch(t *testing.T) {
 func TestJwxtRequest_ForceVpn(t *testing.T) {
 	g := &stubJwxtGateway{}
 	vpn := &stubVpnSessionManager{}
-	svc := NewService(g, vpn, NewJwxtAdapter(vpn), nil, credential.NewResolver(nil), newStubSysCredRepo(), &stubJwxtCache{}, true, oplog.NewRecorder())
+	svc := NewService(g, vpn, NewJwxtAdapter(vpn), nil, credential.NewResolver(), newStubSysCredRepo(), &stubJwxtCache{}, true, oplog.NewRecorder())
 
 	body, err := svc.JwxtRequest(testCtx(vpnCreds("vpn1", "vpnpass")), "u1", "GET", "dzqd/cjpmzmdy.do", map[string]string{"dyz": "0"})
 	require.NoError(t, err)
@@ -573,7 +573,7 @@ func TestJwxtDirectWithRetry_DoRequestError(t *testing.T) {
 func TestJwxtRequestViaVPNWithUser_ResolveVPNCreds(t *testing.T) {
 	g := &stubJwxtGateway{}
 	vpn := &stubVpnSessionManager{}
-	svc := NewService(g, vpn, NewJwxtAdapter(vpn), nil, credential.NewResolver(nil), newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
+	svc := NewService(g, vpn, NewJwxtAdapter(vpn), nil, credential.NewResolver(), newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
 
 	body, err := svc.JwxtRequest(testCtx(jwxtAndVpnCreds("20260001", "pass123", "20260001", "vpnpass")), "u1", "GET", "dzqd/cjpmzmdy.do", map[string]string{"dyz": "0"})
 	require.NoError(t, err)
@@ -588,7 +588,7 @@ func TestJwxtRequestViaVPNWithUser_ResolveVPNCreds(t *testing.T) {
 func TestJwxtRequestViaVPN_VpnNotBound(t *testing.T) {
 	g := &stubJwxtGateway{}
 	vpn := &stubVpnSessionManager{}
-	svc := NewService(g, vpn, nil, nil, credential.NewResolver(nil), newStubSysCredRepo(), &stubJwxtCache{}, true, oplog.NewRecorder())
+	svc := NewService(g, vpn, nil, nil, credential.NewResolver(), newStubSysCredRepo(), &stubJwxtCache{}, true, oplog.NewRecorder())
 
 	// 不注入 vpncas 凭证 → VPN 未绑定
 	_, err := svc.JwxtRequest(testCtx(jwxtCreds("20260001", "pass")), "u1", "GET", "xskb/xskb_list.do", nil)
@@ -603,7 +603,7 @@ func TestJwxtRequestViaVPN_ProxyError(t *testing.T) {
 	vpn := &stubVpnSessionManager{proxyFunc: func(vpncasApp.VpnProxyRequest) ([]byte, error) {
 		return nil, errors.New("vpn upstream error")
 	}}
-	svc := NewService(g, vpn, NewJwxtAdapter(vpn), nil, credential.NewResolver(nil), newStubSysCredRepo(), &stubJwxtCache{}, true, oplog.NewRecorder())
+	svc := NewService(g, vpn, NewJwxtAdapter(vpn), nil, credential.NewResolver(), newStubSysCredRepo(), &stubJwxtCache{}, true, oplog.NewRecorder())
 
 	_, err := svc.JwxtRequest(testCtx(jwxtAndVpnCreds("20260001", "pass", "20260001", "vpnpass")), "u1", "GET", "xskb/xskb_list.do", nil)
 	require.EqualError(t, err, "vpn upstream error")
@@ -621,7 +621,7 @@ func TestJwxtRequestViaVPN_FormFallbackPrefersJwxtCreds(t *testing.T) {
 		return []byte("<html>xskb</html>"), nil
 	}}
 	svc := NewService(&stubJwxtGateway{}, vpn, NewJwxtAdapter(vpn), nil,
-		credential.NewResolver(nil), newStubSysCredRepo(), &stubJwxtCache{}, true, oplog.NewRecorder())
+		credential.NewResolver(), newStubSysCredRepo(), &stubJwxtCache{}, true, oplog.NewRecorder())
 
 	body, err := svc.JwxtRequest(testCtx(jwxtAndVpnCreds("20260001", "jwxtpass", "20260001", "vpnpass")), "u1", "GET", "xskb/xskb_list.do", nil)
 	require.NoError(t, err)
@@ -639,7 +639,7 @@ func TestJwxtRequestViaVPN_FormFallbackUsesVpnCredsWhenJwxtUnbound(t *testing.T)
 		return []byte("<html>xskb</html>"), nil
 	}}
 	svc := NewService(&stubJwxtGateway{}, vpn, NewJwxtAdapter(vpn), nil,
-		credential.NewResolver(nil), newStubSysCredRepo(), &stubJwxtCache{}, true, oplog.NewRecorder())
+		credential.NewResolver(), newStubSysCredRepo(), &stubJwxtCache{}, true, oplog.NewRecorder())
 
 	// 不注入 jwxt 凭证 → 纯智慧校园绑定，表单回退用 vpncas 账密
 	body, err := svc.JwxtRequest(testCtx(vpnCreds("20260001", "vpnpass")), "u1", "GET", "xskb/xskb_list.do", nil)

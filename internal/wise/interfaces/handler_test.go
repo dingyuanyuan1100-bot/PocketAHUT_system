@@ -141,7 +141,7 @@ func (s *stubUserRepo) GetSysUserByUserID(context.Context, string, string) (*cre
 
 // newTestRouter 构造完整路由链（含 APIRateLimit + Auth 中间件），返回 engine 与替身。
 func newTestRouter(gw *stubGateway, cache *stubCache, cred *stubCredRepo) *gin.Engine {
-	svc := application.NewService(gw, cache, cred, nil, credential.NewResolver(&stubUserRepo{}))
+	svc := application.NewService(gw, cache, cred, nil, credential.NewResolver())
 	engine := gin.New()
 	engine.Use(middleware.SystemCredsMiddleware())
 	RegisterRoutes(NewHandler(svc))(engine)

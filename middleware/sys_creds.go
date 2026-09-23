@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/credential"
@@ -38,9 +39,11 @@ func SystemCredsMiddleware() gin.HandlerFunc {
 // tryDecryptOrParse 尝试解密（加密传输）或直接 base64 解码（明文传输）。
 func tryDecryptOrParse(header, authHeader string) credential.SystemCredsMap {
 	if token := extractBearerToken(authHeader); token != "" {
-		if plaintext, err := decryptPayload(header, token); err == nil {
-			return parseCredsJSON(plaintext)
+		plaintext, err := decryptPayload(header, token)
+		if err != nil {
+			return nil // 解密失败，不 fallback 到明文
 		}
+		return parseCredsJSON(plaintext)
 	}
 	return parseSystemCreds(header)
 }
@@ -78,9 +81,17 @@ func filterCreds(credsMap credential.SystemCredsMap) credential.SystemCredsMap {
 
 // ==================== 传输加密解密 ====================
 
+var transportKeyCache sync.Map
+
 func deriveTransportKey(token string) []byte {
 	salt := config.GetConfig().Auth.CredsEncryptionKey
-	return pbkdf2.Key([]byte(token), []byte(salt), 100000, 32, sha256.New)
+	cacheKey := token + ":" + salt
+	if cached, ok := transportKeyCache.Load(cacheKey); ok {
+		return cached.([]byte)
+	}
+	key := pbkdf2.Key([]byte(token), []byte(salt), 100000, 32, sha256.New)
+	transportKeyCache.Store(cacheKey, key)
+	return key
 }
 
 func decryptPayload(header, accessToken string) (string, error) {

@@ -157,7 +157,7 @@ var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 
 // newNetworkService 构造校园网服务（使用真实 NewService 覆盖构造路径）。
 func newNetworkService(user *credential.BindingInfo, userErr error, drcom func(method, path string, q url.Values) ([]byte, error)) *Service {
-	return NewService(&stubVpnSessMgr{drcomFunc: drcom}, credential.NewResolver(nil), &stubSysCredRepo{})
+	return NewService(&stubVpnSessMgr{drcomFunc: drcom}, credential.NewResolver(), &stubSysCredRepo{})
 }
 
 // ---------- resolveVpnCreds ----------

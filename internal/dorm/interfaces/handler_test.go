@@ -219,7 +219,7 @@ func assertSuccess(t *testing.T, w *httptest.ResponseRecorder) {
 
 // newTestHandler 构造被测 Handler。
 func newTestHandler(gw *stubDormGateway, repo *stubDormRepo, extRepo *stubExtSysUserRepo) *Handler {
-	svc := dormApp.NewService(config.GetConfig(), gw, &stubRecorder{}, repo, credential.NewResolver(nil), &stubSysCredRepo{})
+	svc := dormApp.NewService(config.GetConfig(), gw, &stubRecorder{}, repo, credential.NewResolver(), &stubSysCredRepo{})
 	return NewHandler(svc)
 }
 

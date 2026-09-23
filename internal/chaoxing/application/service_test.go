@@ -144,7 +144,7 @@ var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 // ---------- Helpers ----------
 
 func newChaoxingService(gw Gateway, userRepo *stubExtUserRepo, credRepo *stubSysCredRepo) *Service {
-	return NewService(gw, credRepo, credential.NewResolver(nil), oplog.NewRecorder())
+	return NewService(gw, credRepo, credential.NewResolver(), oplog.NewRecorder())
 }
 
 func boundChaoxingUser(t *testing.T) *credential.BindingInfo {

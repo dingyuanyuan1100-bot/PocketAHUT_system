@@ -223,9 +223,7 @@ func newTestService(t *testing.T, gw *stubWiseGateway, cache wiseCache.SessionCa
 // newTestServiceWithCred 允许注入凭证缓存替身，覆盖 resolveToken 的缓存异常分支。
 func newTestServiceWithCred(t *testing.T, gw *stubWiseGateway, cache wiseCache.SessionCacheRepoInterface, cred *stubSysCredRepo) *Service {
 	t.Helper()
-	resolver := credential.NewResolver(&stubExtUserRepo{
-		user: &credential.BindingInfo{Username: "acc1"},
-	})
+resolver := credential.NewResolver()
 	cas := &stubCASLoginer{
 		loginFunc: func(_ context.Context, _, _, _ string) (string, error) {
 			return "cas-token", nil
@@ -376,9 +374,7 @@ func TestScanDeviceLoginFailure(t *testing.T) {
 // newAuthIdentityService 构造被测服务：绑定校园账号 acc1，CAS 登录行为由 loginFunc 注入；返回共享的会话缓存和凭证缓存。
 func newAuthIdentityService(t *testing.T, loginFunc func(ctx context.Context, username, password, serviceURL string) (string, error)) (*Service, *stubSessionCache, *stubSysCredRepo) {
 	t.Helper()
-	resolver := credential.NewResolver(&stubExtUserRepo{
-		user: &credential.BindingInfo{Username: "acc1"},
-	})
+resolver := credential.NewResolver()
 	cache := newStubSessionCache()
 	sysCred := newStubSysCredRepo()
 	return NewService(&stubWiseGateway{}, cache, sysCred, &stubCASLoginer{loginFunc: loginFunc}, resolver), cache, sysCred
@@ -495,7 +491,7 @@ func TestScanDeviceReusesCachedSessionWithoutCASLogin(t *testing.T) {
 }
 
 func TestScanDeviceUnboundAccount(t *testing.T) {
-	resolver := credential.NewResolver(nil)
+	resolver := credential.NewResolver()
 	svc := NewService(&stubWiseGateway{}, newStubSessionCache(), newStubSysCredRepo(), &stubCASLoginer{}, resolver)
 
 	// 不注入凭证 → 无绑定 → NOT_BOUND
@@ -506,7 +502,7 @@ func TestScanDeviceUnboundAccount(t *testing.T) {
 }
 
 func TestScanDeviceCachedSessionDoesNotOutliveBinding(t *testing.T) {
-	resolver := credential.NewResolver(nil)
+	resolver := credential.NewResolver()
 	cache := newStubSessionCache()
 	cache.sessions["u1"] = newSession()
 	called := false
@@ -767,7 +763,7 @@ func TestCtrlOrderPortEffectUnknown(t *testing.T) {
 
 // TestCtrlOrderPortCachedSessionDoesNotOutliveBinding 回归：解绑智慧校园后旧 88wise session 不能继续控制设备。
 func TestCtrlOrderPortCachedSessionDoesNotOutliveBinding(t *testing.T) {
-	resolver := credential.NewResolver(nil)
+	resolver := credential.NewResolver()
 	cache := newStubSessionCache()
 	cache.sessions["u1"] = newSession()
 	called := false
