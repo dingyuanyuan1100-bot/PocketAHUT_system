@@ -45,6 +45,9 @@ type AuthConfig struct {
 	JWTSecret          string `toml:"jwt_secret"`
 	AdminSecret        string `toml:"admin_secret"`
 	CredsEncryptionKey string `toml:"creds_encryption_key"`
+	// RSAPrivateKey PEM 编码的 RSA 私钥，用于解密前端传来的凭证。
+	// 留空则自动生成（开发环境，重启后密钥丢失）。
+	RSAPrivateKey string `toml:"rsa_private_key"`
 }
 
 type DormConfig struct {
