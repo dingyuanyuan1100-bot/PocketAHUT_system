@@ -2,7 +2,6 @@ package interfaces
 
 import (
 	"github.com/domye/campus/pkg/dbutil"
-	"github.com/domye/campus/internal/credential"
 	"context"
 	"encoding/json"
 	"errors"
@@ -30,15 +29,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-// stubExtUserRepo 最小 DB 仓库替身。
-type stubExtUserRepo struct{}
-func (r *stubExtUserRepo) GetSysUserByUserID(_ context.Context, _, _ string) (*credential.BindingInfo, error) { return nil, nil }
-func (r *stubExtUserRepo) GetSysUserByUsername(_ context.Context, _, _ string) (*credential.BindingInfo, error) { return nil, nil }
-func (r *stubExtUserRepo) ListSysUsersByUserID(_ context.Context, _ string) ([]credential.BindingInfo, error) { return nil, nil }
-func (r *stubExtUserRepo) UpsertSysUser(_ context.Context, _, _, _, _ string) error { return nil }
-func (r *stubExtUserRepo) DeleteSysUser(_ context.Context, _, _ string) error { return nil }
-func (r *stubExtUserRepo) UpdateVpnEnabled(_ context.Context, _, _ string, _ *bool) error { return nil }
 
 // TestMain 初始化配置：RegisterRoutes 构造 Auth/限流中间件时依赖 config.GetConfig()。
 func TestMain(m *testing.M) {
@@ -196,50 +186,6 @@ func (s *stubSessionRepo) DeleteExpiredUserSessions(ctx context.Context, before 
 
 var _ userDB.UserSessionRepoInterface = (*stubSessionRepo)(nil)
 
-// stubExtSysUserRepo 可编程行为的外部系统绑定仓储替身。
-type stubExtSysUserRepo struct {
-	onGetByUserID  func(ctx context.Context, userID, sysCode string) (*credential.BindingInfo, error)
-	onDelete       func(ctx context.Context, userID, sysCode string) error
-	onListByUserID func(ctx context.Context, userID string) ([]credential.BindingInfo, error)
-	onUpdateVpn    func(ctx context.Context, userID, sysCode string, enabled *bool) error
-}
-
-func (s *stubExtSysUserRepo) GetSysUserByUserID(ctx context.Context, userID, sysCode string) (*credential.BindingInfo, error) {
-	if s.onGetByUserID != nil {
-		return s.onGetByUserID(ctx, userID, sysCode)
-	}
-	return nil, dbutil.ErrNotFound
-}
-
-func (s *stubExtSysUserRepo) DeleteSysUser(ctx context.Context, userID, sysCode string) error {
-	if s.onDelete != nil {
-		return s.onDelete(ctx, userID, sysCode)
-	}
-	return nil
-}
-
-func (s *stubExtSysUserRepo) ListSysUsersByUserID(ctx context.Context, userID string) ([]credential.BindingInfo, error) {
-	if s.onListByUserID != nil {
-		return s.onListByUserID(ctx, userID)
-	}
-	return nil, nil
-}
-
-func (s *stubExtSysUserRepo) UpsertSysUser(context.Context, string, string, string, string) error {
-	return nil
-}
-
-func (s *stubExtSysUserRepo) GetSysUserByUsername(context.Context, string, string) (*credential.BindingInfo, error) {
-	return nil, nil
-}
-
-func (s *stubExtSysUserRepo) UpdateVpnEnabled(ctx context.Context, userID, sysCode string, enabled *bool) error {
-	if s.onUpdateVpn != nil {
-		return s.onUpdateVpn(ctx, userID, sysCode, enabled)
-	}
-	return nil
-}
-
 // stubMailGateway 不真正发信的邮件网关替身。
 type stubMailGateway struct{}
 
@@ -278,7 +224,7 @@ func newTestHandler(t *testing.T) (*Handler, *stubUserRepo, *stubSessionRepo, *m
 	userRepo := &stubUserRepo{}
 	sessionRepo := &stubSessionRepo{}
 	svc := userApp.NewService(userApp.ServiceDeps{Recorder: &stubRecorder{}, MailSvc: mailSvc, UserRepo: userRepo, UserSessionRepo: sessionRepo, JWTSecret: "test-secret"})
-	handler := NewHandler(svc, mailSvc)
+	handler := NewHandler(svc, mailSvc, nil)
 	return handler, userRepo, sessionRepo, mailSvc, cacheRepo
 }
 
@@ -286,7 +232,7 @@ func newTestHandler(t *testing.T) (*Handler, *stubUserRepo, *stubSessionRepo, *m
 func newHandlerNoMail(t *testing.T) *Handler {
 	t.Helper()
 	svc := userApp.NewService(userApp.ServiceDeps{Recorder: &stubRecorder{}, UserRepo: &stubUserRepo{}, UserSessionRepo: &stubSessionRepo{}, JWTSecret: "test-secret"})
-	return NewHandler(svc, nil)
+	return NewHandler(svc, nil, nil)
 }
 
 // ---------- 测试辅助 ----------

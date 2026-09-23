@@ -45,17 +45,15 @@ type Service struct {
 	sessionCache wiseCache.SessionCacheRepoInterface
 	sysCredRepo  extSysUserCache.SysCredentialRepoInterface
 	casLoginer   cas.CASLoginer
-	credResolver *credential.Resolver
 }
 
 // NewService 创建 88wise 服务
-func NewService(client WiseGateway, sessionCache wiseCache.SessionCacheRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface, casLoginer cas.CASLoginer, credResolver *credential.Resolver) *Service {
+func NewService(client WiseGateway, sessionCache wiseCache.SessionCacheRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface, casLoginer cas.CASLoginer) *Service {
 	return &Service{
 		client:       client,
 		sessionCache: sessionCache,
 		sysCredRepo:  sysCredRepo,
 		casLoginer:   casLoginer,
-		credResolver: credResolver,
 	}
 }
 
@@ -68,8 +66,8 @@ type identity struct {
 }
 
 // resolveIdentity 解析用户绑定的校园账号与密码（不触发 CAS 登录）。
-func (s *Service) resolveIdentity(ctx context.Context, userID string) (*identity, *apperror.AppError) {
-	account, password, err := s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.VpnCasSysCode, "未绑定智慧校园账号")
+func (s *Service) resolveIdentity(ctx context.Context) (*identity, *apperror.AppError) {
+	account, password, err := credential.ResolveCreds(ctx, extSysUserCache.VpnCasSysCode, "未绑定智慧校园账号")
 	if err != nil {
 		return nil, apperror.AsAppError(err)
 	}
@@ -139,7 +137,7 @@ func (s *Service) ensureSession(ctx context.Context, userID, headerToken string)
 	if sess, err := s.getSession(ctx, userID); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取会话缓存失败", err)
 	} else if sess != nil {
-		if err := s.credResolver.RequireBinding(ctx, userID, extSysUserCache.VpnCasSysCode, "未绑定智慧校园账号"); err != nil {
+		if err := credential.RequireBinding(ctx, extSysUserCache.VpnCasSysCode, "未绑定智慧校园账号"); err != nil {
 			return nil, apperror.AsAppError(err)
 		}
 		return sess, nil
@@ -152,7 +150,7 @@ func (s *Service) ensureSession(ctx context.Context, userID, headerToken string)
 	if portal == "" {
 		return nil, apperror.NewAppError(apperror.ErrCodeBadRequest, "请先扫码建立会话")
 	}
-	id, appErr := s.resolveIdentity(ctx, userID)
+	id, appErr := s.resolveIdentity(ctx)
 	if appErr != nil {
 		return nil, appErr
 	}

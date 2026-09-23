@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/domye/campus/internal/credential"
 	dpaiDomain "github.com/domye/campus/internal/dpai/domain"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
@@ -23,25 +24,19 @@ type vpnSessionProvider interface {
 	SyncCookies(ctx context.Context, userID, vpnUser, vpnPass string, cookies map[string]string, host, scheme, path string) map[string]string
 }
 
-// credentialProvider VPNTransport 对绑定凭证解析的最小依赖面。
-type credentialProvider interface {
-	ResolveByUserID(ctx context.Context, userID, sysCode, notBoundMsg string) (account, password string, err error)
-}
-
 // VPNTransport 把 dpai 上游请求改写到智慧校园 VPN 隧道。
 // 从请求上下文取 userID → 解析凭证 → 建立 VPN 会话 → 重写 URL 并注入 cookies。
 // 安工小智恒经 VPN 访问；上下文缺失 userID 视为错误。
 // SSE 流式因不解析响应体而天然透传。
 // 并发安全：无共享可变状态；会话复用由 vpncas singleflight 保证。
 type VPNTransport struct {
-	base  http.RoundTripper
-	vpn   vpnSessionProvider
-	creds credentialProvider
+	base http.RoundTripper
+	vpn  vpnSessionProvider
 }
 
 // NewVPNTransport 构造 VPN 隧道传输层。
-func NewVPNTransport(base http.RoundTripper, vpn vpnSessionProvider, creds credentialProvider) *VPNTransport {
-	return &VPNTransport{base: base, vpn: vpn, creds: creds}
+func NewVPNTransport(base http.RoundTripper, vpn vpnSessionProvider) *VPNTransport {
+	return &VPNTransport{base: base, vpn: vpn}
 }
 
 // RoundTrip 实现 http.RoundTripper。
@@ -51,7 +46,7 @@ func (t *VPNTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, errors.New("缺少用户标识，无法建立智慧校园 VPN 隧道")
 	}
 	host := req.URL.Hostname()
-	account, password, err := t.creds.ResolveByUserID(req.Context(), userID, extSysUserCache.VpnCasSysCode, dpaiVPNNotBoundMsg)
+	account, password, err := credential.ResolveCreds(req.Context(), extSysUserCache.VpnCasSysCode, dpaiVPNNotBoundMsg)
 	if err != nil {
 		return nil, err
 	}

@@ -33,7 +33,7 @@ type ElectricityClient struct {
 }
 
 // NewElectricityClient 初始化电费系统客户端。
-func NewElectricityClient(transport *http.Transport, credStore extSysUserCache.SysCredentialRepoInterface, credResolver *credential.Resolver, casLoginer cas.CASLoginer, proxyURL string) *ElectricityClient {
+func NewElectricityClient(transport *http.Transport, credStore extSysUserCache.SysCredentialRepoInterface, casLoginer cas.CASLoginer, proxyURL string) *ElectricityClient {
 	httpClient := httputil.NewRestyClient(ElectricityBaseURL, transport, proxyURL, map[string]string{
 		"User-Agent":       UA,
 		"Accept":           "application/json, text/javascript, */*; q=0.01",
@@ -48,7 +48,6 @@ func NewElectricityClient(transport *http.Transport, credStore extSysUserCache.S
 	// 会话 cookie 以 JSON map 存于 sys_cred:<userID> 的 electricity 槽位；
 	// 授权来自智慧校园绑定，故 AuthSysCode 与缓存槽位分离。
 	c.sys = credential.NewBoundSystem(credential.BoundSystemOptions{
-		Resolver:    credResolver,
 		Tokens:      extSysUserCache.TokenRepo{Inner: credStore},
 		SysCode:     extSysUserCache.ElectricitySysCode,
 		NotBoundMsg: "请先绑定智慧校园账号",

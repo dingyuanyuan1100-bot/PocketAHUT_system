@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/schedule/application"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/response"
@@ -19,15 +18,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
-
-// stubExtUserRepo 最小 DB 仓库替身。
-type stubExtUserRepo struct{}
-func (r *stubExtUserRepo) GetSysUserByUserID(_ context.Context, _, _ string) (*credential.BindingInfo, error) { return nil, nil }
-func (r *stubExtUserRepo) GetSysUserByUsername(_ context.Context, _, _ string) (*credential.BindingInfo, error) { return nil, nil }
-func (r *stubExtUserRepo) ListSysUsersByUserID(_ context.Context, _ string) ([]credential.BindingInfo, error) { return nil, nil }
-func (r *stubExtUserRepo) UpsertSysUser(_ context.Context, _, _, _, _ string) error { return nil }
-func (r *stubExtUserRepo) DeleteSysUser(_ context.Context, _, _ string) error { return nil }
-func (r *stubExtUserRepo) UpdateVpnEnabled(_ context.Context, _, _ string, _ *bool) error { return nil }
 
 // TestMain 初始化配置：Auth/APIRateLimit 中间件依赖 config.GetConfig()。
 func TestMain(m *testing.M) {

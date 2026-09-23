@@ -6,7 +6,6 @@ import (
 
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/client"
-	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/user/domain"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
@@ -31,8 +30,7 @@ type Context struct {
 	Repos         *Repositories
 	PerfSvc       *perfapp.Service
 
-	CredResolver *credential.Resolver
-	CasClient    *cas.CasClient
+	CasClient *cas.CasClient
 	VpnCasSvc    *vpncasApp.Service
 	JwxtSvc      *jwxtApp.Service
 	ElectricitySvc *electricityApp.Service

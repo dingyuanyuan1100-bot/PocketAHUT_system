@@ -18,7 +18,6 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 		ctx.ClientFactory.NewDormClient(),
 		ctx.Recorder,
 		ctx.Repos.Dorm,
-		ctx.CredResolver,
 		ctx.Repos.ExtSysUserCred,
 	)
 	ctx.ProvideBinder("dorm", dormBinder{svc})

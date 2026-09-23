@@ -44,7 +44,6 @@ type Service struct {
 	vpnSession    vpncasApp.VpnSessionManager // nil 表示直连模式
 	vpnAdapter    VpnAdapter                  // 教务系统 VPN 登录 adapter
 	vpnAppAdapter VpnAppAdapter               // jwxtapp 代理 adapter
-	credResolver  *credential.Resolver
 	sysCredRepo   extSysUserCache.SysCredentialRepoInterface
 	jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface
 	sys           *credential.BoundSystem
@@ -57,13 +56,12 @@ type Service struct {
 
 // NewService 新建教务系统服务
 // vpnSession 为 nil 时走直连，非 nil 时走 VPN 代理。
-func NewService(jwxtClient JwxtGateway, vpnSession vpncasApp.VpnSessionManager, vpnAdapter VpnAdapter, vpnAppAdapter VpnAppAdapter, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface, jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface, forceVpn bool, recorder oplog.Recorder) *Service {
+func NewService(jwxtClient JwxtGateway, vpnSession vpncasApp.VpnSessionManager, vpnAdapter VpnAdapter, vpnAppAdapter VpnAppAdapter, sysCredRepo extSysUserCache.SysCredentialRepoInterface, jwxtCacheRepo jwxtCache.JwxtCacheRepoInterface, forceVpn bool, recorder oplog.Recorder) *Service {
 	s := &Service{
 		jwxtClient:    jwxtClient,
 		vpnSession:    vpnSession,
 		vpnAdapter:    vpnAdapter,
 		vpnAppAdapter: vpnAppAdapter,
-		credResolver:  credResolver,
 		sysCredRepo:   sysCredRepo,
 		jwxtCacheRepo: jwxtCacheRepo,
 		forceVpn:      forceVpn,
@@ -73,7 +71,6 @@ func NewService(jwxtClient JwxtGateway, vpnSession vpncasApp.VpnSessionManager, 
 	// 教务会话缓存：登录入口统一收敛到 BoundSystem。
 	// 直连路径由调用方传入已解析的绑定行（EnsureResolved），缓存复用前不重复查库。
 	s.sys = credential.NewBoundSystem(credential.BoundSystemOptions{
-		Resolver:    credResolver,
 		Tokens:      extSysUserCache.TokenRepo{Inner: sysCredRepo},
 		SysCode:     extSysUserCache.JwxtSysCode,
 		NotBoundMsg: notBoundJwxt,
@@ -91,7 +88,7 @@ func (s *Service) JwxtRequest(ctx context.Context, userID, method, path string, 
 		return s.jwxtRequestViaVPN(ctx, userID, method, path, params)
 	}
 
-	binding, err := s.credResolver.GetBinding(ctx, userID, extSysUserCache.JwxtSysCode)
+	binding, err := credential.GetBinding(ctx, userID, extSysUserCache.JwxtSysCode)
 	if err != nil {
 		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, notBoundJwxt)
 	}

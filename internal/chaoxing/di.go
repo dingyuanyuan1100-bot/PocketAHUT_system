@@ -17,7 +17,6 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 	svc := chaoxingApp.NewService(
 		ctx.ClientFactory.NewChaoxingClient(time.Duration(ctx.Config.Chaoxing.Timeout)*time.Second),
 		ctx.Repos.ExtSysUserCred,
-		ctx.CredResolver,
 		ctx.Recorder,
 	)
 	ctx.ProvideBinder("chaoxing", chaoxingBinder{svc})

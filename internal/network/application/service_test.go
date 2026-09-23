@@ -1,7 +1,6 @@
 package application
 
 import (
-	"github.com/domye/campus/pkg/dbutil"
 	"context"
 	"errors"
 	"net/url"
@@ -12,7 +11,7 @@ import (
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/operationoutcome"
-	
+
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/stretchr/testify/require"
 )
@@ -111,28 +110,6 @@ func (s *stubVpnSessMgr) DeleteCredential(context.Context, string, string) error
 
 var _ vpncasApp.VpnSessionManager = (*stubVpnSessMgr)(nil)
 
-// stubExtUserRepo 外部系统用户仓库替身，校园网业务仅使用 GetSysUserByUserID。
-type stubExtUserRepo struct {
-	user *credential.BindingInfo
-	err  error
-}
-
-func (r *stubExtUserRepo) GetSysUserByUserID(context.Context, string, string) (*credential.BindingInfo, error) {
-	return r.user, r.err
-}
-
-func (r *stubExtUserRepo) DeleteSysUser(context.Context, string, string) error { return nil }
-func (r *stubExtUserRepo) ListSysUsersByUserID(context.Context, string) ([]credential.BindingInfo, error) {
-	return nil, nil
-}
-func (r *stubExtUserRepo) UpsertSysUser(context.Context, string, string, string, string) error {
-	return nil
-}
-func (r *stubExtUserRepo) GetSysUserByUsername(context.Context, string, string) (*credential.BindingInfo, error) {
-	return nil, nil
-}
-func (r *stubExtUserRepo) UpdateVpnEnabled(context.Context, string, string, *bool) error { return nil }
-
 // stubSysCredRepo 凭证仓库替身，校园网 Service 不消费凭证缓存，返回零值即可。
 type stubSysCredRepo struct{}
 
@@ -156,16 +133,16 @@ func (f *stubSysCredRepo) SetElectricityCredential(context.Context, map[string]s
 var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 
 // newNetworkService 构造校园网服务（使用真实 NewService 覆盖构造路径）。
-func newNetworkService(user *credential.BindingInfo, userErr error, drcom func(method, path string, q url.Values) ([]byte, error)) *Service {
-	return NewService(&stubVpnSessMgr{drcomFunc: drcom}, credential.NewResolver(), &stubSysCredRepo{})
+func newNetworkService(drcom func(method, path string, q url.Values) ([]byte, error)) *Service {
+	return NewService(&stubVpnSessMgr{drcomFunc: drcom}, &stubSysCredRepo{})
 }
 
 // ---------- resolveVpnCreds ----------
 
 func TestResolveVpnCredsSuccess(t *testing.T) {
-	svc := newNetworkService(&credential.BindingInfo{Username: "stu",}, nil, nil)
+	svc := newNetworkService(nil)
 
-	user, pass, err := svc.credResolver.ResolveByUserID(ctxWithCreds(), "u1", extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
+	user, pass, err := svc.resolveVPNCreds(ctxWithCreds())
 
 	require.NoError(t, err)
 	require.Equal(t, "stu", user)
@@ -173,9 +150,9 @@ func TestResolveVpnCredsSuccess(t *testing.T) {
 }
 
 func TestResolveVpnCredsNotBound(t *testing.T) {
-	svc := newNetworkService(nil, dbutil.ErrNotFound, nil)
+	svc := newNetworkService(nil)
 
-	_, _, err := svc.credResolver.ResolveByUserID(context.Background(), "u1", extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
+	_, _, err := svc.resolveVPNCreds(context.Background())
 
 	assertAppError(t, err, apperror.ErrCodeNotBound)
 }
@@ -183,7 +160,7 @@ func TestResolveVpnCredsNotBound(t *testing.T) {
 // ---------- GetAccountStatus ----------
 
 func TestGetAccountStatusSuccess(t *testing.T) {
-	svc := newNetworkService(&credential.BindingInfo{Username: "stu",}, nil,
+	svc := newNetworkService(
 		func(method, path string, q url.Values) ([]byte, error) {
 			require.Equal(t, "GET", method)
 			require.Equal(t, "/Self/dashboard", path)
@@ -198,7 +175,7 @@ func TestGetAccountStatusSuccess(t *testing.T) {
 }
 
 func TestGetAccountStatusUpstreamError(t *testing.T) {
-	svc := newNetworkService(&credential.BindingInfo{Username: "stu",}, nil,
+	svc := newNetworkService(
 		func(method, path string, q url.Values) ([]byte, error) {
 			return nil, errors.New("upstream down")
 		})
@@ -210,7 +187,7 @@ func TestGetAccountStatusUpstreamError(t *testing.T) {
 
 func TestGetAccountStatusParseError(t *testing.T) {
 	// dashboard 无 useFlow/useTime 字段 → 解析结果为空 → 上抛解析失败。
-	svc := newNetworkService(&credential.BindingInfo{Username: "stu",}, nil,
+	svc := newNetworkService(
 		func(method, path string, q url.Values) ([]byte, error) {
 			return []byte(`<html>普通页面</html>`), nil
 		})
@@ -223,7 +200,7 @@ func TestGetAccountStatusParseError(t *testing.T) {
 // ---------- GetLoginHistory ----------
 
 func TestGetLoginHistorySuccess(t *testing.T) {
-	svc := newNetworkService(&credential.BindingInfo{Username: "stu",}, nil,
+	svc := newNetworkService(
 		func(method, path string, q url.Values) ([]byte, error) {
 			require.Equal(t, "/Self/dashboard/getLoginHistory", path)
 			require.Equal(t, "asc", q.Get("order"))
@@ -239,7 +216,7 @@ func TestGetLoginHistorySuccess(t *testing.T) {
 }
 
 func TestGetLoginHistoryUpstreamError(t *testing.T) {
-	svc := newNetworkService(&credential.BindingInfo{Username: "stu",}, nil,
+	svc := newNetworkService(
 		func(method, path string, q url.Values) ([]byte, error) {
 			return nil, errors.New("upstream down")
 		})
@@ -251,7 +228,7 @@ func TestGetLoginHistoryUpstreamError(t *testing.T) {
 
 func TestGetLoginHistoryParseError(t *testing.T) {
 	// 非法 JSON → 解析失败 → 内部错误。
-	svc := newNetworkService(&credential.BindingInfo{Username: "stu",}, nil,
+	svc := newNetworkService(
 		func(method, path string, q url.Values) ([]byte, error) {
 			return []byte(`not-json`), nil
 		})
@@ -264,7 +241,7 @@ func TestGetLoginHistoryParseError(t *testing.T) {
 // ---------- GetOnlineDevices ----------
 
 func TestGetOnlineDevicesSuccess(t *testing.T) {
-	svc := newNetworkService(&credential.BindingInfo{Username: "stu",}, nil,
+	svc := newNetworkService(
 		func(method, path string, q url.Values) ([]byte, error) {
 			require.Equal(t, "/Self/dashboard/getOnlineList", path)
 			return []byte(`[{"brasid":"2","downFlow":"1000","hostName":"PC-01","ip":"10.0.0.2","loginTime":"2026-08-03 10:00:00","mac":"112233445566","sessionId":"1","terminalType":"#PC","upFlow":"500","useTime":"7200","userId":1}]`), nil
@@ -279,7 +256,7 @@ func TestGetOnlineDevicesSuccess(t *testing.T) {
 }
 
 func TestGetOnlineDevicesParseError(t *testing.T) {
-	svc := newNetworkService(&credential.BindingInfo{Username: "stu",}, nil,
+	svc := newNetworkService(
 		func(method, path string, q url.Values) ([]byte, error) {
 			return []byte(`not-json`), nil
 		})
@@ -300,7 +277,7 @@ func TestGetBoundDevicesSuccess(t *testing.T) {
 			<span class="label">最近登录 IP</span><span class="value">10.0.0.9</span>
 		</div>
 	</body></html>`
-	svc := newNetworkService(&credential.BindingInfo{Username: "stu",}, nil,
+	svc := newNetworkService(
 		func(method, path string, q url.Values) ([]byte, error) {
 			require.Equal(t, "/Self/service/myMac", path)
 			return []byte(body), nil
@@ -316,7 +293,7 @@ func TestGetBoundDevicesSuccess(t *testing.T) {
 
 func TestGetBoundDevicesParseError(t *testing.T) {
 	// 响应既无设备卡片也非 myMac 页面 → 解析失败。
-	svc := newNetworkService(&credential.BindingInfo{Username: "stu",}, nil,
+	svc := newNetworkService(
 		func(method, path string, q url.Values) ([]byte, error) {
 			return []byte(`<html>错误页</html>`), nil
 		})
@@ -338,7 +315,7 @@ func TestIsMyMacPage(t *testing.T) {
 // ---------- ForceOffline outcome certainty ----------
 
 func TestForceOfflineTransportFailureIsEffectUnknown(t *testing.T) {
-	svc := newNetworkService(&credential.BindingInfo{Username: "stu",}, nil,
+	svc := newNetworkService(
 		func(method, path string, q url.Values) ([]byte, error) {
 			require.Equal(t, "GET", method)
 			require.Equal(t, "/Self/dashboard/tooffline", path)
@@ -352,7 +329,7 @@ func TestForceOfflineTransportFailureIsEffectUnknown(t *testing.T) {
 }
 
 func TestForceOfflineMalformedResponseIsEffectUnknown(t *testing.T) {
-	svc := newNetworkService(&credential.BindingInfo{Username: "stu",}, nil,
+	svc := newNetworkService(
 		func(method, path string, q url.Values) ([]byte, error) {
 			return []byte(`<html>unexpected response after mutation dispatch</html>`), nil
 		})
@@ -364,7 +341,7 @@ func TestForceOfflineMalformedResponseIsEffectUnknown(t *testing.T) {
 }
 
 func TestForceOfflineExplicitFalseIsKnownOutcome(t *testing.T) {
-	svc := newNetworkService(&credential.BindingInfo{Username: "stu",}, nil,
+	svc := newNetworkService(
 		func(method, path string, q url.Values) ([]byte, error) {
 			return []byte(`{"success":false}`), nil
 		})

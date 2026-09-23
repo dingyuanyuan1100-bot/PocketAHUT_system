@@ -28,15 +28,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// stubExtUserRepo 最小 DB 仓库替身。
-type stubExtUserRepo struct{}
-func (r *stubExtUserRepo) GetSysUserByUserID(_ context.Context, _, _ string) (*credential.BindingInfo, error) { return nil, nil }
-func (r *stubExtUserRepo) GetSysUserByUsername(_ context.Context, _, _ string) (*credential.BindingInfo, error) { return nil, nil }
-func (r *stubExtUserRepo) ListSysUsersByUserID(_ context.Context, _ string) ([]credential.BindingInfo, error) { return nil, nil }
-func (r *stubExtUserRepo) UpsertSysUser(_ context.Context, _, _, _, _ string) error { return nil }
-func (r *stubExtUserRepo) DeleteSysUser(_ context.Context, _, _ string) error { return nil }
-func (r *stubExtUserRepo) UpdateVpnEnabled(_ context.Context, _, _ string, _ *bool) error { return nil }
-
 // TestMain 初始化测试配置：加解密子系统密码与路由中间件均依赖 config。
 func TestMain(m *testing.M) {
 	config.SetForTesting(config.Config{
@@ -219,7 +210,7 @@ func assertSuccess(t *testing.T, w *httptest.ResponseRecorder) {
 
 // newTestHandler 构造被测 Handler。
 func newTestHandler(gw *stubDormGateway, repo *stubDormRepo, extRepo *stubExtSysUserRepo) *Handler {
-	svc := dormApp.NewService(config.GetConfig(), gw, &stubRecorder{}, repo, credential.NewResolver(), &stubSysCredRepo{})
+	svc := dormApp.NewService(config.GetConfig(), gw, &stubRecorder{}, repo, &stubSysCredRepo{})
 	return NewHandler(svc)
 }
 

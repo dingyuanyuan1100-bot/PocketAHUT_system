@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/pkg/apperror"
 	
@@ -272,7 +271,7 @@ func TestGetJwxtGradesWithPlan_AppScoreFill(t *testing.T) {
 	appJSON := `{"code":"1","Msg":"success","data":[{"studentID":"20260001","name":"张三","achievement":[{"courseName":"高等数学","fraction":"92","credit":4}]}]}`
 	vpn := &stubVpnSessionManager{loginJwxtAppToken: "token-1", appRequestBody: []byte(appJSON)}
 	appAdapter := &stubVpnAppAdapter{body: []byte(appJSON)}
-	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(), newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
+	svc := NewService(g, vpn, nil, appAdapter, newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
 
 	grades, err := svc.GetJwxtGradesWithPlan(testCtx(appJwxtCreds()), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1"})
 	require.NoError(t, err)
@@ -297,7 +296,7 @@ func TestGetJwxtGradesWithPlan_PlanFallback(t *testing.T) {
 		{CourseName: "高等数学", Completion: "已修(88)"},
 	}}
 	appAdapter := &stubVpnAppAdapter{body: []byte(appJSON)}
-	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(), newStubSysCredRepo(), cache, false, oplog.NewRecorder())
+	svc := NewService(g, vpn, nil, appAdapter, newStubSysCredRepo(), cache, false, oplog.NewRecorder())
 
 	grades, err := svc.GetJwxtGradesWithPlan(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1"})
 	require.NoError(t, err)
@@ -319,7 +318,7 @@ func TestGetJwxtGradesWithPlan_NoScoreSource(t *testing.T) {
 	// 培养方案缓存 miss
 	cache := &stubJwxtCache{getErr: errors.New("miss")}
 	appAdapter := &stubVpnAppAdapter{bodyErr: errors.New("app down")}
-	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(), newStubSysCredRepo(), cache, false, oplog.NewRecorder())
+	svc := NewService(g, vpn, nil, appAdapter, newStubSysCredRepo(), cache, false, oplog.NewRecorder())
 
 	grades, err := svc.GetJwxtGradesWithPlan(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1"})
 	// 主数据源成功：成绩必须带回，同时用 partial 标记声明补全失败。

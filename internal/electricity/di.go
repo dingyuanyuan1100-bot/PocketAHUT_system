@@ -12,7 +12,6 @@ type Module struct{}
 func (m Module) Register(ctx *di.Context) []router.Registrant {
 	elecClient := ctx.ClientFactory.NewElectricityClient(
 		ctx.Repos.ExtSysUserCred,
-		ctx.CredResolver,
 		ctx.CasClient,
 	)
 	svc := electricityApp.NewService(elecClient, ctx.Repos.Dorm)

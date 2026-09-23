@@ -18,7 +18,6 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 		ctx.VpnCasSvc,
 		jwxtApp.NewJwxtAdapter(ctx.VpnCasSvc),
 		jwxtApp.NewJwxtAppAdapter(ctx.VpnCasSvc),
-		ctx.CredResolver,
 		ctx.Repos.ExtSysUserCred,
 		ctx.Repos.JwxtCache,
 		ctx.Config.Client.JwxtVpnEnabled,

@@ -151,7 +151,7 @@ var _ extSysUserCache.SysCredentialRepoInterface = (*memSysCredRepo)(nil)
 
 // newTestVPNService 用真实构造器组装 VPN core，并返回 jwxt 适配器。
 func newTestVPNService(stub vpncasApp.VpnCasGateway, repo extSysUserCache.SysCredentialRepoInterface) (*vpncasApp.Service, *JwxtAdapter) {
-	svc := vpncasApp.NewService(stub, nil, nil, repo)
+	svc := vpncasApp.NewService(stub, nil, repo)
 	return svc, NewJwxtAdapter(svc)
 }
 

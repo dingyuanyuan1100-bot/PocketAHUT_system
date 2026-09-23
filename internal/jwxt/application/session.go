@@ -115,14 +115,11 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, binding *credential.B
 // jwxtRequestViaVPN forceVpn 模式通过 VPN 代理请求教务系统（SSO 优先，表单回退）。
 // VPN 隧道始终用智慧校园凭证；表单回退凭据取 formLoginCreds 的结果。
 func (s *Service) jwxtRequestViaVPN(ctx context.Context, userID, method, path string, params map[string]string) ([]byte, error) {
-	vpnUser, vpnPass, err := s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
+	vpnUser, vpnPass, err := credential.ResolveCreds(ctx, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if err != nil {
 		return nil, err
 	}
-	loginAccount, loginPassword, err := s.formLoginCreds(ctx, userID, vpnUser, vpnPass)
-	if err != nil {
-		return nil, err
-	}
+	loginAccount, loginPassword := s.formLoginCreds(ctx, vpnUser, vpnPass)
 	return s.jwxtProxy(ctx, jwxtDomain.JwxtProxyRequest{
 		UserID: userID, VpnUser: vpnUser, VpnPass: vpnPass,
 		Method: method, Path: path, Params: params,
@@ -131,12 +128,12 @@ func (s *Service) jwxtRequestViaVPN(ctx context.Context, userID, method, path st
 }
 
 // formLoginCreds 从 context 读前端注入的教务凭证，无凭证时回退智慧校园账密。
-func (s *Service) formLoginCreds(ctx context.Context, _, vpnUser, vpnPass string) (string, string, error) {
+func (s *Service) formLoginCreds(ctx context.Context, vpnUser, vpnPass string) (string, string) {
 	if creds := credential.SystemCredsFromContext(ctx, extSysUserCache.JwxtSysCode); creds != nil {
-		return creds.Account, creds.Password, nil
+		return creds.Account, creds.Password
 	}
 	// 无教务凭证时回退智慧校园账密
-	return vpnUser, vpnPass, nil
+	return vpnUser, vpnPass
 }
 
 // jwxtRequestViaVPNWithUser 通过 VPN 代理请求教务系统（从 context 读凭证）。
@@ -145,7 +142,7 @@ func (s *Service) jwxtRequestViaVPNWithUser(ctx context.Context, sysUser *creden
 	if creds == nil {
 		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "教务系统未绑定，请重新绑定")
 	}
-	vpnUser, vpnPass, err := s.credResolver.ResolveByUsername(ctx, creds.Account, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
+	vpnUser, vpnPass, err := credential.ResolveCreds(ctx, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if err != nil {
 		return nil, err
 	}

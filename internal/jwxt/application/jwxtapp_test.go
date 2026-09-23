@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/shared/oplog"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/ttlcache"
@@ -130,7 +129,7 @@ func TestJwxtAppToken_DifferentUsersIsolated(t *testing.T) {
 
 // newJwxtAppService 构造带 VPN 绑定与 jwxtapp 通道的 Service。
 func newJwxtAppService(t *testing.T, vpn *stubVpnSessionManager, adapter *stubVpnAppAdapter) *Service {
-	return NewService(&stubJwxtGateway{}, vpn, nil, adapter, credential.NewResolver(), newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
+	return NewService(&stubJwxtGateway{}, vpn, nil, adapter, newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
 }
 
 // TestQueryJwxtAppGrade 学期成绩 JSON 直取。

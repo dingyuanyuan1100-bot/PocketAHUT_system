@@ -2,11 +2,11 @@ package infrastructure
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/domye/campus/internal/credential"
 	dpaiDomain "github.com/domye/campus/internal/dpai/domain"
 	"github.com/domye/campus/internal/testutil"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
@@ -35,19 +35,20 @@ func (s *stubVPNSession) SyncCookies(_ context.Context, _, _, _ string, _ map[st
 	return s.synced
 }
 
-type stubCreds struct {
-	account, password string
-	err               error
-	gotSysCode        string
-}
-
-func (s *stubCreds) ResolveByUserID(_ context.Context, _, sysCode, _ string) (string, string, error) {
-	s.gotSysCode = sysCode
-	return s.account, s.password, s.err
+// injectCreds 将凭证注入到 context 中。
+func injectCreds(ctx context.Context, account, password string) context.Context {
+	creds := credential.SystemCredsMap{
+		extSysUserCache.VpnCasSysCode: &credential.SystemCreds{
+			Account:  account,
+			Password: password,
+		},
+	}
+	return credential.WithSystemCredsMap(ctx, creds)
 }
 
 func TestVPNTransportRewritesToTunnel(t *testing.T) {
 	var gotPath, gotQuery, gotCookie string
+
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
 		gotQuery = r.URL.RawQuery
@@ -57,11 +58,11 @@ func TestVPNTransportRewritesToTunnel(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	vpn := &stubVPNSession{cookies: map[string]string{"wengine_vpn_ticket": "t-1"}, synced: map[string]string{"dpai_cookie": "v-1"}}
-	creds := &stubCreds{account: "20260001", password: "pw"}
-	tr := NewVPNTransport(testutil.NewRoutingTransport(t, srv), vpn, creds)
+	tr := NewVPNTransport(testutil.NewRoutingTransport(t, srv), vpn)
 
-	req, err := http.NewRequestWithContext(
-		dpaiDomain.WithUserID(context.Background(), "42"),
+	ctx := dpaiDomain.WithUserID(context.Background(), "42")
+	ctx = injectCreds(ctx, "20260001", "pw")
+	req, err := http.NewRequestWithContext(ctx,
 		http.MethodPost, "https://dpai.ahut.edu.cn/api/application/authentication?x=1", nil)
 	require.NoError(t, err)
 
@@ -76,11 +77,10 @@ func TestVPNTransportRewritesToTunnel(t *testing.T) {
 	assert.Equal(t, "42", vpn.gotUser)
 	assert.Equal(t, "20260001", vpn.gotAccount)
 	assert.Equal(t, "pw", vpn.gotPass)
-	assert.Equal(t, extSysUserCache.VpnCasSysCode, creds.gotSysCode)
 }
 
 func TestVPNTransportRequiresUserID(t *testing.T) {
-	tr := NewVPNTransport(testutil.ErrRoundTripper{}, &stubVPNSession{}, &stubCreds{})
+	tr := NewVPNTransport(testutil.ErrRoundTripper{}, &stubVPNSession{})
 
 	req, err := http.NewRequest(http.MethodGet, "https://dpai.ahut.edu.cn/", nil)
 	require.NoError(t, err)
@@ -94,11 +94,11 @@ func TestVPNTransportRequiresUserID(t *testing.T) {
 }
 
 func TestVPNTransportPropagatesResolveError(t *testing.T) {
-	creds := &stubCreds{err: errors.New("智慧校园未绑定")}
-	tr := NewVPNTransport(testutil.ErrRoundTripper{}, &stubVPNSession{}, creds)
+	tr := NewVPNTransport(testutil.ErrRoundTripper{}, &stubVPNSession{})
 
-	req, err := http.NewRequestWithContext(
-		dpaiDomain.WithUserID(context.Background(), "42"),
+	// 注入空凭证（触发 resolve 错误）
+	ctx := dpaiDomain.WithUserID(context.Background(), "42")
+	req, err := http.NewRequestWithContext(ctx,
 		http.MethodGet, "https://dpai.ahut.edu.cn/", nil)
 	require.NoError(t, err)
 
@@ -107,5 +107,5 @@ func TestVPNTransportPropagatesResolveError(t *testing.T) {
 		_ = resp.Body.Close()
 	}
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "智慧校园未绑定")
+	assert.Contains(t, err.Error(), "未绑定")
 }

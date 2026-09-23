@@ -20,10 +20,9 @@ import (
 // Service VPN 核心业务层，仅负责会话管理、Cookie 同步、凭证持久化、代理请求编排。
 // 外部系统登录逻辑由各 adapter 封装，Service 不包含任何外部系统语义。
 type Service struct {
-	vpnClient    VpnCasGateway
-	casClient    cas.CASLoginer
-	loginGroup   singleflight.Group
-	credResolver *credential.Resolver
+	vpnClient  VpnCasGateway
+	casClient  cas.CASLoginer
+	loginGroup singleflight.Group
 
 	// Cookie 同步短缓存：同一业务窗口内对同一目标系统只做一次 TriggerSession + /wengine-vpn/cookie。
 	syncCache *ttlcache.Cache[map[string]string]
@@ -38,14 +37,13 @@ type Service struct {
 const cookieSyncCacheTTL = 30 * time.Second
 
 // NewService 创建 VPN 网关业务服务
-func NewService(c VpnCasGateway, casClient cas.CASLoginer, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
+func NewService(c VpnCasGateway, casClient cas.CASLoginer, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
 	return &Service{
-		vpnClient:    c,
-		casClient:    casClient,
-		credResolver: credResolver,
-		sysCredRepo:  sysCredRepo,
-		syncCache:    ttlcache.New[map[string]string](0),
-		syncTTL:      cookieSyncCacheTTL,
+		vpnClient:   c,
+		casClient:   casClient,
+		sysCredRepo: sysCredRepo,
+		syncCache:   ttlcache.New[map[string]string](0),
+		syncTTL:     cookieSyncCacheTTL,
 	}
 }
 
@@ -116,7 +114,7 @@ func (s *Service) ProxyRequest(ctx context.Context, system, userID, method, path
 	if !ok {
 		return nil, fmt.Errorf("未知的系统标识: %s", system)
 	}
-	account, password, err := s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
+	account, password, err := credential.ResolveCreds(ctx, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +141,7 @@ func (s *Service) ProxyRequest(ctx context.Context, system, userID, method, path
 
 // DownloadFile 通过 VPN 下载文件（用于图片转 base64 等）
 func (s *Service) DownloadFile(ctx context.Context, fileURL, userID string) ([]byte, error) {
-	account, password, err := s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
+	account, password, err := credential.ResolveCreds(ctx, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if err != nil {
 		return nil, err
 	}

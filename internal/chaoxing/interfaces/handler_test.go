@@ -17,6 +17,7 @@ import (
 	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/crypto"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/response"
 	
@@ -24,13 +25,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
-
-func setChaoxingCreds(c *gin.Context) {
-	ctx := credential.WithSystemCredsMap(c.Request.Context(), credential.SystemCredsMap{
-		"chaoxing": {Account: "stu",},
-	})
-	c.Request = c.Request.WithContext(ctx)
-}
 
 const testJWTSecret = "test-jwt-secret"
 
@@ -41,6 +35,7 @@ func TestMain(m *testing.M) {
 		Auth:     config.AuthConfig{JWTSecret: testJWTSecret},
 		Database: config.DatabaseConfig{SysPasswordEncryptKey: "test-chaoxing-key"},
 	})
+	crypto.InitKeyPair("")
 	os.Exit(m.Run())
 }
 
@@ -77,27 +72,6 @@ func (g *stubChaoxingGateway) FetchCourseTasks(_ context.Context, _ map[string]s
 }
 
 var _ application.Gateway = (*stubChaoxingGateway)(nil)
-
-// stubExtUserRepo 外部系统用户仓库替身。
-type stubExtUserRepo struct {
-	user *credential.BindingInfo
-	err  error
-}
-
-func (r *stubExtUserRepo) GetSysUserByUserID(context.Context, string, string) (*credential.BindingInfo, error) {
-	return r.user, r.err
-}
-func (r *stubExtUserRepo) DeleteSysUser(context.Context, string, string) error { return nil }
-func (r *stubExtUserRepo) ListSysUsersByUserID(context.Context, string) ([]credential.BindingInfo, error) {
-	return nil, nil
-}
-func (r *stubExtUserRepo) UpsertSysUser(context.Context, string, string, string, string) error {
-	return nil
-}
-func (r *stubExtUserRepo) GetSysUserByUsername(context.Context, string, string) (*credential.BindingInfo, error) {
-	return nil, nil
-}
-func (r *stubExtUserRepo) UpdateVpnEnabled(context.Context, string, string, *bool) error { return nil }
 
 // stubSysCredRepo 有状态凭证仓库替身（key: userID|sysCode，token 为 JSON cookies）。
 type stubSysCredRepo struct {
@@ -138,7 +112,7 @@ func newChaoxingHandler(gw application.Gateway, user *credential.BindingInfo, us
 	if cred == nil {
 		cred = newStubSysCredRepo()
 	}
-	return NewHandler(application.NewService(gw, cred, credential.NewResolver(), oplog.NewRecorder()))
+	return NewHandler(application.NewService(gw, cred, oplog.NewRecorder()))
 }
 
 // boundUserWithCred 构造已绑定用户 + 已缓存凭证（key 为用户名|sysCode）。

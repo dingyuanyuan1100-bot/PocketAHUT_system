@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
@@ -170,7 +171,7 @@ func (s *Service) jwxtAppAuth(ctx context.Context, userID string) (token, vpnUse
 	if s.vpnSession == nil {
 		return "", "", "", apperror.NewAppError(apperror.ErrCodeUpstreamError, "jwxtapp 通道未启用（未配置智慧校园）")
 	}
-	vpnUser, vpnPass, err = s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
+	vpnUser, vpnPass, err = credential.ResolveCreds(ctx, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if err != nil {
 		return "", "", "", err
 	}

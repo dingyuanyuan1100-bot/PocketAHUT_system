@@ -144,12 +144,7 @@ var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 // ---------- Helpers ----------
 
 func newChaoxingService(gw Gateway, userRepo *stubExtUserRepo, credRepo *stubSysCredRepo) *Service {
-	return NewService(gw, credRepo, credential.NewResolver(), oplog.NewRecorder())
-}
-
-func boundChaoxingUser(t *testing.T) *credential.BindingInfo {
-	t.Helper()
-	return &credential.BindingInfo{Username: "stu",}
+	return NewService(gw, credRepo, oplog.NewRecorder())
 }
 
 // setupBoundUser 创建已绑定用户的测试环境

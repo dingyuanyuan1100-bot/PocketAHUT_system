@@ -19,6 +19,7 @@ import (
 	networkDomain "github.com/domye/campus/internal/network/domain"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/crypto"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/response"
 	
@@ -36,6 +37,7 @@ func TestMain(m *testing.M) {
 		Auth:     config.AuthConfig{JWTSecret: testJWTSecret},
 		Database: config.DatabaseConfig{SysPasswordEncryptKey: "test-network-key"},
 	})
+	crypto.InitKeyPair("")
 	os.Exit(m.Run())
 }
 
@@ -105,27 +107,6 @@ func (s *stubVpnSessMgr) DeleteCredential(context.Context, string, string) error
 
 var _ vpncasApp.VpnSessionManager = (*stubVpnSessMgr)(nil)
 
-// stubExtUserRepo 外部系统用户仓库替身，校园网业务仅使用 GetSysUserByUserID。
-type stubExtUserRepo struct {
-	user *credential.BindingInfo
-	err  error
-}
-
-func (r *stubExtUserRepo) GetSysUserByUserID(context.Context, string, string) (*credential.BindingInfo, error) {
-	return r.user, r.err
-}
-func (r *stubExtUserRepo) DeleteSysUser(context.Context, string, string) error { return nil }
-func (r *stubExtUserRepo) ListSysUsersByUserID(context.Context, string) ([]credential.BindingInfo, error) {
-	return nil, nil
-}
-func (r *stubExtUserRepo) UpsertSysUser(context.Context, string, string, string, string) error {
-	return nil
-}
-func (r *stubExtUserRepo) GetSysUserByUsername(context.Context, string, string) (*credential.BindingInfo, error) {
-	return nil, nil
-}
-func (r *stubExtUserRepo) UpdateVpnEnabled(context.Context, string, string, *bool) error { return nil }
-
 // stubSysCredRepo 凭证仓库替身，校园网 Service 不消费凭证缓存。
 type stubSysCredRepo struct{}
 
@@ -157,7 +138,7 @@ func boundUser(t *testing.T) *credential.BindingInfo {
 
 // newHandler 构造注入替身的 Handler。
 func newHandler(user *credential.BindingInfo, userErr error, drcom func(method, path string, q url.Values) ([]byte, error)) *Handler {
-	return NewHandler(application.NewService(&stubVpnSessMgr{drcomFunc: drcom}, credential.NewResolver(), &stubSysCredRepo{}))
+	return NewHandler(application.NewService(&stubVpnSessMgr{drcomFunc: drcom}, &stubSysCredRepo{}))
 }
 
 // newGinContext 构造直接调用 handler 的 gin 上下文（注入 userID）。

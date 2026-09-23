@@ -18,6 +18,7 @@ import (
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/internal/wise/application"
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
+	"github.com/domye/campus/pkg/crypto"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/response"
 	
@@ -37,6 +38,7 @@ func TestMain(m *testing.M) {
 		Auth:     config.AuthConfig{JWTSecret: testWiseJWTSecret},
 		Database: config.DatabaseConfig{SysPasswordEncryptKey: "test-wise-handler-key"},
 	})
+	crypto.InitKeyPair("")
 	os.Exit(m.Run())
 }
 
@@ -131,17 +133,9 @@ func (s *stubCredRepo) Set(_ context.Context, _, _, token string) error {
 	return nil
 }
 
-type stubUserRepo struct {
-	any
-}
-
-func (s *stubUserRepo) GetSysUserByUserID(context.Context, string, string) (*credential.BindingInfo, error) {
-	return &credential.BindingInfo{UserID: "u1", Username: "acc1"}, nil
-}
-
 // newTestRouter 构造完整路由链（含 APIRateLimit + Auth 中间件），返回 engine 与替身。
 func newTestRouter(gw *stubGateway, cache *stubCache, cred *stubCredRepo) *gin.Engine {
-	svc := application.NewService(gw, cache, cred, nil, credential.NewResolver())
+	svc := application.NewService(gw, cache, cred, nil)
 	engine := gin.New()
 	engine.Use(middleware.SystemCredsMiddleware())
 	RegisterRoutes(NewHandler(svc))(engine)

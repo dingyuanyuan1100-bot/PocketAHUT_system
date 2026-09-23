@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
@@ -42,7 +43,7 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 	}
 
 	// 如果已有 VPN 绑定，优先通过 VPN 登录；智慧校园未绑定或失败时兜底直连
-	_, _, vpnCredErr := s.credResolver.ResolveByUsername(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
+	_, _, vpnCredErr := credential.ResolveCreds(ctx, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if vpnCredErr == nil {
 		cookies, loginErr := s.vpnLogin(ctx, userID, sysUserAccount, password)
 		if loginErr == nil {
@@ -66,7 +67,7 @@ func (s *Service) vpnLogin(ctx context.Context, userID, sysUserAccount, password
 	if s.vpnAdapter == nil {
 		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "智慧校园服务未初始化")
 	}
-	vpnUser, vpnPass, err := s.credResolver.ResolveByUsername(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
+	vpnUser, vpnPass, err := credential.ResolveCreds(ctx, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
 	if err != nil {
 		return nil, err
 	}

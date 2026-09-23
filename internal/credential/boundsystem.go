@@ -11,7 +11,6 @@ type LoginFunc func(ctx context.Context, userID, account, password string) (*ses
 
 // BoundSystemOptions 已绑定子系统凭证入口的组装参数。
 type BoundSystemOptions struct {
-	Resolver    *Resolver
 	Tokens      session.TokenCredentialRepo
 	SysCode     string
 	NotBoundMsg string
@@ -22,7 +21,6 @@ type BoundSystemOptions struct {
 // BoundSystem 已绑定子系统的一次凭证入口：context 凭证 + Redis session 缓存。
 type BoundSystem struct {
 	mgr         *session.CredentialManager
-	resolver    *Resolver
 	sysCode     string
 	authSysCode string
 	notBoundMsg string
@@ -37,7 +35,6 @@ func NewBoundSystem(opts BoundSystemOptions) *BoundSystem {
 	}
 	return &BoundSystem{
 		mgr:         session.NewSysCredentialManager(opts.SysCode, opts.Tokens),
-		resolver:    opts.Resolver,
 		sysCode:     opts.SysCode,
 		authSysCode: authSysCode,
 		notBoundMsg: opts.NotBoundMsg,

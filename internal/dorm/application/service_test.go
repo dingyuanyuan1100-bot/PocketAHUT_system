@@ -157,7 +157,7 @@ func newTestService(t *testing.T) (*Service, *stubDormGateway, *stubRecorder, *s
 	recorder := &stubRecorder{}
 	dormRepo := &stubDormRepo{}
 	sysCred := &stubSysCredRepo{}
-	svc := NewService(&config.Config{Dorm: config.DormConfig{TaskID: "task-1"}}, gateway, recorder, dormRepo, credential.NewResolver(), sysCred)
+	svc := NewService(&config.Config{Dorm: config.DormConfig{TaskID: "task-1"}}, gateway, recorder, dormRepo, sysCred)
 	return svc, gateway, recorder, dormRepo, nil, sysCred
 }
 

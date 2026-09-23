@@ -21,7 +21,6 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 	ctx.VpnCasSvc = vpncasApp.NewService(
 		NewVpnCasClient(transport, ctx.Config.Client.HTTPProxy),
 		ctx.CasClient,
-		ctx.CredResolver,
 		ctx.Repos.ExtSysUserCred,
 	)
 	ctx.ProvideBinder("vpncas", vpncasBinder{ctx.VpnCasSvc})

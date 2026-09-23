@@ -198,7 +198,7 @@ func appErrCode(err error) apperror.ErrorCode {
 
 func TestNewService(t *testing.T) {
 	stub := &flowGatewayStub{}
-	svc := NewService(stub, nil, nil, newMemSysCredRepo())
+	svc := NewService(stub, nil, newMemSysCredRepo())
 	if svc.vpnClient != stub || svc.syncCache == nil {
 		t.Fatal("NewService 初始化不完整")
 	}

@@ -6,27 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/apperror"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"
 )
-
-type stubExtUserRepo struct{}
-func (r *stubExtUserRepo) GetSysUserByUserID(_ context.Context, _, _ string) (*credential.BindingInfo, error) {
-	return nil, nil
-}
-func (r *stubExtUserRepo) GetSysUserByUsername(_ context.Context, _, _ string) (*credential.BindingInfo, error) {
-	return nil, nil
-}
-func (r *stubExtUserRepo) ListSysUsersByUserID(_ context.Context, _ string) ([]credential.BindingInfo, error) {
-	return nil, nil
-}
-func (r *stubExtUserRepo) UpsertSysUser(_ context.Context, _, _, _, _ string) error { return nil }
-func (r *stubExtUserRepo) DeleteSysUser(_ context.Context, _, _ string) error { return nil }
-func (r *stubExtUserRepo) UpdateVpnEnabled(_ context.Context, _, _ string, _ *bool) error { return nil }
 
 // newSession 构造有效的刷新会话。
 func newSession(id, userID int, expiresIn time.Duration) *userDB.UserSession {
