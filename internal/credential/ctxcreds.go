@@ -8,8 +8,9 @@ type ctxKeySystemCredsMap struct{}
 
 // SystemCreds 前端设备持有的子系统凭证。
 type SystemCreds struct {
-	Account  string `json:"account"`
-	Password string `json:"password"`
+	Account     string `json:"account"`
+	Password    string `json:"password"`
+	VpnEnabled bool   `json:"vpn_enabled,omitempty"`
 }
 
 // SystemCredsMap sysCode → 凭证的映射（一次请求携带所有本地凭证）。

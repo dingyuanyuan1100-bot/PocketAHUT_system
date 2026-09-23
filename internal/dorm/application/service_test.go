@@ -31,13 +31,6 @@ func TestMain(m *testing.M) {
 	m.Run()
 }
 
-// encryptPwd 用真实加密实现生成密文，保证解密路径真实可达。
-func encryptPwd(t *testing.T, plain string) string {
-	t.Helper()
-	enc, err := credential.EncryptSysPassword(plain)
-	require.NoError(t, err)
-	return enc
-}
 
 // ---------- 测试替身 ----------
 

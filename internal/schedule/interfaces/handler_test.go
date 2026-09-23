@@ -283,8 +283,7 @@ func TestScheduleUpsertElectricityTask(t *testing.T) {
 
 	t.Run("启用且已绑定邮箱保存成功", func(t *testing.T) {
 		email := "a@b.com"
-		_ = &stubUserRepo{email: &email}
-		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(&stubUserRepo{}, nil, &stubElecRepo{}, nil)), http.MethodPut, "/user/tasks/electricity", electricityBody, "42")
+		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(&stubUserRepo{email: &email}, nil, &stubElecRepo{}, nil)), http.MethodPut, "/user/tasks/electricity", electricityBody, "42")
 		resp := scheduleDecode(t, w)
 		require.Equal(t, 200, resp.Code)
 	})
@@ -325,8 +324,7 @@ func TestScheduleUpsertGradeTask(t *testing.T) {
 
 	t.Run("启用且已绑定邮箱保存成功", func(t *testing.T) {
 		email := "a@b.com"
-		_ = &stubUserRepo{email: &email}
-		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(&stubUserRepo{}, nil, nil, &stubGradeRepo{})), http.MethodPut, "/user/tasks/grade", gradeBody, "42")
+		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(&stubUserRepo{email: &email}, nil, nil, &stubGradeRepo{})), http.MethodPut, "/user/tasks/grade", gradeBody, "42")
 		resp := scheduleDecode(t, w)
 		require.Equal(t, 200, resp.Code)
 	})

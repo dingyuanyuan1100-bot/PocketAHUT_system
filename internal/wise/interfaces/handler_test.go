@@ -165,7 +165,7 @@ func authToken(t *testing.T) string {
 	return token
 }
 
-var wiseTestCreds = credential.SystemCredsMap{"vpncas": {Account: "vpn_u",}}
+var wiseTestCreds = credential.SystemCredsMap{"vpncas": {Account: "vpn_u", Password: "vpn_p"}}
 
 func doRequest(t *testing.T, engine *gin.Engine, method, target, token, body string) *httptest.ResponseRecorder {
 	t.Helper()

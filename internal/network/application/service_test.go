@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var networkTestCreds = credential.SystemCredsMap{"vpncas": {Account: "stu",}}
+var networkTestCreds = credential.SystemCredsMap{"vpncas": {Account: "stu", Password: "secret"}}
 
 func ctxWithCreds() context.Context {
 	return credential.WithSystemCredsMap(context.Background(), networkTestCreds)
@@ -31,13 +31,6 @@ func TestMain(m *testing.M) {
 	m.Run()
 }
 
-// encryptPwd 用真实加密实现生成密文，保证 resolveVpnCreds 走真实解密路径。
-func encryptPwd(t *testing.T, plain string) string {
-	t.Helper()
-	enc, err := credential.EncryptSysPassword(plain)
-	require.NoError(t, err)
-	return enc
-}
 
 // assertAppError 断言错误为指定错误码的 AppError。
 func assertAppError(t *testing.T, err error, code apperror.ErrorCode) {

@@ -30,13 +30,6 @@ func TestMain(m *testing.M) {
 	m.Run()
 }
 
-// encryptPwd 用真实加密实现生成密文，保证 decryptJwxtCreds 走真实解密路径。
-func encryptPwd(t *testing.T, plain string) string {
-	t.Helper()
-	enc, err := credential.EncryptSysPassword(plain)
-	require.NoError(t, err)
-	return enc
-}
 
 // ---------- JwxtGateway stub ----------
 
@@ -319,7 +312,7 @@ func vpnCreds(account, password string) credential.SystemCredsMap {
 
 func jwxtAndVpnCreds(jAcc, jPass, vAcc, vPass string) credential.SystemCredsMap {
 	return credential.SystemCredsMap{
-		extSysUserCache.JwxtSysCode:   {Account: jAcc, Password: jPass},
+		extSysUserCache.JwxtSysCode:   {Account: jAcc, Password: jPass, VpnEnabled: true},
 		extSysUserCache.VpnCasSysCode: {Account: vAcc, Password: vPass},
 	}
 }

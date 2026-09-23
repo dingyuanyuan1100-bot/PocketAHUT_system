@@ -132,13 +132,6 @@ var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 
 // ---------- 构造辅助 ----------
 
-// encryptPwd 用真实加密实现生成密文，保证 resolveChaoxingCreds 走真实解密路径。
-func encryptPwd(t *testing.T, plain string) string {
-	t.Helper()
-	enc, err := credential.EncryptSysPassword(plain)
-	require.NoError(t, err)
-	return enc
-}
 
 // newChaoxingHandler 构造注入替身的 Handler；cred 非 nil 时预置学习通凭证。
 func newChaoxingHandler(gw application.Gateway, user *credential.BindingInfo, userErr error, cred *stubSysCredRepo) *Handler {
@@ -170,7 +163,7 @@ func newGinContext(t *testing.T, target, userID string) (*gin.Context, *httptest
 	return c, rec
 }
 
-var chaoxingTestCreds = credential.SystemCredsMap{"chaoxing": {Account: "stu",}}
+var chaoxingTestCreds = credential.SystemCredsMap{"chaoxing": {Account: "stu", Password: "secret"}}
 
 // newGinContextWithCreds 同 newGinContext 但额外注入子系统凭证。
 func newGinContextWithCreds(t *testing.T, target, userID string) (*gin.Context, *httptest.ResponseRecorder) {

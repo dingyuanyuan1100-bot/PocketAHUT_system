@@ -148,13 +148,6 @@ var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 
 // ---------- 构造辅助 ----------
 
-// encryptPwd 用真实加密实现生成密文，保证 resolveVpnCreds 走真实解密路径。
-func encryptPwd(t *testing.T, plain string) string {
-	t.Helper()
-	enc, err := credential.EncryptSysPassword(plain)
-	require.NoError(t, err)
-	return enc
-}
 
 // boundUser 构造已绑定校园网的用户（含加密密码）。
 func boundUser(t *testing.T) *credential.BindingInfo {
@@ -179,7 +172,7 @@ func newGinContext(t *testing.T, target, userID string) (*gin.Context, *httptest
 	return c, rec
 }
 
-var networkTestCreds = credential.SystemCredsMap{"vpncas": {Account: "vpn_u",}}
+var networkTestCreds = credential.SystemCredsMap{"vpncas": {Account: "vpn_u", Password: "vpn_p"}}
 
 func newGinContextWithCreds(t *testing.T, target, userID string) (*gin.Context, *httptest.ResponseRecorder) {
 	t.Helper()

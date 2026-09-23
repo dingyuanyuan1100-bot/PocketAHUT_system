@@ -4,7 +4,6 @@ import (
 	"github.com/domye/campus/internal/mail"
 	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/internal/user/application"
-	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/gopool"
 	"github.com/domye/campus/router"
 	userDB "github.com/domye/campus/storage/database/user"
@@ -14,7 +13,6 @@ import (
 type ProvideDeps struct {
 	Recorder           oplog.Recorder
 	MailSvc            *mail.Service
-	Binders            map[string]domain.SystemBinder
 	Shutdown           chan struct{}
 	UserRepo           *userDB.UserRepo
 	UserSessionRepo    *userDB.UserSessionRepo
@@ -42,10 +40,5 @@ func Provide(deps *ProvideDeps) router.Registrant {
 		svc.StartAuthTokenCleanup(deps.Shutdown)
 	})
 
-	coordinator := application.NewBindCoordinator(svc, deps.Binders)
-
-	return RegisterRoutes(
-		NewHandler(svc, deps.MailSvc),
-		NewSysBindHandler(svc, coordinator),
-	)
+	return RegisterRoutes(NewHandler(svc, deps.MailSvc))
 }

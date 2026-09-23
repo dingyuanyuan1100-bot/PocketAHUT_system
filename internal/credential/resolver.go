@@ -43,5 +43,5 @@ func (r *Resolver) GetBinding(ctx context.Context, userID, sysCode string) (*Bin
 	if creds == nil {
 		return nil, errNotBound("未绑定")
 	}
-	return &BindingInfo{UserID: userID, SysCode: sysCode, Username: creds.Account}, nil
+	return &BindingInfo{UserID: userID, SysCode: sysCode, Username: creds.Account, VpnEnabled: creds.VpnEnabled}, nil
 }
