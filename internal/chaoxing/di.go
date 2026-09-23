@@ -9,7 +9,6 @@ import (
 	"github.com/domye/campus/internal/di"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/router"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 type Module struct{}
@@ -22,7 +21,6 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 		ctx.Recorder,
 	)
 	// 对外暴露：路由 + user 的绑定注册表。
-	ctx.ProvideBinder(extSysUserCache.ChaoxingSysCode, chaoxingBinder{svc})
 	return []router.Registrant{chaoxingIF.Provide(svc)}
 }
 

@@ -8,7 +8,6 @@ import (
 	jwxtIF "github.com/domye/campus/internal/jwxt/interfaces"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/router"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 type Module struct{}
@@ -27,7 +26,6 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 	)
 	// 对外暴露：路由 + user 的绑定注册表 + schedule 的定时任务。
 	ctx.JwxtSvc = svc
-	ctx.ProvideBinder(extSysUserCache.JwxtSysCode, jwxtBinder{svc})
 	return []router.Registrant{jwxtIF.Provide(svc)}
 }
 
