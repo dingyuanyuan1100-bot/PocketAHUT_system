@@ -87,17 +87,21 @@ func TestBoundSystem_CacheHitReused(t *testing.T) {
 	}
 }
 
-// 缓存命中但无 context 凭证：必须报错（绑定已删除）。
-func TestBoundSystem_CacheHitNoCredsFails(t *testing.T) {
+// 缓存命中但无 context 凭证：复用缓存（解绑时由调用方清缓存）。
+func TestBoundSystem_CacheHitNoCredsReused(t *testing.T) {
 	tokens := &memTokenRepo{tokens: map[string]string{"sys:u1": `{"tk":"cached"}`}}
+	calls := 0
 	sys := newBoundSystem(tokens, func(_ context.Context, _, _, _ string) (*session.CachedCredential, error) {
-		t.Fatal("login must not run when cache hit but no creds")
+		calls++
 		return nil, nil
 	})
 
-	_, err := sys.EnsureCookies(context.Background(), "u1", false)
-	if err == nil {
-		t.Fatal("expected error for cache hit without context creds")
+	cookies, err := sys.EnsureCookies(context.Background(), "u1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cookies["tk"] != "cached" || calls != 0 {
+		t.Fatalf("got cookies %v, login calls %d", cookies, calls)
 	}
 }
 

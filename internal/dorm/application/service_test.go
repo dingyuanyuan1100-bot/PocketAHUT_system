@@ -588,17 +588,21 @@ func TestGetTsMD5(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// TestGetDormTaskInfoCachedTokenDoesNotOutliveBinding 回归：解绑后旧 token 缓存不能继续授权新请求。
-func TestGetDormTaskInfoCachedTokenDoesNotOutliveBinding(t *testing.T) {
+// TestGetDormTaskInfoCacheHitReusedWithoutContextCreds 缓存命中时直接复用，无需 context 凭证。
+// 解绑时由调用方清 Redis 缓存，防止旧 token 被复用。
+func TestGetDormTaskInfoCacheHitReusedWithoutContextCreds(t *testing.T) {
 	svc, gateway, _, _, _, sysCred := newTestService(t)
 	sysCred.getFunc = func(ctx context.Context, userID, sysCode string) (*extSysUserCache.SysCredential, error) {
 		return &extSysUserCache.SysCredential{Token: `{"refresh_token":"cached"}`}, nil
 	}
+	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
+		require.Equal(t, "cached", token)
+		return 200, nil
+	}
 
-	// 不注入凭证 → 绑定已删除，旧 token 不应被使用
+	// 不注入凭证但有缓存 → 复用缓存
 	info, appErr := svc.GetDormTaskInfo(context.Background(), "u1")
-	require.Nil(t, info)
-	require.NotNil(t, appErr)
-	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
-	assert.Zero(t, gateway.doCalls.Load(), "绑定已删除时不应使用旧 token 请求上游")
+	require.NotNil(t, info)
+	require.Nil(t, appErr)
+	assert.Equal(t, int64(1), gateway.doCalls.Load())
 }

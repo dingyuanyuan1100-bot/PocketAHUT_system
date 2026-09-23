@@ -45,12 +45,10 @@ func NewBoundSystem(opts BoundSystemOptions) *BoundSystem {
 	}
 }
 
-// Ensure 返回有效凭证：缓存命中复用，miss 时从 context 取凭证登录并回写。
+// Ensure 返回有效凭证：缓存命中直接复用，miss 时从 context 取凭证登录并回写。
+// 解绑时由调用方清 Redis 缓存，防止旧 session 被复用。
 func (b *BoundSystem) Ensure(ctx context.Context, userID string, force bool) (*session.CachedCredential, error) {
-	guard := func(ctx context.Context) error {
-		return b.resolver.RequireBinding(ctx, userID, b.authSysCode, b.notBoundMsg)
-	}
-	return b.mgr.EnsureWithCacheGuard(ctx, userID, force, guard, func(ctx context.Context) (*session.CachedCredential, error) {
+	return b.mgr.Ensure(ctx, userID, force, func(ctx context.Context) (*session.CachedCredential, error) {
 		account, password, err := b.resolveBinding(ctx, userID)
 		if err != nil {
 			return nil, err

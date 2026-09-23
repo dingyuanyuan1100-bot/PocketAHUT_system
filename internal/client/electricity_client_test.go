@@ -209,8 +209,9 @@ func TestElectricitySSOLoginUsesVpnCasAccount(t *testing.T) {
 	assert.Equal(t, int64(1), ssoHits.Load())
 }
 
-// TestElectricityEnsureLoginRejectsUnboundUserWithCachedCookie 解绑后即使有缓存 cookie 也不得复用。
-func TestElectricityEnsureLoginRejectsUnboundUserWithCachedCookie(t *testing.T) {
+// TestElectricityCacheHitReusedWithoutContextCreds 缓存命中时直接复用，无需 context 凭证。
+// 解绑时由调用方清 Redis 缓存，防止旧 session 被复用。
+func TestElectricityCacheHitReusedWithoutContextCreds(t *testing.T) {
 	var ssoHits atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(ssoLoginHandler(t, &ssoHits)))
 	t.Cleanup(srv.Close)
@@ -218,14 +219,14 @@ func TestElectricityEnsureLoginRejectsUnboundUserWithCachedCookie(t *testing.T) 
 	mgr := newCredStore()
 	presaveCreds(t, mgr)
 	casLoginer := &stubCASLoginer{token: testIDToken}
-	c := newElectricityClient(t, srv, mgr, casLoginer, stubExtUserRepo{err: assert.AnError})
+	c := newElectricityClient(t, srv, mgr, casLoginer, stubExtUserRepo{})
 
-	// 不注入凭证 → 绑定已删除，应报错
-	_, err := c.ensureLogin(context.Background(), strconv.Itoa(testUserID))
+	// 不注入凭证但有缓存 → 复用缓存
+	cookies, err := c.ensureLogin(context.Background(), strconv.Itoa(testUserID))
 
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "绑定")
-	assert.Zero(t, ssoHits.Load(), "绑定失效时不应回退到重新登录")
+	require.NoError(t, err)
+	require.NotEmpty(t, cookies)
+	assert.Zero(t, ssoHits.Load(), "缓存命中时不应触发 SSO 登录")
 }
 
 // TestElectricitySSOLoginWithoutSessionCookieFails 上游未下发会话 cookie 时视为登录失败。

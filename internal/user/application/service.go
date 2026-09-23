@@ -1,11 +1,14 @@
 package application
 
 import (
+	"context"
+
 	"github.com/domye/campus/internal/mail"
 	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/strutil"
 	userDB "github.com/domye/campus/storage/database/user"
+	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // ---------- Service ----------
@@ -17,6 +20,7 @@ type ServiceDeps struct {
 	UserRepo           userDB.UserRepoInterface
 	UserSessionRepo    userDB.UserSessionRepoInterface
 	UserTaskConfigRepo userDB.UserTaskConfigRepoInterface
+	SysCredRepo        *extSysUserCache.SysCredentialRepo
 	JWTSecret          string
 }
 
@@ -27,6 +31,7 @@ type Service struct {
 	userRepo           userDB.UserRepoInterface
 	userSessionRepo    userDB.UserSessionRepoInterface
 	userTaskConfigRepo userDB.UserTaskConfigRepoInterface
+	sysCredRepo        *extSysUserCache.SysCredentialRepo
 	authTokenStore     authTokenStore
 	jwtSecret          string
 }
@@ -39,9 +44,18 @@ func NewService(deps ServiceDeps) *Service {
 		userRepo:           deps.UserRepo,
 		userSessionRepo:    deps.UserSessionRepo,
 		userTaskConfigRepo: deps.UserTaskConfigRepo,
+		sysCredRepo:        deps.SysCredRepo,
 		authTokenStore:     modelAuthTokenStore{userRepo: deps.UserRepo, sessionRepo: deps.UserSessionRepo},
 		jwtSecret:          deps.JWTSecret,
 	}
+}
+
+// ClearSystemCache 清除指定子系统的 Redis 缓存（解绑时调用）。
+func (s *Service) ClearSystemCache(ctx context.Context, userID, sysCode string) error {
+	if s.sysCredRepo == nil {
+		return nil
+	}
+	return s.sysCredRepo.Delete(ctx, userID, sysCode)
 }
 
 // ---------- 转换辅助 ----------

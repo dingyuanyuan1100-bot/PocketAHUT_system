@@ -30,6 +30,7 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 			UserRepo:           &ctx.Repos.User,
 			UserSessionRepo:    &ctx.Repos.UserSession,
 			UserTaskConfigRepo: &ctx.Repos.UserTaskConfig,
+			SysCredRepo:        ctx.Repos.ExtSysUserCred,
 			JWTSecret:          ctx.Config.Auth.JWTSecret,
 			RegisterBackground: ctx.Background.Register,
 		}),

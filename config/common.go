@@ -42,8 +42,9 @@ type AppConfig struct {
 }
 
 type AuthConfig struct {
-	JWTSecret   string `toml:"jwt_secret"`
-	AdminSecret string `toml:"admin_secret"`
+	JWTSecret          string `toml:"jwt_secret"`
+	AdminSecret        string `toml:"admin_secret"`
+	CredsEncryptionKey string `toml:"creds_encryption_key"`
 }
 
 type DormConfig struct {

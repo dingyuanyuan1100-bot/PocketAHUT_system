@@ -13,6 +13,8 @@ trusted_proxies = ["127.0.0.1/32", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "19
 [auth]
 jwt_secret = "replace-with-a-secure-random-string"
 admin_secret = "replace-with-a-secure-admin-secret"
+# 凭证传输加密密钥（与前端 VITE_CREDS_ENCRYPTION_KEY 保持一致）
+creds_encryption_key = ""
 
 [dorm]
 task_id = ""

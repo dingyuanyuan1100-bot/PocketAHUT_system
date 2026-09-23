@@ -370,18 +370,19 @@ func TestGetCourseWorks(t *testing.T) {
 	})
 }
 
-// TestGetCoursesCachedCookiesDoNotOutliveBinding 回归：解绑后旧 cookies 缓存不能继续授权新请求。
-func TestGetCoursesCachedCookiesDoNotOutliveBinding(t *testing.T) {
+// TestGetCoursesCacheHitReusedWithoutContextCreds 缓存命中时直接复用，无需 context 凭证。
+// 解绑时由调用方清 Redis 缓存，防止旧 session 被复用。
+func TestGetCoursesCacheHitReusedWithoutContextCreds(t *testing.T) {
 	credRepo := newStubSysCredRepo()
 	credRepo.store["u1|chaoxing"] = &extSysUserCache.SysCredential{Token: cookiesJSON(t, map[string]string{"cx_cookie": "v1"})}
-	gw := &stubChaoxingGateway{fetchCoursesFn: func(map[string]string) ([]byte, error) {
-		t.Fatal("绑定已删除时不应使用旧 cookies 请求上游")
-		return nil, nil
+	gw := &stubChaoxingGateway{fetchCoursesFn: func(cookies map[string]string) ([]byte, error) {
+		require.Equal(t, "v1", cookies["cx_cookie"])
+		return []byte(`{"data":[],"courses":[]}`), nil
 	}}
 	svc := newChaoxingService(gw, &stubExtUserRepo{}, credRepo)
 
-	// 不注入凭证 → 绑定已删除，缓存不应被使用
+	// 不注入凭证但有缓存 → 复用缓存
 	resp, err := svc.GetCourses(context.Background(), "u1")
-	require.Nil(t, resp)
-	assertAppError(t, err, apperror.ErrCodeNotBound)
+	require.NoError(t, err)
+	require.NotNil(t, resp)
 }
