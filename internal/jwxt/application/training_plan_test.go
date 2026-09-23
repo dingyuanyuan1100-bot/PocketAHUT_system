@@ -1,7 +1,6 @@
 package application
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -35,13 +34,13 @@ func TestGetJwxtTrainingPlan_CacheHit(t *testing.T) {
 	svc := newDirectService(g, repo, newStubSysCredRepo(), cache)
 
 	// 无筛选条件返回全量
-	all, err := svc.GetJwxtTrainingPlan(context.Background(), "u1", JwxtTrainingPlanFilter{})
+	all, err := svc.GetJwxtTrainingPlan(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTrainingPlanFilter{})
 	require.NoError(t, err)
 	require.Len(t, all, 2)
 	require.Equal(t, int64(0), g.doCalls.Load(), "缓存命中不应请求教务")
 
 	// 按学期筛选
-	filtered, err := svc.GetJwxtTrainingPlan(context.Background(), "u1", JwxtTrainingPlanFilter{Semester: "2"})
+	filtered, err := svc.GetJwxtTrainingPlan(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTrainingPlanFilter{Semester: "2"})
 	require.NoError(t, err)
 	require.Len(t, filtered, 1)
 	require.Equal(t, "大学英语", filtered[0].CourseName)
@@ -66,7 +65,7 @@ func TestGetJwxtTrainingPlan_FullChain(t *testing.T) {
 	cache := &stubJwxtCache{getErr: errors.New("miss")}
 	svc := newDirectService(g, repo, newStubSysCredRepo(), cache)
 
-	items, err := svc.GetJwxtTrainingPlan(context.Background(), "u1", JwxtTrainingPlanFilter{})
+	items, err := svc.GetJwxtTrainingPlan(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTrainingPlanFilter{})
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	require.Equal(t, "数据结构", items[0].CourseName)
@@ -90,7 +89,7 @@ func TestGetJwxtTrainingPlan_UpstreamError(t *testing.T) {
 	})
 	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
 
-	_, err := svc.GetJwxtTrainingPlan(context.Background(), "u1", JwxtTrainingPlanFilter{})
+	_, err := svc.GetJwxtTrainingPlan(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTrainingPlanFilter{})
 	require.Error(t, err)
 }
 
@@ -109,7 +108,7 @@ func TestGetJwxtTrainingPlan_EmptyHtml(t *testing.T) {
 	})
 	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
 
-	items, err := svc.GetJwxtTrainingPlan(context.Background(), "u1", JwxtTrainingPlanFilter{})
+	items, err := svc.GetJwxtTrainingPlan(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTrainingPlanFilter{})
 	require.NoError(t, err)
 	require.Empty(t, items)
 }

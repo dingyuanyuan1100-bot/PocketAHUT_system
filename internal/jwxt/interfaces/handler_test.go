@@ -324,6 +324,27 @@ func perform(h func(c *gin.Context), method, target string, body io.Reader) (*ht
 	return w, &resp
 }
 
+var jwxtTestCreds = credential.SystemCredsMap{
+	"jwxt":   {Account: "20260001", Password: "pass"},
+	"vpncas": {Account: "20260001", Password: "vpnpass"},
+}
+
+// performWithCreds 同 perform 但额外注入子系统凭证。
+func performWithCreds(h func(c *gin.Context), method, target string, body io.Reader) (*httptest.ResponseRecorder, *apiResp) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(method, target, body)
+	c.Set(middleware.ContextKeyUserID, "u1")
+	ctx := credential.WithSystemCredsMap(c.Request.Context(), jwxtTestCreds)
+	c.Request = c.Request.WithContext(ctx)
+	h(c)
+
+	var resp apiResp
+	_ = json.Unmarshal(w.Body.Bytes(), &resp)
+	return w, &resp
+}
+
 // newJwxtHandler 构造带默认直连 stubs 的 Handler；返回 handler 与可变替身（按需配置）。
 // vpn 传真实 nil 接口（非 typed nil）表示未配置智慧校园（vpnCasService=nil）。
 func newJwxtHandler(gateway *stubJwxtGateway, repo *stubExtUserRepo, cache *stubJwxtCache, vpn vpncasApp.VpnSessionManager, opts ...application.VpnAppAdapter) *Handler {
@@ -414,7 +435,7 @@ func TestGetJwxtGrades_Success(t *testing.T) {
 	withJwxtBinding(t, repo, "u1", "20260001")
 	h := newJwxtHandler(gateway, repo, &stubJwxtCache{trainingPlan: []application.JwxtTrainingPlanItem{}}, nil)
 
-	w, resp := perform(h.GetJwxtGrades, http.MethodGet, "/jwxt/grades", nil)
+	w, resp := performWithCreds(h.GetJwxtGrades, http.MethodGet, "/jwxt/grades", nil)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, 200, resp.Code)
 	assert.Contains(t, string(resp.Data), "高等数学")
@@ -440,7 +461,7 @@ func TestGetJwxtGrades_SessionExpiredUpstream(t *testing.T) {
 	withJwxtBinding(t, repo, "u1", "20260001")
 	h := newJwxtHandler(gateway, repo, &stubJwxtCache{trainingPlan: []application.JwxtTrainingPlanItem{}}, nil)
 
-	w, resp := perform(h.GetJwxtGrades, http.MethodGet, "/jwxt/grades", nil)
+	w, resp := performWithCreds(h.GetJwxtGrades, http.MethodGet, "/jwxt/grades", nil)
 	require.Equal(t, http.StatusUnauthorized, w.Code)
 	// 上游会话耗尽 → UPSTREAM_SESSION_EXHAUSTED（不能是 UNAUTHORIZED，否则客户端会登出 App）。
 	require.Equal(t, "UPSTREAM_SESSION_EXHAUSTED", resp.ErrorCode)
@@ -468,7 +489,7 @@ func TestGetJwxtGradeDetail_Success(t *testing.T) {
 	withJwxtBinding(t, repo, "u1", "20260001")
 	h := newJwxtHandler(gateway, repo, &stubJwxtCache{}, nil)
 
-	w, resp := perform(h.GetJwxtGradeDetail, http.MethodGet, "/jwxt/grades/detail?jx0404id=j1&cj0708id=c1&zcj=88", nil)
+	w, resp := performWithCreds(h.GetJwxtGradeDetail, http.MethodGet, "/jwxt/grades/detail?jx0404id=j1&cj0708id=c1&zcj=88", nil)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, 200, resp.Code)
 	assert.Contains(t, string(resp.Data), "88")
@@ -533,7 +554,7 @@ func TestGetJwxtTrainingPlan_UpstreamError(t *testing.T) {
 	withJwxtBinding(t, repo, "u1", "20260001")
 	h := newJwxtHandler(gateway, repo, &stubJwxtCache{}, nil)
 
-	w, resp := perform(h.GetJwxtTrainingPlan, http.MethodGet, "/jwxt/training-plan", nil)
+	w, resp := performWithCreds(h.GetJwxtTrainingPlan, http.MethodGet, "/jwxt/training-plan", nil)
 	require.Equal(t, http.StatusInternalServerError, w.Code)
 	require.Equal(t, "UPSTREAM_ERROR", resp.ErrorCode)
 }
@@ -554,7 +575,7 @@ func TestGetJwxtClassSchedule_Success(t *testing.T) {
 	withJwxtBinding(t, repo, "u1", "20260001")
 	h := newJwxtHandler(gateway, repo, &stubJwxtCache{}, nil)
 
-	w, resp := perform(h.GetJwxtMySchedule, http.MethodGet, "/jwxt/course", nil)
+	w, resp := performWithCreds(h.GetJwxtMySchedule, http.MethodGet, "/jwxt/course", nil)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, 200, resp.Code)
 	assert.Contains(t, string(resp.Data), "高等数学")
@@ -571,7 +592,7 @@ func TestGetJwxtClassSchedule_UpstreamError(t *testing.T) {
 	withJwxtBinding(t, repo, "u1", "20260001")
 	h := newJwxtHandler(gateway, repo, &stubJwxtCache{}, nil)
 
-	w, resp := perform(h.GetJwxtMySchedule, http.MethodGet, "/jwxt/course", nil)
+	w, resp := performWithCreds(h.GetJwxtMySchedule, http.MethodGet, "/jwxt/course", nil)
 	require.Equal(t, http.StatusInternalServerError, w.Code)
 	require.Equal(t, "UPSTREAM_ERROR", resp.ErrorCode)
 }
@@ -615,7 +636,7 @@ func TestGetJwxtAppGrades_Success(t *testing.T) {
 	withVpnBinding(t, repo, "u1", "vpn1")
 	h := newJwxtHandler(&stubJwxtGateway{}, repo, &stubJwxtCache{}, vpn, appAdapter)
 
-	w, resp := perform(h.GetJwxtAppGrades, http.MethodGet, "/jwxt/app/grades", nil)
+	w, resp := performWithCreds(h.GetJwxtAppGrades, http.MethodGet, "/jwxt/app/grades", nil)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, 200, resp.Code)
 	assert.Contains(t, string(resp.Data), "张三")
@@ -641,7 +662,7 @@ func TestGetJwxtAppSchedule_Success(t *testing.T) {
 	withVpnBinding(t, repo, "u1", "vpn1")
 	h := newJwxtHandler(&stubJwxtGateway{}, repo, &stubJwxtCache{}, vpn, appAdapter)
 
-	w, resp := perform(h.GetJwxtAppSchedule, http.MethodGet, "/jwxt/app/course", nil)
+	w, resp := performWithCreds(h.GetJwxtAppSchedule, http.MethodGet, "/jwxt/app/course", nil)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, 200, resp.Code)
 	assert.Contains(t, string(resp.Data), "高等数学")
@@ -679,7 +700,7 @@ func TestGetJwxtClassScheduleQuery_Success(t *testing.T) {
 	withJwxtBinding(t, repo, "u1", "20260001")
 	h := newJwxtHandler(gateway, repo, &stubJwxtCache{}, nil)
 
-	w, resp := perform(h.GetJwxtClassScheduleQuery, http.MethodGet,
+	w, resp := performWithCreds(h.GetJwxtClassScheduleQuery, http.MethodGet,
 		"/jwxt/class-schedule?semester=2024-2025-1&department=10&grade=2024&major=1004&class_name=242", nil)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, 200, resp.Code)
@@ -710,7 +731,7 @@ func TestGetJwxtTeacherScheduleQuery_Success(t *testing.T) {
 	withJwxtBinding(t, repo, "u1", "20260001")
 	h := newJwxtHandler(gateway, repo, &stubJwxtCache{}, nil)
 
-	w, resp := perform(h.GetJwxtTeacherScheduleQuery, http.MethodGet,
+	w, resp := performWithCreds(h.GetJwxtTeacherScheduleQuery, http.MethodGet,
 		"/jwxt/teacher-schedule?semester=2024-2025-1&teacher_name=张三", nil)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, 200, resp.Code)
@@ -740,7 +761,7 @@ func TestGetJwxtClassroomScheduleQuery_Success(t *testing.T) {
 	withJwxtBinding(t, repo, "u1", "20260001")
 	h := newJwxtHandler(gateway, repo, &stubJwxtCache{}, nil)
 
-	w, resp := perform(h.GetJwxtClassroomScheduleQuery, http.MethodGet,
+	w, resp := performWithCreds(h.GetJwxtClassroomScheduleQuery, http.MethodGet,
 		"/jwxt/classroom-schedule?semester=2024-2025-1&campus_id=1", nil)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, 200, resp.Code)
@@ -769,7 +790,7 @@ func TestGetJwxtCourseScheduleQuery_Success(t *testing.T) {
 	withJwxtBinding(t, repo, "u1", "20260001")
 	h := newJwxtHandler(gateway, repo, &stubJwxtCache{}, nil)
 
-	w, resp := perform(h.GetJwxtCourseScheduleQuery, http.MethodGet,
+	w, resp := performWithCreds(h.GetJwxtCourseScheduleQuery, http.MethodGet,
 		"/jwxt/course-schedule?semester=2024-2025-1&course_name=高等数学", nil)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, 200, resp.Code)
@@ -808,7 +829,7 @@ func TestGetJwxtIdleClassroom_Success(t *testing.T) {
 	withJwxtBinding(t, repo, "u1", "20260001")
 	h := newJwxtHandler(gateway, repo, &stubJwxtCache{}, nil)
 
-	w, resp := perform(h.GetJwxtIdleClassroom, http.MethodGet,
+	w, resp := performWithCreds(h.GetJwxtIdleClassroom, http.MethodGet,
 		"/jwxt/idle-classroom?campus_id=1&building_id=27&date=2026-09-07&section=0102", nil)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, 200, resp.Code)

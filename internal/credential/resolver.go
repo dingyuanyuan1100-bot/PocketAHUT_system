@@ -43,10 +43,18 @@ func (r *Resolver) RequireBinding(ctx context.Context, _, sysCode, notBoundMsg s
 	return errNotBound(notBoundMsg)
 }
 
-// GetBinding 查询绑定元数据（仅用于读取 VpnEnabled 等配置，不读密码）。
+// GetBinding 查询绑定元数据。DB 有记录时返回（含 VpnEnabled 等配置），
+// DB 无记录但 context 有凭证时构造最小绑定记录。
 func (r *Resolver) GetBinding(ctx context.Context, userID, sysCode string) (*extSysUserDB.SysUser, error) {
-	if r.repo == nil {
-		return nil, errNotBound("未绑定")
+	// 优先查 DB（保留 VpnEnabled 等元数据）
+	if r.repo != nil {
+		if rec, err := r.repo.GetSysUserByUserID(ctx, userID, sysCode); err == nil {
+			return rec, nil
+		}
 	}
-	return r.repo.GetSysUserByUserID(ctx, userID, sysCode)
+	// DB 无记录但 context 有凭证 → 前端已绑定
+	if creds := SystemCredsFromContext(ctx, sysCode); creds != nil {
+		return &extSysUserDB.SysUser{UserID: userID, SysCode: sysCode, Username: creds.Account}, nil
+	}
+	return nil, errNotBound("未绑定")
 }

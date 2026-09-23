@@ -22,6 +22,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+var electricityTestCreds = credential.SystemCredsMap{"vpncas": {Account: "vpn_u", Password: "vpn_p"}}
+
+func ctxWithCreds() context.Context {
+	return credential.WithSystemCredsMap(context.Background(), electricityTestCreds)
+}
+
 const (
 	testUserID  = 42
 	testIDToken = "header.payload.signature"
@@ -197,7 +203,7 @@ func TestElectricitySSOLoginUsesVpnCasAccount(t *testing.T) {
 	mgr := newCredStore()
 	c, casLoginer := newDefaultClient(t, srv, mgr)
 
-	cookies, err := c.ensureLogin(context.Background(), strconv.Itoa(testUserID))
+	cookies, err := c.ensureLogin(ctxWithCreds(), strconv.Itoa(testUserID))
 
 	require.NoError(t, err)
 	assert.Equal(t, "sess-fresh", cookies[ElectricitySessionCookie])
@@ -217,9 +223,11 @@ func TestElectricityEnsureLoginRejectsUnboundUserWithCachedCookie(t *testing.T) 
 	casLoginer := &stubCASLoginer{token: testIDToken}
 	c := newElectricityClient(t, srv, mgr, casLoginer, stubExtUserRepo{err: assert.AnError})
 
+	// 不注入凭证 → 绑定已删除，应报错
 	_, err := c.ensureLogin(context.Background(), strconv.Itoa(testUserID))
 
-	require.ErrorIs(t, err, assert.AnError)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "绑定")
 	assert.Zero(t, ssoHits.Load(), "绑定失效时不应回退到重新登录")
 }
 
@@ -232,7 +240,7 @@ func TestElectricitySSOLoginWithoutSessionCookieFails(t *testing.T) {
 
 	c, _ := newDefaultClient(t, srv, newCredStore())
 
-	_, err := c.ensureLogin(context.Background(), strconv.Itoa(testUserID))
+	_, err := c.ensureLogin(ctxWithCreds(), strconv.Itoa(testUserID))
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "未获得会话 cookie")
@@ -248,9 +256,11 @@ func TestElectricitySSOLoginWithoutBindingFails(t *testing.T) {
 	c := newElectricityClient(t, srv, newCredStore(), casLoginer,
 		stubExtUserRepo{err: assert.AnError})
 
+	// 不注入凭证 → 绑定失败，应报错
 	_, err := c.ensureLogin(context.Background(), strconv.Itoa(testUserID))
 
-	require.ErrorIs(t, err, assert.AnError)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "绑定")
 	assert.Zero(t, ssoHits.Load(), "未绑定时不应对上游发起免密请求")
 	assert.Equal(t, int64(0), casLoginer.calls.Load())
 }
@@ -279,7 +289,7 @@ func TestElectricityRequestAutoLoginAndReloginOnUnauthorized(t *testing.T) {
 	c, _ := newDefaultClient(t, srv, newCredStore())
 
 	var result elecDomain.ElectricityRoomInfoResponse
-	err := c.ElectricityRequest(context.Background(), testUserID, "POST", "/Charge/GetIMS_AHUTService", map[string]string{"xiaoqu": "东区"}, &result)
+	err := c.ElectricityRequest(ctxWithCreds(), testUserID, "POST", "/Charge/GetIMS_AHUTService", map[string]string{"xiaoqu": "东区"}, &result)
 
 	require.NoError(t, err)
 	assert.Equal(t, 0, result.Code)
@@ -297,7 +307,7 @@ func TestElectricityRequestLoginFailure(t *testing.T) {
 	c, _ := newDefaultClient(t, srv, newCredStore())
 
 	var result elecDomain.ElectricityRoomInfoResponse
-	err := c.ElectricityRequest(context.Background(), testUserID, "POST", "/x", nil, &result)
+	err := c.ElectricityRequest(ctxWithCreds(), testUserID, "POST", "/x", nil, &result)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "未获得会话 cookie")
@@ -320,7 +330,7 @@ func TestElectricityGetRoomChargeInfo(t *testing.T) {
 	presaveCreds(t, mgr)
 	c, _ := newDefaultClient(t, srv, mgr)
 
-	info, err := c.GetRoomChargeInfo(context.Background(), testUserID, "东区", "1", "301", "room")
+	info, err := c.GetRoomChargeInfo(ctxWithCreds(), testUserID, "东区", "1", "301", "room")
 
 	require.NoError(t, err)
 	require.NotNil(t, info)
@@ -339,7 +349,7 @@ func TestElectricityGetRoomChargeInfoNoData(t *testing.T) {
 	presaveCreds(t, mgr)
 	c, _ := newDefaultClient(t, srv, mgr)
 
-	_, err := c.GetRoomChargeInfo(context.Background(), testUserID, "东区", "1", "301", "room")
+	_, err := c.GetRoomChargeInfo(ctxWithCreds(), testUserID, "东区", "1", "301", "room")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "未返回数据")
@@ -357,7 +367,7 @@ func TestElectricityCreateIMSOrder(t *testing.T) {
 	presaveCreds(t, mgr)
 	c, _ := newDefaultClient(t, srv, mgr)
 
-	orderNo, err := c.CreateIMSOrder(context.Background(), testUserID, 50.5, "东区", "301")
+	orderNo, err := c.CreateIMSOrder(ctxWithCreds(), testUserID, 50.5, "东区", "301")
 
 	require.NoError(t, err)
 	assert.Equal(t, "ORD-1", orderNo)
@@ -374,7 +384,7 @@ func TestElectricityCreateIMSOrderEmptyOrderNo(t *testing.T) {
 	presaveCreds(t, mgr)
 	c, _ := newDefaultClient(t, srv, mgr)
 
-	_, err := c.CreateIMSOrder(context.Background(), testUserID, 10, "东区", "301")
+	_, err := c.CreateIMSOrder(ctxWithCreds(), testUserID, 10, "东区", "301")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "缺少订单号")
@@ -400,7 +410,7 @@ func TestElectricityCreateIMSOrderDispatchFailureIsEffectUnknown(t *testing.T) {
 	presaveCreds(t, mgr)
 	c, _ := newDefaultClient(t, srv, mgr)
 
-	_, err := c.CreateIMSOrder(context.Background(), testUserID, 10, "东区", "301")
+	_, err := c.CreateIMSOrder(ctxWithCreds(), testUserID, 10, "东区", "301")
 
 	require.Error(t, err)
 	assert.True(t, operationoutcome.IsEffectUnknown(err))
@@ -421,7 +431,7 @@ func TestElectricityCreateIMSOrderLoginFailureIsNotEffectUnknown(t *testing.T) {
 	t.Cleanup(srv.Close)
 	c, _ := newDefaultClient(t, srv, newCredStore())
 
-	_, err := c.CreateIMSOrder(context.Background(), testUserID, 10, "东区", "301")
+	_, err := c.CreateIMSOrder(ctxWithCreds(), testUserID, 10, "东区", "301")
 
 	require.Error(t, err)
 	assert.False(t, operationoutcome.IsEffectUnknown(err), "login rejection occurs before order dispatch")
@@ -440,7 +450,7 @@ func TestElectricityGetChargeOrderStatus(t *testing.T) {
 	presaveCreds(t, mgr)
 	c, _ := newDefaultClient(t, srv, mgr)
 
-	state, err := c.GetChargeOrderStatus(context.Background(), testUserID, "ORD-1")
+	state, err := c.GetChargeOrderStatus(ctxWithCreds(), testUserID, "ORD-1")
 
 	require.NoError(t, err)
 	assert.Equal(t, "S", state)
@@ -458,7 +468,7 @@ func TestElectricityGetChargeOrderDetail(t *testing.T) {
 	presaveCreds(t, mgr)
 	c, _ := newDefaultClient(t, srv, mgr)
 
-	detail, err := c.GetChargeOrderDetail(context.Background(), testUserID, "ORD-1")
+	detail, err := c.GetChargeOrderDetail(ctxWithCreds(), testUserID, "ORD-1")
 
 	require.NoError(t, err)
 	require.NotNil(t, detail)
@@ -479,7 +489,7 @@ func TestElectricityGetWeChatPayURL(t *testing.T) {
 	presaveCreds(t, mgr)
 	c, _ := newDefaultClient(t, srv, mgr)
 
-	payURL, err := c.GetWeChatPayURL(context.Background(), testUserID, "ORD-1")
+	payURL, err := c.GetWeChatPayURL(ctxWithCreds(), testUserID, "ORD-1")
 
 	require.NoError(t, err)
 	assert.Equal(t, "weixin://wxpay/bizpayurl?pr=abc", payURL)
@@ -507,7 +517,7 @@ func TestElectricityGetWeChatPayURLReloginRetry(t *testing.T) {
 	presaveCreds(t, mgr)
 	c, _ := newDefaultClient(t, srv, mgr)
 
-	payURL, err := c.GetWeChatPayURL(context.Background(), testUserID, "ORD-1")
+	payURL, err := c.GetWeChatPayURL(ctxWithCreds(), testUserID, "ORD-1")
 
 	require.NoError(t, err)
 	assert.Equal(t, "weixin://wxpay/bizpayurl?pr=xyz", payURL)
@@ -532,7 +542,7 @@ func TestElectricityGetWeChatPayURLNoPayURL(t *testing.T) {
 	presaveCreds(t, mgr)
 	c, _ := newDefaultClient(t, srv, mgr)
 
-	_, err := c.GetWeChatPayURL(context.Background(), testUserID, "ORD-1")
+	_, err := c.GetWeChatPayURL(ctxWithCreds(), testUserID, "ORD-1")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "订单不存在或已超时")

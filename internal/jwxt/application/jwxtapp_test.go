@@ -146,7 +146,7 @@ func TestQueryJwxtAppGrade(t *testing.T) {
 	adapter := &stubVpnAppAdapter{body: []byte(body)}
 	svc := newJwxtAppService(t, vpn, adapter)
 
-	result, err := svc.QueryJwxtAppGrade(context.Background(), "u1", "2026-2027-1")
+	result, err := svc.QueryJwxtAppGrade(testCtx(appJwxtCreds()), "u1", "2026-2027-1")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.Equal(t, "20260001", result.StudentID)
@@ -162,7 +162,7 @@ func TestQueryJwxtAppGrade_Empty(t *testing.T) {
 	adapter := &stubVpnAppAdapter{body: []byte(body)}
 	svc := newJwxtAppService(t, vpn, adapter)
 
-	result, err := svc.QueryJwxtAppGrade(context.Background(), "u1", "2026-2027-1")
+	result, err := svc.QueryJwxtAppGrade(testCtx(appJwxtCreds()), "u1", "2026-2027-1")
 	require.NoError(t, err)
 	require.Nil(t, result)
 }
@@ -174,14 +174,14 @@ func TestQueryJwxtAppGrade_UpstreamCode(t *testing.T) {
 	adapter := &stubVpnAppAdapter{body: []byte(body)}
 	svc := newJwxtAppService(t, vpn, adapter)
 
-	_, err := svc.QueryJwxtAppGrade(context.Background(), "u1", "2026-2027-1")
+	_, err := svc.QueryJwxtAppGrade(testCtx(appJwxtCreds()), "u1", "2026-2027-1")
 	require.Error(t, err)
 }
 
 // TestQueryJwxtAppGrade_NotEnabled vpnSession 为 nil（直连模式）时 jwxtapp 通道报错。
 func TestQueryJwxtAppGrade_NotEnabled(t *testing.T) {
 	svc := newDirectService(&stubJwxtGateway{}, newStubExtUserRepo(), newStubSysCredRepo(), &stubJwxtCache{})
-	_, err := svc.QueryJwxtAppGrade(context.Background(), "u1", "2026-2027-1")
+	_, err := svc.QueryJwxtAppGrade(testCtx(appJwxtCreds()), "u1", "2026-2027-1")
 	require.Error(t, err)
 }
 
@@ -192,7 +192,7 @@ func TestQueryJwxtAppSchedule(t *testing.T) {
 	adapter := &stubVpnAppAdapter{body: []byte(body)}
 	svc := newJwxtAppService(t, vpn, adapter)
 
-	courses, err := svc.QueryJwxtAppSchedule(context.Background(), "u1", "2026-2027-1")
+	courses, err := svc.QueryJwxtAppSchedule(testCtx(appJwxtCreds()), "u1", "2026-2027-1")
 	require.NoError(t, err)
 	require.Len(t, courses, 1)
 	require.Equal(t, "数据结构", courses[0].CourseName)

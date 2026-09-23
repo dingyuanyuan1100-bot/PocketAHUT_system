@@ -38,7 +38,7 @@ func TestBindJwxt_ForceVpn(t *testing.T) {
 	adapter := &stubVpnAdapter{cookies: map[string]string{"JSESSIONID": "vpn-session"}}
 	svc := NewService(g, vpn, adapter, nil, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, true, oplog.NewRecorder())
 
-	resp, err := svc.BindJwxt(context.Background(), "u1", "20260001", "pass123")
+	resp, err := svc.BindJwxt(testCtx(jwxtAndVpnCreds("20260001", "pass123", "20260001", "vpnpass")), "u1", "20260001", "pass123")
 	require.NoError(t, err)
 	require.Equal(t, extSysUserCache.JwxtSysCode, resp.SysCode)
 	require.Equal(t, "20260001", resp.Username)
@@ -54,7 +54,7 @@ func TestBindJwxt_ForceVpnNoManager(t *testing.T) {
 	repo := newStubExtUserRepo()
 	svc := NewService(g, nil, nil, nil, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, true, oplog.NewRecorder())
 
-	_, err := svc.BindJwxt(context.Background(), "u1", "20260001", "pass123")
+	_, err := svc.BindJwxt(testCtx(jwxtAndVpnCreds("20260001", "pass123", "20260001", "vpnpass")), "u1", "20260001", "pass123")
 	require.Error(t, err)
 }
 
@@ -71,7 +71,7 @@ func TestBindJwxt_VpnPreferred(t *testing.T) {
 	adapter := &stubVpnAdapter{cookies: map[string]string{"JSESSIONID": "vpn-session"}}
 	svc := NewService(g, vpn, adapter, nil, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
 
-	resp, err := svc.BindJwxt(context.Background(), "u1", "20260001", "pass123")
+	resp, err := svc.BindJwxt(testCtx(jwxtAndVpnCreds("20260001", "pass123", "20260001", "vpnpass")), "u1", "20260001", "pass123")
 	require.NoError(t, err)
 	require.Equal(t, "20260001", resp.Username)
 
@@ -90,7 +90,7 @@ func TestBindJwxt_VpnLoginFailFallbackDirect(t *testing.T) {
 	cred := newStubSysCredRepo()
 	svc := NewService(g, vpn, nil, nil, credential.NewResolver(repo), cred, &stubJwxtCache{}, false, oplog.NewRecorder())
 
-	resp, err := svc.BindJwxt(context.Background(), "u1", "20260001", "pass123")
+	resp, err := svc.BindJwxt(testCtx(jwxtAndVpnCreds("20260001", "pass123", "20260001", "vpnpass")), "u1", "20260001", "pass123")
 	require.NoError(t, err)
 	require.Equal(t, "20260001", resp.Username)
 	require.Equal(t, int64(1), g.loginCalls.Load(), "VPN 失败后应回退直连登录")
@@ -108,7 +108,7 @@ func TestBindJwxt_DirectOnly(t *testing.T) {
 	repo := newStubExtUserRepo()
 	svc := NewService(g, vpn, nil, nil, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
 
-	resp, err := svc.BindJwxt(context.Background(), "u1", "20260001", "pass123")
+	resp, err := svc.BindJwxt(testCtx(jwxtAndVpnCreds("20260001", "pass123", "20260001", "vpnpass")), "u1", "20260001", "pass123")
 	require.NoError(t, err)
 	require.Equal(t, "20260001", resp.Username)
 	require.Equal(t, int64(1), g.loginCalls.Load())
@@ -121,7 +121,7 @@ func TestBindJwxt_DirectLoginFailed(t *testing.T) {
 	repo := newStubExtUserRepo()
 	svc := NewService(g, vpn, nil, nil, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
 
-	_, err := svc.BindJwxt(context.Background(), "u1", "20260001", "pass123")
+	_, err := svc.BindJwxt(testCtx(jwxtAndVpnCreds("20260001", "pass123", "20260001", "vpnpass")), "u1", "20260001", "pass123")
 	var appErr *apperror.AppError
 	require.ErrorAs(t, err, &appErr)
 	require.Equal(t, apperror.ErrCodeLoginFailed, appErr.Code)
@@ -153,7 +153,7 @@ func TestFinalizeBind_PersistError(t *testing.T) {
 // TestVpnLogin_NoManager 直连模式下 vpnLogin 报错。
 func TestVpnLogin_NoManager(t *testing.T) {
 	svc := newDirectService(&stubJwxtGateway{}, newStubExtUserRepo(), newStubSysCredRepo(), &stubJwxtCache{})
-	_, err := svc.vpnLogin(context.Background(), "u1", "20260001", "pass")
+	_, err := svc.vpnLogin(testCtx(vpnCreds("20260001", "pass")), "u1", "20260001", "pass")
 	require.Error(t, err)
 }
 
@@ -163,7 +163,7 @@ func TestVpnLogin_Success(t *testing.T) {
 	repo.add(&extSysUserDB.SysUser{UserID: "20260001", SysCode: extSysUserCache.VpnCasSysCode, Username: "20260001"})
 	adapter := &stubVpnAdapter{cookies: map[string]string{"JSESSIONID": "s"}}
 	svc := &Service{credResolver: credential.NewResolver(repo), vpnAdapter: adapter}
-	cookies, err := svc.vpnLogin(context.Background(), "u1", "20260001", "pass")
+	cookies, err := svc.vpnLogin(testCtx(vpnCreds("20260001", "pass")), "u1", "20260001", "pass")
 	require.NoError(t, err)
 	require.Equal(t, "s", cookies["JSESSIONID"])
 }

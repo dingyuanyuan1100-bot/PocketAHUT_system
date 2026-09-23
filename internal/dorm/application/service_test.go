@@ -326,7 +326,7 @@ func TestGetDormTaskInfoSuccess(t *testing.T) {
 		return 200, nil
 	}
 
-	info, appErr := svc.GetDormTaskInfo(context.Background(), "u1")
+	info, appErr := svc.GetDormTaskInfo(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u", Password: "pwd123"}}), "u1")
 	require.Nil(t, appErr)
 	require.NotNil(t, info)
 	assert.Equal(t, "room1", info.RoomID)
@@ -339,6 +339,7 @@ func TestGetDormTaskInfoNotBound(t *testing.T) {
 	svc, _, _, _, extRepo, _ := newTestService(t)
 	extRepo.getErr = dbutil.ErrNotFound
 
+	// 不注入凭证 → 无 context 无 DB → NOT_BOUND
 	info, appErr := svc.GetDormTaskInfo(context.Background(), "u1")
 	require.Nil(t, info)
 	require.NotNil(t, appErr)
@@ -354,7 +355,7 @@ func TestGetDormTaskInfoUpstreamFail(t *testing.T) {
 		return 0, errors.New("upstream down")
 	}
 
-	info, appErr := svc.GetDormTaskInfo(context.Background(), "u1")
+	info, appErr := svc.GetDormTaskInfo(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u", Password: "pwd123"}}), "u1")
 	require.Nil(t, info)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
@@ -376,7 +377,7 @@ func TestGetDormSignRecordsSuccess(t *testing.T) {
 		return 200, nil
 	}
 
-	records, appErr := svc.GetDormSignRecords(context.Background(), "u1")
+	records, appErr := svc.GetDormSignRecords(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u", Password: "pwd123"}}), "u1")
 	require.Nil(t, appErr)
 	require.Len(t, records, 1)
 	assert.Equal(t, "task-1", gotParams["taskId"])
@@ -399,7 +400,7 @@ func TestGetDormSignStatusSuccess(t *testing.T) {
 		return 200, nil
 	}
 
-	status, appErr := svc.GetDormSignStatus(context.Background(), "u1")
+	status, appErr := svc.GetDormSignStatus(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u", Password: "pwd123"}}), "u1")
 	require.Nil(t, appErr)
 	require.NotNil(t, status)
 	assert.Equal(t, "未签", status.SignStatusName)
@@ -415,7 +416,7 @@ func TestGetDormSignStatusUpstreamFail(t *testing.T) {
 		return 0, errors.New("upstream down")
 	}
 
-	status, appErr := svc.GetDormSignStatus(context.Background(), "u1")
+	status, appErr := svc.GetDormSignStatus(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u", Password: "pwd123"}}), "u1")
 	require.Nil(t, status)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
@@ -430,7 +431,7 @@ func TestGetDormSignRecordsUpstreamFail(t *testing.T) {
 		return 0, errors.New("upstream down")
 	}
 
-	records, appErr := svc.GetDormSignRecords(context.Background(), "u1")
+	records, appErr := svc.GetDormSignRecords(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u", Password: "pwd123"}}), "u1")
 	require.Nil(t, records)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
@@ -453,7 +454,7 @@ func TestDoDormSignSuccess(t *testing.T) {
 		return 200, nil
 	}
 
-	result, appErr := svc.DoDormSign(context.Background(), "u1")
+	result, appErr := svc.DoDormSign(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u", Password: "pwd123"}}), "u1")
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
 	assert.True(t, result.Success)
@@ -481,7 +482,7 @@ func TestDoDormSignApiLogFail(t *testing.T) {
 		return 200, nil
 	}
 
-	result, appErr := svc.DoDormSign(context.Background(), "u1")
+	result, appErr := svc.DoDormSign(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u", Password: "pwd123"}}), "u1")
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
 	assert.True(t, result.Success)
@@ -502,7 +503,7 @@ func TestDoDormSignWechatConfigFail(t *testing.T) {
 		return 200, nil
 	}
 
-	result, appErr := svc.DoDormSign(context.Background(), "u1")
+	result, appErr := svc.DoDormSign(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u", Password: "pwd123"}}), "u1")
 	require.Nil(t, result)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
@@ -523,7 +524,7 @@ func TestDoDormSignSignFail(t *testing.T) {
 		return 200, nil
 	}
 
-	result, appErr := svc.DoDormSign(context.Background(), "u1")
+	result, appErr := svc.DoDormSign(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u", Password: "pwd123"}}), "u1")
 	require.Nil(t, result)
 	require.NotNil(t, appErr)
 	assert.Contains(t, appErr.Message, "勿直接重复提交")
@@ -541,7 +542,7 @@ func TestDormMutation401ThenReloginFailureIsNotEffectUnknown(t *testing.T) {
 	}
 	gateway.loginErr = errors.New("relogin unavailable")
 
-	err := svc.dormRequestWithOutcome(context.Background(), "u1", "POST", DormSignURL, nil, struct{}{}, &dormSignResponse{}, true)
+	err := svc.dormRequestWithOutcome(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "stu1", Password: "pwd123"}}), "u1", "POST", DormSignURL, nil, struct{}{}, &dormSignResponse{}, true)
 
 	require.Error(t, err)
 	assert.False(t, operationoutcome.IsEffectUnknown(err), "401 proves first dispatch rejected; relogin fails before second dispatch")
@@ -569,7 +570,7 @@ func TestDormRequest401Retry(t *testing.T) {
 		return 200, nil
 	}
 
-	err := svc.dormRequest(context.Background(), "u1", "GET", "/path", nil, nil)
+	err := svc.dormRequest(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "stu1", Password: "pwd123"}}), "u1", "GET", "/path", nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), gateway.loginCalls.Load())
 	assert.Equal(t, int64(2), gateway.doCalls.Load())
@@ -582,7 +583,7 @@ func TestEnsureDormTokenLoginFail(t *testing.T) {
 	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
 	gateway.loginErr = errors.New("bad creds")
 
-	token, err := svc.ensureDormToken(context.Background(), "u1", false)
+	token, err := svc.ensureDormToken(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u", Password: "pwd123"}}), "u1", false)
 	require.Empty(t, token)
 	require.Error(t, err)
 	var appErr *apperror.AppError
@@ -601,7 +602,7 @@ func TestDormRequestTokenSetFail(t *testing.T) {
 	}
 	sysCred.setErr = errors.New("redis down")
 
-	err := svc.dormRequest(context.Background(), "u1", "GET", "/path", nil, nil)
+	err := svc.dormRequest(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "stu1", Password: "pwd123"}}), "u1", "GET", "/path", nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), gateway.doCalls.Load())
 }
@@ -622,6 +623,7 @@ func TestGetDormTaskInfoCachedTokenDoesNotOutliveBinding(t *testing.T) {
 		return &extSysUserCache.SysCredential{Token: `{"refresh_token":"cached"}`}, nil
 	}
 
+	// 不注入凭证 → 绑定已删除，旧 token 不应被使用
 	info, appErr := svc.GetDormTaskInfo(context.Background(), "u1")
 	require.Nil(t, info)
 	require.NotNil(t, appErr)

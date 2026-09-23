@@ -184,6 +184,14 @@ func setUserID(c *gin.Context, id string) {
 	c.Set(middleware.ContextKeyUserID, id)
 }
 
+// setSystemCreds 注入子系统凭证到 request context（模拟 SystemCredsMiddleware）。
+func setSystemCreds(c *gin.Context, credsMap credential.SystemCredsMap) {
+	ctx := credential.WithSystemCredsMap(c.Request.Context(), credsMap)
+	c.Request = c.Request.WithContext(ctx)
+}
+
+var dormTestCreds = credential.SystemCredsMap{"dorm": {Account: "u", Password: "pwd123"}}
+
 // decodeResp 解析统一响应结构。
 func decodeResp(t *testing.T, w *httptest.ResponseRecorder) response.Response {
 	t.Helper()
@@ -370,6 +378,7 @@ func TestGetDormTaskInfoSuccess(t *testing.T) {
 
 	c, w := newGin(t, http.MethodGet, "/dorm/task", "", nil)
 	setUserID(c, "u1")
+	setSystemCreds(c, dormTestCreds)
 	h.GetDormTaskInfo(c)
 	assertSuccess(t, w)
 }
@@ -388,6 +397,7 @@ func TestGetDormTaskInfoUpstreamError(t *testing.T) {
 
 	c, w := newGin(t, http.MethodGet, "/dorm/task", "", nil)
 	setUserID(c, "u1")
+	setSystemCreds(c, dormTestCreds)
 	h.GetDormTaskInfo(c)
 	assertErr(t, w, http.StatusInternalServerError, apperror.ErrCodeUpstreamError)
 }
@@ -423,6 +433,7 @@ func TestGetDormSignRecordsSuccess(t *testing.T) {
 
 	c, w := newGin(t, http.MethodGet, "/dorm/sign-records", "", nil)
 	setUserID(c, "u1")
+	setSystemCreds(c, dormTestCreds)
 	h.GetDormSignRecords(c)
 	assertSuccess(t, w)
 	assert.Contains(t, w.Body.String(), `"signDate":"2026-09-11"`)
@@ -443,6 +454,7 @@ func TestGetDormSignRecordsUpstreamFail(t *testing.T) {
 
 	c, w := newGin(t, http.MethodGet, "/dorm/sign-records", "", nil)
 	setUserID(c, "u1")
+	setSystemCreds(c, dormTestCreds)
 	h.GetDormSignRecords(c)
 	assertErr(t, w, http.StatusInternalServerError, apperror.ErrCodeUpstreamError)
 }
@@ -476,6 +488,7 @@ func TestGetDormSignStatusSuccess(t *testing.T) {
 
 	c, w := newGin(t, http.MethodGet, "/dorm/sign-status", "", nil)
 	setUserID(c, "u1")
+	setSystemCreds(c, dormTestCreds)
 	h.GetDormSignStatus(c)
 	assertSuccess(t, w)
 	assert.Contains(t, w.Body.String(), `"signStatusName":"未签"`)
@@ -495,6 +508,7 @@ func TestGetDormSignStatusUpstreamFail(t *testing.T) {
 
 	c, w := newGin(t, http.MethodGet, "/dorm/sign-status", "", nil)
 	setUserID(c, "u1")
+	setSystemCreds(c, dormTestCreds)
 	h.GetDormSignStatus(c)
 	assertErr(t, w, http.StatusInternalServerError, apperror.ErrCodeUpstreamError)
 }
@@ -529,6 +543,7 @@ func TestDoDormSignSuccess(t *testing.T) {
 
 	c, w := newGin(t, http.MethodPost, "/dorm/sign", "", nil)
 	setUserID(c, "u1")
+	setSystemCreds(c, dormTestCreds)
 	h.DoDormSign(c)
 	assertSuccess(t, w)
 }
@@ -551,6 +566,7 @@ func TestDoDormSignFail(t *testing.T) {
 
 	c, w := newGin(t, http.MethodPost, "/dorm/sign", "", nil)
 	setUserID(c, "u1")
+	setSystemCreds(c, dormTestCreds)
 	h.DoDormSign(c)
 	assertErr(t, w, http.StatusInternalServerError, apperror.ErrCodeUpstreamError)
 }

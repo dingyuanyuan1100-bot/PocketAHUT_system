@@ -59,7 +59,11 @@ func (b *BoundSystem) EnsureResolved(ctx context.Context, binding *extSysUserDB.
 }
 
 func (b *BoundSystem) ensure(ctx context.Context, userID string, force bool, _ *extSysUserDB.SysUser) (*session.CachedCredential, error) {
-	return b.mgr.Ensure(ctx, userID, force, func(ctx context.Context) (*session.CachedCredential, error) {
+	// 缓存命中时也检查凭证是否仍在 context 中（绑定已删除时不应复用旧缓存）
+	guard := func(ctx context.Context) error {
+		return b.resolver.RequireBinding(ctx, userID, b.authSysCode, b.notBoundMsg)
+	}
+	return b.mgr.EnsureWithCacheGuard(ctx, userID, force, guard, func(ctx context.Context) (*session.CachedCredential, error) {
 		account, password, err := b.resolveBinding(ctx, userID)
 		if err != nil {
 			return nil, err

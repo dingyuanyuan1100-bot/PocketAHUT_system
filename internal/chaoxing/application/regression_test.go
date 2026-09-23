@@ -16,7 +16,10 @@ func TestResolveChaoxingCredsSuccess(t *testing.T) {
 	userRepo := &stubExtUserRepo{user: boundChaoxingUser(t)}
 	resolver := credential.NewResolver(userRepo)
 
-	username, password, err := resolver.ResolveByUserID(context.Background(), "u1", extSysUserCache.ChaoxingSysCode, "请先绑定学习通账号")
+	ctx := credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{
+		extSysUserCache.ChaoxingSysCode: {Account: "stu", Password: "secret"},
+	})
+	username, password, err := resolver.ResolveByUserID(ctx, "u1", extSysUserCache.ChaoxingSysCode, "请先绑定学习通账号")
 
 	require.NoError(t, err)
 	require.Equal(t, "stu", username)

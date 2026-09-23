@@ -1,7 +1,6 @@
 package application
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -49,7 +48,7 @@ func TestGetJwxtMySchedule(t *testing.T) {
 	}
 	svc := newTestService(t, g)
 
-	items, err := svc.GetJwxtMySchedule(context.Background(), "u1", JwxtClassScheduleRequest{Semester: "2026-2027-1"})
+	items, err := svc.GetJwxtMySchedule(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtClassScheduleRequest{Semester: "2026-2027-1"})
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	require.Equal(t, "高等数学", items[0].CourseName)
@@ -66,7 +65,7 @@ func TestGetJwxtClassSchedule_UpstreamError(t *testing.T) {
 	}
 	svc := newTestService(t, g)
 
-	_, err := svc.GetJwxtMySchedule(context.Background(), "u1", JwxtClassScheduleRequest{})
+	_, err := svc.GetJwxtMySchedule(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtClassScheduleRequest{})
 	require.Error(t, err)
 }
 
@@ -84,7 +83,7 @@ func TestGetJwxtClassScheduleQuery(t *testing.T) {
 	}
 	svc := newTestService(t, g)
 
-	items, err := svc.GetJwxtClassScheduleQuery(context.Background(), "u1", JwxtClassScheduleQueryRequest{
+	items, err := svc.GetJwxtClassScheduleQuery(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtClassScheduleQueryRequest{
 		JwxtScheduleFilter: JwxtScheduleFilter{Semester: "2024-2025-1"},
 		ClassName:          "242",
 	})
@@ -105,7 +104,7 @@ func TestGetJwxtClassScheduleQuery_UpstreamError(t *testing.T) {
 	}
 	svc := newTestService(t, g)
 
-	_, err := svc.GetJwxtClassScheduleQuery(context.Background(), "u1", JwxtClassScheduleQueryRequest{
+	_, err := svc.GetJwxtClassScheduleQuery(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtClassScheduleQueryRequest{
 		JwxtScheduleFilter: JwxtScheduleFilter{Semester: "2024-2025-1"},
 		ClassName:          "242",
 	})
@@ -126,7 +125,7 @@ func TestGetJwxtTeacherScheduleQuery(t *testing.T) {
 	}
 	svc := newTestService(t, g)
 
-	items, err := svc.GetJwxtTeacherScheduleQuery(context.Background(), "u1", JwxtTeacherScheduleQueryRequest{
+	items, err := svc.GetJwxtTeacherScheduleQuery(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTeacherScheduleQueryRequest{
 		JwxtScheduleFilter: JwxtScheduleFilter{Semester: "2024-2025-1", Department: "10"},
 		TeacherName:        "张三",
 	})
@@ -148,7 +147,7 @@ func TestGetJwxtClassroomScheduleQuery(t *testing.T) {
 	}
 	svc := newTestService(t, g)
 
-	items, err := svc.GetJwxtClassroomScheduleQuery(context.Background(), "u1", JwxtClassroomScheduleQueryRequest{
+	items, err := svc.GetJwxtClassroomScheduleQuery(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtClassroomScheduleQueryRequest{
 		JwxtScheduleFilter: JwxtScheduleFilter{Semester: "2024-2025-1"},
 		CampusID:           "campus01",
 	})
@@ -170,7 +169,7 @@ func TestGetJwxtCourseScheduleQuery(t *testing.T) {
 	}
 	svc := newTestService(t, g)
 
-	items, err := svc.GetJwxtCourseScheduleQuery(context.Background(), "u1", JwxtCourseScheduleQueryRequest{
+	items, err := svc.GetJwxtCourseScheduleQuery(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtCourseScheduleQueryRequest{
 		JwxtScheduleFilter: JwxtScheduleFilter{Semester: "2024-2025-1"},
 		CourseName:         "高等数学",
 	})

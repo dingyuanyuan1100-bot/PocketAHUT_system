@@ -17,6 +17,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+var networkTestCreds = credential.SystemCredsMap{"vpncas": {Account: "stu", Password: "secret"}}
+
+func ctxWithCreds() context.Context {
+	return credential.WithSystemCredsMap(context.Background(), networkTestCreds)
+}
+
 // TestMain 初始化配置：解密/加密子系统密码依赖 config.GetConfig()，未初始化会失败。
 func TestMain(m *testing.M) {
 	config.SetForTesting(config.Config{
@@ -168,7 +174,7 @@ func newNetworkService(user *extSysUserDB.SysUser, userErr error, drcom func(met
 func TestResolveVpnCredsSuccess(t *testing.T) {
 	svc := newNetworkService(&extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}, nil, nil)
 
-	user, pass, err := svc.credResolver.ResolveByUserID(context.Background(), "u1", extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
+	user, pass, err := svc.credResolver.ResolveByUserID(ctxWithCreds(), "u1", extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
 
 	require.NoError(t, err)
 	require.Equal(t, "stu", user)
@@ -193,7 +199,7 @@ func TestGetAccountStatusSuccess(t *testing.T) {
 			return []byte(`<html><body><dl><dd>已用时长</dd><dt>13 <small class="unit">分钟</small></dt></dl><dl><dd>已用流量</dd><dt>22 <small class="unit">M</small></dt></dl></body></html>`), nil
 		})
 
-	status, err := svc.GetAccountStatus(context.Background(), "u1")
+	status, err := svc.GetAccountStatus(ctxWithCreds(), "u1")
 
 	require.NoError(t, err)
 	require.Equal(t, "22", status.UsedTraffic)
@@ -206,7 +212,7 @@ func TestGetAccountStatusUpstreamError(t *testing.T) {
 			return nil, errors.New("upstream down")
 		})
 
-	_, err := svc.GetAccountStatus(context.Background(), "u1")
+	_, err := svc.GetAccountStatus(ctxWithCreds(), "u1")
 
 	assertAppError(t, err, apperror.ErrCodeUpstreamError)
 }
@@ -218,7 +224,7 @@ func TestGetAccountStatusParseError(t *testing.T) {
 			return []byte(`<html>普通页面</html>`), nil
 		})
 
-	_, err := svc.GetAccountStatus(context.Background(), "u1")
+	_, err := svc.GetAccountStatus(ctxWithCreds(), "u1")
 
 	assertAppError(t, err, apperror.ErrCodeUpstreamError)
 }
@@ -233,7 +239,7 @@ func TestGetLoginHistorySuccess(t *testing.T) {
 			return []byte(`[[1700000000000,1700003600000,"10.0.0.1","AA:BB:CC:DD:EE:FF",60,1024.5,"包月",0.5,null,"#PC","PC",1]]`), nil
 		})
 
-	items, err := svc.GetLoginHistory(context.Background(), "u1")
+	items, err := svc.GetLoginHistory(ctxWithCreds(), "u1")
 
 	require.NoError(t, err)
 	require.Len(t, items, 1)
@@ -247,7 +253,7 @@ func TestGetLoginHistoryUpstreamError(t *testing.T) {
 			return nil, errors.New("upstream down")
 		})
 
-	_, err := svc.GetLoginHistory(context.Background(), "u1")
+	_, err := svc.GetLoginHistory(ctxWithCreds(), "u1")
 
 	assertAppError(t, err, apperror.ErrCodeUpstreamError)
 }
@@ -259,7 +265,7 @@ func TestGetLoginHistoryParseError(t *testing.T) {
 			return []byte(`not-json`), nil
 		})
 
-	_, err := svc.GetLoginHistory(context.Background(), "u1")
+	_, err := svc.GetLoginHistory(ctxWithCreds(), "u1")
 
 	assertAppError(t, err, apperror.ErrCodeInternal)
 }
@@ -273,7 +279,7 @@ func TestGetOnlineDevicesSuccess(t *testing.T) {
 			return []byte(`[{"brasid":"2","downFlow":"1000","hostName":"PC-01","ip":"10.0.0.2","loginTime":"2026-08-03 10:00:00","mac":"112233445566","sessionId":"1","terminalType":"#PC","upFlow":"500","useTime":"7200","userId":1}]`), nil
 		})
 
-	devices, err := svc.GetOnlineDevices(context.Background(), "u1")
+	devices, err := svc.GetOnlineDevices(ctxWithCreds(), "u1")
 
 	require.NoError(t, err)
 	require.Len(t, devices, 1)
@@ -287,7 +293,7 @@ func TestGetOnlineDevicesParseError(t *testing.T) {
 			return []byte(`not-json`), nil
 		})
 
-	_, err := svc.GetOnlineDevices(context.Background(), "u1")
+	_, err := svc.GetOnlineDevices(ctxWithCreds(), "u1")
 
 	assertAppError(t, err, apperror.ErrCodeInternal)
 }
@@ -309,7 +315,7 @@ func TestGetBoundDevicesSuccess(t *testing.T) {
 			return []byte(body), nil
 		})
 
-	devices, err := svc.GetBoundDevices(context.Background(), "u1")
+	devices, err := svc.GetBoundDevices(ctxWithCreds(), "u1")
 
 	require.NoError(t, err)
 	require.Len(t, devices, 1)
@@ -324,7 +330,7 @@ func TestGetBoundDevicesParseError(t *testing.T) {
 			return []byte(`<html>错误页</html>`), nil
 		})
 
-	_, err := svc.GetBoundDevices(context.Background(), "u1")
+	_, err := svc.GetBoundDevices(ctxWithCreds(), "u1")
 
 	assertAppError(t, err, apperror.ErrCodeUpstreamError)
 }
@@ -348,7 +354,7 @@ func TestForceOfflineTransportFailureIsEffectUnknown(t *testing.T) {
 			return nil, operationoutcome.MarkEffectUnknown(errors.New("response lost after dispatch"))
 		})
 
-	_, err := svc.ForceOffline(context.Background(), "u1", "session-1")
+	_, err := svc.ForceOffline(ctxWithCreds(), "u1", "session-1")
 
 	assertAppError(t, err, apperror.ErrCodeUpstreamEffectUnknown)
 	require.True(t, operationoutcome.IsEffectUnknown(err))
@@ -360,7 +366,7 @@ func TestForceOfflineMalformedResponseIsEffectUnknown(t *testing.T) {
 			return []byte(`<html>unexpected response after mutation dispatch</html>`), nil
 		})
 
-	_, err := svc.ForceOffline(context.Background(), "u1", "session-1")
+	_, err := svc.ForceOffline(ctxWithCreds(), "u1", "session-1")
 
 	assertAppError(t, err, apperror.ErrCodeUpstreamEffectUnknown)
 	require.True(t, operationoutcome.IsEffectUnknown(err))
@@ -372,7 +378,7 @@ func TestForceOfflineExplicitFalseIsKnownOutcome(t *testing.T) {
 			return []byte(`{"success":false}`), nil
 		})
 
-	result, err := svc.ForceOffline(context.Background(), "u1", "session-1")
+	result, err := svc.ForceOffline(ctxWithCreds(), "u1", "session-1")
 
 	require.NoError(t, err)
 	require.NotNil(t, result)

@@ -1,7 +1,6 @@
 package application
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -68,7 +67,7 @@ func TestGetJwxtGrades(t *testing.T) {
 	})
 	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{})
 
-	body, err := svc.GetJwxtGrades(context.Background(), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1", Type: "必修"})
+	body, err := svc.GetJwxtGrades(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1", Type: "必修"})
 	require.NoError(t, err)
 	require.Equal(t, "<html>grades</html>", string(body))
 }
@@ -93,7 +92,7 @@ func TestGetJwxtGradeDetail(t *testing.T) {
 	})
 	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{})
 
-	detail, err := svc.GetJwxtGradeDetail(context.Background(), "u1", JwxtGradeDetailRequest{Jx0404id: "2", Cj0708id: "3", Zcj: "91"})
+	detail, err := svc.GetJwxtGradeDetail(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtGradeDetailRequest{Jx0404id: "2", Cj0708id: "3", Zcj: "91"})
 	require.NoError(t, err)
 	require.Equal(t, "90", detail.FinalExamScore)
 	require.Equal(t, "91", detail.TotalScore)
@@ -114,7 +113,7 @@ func TestGetJwxtGradeDetail_UpstreamError(t *testing.T) {
 	})
 	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{})
 
-	_, err := svc.GetJwxtGradeDetail(context.Background(), "u1", JwxtGradeDetailRequest{})
+	_, err := svc.GetJwxtGradeDetail(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtGradeDetailRequest{})
 	var appErr *apperror.AppError
 	require.ErrorAs(t, err, &appErr)
 	require.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
@@ -135,7 +134,7 @@ func TestGetJwxtGradeDetail_ParseError(t *testing.T) {
 	})
 	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{})
 
-	_, err := svc.GetJwxtGradeDetail(context.Background(), "u1", JwxtGradeDetailRequest{})
+	_, err := svc.GetJwxtGradeDetail(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtGradeDetailRequest{})
 	var appErr *apperror.AppError
 	require.ErrorAs(t, err, &appErr)
 	require.Equal(t, apperror.ErrCodeInternal, appErr.Code)
@@ -231,7 +230,7 @@ func TestGetJwxtRankingProof_FullChain(t *testing.T) {
 	cache := &stubJwxtCache{getErr: errors.New("miss")} // get 返回错误表示缓存未命中
 	svc := newDirectService(g, repo, newStubSysCredRepo(), cache)
 
-	result, err := svc.GetJwxtRankingProof(context.Background(), "u1", "0")
+	result, err := svc.GetJwxtRankingProof(testCtx(jwxtCreds("20260001", "pass")), "u1", "0")
 	require.NoError(t, err)
 	require.Equal(t, "56", result.MajorRank)
 	require.Equal(t, "95", result.MajorTotal)
@@ -251,7 +250,7 @@ func TestGetJwxtRankingProof_CacheHit(t *testing.T) {
 	cache := &stubJwxtCache{getErr: nil, rankProof: &JwxtRankingProofResponse{MajorRank: "1", MajorTotal: "100", AvgScore: "4.2"}}
 	svc := newDirectService(g, repo, newStubSysCredRepo(), cache)
 
-	result, err := svc.GetJwxtRankingProof(context.Background(), "u1", "0")
+	result, err := svc.GetJwxtRankingProof(testCtx(jwxtCreds("20260001", "pass")), "u1", "0")
 	require.NoError(t, err)
 	require.Equal(t, "1", result.MajorRank)
 	require.Equal(t, int64(0), g.doCalls.Load(), "缓存命中不应发教务请求")
@@ -272,7 +271,7 @@ func TestGetJwxtRankingProof_NotPDF(t *testing.T) {
 	})
 	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
 
-	_, err := svc.GetJwxtRankingProof(context.Background(), "u1", "0")
+	_, err := svc.GetJwxtRankingProof(testCtx(jwxtCreds("20260001", "pass")), "u1", "0")
 	var appErr *apperror.AppError
 	require.ErrorAs(t, err, &appErr)
 	require.Equal(t, apperror.ErrCodeInternal, appErr.Code)
@@ -293,7 +292,7 @@ func TestGetJwxtRankingProof_UpstreamError(t *testing.T) {
 	})
 	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
 
-	_, err := svc.GetJwxtRankingProof(context.Background(), "u1", "0")
+	_, err := svc.GetJwxtRankingProof(testCtx(jwxtCreds("20260001", "pass")), "u1", "0")
 	var appErr *apperror.AppError
 	require.ErrorAs(t, err, &appErr)
 	require.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
@@ -325,7 +324,7 @@ func TestGetJwxtGradesWithPlan_AppScoreFill(t *testing.T) {
 	appAdapter := &stubVpnAppAdapter{body: []byte(appJSON)}
 	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
 
-	grades, err := svc.GetJwxtGradesWithPlan(context.Background(), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1"})
+	grades, err := svc.GetJwxtGradesWithPlan(testCtx(appJwxtCreds()), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1"})
 	require.NoError(t, err)
 	require.Len(t, grades, 1)
 	require.Equal(t, "高等数学", grades[0].CourseName)
@@ -359,7 +358,7 @@ func TestGetJwxtGradesWithPlan_PlanFallback(t *testing.T) {
 	appAdapter := &stubVpnAppAdapter{body: []byte(appJSON)}
 	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), cache, false, oplog.NewRecorder())
 
-	grades, err := svc.GetJwxtGradesWithPlan(context.Background(), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1"})
+	grades, err := svc.GetJwxtGradesWithPlan(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1"})
 	require.NoError(t, err)
 	require.Len(t, grades, 1)
 	require.Equal(t, "88", grades[0].Score, "jwxtapp 为空时由培养方案补全")
@@ -390,7 +389,7 @@ func TestGetJwxtGradesWithPlan_NoScoreSource(t *testing.T) {
 	appAdapter := &stubVpnAppAdapter{bodyErr: errors.New("app down")}
 	svc := NewService(g, vpn, nil, appAdapter, credential.NewResolver(repo), newStubSysCredRepo(), cache, false, oplog.NewRecorder())
 
-	grades, err := svc.GetJwxtGradesWithPlan(context.Background(), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1"})
+	grades, err := svc.GetJwxtGradesWithPlan(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1"})
 	// 主数据源成功：成绩必须带回，同时用 partial 标记声明补全失败。
 	require.Len(t, grades, 1)
 	require.Equal(t, "85", grades[0].Score, "已有成绩不应被覆盖")

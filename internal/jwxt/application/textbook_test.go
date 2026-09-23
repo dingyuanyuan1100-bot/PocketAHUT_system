@@ -1,7 +1,6 @@
 package application
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -31,7 +30,7 @@ func TestGetJwxtTextbooks_CacheHit(t *testing.T) {
 	cache := &stubJwxtCache{getErr: nil, textbooks: []JwxtTextbookItem{{TextbookName: "高数教材"}}}
 	svc := newDirectService(g, repo, newStubSysCredRepo(), cache)
 
-	items, err := svc.GetJwxtTextbooks(context.Background(), "u1", JwxtTextbookRequest{Xnxqid: "2026-2027-1"})
+	items, err := svc.GetJwxtTextbooks(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTextbookRequest{Xnxqid: "2026-2027-1"})
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	require.Equal(t, "高数教材", items[0].TextbookName)
@@ -58,7 +57,7 @@ func TestGetJwxtTextbooks_FullChain(t *testing.T) {
 	cache := &stubJwxtCache{getErr: errors.New("miss")}
 	svc := newDirectService(g, repo, newStubSysCredRepo(), cache)
 
-	items, err := svc.GetJwxtTextbooks(context.Background(), "u1", JwxtTextbookRequest{Xnxqid: "2026-2027-1"})
+	items, err := svc.GetJwxtTextbooks(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTextbookRequest{Xnxqid: "2026-2027-1"})
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	require.Equal(t, "高等数学教材", items[0].TextbookName)
@@ -82,7 +81,7 @@ func TestGetJwxtTextbooks_Empty(t *testing.T) {
 	cache := &stubJwxtCache{getErr: errors.New("miss")}
 	svc := newDirectService(g, repo, newStubSysCredRepo(), cache)
 
-	_, err := svc.GetJwxtTextbooks(context.Background(), "u1", JwxtTextbookRequest{Xnxqid: "2026-2027-1"})
+	_, err := svc.GetJwxtTextbooks(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTextbookRequest{Xnxqid: "2026-2027-1"})
 	var appErr *apperror.AppError
 	require.ErrorAs(t, err, &appErr)
 	require.Equal(t, apperror.ErrCodeInternal, appErr.Code)
@@ -103,7 +102,7 @@ func TestGetJwxtTextbooks_UpstreamError(t *testing.T) {
 	})
 	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
 
-	_, err := svc.GetJwxtTextbooks(context.Background(), "u1", JwxtTextbookRequest{})
+	_, err := svc.GetJwxtTextbooks(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTextbookRequest{})
 	var appErr *apperror.AppError
 	require.ErrorAs(t, err, &appErr)
 	require.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)

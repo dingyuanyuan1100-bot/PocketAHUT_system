@@ -2,6 +2,7 @@ package interfaces
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/credential"
+	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/internal/wise/application"
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
 	"github.com/domye/campus/pkg/jwt"
@@ -141,6 +143,7 @@ func (s *stubUserRepo) GetSysUserByUserID(context.Context, string, string) (*ext
 func newTestRouter(gw *stubGateway, cache *stubCache, cred *stubCredRepo) *gin.Engine {
 	svc := application.NewService(gw, cache, cred, nil, credential.NewResolver(&stubUserRepo{}))
 	engine := gin.New()
+	engine.Use(middleware.SystemCredsMiddleware())
 	RegisterRoutes(NewHandler(svc))(engine)
 	return engine
 }
@@ -162,6 +165,8 @@ func authToken(t *testing.T) string {
 	return token
 }
 
+var wiseTestCreds = credential.SystemCredsMap{"vpncas": {Account: "vpn_u", Password: "vpn_p"}}
+
 func doRequest(t *testing.T, engine *gin.Engine, method, target, token, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	var reader *strings.Reader
@@ -177,6 +182,9 @@ func doRequest(t *testing.T, engine *gin.Engine, method, target, token, body str
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	// 注入子系统凭证到请求头
+	credsJSON, _ := json.Marshal(wiseTestCreds)
+	req.Header.Set("X-System-Creds", base64.StdEncoding.EncodeToString(credsJSON))
 	rec := httptest.NewRecorder()
 	engine.ServeHTTP(rec, req)
 	return rec
@@ -301,6 +309,9 @@ func TestHeaderTokenStoredOnColdStart(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/wise/orders", strings.NewReader(""))
 	req.Header.Set("Authorization", "Bearer "+authToken(t))
 	req.Header.Set("X-Id-Token", "id-token-from-client")
+	// 注入子系统凭证
+	credsJSON, _ := json.Marshal(wiseTestCreds)
+	req.Header.Set("X-System-Creds", base64.StdEncoding.EncodeToString(credsJSON))
 	rec := httptest.NewRecorder()
 	engine.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)

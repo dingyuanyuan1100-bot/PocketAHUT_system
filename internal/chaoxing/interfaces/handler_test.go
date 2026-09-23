@@ -2,6 +2,7 @@ package interfaces
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -23,6 +24,13 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
+
+func setChaoxingCreds(c *gin.Context) {
+	ctx := credential.WithSystemCredsMap(c.Request.Context(), credential.SystemCredsMap{
+		"chaoxing": {Account: "stu", Password: "secret"},
+	})
+	c.Request = c.Request.WithContext(ctx)
+}
 
 const testJWTSecret = "test-jwt-secret"
 
@@ -164,6 +172,17 @@ func newGinContext(t *testing.T, target, userID string) (*gin.Context, *httptest
 	return c, rec
 }
 
+var chaoxingTestCreds = credential.SystemCredsMap{"chaoxing": {Account: "stu", Password: "secret"}}
+
+// newGinContextWithCreds 同 newGinContext 但额外注入子系统凭证。
+func newGinContextWithCreds(t *testing.T, target, userID string) (*gin.Context, *httptest.ResponseRecorder) {
+	t.Helper()
+	c, rec := newGinContext(t, target, userID)
+	ctx := credential.WithSystemCredsMap(c.Request.Context(), chaoxingTestCreds)
+	c.Request = c.Request.WithContext(ctx)
+	return c, rec
+}
+
 // decodeResponse 解析统一响应结构。
 func decodeResponse(t *testing.T, rec *httptest.ResponseRecorder) response.Response {
 	t.Helper()
@@ -187,7 +206,7 @@ func TestGetCourses_Success(t *testing.T) {
 	gw := &stubChaoxingGateway{fetchCourses: []byte(
 		`<html><ul><li courseId="1001" clazzId="2001" personId="3001"><span class="course-name" title="高等数学">高等数学</span></li></ul></html>`,
 	)}
-	c, rec := newGinContext(t, "/chaoxing/courses", "u1")
+	c, rec := newGinContextWithCreds(t, "/chaoxing/courses", "u1")
 
 	newChaoxingHandler(gw, user, nil, cred).GetCourses(c)
 
@@ -207,7 +226,7 @@ func TestGetCourses_NotBound(t *testing.T) {
 func TestGetCourses_UpstreamError(t *testing.T) {
 	user, cred := boundUserWithCred(t)
 	gw := &stubChaoxingGateway{fetchErr: errors.New("upstream down")}
-	c, rec := newGinContext(t, "/chaoxing/courses", "u1")
+	c, rec := newGinContextWithCreds(t, "/chaoxing/courses", "u1")
 
 	newChaoxingHandler(gw, user, nil, cred).GetCourses(c)
 
@@ -231,7 +250,7 @@ const myWorkHTML = `<html><body><ul>
 func TestGetWorks_Success(t *testing.T) {
 	user, cred := boundUserWithCred(t)
 	gw := &stubChaoxingGateway{fetchMyWork: func() ([]byte, error) { return []byte(myWorkHTML), nil }}
-	c, rec := newGinContext(t, "/chaoxing/works", "u1")
+	c, rec := newGinContextWithCreds(t, "/chaoxing/works", "u1")
 
 	newChaoxingHandler(gw, user, nil, cred).GetWorks(c)
 
@@ -250,7 +269,7 @@ func TestGetWorks_Unauthorized(t *testing.T) {
 func TestGetUnfinished_Success(t *testing.T) {
 	user, cred := boundUserWithCred(t)
 	gw := &stubChaoxingGateway{fetchMyWork: func() ([]byte, error) { return []byte(myWorkHTML), nil }}
-	c, rec := newGinContext(t, "/chaoxing/unfinished", "u1")
+	c, rec := newGinContextWithCreds(t, "/chaoxing/unfinished", "u1")
 
 	newChaoxingHandler(gw, user, nil, cred).GetUnfinished(c)
 
@@ -261,7 +280,7 @@ func TestGetUnfinished_Success(t *testing.T) {
 func TestGetUnfinished_UpstreamError(t *testing.T) {
 	user, cred := boundUserWithCred(t)
 	gw := &stubChaoxingGateway{fetchMyWork: func() ([]byte, error) { return nil, errors.New("upstream down") }}
-	c, rec := newGinContext(t, "/chaoxing/unfinished", "u1")
+	c, rec := newGinContextWithCreds(t, "/chaoxing/unfinished", "u1")
 
 	newChaoxingHandler(gw, user, nil, cred).GetUnfinished(c)
 
@@ -279,7 +298,7 @@ func TestGetCourseWorks_Success(t *testing.T) {
 		require.Equal(t, "cpi-1", cpi)
 		return []byte(`<html><ul><li onclick="goTask(this);" data1="53952991"><div role="text"><p>第六章 客观选择题</p><span>未交</span></div></li></ul></html>`), nil
 	}}
-	c, rec := newGinContext(t, "/chaoxing/course-works?courseId=c1&classId=cl1&cpi=cpi-1", "u1")
+	c, rec := newGinContextWithCreds(t, "/chaoxing/course-works?courseId=c1&classId=cl1&cpi=cpi-1", "u1")
 
 	newChaoxingHandler(gw, user, nil, cred).GetCourseWorks(c)
 
@@ -336,6 +355,9 @@ func doRequest(t *testing.T, engine *gin.Engine, method, target, token string) *
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
+	// 注入子系统凭证到请求头（模拟前端发送）
+	credsJSON, _ := json.Marshal(chaoxingTestCreds)
+	req.Header.Set("X-System-Creds", base64.StdEncoding.EncodeToString(credsJSON))
 	rec := httptest.NewRecorder()
 	engine.ServeHTTP(rec, req)
 	return rec
@@ -348,6 +370,7 @@ func TestChaoxingRoutes_EndToEnd(t *testing.T) {
 		`<html><ul><li courseId="1001" clazzId="2001" personId="3001"><span class="course-name" title="高等数学">高等数学</span></li></ul></html>`,
 	)}
 	engine := gin.New()
+	engine.Use(middleware.SystemCredsMiddleware())
 	RegisterRoutes(newChaoxingHandler(gw, user, nil, cred))(engine)
 
 	rec := doRequest(t, engine, http.MethodGet, "/chaoxing/courses", "")
