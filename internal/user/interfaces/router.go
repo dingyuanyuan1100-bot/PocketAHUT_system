@@ -35,7 +35,8 @@ func RegisterRoutes(h *Handler) router.Registrant {
 				authGroup.PUT("/password", h.ChangePassword)
 				authGroup.POST("/wechat/bind", h.WeChatBind)
 				authGroup.POST("/email/bind", h.BindEmail)
-				authGroup.POST("/sys/clear-cache", h.ClearSystemCache)
+				authGroup.POST("/sys/bind", h.SysBind)
+				authGroup.POST("/sys/unbind", h.SysUnbind)
 			}
 		}
 

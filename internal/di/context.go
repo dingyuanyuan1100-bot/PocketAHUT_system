@@ -2,9 +2,12 @@
 package di
 
 import (
+	"fmt"
+
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/credential"
+	"github.com/domye/campus/internal/user/domain"
 	electricityApp "github.com/domye/campus/internal/electricity/application"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	perfapp "github.com/domye/campus/internal/perf_metrics/application"
@@ -33,6 +36,39 @@ type Context struct {
 	VpnCasSvc    *vpncasApp.Service
 	JwxtSvc      *jwxtApp.Service
 	ElectricitySvc *electricityApp.Service
+
+	// binders 子系统绑定能力注册表：sysCode → binder。
+	binders map[string]domain.SystemBinder
+}
+
+// ProvideBinder 登记子系统的绑定能力。各业务模块在 Register 中调用。
+func (c *Context) ProvideBinder(sysCode string, binder domain.SystemBinder) {
+	if c.binders == nil {
+		c.binders = make(map[string]domain.SystemBinder)
+	}
+	c.binders[sysCode] = binder
+}
+
+// Binder 返回指定子系统的绑定能力，未登记时返回 nil。
+func (c *Context) Binder(sysCode string) domain.SystemBinder {
+	if c.binders == nil {
+		return nil
+	}
+	return c.binders[sysCode]
+}
+
+// RequiredBinders 校验指定 sysCode 列表是否全部已登记，缺失时 panic。
+func (c *Context) RequiredBinders(sysCodes ...string) {
+	for _, code := range sysCodes {
+		if c.Binder(code) == nil {
+		panic(fmt.Sprintf("子系统 %q 的绑定能力未登记，模块顺序是否正确？", code))
+		}
+	}
+}
+
+// Binders 返回全部已登记的绑定能力（供 user 模块消费）。
+func (c *Context) Binders() map[string]domain.SystemBinder {
+	return c.binders
 }
 
 type Templates struct {

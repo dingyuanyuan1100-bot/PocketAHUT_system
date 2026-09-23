@@ -4,6 +4,7 @@ import (
 	"github.com/domye/campus/internal/mail"
 	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/internal/user/application"
+	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/gopool"
 	"github.com/domye/campus/router"
 	userDB "github.com/domye/campus/storage/database/user"
@@ -19,6 +20,7 @@ type ProvideDeps struct {
 	UserSessionRepo    *userDB.UserSessionRepo
 	UserTaskConfigRepo *userDB.UserTaskConfigRepo
 	SysCredRepo        *extSysUserCache.SysCredentialRepo
+	Binders            map[string]domain.SystemBinder
 	JWTSecret          string
 	// RegisterBackground 登记后台清理协程的退出信号（由组合根注入，关闭时统一等待）。
 	RegisterBackground func(name string, done <-chan struct{})
@@ -43,5 +45,5 @@ func Provide(deps *ProvideDeps) router.Registrant {
 		svc.StartAuthTokenCleanup(deps.Shutdown)
 	})
 
-	return RegisterRoutes(NewHandler(svc, deps.MailSvc))
+	return RegisterRoutes(NewHandler(svc, deps.MailSvc, deps.Binders))
 }

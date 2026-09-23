@@ -2,10 +2,13 @@
 package vpncas
 
 import (
+	"context"
+
 	"github.com/domye/campus/internal/client"
 	"github.com/domye/campus/internal/di"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/internal/vpncas/cas"
+	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/router"
 )
 
@@ -21,5 +24,17 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 		ctx.CredResolver,
 		ctx.Repos.ExtSysUserCred,
 	)
+	ctx.ProvideBinder("vpncas", vpncasBinder{ctx.VpnCasSvc})
 	return nil
+}
+
+// vpncasBinder 适配 userDomain.SystemBinder。
+type vpncasBinder struct{ svc *vpncasApp.Service }
+
+func (b vpncasBinder) Bind(ctx context.Context, userID, account, password string) (any, *apperror.AppError) {
+	_, err := b.svc.Bind(ctx, userID, account, password)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"message": "智慧校园绑定成功"}, nil
 }

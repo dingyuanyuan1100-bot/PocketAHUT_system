@@ -21,7 +21,7 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 		ctx.CredResolver,
 		ctx.Repos.ExtSysUserCred,
 	)
-	// 对外暴露：路由 + user 的绑定注册表。
+	ctx.ProvideBinder("dorm", dormBinder{svc})
 	return []router.Registrant{dormIF.Provide(svc)}
 }
 

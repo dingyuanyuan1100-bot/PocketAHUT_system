@@ -20,7 +20,7 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 		ctx.CredResolver,
 		ctx.Recorder,
 	)
-	// 对外暴露：路由 + user 的绑定注册表。
+	ctx.ProvideBinder("chaoxing", chaoxingBinder{svc})
 	return []router.Registrant{chaoxingIF.Provide(svc)}
 }
 
@@ -31,5 +31,5 @@ func (b chaoxingBinder) Bind(ctx context.Context, userID, account, password stri
 	if err := b.svc.BindChaoxing(ctx, userID, account, password); err != nil {
 		return nil, apperror.NewAppError(apperror.ErrCodeBindFailed, "绑定失败: "+err.Error())
 	}
-	return map[string]any{"message": "绑定成功"}, nil
+	return map[string]any{"message": "学习通绑定成功"}, nil
 }

@@ -24,8 +24,8 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 		ctx.Config.Client.JwxtVpnEnabled,
 		ctx.Recorder,
 	)
-	// 对外暴露：路由 + user 的绑定注册表 + schedule 的定时任务。
 	ctx.JwxtSvc = svc
+	ctx.ProvideBinder("jwxt", jwxtBinder{svc})
 	return []router.Registrant{jwxtIF.Provide(svc)}
 }
 
