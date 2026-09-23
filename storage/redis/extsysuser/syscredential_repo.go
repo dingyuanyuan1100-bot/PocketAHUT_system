@@ -2,6 +2,12 @@ package extsysuser
 
 import (
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"fmt"
 	"hash/fnv"
 	"sync"
 	"time"
@@ -53,12 +59,19 @@ func AllSysCodes() []string {
 // ---------- Repo ----------
 
 type SysCredentialRepo struct {
-	rc *redis.Client
+	rc       *redis.Client
+	aesKey   []byte // AES-GCM 密钥，nil 时不加密（测试场景）
 }
 
-// NewSysCredentialRepo 创建子系统凭证仓库
-func NewSysCredentialRepo(client *redis.Client) *SysCredentialRepo {
-	return &SysCredentialRepo{rc: client}
+// NewSysCredentialRepo 创建子系统凭证仓库。
+// encryptionSecret 为加密密钥原文，传空字符串时跳过加密（兼容测试环境）。
+func NewSysCredentialRepo(client *redis.Client, encryptionSecret string) *SysCredentialRepo {
+	var key []byte
+	if encryptionSecret != "" {
+		h := sha256.Sum256([]byte(encryptionSecret))
+		key = h[:]
+	}
+	return &SysCredentialRepo{rc: client, aesKey: key}
 }
 
 func sysCredentialKey(userID string) string {
@@ -74,7 +87,16 @@ func (r *SysCredentialRepo) Get(ctx context.Context, userID, sysCode string) (*S
 		}
 		return nil, err
 	}
-	return creds[sysCode], nil
+	sc := creds[sysCode]
+	if sc == nil {
+		return nil, nil
+	}
+	if r.aesKey != nil {
+		if plaintext, err := decryptWithKey(sc.Token, r.aesKey); err == nil {
+			sc.Token = plaintext
+		}
+	}
+	return sc, nil
 }
 
 func (r *SysCredentialRepo) All(ctx context.Context, userID string) (SysCredentials, error) {
@@ -117,10 +139,59 @@ func (r *SysCredentialRepo) Set(ctx context.Context, userID, sysCode, token stri
 	if creds[sysCode] == nil {
 		creds[sysCode] = &SysCredential{}
 	}
-	creds[sysCode].Token = token
+	storeToken := token
+	if r.aesKey != nil {
+		encrypted, err := encryptWithKey(token, r.aesKey)
+		if err != nil {
+			return err
+		}
+		storeToken = encrypted
+	}
+	creds[sysCode].Token = storeToken
 	creds[sysCode].UpdatedAt = now
 
 	return r.rc.SetJSON(ctx, key, creds, SysCredentialExpiration)
+}
+
+// ==================== Token at-rest encryption ====================
+
+func encryptWithKey(plaintext string, key []byte) (string, error) {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	iv := make([]byte, gcm.NonceSize())
+	if _, err := rand.Read(iv); err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(gcm.Seal(iv, iv, []byte(plaintext), nil)), nil
+}
+
+func decryptWithKey(ciphertext string, key []byte) (string, error) {
+	data, err := base64.StdEncoding.DecodeString(ciphertext)
+	if err != nil {
+		return "", err
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	if len(data) < gcm.NonceSize() {
+		return "", fmt.Errorf("密文长度不足")
+	}
+	plaintext, err := gcm.Open(nil, data[:gcm.NonceSize()], data[gcm.NonceSize():], nil)
+	if err != nil {
+		return "", err
+	}
+	return string(plaintext), nil
 }
 
 func (r *SysCredentialRepo) Delete(ctx context.Context, userID, sysCode string) error {

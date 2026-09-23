@@ -16,7 +16,7 @@ func newTestRepo(t *testing.T) (*SysCredentialRepo, *miniredis.Miniredis) {
 	mr := miniredis.RunT(t)
 	raw := goredis.NewClient(&goredis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = raw.Close() })
-	return NewSysCredentialRepo(redis.NewClient(raw)), mr
+	return NewSysCredentialRepo(redis.NewClient(raw), ""), mr
 }
 
 // TestSysCredentialRepo_SetGet 验证凭证键名、TTL、首次绑定时间与读取。

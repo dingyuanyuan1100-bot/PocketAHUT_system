@@ -9,6 +9,7 @@ import (
 	logDB "github.com/domye/campus/storage/database/log"
 	notifDB "github.com/domye/campus/storage/database/notification"
 	userDB "github.com/domye/campus/storage/database/user"
+	"github.com/domye/campus/config"
 	"github.com/domye/campus/storage/redis"
 	campusmapCache "github.com/domye/campus/storage/redis/campusmap"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
@@ -58,7 +59,7 @@ func BuildRepositories(db *gorm.DB, rdb *redis.Client) *Repositories {
 		Comment:        commentDB.NewRepo(db),
 		Dorm:           dormDB.NewDormRepo(db),
 		DpaiSession:    dpaiCache.NewSessionRepo(rdb),
-		ExtSysUserCred: extSysUserCache.NewSysCredentialRepo(rdb),
+		ExtSysUserCred: extSysUserCache.NewSysCredentialRepo(rdb, config.GetConfig().Auth.CredsEncryptionKey),
 		Log:            logDB.NewLogRepo(db),
 		Notif:          notifDB.NewRepo(db),
 		NotifCache:     notifCache.NewNotificationCacheRepo(rdb),
