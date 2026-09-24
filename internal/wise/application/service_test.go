@@ -470,8 +470,8 @@ func TestScanDeviceReusesCachedSessionWithoutCASLogin(t *testing.T) {
 func TestScanDeviceUnboundAccount(t *testing.T) {
 	svc := NewService(&stubWiseGateway{}, newStubSessionCache(), newStubSysCredRepo(), &stubCASLoginer{})
 
-	// 不注入凭证 → 无绑定 → NOT_BOUND
-	result, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", "https://88wise.com/am/test")
+	// 不注入凭证 + 无 headerToken → 无绑定 → NOT_BOUND
+	result, appErr := svc.ScanDevice(context.Background(), "u1", "", "https://88wise.com/am/test")
 	assert.Nil(t, result)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)

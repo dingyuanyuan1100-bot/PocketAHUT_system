@@ -171,6 +171,22 @@ func WrapAppError(code ErrorCode, message string, cause error) *AppError {
 	return &AppError{Code: code, Message: message, HTTPStatus: CodeToHTTPStatus(code), Cause: cause}
 }
 
+// RootCause 返回最内层的认证/绑定相关 AppError。
+// 仅提取 NOT_BOUND / UNAUTHORIZED / UPSTREAM_SESSION_EXHAUSTED 等认证语义错误，
+// 不透传普通业务错误（NOT_FOUND、UPSTREAM_ERROR 等）。
+func (e *AppError) RootCause() *AppError {
+	if e == nil {
+		return nil
+	}
+	var inner *AppError
+	if errors.As(e.Cause, &inner) {
+		if inner.Code == ErrCodeNotBound || inner.Code == ErrCodeUnauthorized || inner.Code == ErrCodeUpstreamSessionExhausted {
+			return inner.RootCause()
+		}
+	}
+	return e
+}
+
 // WrapUpstreamOutcome preserves ordinary upstream failures while promoting a
 // typed effect-unknown outcome to a distinct machine-readable error. The fixed
 // suffix tells clients not to blindly repeat a potentially applied mutation.

@@ -3,6 +3,7 @@ package application
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/url"
 
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
@@ -97,6 +98,11 @@ func (a *DrComAdapter) drComRequest(ctx context.Context, userID, vpnUser, vpnPas
 		},
 	})
 	if err != nil {
+		// NOT_BOUND 错误直接透传（EnsureSession 无凭证时返回）
+		var appErr *apperror.AppError
+		if errors.As(err, &appErr) {
+			return nil, appErr
+		}
 		if mutation {
 			return nil, apperror.WrapUpstreamOutcome("Dr.COM 请求失败", err)
 		}

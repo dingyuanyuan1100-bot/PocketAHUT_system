@@ -10,6 +10,7 @@ import (
 	dpaiDomain "github.com/domye/campus/internal/dpai/domain"
 	"github.com/domye/campus/internal/testutil"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
+	"github.com/domye/campus/pkg/apperror"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -24,6 +25,9 @@ type stubVPNSession struct {
 
 func (s *stubVPNSession) EnsureSession(_ context.Context, userID, vpnUser, vpnPass string) (map[string]string, error) {
 	s.gotUser, s.gotAccount, s.gotPass = userID, vpnUser, vpnPass
+	if vpnUser == "" && vpnPass == "" && s.cookies == nil {
+		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "智慧校园凭证缺失，请重新绑定")
+	}
 	return s.cookies, s.err
 }
 
@@ -107,5 +111,5 @@ func TestVPNTransportPropagatesResolveError(t *testing.T) {
 		_ = resp.Body.Close()
 	}
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "未绑定")
+	assert.Contains(t, err.Error(), "凭证缺失")
 }

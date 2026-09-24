@@ -66,10 +66,11 @@ type identity struct {
 }
 
 // resolveIdentity 解析用户绑定的校园账号与密码（不触发 CAS 登录）。
+// context 中无凭证时返回空身份（前端未发送凭证，后端 Redis 缓存有效时可直接使用缓存的 idToken）。
 func (s *Service) resolveIdentity(ctx context.Context) (*identity, *apperror.AppError) {
 	account, password, err := credential.ResolveCreds(ctx, extSysUserCache.VpnCasSysCode, "未绑定智慧校园账号")
 	if err != nil {
-		return nil, apperror.AsAppError(err)
+		return &identity{}, nil
 	}
 	return &identity{account: account, password: password}, nil
 }
@@ -89,6 +90,10 @@ func (s *Service) resolveToken(ctx context.Context, id *identity, userID, header
 		return "", apperror.WrapAppError(apperror.ErrCodeInternal, "读取凭证缓存失败", err)
 	} else if cred != nil && cred.Token != "" {
 		return cred.Token, nil
+	}
+	// 缓存 miss 且无凭证：返回 NOT_BOUND
+	if id.account == "" {
+		return "", apperror.NewAppError(apperror.ErrCodeNotBound, "智慧校园凭证缺失，请重新绑定")
 	}
 	token, err := s.loginByCASWithRetry(ctx, id.account, id.password)
 	if err != nil {

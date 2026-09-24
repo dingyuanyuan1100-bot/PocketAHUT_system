@@ -14,12 +14,20 @@ const SystemCredsHeader = "X-System-Creds"
 func SystemCredsMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader(SystemCredsHeader)
+		var sentCodes []string
 		if header != "" {
 			credsMap := credential.ParseSystemCredsHeader(header)
 			if credsMap != nil {
 				ctx := credential.WithSystemCredsMap(c.Request.Context(), credsMap)
 				c.Request = c.Request.WithContext(ctx)
+				sentCodes = make([]string, 0, len(credsMap))
+				for sysCode := range credsMap {
+					sentCodes = append(sentCodes, sysCode)
+				}
 			}
+		}
+		if len(sentCodes) > 0 {
+			c.Set("_sentSysCodes", sentCodes)
 		}
 		c.Next()
 	}

@@ -14,30 +14,39 @@ import (
 
 // Response 统一返回结构体
 type Response struct {
-	Code      int    `json:"code"`                // 业务状态码
-	ErrorCode string `json:"errorCode,omitempty"` // 机器可读错误码
-	Message   string `json:"message"`             // 提示信息
-	Data      any    `json:"data,omitempty"`      // 返回数据
+	Code        int      `json:"code"`                // 业务状态码
+	ErrorCode   string   `json:"errorCode,omitempty"` // 机器可读错误码
+	Message     string   `json:"message"`             // 提示信息
+	Data        any      `json:"data,omitempty"`      // 返回数据
+	CredsCached []string `json:"_credsCached,omitempty"` // 后端已缓存的子系统凭证列表
 }
 
 // Success 成功返回
 func Success(c *gin.Context, data any) {
-	c.JSON(http.StatusOK, Response{
+	resp := Response{
 		Code:    200,
 		Message: "success",
 		Data:    data,
-	})
+	}
+	if sentCodes, _ := c.Get("_sentSysCodes"); sentCodes != nil {
+		if codes, ok := sentCodes.([]string); ok && len(codes) > 0 {
+			resp.CredsCached = codes
+		}
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 // failWithError 从 AppError 构建响应；data 非 nil 时附加结构化上下文（例如校外定位时可选择的校门）。
 // 支持并发调用（gin.Context 非并发共享）。
 func failWithError(c *gin.Context, appErr *apperror.AppError, data any) {
-	c.Set(string(constants.ContextKeyErrorDetail), appErr.Error())
-	c.Set(string(constants.ContextKeyErrorCode), string(appErr.Code))
-	c.JSON(appErr.HTTPStatus, Response{
-		Code:      appErr.HTTPStatus,
-		ErrorCode: string(appErr.Code),
-		Message:   appErr.Message,
+	// 使用 RootCause 提取最内层的 AppError Code（避免 NOT_BOUND 被外层 UPSTREAM_ERROR 覆盖）
+	root := appErr.RootCause()
+	c.Set(string(constants.ContextKeyErrorDetail), root.Error())
+	c.Set(string(constants.ContextKeyErrorCode), string(root.Code))
+	c.JSON(root.HTTPStatus, Response{
+		Code:      root.HTTPStatus,
+		ErrorCode: string(root.Code),
+		Message:   root.Message,
 		Data:      data,
 	})
 	c.Abort()

@@ -124,6 +124,13 @@ func (v *stubVpnSessionManager) Proxy(_ context.Context, req vpncasApp.VpnProxyR
 	if v.proxyFunc != nil {
 		return v.proxyFunc(req)
 	}
+	// 模拟真实 Proxy：凭证为空时走 EnsureSession，返回 NOT_BOUND
+	if req.VpnUser == "" && req.VpnPass == "" {
+		_, err := v.EnsureSession(context.Background(), req.UserID, "", "")
+		if err != nil {
+			return nil, err
+		}
+	}
 	return []byte("proxy-ok"), nil
 }
 
@@ -587,8 +594,10 @@ func TestJwxtRequestViaVPNWithUser_ResolveVPNCreds(t *testing.T) {
 // TestJwxtRequestViaVPN_VpnNotBound forceVpn 模式但未绑定 VPN 返回 NOT_BOUND。
 func TestJwxtRequestViaVPN_VpnNotBound(t *testing.T) {
 	g := &stubJwxtGateway{}
-	vpn := &stubVpnSessionManager{}
-	svc := NewService(g, vpn, nil, nil, newStubSysCredRepo(), &stubJwxtCache{}, true, oplog.NewRecorder())
+	vpn := &stubVpnSessionManager{
+		ensureErr: apperror.NewAppError(apperror.ErrCodeNotBound, "智慧校园凭证缺失，请重新绑定"),
+	}
+	svc := NewService(g, vpn, NewJwxtAdapter(vpn), nil, newStubSysCredRepo(), &stubJwxtCache{}, true, oplog.NewRecorder())
 
 	// 不注入 vpncas 凭证 → VPN 未绑定
 	_, err := svc.JwxtRequest(testCtx(jwxtCreds("20260001", "pass")), "u1", "GET", "xskb/xskb_list.do", nil)
