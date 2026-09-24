@@ -2,9 +2,11 @@ package credential_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/domye/campus/internal/credential"
+	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/session"
 )
 
@@ -131,5 +133,37 @@ func TestBoundSystem_AuthSysCodeDrivesAuthority(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("login calls = %d", calls)
+	}
+}
+
+// 缓存 miss + 无 context 凭证 → NOT_BOUND。
+func TestBoundSystem_NoCacheNoCredsReturnsNotBound(t *testing.T) {
+	tokens := &memTokenRepo{tokens: map[string]string{}}
+	calls := 0
+	sys := credential.NewBoundSystem(credential.BoundSystemOptions{
+		Tokens:      tokens,
+		SysCode:     "electricity",
+		NotBoundMsg: "请先绑定智慧校园账号",
+		AuthSysCode: "vpncas",
+		Login: func(_ context.Context, _, _, _ string) (*session.CachedCredential, error) {
+			calls++
+			t.Fatal("不应触发登录")
+			return nil, nil
+		},
+	})
+
+	_, err := sys.EnsureCookies(context.Background(), "u1", false)
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	var appErr *apperror.AppError
+	if !errors.As(err, &appErr) {
+		t.Fatalf("expected AppError, got %T: %v", err, err)
+	}
+	if appErr.Code != apperror.ErrCodeNotBound {
+		t.Errorf("expected NOT_BOUND, got %s", appErr.Code)
+	}
+	if calls != 0 {
+		t.Errorf("不应触发登录, calls=%d", calls)
 	}
 }
