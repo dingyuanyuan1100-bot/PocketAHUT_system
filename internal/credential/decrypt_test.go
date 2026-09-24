@@ -14,7 +14,6 @@ func TestMain(m *testing.M) {
 func TestParseSystemCredsHeader_JSON(t *testing.T) {
 	kp := crypto.GetKeyPair()
 
-	// 模拟前端加密两个子系统凭证
 	cred1 := `{"account":"user1","password":"pass1"}`
 	cred2 := `{"account":"user2","password":"pass2"}`
 
@@ -27,7 +26,6 @@ func TestParseSystemCredsHeader_JSON(t *testing.T) {
 		t.Fatalf("encrypt cred2 failed: %v", err)
 	}
 
-	// 构造 JSON 格式 header
 	header := `{"jwxt":"` + enc1 + `","dorm":"` + enc2 + `"}`
 
 	result := ParseSystemCredsHeader(header)
@@ -45,27 +43,8 @@ func TestParseSystemCredsHeader_JSON(t *testing.T) {
 	}
 }
 
-func TestParseSystemCredsHeader_Legacy(t *testing.T) {
-	kp := crypto.GetKeyPair()
-
-	// 模拟旧格式：整个 header 是 RSA 密文（包含明文 JSON）
-	legacyJSON := `{"vpncas":{"account":"vpn_user","password":"vpn_pass"}}`
-	enc, err := kp.Encrypt(legacyJSON)
-	if err != nil {
-		t.Fatalf("encrypt failed: %v", err)
-	}
-
-	result := ParseSystemCredsHeader(enc)
-	if result == nil {
-		t.Fatal("expected non-nil result")
-	}
-	if result["vpncas"].Account != "vpn_user" {
-		t.Errorf("vpncas account: got %q, want %q", result["vpncas"].Account, "vpn_user")
-	}
-}
-
-func TestParseSystemCredsHeader_InvalidBase64(t *testing.T) {
-	result := ParseSystemCredsHeader("not-valid-base64!!")
+func TestParseSystemCredsHeader_InvalidJSON(t *testing.T) {
+	result := ParseSystemCredsHeader("not-valid-json")
 	if result != nil {
 		t.Errorf("expected nil for invalid input, got %v", result)
 	}
@@ -81,7 +60,6 @@ func TestParseSystemCredsHeader_Empty(t *testing.T) {
 func TestParseSystemCredsHeader_EmptyCreds(t *testing.T) {
 	kp := crypto.GetKeyPair()
 
-	// 凭证中 account 为空
 	cred := `{"account":"","password":"pass"}`
 	enc, err := kp.Encrypt(cred)
 	if err != nil {
@@ -96,22 +74,37 @@ func TestParseSystemCredsHeader_EmptyCreds(t *testing.T) {
 	}
 }
 
-func TestFilterCreds(t *testing.T) {
-	creds := SystemCredsMap{
-		"valid":   {Account: "user", Password: "pass"},
-		"noAcct":  {Account: "", Password: "pass"},
-		"noPass":  {Account: "user", Password: ""},
-		"neither": {Account: "", Password: ""},
+func TestDecryptPayload_Success(t *testing.T) {
+	kp := crypto.GetKeyPair()
+
+	payload := `{"account":"user1","password":"pass1"}`
+	enc, err := kp.Encrypt(payload)
+	if err != nil {
+		t.Fatalf("encrypt failed: %v", err)
 	}
 
-	result := filterCreds(creds)
-	if result == nil {
-		t.Fatal("expected non-nil result")
+	account, password, err := DecryptPayload(enc)
+	if err != nil {
+		t.Fatalf("DecryptPayload failed: %v", err)
 	}
-	if len(result) != 1 {
-		t.Fatalf("expected 1 cred, got %d", len(result))
+	if account != "user1" {
+		t.Errorf("account: got %q, want %q", account, "user1")
 	}
-	if _, ok := result["valid"]; !ok {
-		t.Error("expected 'valid' key to be present")
+	if password != "pass1" {
+		t.Errorf("password: got %q, want %q", password, "pass1")
+	}
+}
+
+func TestDecryptPayload_InvalidCiphertext(t *testing.T) {
+	_, _, err := DecryptPayload("not-valid-ciphertext")
+	if err == nil {
+		t.Error("expected error for invalid ciphertext")
+	}
+}
+
+func TestDecryptPayload_Empty(t *testing.T) {
+	_, _, err := DecryptPayload("")
+	if err == nil {
+		t.Error("expected error for empty payload")
 	}
 }

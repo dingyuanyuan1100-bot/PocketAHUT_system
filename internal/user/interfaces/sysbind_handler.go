@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
@@ -8,11 +9,10 @@ import (
 
 // ==================== POST /sys/bind ====================
 
-// SysBindReq 绑定子系统请求。
+// SysBindReq 绑定子系统请求（前端加密后传输）。
 type SysBindReq struct {
-	SysCode  string `json:"sys_code" binding:"required"`
-	Account  string `json:"account" binding:"required"`
-	Password string `json:"password" binding:"required"`
+	SysCode string `json:"sys_code" binding:"required"`
+	Payload string `json:"payload" binding:"required"` // RSA 加密的 JSON: {account, password}
 }
 
 // SysBind 绑定子系统：验证登录 → 缓存 session → 前端存本地凭证。
@@ -26,14 +26,20 @@ func (h *Handler) SysBind(c *gin.Context) {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "参数错误"))
 		return
 	}
+	// 解密前端加密的凭证
+	account, password, err := credential.DecryptPayload(req.Payload)
+	if err != nil {
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "凭证解密失败"))
+		return
+	}
 	binder := h.binder(req.SysCode)
 	if binder == nil {
 		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeInvalidParam, "不支持的子系统: "+req.SysCode))
 		return
 	}
-	result, err := binder.Bind(c.Request.Context(), userID, req.Account, req.Password)
-	if err != nil {
-		response.FailWithError(c, err)
+	result, bindErr := binder.Bind(c.Request.Context(), userID, account, password)
+	if bindErr != nil {
+		response.FailWithError(c, bindErr)
 		return
 	}
 	response.Success(c, result)

@@ -16,8 +16,11 @@ import (
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/mail"
 	"github.com/domye/campus/internal/shared/oplog"
+	"github.com/domye/campus/internal/user/domain"
 	userApp "github.com/domye/campus/internal/user/application"
 	"github.com/domye/campus/middleware"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/crypto"
 	pkgmail "github.com/domye/campus/pkg/mail"
 	"github.com/domye/campus/pkg/password"
 	
@@ -33,6 +36,7 @@ import (
 // TestMain 初始化配置：RegisterRoutes 构造 Auth/限流中间件时依赖 config.GetConfig()。
 func TestMain(m *testing.M) {
 	config.SetForTesting(config.Config{})
+	crypto.InitKeyPair("")
 	m.Run()
 }
 
@@ -766,6 +770,103 @@ func TestChangePassword_Unauthorized(t *testing.T) {
 }
 
 // ---------- 系统绑定 ----------
+
+// stubSystemBinder 可编程的 SystemBinder 替身。
+type stubSystemBinder struct {
+	onBind func(ctx context.Context, userID, account, password string) (any, *apperror.AppError)
+}
+
+func (s *stubSystemBinder) Bind(ctx context.Context, userID, account, password string) (any, *apperror.AppError) {
+	if s.onBind != nil {
+		return s.onBind(ctx, userID, account, password)
+	}
+	return nil, nil
+}
+
+func TestSysBind_Success(t *testing.T) {
+	// 准备：加密 payload
+	kp := crypto.GetKeyPair()
+	payload := `{"account":"user1","password":"pass1"}`
+	enc, err := kp.Encrypt(payload)
+	require.NoError(t, err)
+
+	// 构造 stub binder
+	binder := &stubSystemBinder{
+		onBind: func(ctx context.Context, userID, account, password string) (any, *apperror.AppError) {
+			assert.Equal(t, "1", userID)
+			assert.Equal(t, "user1", account)
+			assert.Equal(t, "pass1", password)
+			return map[string]string{"message": "绑定成功"}, nil
+		},
+	}
+	h, _, _, _, _ := newTestHandlerWithBinders(t, map[string]domain.SystemBinder{"jwxt": binder})
+
+	w, resp := perform(h.SysBind, http.MethodPost, "/user/sys/bind",
+		strings.NewReader(`{"sys_code":"jwxt","payload":"`+enc+`"}`))
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, 200, resp.Code)
+}
+
+func TestSysBind_InvalidPayload(t *testing.T) {
+	h, _, _, _, _ := newTestHandlerWithBinders(t, nil)
+
+	w, resp := perform(h.SysBind, http.MethodPost, "/user/sys/bind",
+		strings.NewReader(`{"sys_code":"jwxt","payload":"invalid"}`))
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.Equal(t, "INVALID_PARAM", resp.ErrorCode)
+}
+
+func TestSysBind_UnsupportedSystem(t *testing.T) {
+	kp := crypto.GetKeyPair()
+	payload := `{"account":"user1","password":"pass1"}`
+	enc, err := kp.Encrypt(payload)
+	require.NoError(t, err)
+
+	h, _, _, _, _ := newTestHandlerWithBinders(t, nil)
+
+	w, resp := perform(h.SysBind, http.MethodPost, "/user/sys/bind",
+		strings.NewReader(`{"sys_code":"unsupported","payload":"`+enc+`"}`))
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.Equal(t, "INVALID_PARAM", resp.ErrorCode)
+}
+
+func TestSysBind_Unauthorized(t *testing.T) {
+	h, _, _, _, _ := newTestHandlerWithBinders(t, nil)
+
+	w, resp := performNoAuth(h.SysBind, http.MethodPost, "/user/sys/bind",
+		strings.NewReader(`{"sys_code":"jwxt","payload":"xxx"}`))
+	require.Equal(t, http.StatusUnauthorized, w.Code)
+	require.Equal(t, "UNAUTHORIZED", resp.ErrorCode)
+}
+
+func TestSysBind_BindFailed(t *testing.T) {
+	kp := crypto.GetKeyPair()
+	payload := `{"account":"user1","password":"pass1"}`
+	enc, err := kp.Encrypt(payload)
+	require.NoError(t, err)
+
+	binder := &stubSystemBinder{
+		onBind: func(ctx context.Context, userID, account, password string) (any, *apperror.AppError) {
+			return nil, apperror.NewAppError(apperror.ErrCodeBindFailed, "登录失败")
+		},
+	}
+	h, _, _, _, _ := newTestHandlerWithBinders(t, map[string]domain.SystemBinder{"jwxt": binder})
+
+	w, resp := perform(h.SysBind, http.MethodPost, "/user/sys/bind",
+		strings.NewReader(`{"sys_code":"jwxt","payload":"`+enc+`"}`))
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.Equal(t, "BIND_FAILED", resp.ErrorCode)
+}
+
+func newTestHandlerWithBinders(t *testing.T, binders map[string]domain.SystemBinder) (*Handler, *stubUserRepo, *stubSessionRepo, *mail.Service, mailStorage.CacheRepoInterface) {
+	t.Helper()
+	mailSvc, cacheRepo := newMailService(t)
+	userRepo := &stubUserRepo{}
+	sessionRepo := &stubSessionRepo{}
+	svc := userApp.NewService(userApp.ServiceDeps{Recorder: &stubRecorder{}, MailSvc: mailSvc, UserRepo: userRepo, UserSessionRepo: sessionRepo, JWTSecret: "test-secret"})
+	handler := NewHandler(svc, mailSvc, binders)
+	return handler, userRepo, sessionRepo, mailSvc, cacheRepo
+}
 
 
 func strPtr(s string) *string { return &s }
