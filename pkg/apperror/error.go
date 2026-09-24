@@ -206,7 +206,7 @@ func WrapUpstreamOutcome(message string, cause error) *AppError {
 // ponytail: 仍沿用 HTTP 401（保持既有 wire 行为），仅靠 errorCode 区分语义。
 // 若将来有非本仓库客户端按状态码判断，需改为 409/502。
 func SessionExhausted() *AppError {
-	return NewAppError(ErrCodeUpstreamSessionExhausted, "登录凭证异常，请重新绑定教务系统")
+	return NewAppError(ErrCodeUpstreamSessionExhausted, "登录凭证异常，请重新绑定智慧校园")
 }
 
 // IsPartial 判断 err 是否携带「上游部分失败、结果可能不完整」标记。
