@@ -2,7 +2,6 @@ package interfaces
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -176,9 +175,14 @@ func doRequest(t *testing.T, engine *gin.Engine, method, target, token, body str
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	// 注入子系统凭证到请求头
-	credsJSON, _ := json.Marshal(wiseTestCreds)
-	req.Header.Set("X-System-Creds", base64.StdEncoding.EncodeToString(credsJSON))
+	// 注入子系统凭证到请求头（RSA 加密格式）
+	kp := crypto.GetKeyPair()
+	credJSON, _ := json.Marshal(wiseTestCreds["vpncas"])
+	enc, err := kp.Encrypt(string(credJSON))
+	if err == nil {
+		header, _ := json.Marshal(map[string]string{"vpncas": enc})
+		req.Header.Set("X-System-Creds", string(header))
+	}
 	rec := httptest.NewRecorder()
 	engine.ServeHTTP(rec, req)
 	return rec
@@ -303,9 +307,14 @@ func TestHeaderTokenStoredOnColdStart(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/wise/orders", strings.NewReader(""))
 	req.Header.Set("Authorization", "Bearer "+authToken(t))
 	req.Header.Set("X-Id-Token", "id-token-from-client")
-	// 注入子系统凭证
-	credsJSON, _ := json.Marshal(wiseTestCreds)
-	req.Header.Set("X-System-Creds", base64.StdEncoding.EncodeToString(credsJSON))
+	// 注入子系统凭证（RSA 加密格式）
+	kp := crypto.GetKeyPair()
+	credJSON, _ := json.Marshal(wiseTestCreds["vpncas"])
+	enc, err := kp.Encrypt(string(credJSON))
+	if err == nil {
+		header, _ := json.Marshal(map[string]string{"vpncas": enc})
+		req.Header.Set("X-System-Creds", string(header))
+	}
 	rec := httptest.NewRecorder()
 	engine.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)

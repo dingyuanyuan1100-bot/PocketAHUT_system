@@ -3,7 +3,6 @@ package interfaces
 import (
 	"github.com/domye/campus/pkg/dbutil"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -402,9 +401,14 @@ func doRequest(t *testing.T, engine *gin.Engine, method, target, token string) *
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	// 注入子系统凭证到请求头
-	credsJSON, _ := json.Marshal(networkTestCreds)
-	req.Header.Set("X-System-Creds", base64.StdEncoding.EncodeToString(credsJSON))
+	// 注入子系统凭证到请求头（RSA 加密格式）
+	kp := crypto.GetKeyPair()
+	credJSON, _ := json.Marshal(networkTestCreds["vpncas"])
+	enc, err := kp.Encrypt(string(credJSON))
+	if err == nil {
+		header, _ := json.Marshal(map[string]string{"vpncas": enc})
+		req.Header.Set("X-System-Creds", string(header))
+	}
 	rec := httptest.NewRecorder()
 	engine.ServeHTTP(rec, req)
 	return rec

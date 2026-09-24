@@ -39,14 +39,16 @@ func Success(c *gin.Context, data any) {
 // failWithError 从 AppError 构建响应；data 非 nil 时附加结构化上下文（例如校外定位时可选择的校门）。
 // 支持并发调用（gin.Context 非并发共享）。
 func failWithError(c *gin.Context, appErr *apperror.AppError, data any) {
-	// 使用 RootCause 提取最内层的 AppError Code（避免 NOT_BOUND 被外层 UPSTREAM_ERROR 覆盖）
-	root := appErr.RootCause()
-	c.Set(string(constants.ContextKeyErrorDetail), root.Error())
-	c.Set(string(constants.ContextKeyErrorCode), string(root.Code))
-	c.JSON(root.HTTPStatus, Response{
-		Code:      root.HTTPStatus,
-		ErrorCode: string(root.Code),
-		Message:   root.Message,
+	// 检查 Cause 链中是否有 NOT_BOUND / UNAUTHORIZED（认证错误不应被外层包装覆盖）
+	if root := findAuthError(appErr); root != nil {
+		appErr = root
+	}
+	c.Set(string(constants.ContextKeyErrorDetail), appErr.Error())
+	c.Set(string(constants.ContextKeyErrorCode), string(appErr.Code))
+	c.JSON(appErr.HTTPStatus, Response{
+		Code:      appErr.HTTPStatus,
+		ErrorCode: string(appErr.Code),
+		Message:   appErr.Message,
 		Data:      data,
 	})
 	c.Abort()
@@ -78,8 +80,25 @@ func FailUpstream(c *gin.Context, err error, fallbackMsg string) {
 // 注意：调用方须传无类型 nil 才能省略 data 字段，typed-nil（如 nil 切片）会被序列化为 null。
 func FailUpstreamData(c *gin.Context, err error, data any, fallbackMsg string) {
 	if appErr, ok := errors.AsType[*apperror.AppError](err); ok {
+		// 检查 Cause 链中是否有 NOT_BOUND / UNAUTHORIZED（认证错误不应被 UPSTREAM_ERROR 覆盖）
+		if root := findAuthError(appErr); root != nil {
+			failWithError(c, root, data)
+			return
+		}
 		failWithError(c, appErr, data)
 		return
 	}
 	failWithError(c, apperror.WrapUpstreamOutcome(fallbackMsg, err), data)
+}
+
+// findAuthError 在 AppError 的 Cause 链中查找认证/绑定相关错误。
+func findAuthError(err *apperror.AppError) *apperror.AppError {
+	var inner *apperror.AppError
+	if !errors.As(err.Cause, &inner) {
+		return nil
+	}
+	if inner.Code == apperror.ErrCodeNotBound || inner.Code == apperror.ErrCodeUnauthorized {
+		return inner
+	}
+	return findAuthError(inner)
 }

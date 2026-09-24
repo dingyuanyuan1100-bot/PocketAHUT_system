@@ -410,7 +410,7 @@ func TestGetJwxtTextbooks_UpstreamError(t *testing.T) {
 	withJwxtBinding(t, repo, "u1", "20260001")
 	h := newJwxtHandler(gateway, repo, &stubJwxtCache{}, nil)
 
-	w, resp := perform(h.GetJwxtTextbooks, http.MethodGet, "/jwxt/textbooks", nil)
+	w, resp := performWithCreds(h.GetJwxtTextbooks, http.MethodGet, "/jwxt/textbooks", nil)
 	require.Equal(t, http.StatusInternalServerError, w.Code)
 	require.Equal(t, "UPSTREAM_ERROR", resp.ErrorCode)
 }
@@ -502,7 +502,7 @@ func TestGetJwxtGradeDetail_UpstreamError(t *testing.T) {
 	withJwxtBinding(t, repo, "u1", "20260001")
 	h := newJwxtHandler(gateway, repo, &stubJwxtCache{}, nil)
 
-	w, resp := perform(h.GetJwxtGradeDetail, http.MethodGet, "/jwxt/grades/detail?jx0404id=j1&cj0708id=c1&zcj=88", nil)
+	w, resp := performWithCreds(h.GetJwxtGradeDetail, http.MethodGet, "/jwxt/grades/detail?jx0404id=j1&cj0708id=c1&zcj=88", nil)
 	require.Equal(t, http.StatusInternalServerError, w.Code)
 	require.Equal(t, "UPSTREAM_ERROR", resp.ErrorCode)
 }
@@ -616,7 +616,7 @@ func TestGetJwxtRankingProof_UpstreamError(t *testing.T) {
 	withJwxtBinding(t, repo, "u1", "20260001")
 	h := newJwxtHandler(gateway, repo, &stubJwxtCache{}, nil)
 
-	w, resp := perform(h.GetJwxtRankingProof, http.MethodGet, "/jwxt/ranking", nil)
+	w, resp := performWithCreds(h.GetJwxtRankingProof, http.MethodGet, "/jwxt/ranking", nil)
 	require.Equal(t, http.StatusInternalServerError, w.Code)
 	require.Equal(t, "UPSTREAM_ERROR", resp.ErrorCode)
 }
