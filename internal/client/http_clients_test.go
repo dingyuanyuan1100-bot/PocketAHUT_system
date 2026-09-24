@@ -64,28 +64,35 @@ func TestLaundryQueryDevicesReturnsErrorOnBusinessFailure(t *testing.T) {
 func TestQiekjQueryMachinesSendsFormAndParsesResponse(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, http.MethodPost, r.Method)
-		require.Equal(t, "//machineModel/near/machines", r.URL.Path)
+		require.Equal(t, "/appointNew/near/newMachines", r.URL.Path)
 		require.Contains(t, r.Header.Get("Content-Type"), "application/x-www-form-urlencoded")
 		require.NoError(t, r.ParseForm())
-		require.Equal(t, "202605040008490000013837919062", r.Form.Get("shopId"))
-		require.Equal(t, "c9892cb4-bd78-40f6-83c2-ba73383b090a", r.Form.Get("machineTypeId"))
-		require.Equal(t, "200", r.Form.Get("pageSize"))
-		require.Equal(t, "1", r.Form.Get("page"))
+		require.Equal(t, "S201811061210180000000158", r.Form.Get("shopId"))
+		require.Equal(t, "00", r.Form.Get("machineTypeId"))
+		require.Equal(t, "0", r.Form.Get("orgId"))
+		require.Equal(t, "1", r.Form.Get("goodsPage"))
+		require.Equal(t, "500", r.Form.Get("pageSize"))
 		require.Empty(t, r.Form.Get("token"))
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"code":0,"msg":"成功","data":{"items":[{"id":"1101241196","type":2,"name":"G1东边3楼","status":1}],"goodsPage":2}}`))
+		_, _ = w.Write([]byte(`{"code":0,"msg":"成功","data":{"items":[` +
+			`{"goodsId":1010189339,"goodsName":"K2西六楼进门机","deviceWorkStatus":10,"isReserve":1,"endUseTimeValue":""},` +
+			`{"goodsId":1010192433,"goodsName":"K2栋3楼新洗衣机","deviceWorkStatus":20,"isReserve":1,"endUseTimeValue":"13分钟"}]}}`))
 	}))
 	defer server.Close()
 	c := QiekjClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
 
-	resp, err := c.QueryMachines(context.Background(), "202605040008490000013837919062", 1, 200)
+	resp, err := c.QueryMachines(context.Background(), "S201811061210180000000158", 1, laundryDomain.QiekjMachinePageSize)
 
 	require.NoError(t, err)
 	require.Equal(t, 0, resp.Code)
-	require.Len(t, resp.Data.Items, 1)
-	require.Equal(t, "G1东边3楼", resp.Data.Items[0].Name)
-	require.Equal(t, 1, resp.Data.Items[0].Status)
-	require.Equal(t, 2, resp.Data.GoodsPage)
+	require.Len(t, resp.Data.Items, 2)
+	require.Equal(t, int64(1010189339), resp.Data.Items[0].GoodsID)
+	require.Equal(t, "K2西六楼进门机", resp.Data.Items[0].GoodsName)
+	require.Equal(t, 10, resp.Data.Items[0].DeviceWorkStatus)
+	require.Empty(t, resp.Data.Items[0].EndUseTimeValue, "空闲机器无剩余时间文案")
+	require.Equal(t, "K2栋3楼新洗衣机", resp.Data.Items[1].GoodsName)
+	require.Equal(t, 20, resp.Data.Items[1].DeviceWorkStatus)
+	require.Equal(t, "13分钟", resp.Data.Items[1].EndUseTimeValue)
 }
 
 func TestQiekjQueryMachinesReturnsErrorOnBusinessFailure(t *testing.T) {
@@ -96,7 +103,7 @@ func TestQiekjQueryMachinesReturnsErrorOnBusinessFailure(t *testing.T) {
 	defer server.Close()
 	c := QiekjClient{BaseClient: NewBaseClient(newTestRestyClient(server.URL))}
 
-	resp, err := c.QueryMachines(context.Background(), "bad", 1, 200)
+	resp, err := c.QueryMachines(context.Background(), "bad", 1, laundryDomain.QiekjMachinePageSize)
 
 	require.Nil(t, resp)
 	require.ErrorContains(t, err, "5001")
@@ -141,7 +148,6 @@ func TestDormLoginUsesErrorMessageFromErrorResponse(t *testing.T) {
 	require.Nil(t, resp)
 	require.EqualError(t, err, "bad credentials")
 }
-
 
 func TestElectricityDoRequestSendsCookiesAndFormBody(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

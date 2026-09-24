@@ -38,11 +38,21 @@ type LaundryDeviceItem struct {
 	DeviceID            int    `json:"deviceId"`
 }
 
+// 洗衣机设备 state 枚举。
+const (
+	// StateUnknown 上游未返回可识别的状态
+	StateUnknown = 0
+	// StateIdle 空闲可用
+	StateIdle = 1
+	// StateBusy 使用中
+	StateBusy = 2
+)
+
 // LaundryDeviceVO 返回给前端的精简设备信息
 type LaundryDeviceVO struct {
-	Name       string `json:"name"`
-	State      int    `json:"state"`
-	FinishTime any    `json:"finishTime"`
+	Name string `json:"name"`
+	State      int `json:"state"`
+	FinishTime any `json:"finishTime"`
 }
 
 // LaundryDeviceResult 返回给前端的设备列表

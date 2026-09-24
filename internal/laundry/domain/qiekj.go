@@ -8,26 +8,28 @@ import (
 
 // ---------- qiekj 洗衣机数据源 ----------
 
-// QiekjMachineQueryRequest qiekj 机器查询请求（表单编码，无需 token）
+// QiekjMachineQueryRequest qiekj 机器查询请求
 type QiekjMachineQueryRequest struct {
 	ShopID        string `form:"shopId"`
 	MachineTypeID string `form:"machineTypeId"`
+	OrgID         int    `form:"orgId"`
+	GoodsPage     int    `form:"goodsPage"`
 	PageSize      int    `form:"pageSize"`
-	Page          int    `form:"page"`
 }
 
 // QiekjMachineItem qiekj 机器项
 type QiekjMachineItem struct {
-	ID     string `json:"id"`
-	Type   int    `json:"type"`
-	Name   string `json:"name"`
-	Status int    `json:"status"`
+	GoodsID          int64  `json:"goodsId"`
+	GoodsName        string `json:"goodsName"`
+	DeviceWorkStatus int    `json:"deviceWorkStatus"`
+	IsReserve        int    `json:"isReserve"`
+	// EndUseTimeValue 胖乖侧-剩余使用时间文案，空闲时为空
+	EndUseTimeValue string `json:"endUseTimeValue"`
 }
 
 // QiekjMachineListData qiekj 机器列表数据
 type QiekjMachineListData struct {
-	Items     []QiekjMachineItem `json:"items"`
-	GoodsPage int                `json:"goodsPage"`
+	Items []QiekjMachineItem `json:"items"`
 }
 
 // QiekjMachineQueryResponse qiekj 机器查询响应
@@ -37,8 +39,15 @@ type QiekjMachineQueryResponse struct {
 	Data *QiekjMachineListData `json:"data"`
 }
 
-// QiekjMachineTypeID 洗衣机型号 ID（全部片区共用）
-const QiekjMachineTypeID = "c9892cb4-bd78-40f6-83c2-ba73383b090a"
+// qiekj 机器查询接口 /appointNew/near/newMachines 的固定请求参数
+const (
+	// QiekjMachineTypeID 机型过滤值
+	QiekjMachineTypeID = "00"
+	// QiekjOrgID 组织 ID 目前不知道为啥 固定成0了，0能用
+	QiekjOrgID = 0
+	// QiekjMachinePageSize 一页拉取的洗衣机总数，直接全部拉取
+	QiekjMachinePageSize = 500
+)
 
 // qiekjShopScopes qiekj 片区 shopID → 覆盖楼栋 ID（从 reqable 实抓数据整理）。
 // 一个 shopID 是"片区"，覆盖多栋楼；一栋楼可同时属于多个片区（如 K 栋既有新机也有窗户侧机器）。
@@ -143,13 +152,22 @@ func extractBuildingNoAfter(prefix, name string) string {
 	return ""
 }
 
-// QiekjStatusToState 将 qiekj status 转换为统一的设备 state 枚举。
-// qiekj 语义与海尔不同：status=1 为空闲，其余值均为使用中（前端 state 2）。
-func QiekjStatusToState(status int) int {
-	if status == 1 {
-		return 1
+// qiekj deviceWorkStatus 取值：10 空闲，20 使用中
+const (
+	qiekjWorkStatusIdle = 10
+	qiekjWorkStatusBusy = 20
+)
+
+// QiekjWorkStatusToState 将 deviceWorkStatus 映射为系统统一的
+func QiekjWorkStatusToState(workStatus int) int {
+	switch workStatus {
+	case qiekjWorkStatusIdle:
+		return StateIdle
+	case qiekjWorkStatusBusy:
+		return StateBusy
+	default:
+		return StateUnknown
 	}
-	return 2
 }
 
 // MatchQiekjBuilding 判断 qiekj 设备名是否属于该楼栋。

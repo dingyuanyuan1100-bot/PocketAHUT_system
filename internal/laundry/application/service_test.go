@@ -28,11 +28,11 @@ var _ Gateway = (*stubLaundryGateway)(nil)
 
 // stubQiekjGateway 可编程的 qiekj 网关替身。
 type stubQiekjGateway struct {
-	queryFunc func(ctx context.Context, shopID string, page, pageSize int) (*domain.QiekjMachineQueryResponse, error)
+	queryFunc func(ctx context.Context, shopID string, goodsPage, pageSize int) (*domain.QiekjMachineQueryResponse, error)
 }
 
-func (g *stubQiekjGateway) QueryMachines(ctx context.Context, shopID string, page, pageSize int) (*domain.QiekjMachineQueryResponse, error) {
-	return g.queryFunc(ctx, shopID, page, pageSize)
+func (g *stubQiekjGateway) QueryMachines(ctx context.Context, shopID string, goodsPage, pageSize int) (*domain.QiekjMachineQueryResponse, error) {
+	return g.queryFunc(ctx, shopID, goodsPage, pageSize)
 }
 
 var _ QiekjGateway = (*stubQiekjGateway)(nil)
@@ -210,12 +210,12 @@ func TestQueryByUserQiekjOnly(t *testing.T) {
 	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
 		return nil, errors.New("unused")
 	}}
-	qiekj := &stubQiekjGateway{queryFunc: func(ctx context.Context, shopID string, page, pageSize int) (*domain.QiekjMachineQueryResponse, error) {
+	qiekj := &stubQiekjGateway{queryFunc: func(ctx context.Context, shopID string, goodsPage, pageSize int) (*domain.QiekjMachineQueryResponse, error) {
 		return qiekjResp([]domain.QiekjMachineItem{
-			{ID: "a1", Name: "山上7号楼1号机", Status: 1},   // 无楼层标识，返回全部
-			{ID: "a2", Name: "山上7号楼2号机", Status: 1},   // 同上
-			{ID: "a3", Name: "山上6号楼1号机", Status: 1},   // 非本栋被过滤
-			{ID: "a4", Name: "山上7号楼5楼3号机", Status: 1}, // 明确5楼，与1楼不符被过滤
+			{GoodsID: 1010196983, GoodsName: "山上7号楼1号机", DeviceWorkStatus: 10},   // 无楼层标识，返回全部
+			{GoodsID: 1101257520, GoodsName: "山上7号楼2号机", DeviceWorkStatus: 10},   // 同上
+			{GoodsID: 9000000001, GoodsName: "山上6号楼1号机", DeviceWorkStatus: 10},   // 非本栋被过滤
+			{GoodsID: 9000000002, GoodsName: "山上7号楼5楼3号机", DeviceWorkStatus: 10}, // 明确5楼，与1楼不符被过滤
 		}), nil
 	}}
 	svc := NewService(gateway, qiekj, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "07", RoomNo: "101"}})
@@ -235,11 +235,11 @@ func TestQueryByUserQiekjMerge(t *testing.T) {
 			{ID: 2, Name: "G1栋3楼2号机", State: 1},
 		}), nil
 	}}
-	qiekj := &stubQiekjGateway{queryFunc: func(ctx context.Context, shopID string, page, pageSize int) (*domain.QiekjMachineQueryResponse, error) {
+	qiekj := &stubQiekjGateway{queryFunc: func(ctx context.Context, shopID string, goodsPage, pageSize int) (*domain.QiekjMachineQueryResponse, error) {
 		return qiekjResp([]domain.QiekjMachineItem{
-			{ID: "b1", Name: "G1东边3楼", Status: 1},
-			{ID: "b2", Name: "G1栋3楼2号机", Status: 1}, // 与海尔同名，去重
-			{ID: "b3", Name: "G1栋3楼3号机", Status: 2}, // 非空闲 → 使用中
+			{GoodsID: 1101240578, GoodsName: "G1东边3楼", DeviceWorkStatus: 10},
+			{GoodsID: 1101240579, GoodsName: "G1栋3楼2号机", DeviceWorkStatus: 10}, // 与海尔同名，去重
+			{GoodsID: 1101240580, GoodsName: "G1栋3楼3号机", DeviceWorkStatus: 20}, // 使用中
 		}), nil
 	}}
 	svc := NewService(gateway, qiekj, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "20", RoomNo: "301"}})
@@ -252,7 +252,7 @@ func TestQueryByUserQiekjMerge(t *testing.T) {
 	assert.ElementsMatch(t, []string{"G1栋3楼1号机", "G1栋3楼2号机", "G1东边3楼", "G1栋3楼3号机"}, names)
 	for _, it := range result.Items {
 		if it.Name == "G1栋3楼3号机" {
-			assert.Equal(t, 2, it.State) // qiekj status=2 转换为使用中
+			assert.Equal(t, domain.StateBusy, it.State) // deviceWorkStatus=20 转换为使用中
 		}
 	}
 }
@@ -262,7 +262,7 @@ func TestQueryByUserQiekjUpstreamError(t *testing.T) {
 	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
 		return deviceResp([]domain.LaundryDeviceItem{{ID: 1, Name: "G1栋3楼1号机", State: 1}}), nil
 	}}
-	qiekj := &stubQiekjGateway{queryFunc: func(ctx context.Context, shopID string, page, pageSize int) (*domain.QiekjMachineQueryResponse, error) {
+	qiekj := &stubQiekjGateway{queryFunc: func(ctx context.Context, shopID string, goodsPage, pageSize int) (*domain.QiekjMachineQueryResponse, error) {
 		return nil, errors.New("qiekj down")
 	}}
 	svc := NewService(gateway, qiekj, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "20", RoomNo: "301"}})

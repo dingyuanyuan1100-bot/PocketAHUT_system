@@ -19,7 +19,7 @@ type Gateway interface {
 // QiekjGateway qiekj 洗衣机查询接口
 // 并发语义：实现须支持并发调用
 type QiekjGateway interface {
-	QueryMachines(ctx context.Context, shopID string, page, pageSize int) (*domain.QiekjMachineQueryResponse, error)
+	QueryMachines(ctx context.Context, shopID string, goodsPage, pageSize int) (*domain.QiekjMachineQueryResponse, error)
 }
 
 // Service 洗衣机服务
@@ -120,16 +120,16 @@ func (s *Service) fetchQiekjVOs(ctx context.Context, xiaoqu, ldID, floor string,
 	}
 	var items []DeviceVO
 	for _, shopID := range domain.QiekjShopIDs(xiaoqu, ldID) {
-		resp, err := s.qiekj.QueryMachines(ctx, shopID, 1, 200)
+		resp, err := s.qiekj.QueryMachines(ctx, shopID, 1, domain.QiekjMachinePageSize)
 		col.record(err)
 		if err != nil || resp == nil || resp.Data == nil {
 			continue
 		}
 		for _, m := range resp.Data.Items {
-			if !isTargetQiekjDevice(m.Name, xiaoqu, ldID, floor) || !col.add(m.Name) {
+			if !isTargetQiekjDevice(m.GoodsName, xiaoqu, ldID, floor) || !col.add(m.GoodsName) {
 				continue
 			}
-			items = append(items, DeviceVO{Name: m.Name, State: domain.QiekjStatusToState(m.Status)})
+			items = append(items, DeviceVO{Name: m.GoodsName, State: domain.QiekjWorkStatusToState(m.DeviceWorkStatus)})
 		}
 	}
 	return items

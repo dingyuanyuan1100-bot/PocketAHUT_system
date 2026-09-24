@@ -12,8 +12,8 @@ import (
 // QiekjBaseURL qiekj 洗衣机平台地址
 const QiekjBaseURL = "https://userapi.qiekj.com"
 
-// QiekjMachinePath 机器查询路径（上游路径本身带双斜杠，须保持一致）
-const QiekjMachinePath = "//machineModel/near/machines"
+// QiekjMachinePath 机器查询路径
+const QiekjMachinePath = "/appointNew/near/newMachines"
 
 // QiekjClient qiekj 洗衣机查询客户端。
 // 并发安全：底层 *resty.Client 支持并发调用。
@@ -31,13 +31,13 @@ func NewQiekjClient(transport *http.Transport, proxyURL string) QiekjClient {
 }
 
 // QueryMachines 查询某 shopID 片区下的机器列表。
-// pageSize 建议传足够大的值（片区最多 130+ 台）一次拉全量。
-func (c QiekjClient) QueryMachines(ctx context.Context, shopID string, page, pageSize int) (*laundryDomain.QiekjMachineQueryResponse, error) {
+func (c QiekjClient) QueryMachines(ctx context.Context, shopID string, goodsPage, pageSize int) (*laundryDomain.QiekjMachineQueryResponse, error) {
 	reqBody := laundryDomain.QiekjMachineQueryRequest{
 		ShopID:        shopID,
 		MachineTypeID: laundryDomain.QiekjMachineTypeID,
+		OrgID:         laundryDomain.QiekjOrgID,
+		GoodsPage:     goodsPage,
 		PageSize:      pageSize,
-		Page:          page,
 	}
 
 	var result laundryDomain.QiekjMachineQueryResponse
@@ -46,8 +46,9 @@ func (c QiekjClient) QueryMachines(ctx context.Context, shopID string, page, pag
 		WithForm(map[string]string{
 			"shopId":        reqBody.ShopID,
 			"machineTypeId": reqBody.MachineTypeID,
+			"orgId":         fmt.Sprintf("%d", reqBody.OrgID),
+			"goodsPage":     fmt.Sprintf("%d", reqBody.GoodsPage),
 			"pageSize":      fmt.Sprintf("%d", reqBody.PageSize),
-			"page":          fmt.Sprintf("%d", reqBody.Page),
 		}),
 		WithResult(&result),
 	)
