@@ -18,20 +18,21 @@ func TestQiekjShopIDs(t *testing.T) {
 	assert.Empty(t, QiekjShopIDs("Unknown", "20"))
 }
 
-// ---------- QiekjStatusToState ----------
+// ---------- QiekjWorkStatusToState ----------
 
-func TestQiekjStatusToState(t *testing.T) {
+func TestQiekjWorkStatusToState(t *testing.T) {
 	cases := []struct {
-		status int
-		want   int
+		workStatus int
+		want       int
 	}{
-		{1, 1}, // 空闲
-		{0, 2}, // 非空闲 → 使用中
-		{2, 2},
-		{3, 2},
+		{10, StateIdle},   // 空闲
+		{20, StateBusy},   // 使用中
+		{0, StateUnknown}, // 未知
+		{30, StateUnknown},
+		{-1, StateUnknown},
 	}
 	for _, c := range cases {
-		assert.Equal(t, c.want, QiekjStatusToState(c.status), "status=%d", c.status)
+		assert.Equal(t, c.want, QiekjWorkStatusToState(c.workStatus), "workStatus=%d", c.workStatus)
 	}
 }
 
