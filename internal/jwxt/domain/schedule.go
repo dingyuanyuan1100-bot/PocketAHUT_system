@@ -45,28 +45,18 @@ func (r JwxtClassScheduleQueryRequest) ToPostParams() map[string]string {
 // JwxtScheduleFilter 公共课表查询筛选参数
 // 班级课表、教师课表、教室课表、课程课表均共享此结构。
 type JwxtScheduleFilter struct {
-	Semester    string `json:"semester" form:"semester"`         // 学年学期
-	Department  string `json:"department" form:"department"`     // 上课院系编码
-	WeekFrom    string `json:"week_from" form:"week_from"`       // 起始周次
-	WeekTo      string `json:"week_to" form:"week_to"`           // 结束周次
-	WeekdayFrom string `json:"weekday_from" form:"weekday_from"` // 起始星期（1-7）
-	WeekdayTo   string `json:"weekday_to" form:"weekday_to"`     // 结束星期
-	SectionFrom string `json:"section_from" form:"section_from"` // 起始节次（01-12）
-	SectionTo   string `json:"section_to" form:"section_to"`     // 结束节次
+	Semester string `json:"semester" form:"semester"`   // 学年学期
+	WeekFrom string `json:"week_from" form:"week_from"` // 起始周次
+	WeekTo   string `json:"week_to" form:"week_to"`     // 结束周次
 }
 
 // toPostParams 将公共字段转换为教务系统 POST 参数。
 func (f JwxtScheduleFilter) ToPostParams() map[string]string {
-	m := map[string]string{
+	return map[string]string{
 		"xnxqh": f.Semester,
 		"zc1":   f.WeekFrom,
 		"zc2":   f.WeekTo,
-		"skxq1": f.WeekdayFrom,
-		"skxq2": f.WeekdayTo,
-		"jc1":   f.SectionFrom,
-		"jc2":   f.SectionTo,
 	}
-	return m
 }
 
 // JwxtTeacherScheduleQueryRequest 教师课表查询请求
@@ -74,16 +64,13 @@ func (f JwxtScheduleFilter) ToPostParams() map[string]string {
 type JwxtTeacherScheduleQueryRequest struct {
 	JwxtScheduleFilter
 	TeacherTitle string `json:"teacher_title" form:"teacher_title"` // 教师职称编码
-	TeacherID    string `json:"teacher_id" form:"teacher_id"`       // 教师ID（hidden）
 	TeacherName  string `json:"teacher_name" form:"teacher_name"`   // 教师姓名
 }
 
 // ToPostParams 合并公共字段与教师特有字段。
 func (r JwxtTeacherScheduleQueryRequest) ToPostParams() map[string]string {
 	m := r.JwxtScheduleFilter.ToPostParams()
-	m["skyx"] = r.Department
 	m["jszc"] = r.TeacherTitle
-	m["skjsid"] = r.TeacherID
 	m["skjs"] = r.TeacherName
 	return m
 }

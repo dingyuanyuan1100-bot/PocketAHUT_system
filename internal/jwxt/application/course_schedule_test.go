@@ -120,7 +120,7 @@ func TestGetJwxtTeacherScheduleQuery(t *testing.T) {
 	svc := newTestService(t, g)
 
 	items, err := svc.GetJwxtTeacherScheduleQuery(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTeacherScheduleQueryRequest{
-		JwxtScheduleFilter: JwxtScheduleFilter{Semester: "2024-2025-1", Department: "10"},
+		JwxtScheduleFilter: JwxtScheduleFilter{Semester: "2024-2025-1"},
 		TeacherName:        "张三",
 	})
 	require.NoError(t, err)

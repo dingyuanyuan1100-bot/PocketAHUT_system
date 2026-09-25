@@ -42,16 +42,9 @@ func (h *Handler) GetJwxtMySchedule(c *gin.Context) {
 // @Tags 教务系统
 // @Security BearerAuth
 // @Param semester query string true "学年学期，如 2024-2025-1"
-// @Param department query string true "上课院系编码，如 10"
-// @Param grade query string true "上课年级，如 2024"
-// @Param major query string true "上课专业编码，如 1004"
 // @Param class_name query string true "班级名称，如 242"
 // @Param week_from query string false "起始周次（空=不限）"
 // @Param week_to query string false "结束周次（空=不限）"
-// @Param weekday_from query string false "起始星期（1=一, 7=日）"
-// @Param weekday_to query string false "结束星期"
-// @Param section_from query string false "起始节次（01-12）"
-// @Param section_to query string false "结束节次"
 // @Success 200 {object} response.Response{data=[]application.JwxtScheduleTableItem}
 // @Failure 400 {object} response.Response "参数错误或查询失败"
 // @Failure 401 {object} response.Response "未登录"
@@ -80,7 +73,6 @@ func (h *Handler) GetJwxtClassScheduleQuery(c *gin.Context) {
 // @Tags 教务系统
 // @Security BearerAuth
 // @Param semester query string true "学年学期，如 2024-2025-1"
-// @Param department query string false "上课院系编码"
 // @Param teacher_name query string true "教师姓名"
 // @Param teacher_title query string false "教师职称编码"
 // @Success 200 {object} response.Response{data=[]application.JwxtScheduleTableItem}
@@ -110,7 +102,6 @@ func (h *Handler) GetJwxtTeacherScheduleQuery(c *gin.Context) {
 // @Tags 教务系统
 // @Security BearerAuth
 // @Param semester query string true "学年学期，如 2024-2025-1"
-// @Param department query string false "上课院系编码"
 // @Param campus_id query string true "校区ID"
 // @Param building_id query string false "教学楼ID"
 // @Success 200 {object} response.Response{data=[]application.JwxtScheduleTableItem}

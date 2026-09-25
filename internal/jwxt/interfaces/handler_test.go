@@ -695,7 +695,7 @@ func TestGetJwxtClassScheduleQuery_Success(t *testing.T) {
 	h := newJwxtHandler(gateway, repo, &stubJwxtCache{}, nil)
 
 	w, resp := performWithCreds(h.GetJwxtClassScheduleQuery, http.MethodGet,
-		"/jwxt/class-schedule?semester=2024-2025-1&department=10&grade=2024&major=1004&class_name=242", nil)
+		"/jwxt/class-schedule?semester=2024-2025-1&class_name=242", nil)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, 200, resp.Code)
 	assert.Contains(t, string(resp.Data), "课程甲实体A")
@@ -709,7 +709,7 @@ func TestGetJwxtClassScheduleQuery_MissingParam(t *testing.T) {
 
 	// 缺 class_name → 400 参数不完整
 	w, resp := perform(h.GetJwxtClassScheduleQuery, http.MethodGet,
-		"/jwxt/class-schedule?semester=2024-2025-1&department=10&grade=2024&major=1004", nil)
+		"/jwxt/class-schedule?semester=2024-2025-1", nil)
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	require.Equal(t, "MISSING_PARAM", resp.ErrorCode)
 }
