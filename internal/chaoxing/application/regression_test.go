@@ -16,9 +16,9 @@ func TestResolveChaoxingCredsSuccess(t *testing.T) {
 	ctx := credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{
 		extSysUserCache.ChaoxingSysCode: {Account: "stu", Password: "secret"},
 	})
-	username, password, err := credential.ResolveCreds(ctx, extSysUserCache.ChaoxingSysCode, "请先绑定学习通账号")
+	creds := credential.SystemCredsFromContext(ctx, extSysUserCache.ChaoxingSysCode)
 
-	require.NoError(t, err)
-	require.Equal(t, "stu", username)
-	require.Equal(t, "secret", password)
+	require.NotNil(t, creds)
+	require.Equal(t, "stu", creds.Account)
+	require.Equal(t, "secret", creds.Password)
 }

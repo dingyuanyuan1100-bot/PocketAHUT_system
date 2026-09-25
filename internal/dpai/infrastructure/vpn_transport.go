@@ -46,7 +46,11 @@ func (t *VPNTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, errors.New("缺少用户标识，无法建立智慧校园 VPN 隧道")
 	}
 	host := req.URL.Hostname()
-	account, password, _ := credential.ResolveCreds(req.Context(), extSysUserCache.VpnCasSysCode, dpaiVPNNotBoundMsg)
+	vpnCreds := credential.SystemCredsFromContext(req.Context(), extSysUserCache.VpnCasSysCode)
+	var account, password string
+	if vpnCreds != nil {
+		account, password = vpnCreds.Account, vpnCreds.Password
+	}
 	cookies, err := t.vpn.EnsureSession(req.Context(), userID, account, password)
 	if err != nil {
 		return nil, err

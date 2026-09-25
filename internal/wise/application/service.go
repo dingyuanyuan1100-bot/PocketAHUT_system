@@ -68,11 +68,11 @@ type identity struct {
 // resolveIdentity 解析用户绑定的校园账号与密码（不触发 CAS 登录）。
 // context 中无凭证时返回空身份（前端未发送凭证，后端 Redis 缓存有效时可直接使用缓存的 idToken）。
 func (s *Service) resolveIdentity(ctx context.Context) (*identity, *apperror.AppError) {
-	account, password, err := credential.ResolveCreds(ctx, extSysUserCache.VpnCasSysCode, "未绑定智慧校园账号")
-	if err != nil {
+	creds := credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode)
+	if creds == nil {
 		return &identity{}, nil
 	}
-	return &identity{account: account, password: password}, nil
+	return &identity{account: creds.Account, password: creds.Password}, nil
 }
 
 // resolveToken 解析建立 88wise 会话所需的 idToken：优先请求头，其次缓存，最后 CAS 登录（失败自动重试一次）。
@@ -142,8 +142,8 @@ func (s *Service) ensureSession(ctx context.Context, userID, headerToken string)
 	if sess, err := s.getSession(ctx, userID); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取会话缓存失败", err)
 	} else if sess != nil {
-		if err := credential.RequireBinding(ctx, extSysUserCache.VpnCasSysCode, "未绑定智慧校园账号"); err != nil {
-			return nil, apperror.AsAppError(err)
+		if credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode) == nil {
+			return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "未绑定智慧校园账号")
 		}
 		return sess, nil
 	}

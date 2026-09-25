@@ -43,8 +43,8 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 	}
 
 	// 如果已有 VPN 绑定，优先通过 VPN 登录；智慧校园未绑定或失败时兜底直连
-	_, _, vpnCredErr := credential.ResolveCreds(ctx, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
-	if vpnCredErr == nil {
+	vpnCreds := credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode)
+	if vpnCreds != nil {
 		cookies, loginErr := s.vpnLogin(ctx, userID, sysUserAccount, password)
 		if loginErr == nil {
 			return s.finalizeBind(ctx, userID, sysUserAccount, password, cookies)
@@ -67,9 +67,10 @@ func (s *Service) vpnLogin(ctx context.Context, userID, sysUserAccount, password
 	if s.vpnAdapter == nil {
 		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "智慧校园服务未初始化")
 	}
-	vpnUser, vpnPass, err := credential.ResolveCreds(ctx, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
-	if err != nil {
-		return nil, err
+	vpnCreds := credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode)
+	if vpnCreds == nil {
+		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "智慧校园未绑定")
 	}
+	vpnUser, vpnPass := vpnCreds.Account, vpnCreds.Password
 	return s.vpnAdapter.LoginVPN(ctx, userID, sysUserAccount, password, vpnUser, vpnPass)
 }

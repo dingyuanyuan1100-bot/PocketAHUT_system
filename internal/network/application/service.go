@@ -34,12 +34,20 @@ func NewService(drcom DrComGateway, sysCredRepo extSysUserCache.SysCredentialRep
 
 // resolveVPNCreds 解析 VPN 凭证，所有业务方法的公共前置步骤。
 func (s *Service) resolveVPNCreds(ctx context.Context) (account, password string, err error) {
-	return credential.ResolveCreds(ctx, extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
+	creds := credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode)
+	if creds == nil {
+		return "", "", apperror.NewAppError(apperror.ErrCodeNotBound, "智慧校园未绑定，请先绑定智慧校园账号")
+	}
+	return creds.Account, creds.Password, nil
 }
 
 // resolveVPNCredsOrEmpty 无凭证时返回空字符串（不报错），由调用方尝试从 Redis 缓存获取。
 func (s *Service) resolveVPNCredsOrEmpty(ctx context.Context) (account, password string) {
-	account, password, _ = credential.ResolveCreds(ctx, extSysUserCache.VpnCasSysCode, "")
+	creds := credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode)
+	if creds == nil {
+		return
+	}
+	account, password = creds.Account, creds.Password
 	return
 }
 

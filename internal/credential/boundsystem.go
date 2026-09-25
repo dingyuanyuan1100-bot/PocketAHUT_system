@@ -55,16 +55,17 @@ func (b *BoundSystem) Ensure(ctx context.Context, userID string, force bool) (*s
 }
 
 // resolveBinding 从 context 读前端注入的凭证。
+// 优先按 authSysCode（授权来源）查找；若 AuthSysCode 与 SysCode 不同，
+// 回退到 sysCode 兜底前端可能按子系统 key 发送的场景。
 func (b *BoundSystem) resolveBinding(ctx context.Context, _ string) (string, string, error) {
-	if creds := SystemCredsFromContext(ctx, b.authSysCode); creds != nil {
-		return creds.Account, creds.Password, nil
+	creds := SystemCredsFromContext(ctx, b.authSysCode)
+	if creds == nil && b.sysCode != b.authSysCode {
+		creds = SystemCredsFromContext(ctx, b.sysCode)
 	}
-	if b.sysCode != b.authSysCode {
-		if creds := SystemCredsFromContext(ctx, b.sysCode); creds != nil {
-			return creds.Account, creds.Password, nil
-		}
+	if creds == nil {
+		return "", "", errNotBound(b.notBoundMsg)
 	}
-	return "", "", errNotBound(b.notBoundMsg)
+	return creds.Account, creds.Password, nil
 }
 
 // EnsureCookies 是 Ensure 的 cookie 视图。

@@ -2,8 +2,10 @@ package credential
 
 import (
 	"encoding/json"
+	"fmt"
 
 	cryptoUtil "github.com/domye/campus/pkg/crypto"
+	"github.com/domye/campus/pkg/logger"
 )
 
 // ParseSystemCredsHeader 解析前端传来的凭证 header（逐字段 RSA 加密）。
@@ -39,13 +41,16 @@ func decryptCredsMap(ciphertextMap map[string]string) SystemCredsMap {
 	for sysCode, ciphertext := range ciphertextMap {
 		plaintext, err := kp.Decrypt(ciphertext)
 		if err != nil {
-			continue // 单个子系统解密失败，跳过
+			logger.SysError(fmt.Sprintf("凭证解密失败[%s]: %v", sysCode, err))
+			continue
 		}
 		var creds SystemCreds
 		if err := json.Unmarshal([]byte(plaintext), &creds); err != nil {
+			logger.SysError(fmt.Sprintf("凭证解析失败[%s]: %v", sysCode, err))
 			continue
 		}
 		if creds.Account == "" || creds.Password == "" {
+			logger.SysError(fmt.Sprintf("凭证字段缺失[%s]: account=%q", sysCode, creds.Account))
 			continue
 		}
 		result[sysCode] = &creds

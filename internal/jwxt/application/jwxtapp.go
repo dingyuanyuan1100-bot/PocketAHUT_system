@@ -171,10 +171,11 @@ func (s *Service) jwxtAppAuth(ctx context.Context, userID string) (token, vpnUse
 	if s.vpnSession == nil {
 		return "", "", "", apperror.NewAppError(apperror.ErrCodeUpstreamError, "jwxtapp 通道未启用（未配置智慧校园）")
 	}
-	vpnUser, vpnPass, err = credential.ResolveCreds(ctx, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
-	if err != nil {
-		return "", "", "", err
+	vpnCreds := credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode)
+	if vpnCreds == nil {
+		return "", "", "", apperror.NewAppError(apperror.ErrCodeNotBound, "智慧校园未绑定")
 	}
+	vpnUser, vpnPass = vpnCreds.Account, vpnCreds.Password
 
 	token, err = s.jwxtAppToken(ctx, userID, vpnUser, vpnPass)
 	if err != nil {
