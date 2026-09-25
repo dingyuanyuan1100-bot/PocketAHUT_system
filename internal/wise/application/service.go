@@ -142,9 +142,6 @@ func (s *Service) ensureSession(ctx context.Context, userID, headerToken string)
 	if sess, err := s.getSession(ctx, userID); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取会话缓存失败", err)
 	} else if sess != nil {
-		if credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode) == nil {
-			return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "未绑定智慧校园账号")
-		}
 		return sess, nil
 	}
 
