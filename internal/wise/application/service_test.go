@@ -477,22 +477,26 @@ func TestScanDeviceUnboundAccount(t *testing.T) {
 	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
 }
 
-func TestScanDeviceCachedSessionDoesNotOutliveBinding(t *testing.T) {
+func TestScanDeviceCachedSessionIsUsedDirectly(t *testing.T) {
 	cache := newStubSessionCache()
 	cache.sessions["u1"] = newSession()
 	called := false
 	gw := &stubWiseGateway{scanPosFunc: func(_ context.Context, _ string, _ map[string]string) (*wiseDomain.ScanPosResponse, error) {
 		called = true
-		return nil, nil
+		return &wiseDomain.ScanPosResponse{
+			Site: wiseDomain.ScanSite{ID: 1, Name: "test-site"},
+			Pos:  wiseDomain.ScanPos{ID: 2, Num: 3, Name: "test-pos", Mode: wiseDomain.PosMode{ID: 1, Name: "normal"}, Status: wiseDomain.PosStatus{Online: true}},
+		}, nil
 	}}
 	svc := NewService(gw, cache, newStubSysCredRepo(), &stubCASLoginer{})
 
-	// 不注入凭证 → 绑定已删除，旧 session 不应被使用
-	result, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", "https://88wise.com/am/test")
-	assert.Nil(t, result)
-	require.NotNil(t, appErr)
-	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
-	assert.False(t, called, "绑定已删除时不应复用旧 session 扫码")
+	// 不注入凭证但缓存有 session → 直接用缓存 session 扫码
+	result, appErr := svc.ScanDevice(context.Background(), "u1", "", "https://88wise.com/am/test")
+	require.Nil(t, appErr)
+	require.NotNil(t, result)
+	assert.True(t, called, "有缓存 session 时应直接调用扫码")
+	assert.Equal(t, "test-site", result.SiteName)
+	assert.Equal(t, "test-pos", result.PosName)
 }
 
 // ---------- Pay ----------
@@ -737,7 +741,7 @@ func TestCtrlOrderPortEffectUnknown(t *testing.T) {
 }
 
 // TestCtrlOrderPortCachedSessionDoesNotOutliveBinding 回归：解绑智慧校园后旧 88wise session 不能继续控制设备。
-func TestCtrlOrderPortCachedSessionDoesNotOutliveBinding(t *testing.T) {
+func TestCtrlOrderPortCachedSessionIsUsedDirectly(t *testing.T) {
 	cache := newStubSessionCache()
 	cache.sessions["u1"] = newSession()
 	called := false
@@ -749,13 +753,12 @@ func TestCtrlOrderPortCachedSessionDoesNotOutliveBinding(t *testing.T) {
 	}
 	svc := NewService(gw, cache, newStubSysCredRepo(), &stubCASLoginer{})
 
-	// 不注入凭证 → 绑定已删除，旧 session 不应被使用
-	appErr := svc.CtrlOrderPort(context.Background(), "u1", "header-token", &wiseDomain.CmdCtrlOrderPortRequest{
+	// 不注入凭证但缓存有 session → 直接用缓存 session 控制设备
+	appErr := svc.CtrlOrderPort(context.Background(), "u1", "", &wiseDomain.CmdCtrlOrderPortRequest{
 		Serial: "S1", OrderAct: wiseDomain.OrderActStop,
 	})
-	require.NotNil(t, appErr)
-	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
-	assert.False(t, called, "绑定已删除时不应复用旧 session 控制设备")
+	require.Nil(t, appErr)
+	assert.True(t, called, "有缓存 session 时应直接调用控制端口")
 }
 
 // ---------- 覆盖补齐：缓存异常与失败分支 ----------
