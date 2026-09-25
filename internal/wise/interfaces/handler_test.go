@@ -14,11 +14,13 @@ import (
 
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/credential"
+	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/internal/wise/application"
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
+	"github.com/domye/campus/pkg/crypto"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/response"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
+	
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	wiseCache "github.com/domye/campus/storage/redis/wise"
 	"github.com/gin-gonic/gin"
@@ -35,6 +37,7 @@ func TestMain(m *testing.M) {
 		Auth:     config.AuthConfig{JWTSecret: testWiseJWTSecret},
 		Database: config.DatabaseConfig{SysPasswordEncryptKey: "test-wise-handler-key"},
 	})
+	crypto.InitKeyPair("")
 	os.Exit(m.Run())
 }
 
@@ -129,18 +132,11 @@ func (s *stubCredRepo) Set(_ context.Context, _, _, token string) error {
 	return nil
 }
 
-type stubUserRepo struct {
-	extSysUserDB.ExtUserRepoInterface
-}
-
-func (s *stubUserRepo) GetSysUserByUserID(context.Context, string, string) (*extSysUserDB.SysUser, error) {
-	return &extSysUserDB.SysUser{UserID: "u1", Username: "acc1"}, nil
-}
-
 // newTestRouter 构造完整路由链（含 APIRateLimit + Auth 中间件），返回 engine 与替身。
 func newTestRouter(gw *stubGateway, cache *stubCache, cred *stubCredRepo) *gin.Engine {
-	svc := application.NewService(gw, cache, cred, nil, credential.NewResolver(&stubUserRepo{}))
+	svc := application.NewService(gw, cache, cred, nil)
 	engine := gin.New()
+	engine.Use(middleware.SystemCredsMiddleware())
 	RegisterRoutes(NewHandler(svc))(engine)
 	return engine
 }
@@ -162,6 +158,8 @@ func authToken(t *testing.T) string {
 	return token
 }
 
+var wiseTestCreds = credential.SystemCredsMap{"vpncas": {Account: "vpn_u", Password: "vpn_p"}}
+
 func doRequest(t *testing.T, engine *gin.Engine, method, target, token, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	var reader *strings.Reader
@@ -176,6 +174,14 @@ func doRequest(t *testing.T, engine *gin.Engine, method, target, token, body str
 	}
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	// 注入子系统凭证到请求头（RSA 加密格式）
+	kp := crypto.GetKeyPair()
+	credJSON, _ := json.Marshal(wiseTestCreds["vpncas"])
+	enc, err := kp.Encrypt(string(credJSON))
+	if err == nil {
+		header, _ := json.Marshal(map[string]string{"vpncas": enc})
+		req.Header.Set("X-System-Creds", string(header))
 	}
 	rec := httptest.NewRecorder()
 	engine.ServeHTTP(rec, req)
@@ -301,6 +307,14 @@ func TestHeaderTokenStoredOnColdStart(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/wise/orders", strings.NewReader(""))
 	req.Header.Set("Authorization", "Bearer "+authToken(t))
 	req.Header.Set("X-Id-Token", "id-token-from-client")
+	// 注入子系统凭证（RSA 加密格式）
+	kp := crypto.GetKeyPair()
+	credJSON, _ := json.Marshal(wiseTestCreds["vpncas"])
+	enc, err := kp.Encrypt(string(credJSON))
+	if err == nil {
+		header, _ := json.Marshal(map[string]string{"vpncas": enc})
+		req.Header.Set("X-System-Creds", string(header))
+	}
 	rec := httptest.NewRecorder()
 	engine.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)

@@ -8,7 +8,6 @@ import (
 	dormIF "github.com/domye/campus/internal/dorm/interfaces"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/router"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 type Module struct{}
@@ -19,11 +18,9 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 		ctx.ClientFactory.NewDormClient(),
 		ctx.Recorder,
 		ctx.Repos.Dorm,
-		ctx.CredResolver,
 		ctx.Repos.ExtSysUserCred,
 	)
-	// 对外暴露：路由 + user 的绑定注册表。
-	ctx.ProvideBinder(extSysUserCache.DormSysCode, dormBinder{svc})
+	ctx.ProvideBinder("dorm", dormBinder{svc})
 	return []router.Registrant{dormIF.Provide(svc)}
 }
 

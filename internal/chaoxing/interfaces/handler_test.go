@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"github.com/domye/campus/pkg/dbutil"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,10 +16,10 @@ import (
 	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/pkg/dbutil"
+	"github.com/domye/campus/pkg/crypto"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/response"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
+	
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -33,6 +34,7 @@ func TestMain(m *testing.M) {
 		Auth:     config.AuthConfig{JWTSecret: testJWTSecret},
 		Database: config.DatabaseConfig{SysPasswordEncryptKey: "test-chaoxing-key"},
 	})
+	crypto.InitKeyPair("")
 	os.Exit(m.Run())
 }
 
@@ -70,29 +72,6 @@ func (g *stubChaoxingGateway) FetchCourseTasks(_ context.Context, _ map[string]s
 
 var _ application.Gateway = (*stubChaoxingGateway)(nil)
 
-// stubExtUserRepo 外部系统用户仓库替身。
-type stubExtUserRepo struct {
-	user *extSysUserDB.SysUser
-	err  error
-}
-
-func (r *stubExtUserRepo) GetSysUserByUserID(context.Context, string, string) (*extSysUserDB.SysUser, error) {
-	return r.user, r.err
-}
-func (r *stubExtUserRepo) DeleteSysUser(context.Context, string, string) error { return nil }
-func (r *stubExtUserRepo) ListSysUsersByUserID(context.Context, string) ([]extSysUserDB.SysUser, error) {
-	return nil, nil
-}
-func (r *stubExtUserRepo) UpsertSysUser(context.Context, string, string, string, string) error {
-	return nil
-}
-func (r *stubExtUserRepo) GetSysUserByUsername(context.Context, string, string) (*extSysUserDB.SysUser, error) {
-	return nil, nil
-}
-func (r *stubExtUserRepo) UpdateVpnEnabled(context.Context, string, string, *bool) error { return nil }
-
-var _ extSysUserDB.ExtUserRepoInterface = (*stubExtUserRepo)(nil)
-
 // stubSysCredRepo 有状态凭证仓库替身（key: userID|sysCode，token 为 JSON cookies）。
 type stubSysCredRepo struct {
 	mu    sync.Mutex
@@ -126,30 +105,23 @@ var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 
 // ---------- 构造辅助 ----------
 
-// encryptPwd 用真实加密实现生成密文，保证 resolveChaoxingCreds 走真实解密路径。
-func encryptPwd(t *testing.T, plain string) string {
-	t.Helper()
-	enc, err := credential.EncryptSysPassword(plain)
-	require.NoError(t, err)
-	return enc
-}
 
 // newChaoxingHandler 构造注入替身的 Handler；cred 非 nil 时预置学习通凭证。
-func newChaoxingHandler(gw application.Gateway, user *extSysUserDB.SysUser, userErr error, cred *stubSysCredRepo) *Handler {
+func newChaoxingHandler(gw application.Gateway, user *credential.BindingInfo, userErr error, cred *stubSysCredRepo) *Handler {
 	if cred == nil {
 		cred = newStubSysCredRepo()
 	}
-	return NewHandler(application.NewService(gw, cred, credential.NewResolver(&stubExtUserRepo{user: user, err: userErr}), oplog.NewRecorder()))
+	return NewHandler(application.NewService(gw, cred, oplog.NewRecorder()))
 }
 
 // boundUserWithCred 构造已绑定用户 + 已缓存凭证（key 为用户名|sysCode）。
-func boundUserWithCred(t *testing.T) (*extSysUserDB.SysUser, *stubSysCredRepo) {
+func boundUserWithCred(t *testing.T) (*credential.BindingInfo, *stubSysCredRepo) {
 	t.Helper()
 	cred := newStubSysCredRepo()
 	raw, err := json.Marshal(map[string]string{"cx_cookie": "v1"})
 	require.NoError(t, err)
 	cred.store["stu|"+extSysUserCache.ChaoxingSysCode] = &extSysUserCache.SysCredential{Token: string(raw)}
-	return &extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}, cred
+	return &credential.BindingInfo{Username: "stu",}, cred
 }
 
 // newGinContext 构造直接调用 handler 的 gin 上下文；userID 为空时不注入（模拟未认证）。
@@ -161,6 +133,17 @@ func newGinContext(t *testing.T, target, userID string) (*gin.Context, *httptest
 	if userID != "" {
 		c.Set(middleware.ContextKeyUserID, userID)
 	}
+	return c, rec
+}
+
+var chaoxingTestCreds = credential.SystemCredsMap{"chaoxing": {Account: "stu", Password: "secret"}}
+
+// newGinContextWithCreds 同 newGinContext 但额外注入子系统凭证。
+func newGinContextWithCreds(t *testing.T, target, userID string) (*gin.Context, *httptest.ResponseRecorder) {
+	t.Helper()
+	c, rec := newGinContext(t, target, userID)
+	ctx := credential.WithSystemCredsMap(c.Request.Context(), chaoxingTestCreds)
+	c.Request = c.Request.WithContext(ctx)
 	return c, rec
 }
 
@@ -187,7 +170,7 @@ func TestGetCourses_Success(t *testing.T) {
 	gw := &stubChaoxingGateway{fetchCourses: []byte(
 		`<html><ul><li courseId="1001" clazzId="2001" personId="3001"><span class="course-name" title="高等数学">高等数学</span></li></ul></html>`,
 	)}
-	c, rec := newGinContext(t, "/chaoxing/courses", "u1")
+	c, rec := newGinContextWithCreds(t, "/chaoxing/courses", "u1")
 
 	newChaoxingHandler(gw, user, nil, cred).GetCourses(c)
 
@@ -207,7 +190,7 @@ func TestGetCourses_NotBound(t *testing.T) {
 func TestGetCourses_UpstreamError(t *testing.T) {
 	user, cred := boundUserWithCred(t)
 	gw := &stubChaoxingGateway{fetchErr: errors.New("upstream down")}
-	c, rec := newGinContext(t, "/chaoxing/courses", "u1")
+	c, rec := newGinContextWithCreds(t, "/chaoxing/courses", "u1")
 
 	newChaoxingHandler(gw, user, nil, cred).GetCourses(c)
 
@@ -231,7 +214,7 @@ const myWorkHTML = `<html><body><ul>
 func TestGetWorks_Success(t *testing.T) {
 	user, cred := boundUserWithCred(t)
 	gw := &stubChaoxingGateway{fetchMyWork: func() ([]byte, error) { return []byte(myWorkHTML), nil }}
-	c, rec := newGinContext(t, "/chaoxing/works", "u1")
+	c, rec := newGinContextWithCreds(t, "/chaoxing/works", "u1")
 
 	newChaoxingHandler(gw, user, nil, cred).GetWorks(c)
 
@@ -250,7 +233,7 @@ func TestGetWorks_Unauthorized(t *testing.T) {
 func TestGetUnfinished_Success(t *testing.T) {
 	user, cred := boundUserWithCred(t)
 	gw := &stubChaoxingGateway{fetchMyWork: func() ([]byte, error) { return []byte(myWorkHTML), nil }}
-	c, rec := newGinContext(t, "/chaoxing/unfinished", "u1")
+	c, rec := newGinContextWithCreds(t, "/chaoxing/unfinished", "u1")
 
 	newChaoxingHandler(gw, user, nil, cred).GetUnfinished(c)
 
@@ -261,7 +244,7 @@ func TestGetUnfinished_Success(t *testing.T) {
 func TestGetUnfinished_UpstreamError(t *testing.T) {
 	user, cred := boundUserWithCred(t)
 	gw := &stubChaoxingGateway{fetchMyWork: func() ([]byte, error) { return nil, errors.New("upstream down") }}
-	c, rec := newGinContext(t, "/chaoxing/unfinished", "u1")
+	c, rec := newGinContextWithCreds(t, "/chaoxing/unfinished", "u1")
 
 	newChaoxingHandler(gw, user, nil, cred).GetUnfinished(c)
 
@@ -279,7 +262,7 @@ func TestGetCourseWorks_Success(t *testing.T) {
 		require.Equal(t, "cpi-1", cpi)
 		return []byte(`<html><ul><li onclick="goTask(this);" data1="53952991"><div role="text"><p>第六章 客观选择题</p><span>未交</span></div></li></ul></html>`), nil
 	}}
-	c, rec := newGinContext(t, "/chaoxing/course-works?courseId=c1&classId=cl1&cpi=cpi-1", "u1")
+	c, rec := newGinContextWithCreds(t, "/chaoxing/course-works?courseId=c1&classId=cl1&cpi=cpi-1", "u1")
 
 	newChaoxingHandler(gw, user, nil, cred).GetCourseWorks(c)
 
@@ -336,6 +319,14 @@ func doRequest(t *testing.T, engine *gin.Engine, method, target, token string) *
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
+	// 注入子系统凭证到请求头（RSA 加密格式）
+	kp := crypto.GetKeyPair()
+	credJSON, _ := json.Marshal(chaoxingTestCreds["chaoxing"])
+	enc, err := kp.Encrypt(string(credJSON))
+	if err == nil {
+		header, _ := json.Marshal(map[string]string{"chaoxing": enc})
+		req.Header.Set("X-System-Creds", string(header))
+	}
 	rec := httptest.NewRecorder()
 	engine.ServeHTTP(rec, req)
 	return rec
@@ -348,6 +339,7 @@ func TestChaoxingRoutes_EndToEnd(t *testing.T) {
 		`<html><ul><li courseId="1001" clazzId="2001" personId="3001"><span class="course-name" title="高等数学">高等数学</span></li></ul></html>`,
 	)}
 	engine := gin.New()
+	engine.Use(middleware.SystemCredsMiddleware())
 	RegisterRoutes(newChaoxingHandler(gw, user, nil, cred))(engine)
 
 	rec := doRequest(t, engine, http.MethodGet, "/chaoxing/courses", "")

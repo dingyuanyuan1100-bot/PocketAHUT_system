@@ -20,10 +20,9 @@ import (
 // Service VPN 核心业务层，仅负责会话管理、Cookie 同步、凭证持久化、代理请求编排。
 // 外部系统登录逻辑由各 adapter 封装，Service 不包含任何外部系统语义。
 type Service struct {
-	vpnClient    VpnCasGateway
-	casClient    cas.CASLoginer
-	loginGroup   singleflight.Group
-	credResolver *credential.Resolver
+	vpnClient  VpnCasGateway
+	casClient  cas.CASLoginer
+	loginGroup singleflight.Group
 
 	// Cookie 同步短缓存：同一业务窗口内对同一目标系统只做一次 TriggerSession + /wengine-vpn/cookie。
 	syncCache *ttlcache.Cache[map[string]string]
@@ -38,14 +37,13 @@ type Service struct {
 const cookieSyncCacheTTL = 30 * time.Second
 
 // NewService 创建 VPN 网关业务服务
-func NewService(c VpnCasGateway, casClient cas.CASLoginer, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
+func NewService(c VpnCasGateway, casClient cas.CASLoginer, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
 	return &Service{
-		vpnClient:    c,
-		casClient:    casClient,
-		credResolver: credResolver,
-		sysCredRepo:  sysCredRepo,
-		syncCache:    ttlcache.New[map[string]string](0),
-		syncTTL:      cookieSyncCacheTTL,
+		vpnClient:   c,
+		casClient:   casClient,
+		sysCredRepo: sysCredRepo,
+		syncCache:   ttlcache.New[map[string]string](0),
+		syncTTL:     cookieSyncCacheTTL,
 	}
 }
 
@@ -101,14 +99,12 @@ func (s *Service) ForceSyncCookies(ctx context.Context, userID, sysUserAccount, 
 	return s.cookieSync(ctx, userID, sysUserAccount, password, cookies, host, scheme, path, true)
 }
 
-// Bind 绑定 VPN CAS 账号（登录验证 + 保存凭证）
+// Bind 验证 VPN CAS 登录并缓存 session，不持久化密码（凭证由前端设备持有）。
 func (s *Service) Bind(ctx context.Context, userID, sysUserAccount, password string) (*vpncasDomain.VpnCasLoginResponse, *apperror.AppError) {
 	if err := s.Login(ctx, userID, sysUserAccount, password); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeBindFailed, "智慧校园登录失败", err)
 	}
-	if appErr := s.credResolver.Save(ctx, userID, extSysUserCache.VpnCasSysCode, sysUserAccount, password); appErr != nil {
-		return nil, appErr
-	}
+	// 密码不落库，仅验证登录有效性；凭证由前端设备本地持有
 	return &vpncasDomain.VpnCasLoginResponse{Message: "智慧校园绑定成功"}, nil
 }
 
@@ -118,9 +114,10 @@ func (s *Service) ProxyRequest(ctx context.Context, system, userID, method, path
 	if !ok {
 		return nil, fmt.Errorf("未知的系统标识: %s", system)
 	}
-	account, password, err := s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
-	if err != nil {
-		return nil, err
+	vpnCreds := credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode)
+	var account, password string
+	if vpnCreds != nil {
+		account, password = vpnCreds.Account, vpnCreds.Password
 	}
 	cookies, err := s.EnsureSession(ctx, userID, account, password)
 	if err != nil {
@@ -145,9 +142,10 @@ func (s *Service) ProxyRequest(ctx context.Context, system, userID, method, path
 
 // DownloadFile 通过 VPN 下载文件（用于图片转 base64 等）
 func (s *Service) DownloadFile(ctx context.Context, fileURL, userID string) ([]byte, error) {
-	account, password, err := s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
-	if err != nil {
-		return nil, err
+	vpnCreds := credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode)
+	var account, password string
+	if vpnCreds != nil {
+		account, password = vpnCreds.Account, vpnCreds.Password
 	}
 	// DownloadFile 不引入 cookieSync（与改造前一致），会话由 Proxy 循环内部 EnsureSession 保障。
 	return s.Proxy(ctx, VpnProxyRequest{

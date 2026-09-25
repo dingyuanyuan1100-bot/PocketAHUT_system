@@ -11,8 +11,7 @@ import (
 	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/dbutil"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
+	
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/stretchr/testify/require"
 )
@@ -25,13 +24,6 @@ func TestMain(m *testing.M) {
 	m.Run()
 }
 
-// encryptPwd 用真实加密实现生成密文，保证 resolveChaoxingCreds 走真实解密路径。
-func encryptPwd(t *testing.T, plain string) string {
-	t.Helper()
-	enc, err := credential.EncryptSysPassword(plain)
-	require.NoError(t, err)
-	return enc
-}
 
 // assertAppError 断言错误为指定错误码的 AppError。
 func assertAppError(t *testing.T, err error, code apperror.ErrorCode) {
@@ -90,18 +82,18 @@ func (g *stubChaoxingGateway) FetchCourseTasks(_ context.Context, cookies map[st
 var _ Gateway = (*stubChaoxingGateway)(nil)
 
 type stubExtUserRepo struct {
-	user      *extSysUserDB.SysUser
+	user      *credential.BindingInfo
 	userErr   error
-	upserted  *extSysUserDB.SysUser
+	upserted  *credential.BindingInfo
 	upsertErr error
 }
 
-func (r *stubExtUserRepo) GetSysUserByUserID(context.Context, string, string) (*extSysUserDB.SysUser, error) {
+func (r *stubExtUserRepo) GetSysUserByUserID(context.Context, string, string) (*credential.BindingInfo, error) {
 	return r.user, r.userErr
 }
 
 func (r *stubExtUserRepo) DeleteSysUser(context.Context, string, string) error { return nil }
-func (r *stubExtUserRepo) ListSysUsersByUserID(context.Context, string) ([]extSysUserDB.SysUser, error) {
+func (r *stubExtUserRepo) ListSysUsersByUserID(context.Context, string) ([]credential.BindingInfo, error) {
 	return nil, nil
 }
 
@@ -109,17 +101,15 @@ func (r *stubExtUserRepo) UpsertSysUser(_ context.Context, userID, sysCode, user
 	if r.upsertErr != nil {
 		return r.upsertErr
 	}
-	r.upserted = &extSysUserDB.SysUser{UserID: userID, SysCode: sysCode, Username: username, Password: password}
+	r.upserted = &credential.BindingInfo{UserID: userID, SysCode: sysCode, Username: username, }
 	return nil
 }
 
-func (r *stubExtUserRepo) GetSysUserByUsername(context.Context, string, string) (*extSysUserDB.SysUser, error) {
+func (r *stubExtUserRepo) GetSysUserByUsername(context.Context, string, string) (*credential.BindingInfo, error) {
 	return nil, nil
 }
 
 func (r *stubExtUserRepo) UpdateVpnEnabled(context.Context, string, string, *bool) error { return nil }
-
-var _ extSysUserDB.ExtUserRepoInterface = (*stubExtUserRepo)(nil)
 
 type stubSysCredRepo struct {
 	mu    sync.Mutex
@@ -154,12 +144,7 @@ var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 // ---------- Helpers ----------
 
 func newChaoxingService(gw Gateway, userRepo *stubExtUserRepo, credRepo *stubSysCredRepo) *Service {
-	return NewService(gw, credRepo, credential.NewResolver(userRepo), oplog.NewRecorder())
-}
-
-func boundChaoxingUser(t *testing.T) *extSysUserDB.SysUser {
-	t.Helper()
-	return &extSysUserDB.SysUser{Username: "stu", Password: encryptPwd(t, "secret")}
+	return NewService(gw, credRepo, oplog.NewRecorder())
 }
 
 // setupBoundUser 创建已绑定用户的测试环境
@@ -167,9 +152,8 @@ func setupBoundUser(t *testing.T) (*Service, *stubChaoxingGateway, *stubSysCredR
 	t.Helper()
 	credRepo := newStubSysCredRepo()
 	credRepo.store["u1|chaoxing"] = &extSysUserCache.SysCredential{Token: cookiesJSON(t, map[string]string{"cx_cookie": "v1"})}
-	userRepo := &stubExtUserRepo{user: boundChaoxingUser(t)}
 	gw := &stubChaoxingGateway{}
-	svc := newChaoxingService(gw, userRepo, credRepo)
+	svc := newChaoxingService(gw, &stubExtUserRepo{}, credRepo)
 	return svc, gw, credRepo
 }
 
@@ -178,18 +162,12 @@ func setupBoundUser(t *testing.T) (*Service, *stubChaoxingGateway, *stubSysCredR
 func TestBindChaoxing(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		credRepo := newStubSysCredRepo()
-		userRepo := &stubExtUserRepo{}
-		gw := &stubChaoxingGateway{loginCookies: map[string]string{"cx_cookie": "v1"}}
-		svc := newChaoxingService(gw, userRepo, credRepo)
+			gw := &stubChaoxingGateway{loginCookies: map[string]string{"cx_cookie": "v1"}}
+		svc := newChaoxingService(gw, &stubExtUserRepo{}, credRepo)
 
-		err := svc.BindChaoxing(context.Background(), "u1", "stu", "secret")
+		err := svc.BindChaoxing(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"chaoxing": {Account: "stu",}}), "u1", "stu", "secret")
 
 		require.NoError(t, err)
-		require.NotNil(t, userRepo.upserted)
-		require.Equal(t, "stu", userRepo.upserted.Username)
-		plain, derr := credential.DecryptSysPassword(userRepo.upserted.Password)
-		require.NoError(t, derr)
-		require.Equal(t, "secret", plain)
 		cred, err := credRepo.Get(context.Background(), "u1", extSysUserCache.ChaoxingSysCode)
 		require.NoError(t, err)
 		require.Equal(t, cookiesJSON(t, map[string]string{"cx_cookie": "v1"}), cred.Token)
@@ -199,20 +177,20 @@ func TestBindChaoxing(t *testing.T) {
 		gw := &stubChaoxingGateway{loginErr: errors.New("账号或密码错误")}
 		svc := newChaoxingService(gw, &stubExtUserRepo{}, newStubSysCredRepo())
 
-		err := svc.BindChaoxing(context.Background(), "u1", "stu", "secret")
+		err := svc.BindChaoxing(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"chaoxing": {Account: "stu",}}), "u1", "stu", "secret")
 
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "学习通登录验证失败")
 	})
 
-	t.Run("upsert failure", func(t *testing.T) {
-		userRepo := &stubExtUserRepo{upsertErr: errors.New("db down")}
-		gw := &stubChaoxingGateway{loginCookies: map[string]string{"cx_cookie": "v1"}}
-		svc := newChaoxingService(gw, userRepo, newStubSysCredRepo())
+	t.Run("upsert failure ignored", func(t *testing.T) {
+		// 密码不再落库，extRepo 错误不影响绑定
+			gw := &stubChaoxingGateway{loginCookies: map[string]string{"cx_cookie": "v1"}}
+		svc := newChaoxingService(gw, &stubExtUserRepo{}, newStubSysCredRepo())
 
-		err := svc.BindChaoxing(context.Background(), "u1", "stu", "secret")
+		err := svc.BindChaoxing(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"chaoxing": {Account: "stu",}}), "u1", "stu", "secret")
 
-		require.Error(t, err)
+		require.NoError(t, err)
 	})
 }
 
@@ -223,7 +201,7 @@ func TestGetCourses(t *testing.T) {
 			`<html><ul><li courseId="1001" clazzId="2001" personId="3001"><span class="course-name" title="高等数学">高等数学</span></li></ul></html>`,
 		)
 
-		resp, err := svc.GetCourses(context.Background(), "u1")
+		resp, err := svc.GetCourses(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"chaoxing": {Account: "stu",}}), "u1")
 
 		require.NoError(t, err)
 		require.True(t, resp.Success)
@@ -233,9 +211,9 @@ func TestGetCourses(t *testing.T) {
 	})
 
 	t.Run("not bound", func(t *testing.T) {
-		userRepo := &stubExtUserRepo{userErr: dbutil.ErrNotFound}
-		svc := newChaoxingService(&stubChaoxingGateway{}, userRepo, newStubSysCredRepo())
+			svc := newChaoxingService(&stubChaoxingGateway{}, &stubExtUserRepo{}, newStubSysCredRepo())
 
+		// 不注入凭证 → 无 context 无 DB → NOT_BOUND
 		_, err := svc.GetCourses(context.Background(), "u1")
 
 		assertAppError(t, err, apperror.ErrCodeNotBound)
@@ -247,7 +225,7 @@ func TestGetCourses(t *testing.T) {
 			return nil, errors.New("upstream down")
 		}
 
-		_, err := svc.GetCourses(context.Background(), "u1")
+		_, err := svc.GetCourses(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"chaoxing": {Account: "stu",}}), "u1")
 
 		require.Error(t, err)
 	})
@@ -264,7 +242,7 @@ func TestGetCourses(t *testing.T) {
 			return ok, nil
 		}
 
-		resp, err := svc.GetCourses(context.Background(), "u1")
+		resp, err := svc.GetCourses(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"chaoxing": {Account: "stu",}}), "u1")
 
 		require.NoError(t, err)
 		require.Len(t, resp.Courses, 1)
@@ -279,7 +257,7 @@ func TestGetCourses(t *testing.T) {
 		gw.loginCookies = map[string]string{"cx_cookie": "fresh"}
 		gw.fetchCoursesFn = func(map[string]string) ([]byte, error) { return expired, nil }
 
-		_, err := svc.GetCourses(context.Background(), "u1")
+		_, err := svc.GetCourses(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"chaoxing": {Account: "stu",}}), "u1")
 
 		assertAppError(t, err, apperror.ErrCodeUpstreamError)
 		require.Equal(t, 1, gw.loginCalls)
@@ -313,7 +291,7 @@ func TestGetWorks(t *testing.T) {
 			return []byte(myWorkHTML), nil
 		}
 
-		resp, err := svc.GetWorks(context.Background(), "u1")
+		resp, err := svc.GetWorks(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"chaoxing": {Account: "stu",}}), "u1")
 
 		require.NoError(t, err)
 		require.True(t, resp.Success)
@@ -330,7 +308,7 @@ func TestGetWorks(t *testing.T) {
 			return []byte(myWorkHTML), nil
 		}
 
-		resp, err := svc.GetUnfinishedWorks(context.Background(), "u1")
+		resp, err := svc.GetUnfinishedWorks(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"chaoxing": {Account: "stu",}}), "u1")
 
 		require.NoError(t, err)
 		total := 0
@@ -346,7 +324,7 @@ func TestGetWorks(t *testing.T) {
 			return []byte(myWorkHTML), nil
 		}
 
-		resp, err := svc.GetUnfinishedWorks(context.Background(), "u1")
+		resp, err := svc.GetUnfinishedWorks(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"chaoxing": {Account: "stu",}}), "u1")
 
 		require.NoError(t, err)
 		total := 0
@@ -370,7 +348,7 @@ func TestGetCourseWorks(t *testing.T) {
 			return []byte(taskHTML), nil
 		}
 
-		detail, err := svc.GetCourseWorks(context.Background(), "u1", "c1", "cl1", "cpi-1")
+		detail, err := svc.GetCourseWorks(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"chaoxing": {Account: "stu",}}), "u1", "c1", "cl1", "cpi-1")
 
 		require.NoError(t, err)
 		require.Equal(t, "c1", detail.CourseID)
@@ -381,24 +359,25 @@ func TestGetCourseWorks(t *testing.T) {
 	t.Run("missing param", func(t *testing.T) {
 		svc := newChaoxingService(&stubChaoxingGateway{}, &stubExtUserRepo{}, newStubSysCredRepo())
 
-		_, err := svc.GetCourseWorks(context.Background(), "u1", "", "cl1", "cpi-1")
+		_, err := svc.GetCourseWorks(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"chaoxing": {Account: "stu",}}), "u1", "", "cl1", "cpi-1")
 
 		assertAppError(t, err, apperror.ErrCodeBadRequest)
 	})
 }
 
-// TestGetCoursesCachedCookiesDoNotOutliveBinding 回归：解绑后旧 cookies 缓存不能继续授权新请求。
-func TestGetCoursesCachedCookiesDoNotOutliveBinding(t *testing.T) {
-	userRepo := &stubExtUserRepo{userErr: dbutil.ErrNotFound}
+// TestGetCoursesCacheHitReusedWithoutContextCreds 缓存命中时直接复用，无需 context 凭证。
+// 解绑时由调用方清 Redis 缓存，防止旧 session 被复用。
+func TestGetCoursesCacheHitReusedWithoutContextCreds(t *testing.T) {
 	credRepo := newStubSysCredRepo()
 	credRepo.store["u1|chaoxing"] = &extSysUserCache.SysCredential{Token: cookiesJSON(t, map[string]string{"cx_cookie": "v1"})}
-	gw := &stubChaoxingGateway{fetchCoursesFn: func(map[string]string) ([]byte, error) {
-		t.Fatal("绑定已删除时不应使用旧 cookies 请求上游")
-		return nil, nil
+	gw := &stubChaoxingGateway{fetchCoursesFn: func(cookies map[string]string) ([]byte, error) {
+		require.Equal(t, "v1", cookies["cx_cookie"])
+		return []byte(`{"data":[],"courses":[]}`), nil
 	}}
-	svc := newChaoxingService(gw, userRepo, credRepo)
+	svc := newChaoxingService(gw, &stubExtUserRepo{}, credRepo)
 
+	// 不注入凭证但有缓存 → 复用缓存
 	resp, err := svc.GetCourses(context.Background(), "u1")
-	require.Nil(t, resp)
-	assertAppError(t, err, apperror.ErrCodeNotBound)
+	require.NoError(t, err)
+	require.NotNil(t, resp)
 }

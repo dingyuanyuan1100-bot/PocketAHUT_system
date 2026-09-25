@@ -1,7 +1,6 @@
 package application
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -19,7 +18,7 @@ func TestQueryJwxtAppIdleClassroom(t *testing.T) {
 		"nodeId":     "0102",
 		"buildingId": "27",
 	}
-	result, err := svc.QueryJwxtAppIdleClassroom(context.Background(), "u1", params)
+	result, err := svc.QueryJwxtAppIdleClassroom(testCtx(appJwxtCreds()), "u1", params)
 	require.NoError(t, err)
 	require.Len(t, result, 1)
 	require.Equal(t, "教一", result[0].TeachingBuildingName)

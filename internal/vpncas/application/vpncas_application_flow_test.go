@@ -198,7 +198,7 @@ func appErrCode(err error) apperror.ErrorCode {
 
 func TestNewService(t *testing.T) {
 	stub := &flowGatewayStub{}
-	svc := NewService(stub, nil, nil, newMemSysCredRepo())
+	svc := NewService(stub, nil, newMemSysCredRepo())
 	if svc.vpnClient != stub || svc.syncCache == nil {
 		t.Fatal("NewService 初始化不完整")
 	}
@@ -373,6 +373,56 @@ func TestEnsureSessionExpiredTriggersLogin(t *testing.T) {
 	}
 	if stub.loginCount != 1 {
 		t.Errorf("TTL 过期应触发重登, loginCount=%d", stub.loginCount)
+	}
+}
+
+// TestEnsureSessionExpiredNoCredsReturnsNotBound 缓存过期 + 无凭证 → NOT_BOUND。
+func TestEnsureSessionExpiredNoCredsReturnsNotBound(t *testing.T) {
+	repo := newMemSysCredRepo()
+	repo.inject("u", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+		Token:     testVPNSessionCookie,
+		UpdatedAt: time.Now().Unix() - int64(sessionTTL.Seconds()) - 1,
+	})
+	stub := &flowGatewayStub{loginFunc: func(ctx context.Context, account, password string) (map[string]string, error) {
+		t.Fatal("不应触发登录")
+		return nil, nil
+	}}
+	svc := newTestService(stub, repo)
+
+	_, err := svc.EnsureSession(context.Background(), "u", "", "")
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	var appErr *apperror.AppError
+	if !errors.As(err, &appErr) {
+		t.Fatalf("expected AppError, got %T: %v", err, err)
+	}
+	if appErr.Code != apperror.ErrCodeNotBound {
+		t.Errorf("expected NOT_BOUND, got %s", appErr.Code)
+	}
+	if stub.loginCount != 0 {
+		t.Errorf("不应触发登录, loginCount=%d", stub.loginCount)
+	}
+}
+
+// TestEnsureSessionNoCredNoCacheReturnsNotBound 无凭证 + 无缓存 → NOT_BOUND。
+func TestEnsureSessionNoCredNoCacheReturnsNotBound(t *testing.T) {
+	stub := &flowGatewayStub{loginFunc: func(ctx context.Context, account, password string) (map[string]string, error) {
+		t.Fatal("不应触发登录")
+		return nil, nil
+	}}
+	svc := newTestService(stub, newMemSysCredRepo())
+
+	_, err := svc.EnsureSession(context.Background(), "u", "", "")
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	var appErr *apperror.AppError
+	if !errors.As(err, &appErr) {
+		t.Fatalf("expected AppError, got %T: %v", err, err)
+	}
+	if appErr.Code != apperror.ErrCodeNotBound {
+		t.Errorf("expected NOT_BOUND, got %s", appErr.Code)
 	}
 }
 

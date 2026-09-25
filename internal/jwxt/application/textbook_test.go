@@ -1,13 +1,11 @@
 package application
 
 import (
-	"context"
 	"errors"
 	"testing"
 
 	"github.com/domye/campus/pkg/apperror"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
+	
 	"github.com/stretchr/testify/require"
 )
 
@@ -23,15 +21,10 @@ func textbookHTML(rows ...string) string {
 // TestGetJwxtTextbooks_CacheHit 缓存命中直接返回。
 func TestGetJwxtTextbooks_CacheHit(t *testing.T) {
 	g := &stubJwxtGateway{}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
 	cache := &stubJwxtCache{getErr: nil, textbooks: []JwxtTextbookItem{{TextbookName: "高数教材"}}}
-	svc := newDirectService(g, repo, newStubSysCredRepo(), cache)
+	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), cache)
 
-	items, err := svc.GetJwxtTextbooks(context.Background(), "u1", JwxtTextbookRequest{Xnxqid: "2026-2027-1"})
+	items, err := svc.GetJwxtTextbooks(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTextbookRequest{Xnxqid: "2026-2027-1"})
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	require.Equal(t, "高数教材", items[0].TextbookName)
@@ -50,15 +43,10 @@ func TestGetJwxtTextbooks_FullChain(t *testing.T) {
 			)), "", nil
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
 	cache := &stubJwxtCache{getErr: errors.New("miss")}
-	svc := newDirectService(g, repo, newStubSysCredRepo(), cache)
+	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), cache)
 
-	items, err := svc.GetJwxtTextbooks(context.Background(), "u1", JwxtTextbookRequest{Xnxqid: "2026-2027-1"})
+	items, err := svc.GetJwxtTextbooks(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTextbookRequest{Xnxqid: "2026-2027-1"})
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	require.Equal(t, "高等数学教材", items[0].TextbookName)
@@ -74,15 +62,10 @@ func TestGetJwxtTextbooks_Empty(t *testing.T) {
 			return []byte(`<html>no table</html>`), "", nil
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
 	cache := &stubJwxtCache{getErr: errors.New("miss")}
-	svc := newDirectService(g, repo, newStubSysCredRepo(), cache)
+	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), cache)
 
-	_, err := svc.GetJwxtTextbooks(context.Background(), "u1", JwxtTextbookRequest{Xnxqid: "2026-2027-1"})
+	_, err := svc.GetJwxtTextbooks(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTextbookRequest{Xnxqid: "2026-2027-1"})
 	var appErr *apperror.AppError
 	require.ErrorAs(t, err, &appErr)
 	require.Equal(t, apperror.ErrCodeInternal, appErr.Code)
@@ -96,14 +79,9 @@ func TestGetJwxtTextbooks_UpstreamError(t *testing.T) {
 			return nil, "", errors.New("upstream down")
 		},
 	}
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.JwxtSysCode,
-		Username: "20260001", Password: encryptPwd(t, "pass123"),
-	})
-	svc := newDirectService(g, repo, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
+	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
 
-	_, err := svc.GetJwxtTextbooks(context.Background(), "u1", JwxtTextbookRequest{})
+	_, err := svc.GetJwxtTextbooks(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTextbookRequest{})
 	var appErr *apperror.AppError
 	require.ErrorAs(t, err, &appErr)
 	require.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)

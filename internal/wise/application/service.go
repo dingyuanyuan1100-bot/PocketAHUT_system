@@ -45,17 +45,15 @@ type Service struct {
 	sessionCache wiseCache.SessionCacheRepoInterface
 	sysCredRepo  extSysUserCache.SysCredentialRepoInterface
 	casLoginer   cas.CASLoginer
-	credResolver *credential.Resolver
 }
 
 // NewService 创建 88wise 服务
-func NewService(client WiseGateway, sessionCache wiseCache.SessionCacheRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface, casLoginer cas.CASLoginer, credResolver *credential.Resolver) *Service {
+func NewService(client WiseGateway, sessionCache wiseCache.SessionCacheRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface, casLoginer cas.CASLoginer) *Service {
 	return &Service{
 		client:       client,
 		sessionCache: sessionCache,
 		sysCredRepo:  sysCredRepo,
 		casLoginer:   casLoginer,
-		credResolver: credResolver,
 	}
 }
 
@@ -68,12 +66,13 @@ type identity struct {
 }
 
 // resolveIdentity 解析用户绑定的校园账号与密码（不触发 CAS 登录）。
-func (s *Service) resolveIdentity(ctx context.Context, userID string) (*identity, *apperror.AppError) {
-	account, password, err := s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.VpnCasSysCode, "未绑定智慧校园账号")
-	if err != nil {
-		return nil, apperror.AsAppError(err)
+// context 中无凭证时返回空身份（前端未发送凭证，后端 Redis 缓存有效时可直接使用缓存的 idToken）。
+func (s *Service) resolveIdentity(ctx context.Context) (*identity, *apperror.AppError) {
+	creds := credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode)
+	if creds == nil {
+		return &identity{}, nil
 	}
-	return &identity{account: account, password: password}, nil
+	return &identity{account: creds.Account, password: creds.Password}, nil
 }
 
 // resolveToken 解析建立 88wise 会话所需的 idToken：优先请求头，其次缓存，最后 CAS 登录（失败自动重试一次）。
@@ -91,6 +90,10 @@ func (s *Service) resolveToken(ctx context.Context, id *identity, userID, header
 		return "", apperror.WrapAppError(apperror.ErrCodeInternal, "读取凭证缓存失败", err)
 	} else if cred != nil && cred.Token != "" {
 		return cred.Token, nil
+	}
+	// 缓存 miss 且无凭证：返回 NOT_BOUND
+	if id.account == "" {
+		return "", apperror.NewAppError(apperror.ErrCodeNotBound, "智慧校园凭证缺失，请重新绑定")
 	}
 	token, err := s.loginByCASWithRetry(ctx, id.account, id.password)
 	if err != nil {
@@ -139,9 +142,6 @@ func (s *Service) ensureSession(ctx context.Context, userID, headerToken string)
 	if sess, err := s.getSession(ctx, userID); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "读取会话缓存失败", err)
 	} else if sess != nil {
-		if err := s.credResolver.RequireBinding(ctx, userID, extSysUserCache.VpnCasSysCode, "未绑定智慧校园账号"); err != nil {
-			return nil, apperror.AsAppError(err)
-		}
 		return sess, nil
 	}
 
@@ -152,7 +152,7 @@ func (s *Service) ensureSession(ctx context.Context, userID, headerToken string)
 	if portal == "" {
 		return nil, apperror.NewAppError(apperror.ErrCodeBadRequest, "请先扫码建立会话")
 	}
-	id, appErr := s.resolveIdentity(ctx, userID)
+	id, appErr := s.resolveIdentity(ctx)
 	if appErr != nil {
 		return nil, appErr
 	}

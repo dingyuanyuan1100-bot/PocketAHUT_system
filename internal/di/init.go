@@ -4,9 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/shared/oplog"
-	userDomain "github.com/domye/campus/internal/user/domain"
+	"github.com/domye/campus/internal/user/domain"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/router"
 	"github.com/domye/campus/storage/redis"
@@ -29,6 +28,7 @@ func Init(in *Input, modules ...Module) (*Result, error) {
 	ctx := &Context{
 		Background:    NewBackgroundWorkers(),
 		Redis:         in.Redis,
+		binders:       make(map[string]domain.SystemBinder),
 		Config:        in.Config,
 		Shutdown:      in.Shutdown,
 		ClientFactory: in.ClientFactory,
@@ -36,11 +36,7 @@ func Init(in *Input, modules ...Module) (*Result, error) {
 		Recorder:      recorder,
 		Repos:         repos,
 		PerfSvc:       in.PerfSvc,
-		binders:       make(map[string]userDomain.SystemBinder),
 	}
-	// 凭证解析器是内核原语（无模块归属），在遍历模块前就绪。
-	ctx.CredResolver = credential.NewResolver(repos.ExtSysUser)
-
 	// Build all modules
 	var registrants []router.Registrant
 	for _, m := range modules {

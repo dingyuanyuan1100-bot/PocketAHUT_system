@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"strings"
 
@@ -13,6 +14,7 @@ import (
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
+
 // DrComGateway Dr.COM 代理能力（由 vpncas 包的 DrComAdapter 实现）。
 type DrComGateway interface {
 	DrComRequest(ctx context.Context, userID, vpnUser, vpnPass, method, path string, queryParams url.Values) ([]byte, error)
@@ -21,29 +23,46 @@ type DrComGateway interface {
 
 // Service 校园网自助服务业务层
 type Service struct {
-	drcom        DrComGateway
-	credResolver *credential.Resolver
-	sysCredRepo  extSysUserCache.SysCredentialRepoInterface
+	drcom       DrComGateway
+	sysCredRepo extSysUserCache.SysCredentialRepoInterface
 }
 
 // NewService 新建校园网自助服务
-func NewService(drcom DrComGateway, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
-	return &Service{drcom: drcom, credResolver: credResolver, sysCredRepo: sysCredRepo}
+func NewService(drcom DrComGateway, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
+	return &Service{drcom: drcom, sysCredRepo: sysCredRepo}
 }
 
 // resolveVPNCreds 解析 VPN 凭证，所有业务方法的公共前置步骤。
-func (s *Service) resolveVPNCreds(ctx context.Context, userID string) (account, password string, err error) {
-	return s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
+func (s *Service) resolveVPNCreds(ctx context.Context) (account, password string, err error) {
+	creds := credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode)
+	if creds == nil {
+		return "", "", apperror.NewAppError(apperror.ErrCodeNotBound, "智慧校园未绑定，请先绑定智慧校园账号")
+	}
+	return creds.Account, creds.Password, nil
+}
+
+// resolveVPNCredsOrEmpty 无凭证时返回空字符串（不报错），由调用方尝试从 Redis 缓存获取。
+func (s *Service) resolveVPNCredsOrEmpty(ctx context.Context) (account, password string) {
+	creds := credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode)
+	if creds == nil {
+		return
+	}
+	account, password = creds.Account, creds.Password
+	return
 }
 
 // GetAccountStatus 查询账户状态
 func (s *Service) GetAccountStatus(ctx context.Context, userID string) (*domain.AccountStatus, error) {
-	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx, userID)
+	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx)
 	if err != nil {
 		return nil, err
 	}
 	body, err := s.drcom.DrComRequest(ctx, userID, vpnUser, vpnPass, "GET", "/Self/dashboard", nil)
 	if err != nil {
+		var appErr *apperror.AppError
+		if errors.As(err, &appErr) {
+			return nil, appErr
+		}
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询账户状态失败", err)
 	}
 	status := parser.ParseAccountStatus(body)
@@ -55,7 +74,7 @@ func (s *Service) GetAccountStatus(ctx context.Context, userID string) (*domain.
 
 // GetLoginHistory 查询上网记录
 func (s *Service) GetLoginHistory(ctx context.Context, userID string) ([]domain.LoginHistoryItem, error) {
-	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx, userID)
+	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -64,6 +83,10 @@ func (s *Service) GetLoginHistory(ctx context.Context, userID string) ([]domain.
 	q.Set("t", "0.1")
 	body, err := s.drcom.DrComRequest(ctx, userID, vpnUser, vpnPass, "GET", "/Self/dashboard/getLoginHistory", q)
 	if err != nil {
+		var appErr *apperror.AppError
+		if errors.As(err, &appErr) {
+			return nil, appErr
+		}
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询上网记录失败", err)
 	}
 	items, err := parser.ParseLoginHistory(body)
@@ -75,7 +98,7 @@ func (s *Service) GetLoginHistory(ctx context.Context, userID string) ([]domain.
 
 // GetOnlineDevices 查询在线设备
 func (s *Service) GetOnlineDevices(ctx context.Context, userID string) ([]domain.OnlineDevice, error) {
-	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx, userID)
+	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -84,6 +107,10 @@ func (s *Service) GetOnlineDevices(ctx context.Context, userID string) ([]domain
 	q.Set("t", "0.1")
 	body, err := s.drcom.DrComRequest(ctx, userID, vpnUser, vpnPass, "GET", "/Self/dashboard/getOnlineList", q)
 	if err != nil {
+		var appErr *apperror.AppError
+		if errors.As(err, &appErr) {
+			return nil, appErr
+		}
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询在线设备失败", err)
 	}
 	devices, err := parser.ParseOnlineList(body)
@@ -95,12 +122,16 @@ func (s *Service) GetOnlineDevices(ctx context.Context, userID string) ([]domain
 
 // GetBoundDevices 查询绑定设备
 func (s *Service) GetBoundDevices(ctx context.Context, userID string) ([]domain.BoundDevice, error) {
-	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx, userID)
+	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx)
 	if err != nil {
 		return nil, err
 	}
 	body, err := s.drcom.DrComRequest(ctx, userID, vpnUser, vpnPass, "GET", "/Self/service/myMac", nil)
 	if err != nil {
+		var appErr *apperror.AppError
+		if errors.As(err, &appErr) {
+			return nil, appErr
+		}
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询绑定设备失败", err)
 	}
 	devices := parser.ParseBoundDevices(body)
@@ -112,7 +143,7 @@ func (s *Service) GetBoundDevices(ctx context.Context, userID string) ([]domain.
 
 // ForceOffline 强制离线指定会话
 func (s *Service) ForceOffline(ctx context.Context, userID, sessionID string) (*domain.OfflineResult, error) {
-	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx, userID)
+	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -120,6 +151,10 @@ func (s *Service) ForceOffline(ctx context.Context, userID, sessionID string) (*
 	q.Set("sessionid", sessionID)
 	body, err := s.drcom.DrComMutationRequest(ctx, userID, vpnUser, vpnPass, "GET", "/Self/dashboard/tooffline", q)
 	if err != nil {
+		var appErr *apperror.AppError
+		if errors.As(err, &appErr) {
+			return nil, appErr
+		}
 		return nil, apperror.WrapUpstreamOutcome("强制离线失败", err)
 	}
 	result, err := parser.ParseOfflineResult(body)

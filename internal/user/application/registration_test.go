@@ -16,6 +16,7 @@ import (
 	"gorm.io/gorm"
 )
 
+
 // hashPwd 生成 bcrypt 哈希，供构造已注册用户。
 func hashPwd(t *testing.T, plain string) string {
 	t.Helper()

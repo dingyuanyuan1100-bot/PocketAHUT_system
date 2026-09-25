@@ -264,8 +264,8 @@ func TestScheduleUpsertElectricityTask(t *testing.T) {
 	})
 
 	t.Run("启用但未绑定邮箱返回 400", func(t *testing.T) {
-		userRepo := &stubUserRepo{email: nil} // 未绑定
-		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(userRepo, nil, nil, nil)), http.MethodPut, "/user/tasks/electricity", electricityBody, "42")
+		_ = &stubUserRepo{email: nil} // 未绑定
+		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(&stubUserRepo{}, nil, nil, nil)), http.MethodPut, "/user/tasks/electricity", electricityBody, "42")
 		resp := scheduleDecode(t, w)
 		require.Equal(t, 400, resp.Code)
 		require.Equal(t, "请先绑定邮箱", resp.Message)
@@ -273,8 +273,7 @@ func TestScheduleUpsertElectricityTask(t *testing.T) {
 
 	t.Run("启用且已绑定邮箱保存成功", func(t *testing.T) {
 		email := "a@b.com"
-		userRepo := &stubUserRepo{email: &email}
-		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(userRepo, nil, &stubElecRepo{}, nil)), http.MethodPut, "/user/tasks/electricity", electricityBody, "42")
+		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(&stubUserRepo{email: &email}, nil, &stubElecRepo{}, nil)), http.MethodPut, "/user/tasks/electricity", electricityBody, "42")
 		resp := scheduleDecode(t, w)
 		require.Equal(t, 200, resp.Code)
 	})
@@ -306,8 +305,8 @@ func TestScheduleUpsertElectricityTask(t *testing.T) {
 
 func TestScheduleUpsertGradeTask(t *testing.T) {
 	t.Run("启用但未绑定邮箱返回 400", func(t *testing.T) {
-		userRepo := &stubUserRepo{email: nil}
-		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(userRepo, nil, nil, nil)), http.MethodPut, "/user/tasks/grade", gradeBody, "42")
+		_ = &stubUserRepo{email: nil}
+		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(&stubUserRepo{}, nil, nil, nil)), http.MethodPut, "/user/tasks/grade", gradeBody, "42")
 		resp := scheduleDecode(t, w)
 		require.Equal(t, 400, resp.Code)
 		require.Equal(t, "请先绑定邮箱", resp.Message)
@@ -315,8 +314,7 @@ func TestScheduleUpsertGradeTask(t *testing.T) {
 
 	t.Run("启用且已绑定邮箱保存成功", func(t *testing.T) {
 		email := "a@b.com"
-		userRepo := &stubUserRepo{email: &email}
-		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(userRepo, nil, nil, &stubGradeRepo{})), http.MethodPut, "/user/tasks/grade", gradeBody, "42")
+		w := scheduleRequest(t, newScheduleRouter(newScheduleHandler(&stubUserRepo{email: &email}, nil, nil, &stubGradeRepo{})), http.MethodPut, "/user/tasks/grade", gradeBody, "42")
 		resp := scheduleDecode(t, w)
 		require.Equal(t, 200, resp.Code)
 	})

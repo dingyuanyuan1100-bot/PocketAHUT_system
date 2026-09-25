@@ -10,6 +10,7 @@ import (
 
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
+	"github.com/domye/campus/pkg/apperror"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
@@ -118,13 +119,17 @@ func (s *Service) saveCookies(ctx context.Context, userID string, cookies map[st
 
 // ---------- 内部：会话管理 ----------
 
-// EnsureSession 确保有效会话（singleflight 防并发），返回当前 cookies
+// EnsureSession 确保有效会话（singleflight 防并发），返回当前 cookies。
 // 供 VpnSessionManager 接口及包内各流程共用。
+// account/password 为空时仅复用缓存，缓存失效返回 NOT_BOUND（不触发登录）。
 func (s *Service) EnsureSession(ctx context.Context, userID, account, password string) (map[string]string, error) {
 	v, err, _ := s.loginGroup.Do("login:"+userID, func() (any, error) {
 		cookies, err := s.loadCookies(ctx, userID)
 		if err == nil && vpncasParser.HasVpnTicket(cookies) {
 			return cookies, nil
+		}
+		if account == "" || password == "" {
+			return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "智慧校园凭证缺失，请重新绑定")
 		}
 		if err := s.Login(ctx, userID, account, password); err != nil {
 			return nil, fmt.Errorf("智慧校园登录失败: %w", err)

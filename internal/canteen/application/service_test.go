@@ -1,6 +1,7 @@
 package application
 
 import (
+	"github.com/domye/campus/pkg/dbutil"
 	"context"
 	"errors"
 	"sync/atomic"
@@ -8,7 +9,6 @@ import (
 	"time"
 
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/internal/canteen/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/httputil"

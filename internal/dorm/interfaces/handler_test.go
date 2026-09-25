@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"github.com/domye/campus/pkg/dbutil"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,10 +19,9 @@ import (
 	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/response"
 	dormDB "github.com/domye/campus/storage/database/dorm"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
+	
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -39,13 +39,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// encryptPwd 用真实加密实现生成密文，保证解密路径真实可达。
-func encryptPwd(t *testing.T, plain string) string {
-	t.Helper()
-	enc, err := credential.EncryptSysPassword(plain)
-	require.NoError(t, err)
-	return enc
-}
 
 // ---------- 测试替身 ----------
 
@@ -94,30 +87,28 @@ var _ dormDB.DormRepoInterface = (*stubDormRepo)(nil)
 
 // stubExtSysUserRepo 可配置的外部系统绑定仓储替身（仅登记用到的三个方法）。
 type stubExtSysUserRepo struct {
-	sysUser *extSysUserDB.SysUser
+	sysUser *credential.BindingInfo
 	getErr  error
 }
 
-func (s *stubExtSysUserRepo) GetSysUserByUserID(ctx context.Context, userID, sysCode string) (*extSysUserDB.SysUser, error) {
+func (s *stubExtSysUserRepo) GetSysUserByUserID(ctx context.Context, userID, sysCode string) (*credential.BindingInfo, error) {
 	return s.sysUser, s.getErr
 }
 func (s *stubExtSysUserRepo) DeleteSysUser(ctx context.Context, userID, sysCode string) error {
 	return nil
 }
-func (s *stubExtSysUserRepo) ListSysUsersByUserID(ctx context.Context, userID string) ([]extSysUserDB.SysUser, error) {
+func (s *stubExtSysUserRepo) ListSysUsersByUserID(ctx context.Context, userID string) ([]credential.BindingInfo, error) {
 	return nil, nil
 }
 func (s *stubExtSysUserRepo) UpsertSysUser(ctx context.Context, userID, sysCode, username, password string) error {
 	return nil
 }
-func (s *stubExtSysUserRepo) GetSysUserByUsername(ctx context.Context, username, sysCode string) (*extSysUserDB.SysUser, error) {
+func (s *stubExtSysUserRepo) GetSysUserByUsername(ctx context.Context, username, sysCode string) (*credential.BindingInfo, error) {
 	return nil, nil
 }
 func (s *stubExtSysUserRepo) UpdateVpnEnabled(ctx context.Context, userID, sysCode string, enabled *bool) error {
 	return nil
 }
-
-var _ extSysUserDB.ExtUserRepoInterface = (*stubExtSysUserRepo)(nil)
 
 // stubSysCredRepo 可配置的子系统凭证缓存仓储替身。
 type stubSysCredRepo struct{}
@@ -184,6 +175,14 @@ func setUserID(c *gin.Context, id string) {
 	c.Set(middleware.ContextKeyUserID, id)
 }
 
+// setSystemCreds 注入子系统凭证到 request context（模拟 SystemCredsMiddleware）。
+func setSystemCreds(c *gin.Context, credsMap credential.SystemCredsMap) {
+	ctx := credential.WithSystemCredsMap(c.Request.Context(), credsMap)
+	c.Request = c.Request.WithContext(ctx)
+}
+
+var dormTestCreds = credential.SystemCredsMap{"dorm": {Account: "u",}}
+
 // decodeResp 解析统一响应结构。
 func decodeResp(t *testing.T, w *httptest.ResponseRecorder) response.Response {
 	t.Helper()
@@ -211,7 +210,7 @@ func assertSuccess(t *testing.T, w *httptest.ResponseRecorder) {
 
 // newTestHandler 构造被测 Handler。
 func newTestHandler(gw *stubDormGateway, repo *stubDormRepo, extRepo *stubExtSysUserRepo) *Handler {
-	svc := dormApp.NewService(config.GetConfig(), gw, &stubRecorder{}, repo, credential.NewResolver(extRepo), &stubSysCredRepo{})
+	svc := dormApp.NewService(config.GetConfig(), gw, &stubRecorder{}, repo, &stubSysCredRepo{})
 	return NewHandler(svc)
 }
 
@@ -365,11 +364,12 @@ func TestGetDormTaskInfoSuccess(t *testing.T) {
 			return 200, nil
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}}
+	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
 	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
 
 	c, w := newGin(t, http.MethodGet, "/dorm/task", "", nil)
 	setUserID(c, "u1")
+	setSystemCreds(c, dormTestCreds)
 	h.GetDormTaskInfo(c)
 	assertSuccess(t, w)
 }
@@ -383,11 +383,12 @@ func TestGetDormTaskInfoUpstreamError(t *testing.T) {
 			return 0, errors.New("upstream down")
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}}
+	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
 	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
 
 	c, w := newGin(t, http.MethodGet, "/dorm/task", "", nil)
 	setUserID(c, "u1")
+	setSystemCreds(c, dormTestCreds)
 	h.GetDormTaskInfo(c)
 	assertErr(t, w, http.StatusInternalServerError, apperror.ErrCodeUpstreamError)
 }
@@ -418,11 +419,12 @@ func TestGetDormSignRecordsSuccess(t *testing.T) {
 			return 200, nil
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}}
+	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
 	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
 
 	c, w := newGin(t, http.MethodGet, "/dorm/sign-records", "", nil)
 	setUserID(c, "u1")
+	setSystemCreds(c, dormTestCreds)
 	h.GetDormSignRecords(c)
 	assertSuccess(t, w)
 	assert.Contains(t, w.Body.String(), `"signDate":"2026-09-11"`)
@@ -438,11 +440,12 @@ func TestGetDormSignRecordsUpstreamFail(t *testing.T) {
 			return 0, errors.New("upstream down")
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}}
+	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
 	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
 
 	c, w := newGin(t, http.MethodGet, "/dorm/sign-records", "", nil)
 	setUserID(c, "u1")
+	setSystemCreds(c, dormTestCreds)
 	h.GetDormSignRecords(c)
 	assertErr(t, w, http.StatusInternalServerError, apperror.ErrCodeUpstreamError)
 }
@@ -471,11 +474,12 @@ func TestGetDormSignStatusSuccess(t *testing.T) {
 			return 200, nil
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}}
+	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
 	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
 
 	c, w := newGin(t, http.MethodGet, "/dorm/sign-status", "", nil)
 	setUserID(c, "u1")
+	setSystemCreds(c, dormTestCreds)
 	h.GetDormSignStatus(c)
 	assertSuccess(t, w)
 	assert.Contains(t, w.Body.String(), `"signStatusName":"未签"`)
@@ -490,11 +494,12 @@ func TestGetDormSignStatusUpstreamFail(t *testing.T) {
 			return 0, errors.New("upstream down")
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}}
+	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
 	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
 
 	c, w := newGin(t, http.MethodGet, "/dorm/sign-status", "", nil)
 	setUserID(c, "u1")
+	setSystemCreds(c, dormTestCreds)
 	h.GetDormSignStatus(c)
 	assertErr(t, w, http.StatusInternalServerError, apperror.ErrCodeUpstreamError)
 }
@@ -524,11 +529,12 @@ func TestDoDormSignSuccess(t *testing.T) {
 			return 200, nil
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}}
+	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
 	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
 
 	c, w := newGin(t, http.MethodPost, "/dorm/sign", "", nil)
 	setUserID(c, "u1")
+	setSystemCreds(c, dormTestCreds)
 	h.DoDormSign(c)
 	assertSuccess(t, w)
 }
@@ -546,11 +552,12 @@ func TestDoDormSignFail(t *testing.T) {
 			return 200, nil
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}}
+	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
 	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
 
 	c, w := newGin(t, http.MethodPost, "/dorm/sign", "", nil)
 	setUserID(c, "u1")
+	setSystemCreds(c, dormTestCreds)
 	h.DoDormSign(c)
 	assertErr(t, w, http.StatusInternalServerError, apperror.ErrCodeUpstreamError)
 }

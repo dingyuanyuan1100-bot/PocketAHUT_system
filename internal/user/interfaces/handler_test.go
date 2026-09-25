@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"github.com/domye/campus/pkg/dbutil"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,12 +16,14 @@ import (
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/mail"
 	"github.com/domye/campus/internal/shared/oplog"
+	"github.com/domye/campus/internal/user/domain"
 	userApp "github.com/domye/campus/internal/user/application"
 	"github.com/domye/campus/middleware"
-	"github.com/domye/campus/pkg/dbutil"
+	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/crypto"
 	pkgmail "github.com/domye/campus/pkg/mail"
 	"github.com/domye/campus/pkg/password"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
+	
 	userDB "github.com/domye/campus/storage/database/user"
 	storageRedis "github.com/domye/campus/storage/redis"
 	mailStorage "github.com/domye/campus/storage/redis/mail"
@@ -33,6 +36,7 @@ import (
 // TestMain 初始化配置：RegisterRoutes 构造 Auth/限流中间件时依赖 config.GetConfig()。
 func TestMain(m *testing.M) {
 	config.SetForTesting(config.Config{})
+	crypto.InitKeyPair("")
 	m.Run()
 }
 
@@ -186,52 +190,6 @@ func (s *stubSessionRepo) DeleteExpiredUserSessions(ctx context.Context, before 
 
 var _ userDB.UserSessionRepoInterface = (*stubSessionRepo)(nil)
 
-// stubExtSysUserRepo 可编程行为的外部系统绑定仓储替身。
-type stubExtSysUserRepo struct {
-	onGetByUserID  func(ctx context.Context, userID, sysCode string) (*extSysUserDB.SysUser, error)
-	onDelete       func(ctx context.Context, userID, sysCode string) error
-	onListByUserID func(ctx context.Context, userID string) ([]extSysUserDB.SysUser, error)
-	onUpdateVpn    func(ctx context.Context, userID, sysCode string, enabled *bool) error
-}
-
-func (s *stubExtSysUserRepo) GetSysUserByUserID(ctx context.Context, userID, sysCode string) (*extSysUserDB.SysUser, error) {
-	if s.onGetByUserID != nil {
-		return s.onGetByUserID(ctx, userID, sysCode)
-	}
-	return nil, dbutil.ErrNotFound
-}
-
-func (s *stubExtSysUserRepo) DeleteSysUser(ctx context.Context, userID, sysCode string) error {
-	if s.onDelete != nil {
-		return s.onDelete(ctx, userID, sysCode)
-	}
-	return nil
-}
-
-func (s *stubExtSysUserRepo) ListSysUsersByUserID(ctx context.Context, userID string) ([]extSysUserDB.SysUser, error) {
-	if s.onListByUserID != nil {
-		return s.onListByUserID(ctx, userID)
-	}
-	return nil, nil
-}
-
-func (s *stubExtSysUserRepo) UpsertSysUser(context.Context, string, string, string, string) error {
-	return nil
-}
-
-func (s *stubExtSysUserRepo) GetSysUserByUsername(context.Context, string, string) (*extSysUserDB.SysUser, error) {
-	return nil, nil
-}
-
-func (s *stubExtSysUserRepo) UpdateVpnEnabled(ctx context.Context, userID, sysCode string, enabled *bool) error {
-	if s.onUpdateVpn != nil {
-		return s.onUpdateVpn(ctx, userID, sysCode, enabled)
-	}
-	return nil
-}
-
-var _ extSysUserDB.ExtUserRepoInterface = (*stubExtSysUserRepo)(nil)
-
 // stubMailGateway 不真正发信的邮件网关替身。
 type stubMailGateway struct{}
 
@@ -264,23 +222,21 @@ func storeEmailCode(t *testing.T, cacheRepo mailStorage.CacheRepoInterface, emai
 }
 
 // newTestHandler 构造被测 Handler/SysBindHandler 及可编程替身，返回替身供各用例注入行为。
-func newTestHandler(t *testing.T) (*Handler, *SysBindHandler, *stubUserRepo, *stubSessionRepo, *stubExtSysUserRepo, *mail.Service, mailStorage.CacheRepoInterface) {
+func newTestHandler(t *testing.T) (*Handler, *stubUserRepo, *stubSessionRepo, *mail.Service, mailStorage.CacheRepoInterface) {
 	t.Helper()
 	mailSvc, cacheRepo := newMailService(t)
 	userRepo := &stubUserRepo{}
 	sessionRepo := &stubSessionRepo{}
-	extRepo := &stubExtSysUserRepo{}
-	svc := userApp.NewService(userApp.ServiceDeps{Recorder: &stubRecorder{}, MailSvc: mailSvc, UserRepo: userRepo, UserSessionRepo: sessionRepo, ExtSysUserRepo: extRepo, JWTSecret: "test-secret"})
-	handler := NewHandler(svc, mailSvc)
-	sysBindH := NewSysBindHandler(svc, userApp.NewBindCoordinator(svc, nil))
-	return handler, sysBindH, userRepo, sessionRepo, extRepo, mailSvc, cacheRepo
+	svc := userApp.NewService(userApp.ServiceDeps{Recorder: &stubRecorder{}, MailSvc: mailSvc, UserRepo: userRepo, UserSessionRepo: sessionRepo, JWTSecret: "test-secret"})
+	handler := NewHandler(svc, mailSvc, nil)
+	return handler, userRepo, sessionRepo, mailSvc, cacheRepo
 }
 
 // newHandlerNoMail 构造 mailSvc 为 nil 的 Handler（覆盖 handler 自身空依赖守卫分支）。
 func newHandlerNoMail(t *testing.T) *Handler {
 	t.Helper()
-	svc := userApp.NewService(userApp.ServiceDeps{Recorder: &stubRecorder{}, UserRepo: &stubUserRepo{}, UserSessionRepo: &stubSessionRepo{}, ExtSysUserRepo: &stubExtSysUserRepo{}, JWTSecret: "test-secret"})
-	return NewHandler(svc, nil)
+	svc := userApp.NewService(userApp.ServiceDeps{Recorder: &stubRecorder{}, UserRepo: &stubUserRepo{}, UserSessionRepo: &stubSessionRepo{}, JWTSecret: "test-secret"})
+	return NewHandler(svc, nil, nil)
 }
 
 // ---------- 测试辅助 ----------
@@ -324,14 +280,13 @@ func doPerform(h func(c *gin.Context), method, target string, body io.Reader, us
 func TestRegisterRoutes_UserPaths(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	handler, sysBindH, _, _, _, _, _ := newTestHandler(t)
-	RegisterRoutes(handler, sysBindH)(r)
+	handler, _, _, _, _ := newTestHandler(t)
+	RegisterRoutes(handler)(r)
 
 	want := []string{
 		"/user/register", "/user/login", "/user/token/refresh", "/user/logout",
 		"/user/wechat/login", "/user/email/login",
 		"/user/info", "/user/profile", "/user/password", "/user/wechat/bind", "/user/email/bind",
-		"/user/sys/bind", "/user/sys/list", "/user/sys/status", "/user/sys/unbind", "/user/sys/vpn",
 		"/auth/password/reset/send-code", "/auth/password/reset",
 		"/auth/email-verification-codes", "/user/email-verification-codes",
 	}
@@ -348,9 +303,9 @@ func TestRegisterRoutes_UserPaths(t *testing.T) {
 // ---------- 邮箱验证码登录 ----------
 
 func TestEmailLogin_Success(t *testing.T) {
-	h, _, userRepo, _, _, _, cacheRepo := newTestHandler(t)
+	h, userRepoStub, _, _, cacheRepo := newTestHandler(t)
 	storeEmailCode(t, cacheRepo, "a@b.com", "123456")
-	userRepo.onGetUserByEmail = func(context.Context, string) (*userDB.User, error) {
+	userRepoStub.onGetUserByEmail = func(context.Context, string) (*userDB.User, error) {
 		return &userDB.User{ID: 1, Username: "alice", Email: strPtr("a@b.com")}, nil
 	}
 
@@ -362,7 +317,7 @@ func TestEmailLogin_Success(t *testing.T) {
 }
 
 func TestEmailLogin_BadCode(t *testing.T) {
-	h, _, _, _, _, _, _ := newTestHandler(t)
+	h, _, _, _, _ := newTestHandler(t)
 
 	w, resp := perform(h.EmailLogin, http.MethodPost, "/user/email/login",
 		strings.NewReader(`{"email":"a@b.com","verify_code":"000000"}`))
@@ -372,7 +327,7 @@ func TestEmailLogin_BadCode(t *testing.T) {
 }
 
 func TestEmailLogin_InvalidBody(t *testing.T) {
-	h, _, _, _, _, _, _ := newTestHandler(t)
+	h, _, _, _, _ := newTestHandler(t)
 
 	w, resp := perform(h.EmailLogin, http.MethodPost, "/user/email/login",
 		strings.NewReader(`{invalid`))
@@ -383,9 +338,9 @@ func TestEmailLogin_InvalidBody(t *testing.T) {
 // ---------- 注册 ----------
 
 func TestRegister_Success(t *testing.T) {
-	h, _, userRepo, _, _, _, cacheRepo := newTestHandler(t)
+	h, userRepoStub, _, _, cacheRepo := newTestHandler(t)
 	storeEmailCode(t, cacheRepo, "a@b.com", "123456")
-	userRepo.onCreateUser = func(_ context.Context, user *userDB.User) error {
+	userRepoStub.onCreateUser = func(_ context.Context, user *userDB.User) error {
 		user.ID = 1
 		return nil
 	}
@@ -398,7 +353,7 @@ func TestRegister_Success(t *testing.T) {
 }
 
 func TestRegister_BadCode(t *testing.T) {
-	h, _, _, _, _, _, _ := newTestHandler(t)
+	h, _, _, _, _ := newTestHandler(t)
 
 	w, resp := perform(h.Register, http.MethodPost, "/user/register",
 		strings.NewReader(`{"username":"alice","password":"secret123","email":"a@b.com","verify_code":"000000"}`))
@@ -409,10 +364,10 @@ func TestRegister_BadCode(t *testing.T) {
 // ---------- 密码登录 ----------
 
 func TestLogin_Success(t *testing.T) {
-	h, _, userRepo, _, _, _, _ := newTestHandler(t)
+	h, userRepoStub, _, _, _ := newTestHandler(t)
 	hash, err := password.HashPassword("secret123")
 	require.NoError(t, err)
-	userRepo.onGetUserByUsername = func(context.Context, string) (*userDB.User, error) {
+	userRepoStub.onGetUserByUsername = func(context.Context, string) (*userDB.User, error) {
 		return &userDB.User{ID: 1, Username: "alice", Password: &hash}, nil
 	}
 
@@ -424,10 +379,10 @@ func TestLogin_Success(t *testing.T) {
 }
 
 func TestLogin_WrongPassword(t *testing.T) {
-	h, _, userRepo, _, _, _, _ := newTestHandler(t)
+	h, userRepoStub, _, _, _ := newTestHandler(t)
 	hash, err := password.HashPassword("secret123")
 	require.NoError(t, err)
-	userRepo.onGetUserByUsername = func(context.Context, string) (*userDB.User, error) {
+	userRepoStub.onGetUserByUsername = func(context.Context, string) (*userDB.User, error) {
 		return &userDB.User{ID: 1, Username: "alice", Password: &hash}, nil
 	}
 
@@ -441,11 +396,11 @@ func TestLogin_WrongPassword(t *testing.T) {
 // ---------- 刷新令牌 ----------
 
 func TestRefreshToken_Success(t *testing.T) {
-	h, _, userRepo, sessionRepo, _, _, _ := newTestHandler(t)
+	h, userRepoStub, sessionRepo, _, _ := newTestHandler(t)
 	sessionRepo.onGetSessionByHash = func(context.Context, string) (*userDB.UserSession, error) {
 		return &userDB.UserSession{ID: 1, UserID: 1, ExpiresAt: time.Now().Add(time.Hour)}, nil
 	}
-	userRepo.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
+	userRepoStub.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
 		return &userDB.User{ID: 1, Username: "alice"}, nil
 	}
 	sessionRepo.onRotateSession = func(context.Context, int, string, string, time.Time, time.Time) error {
@@ -460,7 +415,7 @@ func TestRefreshToken_Success(t *testing.T) {
 }
 
 func TestRefreshToken_InvalidToken(t *testing.T) {
-	h, _, _, sessionRepo, _, _, _ := newTestHandler(t)
+	h, _, sessionRepo, _, _ := newTestHandler(t)
 	sessionRepo.onGetSessionByHash = func(context.Context, string) (*userDB.UserSession, error) {
 		return nil, dbutil.ErrNotFound
 	}
@@ -474,7 +429,7 @@ func TestRefreshToken_InvalidToken(t *testing.T) {
 // ---------- 退出登录 ----------
 
 func TestLogout_Success(t *testing.T) {
-	h, _, _, _, _, _, _ := newTestHandler(t)
+	h, _, _, _, _ := newTestHandler(t)
 
 	w, resp := perform(h.Logout, http.MethodPost, "/user/logout", nil)
 	require.Equal(t, http.StatusOK, w.Code)
@@ -482,7 +437,7 @@ func TestLogout_Success(t *testing.T) {
 }
 
 func TestLogout_RevokeError(t *testing.T) {
-	h, _, _, sessionRepo, _, _, _ := newTestHandler(t)
+	h, _, sessionRepo, _, _ := newTestHandler(t)
 	sessionRepo.onRevokeByHash = func(context.Context, string, time.Time) error {
 		return errors.New("revoke failed")
 	}
@@ -496,7 +451,7 @@ func TestLogout_RevokeError(t *testing.T) {
 // ---------- 绑定邮箱 ----------
 
 func TestBindEmail_Success(t *testing.T) {
-	h, _, _, _, _, _, cacheRepo := newTestHandler(t)
+	h, _, _, _, cacheRepo := newTestHandler(t)
 	storeEmailCode(t, cacheRepo, "a@b.com", "123456")
 
 	w, resp := perform(h.BindEmail, http.MethodPost, "/user/email/bind",
@@ -506,7 +461,7 @@ func TestBindEmail_Success(t *testing.T) {
 }
 
 func TestBindEmail_Unauthorized(t *testing.T) {
-	h, _, _, _, _, _, _ := newTestHandler(t)
+	h, _, _, _, _ := newTestHandler(t)
 
 	w, resp := performNoAuth(h.BindEmail, http.MethodPost, "/user/email/bind",
 		strings.NewReader(`{"email":"a@b.com","verify_code":"123456"}`))
@@ -515,7 +470,7 @@ func TestBindEmail_Unauthorized(t *testing.T) {
 }
 
 func TestBindEmail_BadCode(t *testing.T) {
-	h, _, _, _, _, _, _ := newTestHandler(t)
+	h, _, _, _, _ := newTestHandler(t)
 
 	w, resp := perform(h.BindEmail, http.MethodPost, "/user/email/bind",
 		strings.NewReader(`{"email":"a@b.com","verify_code":"000000"}`))
@@ -529,7 +484,7 @@ func TestBindEmail_BadCode(t *testing.T) {
 // 仅测 handler 可独立守卫的分支（未登录 401 / mailSvc 未初始化 500）。
 
 func TestSendCode_Unauthorized(t *testing.T) {
-	h, _, _, _, _, _, _ := newTestHandler(t)
+	h, _, _, _, _ := newTestHandler(t)
 
 	w, resp := performNoAuth(h.SendCode, http.MethodPost, "/user/email-verification-codes", nil)
 	require.Equal(t, http.StatusUnauthorized, w.Code)
@@ -547,7 +502,7 @@ func TestSendCode_MailSvcNil(t *testing.T) {
 // ---------- 向指定邮箱发送验证码 ----------
 
 func TestSendCodeToEmail_Success(t *testing.T) {
-	h, _, _, _, _, _, _ := newTestHandler(t)
+	h, _, _, _, _ := newTestHandler(t)
 
 	w, resp := perform(h.SendCodeToEmail, http.MethodPost, "/auth/email-verification-codes",
 		strings.NewReader(`{"email":"a@b.com"}`))
@@ -556,7 +511,7 @@ func TestSendCodeToEmail_Success(t *testing.T) {
 }
 
 func TestSendCodeToEmail_RateLimited(t *testing.T) {
-	h, _, _, _, _, _, _ := newTestHandler(t)
+	h, _, _, _, _ := newTestHandler(t)
 	body := `{"email":"a@b.com"}`
 
 	// 第一次发送成功，60s 内第二次触发限流 → 429 SEND_TOO_FREQUENT。
@@ -567,7 +522,7 @@ func TestSendCodeToEmail_RateLimited(t *testing.T) {
 }
 
 func TestSendCodeToEmail_EmptyEmail(t *testing.T) {
-	h, _, _, _, _, _, _ := newTestHandler(t)
+	h, _, _, _, _ := newTestHandler(t)
 
 	// 空邮箱在 BindJSON 阶段被 binding:required,email 拦截 → 400 INVALID_PARAM。
 	w, resp := perform(h.SendCodeToEmail, http.MethodPost, "/auth/email-verification-codes",
@@ -588,7 +543,7 @@ func TestSendCodeToEmail_MailSvcNil(t *testing.T) {
 // ---------- 忘记密码-发送验证码 ----------
 
 func TestForgotPasswordSendCode_Success(t *testing.T) {
-	h, _, _, _, _, _, _ := newTestHandler(t)
+	h, _, _, _, _ := newTestHandler(t)
 
 	w, resp := perform(h.ForgotPasswordSendCode, http.MethodPost, "/auth/password/reset/send-code",
 		strings.NewReader(`{"email":"a@b.com"}`))
@@ -597,8 +552,8 @@ func TestForgotPasswordSendCode_Success(t *testing.T) {
 }
 
 func TestForgotPasswordSendCode_RateLimited(t *testing.T) {
-	h, _, userRepo, _, _, _, _ := newTestHandler(t)
-	userRepo.onGetUserByEmail = func(context.Context, string) (*userDB.User, error) {
+	h, userRepoStub, _, _, _ := newTestHandler(t)
+	userRepoStub.onGetUserByEmail = func(context.Context, string) (*userDB.User, error) {
 		return &userDB.User{ID: 1, Username: "alice"}, nil
 	}
 	body := `{"email":"a@b.com"}`
@@ -612,9 +567,9 @@ func TestForgotPasswordSendCode_RateLimited(t *testing.T) {
 // ---------- 忘记密码-重置 ----------
 
 func TestForgotPasswordReset_Success(t *testing.T) {
-	h, _, userRepo, _, _, _, cacheRepo := newTestHandler(t)
+	h, userRepoStub, _, _, cacheRepo := newTestHandler(t)
 	storeEmailCode(t, cacheRepo, "a@b.com", "123456")
-	userRepo.onGetUserByEmail = func(context.Context, string) (*userDB.User, error) {
+	userRepoStub.onGetUserByEmail = func(context.Context, string) (*userDB.User, error) {
 		return &userDB.User{ID: 1, Username: "alice"}, nil
 	}
 
@@ -625,7 +580,7 @@ func TestForgotPasswordReset_Success(t *testing.T) {
 }
 
 func TestForgotPasswordReset_BadCode(t *testing.T) {
-	h, _, _, _, _, _, _ := newTestHandler(t)
+	h, _, _, _, _ := newTestHandler(t)
 
 	w, resp := perform(h.ForgotPasswordReset, http.MethodPost, "/auth/password/reset",
 		strings.NewReader(`{"email":"a@b.com","verify_code":"000000","new_password":"newpass123"}`))
@@ -639,7 +594,7 @@ func TestForgotPasswordReset_BadCode(t *testing.T) {
 // 测试环境未初始化微信配置时同步返回错误，按 R3.1 降级：仅测错误映射。
 
 func TestWeChatLogin_ConfigMissing(t *testing.T) {
-	h, _, _, _, _, _, _ := newTestHandler(t)
+	h, _, _, _, _ := newTestHandler(t)
 
 	w, resp := perform(h.WeChatLogin, http.MethodPost, "/user/wechat/login",
 		strings.NewReader(`{"code":"wx-code"}`))
@@ -648,7 +603,7 @@ func TestWeChatLogin_ConfigMissing(t *testing.T) {
 }
 
 func TestWeChatBind_Unauthorized(t *testing.T) {
-	h, _, _, _, _, _, _ := newTestHandler(t)
+	h, _, _, _, _ := newTestHandler(t)
 
 	w, resp := performNoAuth(h.WeChatBind, http.MethodPost, "/user/wechat/bind",
 		strings.NewReader(`{"code":"wx-code"}`))
@@ -657,7 +612,7 @@ func TestWeChatBind_Unauthorized(t *testing.T) {
 }
 
 func TestWeChatBind_ConfigMissing(t *testing.T) {
-	h, _, _, _, _, _, _ := newTestHandler(t)
+	h, _, _, _, _ := newTestHandler(t)
 
 	w, resp := perform(h.WeChatBind, http.MethodPost, "/user/wechat/bind",
 		strings.NewReader(`{"code":"wx-code"}`))
@@ -668,8 +623,8 @@ func TestWeChatBind_ConfigMissing(t *testing.T) {
 // ---------- 用户信息 ----------
 
 func TestGetUserInfo_Success(t *testing.T) {
-	h, _, userRepo, _, _, _, _ := newTestHandler(t)
-	userRepo.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
+	h, userRepoStub, _, _, _ := newTestHandler(t)
+	userRepoStub.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
 		return &userDB.User{ID: 1, Username: "alice", Email: strPtr("a@b.com")}, nil
 	}
 
@@ -680,7 +635,7 @@ func TestGetUserInfo_Success(t *testing.T) {
 }
 
 func TestGetUserInfo_Unauthorized(t *testing.T) {
-	h, _, _, _, _, _, _ := newTestHandler(t)
+	h, _, _, _, _ := newTestHandler(t)
 
 	w, resp := performNoAuth(h.GetUserInfo, http.MethodGet, "/user/info", nil)
 	require.Equal(t, http.StatusUnauthorized, w.Code)
@@ -688,8 +643,8 @@ func TestGetUserInfo_Unauthorized(t *testing.T) {
 }
 
 func TestGetUserInfo_DBError(t *testing.T) {
-	h, _, userRepo, _, _, _, _ := newTestHandler(t)
-	userRepo.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
+	h, userRepoStub, _, _, _ := newTestHandler(t)
+	userRepoStub.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
 		return nil, errors.New("db down")
 	}
 
@@ -701,8 +656,8 @@ func TestGetUserInfo_DBError(t *testing.T) {
 // ---------- 更新资料 ----------
 
 func TestUpdateProfile_Success(t *testing.T) {
-	h, _, userRepo, _, _, _, _ := newTestHandler(t)
-	userRepo.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
+	h, userRepoStub, _, _, _ := newTestHandler(t)
+	userRepoStub.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
 		return &userDB.User{ID: 1, Username: "alice"}, nil
 	}
 
@@ -713,8 +668,8 @@ func TestUpdateProfile_Success(t *testing.T) {
 }
 
 func TestUpdateProfile_UsernameTaken(t *testing.T) {
-	h, _, userRepo, _, _, _, _ := newTestHandler(t)
-	userRepo.onUpdateProfile = func(context.Context, int, map[string]any) error {
+	h, userRepoStub, _, _, _ := newTestHandler(t)
+	userRepoStub.onUpdateProfile = func(context.Context, int, map[string]any) error {
 		return errors.New("duplicate key value violates unique constraint")
 	}
 
@@ -725,7 +680,7 @@ func TestUpdateProfile_UsernameTaken(t *testing.T) {
 }
 
 func TestUpdateProfile_Unauthorized(t *testing.T) {
-	h, _, _, _, _, _, _ := newTestHandler(t)
+	h, _, _, _, _ := newTestHandler(t)
 
 	w, resp := performNoAuth(h.UpdateProfile, http.MethodPut, "/user/profile",
 		strings.NewReader(`{"qq_number":"12345"}`))
@@ -736,9 +691,9 @@ func TestUpdateProfile_Unauthorized(t *testing.T) {
 // ---------- 修改密码 ----------
 
 func TestChangePassword_Success(t *testing.T) {
-	h, _, userRepo, _, _, _, _ := newTestHandler(t)
+	h, userRepoStub, _, _, _ := newTestHandler(t)
 	// 微信用户首次设置密码：无旧密码校验。
-	userRepo.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
+	userRepoStub.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
 		return &userDB.User{ID: 1, Username: "alice", Password: nil}, nil
 	}
 
@@ -749,10 +704,10 @@ func TestChangePassword_Success(t *testing.T) {
 }
 
 func TestChangePassword_WrongOldPassword(t *testing.T) {
-	h, _, userRepo, _, _, _, _ := newTestHandler(t)
+	h, userRepoStub, _, _, _ := newTestHandler(t)
 	hash, err := password.HashPassword("oldpass123")
 	require.NoError(t, err)
-	userRepo.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
+	userRepoStub.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
 		return &userDB.User{ID: 1, Username: "alice", Password: &hash}, nil
 	}
 
@@ -763,10 +718,10 @@ func TestChangePassword_WrongOldPassword(t *testing.T) {
 }
 
 func TestChangePassword_MissingOldPassword(t *testing.T) {
-	h, _, userRepo, _, _, _, _ := newTestHandler(t)
+	h, userRepoStub, _, _, _ := newTestHandler(t)
 	hash, err := password.HashPassword("oldpass123")
 	require.NoError(t, err)
-	userRepo.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
+	userRepoStub.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
 		return &userDB.User{ID: 1, Username: "alice", Password: &hash}, nil
 	}
 
@@ -777,8 +732,8 @@ func TestChangePassword_MissingOldPassword(t *testing.T) {
 }
 
 func TestChangePassword_UserNotFound(t *testing.T) {
-	h, _, userRepo, _, _, _, _ := newTestHandler(t)
-	userRepo.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
+	h, userRepoStub, _, _, _ := newTestHandler(t)
+	userRepoStub.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
 		return nil, dbutil.ErrNotFound
 	}
 
@@ -789,11 +744,11 @@ func TestChangePassword_UserNotFound(t *testing.T) {
 }
 
 func TestChangePassword_DBErrorDoesNotLeakCause(t *testing.T) {
-	h, _, userRepo, _, _, _, _ := newTestHandler(t)
-	userRepo.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
+	h, userRepoStub, _, _, _ := newTestHandler(t)
+	userRepoStub.onGetUserByID = func(context.Context, string) (*userDB.User, error) {
 		return &userDB.User{ID: 1, Username: "alice", Password: nil}, nil
 	}
-	userRepo.onUpdatePassword = func(context.Context, int, string) error {
+	userRepoStub.onUpdatePassword = func(context.Context, int, string) error {
 		return errors.New("db down: internal-dsn-detail")
 	}
 
@@ -806,7 +761,7 @@ func TestChangePassword_DBErrorDoesNotLeakCause(t *testing.T) {
 }
 
 func TestChangePassword_Unauthorized(t *testing.T) {
-	h, _, _, _, _, _, _ := newTestHandler(t)
+	h, _, _, _, _ := newTestHandler(t)
 
 	w, resp := performNoAuth(h.ChangePassword, http.MethodPut, "/user/password",
 		strings.NewReader(`{"new_password":"newpass123"}`))
@@ -816,162 +771,102 @@ func TestChangePassword_Unauthorized(t *testing.T) {
 
 // ---------- 系统绑定 ----------
 
-// SysBind 成功路径依赖真实下游服务（dorm/jwxt/vpncas/chaoxing），interfaces 包不可构造，
-// 按 R3.1 降级：仅测参数校验与错误映射分支。
+// stubSystemBinder 可编程的 SystemBinder 替身。
+type stubSystemBinder struct {
+	onBind func(ctx context.Context, userID, account, password string) (any, *apperror.AppError)
+}
 
-func TestSysBind_InvalidJSON(t *testing.T) {
-	_, sysBindH, _, _, _, _, _ := newTestHandler(t)
+func (s *stubSystemBinder) Bind(ctx context.Context, userID, account, password string) (any, *apperror.AppError) {
+	if s.onBind != nil {
+		return s.onBind(ctx, userID, account, password)
+	}
+	return nil, nil
+}
 
-	w, resp := perform(sysBindH.SysBind, http.MethodPost, "/user/sys/bind", strings.NewReader(`{invalid`))
+func TestSysBind_Success(t *testing.T) {
+	// 准备：加密 payload
+	kp := crypto.GetKeyPair()
+	payload := `{"account":"user1","password":"pass1"}`
+	enc, err := kp.Encrypt(payload)
+	require.NoError(t, err)
+
+	// 构造 stub binder
+	binder := &stubSystemBinder{
+		onBind: func(ctx context.Context, userID, account, password string) (any, *apperror.AppError) {
+			assert.Equal(t, "1", userID)
+			assert.Equal(t, "user1", account)
+			assert.Equal(t, "pass1", password)
+			return map[string]string{"message": "绑定成功"}, nil
+		},
+	}
+	h, _, _, _, _ := newTestHandlerWithBinders(t, map[string]domain.SystemBinder{"jwxt": binder})
+
+	w, resp := perform(h.SysBind, http.MethodPost, "/user/sys/bind",
+		strings.NewReader(`{"sys_code":"jwxt","payload":"`+enc+`"}`))
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, 200, resp.Code)
+}
+
+func TestSysBind_InvalidPayload(t *testing.T) {
+	h, _, _, _, _ := newTestHandlerWithBinders(t, nil)
+
+	w, resp := perform(h.SysBind, http.MethodPost, "/user/sys/bind",
+		strings.NewReader(`{"sys_code":"jwxt","payload":"invalid"}`))
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	require.Equal(t, "INVALID_PARAM", resp.ErrorCode)
 }
 
-func TestSysBind_UnknownSysCode(t *testing.T) {
-	_, sysBindH, _, _, _, _, _ := newTestHandler(t)
+func TestSysBind_UnsupportedSystem(t *testing.T) {
+	kp := crypto.GetKeyPair()
+	payload := `{"account":"user1","password":"pass1"}`
+	enc, err := kp.Encrypt(payload)
+	require.NoError(t, err)
 
-	w, resp := perform(sysBindH.SysBind, http.MethodPost, "/user/sys/bind",
-		strings.NewReader(`{"account":"a","password":"p","sys_code":"unknown"}`))
+	h, _, _, _, _ := newTestHandlerWithBinders(t, nil)
+
+	w, resp := perform(h.SysBind, http.MethodPost, "/user/sys/bind",
+		strings.NewReader(`{"sys_code":"unsupported","payload":"`+enc+`"}`))
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	require.Equal(t, "INVALID_PARAM", resp.ErrorCode)
 }
 
-func TestSysBind_UnregisteredSysCode(t *testing.T) {
-	// sysCode 未在注册表中 → 400 INVALID_PARAM。
-	_, sysBindH, _, _, _, _, _ := newTestHandler(t)
+func TestSysBind_Unauthorized(t *testing.T) {
+	h, _, _, _, _ := newTestHandlerWithBinders(t, nil)
 
-	w, resp := perform(sysBindH.SysBind, http.MethodPost, "/user/sys/bind",
-		strings.NewReader(`{"account":"a","password":"p","sys_code":"dorm"}`))
+	w, resp := performNoAuth(h.SysBind, http.MethodPost, "/user/sys/bind",
+		strings.NewReader(`{"sys_code":"jwxt","payload":"xxx"}`))
+	require.Equal(t, http.StatusUnauthorized, w.Code)
+	require.Equal(t, "UNAUTHORIZED", resp.ErrorCode)
+}
+
+func TestSysBind_BindFailed(t *testing.T) {
+	kp := crypto.GetKeyPair()
+	payload := `{"account":"user1","password":"pass1"}`
+	enc, err := kp.Encrypt(payload)
+	require.NoError(t, err)
+
+	binder := &stubSystemBinder{
+		onBind: func(ctx context.Context, userID, account, password string) (any, *apperror.AppError) {
+			return nil, apperror.NewAppError(apperror.ErrCodeBindFailed, "登录失败")
+		},
+	}
+	h, _, _, _, _ := newTestHandlerWithBinders(t, map[string]domain.SystemBinder{"jwxt": binder})
+
+	w, resp := perform(h.SysBind, http.MethodPost, "/user/sys/bind",
+		strings.NewReader(`{"sys_code":"jwxt","payload":"`+enc+`"}`))
 	require.Equal(t, http.StatusBadRequest, w.Code)
-	require.Equal(t, "INVALID_PARAM", resp.ErrorCode)
+	require.Equal(t, "BIND_FAILED", resp.ErrorCode)
 }
 
-// ---------- 系统列表 ----------
-
-func TestSysList_Success(t *testing.T) {
-	_, sysBindH, _, _, extRepo, _, _ := newTestHandler(t)
-	extRepo.onListByUserID = func(context.Context, string) ([]extSysUserDB.SysUser, error) {
-		return []extSysUserDB.SysUser{{UserID: "1", SysCode: "jwxt", Username: "20260001"}}, nil
-	}
-
-	w, resp := perform(sysBindH.SysList, http.MethodGet, "/user/sys/list", nil)
-	require.Equal(t, http.StatusOK, w.Code)
-	require.Equal(t, 200, resp.Code)
-	assert.Contains(t, string(resp.Data), "jwxt")
+func newTestHandlerWithBinders(t *testing.T, binders map[string]domain.SystemBinder) (*Handler, *stubUserRepo, *stubSessionRepo, *mail.Service, mailStorage.CacheRepoInterface) {
+	t.Helper()
+	mailSvc, cacheRepo := newMailService(t)
+	userRepo := &stubUserRepo{}
+	sessionRepo := &stubSessionRepo{}
+	svc := userApp.NewService(userApp.ServiceDeps{Recorder: &stubRecorder{}, MailSvc: mailSvc, UserRepo: userRepo, UserSessionRepo: sessionRepo, JWTSecret: "test-secret"})
+	handler := NewHandler(svc, mailSvc, binders)
+	return handler, userRepo, sessionRepo, mailSvc, cacheRepo
 }
 
-func TestSysList_Unauthorized(t *testing.T) {
-	_, sysBindH, _, _, _, _, _ := newTestHandler(t)
 
-	w, resp := performNoAuth(sysBindH.SysList, http.MethodGet, "/user/sys/list", nil)
-	require.Equal(t, http.StatusUnauthorized, w.Code)
-	require.Equal(t, "UNAUTHORIZED", resp.ErrorCode)
-}
-
-func TestSysList_DBError(t *testing.T) {
-	_, sysBindH, _, _, extRepo, _, _ := newTestHandler(t)
-	extRepo.onListByUserID = func(context.Context, string) ([]extSysUserDB.SysUser, error) {
-		return nil, errors.New("db down")
-	}
-
-	w, resp := perform(sysBindH.SysList, http.MethodGet, "/user/sys/list", nil)
-	require.Equal(t, http.StatusInternalServerError, w.Code)
-	require.Equal(t, "DB_ERROR", resp.ErrorCode)
-}
-
-// ---------- 系统状态 ----------
-
-func TestSysStatus_Bound(t *testing.T) {
-	_, sysBindH, _, _, extRepo, _, _ := newTestHandler(t)
-	extRepo.onGetByUserID = func(context.Context, string, string) (*extSysUserDB.SysUser, error) {
-		return &extSysUserDB.SysUser{UserID: "1", SysCode: "jwxt"}, nil
-	}
-
-	w, resp := perform(sysBindH.SysStatus, http.MethodGet, "/user/sys/status?sys_code=jwxt", nil)
-	require.Equal(t, http.StatusOK, w.Code)
-	require.Equal(t, 200, resp.Code)
-}
-
-func TestSysStatus_NotBound(t *testing.T) {
-	_, sysBindH, _, _, _, _, _ := newTestHandler(t)
-
-	w, resp := perform(sysBindH.SysStatus, http.MethodGet, "/user/sys/status?sys_code=jwxt", nil)
-	require.Equal(t, http.StatusBadRequest, w.Code)
-	require.Equal(t, "NOT_BOUND", resp.ErrorCode)
-}
-
-func TestSysStatus_Unauthorized(t *testing.T) {
-	_, sysBindH, _, _, _, _, _ := newTestHandler(t)
-
-	w, resp := performNoAuth(sysBindH.SysStatus, http.MethodGet, "/user/sys/status?sys_code=jwxt", nil)
-	require.Equal(t, http.StatusUnauthorized, w.Code)
-	require.Equal(t, "UNAUTHORIZED", resp.ErrorCode)
-}
-
-// ---------- 系统解绑 ----------
-
-func TestSysUnbind_Success(t *testing.T) {
-	_, sysBindH, _, _, _, _, _ := newTestHandler(t)
-
-	w, resp := perform(sysBindH.SysUnbind, http.MethodPost, "/user/sys/unbind",
-		strings.NewReader(`{"sys_code":"jwxt"}`))
-	require.Equal(t, http.StatusOK, w.Code)
-	require.Equal(t, 200, resp.Code)
-}
-
-func TestSysUnbind_DeleteError(t *testing.T) {
-	_, sysBindH, _, _, extRepo, _, _ := newTestHandler(t)
-	extRepo.onDelete = func(context.Context, string, string) error {
-		return errors.New("delete failed")
-	}
-
-	w, resp := perform(sysBindH.SysUnbind, http.MethodPost, "/user/sys/unbind",
-		strings.NewReader(`{"sys_code":"jwxt"}`))
-	require.Equal(t, http.StatusInternalServerError, w.Code)
-	require.Equal(t, "DB_ERROR", resp.ErrorCode)
-}
-
-func TestSysUnbind_Unauthorized(t *testing.T) {
-	_, sysBindH, _, _, _, _, _ := newTestHandler(t)
-
-	w, resp := performNoAuth(sysBindH.SysUnbind, http.MethodPost, "/user/sys/unbind",
-		strings.NewReader(`{"sys_code":"jwxt"}`))
-	require.Equal(t, http.StatusUnauthorized, w.Code)
-	require.Equal(t, "UNAUTHORIZED", resp.ErrorCode)
-}
-
-// ---------- VPN 开关 ----------
-
-func TestSysVpnToggle_Success(t *testing.T) {
-	_, sysBindH, _, _, _, _, _ := newTestHandler(t)
-
-	w, resp := perform(sysBindH.SysVpnToggle, http.MethodPut, "/user/sys/vpn",
-		strings.NewReader(`{"enabled":true}`))
-	require.Equal(t, http.StatusOK, w.Code)
-	require.Equal(t, 200, resp.Code)
-	assert.Contains(t, string(resp.Data), "true")
-}
-
-func TestSysVpnToggle_UpdateError(t *testing.T) {
-	_, sysBindH, _, _, extRepo, _, _ := newTestHandler(t)
-	extRepo.onUpdateVpn = func(context.Context, string, string, *bool) error {
-		return errors.New("update failed")
-	}
-
-	w, resp := perform(sysBindH.SysVpnToggle, http.MethodPut, "/user/sys/vpn",
-		strings.NewReader(`{"enabled":true}`))
-	require.Equal(t, http.StatusInternalServerError, w.Code)
-	require.Equal(t, "DB_ERROR", resp.ErrorCode)
-}
-
-func TestSysVpnToggle_Unauthorized(t *testing.T) {
-	_, sysBindH, _, _, _, _, _ := newTestHandler(t)
-
-	w, resp := performNoAuth(sysBindH.SysVpnToggle, http.MethodPut, "/user/sys/vpn",
-		strings.NewReader(`{"enabled":true}`))
-	require.Equal(t, http.StatusUnauthorized, w.Code)
-	require.Equal(t, "UNAUTHORIZED", resp.ErrorCode)
-}
-
-// strPtr 返回字符串指针。
 func strPtr(s string) *string { return &s }

@@ -16,7 +16,7 @@ import (
 	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/operationoutcome"
 	dormDB "github.com/domye/campus/storage/database/dorm"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
+	
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -31,13 +31,6 @@ func TestMain(m *testing.M) {
 	m.Run()
 }
 
-// encryptPwd 用真实加密实现生成密文，保证解密路径真实可达。
-func encryptPwd(t *testing.T, plain string) string {
-	t.Helper()
-	enc, err := credential.EncryptSysPassword(plain)
-	require.NoError(t, err)
-	return enc
-}
 
 // ---------- 测试替身 ----------
 
@@ -104,33 +97,31 @@ var _ dormDB.DormRepoInterface = (*stubDormRepo)(nil)
 
 // stubExtSysUserRepo 可配置的外部系统绑定仓储替身（仅登记用到的两个方法，其余零值）。
 type stubExtSysUserRepo struct {
-	sysUser     *extSysUserDB.SysUser
+	sysUser     *credential.BindingInfo
 	getErr      error
 	upsertErr   error
 	upsertCalls atomic.Int64
 }
 
-func (s *stubExtSysUserRepo) GetSysUserByUserID(ctx context.Context, userID, sysCode string) (*extSysUserDB.SysUser, error) {
+func (s *stubExtSysUserRepo) GetSysUserByUserID(ctx context.Context, userID, sysCode string) (*credential.BindingInfo, error) {
 	return s.sysUser, s.getErr
 }
 func (s *stubExtSysUserRepo) DeleteSysUser(ctx context.Context, userID, sysCode string) error {
 	return nil
 }
-func (s *stubExtSysUserRepo) ListSysUsersByUserID(ctx context.Context, userID string) ([]extSysUserDB.SysUser, error) {
+func (s *stubExtSysUserRepo) ListSysUsersByUserID(ctx context.Context, userID string) ([]credential.BindingInfo, error) {
 	return nil, nil
 }
 func (s *stubExtSysUserRepo) UpsertSysUser(ctx context.Context, userID, sysCode, username, password string) error {
 	s.upsertCalls.Add(1)
 	return s.upsertErr
 }
-func (s *stubExtSysUserRepo) GetSysUserByUsername(ctx context.Context, username, sysCode string) (*extSysUserDB.SysUser, error) {
+func (s *stubExtSysUserRepo) GetSysUserByUsername(ctx context.Context, username, sysCode string) (*credential.BindingInfo, error) {
 	return nil, nil
 }
 func (s *stubExtSysUserRepo) UpdateVpnEnabled(ctx context.Context, userID, sysCode string, enabled *bool) error {
 	return nil
 }
-
-var _ extSysUserDB.ExtUserRepoInterface = (*stubExtSysUserRepo)(nil)
 
 // stubSysCredRepo 可配置的子系统凭证缓存仓储替身。
 type stubSysCredRepo struct {
@@ -165,10 +156,9 @@ func newTestService(t *testing.T) (*Service, *stubDormGateway, *stubRecorder, *s
 	gateway := &stubDormGateway{}
 	recorder := &stubRecorder{}
 	dormRepo := &stubDormRepo{}
-	extRepo := &stubExtSysUserRepo{}
 	sysCred := &stubSysCredRepo{}
-	svc := NewService(&config.Config{Dorm: config.DormConfig{TaskID: "task-1"}}, gateway, recorder, dormRepo, credential.NewResolver(extRepo), sysCred)
-	return svc, gateway, recorder, dormRepo, extRepo, sysCred
+	svc := NewService(&config.Config{Dorm: config.DormConfig{TaskID: "task-1"}}, gateway, recorder, dormRepo, sysCred)
+	return svc, gateway, recorder, dormRepo, nil, sysCred
 }
 
 // ---------- 基础信息 ----------
@@ -186,7 +176,7 @@ func TestGetBuildings(t *testing.T) {
 
 // TestBindDormSuccess 绑定成功：记录成功登录、保存绑定与凭证。
 func TestBindDormSuccess(t *testing.T) {
-	svc, gateway, recorder, _, extRepo, sysCred := newTestService(t)
+	svc, gateway, recorder, _, _, sysCred := newTestService(t)
 	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "refresh-tok", Username: "stu1", NickName: "nick"}
 
 	resp, appErr := svc.BindDorm(context.Background(), "u1", "2021001", "pwd123")
@@ -201,7 +191,7 @@ func TestBindDormSuccess(t *testing.T) {
 	require.NotNil(t, log)
 	assert.Equal(t, 1, log.Success)
 	assert.Equal(t, oplog.LoginTypeDorm, log.LoginType)
-	assert.Equal(t, int64(1), extRepo.upsertCalls.Load())
+	// 密码不再落库（凭证由前端设备持有）
 	assert.Equal(t, int64(1), sysCred.setCalls.Load())
 }
 
@@ -221,16 +211,15 @@ func TestBindDormLoginFail(t *testing.T) {
 	assert.Equal(t, "invalid credentials", log.FailReason)
 }
 
-// TestBindDormSaveCredFail 保存绑定信息失败返回 DB 错误。
+// TestBindDormSaveCredFail 密码不再落库，绑定不受 DB 影响。
 func TestBindDormSaveCredFail(t *testing.T) {
-	svc, gateway, _, _, extRepo, _ := newTestService(t)
+	svc, gateway, _, _, _, _ := newTestService(t)
 	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "t", Username: "u", NickName: "n"}
-	extRepo.upsertErr = errors.New("db down")
 
 	resp, appErr := svc.BindDorm(context.Background(), "u1", "2021001", "pwd123")
-	require.Nil(t, resp)
-	require.NotNil(t, appErr)
-	assert.Equal(t, apperror.ErrCodeDBError, appErr.Code)
+	require.Nil(t, appErr)
+	require.NotNil(t, resp)
+	assert.Equal(t, "dorm", resp.SysCode)
 }
 
 // TestBindDormRoomSuccess 绑定宿舍成功。
@@ -315,8 +304,7 @@ func TestDeleteDormBindingServiceError(t *testing.T) {
 
 // TestGetDormTaskInfoSuccess 查询任务信息：无缓存凭证时登录后查询。
 func TestGetDormTaskInfoSuccess(t *testing.T) {
-	svc, gateway, _, _, extRepo, sysCred := newTestService(t)
-	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
+	svc, gateway, _, _, _, sysCred := newTestService(t)
 	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "rt"}
 	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
 		if r, ok := result.(*dormTaskResponse); ok {
@@ -325,7 +313,7 @@ func TestGetDormTaskInfoSuccess(t *testing.T) {
 		return 200, nil
 	}
 
-	info, appErr := svc.GetDormTaskInfo(context.Background(), "u1")
+	info, appErr := svc.GetDormTaskInfo(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u",}}), "u1")
 	require.Nil(t, appErr)
 	require.NotNil(t, info)
 	assert.Equal(t, "room1", info.RoomID)
@@ -335,9 +323,9 @@ func TestGetDormTaskInfoSuccess(t *testing.T) {
 
 // TestGetDormTaskInfoNotBound 未绑定晚寝系统时返回未绑定错误。
 func TestGetDormTaskInfoNotBound(t *testing.T) {
-	svc, _, _, _, extRepo, _ := newTestService(t)
-	extRepo.getErr = dbutil.ErrNotFound
+	svc, _, _, _, _, _ := newTestService(t)
 
+	// 不注入凭证 → NOT_BOUND
 	info, appErr := svc.GetDormTaskInfo(context.Background(), "u1")
 	require.Nil(t, info)
 	require.NotNil(t, appErr)
@@ -346,14 +334,13 @@ func TestGetDormTaskInfoNotBound(t *testing.T) {
 
 // TestGetDormTaskInfoUpstreamFail 上游查询失败返回上游错误。
 func TestGetDormTaskInfoUpstreamFail(t *testing.T) {
-	svc, gateway, _, _, extRepo, _ := newTestService(t)
-	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
+	svc, gateway, _, _, _, _ := newTestService(t)
 	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "rt"}
 	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
 		return 0, errors.New("upstream down")
 	}
 
-	info, appErr := svc.GetDormTaskInfo(context.Background(), "u1")
+	info, appErr := svc.GetDormTaskInfo(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u",}}), "u1")
 	require.Nil(t, info)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
@@ -361,8 +348,7 @@ func TestGetDormTaskInfoUpstreamFail(t *testing.T) {
 
 // TestGetDormSignRecordsSuccess 查询签到记录：透传 taskId，返回日期与状态。
 func TestGetDormSignRecordsSuccess(t *testing.T) {
-	svc, gateway, _, _, extRepo, _ := newTestService(t)
-	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
+	svc, gateway, _, _, _, _ := newTestService(t)
 	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "rt"}
 	var gotParams map[string]string
 	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
@@ -375,7 +361,7 @@ func TestGetDormSignRecordsSuccess(t *testing.T) {
 		return 200, nil
 	}
 
-	records, appErr := svc.GetDormSignRecords(context.Background(), "u1")
+	records, appErr := svc.GetDormSignRecords(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u",}}), "u1")
 	require.Nil(t, appErr)
 	require.Len(t, records, 1)
 	assert.Equal(t, "task-1", gotParams["taskId"])
@@ -385,8 +371,7 @@ func TestGetDormSignRecordsSuccess(t *testing.T) {
 
 // TestGetDormSignStatusSuccess 查询当日签到状态：不传参（上游按登录身份解析任务与日期），仅返回状态文案。
 func TestGetDormSignStatusSuccess(t *testing.T) {
-	svc, gateway, _, _, extRepo, _ := newTestService(t)
-	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
+	svc, gateway, _, _, _, _ := newTestService(t)
 	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "rt"}
 	var gotParams map[string]string
 	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
@@ -398,7 +383,7 @@ func TestGetDormSignStatusSuccess(t *testing.T) {
 		return 200, nil
 	}
 
-	status, appErr := svc.GetDormSignStatus(context.Background(), "u1")
+	status, appErr := svc.GetDormSignStatus(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u",}}), "u1")
 	require.Nil(t, appErr)
 	require.NotNil(t, status)
 	assert.Equal(t, "未签", status.SignStatusName)
@@ -407,14 +392,13 @@ func TestGetDormSignStatusSuccess(t *testing.T) {
 
 // TestGetDormSignStatusUpstreamFail 上游查询失败返回上游错误。
 func TestGetDormSignStatusUpstreamFail(t *testing.T) {
-	svc, gateway, _, _, extRepo, _ := newTestService(t)
-	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
+	svc, gateway, _, _, _, _ := newTestService(t)
 	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "rt"}
 	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
 		return 0, errors.New("upstream down")
 	}
 
-	status, appErr := svc.GetDormSignStatus(context.Background(), "u1")
+	status, appErr := svc.GetDormSignStatus(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u",}}), "u1")
 	require.Nil(t, status)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
@@ -422,14 +406,13 @@ func TestGetDormSignStatusUpstreamFail(t *testing.T) {
 
 // TestGetDormSignRecordsUpstreamFail 上游查询失败返回上游错误。
 func TestGetDormSignRecordsUpstreamFail(t *testing.T) {
-	svc, gateway, _, _, extRepo, _ := newTestService(t)
-	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
+	svc, gateway, _, _, _, _ := newTestService(t)
 	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "rt"}
 	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
 		return 0, errors.New("upstream down")
 	}
 
-	records, appErr := svc.GetDormSignRecords(context.Background(), "u1")
+	records, appErr := svc.GetDormSignRecords(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u",}}), "u1")
 	require.Nil(t, records)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
@@ -437,8 +420,7 @@ func TestGetDormSignRecordsUpstreamFail(t *testing.T) {
 
 // TestDoDormSignSuccess 完整签到流程：任务信息 → API 日志 → 微信配置 → 签到，四次请求各登录一次。
 func TestDoDormSignSuccess(t *testing.T) {
-	svc, gateway, _, _, extRepo, sysCred := newTestService(t)
-	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
+	svc, gateway, _, _, _, sysCred := newTestService(t)
 	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "rt"}
 	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
 		switch r := result.(type) {
@@ -452,7 +434,7 @@ func TestDoDormSignSuccess(t *testing.T) {
 		return 200, nil
 	}
 
-	result, appErr := svc.DoDormSign(context.Background(), "u1")
+	result, appErr := svc.DoDormSign(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u",}}), "u1")
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
 	assert.True(t, result.Success)
@@ -464,8 +446,7 @@ func TestDoDormSignSuccess(t *testing.T) {
 
 // TestDoDormSignApiLogFail API 日志失败不阻断签到。
 func TestDoDormSignApiLogFail(t *testing.T) {
-	svc, gateway, _, _, extRepo, _ := newTestService(t)
-	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
+	svc, gateway, _, _, _, _ := newTestService(t)
 	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "rt"}
 	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
 		if result == nil { // sendDormAPILog 无 result，路径为 API 日志
@@ -480,7 +461,7 @@ func TestDoDormSignApiLogFail(t *testing.T) {
 		return 200, nil
 	}
 
-	result, appErr := svc.DoDormSign(context.Background(), "u1")
+	result, appErr := svc.DoDormSign(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u",}}), "u1")
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
 	assert.True(t, result.Success)
@@ -488,8 +469,7 @@ func TestDoDormSignApiLogFail(t *testing.T) {
 
 // TestDoDormSignWechatConfigFail 微信配置失败时中止签到。
 func TestDoDormSignWechatConfigFail(t *testing.T) {
-	svc, gateway, _, _, extRepo, _ := newTestService(t)
-	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
+	svc, gateway, _, _, _, _ := newTestService(t)
 	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "rt"}
 	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
 		if _, ok := result.(*dormWechatConfigResponse); ok {
@@ -501,7 +481,7 @@ func TestDoDormSignWechatConfigFail(t *testing.T) {
 		return 200, nil
 	}
 
-	result, appErr := svc.DoDormSign(context.Background(), "u1")
+	result, appErr := svc.DoDormSign(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u",}}), "u1")
 	require.Nil(t, result)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
@@ -509,8 +489,7 @@ func TestDoDormSignWechatConfigFail(t *testing.T) {
 
 // TestDoDormSignSignFail 签到 mutation dispatch 后失败返回 effect-unknown。
 func TestDoDormSignSignFail(t *testing.T) {
-	svc, gateway, _, _, extRepo, _ := newTestService(t)
-	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
+	svc, gateway, _, _, _, _ := newTestService(t)
 	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "rt"}
 	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
 		if _, ok := result.(*dormSignResponse); ok {
@@ -522,7 +501,7 @@ func TestDoDormSignSignFail(t *testing.T) {
 		return 200, nil
 	}
 
-	result, appErr := svc.DoDormSign(context.Background(), "u1")
+	result, appErr := svc.DoDormSign(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u",}}), "u1")
 	require.Nil(t, result)
 	require.NotNil(t, appErr)
 	assert.Contains(t, appErr.Message, "勿直接重复提交")
@@ -530,8 +509,7 @@ func TestDoDormSignSignFail(t *testing.T) {
 }
 
 func TestDormMutation401ThenReloginFailureIsNotEffectUnknown(t *testing.T) {
-	svc, gateway, _, _, extRepo, sysCred := newTestService(t)
-	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
+	svc, gateway, _, _, _, sysCred := newTestService(t)
 	sysCred.getFunc = func(context.Context, string, string) (*extSysUserCache.SysCredential, error) {
 		return &extSysUserCache.SysCredential{Token: `{"refresh_token":"cached"}`}, nil
 	}
@@ -540,7 +518,7 @@ func TestDormMutation401ThenReloginFailureIsNotEffectUnknown(t *testing.T) {
 	}
 	gateway.loginErr = errors.New("relogin unavailable")
 
-	err := svc.dormRequestWithOutcome(context.Background(), "u1", "POST", DormSignURL, nil, struct{}{}, &dormSignResponse{}, true)
+	err := svc.dormRequestWithOutcome(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "stu1",}}), "u1", "POST", DormSignURL, nil, struct{}{}, &dormSignResponse{}, true)
 
 	require.Error(t, err)
 	assert.False(t, operationoutcome.IsEffectUnknown(err), "401 proves first dispatch rejected; relogin fails before second dispatch")
@@ -551,8 +529,7 @@ func TestDormMutation401ThenReloginFailureIsNotEffectUnknown(t *testing.T) {
 
 // TestDormRequest401Retry 缓存 token 生效；401 时重新登录并使用新 token 重试一次。
 func TestDormRequest401Retry(t *testing.T) {
-	svc, gateway, _, _, extRepo, sysCred := newTestService(t)
-	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
+	svc, gateway, _, _, _, sysCred := newTestService(t)
 	sysCred.getFunc = func(ctx context.Context, userID, sysCode string) (*extSysUserCache.SysCredential, error) {
 		return &extSysUserCache.SysCredential{Token: `{"refresh_token":"cached"}`}, nil
 	}
@@ -568,7 +545,7 @@ func TestDormRequest401Retry(t *testing.T) {
 		return 200, nil
 	}
 
-	err := svc.dormRequest(context.Background(), "u1", "GET", "/path", nil, nil)
+	err := svc.dormRequest(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "stu1",}}), "u1", "GET", "/path", nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), gateway.loginCalls.Load())
 	assert.Equal(t, int64(2), gateway.doCalls.Load())
@@ -577,11 +554,10 @@ func TestDormRequest401Retry(t *testing.T) {
 
 // TestEnsureDormTokenLoginFail 无缓存凭证且登录失败时返回绑定错误。
 func TestEnsureDormTokenLoginFail(t *testing.T) {
-	svc, gateway, _, _, extRepo, _ := newTestService(t)
-	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
+	svc, gateway, _, _, _, _ := newTestService(t)
 	gateway.loginErr = errors.New("bad creds")
 
-	token, err := svc.ensureDormToken(context.Background(), "u1", false)
+	token, err := svc.ensureDormToken(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "u",}}), "u1", false)
 	require.Empty(t, token)
 	require.Error(t, err)
 	var appErr *apperror.AppError
@@ -592,15 +568,14 @@ func TestEnsureDormTokenLoginFail(t *testing.T) {
 // TestDormRequestTokenSetFail 写凭证缓存失败不影响请求（凭证仍从登录获取）。
 // CredentialManager 设计为缓存写入失败不阻塞请求，与 jwxt/chaoxing/electricity 一致。
 func TestDormRequestTokenSetFail(t *testing.T) {
-	svc, gateway, _, _, extRepo, sysCred := newTestService(t)
-	extRepo.sysUser = &extSysUserDB.SysUser{Username: "stu1", Password: encryptPwd(t, "pwd123")}
+	svc, gateway, _, _, _, sysCred := newTestService(t)
 	gateway.loginResp = &dormDomain.DormLoginResponse{RefreshToken: "rt"}
 	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
 		return 200, nil
 	}
 	sysCred.setErr = errors.New("redis down")
 
-	err := svc.dormRequest(context.Background(), "u1", "GET", "/path", nil, nil)
+	err := svc.dormRequest(credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{"dorm": {Account: "stu1",}}), "u1", "GET", "/path", nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), gateway.doCalls.Load())
 }
@@ -613,17 +588,21 @@ func TestGetTsMD5(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// TestGetDormTaskInfoCachedTokenDoesNotOutliveBinding 回归：解绑后旧 token 缓存不能继续授权新请求。
-func TestGetDormTaskInfoCachedTokenDoesNotOutliveBinding(t *testing.T) {
-	svc, gateway, _, _, extRepo, sysCred := newTestService(t)
-	extRepo.getErr = dbutil.ErrNotFound
+// TestGetDormTaskInfoCacheHitReusedWithoutContextCreds 缓存命中时直接复用，无需 context 凭证。
+// 解绑时由调用方清 Redis 缓存，防止旧 token 被复用。
+func TestGetDormTaskInfoCacheHitReusedWithoutContextCreds(t *testing.T) {
+	svc, gateway, _, _, _, sysCred := newTestService(t)
 	sysCred.getFunc = func(ctx context.Context, userID, sysCode string) (*extSysUserCache.SysCredential, error) {
 		return &extSysUserCache.SysCredential{Token: `{"refresh_token":"cached"}`}, nil
 	}
+	gateway.doFunc = func(ctx context.Context, token, method, path string, params map[string]string, body any, result any) (int, error) {
+		require.Equal(t, "cached", token)
+		return 200, nil
+	}
 
+	// 不注入凭证但有缓存 → 复用缓存
 	info, appErr := svc.GetDormTaskInfo(context.Background(), "u1")
-	require.Nil(t, info)
-	require.NotNil(t, appErr)
-	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
-	assert.Zero(t, gateway.doCalls.Load(), "绑定已删除时不应使用旧 token 请求上游")
+	require.NotNil(t, info)
+	require.Nil(t, appErr)
+	assert.Equal(t, int64(1), gateway.doCalls.Load())
 }

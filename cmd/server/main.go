@@ -22,6 +22,7 @@ import (
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/constants"
+	"github.com/domye/campus/pkg/crypto"
 	"github.com/domye/campus/pkg/gopool"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/response"
@@ -45,6 +46,10 @@ func main() {
 		return
 	}
 	cfg := config.GetConfig()
+
+	// 初始化 RSA 密钥对（用于子系统凭证非对称加密）
+	crypto.InitKeyPair(cfg.Auth.RSAPrivateKey)
+	logger.SysLog("RSA 密钥对已初始化")
 
 	logger.SysLog(constants.SystemName + " " + constants.AppVersion + " started")
 	applyGinMode(cfg)
@@ -197,6 +202,7 @@ func registerMiddleware(server *gin.Engine) {
 	server.Use(middleware.Gzip())
 	server.Use(middleware.RequestID())
 	server.Use(middleware.PoweredBy())
+	server.Use(middleware.SystemCredsMiddleware())
 	middleware.SetUpLogger(server)
 }
 

@@ -1,13 +1,13 @@
 package application
 
 import (
+	"github.com/domye/campus/pkg/dbutil"
 	"context"
 	"errors"
 	"testing"
 	"time"
 
 	canteenDB "github.com/domye/campus/storage/database/canteen"
-	"github.com/domye/campus/pkg/dbutil"
 	commentDB "github.com/domye/campus/storage/database/comment"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"

@@ -11,7 +11,7 @@ import (
 type Module struct{}
 
 func (m Module) Register(ctx *di.Context) []router.Registrant {
-	rt := dpaiInfra.NewVPNTransport(ctx.ClientFactory.SharedTransport(), ctx.VpnCasSvc, ctx.CredResolver)
+	rt := dpaiInfra.NewVPNTransport(ctx.ClientFactory.SharedTransport(), ctx.VpnCasSvc)
 	dc := dpaiInfra.NewAdapter(ctx.ClientFactory.SharedTransport(), rt, ctx.Config.Client.HTTPProxy, ctx.Config.Dpai.BaseURL, ctx.Config.Dpai.AccessToken, ctx.Config.Dpai.AppID)
 	svc := dpaiApp.NewService(dc, ctx.Repos.DpaiSession, ctx.Config.Dpai.SystemPrompt)
 	return []router.Registrant{

@@ -1,6 +1,7 @@
 package application
 
 import (
+	"github.com/domye/campus/pkg/dbutil"
 	"context"
 	"errors"
 	"strconv"
@@ -9,7 +10,6 @@ import (
 	"time"
 
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/dbutil"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"
 )

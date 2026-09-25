@@ -47,10 +47,9 @@ func loginDorm(ctx context.Context, gateway DormGateway, sysUserAccount, passwor
 }
 
 // NewService 创建宿舍领域服务
-func NewService(cfg *config.Config, gateway DormGateway, recorder oplog.Recorder, dormRepo dormDB.DormRepoInterface, credResolver *credential.Resolver, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
+func NewService(cfg *config.Config, gateway DormGateway, recorder oplog.Recorder, dormRepo dormDB.DormRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
 	// 凭证管理：token 为按 sysCode 存取的 refresh_token；登录仅在缓存 miss / force 时发生。
 	sys := credential.NewBoundSystem(credential.BoundSystemOptions{
-		Resolver:    credResolver,
 		Tokens:      extSysUserCache.TokenRepo{Inner: sysCredRepo},
 		SysCode:     extSysUserCache.DormSysCode,
 		NotBoundMsg: notBoundDorm,

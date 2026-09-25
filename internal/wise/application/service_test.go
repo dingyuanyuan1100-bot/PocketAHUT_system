@@ -14,14 +14,19 @@ import (
 	"github.com/domye/campus/internal/vpncas/cas"
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/operationoutcome"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
+	
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	wiseCache "github.com/domye/campus/storage/redis/wise"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+var wiseTestCreds = credential.SystemCredsMap{"vpncas": {Account: "vpn_u",}}
+
+func ctxWithCreds() context.Context {
+	return credential.WithSystemCredsMap(context.Background(), wiseTestCreds)
+}
 
 // TestMain 初始化配置：解密/加密子系统密码依赖 config.GetConfig()，未初始化会失败。
 func TestMain(m *testing.M) {
@@ -77,29 +82,6 @@ func (c *stubCASLoginer) LoginByCAS(ctx context.Context, username, password, ser
 }
 
 var _ cas.CASLoginer = (*stubCASLoginer)(nil)
-
-// stubExtUserRepo 外部系统用户仓库替身，仅使用 GetSysUserByUserID。
-type stubExtUserRepo struct {
-	user *extSysUserDB.SysUser
-	err  error
-}
-
-func (r *stubExtUserRepo) GetSysUserByUserID(context.Context, string, string) (*extSysUserDB.SysUser, error) {
-	return r.user, r.err
-}
-func (r *stubExtUserRepo) DeleteSysUser(context.Context, string, string) error { return nil }
-func (r *stubExtUserRepo) ListSysUsersByUserID(context.Context, string) ([]extSysUserDB.SysUser, error) {
-	return nil, nil
-}
-func (r *stubExtUserRepo) UpsertSysUser(context.Context, string, string, string, string) error {
-	return nil
-}
-func (r *stubExtUserRepo) GetSysUserByUsername(context.Context, string, string) (*extSysUserDB.SysUser, error) {
-	return nil, nil
-}
-func (r *stubExtUserRepo) UpdateVpnEnabled(context.Context, string, string, *bool) error { return nil }
-
-var _ extSysUserDB.ExtUserRepoInterface = (*stubExtUserRepo)(nil)
 
 // stubSysCredRepo 凭证缓存仓库替身。
 type stubSysCredRepo struct {
@@ -220,17 +202,12 @@ func newTestService(t *testing.T, gw *stubWiseGateway, cache wiseCache.SessionCa
 // newTestServiceWithCred 允许注入凭证缓存替身，覆盖 resolveToken 的缓存异常分支。
 func newTestServiceWithCred(t *testing.T, gw *stubWiseGateway, cache wiseCache.SessionCacheRepoInterface, cred *stubSysCredRepo) *Service {
 	t.Helper()
-	enc, err := credential.EncryptSysPassword("pass1")
-	require.NoError(t, err)
-	resolver := credential.NewResolver(&stubExtUserRepo{
-		user: &extSysUserDB.SysUser{Username: "acc1", Password: enc},
-	})
 	cas := &stubCASLoginer{
 		loginFunc: func(_ context.Context, _, _, _ string) (string, error) {
 			return "cas-token", nil
 		},
 	}
-	return NewService(gw, cache, cred, cas, resolver)
+	return NewService(gw, cache, cred, cas)
 }
 
 // ---------- ScanDevice ----------
@@ -258,7 +235,7 @@ func TestScanDeviceSuccess(t *testing.T) {
 	cache := newStubSessionCache()
 	svc := newTestService(t, gw, cache)
 
-	result, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", "https://88wise.com/am/test?b=123&i=456")
+	result, appErr := svc.ScanDevice(ctxWithCreds(), "u1", "header-token", "https://88wise.com/am/test?b=123&i=456")
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
 
@@ -302,7 +279,7 @@ func TestScanDeviceReloginAfterCachedSessionRejected(t *testing.T) {
 	cache.portals["u1"] = newSession().PortalURL
 	svc := newTestService(t, gw, cache)
 
-	result, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", newSession().PortalURL)
+	result, appErr := svc.ScanDevice(ctxWithCreds(), "u1", "header-token", newSession().PortalURL)
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
 	assert.Equal(t, "安徽工业大学", result.SiteName)
@@ -327,7 +304,7 @@ func TestScanDeviceReusesCachedSession(t *testing.T) {
 	}
 	cache.sessions["u1"] = newSession()
 
-	result, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", "https://88wise.com/am/new")
+	result, appErr := svc.ScanDevice(ctxWithCreds(), "u1", "header-token", "https://88wise.com/am/new")
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
 	// 换了设备，portal 应更新
@@ -351,7 +328,7 @@ func TestScanDeviceCASLoginPath(t *testing.T) {
 	cache := newStubSessionCache()
 	svc := newTestService(t, gw, cache)
 
-	result, appErr := svc.ScanDevice(context.Background(), "u1", "", "https://88wise.com/am/test")
+	result, appErr := svc.ScanDevice(ctxWithCreds(), "u1", "", "https://88wise.com/am/test")
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
 }
@@ -365,7 +342,7 @@ func TestScanDeviceLoginFailure(t *testing.T) {
 	cache := newStubSessionCache()
 	svc := newTestService(t, gw, cache)
 
-	result, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", "https://88wise.com/am/test")
+	result, appErr := svc.ScanDevice(ctxWithCreds(), "u1", "header-token", "https://88wise.com/am/test")
 	assert.NotNil(t, appErr)
 	assert.Nil(t, result)
 }
@@ -375,14 +352,9 @@ func TestScanDeviceLoginFailure(t *testing.T) {
 // newAuthIdentityService 构造被测服务：绑定校园账号 acc1，CAS 登录行为由 loginFunc 注入；返回共享的会话缓存和凭证缓存。
 func newAuthIdentityService(t *testing.T, loginFunc func(ctx context.Context, username, password, serviceURL string) (string, error)) (*Service, *stubSessionCache, *stubSysCredRepo) {
 	t.Helper()
-	enc, err := credential.EncryptSysPassword("pass1")
-	require.NoError(t, err)
-	resolver := credential.NewResolver(&stubExtUserRepo{
-		user: &extSysUserDB.SysUser{Username: "acc1", Password: enc},
-	})
 	cache := newStubSessionCache()
 	sysCred := newStubSysCredRepo()
-	return NewService(&stubWiseGateway{}, cache, sysCred, &stubCASLoginer{loginFunc: loginFunc}, resolver), cache, sysCred
+	return NewService(&stubWiseGateway{}, cache, sysCred, &stubCASLoginer{loginFunc: loginFunc}), cache, sysCred
 }
 
 func TestResolveTokenRetriesCASLoginOnceOnFailure(t *testing.T) {
@@ -395,7 +367,7 @@ func TestResolveTokenRetriesCASLoginOnceOnFailure(t *testing.T) {
 		return "cas-token-2", nil
 	})
 
-	token, appErr := svc.resolveToken(context.Background(), &identity{account: "acc1", password: "pass1"}, "u1", "")
+	token, appErr := svc.resolveToken(ctxWithCreds(), &identity{account: "acc1", password: "pass1"}, "u1", "")
 	require.Nil(t, appErr)
 	assert.Equal(t, "cas-token-2", token)
 	assert.Equal(t, 2, calls, "CAS 登录失败后应自动重试一次")
@@ -408,7 +380,7 @@ func TestResolveTokenReturnsErrorWhenRetryAlsoFails(t *testing.T) {
 		return "", errors.New("CAS 不可达")
 	})
 
-	_, appErr := svc.resolveToken(context.Background(), &identity{account: "acc1", password: "pass1"}, "u1", "")
+	_, appErr := svc.resolveToken(ctxWithCreds(), &identity{account: "acc1", password: "pass1"}, "u1", "")
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
 	assert.Contains(t, appErr.Message, "获取idToken失败")
@@ -422,7 +394,7 @@ func TestResolveTokenUsesHeaderTokenWithoutCASLogin(t *testing.T) {
 		return "cas-token", nil
 	})
 
-	token, appErr := svc.resolveToken(context.Background(), &identity{account: "acc1", password: "pass1"}, "u1", "header-token")
+	token, appErr := svc.resolveToken(ctxWithCreds(), &identity{account: "acc1", password: "pass1"}, "u1", "header-token")
 	require.Nil(t, appErr)
 	assert.Equal(t, "header-token", token)
 	assert.Equal(t, 0, calls, "带请求头 token 时不应触发 CAS 登录")
@@ -435,7 +407,7 @@ func TestResolveTokenStoresHeaderTokenInSysCredRepo(t *testing.T) {
 		return "", nil
 	})
 
-	token, appErr := svc.resolveToken(context.Background(), &identity{account: "acc1", password: "pass1"}, "u1", "header-token")
+	token, appErr := svc.resolveToken(ctxWithCreds(), &identity{account: "acc1", password: "pass1"}, "u1", "header-token")
 	require.Nil(t, appErr)
 	assert.Equal(t, "header-token", token)
 	require.NotNil(t, sysCred.store["u1|wise"], "请求头 token 应写入凭证缓存")
@@ -451,7 +423,7 @@ func TestResolveTokenUsesCachedTokenFromSysCredRepo(t *testing.T) {
 	// 预置缓存 token
 	sysCred.store["u1|wise"] = &extSysUserCache.SysCredential{Token: "cached-token"}
 
-	token, appErr := svc.resolveToken(context.Background(), &identity{account: "acc1", password: "pass1"}, "u1", "")
+	token, appErr := svc.resolveToken(ctxWithCreds(), &identity{account: "acc1", password: "pass1"}, "u1", "")
 	require.Nil(t, appErr)
 	assert.Equal(t, "cached-token", token)
 	assert.Equal(t, 0, calls, "凭证缓存命中时不应触发 CAS 登录")
@@ -466,7 +438,7 @@ func TestEnsureSessionUsesCachedSessionWithoutCASLogin(t *testing.T) {
 	})
 	cache.sessions["u1"] = newSession()
 
-	_, appErr := svc.ensureSession(context.Background(), "u1", "")
+	_, appErr := svc.ensureSession(ctxWithCreds(), "u1", "")
 	require.Nil(t, appErr)
 	assert.Equal(t, 0, calls, "会话缓存命中时不应触发 CAS 登录")
 }
@@ -488,7 +460,7 @@ func TestScanDeviceReusesCachedSessionWithoutCASLogin(t *testing.T) {
 	}
 	cache.sessions["u1"] = newSession()
 
-	result, appErr := svc.ScanDevice(context.Background(), "u1", "", "https://88wise.com/am/new")
+	result, appErr := svc.ScanDevice(ctxWithCreds(), "u1", "", "https://88wise.com/am/new")
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
 	assert.Equal(t, 0, calls, "会话缓存命中时再次扫码不应触发 CAS 登录")
@@ -496,31 +468,35 @@ func TestScanDeviceReusesCachedSessionWithoutCASLogin(t *testing.T) {
 }
 
 func TestScanDeviceUnboundAccount(t *testing.T) {
-	resolver := credential.NewResolver(&stubExtUserRepo{err: dbutil.ErrNotFound})
-	svc := NewService(&stubWiseGateway{}, newStubSessionCache(), newStubSysCredRepo(), &stubCASLoginer{}, resolver)
+	svc := NewService(&stubWiseGateway{}, newStubSessionCache(), newStubSysCredRepo(), &stubCASLoginer{})
 
-	result, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", "https://88wise.com/am/test")
+	// 不注入凭证 + 无 headerToken → 无绑定 → NOT_BOUND
+	result, appErr := svc.ScanDevice(context.Background(), "u1", "", "https://88wise.com/am/test")
 	assert.Nil(t, result)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
 }
 
-func TestScanDeviceCachedSessionDoesNotOutliveBinding(t *testing.T) {
-	resolver := credential.NewResolver(&stubExtUserRepo{err: dbutil.ErrNotFound})
+func TestScanDeviceCachedSessionIsUsedDirectly(t *testing.T) {
 	cache := newStubSessionCache()
 	cache.sessions["u1"] = newSession()
 	called := false
 	gw := &stubWiseGateway{scanPosFunc: func(_ context.Context, _ string, _ map[string]string) (*wiseDomain.ScanPosResponse, error) {
 		called = true
-		return nil, nil
+		return &wiseDomain.ScanPosResponse{
+			Site: wiseDomain.ScanSite{ID: 1, Name: "test-site"},
+			Pos:  wiseDomain.ScanPos{ID: 2, Num: 3, Name: "test-pos", Mode: wiseDomain.PosMode{ID: 1, Name: "normal"}, Status: wiseDomain.PosStatus{Online: true}},
+		}, nil
 	}}
-	svc := NewService(gw, cache, newStubSysCredRepo(), &stubCASLoginer{}, resolver)
+	svc := NewService(gw, cache, newStubSysCredRepo(), &stubCASLoginer{})
 
-	result, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", "https://88wise.com/am/test")
-	assert.Nil(t, result)
-	require.NotNil(t, appErr)
-	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
-	assert.False(t, called, "绑定已删除时不应复用旧 session 扫码")
+	// 不注入凭证但缓存有 session → 直接用缓存 session 扫码
+	result, appErr := svc.ScanDevice(context.Background(), "u1", "", "https://88wise.com/am/test")
+	require.Nil(t, appErr)
+	require.NotNil(t, result)
+	assert.True(t, called, "有缓存 session 时应直接调用扫码")
+	assert.Equal(t, "test-site", result.SiteName)
+	assert.Equal(t, "test-pos", result.PosName)
 }
 
 // ---------- Pay ----------
@@ -539,7 +515,7 @@ func TestPayFailureInvalidatesSessionWithoutReplay(t *testing.T) {
 	cache.sessions["u1"] = newSession()
 	svc := newTestService(t, gw, cache)
 
-	result, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 0})
+	result, appErr := svc.Pay(ctxWithCreds(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 0})
 	require.NotNil(t, appErr)
 	require.Nil(t, result)
 	assert.Equal(t, int64(1), purseCalls.Load(), "mutation 不得重放")
@@ -563,7 +539,7 @@ func TestPayBusinessErrorKeepsSession(t *testing.T) {
 	cache.sessions["u1"] = newSession()
 	svc := newTestService(t, gw, cache)
 
-	_, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 0})
+	_, appErr := svc.Pay(ctxWithCreds(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 0})
 	require.NotNil(t, appErr)
 	assert.Equal(t, "余额不足", appErr.Message)
 	assert.NotNil(t, cache.sessions["u1"], "业务错误不得清会话")
@@ -582,7 +558,7 @@ func TestCtrlOrderPortFailureInvalidatesSession(t *testing.T) {
 	cache.sessions["u1"] = newSession()
 	svc := newTestService(t, gw, cache)
 
-	appErr := svc.CtrlOrderPort(context.Background(), "u1", "header-token", &wiseDomain.CmdCtrlOrderPortRequest{})
+	appErr := svc.CtrlOrderPort(ctxWithCreds(), "u1", "header-token", &wiseDomain.CmdCtrlOrderPortRequest{})
 	require.NotNil(t, appErr)
 	assert.Equal(t, int64(1), ctrlCalls.Load(), "mutation 不得重放")
 	assert.Nil(t, cache.sessions["u1"], "失效会话应被清除")
@@ -610,7 +586,7 @@ func TestPaySuccess(t *testing.T) {
 	svc := newTestService(t, gw, cache)
 	cache.sessions["u1"] = newSession()
 
-	result, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 0})
+	result, appErr := svc.Pay(ctxWithCreds(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 0})
 	assert.Nil(t, appErr)
 	require.NotNil(t, result)
 	assert.Equal(t, "S001", result.Serial)
@@ -633,7 +609,7 @@ func TestPayInvalidOption(t *testing.T) {
 	svc := newTestService(t, gw, cache)
 	cache.sessions["u1"] = newSession()
 
-	result, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 99})
+	result, appErr := svc.Pay(ctxWithCreds(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 99})
 	assert.NotNil(t, appErr)
 	assert.Nil(t, result)
 }
@@ -659,7 +635,7 @@ func TestPayAlipayType(t *testing.T) {
 	svc := newTestService(t, gw, cache)
 	cache.sessions["u1"] = newSession()
 
-	result, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 0, PayType: "alipay"})
+	result, appErr := svc.Pay(ctxWithCreds(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 0, PayType: "alipay"})
 	assert.Nil(t, appErr)
 	assert.NotNil(t, result)
 }
@@ -680,7 +656,7 @@ func TestPayEffectUnknown(t *testing.T) {
 	cache.sessions["u1"] = newSession()
 	svc := newTestService(t, gw, cache)
 
-	result, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 0})
+	result, appErr := svc.Pay(ctxWithCreds(), "u1", "header-token", &PayRequest{PosID: 123, OptionIndex: 0})
 
 	require.Nil(t, result)
 	require.NotNil(t, appErr)
@@ -710,7 +686,7 @@ func TestTodayOrdersSuccess(t *testing.T) {
 	svc := newTestService(t, gw, cache)
 	cache.sessions["u1"] = newSession()
 
-	result, appErr := svc.TodayOrders(context.Background(), "u1", "header-token")
+	result, appErr := svc.TodayOrders(ctxWithCreds(), "u1", "header-token")
 	require.Nil(t, appErr)
 	require.Len(t, result, 1)
 	assert.Equal(t, "S001", result[0].Serial)
@@ -725,7 +701,7 @@ func TestCtrlOrderPortWithoutSession(t *testing.T) {
 	cache := newStubSessionCache()
 	svc := newTestService(t, gw, cache)
 
-	appErr := svc.CtrlOrderPort(context.Background(), "u1", "header-token", &wiseDomain.CmdCtrlOrderPortRequest{
+	appErr := svc.CtrlOrderPort(ctxWithCreds(), "u1", "header-token", &wiseDomain.CmdCtrlOrderPortRequest{
 		Serial: "S1", OrderAct: wiseDomain.OrderActStop,
 	})
 	require.NotNil(t, appErr)
@@ -743,7 +719,7 @@ func TestCtrlOrderPortUpstreamError(t *testing.T) {
 	svc := newTestService(t, gw, cache)
 	cache.sessions["u1"] = newSession()
 
-	appErr := svc.CtrlOrderPort(context.Background(), "u1", "header-token", &wiseDomain.CmdCtrlOrderPortRequest{
+	appErr := svc.CtrlOrderPort(ctxWithCreds(), "u1", "header-token", &wiseDomain.CmdCtrlOrderPortRequest{
 		Serial: "S1", OrderAct: wiseDomain.OrderActStop,
 	})
 	require.NotNil(t, appErr)
@@ -758,15 +734,14 @@ func TestCtrlOrderPortEffectUnknown(t *testing.T) {
 	cache.sessions["u1"] = newSession()
 	svc := newTestService(t, gw, cache)
 
-	appErr := svc.CtrlOrderPort(context.Background(), "u1", "header-token", &wiseDomain.CmdCtrlOrderPortRequest{Serial: "S1", OrderAct: wiseDomain.OrderActStop})
+	appErr := svc.CtrlOrderPort(ctxWithCreds(), "u1", "header-token", &wiseDomain.CmdCtrlOrderPortRequest{Serial: "S1", OrderAct: wiseDomain.OrderActStop})
 
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamEffectUnknown, appErr.Code)
 }
 
 // TestCtrlOrderPortCachedSessionDoesNotOutliveBinding 回归：解绑智慧校园后旧 88wise session 不能继续控制设备。
-func TestCtrlOrderPortCachedSessionDoesNotOutliveBinding(t *testing.T) {
-	resolver := credential.NewResolver(&stubExtUserRepo{err: dbutil.ErrNotFound})
+func TestCtrlOrderPortCachedSessionIsUsedDirectly(t *testing.T) {
 	cache := newStubSessionCache()
 	cache.sessions["u1"] = newSession()
 	called := false
@@ -776,14 +751,14 @@ func TestCtrlOrderPortCachedSessionDoesNotOutliveBinding(t *testing.T) {
 			return nil
 		},
 	}
-	svc := NewService(gw, cache, newStubSysCredRepo(), &stubCASLoginer{}, resolver)
+	svc := NewService(gw, cache, newStubSysCredRepo(), &stubCASLoginer{})
 
-	appErr := svc.CtrlOrderPort(context.Background(), "u1", "header-token", &wiseDomain.CmdCtrlOrderPortRequest{
+	// 不注入凭证但缓存有 session → 直接用缓存 session 控制设备
+	appErr := svc.CtrlOrderPort(context.Background(), "u1", "", &wiseDomain.CmdCtrlOrderPortRequest{
 		Serial: "S1", OrderAct: wiseDomain.OrderActStop,
 	})
-	require.NotNil(t, appErr)
-	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
-	assert.False(t, called, "绑定已删除时不应复用旧 session 控制设备")
+	require.Nil(t, appErr)
+	assert.True(t, called, "有缓存 session 时应直接调用控制端口")
 }
 
 // ---------- 覆盖补齐：缓存异常与失败分支 ----------
@@ -794,7 +769,7 @@ func TestScanDeviceSessionCacheReadError(t *testing.T) {
 	cache.getErr = errors.New("redis down")
 	svc := newTestService(t, &stubWiseGateway{}, cache)
 
-	_, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", "https://88wise.com/am/x")
+	_, appErr := svc.ScanDevice(ctxWithCreds(), "u1", "header-token", "https://88wise.com/am/x")
 
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeInternal, appErr.Code)
@@ -818,7 +793,7 @@ func TestScanDeviceRetryAlsoFails(t *testing.T) {
 	cache.portals["u1"] = newSession().PortalURL
 	svc := newTestService(t, gw, cache)
 
-	_, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", newSession().PortalURL)
+	_, appErr := svc.ScanDevice(ctxWithCreds(), "u1", "header-token", newSession().PortalURL)
 
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
@@ -847,7 +822,7 @@ func TestTodayOrdersReloginAfterCachedSessionRejected(t *testing.T) {
 	cache.portals["u1"] = newSession().PortalURL
 	svc := newTestService(t, gw, cache)
 
-	orders, appErr := svc.TodayOrders(context.Background(), "u1", "header-token")
+	orders, appErr := svc.TodayOrders(ctxWithCreds(), "u1", "header-token")
 
 	require.Nil(t, appErr)
 	require.Len(t, orders, 1)
@@ -864,7 +839,7 @@ func TestTodayOrdersRefreshWithoutPortal(t *testing.T) {
 	cache.sessions["u1"] = newSession() // 无 portal
 	svc := newTestService(t, gw, cache)
 
-	_, appErr := svc.TodayOrders(context.Background(), "u1", "header-token")
+	_, appErr := svc.TodayOrders(ctxWithCreds(), "u1", "header-token")
 
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeBadRequest, appErr.Code)
@@ -881,7 +856,7 @@ func TestLoginSetSessionFailure(t *testing.T) {
 	cache.setErr = errors.New("redis down")
 	svc := newTestService(t, gw, cache)
 
-	_, appErr := svc.TodayOrders(context.Background(), "u1", "header-token")
+	_, appErr := svc.TodayOrders(ctxWithCreds(), "u1", "header-token")
 
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeInternal, appErr.Code)
@@ -898,7 +873,7 @@ func TestLoginSetPortalFailure(t *testing.T) {
 	cache.setPortalErr = errors.New("redis down")
 	svc := newTestService(t, gw, cache)
 
-	_, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 1, OptionIndex: 0})
+	_, appErr := svc.Pay(ctxWithCreds(), "u1", "header-token", &PayRequest{PosID: 1, OptionIndex: 0})
 
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeInternal, appErr.Code)
@@ -917,7 +892,7 @@ func TestInvalidateSessionDelFailureDoesNotMaskUpstreamError(t *testing.T) {
 	cache.delErr = errors.New("redis down")
 	svc := newTestService(t, gw, cache)
 
-	appErr := svc.CtrlOrderPort(context.Background(), "u1", "header-token",
+	appErr := svc.CtrlOrderPort(ctxWithCreds(), "u1", "header-token",
 		&wiseDomain.CmdCtrlOrderPortRequest{Serial: "S1", OrderAct: wiseDomain.OrderActStop})
 
 	require.NotNil(t, appErr)
@@ -933,7 +908,7 @@ func TestResolveTokenCredCacheReadError(t *testing.T) {
 	cache.portals["u1"] = newSession().PortalURL
 	svc := newTestServiceWithCred(t, &stubWiseGateway{}, cache, cred)
 
-	_, appErr := svc.TodayOrders(context.Background(), "u1", "")
+	_, appErr := svc.TodayOrders(ctxWithCreds(), "u1", "")
 
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeInternal, appErr.Code)
@@ -948,7 +923,7 @@ func TestResolveTokenHeaderTokenStoreError(t *testing.T) {
 	cache.portals["u1"] = newSession().PortalURL
 	svc := newTestServiceWithCred(t, &stubWiseGateway{}, cache, cred)
 
-	_, appErr := svc.TodayOrders(context.Background(), "u1", "header-token")
+	_, appErr := svc.TodayOrders(ctxWithCreds(), "u1", "header-token")
 
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeInternal, appErr.Code)
@@ -997,7 +972,7 @@ func TestConcurrentColdStartDuplicateLogins(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, _ = svc.TodayOrders(context.Background(), "u1", "header-token")
+			_, _ = svc.TodayOrders(ctxWithCreds(), "u1", "header-token")
 		}()
 	}
 	for range concurrency {
@@ -1015,7 +990,7 @@ func TestScanDeviceSetPortalFailure(t *testing.T) {
 	cache.setPortalErr = errors.New("redis down")
 	svc := newTestService(t, &stubWiseGateway{}, cache)
 
-	_, appErr := svc.ScanDevice(context.Background(), "u1", "header-token", "https://88wise.com/am/x")
+	_, appErr := svc.ScanDevice(ctxWithCreds(), "u1", "header-token", "https://88wise.com/am/x")
 
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeInternal, appErr.Code)
@@ -1028,7 +1003,7 @@ func TestEnsureSessionPortalCacheReadError(t *testing.T) {
 	cache.getPortalErr = errors.New("redis down")
 	svc := newTestService(t, &stubWiseGateway{}, cache)
 
-	_, appErr := svc.TodayOrders(context.Background(), "u1", "header-token")
+	_, appErr := svc.TodayOrders(ctxWithCreds(), "u1", "header-token")
 
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeInternal, appErr.Code)
@@ -1049,7 +1024,7 @@ func TestPayQuoteFailureInvalidatesSession(t *testing.T) {
 	cache.sessions["u1"] = newSession()
 	svc := newTestService(t, gw, cache)
 
-	_, appErr := svc.Pay(context.Background(), "u1", "header-token", &PayRequest{PosID: 1, OptionIndex: 0})
+	_, appErr := svc.Pay(ctxWithCreds(), "u1", "header-token", &PayRequest{PosID: 1, OptionIndex: 0})
 
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
@@ -1065,7 +1040,7 @@ func TestResolveTokenCASLoginThenStoreFailure(t *testing.T) {
 	cache.portals["u1"] = newSession().PortalURL
 	svc := newTestServiceWithCred(t, &stubWiseGateway{}, cache, cred)
 
-	_, appErr := svc.TodayOrders(context.Background(), "u1", "")
+	_, appErr := svc.TodayOrders(ctxWithCreds(), "u1", "")
 
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeInternal, appErr.Code)
@@ -1083,7 +1058,7 @@ func TestCtrlOrderPortSuccess(t *testing.T) {
 	cache.sessions["u1"] = newSession()
 	svc := newTestService(t, gw, cache)
 
-	appErr := svc.CtrlOrderPort(context.Background(), "u1", "header-token",
+	appErr := svc.CtrlOrderPort(ctxWithCreds(), "u1", "header-token",
 		&wiseDomain.CmdCtrlOrderPortRequest{Serial: "S1", OrderAct: wiseDomain.OrderActStop})
 
 	require.Nil(t, appErr)

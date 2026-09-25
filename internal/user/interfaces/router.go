@@ -6,8 +6,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// RegisterRoutes 注册用户相关路由（合并原 user_router.go / auth_router.go / email_verify_router.go）。
-func RegisterRoutes(h *Handler, sysBindH *SysBindHandler) router.Registrant {
+// RegisterRoutes 注册用户相关路由。
+func RegisterRoutes(h *Handler) router.Registrant {
 	return func(r gin.IRouter) {
 		// ========================
 		// /user/* 路由 — 用户管理
@@ -35,16 +35,8 @@ func RegisterRoutes(h *Handler, sysBindH *SysBindHandler) router.Registrant {
 				authGroup.PUT("/password", h.ChangePassword)
 				authGroup.POST("/wechat/bind", h.WeChatBind)
 				authGroup.POST("/email/bind", h.BindEmail)
-
-				// 系统绑定相关
-				sysGroup := authGroup.Group("/sys")
-				{
-					sysGroup.POST("/bind", sysBindH.SysBind)
-					sysGroup.GET("/list", sysBindH.SysList)
-					sysGroup.GET("/status", sysBindH.SysStatus)
-					sysGroup.POST("/unbind", sysBindH.SysUnbind)
-					sysGroup.PUT("/vpn", sysBindH.SysVpnToggle)
-				}
+				authGroup.POST("/sys/bind", h.SysBind)
+				authGroup.POST("/sys/unbind", h.SysUnbind)
 			}
 		}
 

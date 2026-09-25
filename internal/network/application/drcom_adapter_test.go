@@ -116,7 +116,7 @@ var _ extSysUserCache.SysCredentialRepoInterface = (*memDrComRepo)(nil)
 
 // newDrComService 用真实构造器组装 VPN core，并挂上 Dr.Com 适配器。
 func newDrComService(stub vpncasApp.VpnCasGateway, repo extSysUserCache.SysCredentialRepoInterface) (*vpncasApp.Service, *DrComAdapter) {
-	svc := vpncasApp.NewService(stub, nil, nil, repo)
+	svc := vpncasApp.NewService(stub, nil, repo)
 	return svc, NewDrComAdapter(svc)
 }
 

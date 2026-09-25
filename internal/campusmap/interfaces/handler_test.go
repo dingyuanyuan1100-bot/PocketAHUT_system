@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"github.com/domye/campus/pkg/dbutil"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -13,7 +14,6 @@ import (
 
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/campusmap/application"
-	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/response"
 	campusmapDB "github.com/domye/campus/storage/database/campusmap"
 	"github.com/gin-gonic/gin"

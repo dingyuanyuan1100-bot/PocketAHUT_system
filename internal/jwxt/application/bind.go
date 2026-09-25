@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
@@ -11,13 +12,9 @@ import (
 
 // ---------- 绑定 ----------
 
-// finalizeBind 保存教务系统绑定并返回响应
-func (s *Service) finalizeBind(ctx context.Context, userID, sysUserAccount, password string, cookies map[string]string) (*JwxtBindResponse, error) {
-	// 先写持久存储（MySQL），再写缓存（Redis）。
-	// MySQL 成功后 Redis 失败不影响绑定，下次请求自动重新登录。
-	if appErr := s.credResolver.Save(ctx, userID, extSysUserCache.JwxtSysCode, sysUserAccount, password); appErr != nil {
-		return nil, appErr
-	}
+// finalizeBind 验证登录并缓存 session，不持久化密码（凭证由前端设备持有）。
+// 首次绑定只写 Redis session cookie；密码不落库，消除集中存储风险。
+func (s *Service) finalizeBind(ctx context.Context, userID, sysUserAccount, _ string, cookies map[string]string) (*JwxtBindResponse, error) {
 	if err := s.sys.SaveCookies(ctx, userID, cookies); err != nil {
 		logger.SysError("存储凭证失败: " + err.Error())
 	}
@@ -46,8 +43,8 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 	}
 
 	// 如果已有 VPN 绑定，优先通过 VPN 登录；智慧校园未绑定或失败时兜底直连
-	_, _, vpnCredErr := s.credResolver.ResolveByUsername(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
-	if vpnCredErr == nil {
+	vpnCreds := credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode)
+	if vpnCreds != nil {
 		cookies, loginErr := s.vpnLogin(ctx, userID, sysUserAccount, password)
 		if loginErr == nil {
 			return s.finalizeBind(ctx, userID, sysUserAccount, password, cookies)
@@ -70,9 +67,10 @@ func (s *Service) vpnLogin(ctx context.Context, userID, sysUserAccount, password
 	if s.vpnAdapter == nil {
 		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "智慧校园服务未初始化")
 	}
-	vpnUser, vpnPass, err := s.credResolver.ResolveByUsername(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
-	if err != nil {
-		return nil, err
+	vpnCreds := credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode)
+	if vpnCreds == nil {
+		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "智慧校园未绑定")
 	}
+	vpnUser, vpnPass := vpnCreds.Account, vpnCreds.Password
 	return s.vpnAdapter.LoginVPN(ctx, userID, sysUserAccount, password, vpnUser, vpnPass)
 }

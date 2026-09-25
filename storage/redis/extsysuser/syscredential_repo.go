@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	cryptoUtil "github.com/domye/campus/pkg/crypto"
 	"github.com/domye/campus/pkg/strutil"
 	"github.com/domye/campus/storage/redis"
 )
@@ -36,29 +37,38 @@ const (
 	ElectricitySysCode = "electricity"
 )
 
+// allSysCodes 已登记的子系统代码列表，与上方常量一一对应。
+var allSysCodes = []string{
+	JwxtSysCode,
+	DormSysCode,
+	VpnCasSysCode,
+	ChaoxingSysCode,
+	DrComSysCode,
+	WiseSysCode,
+	ElectricitySysCode,
+}
+
 // AllSysCodes 返回全部已登记的子系统代码。
 // 供装配期校验（如绑定注册表的 key 必须属于本集合），避免出现「凭证层不认识」的 sysCode。
 func AllSysCodes() []string {
-	return []string{
-		JwxtSysCode,
-		DormSysCode,
-		VpnCasSysCode,
-		ChaoxingSysCode,
-		DrComSysCode,
-		WiseSysCode,
-		ElectricitySysCode,
-	}
+	return allSysCodes
 }
 
 // ---------- Repo ----------
 
 type SysCredentialRepo struct {
-	rc *redis.Client
+	rc       *redis.Client
+	aesKey   []byte // AES-GCM 密钥，nil 时不加密（测试场景）
 }
 
-// NewSysCredentialRepo 创建子系统凭证仓库
-func NewSysCredentialRepo(client *redis.Client) *SysCredentialRepo {
-	return &SysCredentialRepo{rc: client}
+// NewSysCredentialRepo 创建子系统凭证仓库。
+// encryptionSecret 为加密密钥原文，传空字符串时跳过加密（兼容测试环境）。
+func NewSysCredentialRepo(client *redis.Client, encryptionSecret string) *SysCredentialRepo {
+	var key []byte
+	if encryptionSecret != "" {
+		key = cryptoUtil.DeriveKey(encryptionSecret)
+	}
+	return &SysCredentialRepo{rc: client, aesKey: key}
 }
 
 func sysCredentialKey(userID string) string {
@@ -74,7 +84,16 @@ func (r *SysCredentialRepo) Get(ctx context.Context, userID, sysCode string) (*S
 		}
 		return nil, err
 	}
-	return creds[sysCode], nil
+	sc := creds[sysCode]
+	if sc == nil {
+		return nil, nil
+	}
+	if r.aesKey != nil {
+		if plaintext, err := cryptoUtil.DecryptSecret(sc.Token, r.aesKey); err == nil {
+			sc.Token = plaintext
+		}
+	}
+	return sc, nil
 }
 
 func (r *SysCredentialRepo) All(ctx context.Context, userID string) (SysCredentials, error) {
@@ -117,11 +136,21 @@ func (r *SysCredentialRepo) Set(ctx context.Context, userID, sysCode, token stri
 	if creds[sysCode] == nil {
 		creds[sysCode] = &SysCredential{}
 	}
-	creds[sysCode].Token = token
+	storeToken := token
+	if r.aesKey != nil {
+		encrypted, err := cryptoUtil.EncryptSecret(token, r.aesKey)
+		if err != nil {
+			return err
+		}
+		storeToken = encrypted
+	}
+	creds[sysCode].Token = storeToken
 	creds[sysCode].UpdatedAt = now
 
 	return r.rc.SetJSON(ctx, key, creds, SysCredentialExpiration)
 }
+
+
 
 func (r *SysCredentialRepo) Delete(ctx context.Context, userID, sysCode string) error {
 	mu := getUserCredMu(userID)

@@ -7,12 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/shared/oplog"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/ttlcache"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
+	
 	"github.com/stretchr/testify/require"
 )
 
@@ -131,12 +129,7 @@ func TestJwxtAppToken_DifferentUsersIsolated(t *testing.T) {
 
 // newJwxtAppService 构造带 VPN 绑定与 jwxtapp 通道的 Service。
 func newJwxtAppService(t *testing.T, vpn *stubVpnSessionManager, adapter *stubVpnAppAdapter) *Service {
-	repo := newStubExtUserRepo()
-	repo.add(&extSysUserDB.SysUser{
-		UserID: "u1", SysCode: extSysUserCache.VpnCasSysCode,
-		Username: "vpn1", Password: encryptPwd(t, "vpnpass"),
-	})
-	return NewService(&stubJwxtGateway{}, vpn, nil, adapter, credential.NewResolver(repo), newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
+	return NewService(&stubJwxtGateway{}, vpn, nil, adapter, newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
 }
 
 // TestQueryJwxtAppGrade 学期成绩 JSON 直取。
@@ -146,7 +139,7 @@ func TestQueryJwxtAppGrade(t *testing.T) {
 	adapter := &stubVpnAppAdapter{body: []byte(body)}
 	svc := newJwxtAppService(t, vpn, adapter)
 
-	result, err := svc.QueryJwxtAppGrade(context.Background(), "u1", "2026-2027-1")
+	result, err := svc.QueryJwxtAppGrade(testCtx(appJwxtCreds()), "u1", "2026-2027-1")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.Equal(t, "20260001", result.StudentID)
@@ -162,7 +155,7 @@ func TestQueryJwxtAppGrade_Empty(t *testing.T) {
 	adapter := &stubVpnAppAdapter{body: []byte(body)}
 	svc := newJwxtAppService(t, vpn, adapter)
 
-	result, err := svc.QueryJwxtAppGrade(context.Background(), "u1", "2026-2027-1")
+	result, err := svc.QueryJwxtAppGrade(testCtx(appJwxtCreds()), "u1", "2026-2027-1")
 	require.NoError(t, err)
 	require.Nil(t, result)
 }
@@ -174,14 +167,14 @@ func TestQueryJwxtAppGrade_UpstreamCode(t *testing.T) {
 	adapter := &stubVpnAppAdapter{body: []byte(body)}
 	svc := newJwxtAppService(t, vpn, adapter)
 
-	_, err := svc.QueryJwxtAppGrade(context.Background(), "u1", "2026-2027-1")
+	_, err := svc.QueryJwxtAppGrade(testCtx(appJwxtCreds()), "u1", "2026-2027-1")
 	require.Error(t, err)
 }
 
 // TestQueryJwxtAppGrade_NotEnabled vpnSession 为 nil（直连模式）时 jwxtapp 通道报错。
 func TestQueryJwxtAppGrade_NotEnabled(t *testing.T) {
-	svc := newDirectService(&stubJwxtGateway{}, newStubExtUserRepo(), newStubSysCredRepo(), &stubJwxtCache{})
-	_, err := svc.QueryJwxtAppGrade(context.Background(), "u1", "2026-2027-1")
+	svc := newDirectService(&stubJwxtGateway{}, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
+	_, err := svc.QueryJwxtAppGrade(testCtx(appJwxtCreds()), "u1", "2026-2027-1")
 	require.Error(t, err)
 }
 
@@ -192,7 +185,7 @@ func TestQueryJwxtAppSchedule(t *testing.T) {
 	adapter := &stubVpnAppAdapter{body: []byte(body)}
 	svc := newJwxtAppService(t, vpn, adapter)
 
-	courses, err := svc.QueryJwxtAppSchedule(context.Background(), "u1", "2026-2027-1")
+	courses, err := svc.QueryJwxtAppSchedule(testCtx(appJwxtCreds()), "u1", "2026-2027-1")
 	require.NoError(t, err)
 	require.Len(t, courses, 1)
 	require.Equal(t, "数据结构", courses[0].CourseName)

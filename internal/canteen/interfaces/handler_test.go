@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"github.com/domye/campus/pkg/dbutil"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,7 +13,6 @@ import (
 	"time"
 
 	"github.com/domye/campus/config"
-	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/internal/canteen/application"
 	"github.com/domye/campus/middleware"
 	"github.com/domye/campus/pkg/apperror"
@@ -326,7 +326,7 @@ func decodeResp(t *testing.T, w *httptest.ResponseRecorder) response.Response {
 func newHandlers(dbRepo *stubDBRepo, commentRepo *stubCommentRepo, userRepo *stubUserRepo) (*Handler, *CommentHandler) {
 	ttl := application.CacheTTLConfig{Windows: 300, Categories: 300, Dishes: 120, Compare: 120}
 	svc := application.NewService(dbRepo, &stubCacheRepo{}, ttl)
-	commentSvc := application.NewCommentService(commentRepo, userRepo, dbRepo)
+	commentSvc := application.NewCommentService(commentRepo, &stubUserRepo{}, dbRepo)
 	return NewHandler(svc), NewCommentHandler(commentSvc)
 }
 

@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/domye/campus/internal/client"
@@ -10,10 +9,8 @@ import (
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/session"
-	extSysUserDB "github.com/domye/campus/storage/database/extsysuser"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
@@ -51,14 +48,14 @@ func (s *Service) loginWithLog(ctx context.Context, _, sysUserAccount, password 
 // ensureSession 确保用户有有效的 session，返回 sessionID 和完整 cookies。
 // binding 为调用方路由时已解析的 jwxt 绑定，复用它使缓存复用前不再重复查库。
 // 支持并发调用（BoundSystem 合并同用户登录）。
-func (s *Service) ensureSession(ctx context.Context, binding *extSysUserDB.SysUser, forceRelogin bool) (string, map[string]string, error) {
-	cred, err := s.sys.EnsureResolved(ctx, binding, forceRelogin)
+func (s *Service) ensureSession(ctx context.Context, binding *credential.BindingInfo, forceRelogin bool) (string, map[string]string, error) {
+	cred, err := s.sys.Ensure(ctx, binding.UserID, forceRelogin)
 	if err != nil {
 		return "", nil, err
 	}
 	if !forceRelogin && cred.Cookies[client.JwxtCookieSession] == "" {
 		// 缓存无有效 JSESSIONID（历史脏数据）：强制重登一次，避免请求必失败。
-		if cred, err = s.sys.EnsureResolved(ctx, binding, true); err != nil {
+		if cred, err = s.sys.Ensure(ctx, binding.UserID, true); err != nil {
 			return "", nil, err
 		}
 	}
@@ -69,7 +66,7 @@ func (s *Service) ensureSession(ctx context.Context, binding *extSysUserDB.SysUs
 // ---------- 请求入口 ----------
 
 // jwxtRequestDirectWithUser 直连模式请求（绑定行已在路由时解析，直接复用）。
-func (s *Service) jwxtRequestDirectWithUser(ctx context.Context, sysUser *extSysUserDB.SysUser, method, path string, params map[string]string) ([]byte, error) {
+func (s *Service) jwxtRequestDirectWithUser(ctx context.Context, sysUser *credential.BindingInfo, method, path string, params map[string]string) ([]byte, error) {
 	var doFn doDirectFn = func(cookies map[string]string) ([]byte, string, error) {
 		return s.jwxtClient.DoRequest(ctx, cookies, method, path, params)
 	}
@@ -80,7 +77,7 @@ func (s *Service) jwxtRequestDirectWithUser(ctx context.Context, sysUser *extSys
 type doDirectFn func(cookies map[string]string) ([]byte, string, error)
 
 // jwxtDirectWithRetry 直连请求通用重试逻辑：session 确保 → 请求 → session 过期重试
-func (s *Service) jwxtDirectWithRetry(ctx context.Context, binding *extSysUserDB.SysUser, doFn doDirectFn) ([]byte, error) {
+func (s *Service) jwxtDirectWithRetry(ctx context.Context, binding *credential.BindingInfo, doFn doDirectFn) ([]byte, error) {
 	policy := session.SessionRetryPolicy{MaxAttempts: 6, Backoff: 200 * time.Millisecond}
 	var currentSessionID string
 	var currentCookies map[string]string
@@ -118,14 +115,12 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, binding *extSysUserDB
 // jwxtRequestViaVPN forceVpn 模式通过 VPN 代理请求教务系统（SSO 优先，表单回退）。
 // VPN 隧道始终用智慧校园凭证；表单回退凭据取 formLoginCreds 的结果。
 func (s *Service) jwxtRequestViaVPN(ctx context.Context, userID, method, path string, params map[string]string) ([]byte, error) {
-	vpnUser, vpnPass, err := s.credResolver.ResolveByUserID(ctx, userID, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
-	if err != nil {
-		return nil, err
+	vpnCreds := credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode)
+	var vpnUser, vpnPass string
+	if vpnCreds != nil {
+		vpnUser, vpnPass = vpnCreds.Account, vpnCreds.Password
 	}
-	loginAccount, loginPassword, err := s.formLoginCreds(ctx, userID, vpnUser, vpnPass)
-	if err != nil {
-		return nil, err
-	}
+	loginAccount, loginPassword := s.formLoginCreds(ctx, vpnUser, vpnPass)
 	return s.jwxtProxy(ctx, jwxtDomain.JwxtProxyRequest{
 		UserID: userID, VpnUser: vpnUser, VpnPass: vpnPass,
 		Method: method, Path: path, Params: params,
@@ -133,41 +128,30 @@ func (s *Service) jwxtRequestViaVPN(ctx context.Context, userID, method, path st
 	})
 }
 
-// formLoginCreds 选定 SSO 未生效后的表单回退凭据：已绑定的教务账密优先
-// （绑定即经 jsxsd 校验；智慧校园密码只对上统一认证有效，jsxsd 会拒），
-// 未绑定教务或未存密码（纯智慧校园绑定）时回退智慧校园账密。
-func (s *Service) formLoginCreds(ctx context.Context, userID, vpnUser, vpnPass string) (string, string, error) {
-	sysUser, err := s.credResolver.GetBinding(ctx, userID, extSysUserCache.JwxtSysCode)
-	if errors.Is(err, dbutil.ErrNotFound) {
-		return vpnUser, vpnPass, nil
+// formLoginCreds 从 context 读前端注入的教务凭证，无凭证时回退智慧校园账密。
+func (s *Service) formLoginCreds(ctx context.Context, vpnUser, vpnPass string) (string, string) {
+	if creds := credential.SystemCredsFromContext(ctx, extSysUserCache.JwxtSysCode); creds != nil {
+		return creds.Account, creds.Password
 	}
-	if err != nil {
-		return "", "", apperror.WrapAppError(apperror.ErrCodeDBError, "查询教务绑定失败", err)
-	}
-	account, password, err := credential.ResolveSysUserCreds(sysUser)
-	if err != nil {
-		return "", "", err
-	}
-	if account == "" || password == "" {
-		return vpnUser, vpnPass, nil
-	}
-	return account, password, nil
+	// 无教务凭证时回退智慧校园账密
+	return vpnUser, vpnPass
 }
 
-// jwxtRequestViaVPNWithUser 通过 VPN 代理请求教务系统（复用已解析的 jwxt 绑定，避免重复查询）。
-func (s *Service) jwxtRequestViaVPNWithUser(ctx context.Context, sysUser *extSysUserDB.SysUser, method, path string, params map[string]string) ([]byte, error) {
-	sysUserAccount, password, err := credential.ResolveSysUserCreds(sysUser)
-	if err != nil {
-		return nil, err
+// jwxtRequestViaVPNWithUser 通过 VPN 代理请求教务系统（从 context 读凭证）。
+func (s *Service) jwxtRequestViaVPNWithUser(ctx context.Context, sysUser *credential.BindingInfo, method, path string, params map[string]string) ([]byte, error) {
+	creds := credential.SystemCredsFromContext(ctx, extSysUserCache.JwxtSysCode)
+	if creds == nil {
+		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "教务系统未绑定，请重新绑定")
 	}
-	vpnUser, vpnPass, err := s.credResolver.ResolveByUsername(ctx, sysUserAccount, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
-	if err != nil {
-		return nil, err
+	vpnCreds := credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode)
+	if vpnCreds == nil {
+		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "智慧校园未绑定")
 	}
+	vpnUser, vpnPass := vpnCreds.Account, vpnCreds.Password
 	return s.jwxtProxy(ctx, jwxtDomain.JwxtProxyRequest{
 		UserID: sysUser.UserID, VpnUser: vpnUser, VpnPass: vpnPass,
 		Method: method, Path: path, Params: params,
-		LoginAccount: sysUserAccount, LoginPassword: password,
+		LoginAccount: creds.Account, LoginPassword: creds.Password,
 	})
 }
 

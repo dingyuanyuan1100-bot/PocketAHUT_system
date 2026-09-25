@@ -26,11 +26,7 @@ func (s *Service) BindDorm(ctx context.Context, userID, sysUserAccount, password
 		return nil, apperror.WrapAppError(apperror.ErrCodeBindFailed, "登录失败，请检查账号密码", err)
 	}
 
-	if appErr := s.dorm.SaveBinding(ctx, userID, sysUserAccount, password); appErr != nil {
-		return nil, appErr
-	}
-
-	// 登录成功后同步保存 token（key 用后端 userID）
+	// 只缓存 session token，密码不落库（凭证由前端设备持有）
 	if err := s.dorm.SaveCookies(ctx, userID, map[string]string{TokenKeyRefresh: loginResp.RefreshToken}); err != nil {
 		logger.SysError("存储晚寝 token 失败: " + err.Error())
 	}
