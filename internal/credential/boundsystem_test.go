@@ -106,7 +106,7 @@ func TestBoundSystem_CacheHitNoCredsReused(t *testing.T) {
 	}
 }
 
-// AuthSysCode 与 SysCode 不一致：先查 authSysCode，再查 sysCode。
+// AuthSysCode 与 SysCode 不一致：只按 authSysCode 查找，不回退 sysCode。
 func TestBoundSystem_AuthSysCodeDrivesAuthority(t *testing.T) {
 	tokens := &memTokenRepo{tokens: map[string]string{}}
 	calls := 0
@@ -133,6 +133,33 @@ func TestBoundSystem_AuthSysCodeDrivesAuthority(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("login calls = %d", calls)
+	}
+}
+
+// AuthSysCode 与 SysCode 不一致：凭证只按 sysCode 送达时不回退，直接 NOT_BOUND。
+func TestBoundSystem_SysCodeOnlyReturnsNotBound(t *testing.T) {
+	sys := credential.NewBoundSystem(credential.BoundSystemOptions{
+		Tokens:      &memTokenRepo{tokens: map[string]string{}},
+		SysCode:     "electricity",
+		NotBoundMsg: "请先绑定智慧校园账号",
+		AuthSysCode: "vpncas",
+		Login: func(_ context.Context, _, _, _ string) (*session.CachedCredential, error) {
+			t.Fatal("不应触发登录")
+			return nil, nil
+		},
+	})
+
+	// 前端只按业务子系统 key 发送，未发送授权来源凭证
+	ctx := credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{
+		"electricity": {Account: "biz_user", Password: "biz_pass"},
+	})
+	_, err := sys.EnsureCookies(ctx, "u1", false)
+	if err == nil {
+		t.Fatal("expected NOT_BOUND, got nil")
+	}
+	var appErr *apperror.AppError
+	if !errors.As(err, &appErr) || appErr.Code != apperror.ErrCodeNotBound {
+		t.Fatalf("expected NOT_BOUND, got %v", err)
 	}
 }
 

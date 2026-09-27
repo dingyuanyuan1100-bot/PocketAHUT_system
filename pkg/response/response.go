@@ -28,7 +28,10 @@ func Success(c *gin.Context, data any) {
 		Message: "success",
 		Data:    data,
 	}
-	if sentCodes, _ := c.Get("_sentSysCodes"); sentCodes != nil {
+	// 回吐本次送达的 sysCodes：前端据此在 TTL 内跳过重发（同名 _credsCached）。
+	// 语义是“后端已收到凭证”，不代表已签出子系统 session——后者失效时
+	// 后端返回 NOT_BOUND / SESSION_EXHAUSTED，前端回落为强制重发。
+	if sentCodes, _ := c.Get(string(constants.ContextKeySentSysCodes)); sentCodes != nil {
 		if codes, ok := sentCodes.([]string); ok && len(codes) > 0 {
 			resp.CredsCached = codes
 		}

@@ -67,9 +67,9 @@ func (s *Service) vpnLogin(ctx context.Context, userID, sysUserAccount, password
 	if s.vpnAdapter == nil {
 		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "智慧校园服务未初始化")
 	}
-	vpnCreds := credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode)
-	if vpnCreds == nil {
-		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "智慧校园未绑定")
+	vpnCreds, err := credential.Require(ctx, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
+	if err != nil {
+		return nil, err
 	}
 	vpnUser, vpnPass := vpnCreds.Account, vpnCreds.Password
 	return s.vpnAdapter.LoginVPN(ctx, userID, sysUserAccount, password, vpnUser, vpnPass)

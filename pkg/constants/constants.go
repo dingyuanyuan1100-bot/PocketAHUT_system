@@ -15,6 +15,10 @@ var ContextKeyErrorDetail contextKey = "monitor_error_detail"
 // ContextKeyErrorCode 监控错误采集的错误码，由 response.FailWithError 写入
 var ContextKeyErrorCode contextKey = "monitor_error_code"
 
+// ContextKeySentSysCodes 本次请求前端成功送达的子系统的 sysCode 列表，
+// 由 middleware.SystemCredsMiddleware 写入、response.Success 读取并回吐给前端。
+var ContextKeySentSysCodes contextKey = "_sentSysCodes"
+
 const (
 	RequestIDKey         = "X-Oneapi-Request-Id"
 	UpstreamRequestIDKey = "X-Upstream-Request-Id"

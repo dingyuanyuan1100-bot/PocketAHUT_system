@@ -8,7 +8,6 @@ import (
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/internal/shared/oplog"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
-	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/ttlcache"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
@@ -88,9 +87,9 @@ func (s *Service) JwxtRequest(ctx context.Context, userID, method, path string, 
 		return s.jwxtRequestViaVPN(ctx, userID, method, path, params)
 	}
 
-	binding, err := credential.GetBinding(ctx, userID, extSysUserCache.JwxtSysCode)
+	binding, err := credential.GetBinding(ctx, userID, extSysUserCache.JwxtSysCode, notBoundJwxt)
 	if err != nil {
-		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, notBoundJwxt)
+		return nil, err
 	}
 
 	if s.vpnSession != nil && binding.VpnEnabled {

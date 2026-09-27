@@ -21,7 +21,6 @@ type BoundSystemOptions struct {
 // BoundSystem 已绑定子系统的一次凭证入口：context 凭证 + Redis session 缓存。
 type BoundSystem struct {
 	mgr         *session.CredentialManager
-	sysCode     string
 	authSysCode string
 	notBoundMsg string
 	login       LoginFunc
@@ -35,7 +34,6 @@ func NewBoundSystem(opts BoundSystemOptions) *BoundSystem {
 	}
 	return &BoundSystem{
 		mgr:         session.NewSysCredentialManager(opts.SysCode, opts.Tokens),
-		sysCode:     opts.SysCode,
 		authSysCode: authSysCode,
 		notBoundMsg: opts.NotBoundMsg,
 		login:       opts.Login,
@@ -46,7 +44,7 @@ func NewBoundSystem(opts BoundSystemOptions) *BoundSystem {
 // 解绑时由调用方清 Redis 缓存，防止旧 session 被复用。
 func (b *BoundSystem) Ensure(ctx context.Context, userID string, force bool) (*session.CachedCredential, error) {
 	return b.mgr.Ensure(ctx, userID, force, func(ctx context.Context) (*session.CachedCredential, error) {
-		account, password, err := b.resolveBinding(ctx, userID)
+		account, password, err := b.resolveBinding(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -55,15 +53,12 @@ func (b *BoundSystem) Ensure(ctx context.Context, userID string, force bool) (*s
 }
 
 // resolveBinding 从 context 读前端注入的凭证。
-// 优先按 authSysCode（授权来源）查找；若 AuthSysCode 与 SysCode 不同，
-// 回退到 sysCode 兜底前端可能按子系统 key 发送的场景。
-func (b *BoundSystem) resolveBinding(ctx context.Context, _ string) (string, string, error) {
-	creds := SystemCredsFromContext(ctx, b.authSysCode)
-	if creds == nil && b.sysCode != b.authSysCode {
-		creds = SystemCredsFromContext(ctx, b.sysCode)
-	}
-	if creds == nil {
-		return "", "", errNotBound(b.notBoundMsg)
+// 只查 authSysCode（授权来源）：前端按子系统 key 显式发送凭证，
+// 不存在“按业务子系统 key 发送授权凭证”的场景。
+func (b *BoundSystem) resolveBinding(ctx context.Context) (string, string, error) {
+	creds, err := Require(ctx, b.authSysCode, b.notBoundMsg)
+	if err != nil {
+		return "", "", err
 	}
 	return creds.Account, creds.Password, nil
 }
@@ -83,6 +78,7 @@ func (b *BoundSystem) SaveCookies(ctx context.Context, userID string, cookies ma
 }
 
 // Resolve 解析绑定凭证（从 context）。
+// userID 仅作调用方语义保留，凭证来源与用户无关（前端设备持有）。
 func (b *BoundSystem) Resolve(ctx context.Context, userID string) (string, string, error) {
-	return b.resolveBinding(ctx, userID)
+	return b.resolveBinding(ctx)
 }

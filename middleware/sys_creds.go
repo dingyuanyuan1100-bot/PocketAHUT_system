@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"github.com/domye/campus/internal/credential"
+	"github.com/domye/campus/pkg/constants"
 	"github.com/gin-gonic/gin"
 )
 
@@ -9,8 +10,9 @@ import (
 const SystemCredsHeader = "X-System-Creds"
 
 // SystemCredsMiddleware 从请求头提取子系统凭证并注入 request context。
-// 各业务层通过 credential.SystemCredsFromContext(ctx, sysCode) 按需读取。
-// 凭证缺失或解析失败时静默放行（回退到 DB 或报未绑定）。
+// 各业务层通过 credential 包的 Require / AccountPassword / SystemCredsFromContext
+// 按需读取。凭证缺失或解析失败时静默放行，由业务层决定报未绑定还是走缓存。
+// 送达的 sysCodes 写入 context，供 response.Success 回吐给前端（避免重复发送）。
 func SystemCredsMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader(SystemCredsHeader)
@@ -27,7 +29,7 @@ func SystemCredsMiddleware() gin.HandlerFunc {
 			}
 		}
 		if len(sentCodes) > 0 {
-			c.Set("_sentSysCodes", sentCodes)
+			c.Set(string(constants.ContextKeySentSysCodes), sentCodes)
 		}
 		c.Next()
 	}

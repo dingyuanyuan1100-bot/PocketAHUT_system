@@ -115,11 +115,7 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, binding *credential.B
 // jwxtRequestViaVPN forceVpn 模式通过 VPN 代理请求教务系统（SSO 优先，表单回退）。
 // VPN 隧道始终用智慧校园凭证；表单回退凭据取 formLoginCreds 的结果。
 func (s *Service) jwxtRequestViaVPN(ctx context.Context, userID, method, path string, params map[string]string) ([]byte, error) {
-	vpnCreds := credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode)
-	var vpnUser, vpnPass string
-	if vpnCreds != nil {
-		vpnUser, vpnPass = vpnCreds.Account, vpnCreds.Password
-	}
+	vpnUser, vpnPass := credential.AccountPassword(ctx, extSysUserCache.VpnCasSysCode)
 	loginAccount, loginPassword := s.formLoginCreds(ctx, vpnUser, vpnPass)
 	return s.jwxtProxy(ctx, jwxtDomain.JwxtProxyRequest{
 		UserID: userID, VpnUser: vpnUser, VpnPass: vpnPass,
@@ -139,13 +135,13 @@ func (s *Service) formLoginCreds(ctx context.Context, vpnUser, vpnPass string) (
 
 // jwxtRequestViaVPNWithUser 通过 VPN 代理请求教务系统（从 context 读凭证）。
 func (s *Service) jwxtRequestViaVPNWithUser(ctx context.Context, sysUser *credential.BindingInfo, method, path string, params map[string]string) ([]byte, error) {
-	creds := credential.SystemCredsFromContext(ctx, extSysUserCache.JwxtSysCode)
-	if creds == nil {
-		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "教务系统未绑定，请重新绑定")
+	creds, err := credential.Require(ctx, extSysUserCache.JwxtSysCode, "教务系统未绑定，请重新绑定")
+	if err != nil {
+		return nil, err
 	}
-	vpnCreds := credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode)
-	if vpnCreds == nil {
-		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "智慧校园未绑定")
+	vpnCreds, err := credential.Require(ctx, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
+	if err != nil {
+		return nil, err
 	}
 	vpnUser, vpnPass := vpnCreds.Account, vpnCreds.Password
 	return s.jwxtProxy(ctx, jwxtDomain.JwxtProxyRequest{

@@ -68,11 +68,8 @@ type identity struct {
 // resolveIdentity 解析用户绑定的校园账号与密码（不触发 CAS 登录）。
 // context 中无凭证时返回空身份（前端未发送凭证，后端 Redis 缓存有效时可直接使用缓存的 idToken）。
 func (s *Service) resolveIdentity(ctx context.Context) (*identity, *apperror.AppError) {
-	creds := credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode)
-	if creds == nil {
-		return &identity{}, nil
-	}
-	return &identity{account: creds.Account, password: creds.Password}, nil
+	account, password := credential.AccountPassword(ctx, extSysUserCache.VpnCasSysCode)
+	return &identity{account: account, password: password}, nil
 }
 
 // resolveToken 解析建立 88wise 会话所需的 idToken：优先请求头，其次缓存，最后 CAS 登录（失败自动重试一次）。
