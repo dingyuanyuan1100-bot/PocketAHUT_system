@@ -20,8 +20,7 @@ var ContextKeyErrorCode contextKey = "monitor_error_code"
 var ContextKeySentSysCodes contextKey = "_sentSysCodes"
 
 const (
-	RequestIDKey         = "X-Oneapi-Request-Id"
-	UpstreamRequestIDKey = "X-Upstream-Request-Id"
+	RequestIDKey = "X-Oneapi-Request-Id"
 )
 
 const (

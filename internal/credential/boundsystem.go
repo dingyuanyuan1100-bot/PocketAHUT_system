@@ -75,8 +75,7 @@ func (b *BoundSystem) SaveCookies(ctx context.Context, userID string, cookies ma
 	return b.mgr.Save(ctx, userID, &session.CachedCredential{Cookies: cookies})
 }
 
-// Resolve 解析绑定凭证（从 context）。
-// userID 仅作调用方语义保留，凭证来源与用户无关（前端设备持有）。
-func (b *BoundSystem) Resolve(ctx context.Context, userID string) (string, string, error) {
+// Resolve 解析绑定凭证（从 context）。凭证来源与用户无关（前端设备持有）。
+func (b *BoundSystem) Resolve(ctx context.Context) (string, string, error) {
 	return b.resolveBinding(ctx)
 }

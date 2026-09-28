@@ -38,13 +38,6 @@ type LatestNotificationVO struct {
 	CreatedAt string `json:"created_at"`
 }
 
-// NotificationQuery 通知列表查询参数
-type NotificationQuery struct {
-	Page   int    `form:"page"`
-	Size   int    `form:"size"`
-	Status string `form:"status"` // draft / published，为空则查全部
-}
-
 // ========== 领域实体与行为 ==========
 
 // NotificationEntity 通知领域实体，封装业务行为。

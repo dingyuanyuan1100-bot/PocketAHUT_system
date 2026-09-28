@@ -7,8 +7,6 @@ const (
 	SingleRouteWaterMode = 1001
 	PayTypeYKT           = 10
 	PayTypeAlipay        = 3
-	OrderActStart        = 2
-	OrderActPause        = 3
 	OrderActStop         = 4
 )
 

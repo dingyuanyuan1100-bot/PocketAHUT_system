@@ -73,7 +73,6 @@ func TestParserJwxtGradesBytes(t *testing.T) {
 	require.Equal(t, "101", g.Xs0101id)
 	require.Equal(t, "202", g.Jx0404id)
 	require.Equal(t, "303", g.Cj0708id)
-	require.Equal(t, "考试", g.ExamMethod)
 }
 
 // TestParserJwxtGradeDetailBytes 解析成绩明细。

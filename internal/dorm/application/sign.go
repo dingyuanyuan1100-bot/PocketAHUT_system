@@ -61,7 +61,7 @@ func (s *Service) sendDormAPILog(ctx context.Context, userID string) error {
 
 // getDormWechatConfig 获取微信签名配置（签名页 URL 内嵌 dorm 账号，需解析一次账号）。
 func (s *Service) getDormWechatConfig(ctx context.Context, userID string) error {
-	sysUserAccount, _, err := s.resolveDormCreds(ctx, userID)
+	sysUserAccount, _, err := s.dorm.Resolve(ctx)
 	if err != nil {
 		return err
 	}
@@ -98,9 +98,6 @@ func dormErr(err error, msg string) *apperror.AppError {
 		return ae
 	}
 	return apperror.WrapUpstreamOutcome(msg, err)
-}
-func (s *Service) resolveDormCreds(ctx context.Context, userID string) (username, password string, err error) {
-	return s.dorm.Resolve(ctx, userID)
 }
 
 // GetDormTaskInfo 获取宿舍任务信息。

@@ -26,21 +26,14 @@ func ParserJwxtGradesBytes(body []byte) ([]domain.JwxtGradeResponse, error) {
 		scoreTag := td.Eq(5).Find("a")
 		score := domain.JwxtGradeResponse{
 			SerialNumber: getText(td.Eq(0)),
-			Term:         getText(td.Eq(1)),
-			CourseCode:   getText(td.Eq(2)),
 			CourseName:   getText(td.Eq(3)),
-			GroupName:    getText(td.Eq(4)),
 			Score:        getText(scoreTag),
 			ScoreTag:     getText(td.Eq(6)),
 			Credit:       getText(td.Eq(7)),
 			TotalHours:   getText(td.Eq(8)),
 			GPA:          getText(td.Eq(9)),
-			RetakeTerm:   getText(td.Eq(10)),
-			ExamMethod:   getText(td.Eq(11)),
-			ExamType:     getText(td.Eq(12)),
 			CourseAttr:   getText(td.Eq(13)),
 			CourseNature: getText(td.Eq(14)),
-			ElectiveType: getText(td.Eq(15)),
 		}
 		// 从 <a> 链接的 href 中提取成绩明细参数
 		if href, exists := scoreTag.Attr("href"); exists {

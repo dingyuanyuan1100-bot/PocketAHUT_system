@@ -13,7 +13,6 @@ type Comment struct {
 }
 
 const (
-	CommentStatusPending  = 0  // 待审核
-	CommentStatusApproved = 1  // 已通过
-	CommentStatusRejected = -1 // 已拒绝
+	CommentStatusPending  = 0 // 待审核
+	CommentStatusApproved = 1 // 已通过
 )

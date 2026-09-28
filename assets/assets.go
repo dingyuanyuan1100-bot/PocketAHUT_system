@@ -11,9 +11,6 @@ var LowElectricityTemplate []byte
 //go:embed templates/mail/grade_update.html
 var GradeUpdateTemplate []byte
 
-//go:embed templates/mail
-var TemplatesFS embed.FS
-
 //go:embed web/admin/dist
 var AdminBuildFS embed.FS
 

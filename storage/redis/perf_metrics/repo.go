@@ -82,11 +82,6 @@ func (r *Repo) ScanBucketKeys(ctx context.Context) ([]BucketKeyRef, error) {
 	return r.scanKeys(ctx, "perf:*")
 }
 
-// ScanBucketKeysByDimension 仅扫描指定 dimension 的桶 key
-func (r *Repo) ScanBucketKeysByDimension(ctx context.Context, dimension string) ([]BucketKeyRef, error) {
-	return r.scanKeys(ctx, "perf:"+dimension+":*")
-}
-
 func (r *Repo) scanKeys(ctx context.Context, pattern string) ([]BucketKeyRef, error) {
 	var cursor uint64
 	var keys []string

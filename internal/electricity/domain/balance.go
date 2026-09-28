@@ -1,13 +1,5 @@
 package domain
 
-// ElectricityBalanceRequest 查询电费余额请求
-type ElectricityBalanceRequest struct {
-	Xiaoqu string `json:"xiaoqu" form:"xiaoqu"`   // 校区代码
-	LdName string `json:"ld_Name" form:"ld_Name"` // 楼栋名称
-	LdID   string `json:"ld_Id" form:"ld_Id"`     // 楼栋ID
-	RoomNo string `json:"Room_No" form:"Room_No"` // 房间号（必须3位数字）
-}
-
 // ElectricityBalanceResponse 查询电费余额响应
 type ElectricityBalanceResponse struct {
 	Code int                     `json:"Code"`

@@ -32,12 +32,13 @@ Go + Gin + GORM 校园服务后端，REST API，DDD 分层架构。
 func (m Module) Register(ctx *di.Context) []router.Registrant {
     svc := someApp.NewService(ctx.Repos.Some, ctx.VpnCasSvc, ctx.Recorder)
     ctx.SomeSvc = svc                                    // 供其它模块消费（仅当确实有外部消费者）
-    ctx.ProvideBinder(extSysUserCache.SomeSysCode, someBinder{svc})  // 若该模块支持绑定
+    ctx.ProvideBinder(credential.SomeSysCode, someBinder{svc})  // 若该模块支持绑定
     return []router.Registrant{someIF.Provide(svc)}
 }
 ```
 
-**跨模块绑定能力**：`user` 模块对外提供统一的绑定入口，但绑定逻辑在各业务模块。各模块用 `ctx.ProvideBinder(sysCode, binder)` 登记，`user` 在 `Register` 里用 `ctx.Binders(requiredBinders...)` 取出并校验完整性。因此**支持绑定的模块必须排在 `user` 之前**。
+**跨模块绑定能力**：`user` 模块对外提供统一的绑定入口，但绑定逻辑在各业务模块。各模块用 `ctx.ProvideBinder(credential.<X>SysCode, binder)` 登记，`user` 在 `Register` 里把 `ctx.Binders()` 整表交给 handler，请求期按 sysCode 查表。因此**支持绑定的模块必须排在 `user` 之前**。
+> 登记键必须用 `internal/credential` 的 sysCode 常量：完备性靠常量而不是运行期断言——键写错只会在请求期变成 400「不支持的子系统」（原先的 `ctx.RequiredBinders` 无调用方，已删除）。
 
 **单消费者能力不要放进 `Context`**：只被自己路由消费的服务直接 `someIF.Provide(svc)` 即可，不要新增槽位（例如邮箱验证码服务由 `user` 自行构造）。
 

@@ -1,11 +1,5 @@
 package domain
 
-// PaginationQuery 分页参数
-type PaginationQuery struct {
-	Page int
-	Size int
-}
-
 // LoginLogQuery 登录日志查询参数
 type LoginLogQuery struct {
 	Page      int

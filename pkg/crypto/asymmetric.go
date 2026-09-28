@@ -54,16 +54,6 @@ func GetKeyPair() *KeyPair {
 	return keyPair
 }
 
-// PrivateKeyPEM 返回私钥的 PEM 编码（用于持久化/备份）。
-func (kp *KeyPair) PrivateKeyPEM() string {
-	der := x509.MarshalPKCS1PrivateKey(kp.privateKey)
-	block := &pem.Block{
-		Type:  "RSA PRIVATE KEY",
-		Bytes: der,
-	}
-	return string(pem.EncodeToMemory(block))
-}
-
 // PublicKeyPEM 返回公钥的 PEM 编码（供前端使用）。
 func (kp *KeyPair) PublicKeyPEM() string {
 	der, err := x509.MarshalPKIXPublicKey(kp.publicKey)

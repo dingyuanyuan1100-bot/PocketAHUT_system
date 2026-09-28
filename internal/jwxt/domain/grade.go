@@ -11,15 +11,8 @@ type JwxtGradeResponse struct {
 	GPA          string `json:"gpa"`           // 绩点
 	CourseAttr   string `json:"course_attr"`   // 课程属性
 	CourseNature string `json:"course_nature"` // 课程性质
-	// 保留字段供内部使用（解析时填充）
-	Term         string `json:"-"`
-	CourseCode   string `json:"-"`
-	GroupName    string `json:"-"`
-	RetakeTerm   string `json:"-"`
-	ExamMethod   string `json:"-"`
-	ExamType     string `json:"-"`
-	ElectiveType string `json:"-"`
-	Xs0101id     string `json:"-"` // 学生ID，内部缓存使用
+	// 内部使用（解析时填充，不出站）
+	Xs0101id string `json:"-"` // 学生ID，内部缓存使用
 	// 成绩明细链接参数（从成绩列的 <a> 链接中提取）
 	Jx0404id string `json:"jx0404id,omitempty"` // 教学任务ID
 	Cj0708id string `json:"cj0708id,omitempty"` // 成绩记录ID
