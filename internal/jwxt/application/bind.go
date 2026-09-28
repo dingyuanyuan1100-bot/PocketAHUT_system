@@ -7,7 +7,6 @@ import (
 	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // ---------- 绑定 ----------
@@ -20,7 +19,7 @@ func (s *Service) finalizeBind(ctx context.Context, userID, sysUserAccount, _ st
 	}
 
 	return &JwxtBindResponse{
-		SysCode:  extSysUserCache.JwxtSysCode,
+		SysCode:  credential.JwxtSysCode,
 		Username: sysUserAccount,
 		Message:  "登录成功",
 		BindTime: time.Now().Unix(),
@@ -43,14 +42,14 @@ func (s *Service) BindJwxt(ctx context.Context, userID, sysUserAccount, password
 	}
 
 	// 如果已有 VPN 绑定，优先通过 VPN 登录；智慧校园未绑定或失败时兜底直连
-	vpnCreds := credential.SystemCredsFromContext(ctx, extSysUserCache.VpnCasSysCode)
+	vpnCreds := credential.SystemCredsFromContext(ctx, credential.VpnCasSysCode)
 	if vpnCreds != nil {
 		cookies, loginErr := s.vpnLogin(ctx, userID, sysUserAccount, password)
 		if loginErr == nil {
 			return s.finalizeBind(ctx, userID, sysUserAccount, password, cookies)
 		}
 		// VPN 登录失败（如密码过期/凭据无效），清除残留 VPN 凭据，避免下次优先重试
-		if err := s.sysCredRepo.Delete(ctx, userID, extSysUserCache.VpnCasSysCode); err != nil {
+		if err := s.sysCredRepo.Delete(ctx, userID, credential.VpnCasSysCode); err != nil {
 			logger.SysError("清除残留 VPN 凭据失败: " + err.Error())
 		}
 	}
@@ -67,7 +66,7 @@ func (s *Service) vpnLogin(ctx context.Context, userID, sysUserAccount, password
 	if s.vpnAdapter == nil {
 		return nil, apperror.NewAppError(apperror.ErrCodeInternal, "智慧校园服务未初始化")
 	}
-	vpnCreds, err := credential.Require(ctx, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
+	vpnCreds, err := credential.Require(ctx, credential.VpnCasSysCode)
 	if err != nil {
 		return nil, err
 	}

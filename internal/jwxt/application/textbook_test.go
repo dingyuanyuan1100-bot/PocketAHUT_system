@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/domye/campus/pkg/apperror"
-	
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -22,7 +22,7 @@ func textbookHTML(rows ...string) string {
 func TestGetJwxtTextbooks_CacheHit(t *testing.T) {
 	g := &stubJwxtGateway{}
 	cache := &stubJwxtCache{getErr: nil, textbooks: []JwxtTextbookItem{{TextbookName: "高数教材"}}}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), cache)
+	svc := newDirectService(g, newStubSysCredRepo(), cache)
 
 	items, err := svc.GetJwxtTextbooks(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTextbookRequest{Xnxqid: "2026-2027-1"})
 	require.NoError(t, err)
@@ -44,7 +44,7 @@ func TestGetJwxtTextbooks_FullChain(t *testing.T) {
 		},
 	}
 	cache := &stubJwxtCache{getErr: errors.New("miss")}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), cache)
+	svc := newDirectService(g, newStubSysCredRepo(), cache)
 
 	items, err := svc.GetJwxtTextbooks(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTextbookRequest{Xnxqid: "2026-2027-1"})
 	require.NoError(t, err)
@@ -63,7 +63,7 @@ func TestGetJwxtTextbooks_Empty(t *testing.T) {
 		},
 	}
 	cache := &stubJwxtCache{getErr: errors.New("miss")}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), cache)
+	svc := newDirectService(g, newStubSysCredRepo(), cache)
 
 	_, err := svc.GetJwxtTextbooks(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTextbookRequest{Xnxqid: "2026-2027-1"})
 	var appErr *apperror.AppError
@@ -79,7 +79,7 @@ func TestGetJwxtTextbooks_UpstreamError(t *testing.T) {
 			return nil, "", errors.New("upstream down")
 		},
 	}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
+	svc := newDirectService(g, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
 
 	_, err := svc.GetJwxtTextbooks(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtTextbookRequest{})
 	var appErr *apperror.AppError

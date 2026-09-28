@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/domye/campus/internal/credential"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/stretchr/testify/require"
 )
 
@@ -14,9 +13,9 @@ import (
 // 修复前 GetCourses 等所有业务接口因该 bug 永远返回错误。
 func TestResolveChaoxingCredsSuccess(t *testing.T) {
 	ctx := credential.WithSystemCredsMap(context.Background(), credential.SystemCredsMap{
-		extSysUserCache.ChaoxingSysCode: {Account: "stu", Password: "secret"},
+		credential.ChaoxingSysCode: {Account: "stu", Password: "secret"},
 	})
-	creds := credential.SystemCredsFromContext(ctx, extSysUserCache.ChaoxingSysCode)
+	creds := credential.SystemCredsFromContext(ctx, credential.ChaoxingSysCode)
 
 	require.NotNil(t, creds)
 	require.Equal(t, "stu", creds.Account)

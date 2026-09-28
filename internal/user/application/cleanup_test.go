@@ -11,7 +11,7 @@ import (
 // TestCleanupExpiredRefreshTokensStopsOnCanceledContext 清理循环必须尊重 ctx 上界。
 // 回归：此前循环用 context.Background() 且不检查取消，DB 挂起会永久占住清理协程。
 func TestCleanupExpiredRefreshTokensStopsOnCanceledContext(t *testing.T) {
-	svc, _, _, sessionRepo, _, _, _ := newTestService(t)
+	svc, _, _, sessionRepo, _, _ := newTestService(t)
 	calls := 0
 	sessionRepo.onDeleteExpired = func(context.Context, time.Time, int) (int64, error) {
 		calls++
@@ -29,7 +29,7 @@ func TestCleanupExpiredRefreshTokensStopsOnCanceledContext(t *testing.T) {
 
 // TestCleanupExpiredRefreshTokensStopsWhenCanceledMidway 满批后若 ctx 被取消，循环应立即退出。
 func TestCleanupExpiredRefreshTokensStopsWhenCanceledMidway(t *testing.T) {
-	svc, _, _, sessionRepo, _, _, _ := newTestService(t)
+	svc, _, _, sessionRepo, _, _ := newTestService(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 

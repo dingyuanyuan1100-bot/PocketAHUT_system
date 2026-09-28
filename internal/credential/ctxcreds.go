@@ -8,9 +8,8 @@ type ctxKeySystemCredsMap struct{}
 
 // SystemCreds 前端设备持有的子系统凭证。
 type SystemCreds struct {
-	Account     string `json:"account"`
-	Password    string `json:"password"`
-	VpnEnabled bool   `json:"vpn_enabled,omitempty"`
+	Account  string `json:"account"`
+	Password string `json:"password"`
 }
 
 // SystemCredsMap sysCode → 凭证的映射（一次请求携带所有本地凭证）。
@@ -32,13 +31,14 @@ func SystemCredsFromContext(ctx context.Context, sysCode string) *SystemCreds {
 	return credsMap[sysCode]
 }
 
-// Require 取指定子系统凭证，缺失时返回 NOT_BOUND（notBoundMsg 为提示文案）。
-// 「凭证读取即缺失」这一情形下，未绑定错误只在此处构造，避免各业务层自行拼错
-// 导致响应层/前端识别不到；业务层另有前置条件（如缓存 miss）时不受此限。
-func Require(ctx context.Context, sysCode, notBoundMsg string) (*SystemCreds, error) {
+// Require 取指定子系统凭证，缺失时返回 NOT_BOUND。
+// 「凭证读取即缺失」这一情形下，未绑定错误只在此处构造，文案由 sysCode 派生
+// （见 NotBoundMsg），避免各业务层自行拼错导致响应层/前端识别不到；
+// 业务层另有前置条件（如缓存 miss）时不受此限。
+func Require(ctx context.Context, sysCode string) (*SystemCreds, error) {
 	creds := SystemCredsFromContext(ctx, sysCode)
 	if creds == nil {
-		return nil, errNotBound(notBoundMsg)
+		return nil, errNotBound(NotBoundMsg(sysCode))
 	}
 	return creds, nil
 }
@@ -52,13 +52,4 @@ func AccountPassword(ctx context.Context, sysCode string) (account, password str
 		return "", ""
 	}
 	return creds.Account, creds.Password
-}
-
-// GetBinding 从 context 构造绑定元数据。notBoundMsg 为凭证缺失时的提示文案。
-func GetBinding(ctx context.Context, userID, sysCode, notBoundMsg string) (*BindingInfo, error) {
-	creds, err := Require(ctx, sysCode, notBoundMsg)
-	if err != nil {
-		return nil, err
-	}
-	return &BindingInfo{UserID: userID, SysCode: sysCode, Username: creds.Account, VpnEnabled: creds.VpnEnabled}, nil
 }

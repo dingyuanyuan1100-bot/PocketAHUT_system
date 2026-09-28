@@ -11,7 +11,6 @@ import (
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/session"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // ---------- 会话管理（直连模式） ----------
@@ -46,16 +45,16 @@ func (s *Service) loginWithLog(ctx context.Context, _, sysUserAccount, password 
 }
 
 // ensureSession 确保用户有有效的 session，返回 sessionID 和完整 cookies。
-// binding 为调用方路由时已解析的 jwxt 绑定，复用它使缓存复用前不再重复查库。
+// userID 供 BoundSystem 定位凭证缓存。
 // 支持并发调用（BoundSystem 合并同用户登录）。
-func (s *Service) ensureSession(ctx context.Context, binding *credential.BindingInfo, forceRelogin bool) (string, map[string]string, error) {
-	cred, err := s.sys.Ensure(ctx, binding.UserID, forceRelogin)
+func (s *Service) ensureSession(ctx context.Context, userID string, forceRelogin bool) (string, map[string]string, error) {
+	cred, err := s.sys.Ensure(ctx, userID, forceRelogin)
 	if err != nil {
 		return "", nil, err
 	}
 	if !forceRelogin && cred.Cookies[client.JwxtCookieSession] == "" {
 		// 缓存无有效 JSESSIONID（历史脏数据）：强制重登一次，避免请求必失败。
-		if cred, err = s.sys.Ensure(ctx, binding.UserID, true); err != nil {
+		if cred, err = s.sys.Ensure(ctx, userID, true); err != nil {
 			return "", nil, err
 		}
 	}
@@ -65,26 +64,26 @@ func (s *Service) ensureSession(ctx context.Context, binding *credential.Binding
 
 // ---------- 请求入口 ----------
 
-// jwxtRequestDirectWithUser 直连模式请求（绑定行已在路由时解析，直接复用）。
-func (s *Service) jwxtRequestDirectWithUser(ctx context.Context, sysUser *credential.BindingInfo, method, path string, params map[string]string) ([]byte, error) {
+// jwxtRequestDirectWithUser 直连模式请求。
+func (s *Service) jwxtRequestDirectWithUser(ctx context.Context, userID, method, path string, params map[string]string) ([]byte, error) {
 	var doFn doDirectFn = func(cookies map[string]string) ([]byte, string, error) {
 		return s.jwxtClient.DoRequest(ctx, cookies, method, path, params)
 	}
-	return s.jwxtDirectWithRetry(ctx, sysUser, doFn)
+	return s.jwxtDirectWithRetry(ctx, userID, doFn)
 }
 
 // doDirectFn 执行一次直连请求，返回 body、新 sessionID 和错误。
 type doDirectFn func(cookies map[string]string) ([]byte, string, error)
 
 // jwxtDirectWithRetry 直连请求通用重试逻辑：session 确保 → 请求 → session 过期重试
-func (s *Service) jwxtDirectWithRetry(ctx context.Context, binding *credential.BindingInfo, doFn doDirectFn) ([]byte, error) {
+func (s *Service) jwxtDirectWithRetry(ctx context.Context, userID string, doFn doDirectFn) ([]byte, error) {
 	policy := session.SessionRetryPolicy{MaxAttempts: 6, Backoff: 200 * time.Millisecond}
 	var currentSessionID string
 	var currentCookies map[string]string
 
 	result, err := session.RetryWithSession(ctx, policy,
 		func(ctx context.Context, force bool) (map[string]string, error) {
-			sid, cookies, err := s.ensureSession(ctx, binding, force)
+			sid, cookies, err := s.ensureSession(ctx, userID, force)
 			if err != nil {
 				return nil, err
 			}
@@ -104,7 +103,7 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, binding *credential.B
 
 	if result.SessionID != "" && result.SessionID != currentSessionID {
 		// cookies 已在内存中，传入避免重复 Redis 读取
-		if err := s.updateSession(ctx, binding.UserID, result.SessionID, currentCookies); err != nil {
+		if err := s.updateSession(ctx, userID, result.SessionID, currentCookies); err != nil {
 			logger.SysError("更新教务系统 session 失败: " + err.Error())
 		}
 	}
@@ -115,7 +114,7 @@ func (s *Service) jwxtDirectWithRetry(ctx context.Context, binding *credential.B
 // jwxtRequestViaVPN forceVpn 模式通过 VPN 代理请求教务系统（SSO 优先，表单回退）。
 // VPN 隧道始终用智慧校园凭证；表单回退凭据取 formLoginCreds 的结果。
 func (s *Service) jwxtRequestViaVPN(ctx context.Context, userID, method, path string, params map[string]string) ([]byte, error) {
-	vpnUser, vpnPass := credential.AccountPassword(ctx, extSysUserCache.VpnCasSysCode)
+	vpnUser, vpnPass := credential.AccountPassword(ctx, credential.VpnCasSysCode)
 	loginAccount, loginPassword := s.formLoginCreds(ctx, vpnUser, vpnPass)
 	return s.jwxtProxy(ctx, jwxtDomain.JwxtProxyRequest{
 		UserID: userID, VpnUser: vpnUser, VpnPass: vpnPass,
@@ -126,29 +125,11 @@ func (s *Service) jwxtRequestViaVPN(ctx context.Context, userID, method, path st
 
 // formLoginCreds 从 context 读前端注入的教务凭证，无凭证时回退智慧校园账密。
 func (s *Service) formLoginCreds(ctx context.Context, vpnUser, vpnPass string) (string, string) {
-	if creds := credential.SystemCredsFromContext(ctx, extSysUserCache.JwxtSysCode); creds != nil {
+	if creds := credential.SystemCredsFromContext(ctx, credential.JwxtSysCode); creds != nil {
 		return creds.Account, creds.Password
 	}
 	// 无教务凭证时回退智慧校园账密
 	return vpnUser, vpnPass
-}
-
-// jwxtRequestViaVPNWithUser 通过 VPN 代理请求教务系统（从 context 读凭证）。
-func (s *Service) jwxtRequestViaVPNWithUser(ctx context.Context, sysUser *credential.BindingInfo, method, path string, params map[string]string) ([]byte, error) {
-	creds, err := credential.Require(ctx, extSysUserCache.JwxtSysCode, "教务系统未绑定，请重新绑定")
-	if err != nil {
-		return nil, err
-	}
-	vpnCreds, err := credential.Require(ctx, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
-	if err != nil {
-		return nil, err
-	}
-	vpnUser, vpnPass := vpnCreds.Account, vpnCreds.Password
-	return s.jwxtProxy(ctx, jwxtDomain.JwxtProxyRequest{
-		UserID: sysUser.UserID, VpnUser: vpnUser, VpnPass: vpnPass,
-		Method: method, Path: path, Params: params,
-		LoginAccount: creds.Account, LoginPassword: creds.Password,
-	})
 }
 
 // jwxtProxy 通过 jwxt adapter 发起业务请求（URL 构建、session 过期判定、重登编排均在 adapter 内）。

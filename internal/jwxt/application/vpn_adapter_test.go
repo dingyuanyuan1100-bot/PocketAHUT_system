@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/domye/campus/internal/credential"
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
@@ -321,7 +322,7 @@ func TestMergeCookieMaps(t *testing.T) {
 
 func TestLoginViaSSOSuccess(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -347,7 +348,7 @@ func TestLoginViaSSOSuccess(t *testing.T) {
 
 func TestLoginViaSSOFailsOnLoginPage(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -365,7 +366,7 @@ func TestLoginViaSSOFailsOnLoginPage(t *testing.T) {
 
 func TestLoginViaSSOProxyError(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -386,7 +387,7 @@ func TestLoginViaSSOProxyError(t *testing.T) {
 // 生产日志只能看到笼统的「SSO 自动登录未生效」。
 func TestLoginViaSSOReloginOnCASLoginPage(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -429,7 +430,7 @@ func TestLoginViaSSOReloginOnCASLoginPage(t *testing.T) {
 
 func TestLoginVPNWithCredsSSOPriority(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -455,7 +456,7 @@ func TestLoginVPNWithCredsSSOPriority(t *testing.T) {
 
 func TestLoginVPNWithCredsFormFallback(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -484,7 +485,7 @@ func TestLoginVPNWithCredsFormFallback(t *testing.T) {
 
 func TestLoginVPNWithCredsNoPasswordNoFormFallback(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -514,7 +515,7 @@ func TestLoginVPNWithCredsNoPasswordNoFormFallback(t *testing.T) {
 
 func TestLoginViaFormLoginFailed(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -532,7 +533,7 @@ func TestLoginViaFormLoginFailed(t *testing.T) {
 
 func TestLoginViaFormVPNLoginPageRetry(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -570,7 +571,7 @@ func TestLoginViaFormVPNLoginPageRetry(t *testing.T) {
 
 func TestProxyJwxtExpiredSSORelogin(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -613,7 +614,7 @@ const testJwxtAppTokenHTML = `<script>window.location.href='//jwxtapp.ahut.edu.c
 
 func TestLoginJwxtAppSuccess(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -634,7 +635,7 @@ func TestLoginJwxtAppSuccess(t *testing.T) {
 
 func TestLoginJwxtAppRetryAfterReLogin(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -667,7 +668,7 @@ func TestLoginJwxtAppRetryAfterReLogin(t *testing.T) {
 
 func TestLoginJwxtAppRetryFails(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -689,7 +690,7 @@ func TestLoginJwxtAppRetryFails(t *testing.T) {
 
 func TestJwxtAppRequest(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -713,7 +714,7 @@ func TestJwxtAppRequest(t *testing.T) {
 
 func TestJwxtAppRequestUnauthorizedRetry(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})

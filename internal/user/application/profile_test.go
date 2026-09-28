@@ -7,16 +7,15 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/user/domain"
-	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
 
-
 func TestGetUserByIDSuccess(t *testing.T) {
-	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	svc, _, userRepo, _, _, _ := newTestService(t)
 	userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
 		require.Equal(t, "5", id)
 		return &userDB.User{ID: 5, Username: "alice", Email: emailPtr("a@b.com"), StudentID: strPtr("20260001")}, nil
@@ -31,7 +30,7 @@ func TestGetUserByIDSuccess(t *testing.T) {
 }
 
 func TestGetUserByIDError(t *testing.T) {
-	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	svc, _, userRepo, _, _, _ := newTestService(t)
 	userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
 		return nil, errors.New("not found")
 	}
@@ -41,7 +40,7 @@ func TestGetUserByIDError(t *testing.T) {
 }
 
 func TestUpdateProfileSuccess(t *testing.T) {
-	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	svc, _, userRepo, _, _, _ := newTestService(t)
 	var gotUpdates map[string]any
 	userRepo.onUpdateProfile = func(ctx context.Context, userID int, updates map[string]any) error {
 		gotUpdates = updates
@@ -60,7 +59,7 @@ func TestUpdateProfileSuccess(t *testing.T) {
 }
 
 func TestUpdateProfileEmptyUsernameKeepsOnlyQQ(t *testing.T) {
-	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	svc, _, userRepo, _, _, _ := newTestService(t)
 	var gotUpdates map[string]any
 	userRepo.onUpdateProfile = func(ctx context.Context, userID int, updates map[string]any) error {
 		gotUpdates = updates
@@ -77,13 +76,13 @@ func TestUpdateProfileEmptyUsernameKeepsOnlyQQ(t *testing.T) {
 }
 
 func TestUpdateProfileInvalidUserID(t *testing.T) {
-	svc, _, _, _, _, _, _ := newTestService(t)
+	svc, _, _, _, _, _ := newTestService(t)
 	_, err := svc.UpdateProfile(context.Background(), "abc", &domain.UpdateProfileRequest{})
 	require.ErrorContains(t, err, "用户ID无效")
 }
 
 func TestUpdateProfileDuplicateUsername(t *testing.T) {
-	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	svc, _, userRepo, _, _, _ := newTestService(t)
 	userRepo.onUpdateProfile = func(ctx context.Context, userID int, updates map[string]any) error {
 		return gorm.ErrDuplicatedKey
 	}
@@ -93,7 +92,7 @@ func TestUpdateProfileDuplicateUsername(t *testing.T) {
 }
 
 func TestUpdateProfileOtherError(t *testing.T) {
-	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	svc, _, userRepo, _, _, _ := newTestService(t)
 	userRepo.onUpdateProfile = func(ctx context.Context, userID int, updates map[string]any) error {
 		return errors.New("db down")
 	}
@@ -103,7 +102,7 @@ func TestUpdateProfileOtherError(t *testing.T) {
 }
 
 func TestChangePasswordSuccess(t *testing.T) {
-	svc, _, userRepo, sessionRepo, _, _, _ := newTestService(t)
+	svc, _, userRepo, sessionRepo, _, _ := newTestService(t)
 	userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
 		return &userDB.User{ID: 5, Password: strPtr(hashPwd(t, "oldpass"))}, nil
 	}
@@ -125,13 +124,13 @@ func TestChangePasswordSuccess(t *testing.T) {
 }
 
 func TestChangePasswordInvalidUserID(t *testing.T) {
-	svc, _, _, _, _, _, _ := newTestService(t)
+	svc, _, _, _, _, _ := newTestService(t)
 	err := svc.ChangePassword(context.Background(), "abc", &domain.ChangePasswordRequest{})
 	_ = assertAppError(t, err, apperror.ErrCodeInvalidUserID, "用户ID无效")
 }
 
 func TestChangePasswordUserNotFound(t *testing.T) {
-	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	svc, _, userRepo, _, _, _ := newTestService(t)
 	userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
 		return nil, dbutil.ErrNotFound
 	}
@@ -141,7 +140,7 @@ func TestChangePasswordUserNotFound(t *testing.T) {
 }
 
 func TestChangePasswordOldPasswordRequired(t *testing.T) {
-	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	svc, _, userRepo, _, _, _ := newTestService(t)
 	userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
 		return &userDB.User{ID: 5, Password: strPtr(hashPwd(t, "oldpass"))}, nil
 	}
@@ -151,7 +150,7 @@ func TestChangePasswordOldPasswordRequired(t *testing.T) {
 }
 
 func TestChangePasswordWrongOldPassword(t *testing.T) {
-	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	svc, _, userRepo, _, _, _ := newTestService(t)
 	userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
 		return &userDB.User{ID: 5, Password: strPtr(hashPwd(t, "oldpass"))}, nil
 	}
@@ -161,7 +160,7 @@ func TestChangePasswordWrongOldPassword(t *testing.T) {
 }
 
 func TestChangePasswordUserLookupDBErrorPreservesCause(t *testing.T) {
-	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	svc, _, userRepo, _, _, _ := newTestService(t)
 	cause := errors.New("db down")
 	userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
 		return nil, cause
@@ -173,7 +172,7 @@ func TestChangePasswordUserLookupDBErrorPreservesCause(t *testing.T) {
 }
 
 func TestChangePasswordUpdateDBErrorPreservesCause(t *testing.T) {
-	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	svc, _, userRepo, _, _, _ := newTestService(t)
 	userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
 		return &userDB.User{ID: 5, Password: nil}, nil
 	}
@@ -188,7 +187,7 @@ func TestChangePasswordUpdateDBErrorPreservesCause(t *testing.T) {
 }
 
 func TestChangePasswordFirstTimeWeChatUserNoOldPassword(t *testing.T) {
-	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	svc, _, userRepo, _, _, _ := newTestService(t)
 	// 微信自动注册用户 Password 为 nil，首次设置密码无需旧密码
 	userRepo.onGetUserByID = func(ctx context.Context, id string) (*userDB.User, error) {
 		return &userDB.User{ID: 5, Password: nil}, nil
@@ -202,7 +201,7 @@ func TestChangePasswordFirstTimeWeChatUserNoOldPassword(t *testing.T) {
 }
 
 func TestForgotPasswordResetSuccess(t *testing.T) {
-	svc, _, userRepo, _, _, _, kvRepo := newTestService(t)
+	svc, _, userRepo, _, _, kvRepo := newTestService(t)
 	storeEmailCode(t, kvRepo, "user@example.com", "123456")
 	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*userDB.User, error) {
 		return &userDB.User{ID: 5}, nil
@@ -218,7 +217,7 @@ func TestForgotPasswordResetSuccess(t *testing.T) {
 }
 
 func TestForgotPasswordResetVerifyCodeFailed(t *testing.T) {
-	svc, _, _, _, _, _, _ := newTestService(t)
+	svc, _, _, _, _, _ := newTestService(t)
 	// 未预置验证码 → 已过期/不存在，而不是内部故障。
 	err := svc.ForgotPasswordReset(context.Background(), &domain.ForgotPasswordResetRequest{
 		Email: "user@example.com", VerifyCode: "000000", NewPassword: "newpass",
@@ -227,7 +226,7 @@ func TestForgotPasswordResetVerifyCodeFailed(t *testing.T) {
 }
 
 func TestForgotPasswordResetUnregistered(t *testing.T) {
-	svc, _, userRepo, _, _, _, kvRepo := newTestService(t)
+	svc, _, userRepo, _, _, kvRepo := newTestService(t)
 	storeEmailCode(t, kvRepo, "ghost@example.com", "123456")
 	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*userDB.User, error) {
 		return nil, dbutil.ErrNotFound

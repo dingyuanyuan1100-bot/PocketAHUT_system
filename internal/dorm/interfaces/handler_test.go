@@ -1,10 +1,10 @@
 package interfaces
 
 import (
-	"github.com/domye/campus/pkg/dbutil"
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/domye/campus/pkg/dbutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -21,7 +21,7 @@ import (
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/response"
 	dormDB "github.com/domye/campus/storage/database/dorm"
-	
+
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -38,7 +38,6 @@ func TestMain(m *testing.M) {
 	})
 	os.Exit(m.Run())
 }
-
 
 // ---------- 测试替身 ----------
 
@@ -84,31 +83,6 @@ func (s *stubDormRepo) UpsertDormBinding(ctx context.Context, b *dormDB.DormBind
 func (s *stubDormRepo) DeleteDormBinding(ctx context.Context, userID int) error { return s.deleteErr }
 
 var _ dormDB.DormRepoInterface = (*stubDormRepo)(nil)
-
-// stubExtSysUserRepo 可配置的外部系统绑定仓储替身（仅登记用到的三个方法）。
-type stubExtSysUserRepo struct {
-	sysUser *credential.BindingInfo
-	getErr  error
-}
-
-func (s *stubExtSysUserRepo) GetSysUserByUserID(ctx context.Context, userID, sysCode string) (*credential.BindingInfo, error) {
-	return s.sysUser, s.getErr
-}
-func (s *stubExtSysUserRepo) DeleteSysUser(ctx context.Context, userID, sysCode string) error {
-	return nil
-}
-func (s *stubExtSysUserRepo) ListSysUsersByUserID(ctx context.Context, userID string) ([]credential.BindingInfo, error) {
-	return nil, nil
-}
-func (s *stubExtSysUserRepo) UpsertSysUser(ctx context.Context, userID, sysCode, username, password string) error {
-	return nil
-}
-func (s *stubExtSysUserRepo) GetSysUserByUsername(ctx context.Context, username, sysCode string) (*credential.BindingInfo, error) {
-	return nil, nil
-}
-func (s *stubExtSysUserRepo) UpdateVpnEnabled(ctx context.Context, userID, sysCode string, enabled *bool) error {
-	return nil
-}
 
 // stubSysCredRepo 可配置的子系统凭证缓存仓储替身。
 type stubSysCredRepo struct{}
@@ -181,7 +155,7 @@ func setSystemCreds(c *gin.Context, credsMap credential.SystemCredsMap) {
 	c.Request = c.Request.WithContext(ctx)
 }
 
-var dormTestCreds = credential.SystemCredsMap{"dorm": {Account: "u",}}
+var dormTestCreds = credential.SystemCredsMap{"dorm": {Account: "u"}}
 
 // decodeResp 解析统一响应结构。
 func decodeResp(t *testing.T, w *httptest.ResponseRecorder) response.Response {
@@ -209,7 +183,7 @@ func assertSuccess(t *testing.T, w *httptest.ResponseRecorder) {
 }
 
 // newTestHandler 构造被测 Handler。
-func newTestHandler(gw *stubDormGateway, repo *stubDormRepo, extRepo *stubExtSysUserRepo) *Handler {
+func newTestHandler(gw *stubDormGateway, repo *stubDormRepo) *Handler {
 	svc := dormApp.NewService(config.GetConfig(), gw, &stubRecorder{}, repo, &stubSysCredRepo{})
 	return NewHandler(svc)
 }
@@ -219,7 +193,7 @@ func newTestHandler(gw *stubDormGateway, repo *stubDormRepo, extRepo *stubExtSys
 // TestGetBuildingsSuccess 有效校区返回 200 + Success 结构。
 func TestGetBuildingsSuccess(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{}, &stubExtSysUserRepo{})
+	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodGet, "/dorm/buildings?xiaoqu=NewS", "", nil)
 	h.GetBuildings(c)
@@ -229,7 +203,7 @@ func TestGetBuildingsSuccess(t *testing.T) {
 // TestGetBuildingsMissingXiaoqu 缺少校区参数返回 400 + MISSING_PARAM。
 func TestGetBuildingsMissingXiaoqu(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{}, &stubExtSysUserRepo{})
+	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodGet, "/dorm/buildings", "", nil)
 	h.GetBuildings(c)
@@ -239,7 +213,7 @@ func TestGetBuildingsMissingXiaoqu(t *testing.T) {
 // TestGetBuildingsInvalidXiaoqu 无效校区返回 400 + INVALID_PARAM。
 func TestGetBuildingsInvalidXiaoqu(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{}, &stubExtSysUserRepo{})
+	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodGet, "/dorm/buildings?xiaoqu=Unknown", "", nil)
 	h.GetBuildings(c)
@@ -251,7 +225,7 @@ func TestGetBuildingsInvalidXiaoqu(t *testing.T) {
 // TestBindDormRoomSuccess 成功路径：返回 200 + Success 结构。
 func TestBindDormRoomSuccess(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{}, &stubExtSysUserRepo{})
+	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodPost, "/dorm/bind", `{"xiaoqu":"NewS","ld_id":"10","room_no":"301"}`, nil)
 	setUserID(c, "42")
@@ -262,7 +236,7 @@ func TestBindDormRoomSuccess(t *testing.T) {
 // TestBindDormRoomInvalidUserID 用户 ID 非数字时返回 400 + INVALID_USER_ID。
 func TestBindDormRoomInvalidUserID(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{}, &stubExtSysUserRepo{})
+	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodPost, "/dorm/bind", `{"xiaoqu":"NewS","ld_id":"10","room_no":"301"}`, nil)
 	setUserID(c, "not-a-number")
@@ -273,7 +247,7 @@ func TestBindDormRoomInvalidUserID(t *testing.T) {
 // TestBindDormRoomInvalidParam 房间号非 3 位时返回 400 + INVALID_PARAM。
 func TestBindDormRoomInvalidParam(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{}, &stubExtSysUserRepo{})
+	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodPost, "/dorm/bind", `{"xiaoqu":"NewS","ld_id":"10","room_no":"30"}`, nil)
 	setUserID(c, "42")
@@ -284,7 +258,7 @@ func TestBindDormRoomInvalidParam(t *testing.T) {
 // TestBindDormRoomDBError 落库失败时返回 500 + DB_ERROR。
 func TestBindDormRoomDBError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{upsertErr: errors.New("db down")}, &stubExtSysUserRepo{})
+	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{upsertErr: errors.New("db down")})
 
 	c, w := newGin(t, http.MethodPost, "/dorm/bind", `{"xiaoqu":"NewS","ld_id":"10","room_no":"301"}`, nil)
 	setUserID(c, "42")
@@ -298,7 +272,7 @@ func TestBindDormRoomDBError(t *testing.T) {
 func TestGetDormBindingSuccess(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	repo := &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}}
-	h := newTestHandler(&stubDormGateway{}, repo, &stubExtSysUserRepo{})
+	h := newTestHandler(&stubDormGateway{}, repo)
 
 	c, w := newGin(t, http.MethodGet, "/dorm/binding", "", nil)
 	setUserID(c, "42")
@@ -310,7 +284,7 @@ func TestGetDormBindingSuccess(t *testing.T) {
 func TestGetDormBindingNotBound(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	repo := &stubDormRepo{getErr: dbutil.ErrNotFound}
-	h := newTestHandler(&stubDormGateway{}, repo, &stubExtSysUserRepo{})
+	h := newTestHandler(&stubDormGateway{}, repo)
 
 	c, w := newGin(t, http.MethodGet, "/dorm/binding", "", nil)
 	setUserID(c, "42")
@@ -323,7 +297,7 @@ func TestGetDormBindingNotBound(t *testing.T) {
 // TestDeleteDormBindingSuccess 成功路径：返回 200。
 func TestDeleteDormBindingSuccess(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{}, &stubExtSysUserRepo{})
+	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodDelete, "/dorm/binding", "", nil)
 	setUserID(c, "42")
@@ -334,7 +308,7 @@ func TestDeleteDormBindingSuccess(t *testing.T) {
 // TestDeleteDormBindingInvalidUserID 用户 ID 非数字时返回 400 + INVALID_USER_ID。
 func TestDeleteDormBindingInvalidUserID(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{}, &stubExtSysUserRepo{})
+	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodDelete, "/dorm/binding", "", nil)
 	setUserID(c, "not-a-number")
@@ -347,7 +321,7 @@ func TestDeleteDormBindingInvalidUserID(t *testing.T) {
 // TestGetDormTaskInfoUnauthorized 未登录（无 userID）返回 401 + UNAUTHORIZED。
 func TestGetDormTaskInfoUnauthorized(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{}, &stubExtSysUserRepo{})
+	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodGet, "/dorm/task", "", nil)
 	h.GetDormTaskInfo(c)
@@ -364,8 +338,7 @@ func TestGetDormTaskInfoSuccess(t *testing.T) {
 			return 200, nil
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
-	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
+	h := newTestHandler(gw, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodGet, "/dorm/task", "", nil)
 	setUserID(c, "u1")
@@ -383,8 +356,7 @@ func TestGetDormTaskInfoUpstreamError(t *testing.T) {
 			return 0, errors.New("upstream down")
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
-	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
+	h := newTestHandler(gw, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodGet, "/dorm/task", "", nil)
 	setUserID(c, "u1")
@@ -398,7 +370,7 @@ func TestGetDormTaskInfoUpstreamError(t *testing.T) {
 // TestGetDormSignRecordsUnauthorized 未登录（无 userID）返回 401 + UNAUTHORIZED。
 func TestGetDormSignRecordsUnauthorized(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{}, &stubExtSysUserRepo{})
+	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodGet, "/dorm/sign-records", "", nil)
 	h.GetDormSignRecords(c)
@@ -419,8 +391,7 @@ func TestGetDormSignRecordsSuccess(t *testing.T) {
 			return 200, nil
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
-	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
+	h := newTestHandler(gw, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodGet, "/dorm/sign-records", "", nil)
 	setUserID(c, "u1")
@@ -440,8 +411,7 @@ func TestGetDormSignRecordsUpstreamFail(t *testing.T) {
 			return 0, errors.New("upstream down")
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
-	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
+	h := newTestHandler(gw, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodGet, "/dorm/sign-records", "", nil)
 	setUserID(c, "u1")
@@ -455,7 +425,7 @@ func TestGetDormSignRecordsUpstreamFail(t *testing.T) {
 // TestGetDormSignStatusUnauthorized 未登录（无 userID）返回 401 + UNAUTHORIZED。
 func TestGetDormSignStatusUnauthorized(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{}, &stubExtSysUserRepo{})
+	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodGet, "/dorm/sign-status", "", nil)
 	h.GetDormSignStatus(c)
@@ -474,8 +444,7 @@ func TestGetDormSignStatusSuccess(t *testing.T) {
 			return 200, nil
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
-	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
+	h := newTestHandler(gw, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodGet, "/dorm/sign-status", "", nil)
 	setUserID(c, "u1")
@@ -494,8 +463,7 @@ func TestGetDormSignStatusUpstreamFail(t *testing.T) {
 			return 0, errors.New("upstream down")
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
-	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
+	h := newTestHandler(gw, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodGet, "/dorm/sign-status", "", nil)
 	setUserID(c, "u1")
@@ -509,7 +477,7 @@ func TestGetDormSignStatusUpstreamFail(t *testing.T) {
 // TestDoDormSignUnauthorized 未登录（无 userID）返回 401 + UNAUTHORIZED。
 func TestDoDormSignUnauthorized(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{}, &stubExtSysUserRepo{})
+	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodPost, "/dorm/sign", "", nil)
 	h.DoDormSign(c)
@@ -529,8 +497,7 @@ func TestDoDormSignSuccess(t *testing.T) {
 			return 200, nil
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
-	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
+	h := newTestHandler(gw, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodPost, "/dorm/sign", "", nil)
 	setUserID(c, "u1")
@@ -552,8 +519,7 @@ func TestDoDormSignFail(t *testing.T) {
 			return 200, nil
 		},
 	}
-	extRepo := &stubExtSysUserRepo{sysUser: &credential.BindingInfo{Username: "stu1",}}
-	h := newTestHandler(gw, &stubDormRepo{}, extRepo)
+	h := newTestHandler(gw, &stubDormRepo{})
 
 	c, w := newGin(t, http.MethodPost, "/dorm/sign", "", nil)
 	setUserID(c, "u1")
@@ -567,7 +533,7 @@ func TestDoDormSignFail(t *testing.T) {
 // TestRegisterRoutes 路由可达：注册后各路由存在于路由表。
 func TestRegisterRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{}, &stubExtSysUserRepo{})
+	h := newTestHandler(&stubDormGateway{}, &stubDormRepo{})
 	r := gin.New()
 	RegisterRoutes(h)(r)
 

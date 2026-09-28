@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/domye/campus/internal/credential"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
@@ -184,7 +185,7 @@ func TestIsDrComLoginPage(t *testing.T) {
 
 func TestLoginDrComSuccess(t *testing.T) {
 	repo := newMemDrComRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -209,7 +210,7 @@ func TestLoginDrComSuccess(t *testing.T) {
 	if got["SESSION"] != "abc" {
 		t.Errorf("应合并 Dr.COM 会话 cookie, got %v", got)
 	}
-	cred, _ := repo.Get(context.Background(), "vpnU", extSysUserCache.DrComSysCode)
+	cred, _ := repo.Get(context.Background(), "vpnU", credential.DrComSysCode)
 	if cred == nil {
 		t.Fatal("应持久化 Dr.COM 会话")
 	}
@@ -221,7 +222,7 @@ func TestLoginDrComSuccess(t *testing.T) {
 
 func TestLoginDrComReloginOnIdTokenFailure(t *testing.T) {
 	repo := newMemDrComRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -254,7 +255,7 @@ func TestLoginDrComReloginOnIdTokenFailure(t *testing.T) {
 
 func TestLoginDrComVTokenLoginFailed(t *testing.T) {
 	repo := newMemDrComRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -278,11 +279,11 @@ func TestLoginDrComVTokenLoginFailed(t *testing.T) {
 
 func TestDrComRequestSuccess(t *testing.T) {
 	repo := newMemDrComRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
-	repo.inject("vpnU", extSysUserCache.DrComSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.DrComSysCode, &extSysUserCache.SysCredential{
 		Token:     `{"SESSION":"abc"}`,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -302,7 +303,7 @@ func TestDrComRequestSuccess(t *testing.T) {
 
 func TestDrComRequestSessionExpiredRelogin(t *testing.T) {
 	repo := newMemDrComRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})

@@ -5,13 +5,13 @@ import (
 	"errors"
 	"time"
 
+	"github.com/domye/campus/internal/credential"
 	dormDomain "github.com/domye/campus/internal/dorm/domain"
 	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/logger"
 	dormDB "github.com/domye/campus/storage/database/dorm"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // BindDorm 绑定晚寝系统
@@ -32,7 +32,7 @@ func (s *Service) BindDorm(ctx context.Context, userID, sysUserAccount, password
 	}
 
 	return &dormDomain.DormBindResponse{
-		SysCode:  extSysUserCache.DormSysCode,
+		SysCode:  credential.DormSysCode,
 		Username: loginResp.Username,
 		NickName: loginResp.NickName,
 		// BindTime 语义为绑定时间戳（Unix 秒），而非 token 有效期。

@@ -16,7 +16,6 @@ import (
 	"gorm.io/gorm"
 )
 
-
 // hashPwd 生成 bcrypt 哈希，供构造已注册用户。
 func hashPwd(t *testing.T, plain string) string {
 	t.Helper()
@@ -30,7 +29,7 @@ func emailPtr(s string) *string { return &s }
 func strPtr(s string) *string   { return &s }
 
 func TestRegisterSuccess(t *testing.T) {
-	svc, recorder, userRepo, _, _, mailSvc, kvRepo := newTestService(t)
+	svc, recorder, userRepo, _, mailSvc, kvRepo := newTestService(t)
 	storeEmailCode(t, kvRepo, "new@example.com", "123456")
 
 	var created *user.User
@@ -62,7 +61,7 @@ func TestRegisterSuccess(t *testing.T) {
 }
 
 func TestRegisterVerifyCodeFailed(t *testing.T) {
-	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	svc, _, userRepo, _, _, _ := newTestService(t)
 	// 未预置验证码 → VerifyEmailCode 返回错误
 	_, err := svc.Register(context.Background(), &domain.RegisterRequest{
 		Username: "newbie", Password: "pass123", Email: "new@example.com", VerifyCode: "000000",
@@ -72,7 +71,7 @@ func TestRegisterVerifyCodeFailed(t *testing.T) {
 }
 
 func TestRegisterDuplicateUsername(t *testing.T) {
-	svc, _, userRepo, _, _, _, kvRepo := newTestService(t)
+	svc, _, userRepo, _, _, kvRepo := newTestService(t)
 	storeEmailCode(t, kvRepo, "dup@example.com", "123456")
 
 	userRepo.onCreateUser = func(ctx context.Context, u *user.User) error { return gorm.ErrDuplicatedKey }
@@ -87,7 +86,7 @@ func TestRegisterDuplicateUsername(t *testing.T) {
 }
 
 func TestRegisterDuplicateEmail(t *testing.T) {
-	svc, _, userRepo, _, _, _, kvRepo := newTestService(t)
+	svc, _, userRepo, _, _, kvRepo := newTestService(t)
 	storeEmailCode(t, kvRepo, "dup@example.com", "123456")
 
 	userRepo.onCreateUser = func(ctx context.Context, u *user.User) error { return gorm.ErrDuplicatedKey }
@@ -102,7 +101,7 @@ func TestRegisterDuplicateEmail(t *testing.T) {
 }
 
 func TestRegisterCreateOtherError(t *testing.T) {
-	svc, _, userRepo, _, _, _, kvRepo := newTestService(t)
+	svc, _, userRepo, _, _, kvRepo := newTestService(t)
 	storeEmailCode(t, kvRepo, "err@example.com", "123456")
 
 	userRepo.onCreateUser = func(ctx context.Context, u *user.User) error {
@@ -116,7 +115,7 @@ func TestRegisterCreateOtherError(t *testing.T) {
 }
 
 func TestEmailLoginSuccess(t *testing.T) {
-	svc, recorder, userRepo, _, _, _, kvRepo := newTestService(t)
+	svc, recorder, userRepo, _, _, kvRepo := newTestService(t)
 	storeEmailCode(t, kvRepo, "user@example.com", "123456")
 
 	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*user.User, error) {
@@ -142,7 +141,7 @@ func TestEmailLoginSuccess(t *testing.T) {
 }
 
 func TestEmailLoginVerifyCodeFailed(t *testing.T) {
-	svc, recorder, _, _, _, _, _ := newTestService(t)
+	svc, recorder, _, _, _, _ := newTestService(t)
 	// 未预置验证码
 	_, err := svc.EmailLogin(context.Background(), &domain.EmailLoginRequest{
 		Email: "user@example.com", VerifyCode: "000000",
@@ -157,7 +156,7 @@ func TestEmailLoginVerifyCodeFailed(t *testing.T) {
 }
 
 func TestEmailLoginUnregistered(t *testing.T) {
-	svc, recorder, userRepo, _, _, _, kvRepo := newTestService(t)
+	svc, recorder, userRepo, _, _, kvRepo := newTestService(t)
 	storeEmailCode(t, kvRepo, "ghost@example.com", "123456")
 	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*user.User, error) {
 		return nil, dbutil.ErrNotFound
@@ -175,7 +174,7 @@ func TestEmailLoginUnregistered(t *testing.T) {
 }
 
 func TestLoginSuccess(t *testing.T) {
-	svc, recorder, userRepo, _, _, _, _ := newTestService(t)
+	svc, recorder, userRepo, _, _, _ := newTestService(t)
 	userRepo.onGetUserByUsername = func(ctx context.Context, username string) (*user.User, error) {
 		require.Equal(t, "alice", username)
 		return &user.User{ID: 5, Username: "alice", Password: strPtr(hashPwd(t, "secret123"))}, nil
@@ -194,7 +193,7 @@ func TestLoginSuccess(t *testing.T) {
 }
 
 func TestLoginUserNotFound(t *testing.T) {
-	svc, recorder, userRepo, _, _, _, _ := newTestService(t)
+	svc, recorder, userRepo, _, _, _ := newTestService(t)
 	userRepo.onGetUserByUsername = func(ctx context.Context, username string) (*user.User, error) {
 		return nil, dbutil.ErrNotFound
 	}
@@ -209,7 +208,7 @@ func TestLoginUserNotFound(t *testing.T) {
 }
 
 func TestLoginWrongPassword(t *testing.T) {
-	svc, recorder, userRepo, _, _, _, _ := newTestService(t)
+	svc, recorder, userRepo, _, _, _ := newTestService(t)
 	userRepo.onGetUserByUsername = func(ctx context.Context, username string) (*user.User, error) {
 		return &user.User{ID: 5, Username: "alice", Password: strPtr(hashPwd(t, "right"))}, nil
 	}
@@ -223,7 +222,7 @@ func TestLoginWrongPassword(t *testing.T) {
 }
 
 func TestLoginEmptyPasswordAccount(t *testing.T) {
-	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	svc, _, userRepo, _, _, _ := newTestService(t)
 	// 微信自动注册用户无密码
 	userRepo.onGetUserByUsername = func(ctx context.Context, username string) (*user.User, error) {
 		return &user.User{ID: 5, Username: "wx_user", Password: nil}, nil
@@ -235,7 +234,7 @@ func TestLoginEmptyPasswordAccount(t *testing.T) {
 
 // TestLoginByEmail 验证 Login 方法通过 @ 检测自动走邮箱查询。
 func TestLoginByEmail(t *testing.T) {
-	svc, recorder, userRepo, _, _, _, _ := newTestService(t)
+	svc, recorder, userRepo, _, _, _ := newTestService(t)
 	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*user.User, error) {
 		require.Equal(t, "alice@example.com", email)
 		return &user.User{ID: 9, Username: "alice", Email: emailPtr(email), Password: strPtr(hashPwd(t, "pass123"))}, nil
@@ -254,7 +253,7 @@ func TestLoginByEmail(t *testing.T) {
 
 // TestLoginByEmailCaseInsensitive 验证邮箱登录大小写不敏感。
 func TestLoginByEmailCaseInsensitive(t *testing.T) {
-	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	svc, _, userRepo, _, _, _ := newTestService(t)
 	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*user.User, error) {
 		require.Equal(t, "alice@example.com", email, "应被转为小写")
 		return &user.User{ID: 9, Username: "alice", Email: emailPtr(email), Password: strPtr(hashPwd(t, "pass"))}, nil
@@ -265,7 +264,7 @@ func TestLoginByEmailCaseInsensitive(t *testing.T) {
 }
 
 func TestLoginByEmailNotFound(t *testing.T) {
-	svc, recorder, userRepo, _, _, _, _ := newTestService(t)
+	svc, recorder, userRepo, _, _, _ := newTestService(t)
 	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*user.User, error) {
 		return nil, dbutil.ErrNotFound
 	}
@@ -280,7 +279,7 @@ func TestLoginByEmailNotFound(t *testing.T) {
 
 // TestLoginIssuesValidJWT 验证登录签发的 access token 可用相同 jwtSecret 解析。
 func TestLoginIssuesValidJWT(t *testing.T) {
-	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	svc, _, userRepo, _, _, _ := newTestService(t)
 	userRepo.onGetUserByUsername = func(ctx context.Context, username string) (*user.User, error) {
 		return &user.User{ID: 5, Username: "alice", Password: strPtr(hashPwd(t, "secret123"))}, nil
 	}

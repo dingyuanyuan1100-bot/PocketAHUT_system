@@ -3,6 +3,7 @@ package dorm
 import (
 	"context"
 
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/di"
 	dormApp "github.com/domye/campus/internal/dorm/application"
 	dormIF "github.com/domye/campus/internal/dorm/interfaces"
@@ -20,7 +21,7 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 		ctx.Repos.Dorm,
 		ctx.Repos.ExtSysUserCred,
 	)
-	ctx.ProvideBinder("dorm", dormBinder{svc})
+	ctx.ProvideBinder(credential.DormSysCode, dormBinder{svc})
 	return []router.Registrant{dormIF.Provide(svc)}
 }
 

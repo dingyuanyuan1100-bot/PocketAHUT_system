@@ -10,10 +10,10 @@ import (
 type LoginFunc func(ctx context.Context, userID, account, password string) (*session.CachedCredential, error)
 
 // BoundSystemOptions 已绑定子系统凭证入口的组装参数。
+// 未绑定文案不是参数：它由 AuthSysCode（授权来源）派生，见 NotBoundMsg。
 type BoundSystemOptions struct {
 	Tokens      session.TokenCredentialRepo
 	SysCode     string
-	NotBoundMsg string
 	Login       LoginFunc
 	AuthSysCode string
 }
@@ -22,7 +22,6 @@ type BoundSystemOptions struct {
 type BoundSystem struct {
 	mgr         *session.CredentialManager
 	authSysCode string
-	notBoundMsg string
 	login       LoginFunc
 }
 
@@ -35,7 +34,6 @@ func NewBoundSystem(opts BoundSystemOptions) *BoundSystem {
 	return &BoundSystem{
 		mgr:         session.NewSysCredentialManager(opts.SysCode, opts.Tokens),
 		authSysCode: authSysCode,
-		notBoundMsg: opts.NotBoundMsg,
 		login:       opts.Login,
 	}
 }
@@ -56,7 +54,7 @@ func (b *BoundSystem) Ensure(ctx context.Context, userID string, force bool) (*s
 // 只查 authSysCode（授权来源）：前端按子系统 key 显式发送凭证，
 // 不存在“按业务子系统 key 发送授权凭证”的场景。
 func (b *BoundSystem) resolveBinding(ctx context.Context) (string, string, error) {
-	creds, err := Require(ctx, b.authSysCode, b.notBoundMsg)
+	creds, err := Require(ctx, b.authSysCode)
 	if err != nil {
 		return "", "", err
 	}

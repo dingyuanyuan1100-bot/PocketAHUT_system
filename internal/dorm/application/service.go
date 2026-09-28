@@ -25,9 +25,6 @@ type DormGateway interface {
 // TokenKeyRefresh 晚寝 token 在凭证缓存 cookies 中的 key。
 const TokenKeyRefresh = "refresh_token"
 
-// notBoundDorm 未绑定晚寝系统的统一文案。
-const notBoundDorm = "未绑定晚寝系统"
-
 // Service 宿舍领域服务
 type Service struct {
 	cfg         *config.Config
@@ -50,9 +47,8 @@ func loginDorm(ctx context.Context, gateway DormGateway, sysUserAccount, passwor
 func NewService(cfg *config.Config, gateway DormGateway, recorder oplog.Recorder, dormRepo dormDB.DormRepoInterface, sysCredRepo extSysUserCache.SysCredentialRepoInterface) *Service {
 	// 凭证管理：token 为按 sysCode 存取的 refresh_token；登录仅在缓存 miss / force 时发生。
 	sys := credential.NewBoundSystem(credential.BoundSystemOptions{
-		Tokens:      extSysUserCache.TokenRepo{Inner: sysCredRepo},
-		SysCode:     extSysUserCache.DormSysCode,
-		NotBoundMsg: notBoundDorm,
+		Tokens:  extSysUserCache.TokenRepo{Inner: sysCredRepo},
+		SysCode: credential.DormSysCode,
 		Login: func(ctx context.Context, _, account, password string) (*session.CachedCredential, error) {
 			return loginDorm(ctx, gateway, account, password)
 		},

@@ -5,12 +5,12 @@ import (
 	"maps"
 	"time"
 
+	"github.com/domye/campus/internal/credential"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/operationoutcome"
 	"github.com/domye/campus/pkg/session"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // ProxyRaw 发送一次原始 VPN 代理请求（不含重试/会话管理），供 adapter 内部流程使用。
@@ -44,7 +44,7 @@ func (s *Service) Proxy(ctx context.Context, req VpnProxyRequest) ([]byte, error
 
 		// VPN 会话失效：丢弃调用方 cookies，清凭证后下轮 EnsureSession 自动重登
 		if vpncasDomain.IsVpnLoginPage(body) {
-			if err := s.sysCredRepo.Delete(ctx, req.UserID, extSysUserCache.VpnCasSysCode); err != nil {
+			if err := s.sysCredRepo.Delete(ctx, req.UserID, credential.VpnCasSysCode); err != nil {
 				logger.SysError("清除过期 VPN 凭证失败: " + err.Error())
 			}
 			cookies = nil
@@ -89,7 +89,7 @@ func (s *Service) handleExpiredSession(ctx context.Context, vpnCookies map[strin
 		return vpnCookies, nil
 	}
 
-	if err := s.SaveCookiesWithCode(ctx, req.UserID, extSysUserCache.VpnCasSysCode, freshCookies); err != nil {
+	if err := s.SaveCookiesWithCode(ctx, req.UserID, credential.VpnCasSysCode, freshCookies); err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "保存重登会话失败", err)
 	}
 	maps.Copy(vpnCookies, freshCookies)

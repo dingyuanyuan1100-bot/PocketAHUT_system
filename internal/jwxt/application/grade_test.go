@@ -8,7 +8,7 @@ import (
 
 	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/pkg/apperror"
-	
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -58,7 +58,7 @@ func TestGetJwxtGrades(t *testing.T) {
 			return []byte("<html>grades</html>"), "", nil
 		},
 	}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newDirectService(g, newStubSysCredRepo(), &stubJwxtCache{})
 
 	body, err := svc.GetJwxtGrades(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtGradeQueryRequest{Semester: "2026-2027-1", Type: "必修"})
 	require.NoError(t, err)
@@ -78,7 +78,7 @@ func TestGetJwxtGradeDetail(t *testing.T) {
 			return []byte(detailHTML), "", nil
 		},
 	}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newDirectService(g, newStubSysCredRepo(), &stubJwxtCache{})
 
 	detail, err := svc.GetJwxtGradeDetail(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtGradeDetailRequest{Jx0404id: "2", Cj0708id: "3", Zcj: "91"})
 	require.NoError(t, err)
@@ -94,7 +94,7 @@ func TestGetJwxtGradeDetail_UpstreamError(t *testing.T) {
 			return nil, "", errors.New("upstream down")
 		},
 	}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newDirectService(g, newStubSysCredRepo(), &stubJwxtCache{})
 
 	_, err := svc.GetJwxtGradeDetail(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtGradeDetailRequest{})
 	var appErr *apperror.AppError
@@ -110,7 +110,7 @@ func TestGetJwxtGradeDetail_ParseError(t *testing.T) {
 			return []byte(`<html>no dataList</html>`), "", nil
 		},
 	}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newDirectService(g, newStubSysCredRepo(), &stubJwxtCache{})
 
 	_, err := svc.GetJwxtGradeDetail(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtGradeDetailRequest{})
 	var appErr *apperror.AppError
@@ -201,7 +201,7 @@ func TestGetJwxtRankingProof_FullChain(t *testing.T) {
 		},
 	}
 	cache := &stubJwxtCache{getErr: errors.New("miss")} // get 返回错误表示缓存未命中
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), cache)
+	svc := newDirectService(g, newStubSysCredRepo(), cache)
 
 	result, err := svc.GetJwxtRankingProof(testCtx(jwxtCreds("20260001", "pass")), "u1", "0")
 	require.NoError(t, err)
@@ -216,7 +216,7 @@ func TestGetJwxtRankingProof_CacheHit(t *testing.T) {
 	g := &stubJwxtGateway{}
 	// get 成功且写入了缓存值
 	cache := &stubJwxtCache{getErr: nil, rankProof: &JwxtRankingProofResponse{MajorRank: "1", MajorTotal: "100", AvgScore: "4.2"}}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), cache)
+	svc := newDirectService(g, newStubSysCredRepo(), cache)
 
 	result, err := svc.GetJwxtRankingProof(testCtx(jwxtCreds("20260001", "pass")), "u1", "0")
 	require.NoError(t, err)
@@ -232,7 +232,7 @@ func TestGetJwxtRankingProof_NotPDF(t *testing.T) {
 			return []byte("<html>login page</html>"), "", nil
 		},
 	}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
+	svc := newDirectService(g, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
 
 	_, err := svc.GetJwxtRankingProof(testCtx(jwxtCreds("20260001", "pass")), "u1", "0")
 	var appErr *apperror.AppError
@@ -248,7 +248,7 @@ func TestGetJwxtRankingProof_UpstreamError(t *testing.T) {
 			return nil, "", errors.New("upstream down")
 		},
 	}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
+	svc := newDirectService(g, newStubSysCredRepo(), &stubJwxtCache{getErr: errors.New("miss")})
 
 	_, err := svc.GetJwxtRankingProof(testCtx(jwxtCreds("20260001", "pass")), "u1", "0")
 	var appErr *apperror.AppError

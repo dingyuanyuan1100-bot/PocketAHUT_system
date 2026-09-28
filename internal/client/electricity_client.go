@@ -49,9 +49,8 @@ func NewElectricityClient(transport *http.Transport, credStore extSysUserCache.S
 	// 授权来自智慧校园绑定，故 AuthSysCode 与缓存槽位分离。
 	c.sys = credential.NewBoundSystem(credential.BoundSystemOptions{
 		Tokens:      extSysUserCache.TokenRepo{Inner: credStore},
-		SysCode:     extSysUserCache.ElectricitySysCode,
-		NotBoundMsg: "请先绑定智慧校园账号",
-		AuthSysCode: extSysUserCache.VpnCasSysCode,
+		SysCode:     credential.ElectricitySysCode,
+		AuthSysCode: credential.VpnCasSysCode,
 		Login:       c.loginBySSO,
 	})
 	return c

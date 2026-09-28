@@ -1,7 +1,6 @@
 package interfaces
 
 import (
-	"github.com/domye/campus/pkg/dbutil"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,7 +20,7 @@ import (
 	"github.com/domye/campus/pkg/crypto"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/response"
-	
+
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -128,15 +127,8 @@ var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 
 // ---------- 构造辅助 ----------
 
-
-// boundUser 构造已绑定校园网的用户（含加密密码）。
-func boundUser(t *testing.T) *credential.BindingInfo {
-	t.Helper()
-	return &credential.BindingInfo{Username: "stu",}
-}
-
 // newHandler 构造注入替身的 Handler。
-func newHandler(user *credential.BindingInfo, userErr error, drcom func(method, path string, q url.Values) ([]byte, error)) *Handler {
+func newHandler(drcom func(method, path string, q url.Values) ([]byte, error)) *Handler {
 	return NewHandler(application.NewService(&stubVpnSessMgr{drcomFunc: drcom}, &stubSysCredRepo{}))
 }
 
@@ -206,7 +198,7 @@ func dataAs[T any](t *testing.T, resp response.Response) T {
 
 func TestGetAccountStatus_Success(t *testing.T) {
 	c, rec := newGinContextWithCreds(t, "/network/account", "u1")
-	newHandler(boundUser(t), nil, func(method, path string, q url.Values) ([]byte, error) {
+	newHandler(func(method, path string, q url.Values) ([]byte, error) {
 		require.Equal(t, "/Self/dashboard", path)
 		return []byte(`<html><body><dl><dd>已用时长</dd><dt>13 <small class="unit">分钟</small></dt></dl><dl><dd>已用流量</dd><dt>22 <small class="unit">M</small></dt></dl></body></html>`), nil
 	}).GetAccountStatus(c)
@@ -220,7 +212,7 @@ func TestGetAccountStatus_Success(t *testing.T) {
 
 func TestGetAccountStatus_NotBound(t *testing.T) {
 	c, rec := newGinContext(t, "/network/account", "u1")
-	newHandler(nil, dbutil.ErrNotFound, nil).GetAccountStatus(c)
+	newHandler(nil).GetAccountStatus(c)
 
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 	resp := decodeResponse(t, rec)
@@ -229,7 +221,7 @@ func TestGetAccountStatus_NotBound(t *testing.T) {
 
 func TestGetAccountStatus_UpstreamError(t *testing.T) {
 	c, rec := newGinContextWithCreds(t, "/network/account", "u1")
-	newHandler(boundUser(t), nil, func(method, path string, q url.Values) ([]byte, error) {
+	newHandler(func(method, path string, q url.Values) ([]byte, error) {
 		return nil, errors.New("upstream down")
 	}).GetAccountStatus(c)
 
@@ -242,7 +234,7 @@ func TestGetAccountStatus_UpstreamError(t *testing.T) {
 
 func TestGetLoginHistory_Success(t *testing.T) {
 	c, rec := newGinContextWithCreds(t, "/network/login-history", "u1")
-	newHandler(boundUser(t), nil, func(method, path string, q url.Values) ([]byte, error) {
+	newHandler(func(method, path string, q url.Values) ([]byte, error) {
 		require.Equal(t, "/Self/dashboard/getLoginHistory", path)
 		return []byte(`[[1700000000000,1700003600000,"10.0.0.1","AA:BB:CC:DD:EE:FF",60,1024.5,"包月",0.5,null,"#PC","PC",1]]`), nil
 	}).GetLoginHistory(c)
@@ -257,7 +249,7 @@ func TestGetLoginHistory_Success(t *testing.T) {
 
 func TestGetLoginHistory_NotBound(t *testing.T) {
 	c, rec := newGinContext(t, "/network/login-history", "u1")
-	newHandler(nil, dbutil.ErrNotFound, nil).GetLoginHistory(c)
+	newHandler(nil).GetLoginHistory(c)
 
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 	require.Equal(t, "NOT_BOUND", decodeResponse(t, rec).ErrorCode)
@@ -265,7 +257,7 @@ func TestGetLoginHistory_NotBound(t *testing.T) {
 
 func TestGetLoginHistory_UpstreamError(t *testing.T) {
 	c, rec := newGinContextWithCreds(t, "/network/login-history", "u1")
-	newHandler(boundUser(t), nil, func(method, path string, q url.Values) ([]byte, error) {
+	newHandler(func(method, path string, q url.Values) ([]byte, error) {
 		return nil, errors.New("upstream down")
 	}).GetLoginHistory(c)
 
@@ -277,7 +269,7 @@ func TestGetLoginHistory_UpstreamError(t *testing.T) {
 
 func TestGetOnlineDevices_Success(t *testing.T) {
 	c, rec := newGinContextWithCreds(t, "/network/online", "u1")
-	newHandler(boundUser(t), nil, func(method, path string, q url.Values) ([]byte, error) {
+	newHandler(func(method, path string, q url.Values) ([]byte, error) {
 		require.Equal(t, "/Self/dashboard/getOnlineList", path)
 		return []byte(`[{"brasid":"2","downFlow":"1000","hostName":"PC-01","ip":"10.0.0.2","loginTime":"2026-08-03 10:00:00","mac":"112233445566","sessionId":"1","terminalType":"#PC","upFlow":"500","useTime":"7200","userId":1}]`), nil
 	}).GetOnlineDevices(c)
@@ -292,7 +284,7 @@ func TestGetOnlineDevices_Success(t *testing.T) {
 
 func TestGetOnlineDevices_UpstreamError(t *testing.T) {
 	c, rec := newGinContextWithCreds(t, "/network/online", "u1")
-	newHandler(boundUser(t), nil, func(method, path string, q url.Values) ([]byte, error) {
+	newHandler(func(method, path string, q url.Values) ([]byte, error) {
 		return nil, errors.New("upstream down")
 	}).GetOnlineDevices(c)
 
@@ -304,7 +296,7 @@ func TestGetOnlineDevices_UpstreamError(t *testing.T) {
 
 func TestForceOffline_Success(t *testing.T) {
 	c, rec := newGinContextPostWithCreds(t, "/network/offline", "u1", `{"session_id":"123"}`)
-	newHandler(boundUser(t), nil, func(method, path string, q url.Values) ([]byte, error) {
+	newHandler(func(method, path string, q url.Values) ([]byte, error) {
 		require.Equal(t, "/Self/dashboard/tooffline", path)
 		require.Equal(t, "123", q.Get("sessionid"))
 		return []byte(`{"success":true}`), nil
@@ -317,14 +309,14 @@ func TestForceOffline_Success(t *testing.T) {
 
 func TestForceOffline_MissingSessionID(t *testing.T) {
 	c, rec := newGinContextPostWithCreds(t, "/network/offline", "u1", `{}`)
-	newHandler(boundUser(t), nil, nil).ForceOffline(c)
+	newHandler(nil).ForceOffline(c)
 
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 }
 
 func TestForceOffline_MalformedOutcomeReturnsEffectUnknown(t *testing.T) {
 	c, rec := newGinContextPostWithCreds(t, "/network/offline", "u1", `{"session_id":"123"}`)
-	newHandler(boundUser(t), nil, func(method, path string, q url.Values) ([]byte, error) {
+	newHandler(func(method, path string, q url.Values) ([]byte, error) {
 		return []byte(`<html>ambiguous result</html>`), nil
 	}).ForceOffline(c)
 
@@ -346,7 +338,7 @@ func TestGetBoundDevices_Success(t *testing.T) {
 		</div>
 	</body></html>`
 	c, rec := newGinContextWithCreds(t, "/network/devices", "u1")
-	newHandler(boundUser(t), nil, func(method, path string, q url.Values) ([]byte, error) {
+	newHandler(func(method, path string, q url.Values) ([]byte, error) {
 		require.Equal(t, "/Self/service/myMac", path)
 		return []byte(body), nil
 	}).GetBoundDevices(c)
@@ -361,7 +353,7 @@ func TestGetBoundDevices_Success(t *testing.T) {
 
 func TestGetBoundDevices_UpstreamError(t *testing.T) {
 	c, rec := newGinContextWithCreds(t, "/network/devices", "u1")
-	newHandler(boundUser(t), nil, func(method, path string, q url.Values) ([]byte, error) {
+	newHandler(func(method, path string, q url.Values) ([]byte, error) {
 		return nil, errors.New("upstream down")
 	}).GetBoundDevices(c)
 
@@ -418,7 +410,7 @@ func doRequest(t *testing.T, engine *gin.Engine, method, target, token string) *
 func TestNetworkRoutes_EndToEnd(t *testing.T) {
 	engine := gin.New()
 	engine.Use(middleware.SystemCredsMiddleware())
-	RegisterRoutes(newHandler(boundUser(t), nil, func(method, path string, q url.Values) ([]byte, error) {
+	RegisterRoutes(newHandler(func(method, path string, q url.Values) ([]byte, error) {
 		return []byte(`<html><body><dl><dd>已用时长</dd><dt>13 <small class="unit">分钟</small></dt></dl><dl><dd>已用流量</dd><dt>22 <small class="unit">M</small></dt></dl></body></html>`), nil
 	}))(engine)
 
@@ -432,7 +424,7 @@ func TestNetworkRoutes_EndToEnd(t *testing.T) {
 // TestNetworkRoutes_InvalidToken 非法 token 返回 401。
 func TestNetworkRoutes_InvalidToken(t *testing.T) {
 	engine := gin.New()
-	RegisterRoutes(newHandler(boundUser(t), nil, nil))(engine)
+	RegisterRoutes(newHandler(nil))(engine)
 
 	rec := doRequest(t, engine, http.MethodGet, "/network/account", "bad-token")
 	require.Equal(t, http.StatusUnauthorized, rec.Code)

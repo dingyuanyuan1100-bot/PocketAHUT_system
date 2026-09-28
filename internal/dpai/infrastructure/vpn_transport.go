@@ -11,7 +11,6 @@ import (
 	"github.com/domye/campus/internal/credential"
 	dpaiDomain "github.com/domye/campus/internal/dpai/domain"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // vpnSessionProvider VPNTransport 对 vpncas 会话能力的最小依赖面。
@@ -43,7 +42,7 @@ func (t *VPNTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, errors.New("缺少用户标识，无法建立智慧校园 VPN 隧道")
 	}
 	host := req.URL.Hostname()
-	account, password := credential.AccountPassword(req.Context(), extSysUserCache.VpnCasSysCode)
+	account, password := credential.AccountPassword(req.Context(), credential.VpnCasSysCode)
 	cookies, err := t.vpn.EnsureSession(req.Context(), userID, account, password)
 	if err != nil {
 		return nil, err

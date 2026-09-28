@@ -24,14 +24,14 @@ func TestSysCredentialRepo_SetGet(t *testing.T) {
 	repo, mr := newTestRepo(t)
 	ctx := context.Background()
 
-	require.NoError(t, repo.Set(ctx, "u1", JwxtSysCode, "tok1"))
+	require.NoError(t, repo.Set(ctx, "u1", "jwxt", "tok1"))
 
 	key := "campus:sys_cred:u1"
 	_, err := mr.Get(key)
 	require.NoError(t, err, "凭证键应写入")
 	require.Equal(t, SysCredentialExpiration, mr.TTL(key), "凭证键应带固定过期时间")
 
-	cred, err := repo.Get(ctx, "u1", JwxtSysCode)
+	cred, err := repo.Get(ctx, "u1", "jwxt")
 	require.NoError(t, err)
 	require.NotNil(t, cred)
 	require.Equal(t, "tok1", cred.Token)
@@ -43,12 +43,12 @@ func TestSysCredentialRepo_SetOverwrite(t *testing.T) {
 	repo, _ := newTestRepo(t)
 	ctx := context.Background()
 
-	require.NoError(t, repo.Set(ctx, "u1", JwxtSysCode, "tok1"))
-	first, err := repo.Get(ctx, "u1", JwxtSysCode)
+	require.NoError(t, repo.Set(ctx, "u1", "jwxt", "tok1"))
+	first, err := repo.Get(ctx, "u1", "jwxt")
 	require.NoError(t, err)
 
-	require.NoError(t, repo.Set(ctx, "u1", JwxtSysCode, "tok2"))
-	second, err := repo.Get(ctx, "u1", JwxtSysCode)
+	require.NoError(t, repo.Set(ctx, "u1", "jwxt", "tok2"))
+	second, err := repo.Get(ctx, "u1", "jwxt")
 	require.NoError(t, err)
 	require.Equal(t, "tok2", second.Token, "覆盖应更新 token")
 	require.GreaterOrEqual(t, second.UpdatedAt, first.UpdatedAt)
@@ -59,7 +59,7 @@ func TestSysCredentialRepo_GetMiss(t *testing.T) {
 	repo, _ := newTestRepo(t)
 	ctx := context.Background()
 
-	cred, err := repo.Get(ctx, "no-such-user", JwxtSysCode)
+	cred, err := repo.Get(ctx, "no-such-user", "jwxt")
 	require.NoError(t, err, "缓存 miss 不应返回错误")
 	require.Nil(t, cred)
 
@@ -73,21 +73,20 @@ func TestSysCredentialRepo_Delete(t *testing.T) {
 	repo, mr := newTestRepo(t)
 	ctx := context.Background()
 
-	require.NoError(t, repo.Set(ctx, "u1", JwxtSysCode, "tok1"))
-	require.NoError(t, repo.Set(ctx, "u1", DormSysCode, "tok2"))
+	require.NoError(t, repo.Set(ctx, "u1", "jwxt", "tok1"))
+	require.NoError(t, repo.Set(ctx, "u1", "dorm", "tok2"))
 
 	// 删除一个系统，其余保留
-	require.NoError(t, repo.Delete(ctx, "u1", JwxtSysCode))
-	cred, err := repo.Get(ctx, "u1", JwxtSysCode)
+	require.NoError(t, repo.Delete(ctx, "u1", "jwxt"))
+	cred, err := repo.Get(ctx, "u1", "jwxt")
 	require.NoError(t, err)
 	require.Nil(t, cred, "删除后该系统应 miss")
-	cred, err = repo.Get(ctx, "u1", DormSysCode)
+	cred, err = repo.Get(ctx, "u1", "dorm")
 	require.NoError(t, err)
 	require.NotNil(t, cred)
 	require.Equal(t, "tok2", cred.Token)
 
 	// 删除最后一个系统，整键应清除
-	require.NoError(t, repo.Delete(ctx, "u1", DormSysCode))
+	require.NoError(t, repo.Delete(ctx, "u1", "dorm"))
 	require.False(t, mr.Exists("campus:sys_cred:u1"), "凭证清空后键应删除")
 }
-

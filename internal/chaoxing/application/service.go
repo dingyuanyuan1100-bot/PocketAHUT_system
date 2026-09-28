@@ -23,9 +23,6 @@ type Gateway interface {
 	FetchCourseTasks(ctx context.Context, cookies map[string]string, courseID, clazzID, cpi string) ([]byte, error)
 }
 
-// notBoundChaoxing 未绑定学习通的统一文案。
-const notBoundChaoxing = "请先绑定学习通账号"
-
 // Service 学习通业务编排服务。
 type Service struct {
 	client   Gateway
@@ -51,9 +48,8 @@ func loginChaoxing(ctx context.Context, gw Gateway, recorder oplog.Recorder, use
 func NewService(gw Gateway, sysCredRepo extSysUserCache.SysCredentialRepoInterface, recorder oplog.Recorder) *Service {
 	// 凭证管理：token 为 JSON 序列化的 cookies map（与既有存储格式一致）。
 	sys := credential.NewBoundSystem(credential.BoundSystemOptions{
-		Tokens:      extSysUserCache.TokenRepo{Inner: sysCredRepo},
-		SysCode:     extSysUserCache.ChaoxingSysCode,
-		NotBoundMsg: notBoundChaoxing,
+		Tokens:  extSysUserCache.TokenRepo{Inner: sysCredRepo},
+		SysCode: credential.ChaoxingSysCode,
 		Login: func(ctx context.Context, userID, account, password string) (*session.CachedCredential, error) {
 			return loginChaoxing(ctx, gw, recorder, userID, account, password)
 		},

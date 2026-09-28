@@ -25,40 +25,14 @@ const (
 	SysCredentialExpiration = 7 * 24 * time.Hour
 )
 
-// 子系统代码（sysCode）：`sys_cred:` 凭证哈希的字段名与 `sys_user.sys_code` 列的取值。
-// 这是本命名空间的唯一来源——新增子系统只在此处加常量，不要在其他包另建一套。
-const (
-	JwxtSysCode        = "jwxt"
-	DormSysCode        = "dorm"
-	VpnCasSysCode      = "vpncas"
-	ChaoxingSysCode    = "chaoxing"
-	DrComSysCode       = "drcom"
-	WiseSysCode        = "wise"
-	ElectricitySysCode = "electricity"
-)
-
-// allSysCodes 已登记的子系统代码列表，与上方常量一一对应。
-var allSysCodes = []string{
-	JwxtSysCode,
-	DormSysCode,
-	VpnCasSysCode,
-	ChaoxingSysCode,
-	DrComSysCode,
-	WiseSysCode,
-	ElectricitySysCode,
-}
-
-// AllSysCodes 返回全部已登记的子系统代码。
-// 供装配期校验（如绑定注册表的 key 必须属于本集合），避免出现「凭证层不认识」的 sysCode。
-func AllSysCodes() []string {
-	return allSysCodes
-}
+// 子系统代码（sysCode）定义在 internal/credential——本包只是按该 key 持久化，
+// 不做命名。
 
 // ---------- Repo ----------
 
 type SysCredentialRepo struct {
-	rc       *redis.Client
-	aesKey   []byte // AES-GCM 密钥，nil 时不加密（测试场景）
+	rc     *redis.Client
+	aesKey []byte // AES-GCM 密钥，nil 时不加密（测试场景）
 }
 
 // NewSysCredentialRepo 创建子系统凭证仓库。
@@ -149,8 +123,6 @@ func (r *SysCredentialRepo) Set(ctx context.Context, userID, sysCode, token stri
 
 	return r.rc.SetJSON(ctx, key, creds, SysCredentialExpiration)
 }
-
-
 
 func (r *SysCredentialRepo) Delete(ctx context.Context, userID, sysCode string) error {
 	mu := getUserCredMu(userID)

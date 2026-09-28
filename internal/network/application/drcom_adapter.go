@@ -6,11 +6,11 @@ import (
 	"errors"
 	"net/url"
 
+	"github.com/domye/campus/internal/credential"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/internal/vpncas/cas"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/apperror"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // DrComAdapter Dr.COM 校园网自助系统适配器，封装 Dr.COM 特有的登录与请求编排。
@@ -53,7 +53,7 @@ func (a *DrComAdapter) LoginDrCom(ctx context.Context, userID, vpnUser, vpnPass 
 	}
 
 	// 深操作：确保 VPN 会话 + 同步 Dr.COM cookie + 按 DrComSysCode 持久化。
-	merged, err := a.vpn.LoginAndSync(ctx, vpncasApp.LoginSyncRequest{UserID: userID, VpnUser: vpnUser, VpnPass: vpnPass, SysCode: extSysUserCache.DrComSysCode})
+	merged, err := a.vpn.LoginAndSync(ctx, vpncasApp.LoginSyncRequest{UserID: userID, VpnUser: vpnUser, VpnPass: vpnPass, SysCode: credential.DrComSysCode})
 	if err != nil {
 		return nil, apperror.WrapAppError(apperror.ErrCodeInternal, "保存 Dr.COM 会话失败", err)
 	}

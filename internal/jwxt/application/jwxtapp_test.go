@@ -10,7 +10,7 @@ import (
 	"github.com/domye/campus/internal/shared/oplog"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/ttlcache"
-	
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -173,7 +173,7 @@ func TestQueryJwxtAppGrade_UpstreamCode(t *testing.T) {
 
 // TestQueryJwxtAppGrade_NotEnabled vpnSession 为 nil（直连模式）时 jwxtapp 通道报错。
 func TestQueryJwxtAppGrade_NotEnabled(t *testing.T) {
-	svc := newDirectService(&stubJwxtGateway{}, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newDirectService(&stubJwxtGateway{}, newStubSysCredRepo(), &stubJwxtCache{})
 	_, err := svc.QueryJwxtAppGrade(testCtx(appJwxtCreds()), "u1", "2026-2027-1")
 	require.Error(t, err)
 }

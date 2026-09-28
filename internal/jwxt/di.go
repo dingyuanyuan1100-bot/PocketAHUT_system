@@ -3,6 +3,7 @@ package jwxt
 import (
 	"context"
 
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/di"
 	jwxtApp "github.com/domye/campus/internal/jwxt/application"
 	jwxtIF "github.com/domye/campus/internal/jwxt/interfaces"
@@ -24,7 +25,7 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 		ctx.Recorder,
 	)
 	ctx.JwxtSvc = svc
-	ctx.ProvideBinder("jwxt", jwxtBinder{svc})
+	ctx.ProvideBinder(credential.JwxtSysCode, jwxtBinder{svc})
 	return []router.Registrant{jwxtIF.Provide(svc)}
 }
 

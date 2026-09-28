@@ -11,7 +11,6 @@ import (
 	"github.com/domye/campus/internal/testutil"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	"github.com/domye/campus/pkg/apperror"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -42,7 +41,7 @@ func (s *stubVPNSession) SyncCookies(_ context.Context, _, _, _ string, _ map[st
 // injectCreds 将凭证注入到 context 中。
 func injectCreds(ctx context.Context, account, password string) context.Context {
 	creds := credential.SystemCredsMap{
-		extSysUserCache.VpnCasSysCode: &credential.SystemCreds{
+		credential.VpnCasSysCode: &credential.SystemCreds{
 			Account:  account,
 			Password: password,
 		},

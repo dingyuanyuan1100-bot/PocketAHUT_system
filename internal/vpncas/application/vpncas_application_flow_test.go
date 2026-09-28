@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/domye/campus/internal/credential"
 	jwxtDomain "github.com/domye/campus/internal/jwxt/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/operationoutcome"
@@ -214,7 +215,7 @@ func TestLoginPersistsCookies(t *testing.T) {
 	if err := svc.Login(context.Background(), "u", "u", "p"); err != nil {
 		t.Fatalf("Login err: %v", err)
 	}
-	cred, err := repo.Get(context.Background(), "u", extSysUserCache.VpnCasSysCode)
+	cred, err := repo.Get(context.Background(), "u", credential.VpnCasSysCode)
 	if err != nil || cred == nil || !strings.Contains(cred.Token, testVpnCookieKey) {
 		t.Fatalf("登录后应持久化 cookies, cred=%v err=%v", cred, err)
 	}
@@ -246,7 +247,7 @@ func TestSyncCookies(t *testing.T) {
 
 func TestEnsureSessionUsesCachedCookies(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("u", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("u", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -359,7 +360,7 @@ func TestEnsureSessionNoCredTriggersLogin(t *testing.T) {
 
 func TestEnsureSessionExpiredTriggersLogin(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("u", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("u", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix() - int64(sessionTTL.Seconds()) - 1,
 	})
@@ -379,7 +380,7 @@ func TestEnsureSessionExpiredTriggersLogin(t *testing.T) {
 // TestEnsureSessionExpiredNoCredsReturnsNotBound 缓存过期 + 无凭证 → NOT_BOUND。
 func TestEnsureSessionExpiredNoCredsReturnsNotBound(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("u", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("u", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix() - int64(sessionTTL.Seconds()) - 1,
 	})
@@ -428,7 +429,7 @@ func TestEnsureSessionNoCredNoCacheReturnsNotBound(t *testing.T) {
 
 func TestEnsureSessionParseErrorTriggersLogin(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("u", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("u", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     "not-json",
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -469,7 +470,7 @@ func TestReLogin(t *testing.T) {
 	if stub.loginCount != 1 {
 		t.Errorf("reLogin 应触发登录, loginCount=%d", stub.loginCount)
 	}
-	cred, _ := repo.Get(context.Background(), "u", extSysUserCache.VpnCasSysCode)
+	cred, _ := repo.Get(context.Background(), "u", credential.VpnCasSysCode)
 	if cred == nil || cred.Token == "" {
 		t.Fatal("reLogin 后应持久化新凭证")
 	}
@@ -507,7 +508,7 @@ func TestRefreshCookiesMergesFresh(t *testing.T) {
 
 func TestProxyDirectHit(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -533,7 +534,7 @@ func TestProxyDirectHit(t *testing.T) {
 
 func TestProxyVpnLoginPageClearsCredsAndRetries(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -566,14 +567,14 @@ func TestProxyVpnLoginPageClearsCredsAndRetries(t *testing.T) {
 	if stub.loginCount != 1 {
 		t.Errorf("登录页应触发重登, loginCount=%d", stub.loginCount)
 	}
-	if cred, _ := repo.Get(context.Background(), "vpnU", extSysUserCache.VpnCasSysCode); cred == nil || cred.Token == "" {
+	if cred, _ := repo.Get(context.Background(), "vpnU", credential.VpnCasSysCode); cred == nil || cred.Token == "" {
 		t.Fatal("重登后应有新凭证")
 	}
 }
 
 func TestProxyExhaustsRetries(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -671,7 +672,7 @@ func TestCookieSyncCacheExpiry(t *testing.T) {
 
 func TestProxyMutationTransportFailureMarksEffectUnknown(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{Token: testVPNSessionCookie, UpdatedAt: time.Now().Unix()})
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{Token: testVPNSessionCookie, UpdatedAt: time.Now().Unix()})
 	stub := &flowGatewayStub{proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
 		return nil, errors.New("response lost")
 	}}
@@ -691,7 +692,7 @@ func TestProxyMutationTransportFailureMarksEffectUnknown(t *testing.T) {
 
 func TestProxyReadTransportFailureRemainsOrdinary(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{Token: testVPNSessionCookie, UpdatedAt: time.Now().Unix()})
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{Token: testVPNSessionCookie, UpdatedAt: time.Now().Unix()})
 	stub := &flowGatewayStub{proxyFunc: func(ctx context.Context, method, url string, cookies, form, headers map[string]string) ([]byte, error) {
 		return nil, errors.New("response lost")
 	}}
@@ -729,7 +730,7 @@ func TestProxyMutationPreparationFailureIsNotEffectUnknown(t *testing.T) {
 
 func TestProxyMutationExplicitLoginPageCanRetry(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{Token: testVPNSessionCookie, UpdatedAt: time.Now().Unix()})
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{Token: testVPNSessionCookie, UpdatedAt: time.Now().Unix()})
 	var stub *flowGatewayStub
 	stub = &flowGatewayStub{
 		loginFunc: func(ctx context.Context, account, password string) (map[string]string, error) {

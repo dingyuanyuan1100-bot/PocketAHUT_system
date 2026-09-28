@@ -14,7 +14,6 @@ import (
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
-
 // DrComGateway Dr.COM 代理能力（由 vpncas 包的 DrComAdapter 实现）。
 type DrComGateway interface {
 	DrComRequest(ctx context.Context, userID, vpnUser, vpnPass, method, path string, queryParams url.Values) ([]byte, error)
@@ -34,7 +33,7 @@ func NewService(drcom DrComGateway, sysCredRepo extSysUserCache.SysCredentialRep
 
 // resolveVPNCreds 解析 VPN 凭证，所有业务方法的公共前置步骤。
 func (s *Service) resolveVPNCreds(ctx context.Context) (account, password string, err error) {
-	creds, err := credential.Require(ctx, extSysUserCache.VpnCasSysCode, "智慧校园未绑定，请先绑定智慧校园账号")
+	creds, err := credential.Require(ctx, credential.VpnCasSysCode)
 	if err != nil {
 		return "", "", err
 	}

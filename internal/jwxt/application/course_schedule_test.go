@@ -4,7 +4,6 @@ import (
 	"errors"
 	"testing"
 
-	
 	"github.com/stretchr/testify/require"
 )
 
@@ -17,7 +16,7 @@ const tableHTML = `<table id="kbtable">
 
 func newTestService(t *testing.T, g *stubJwxtGateway) *Service {
 	t.Helper()
-	return newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
+	return newDirectService(g, newStubSysCredRepo(), &stubJwxtCache{})
 }
 
 // TestGetJwxtMySchedule 课表请求透传（BuildJwxtURL 回归：xskb/xskb_list.do 无前导 / 拼出 /jsxsd/xskb/xskb_list.do）。

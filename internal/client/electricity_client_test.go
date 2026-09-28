@@ -15,14 +15,14 @@ import (
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
 	"github.com/domye/campus/internal/vpncas/cas"
 	"github.com/domye/campus/pkg/operationoutcome"
-	
+
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/go-resty/resty/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-var electricityTestCreds = credential.SystemCredsMap{"vpncas": {Account: "vpn_u",}}
+var electricityTestCreds = credential.SystemCredsMap{"vpncas": {Account: "vpn_u"}}
 
 func ctxWithCreds() context.Context {
 	return credential.WithSystemCredsMap(context.Background(), electricityTestCreds)
@@ -83,39 +83,6 @@ func (m *memCredStore) Delete(_ context.Context, userID, sysCode string) error {
 
 var _ extSysUserCache.SysCredentialRepoInterface = (*memCredStore)(nil)
 
-// stubExtUserRepo 智慧校园绑定解析替身（credential.Resolver 依赖）。
-type stubExtUserRepo struct {
-	byUserID *credential.BindingInfo
-	err      error
-}
-
-func (s stubExtUserRepo) GetSysUserByUserID(_ context.Context, _, _ string) (*credential.BindingInfo, error) {
-	if s.err != nil {
-		return nil, s.err
-	}
-	return s.byUserID, nil
-}
-
-func (s stubExtUserRepo) GetSysUserByUsername(_ context.Context, _, _ string) (*credential.BindingInfo, error) {
-	return nil, nil
-}
-func (s stubExtUserRepo) DeleteSysUser(_ context.Context, _, _ string) error { return nil }
-func (s stubExtUserRepo) ListSysUsersByUserID(_ context.Context, _ string) ([]credential.BindingInfo, error) {
-	return nil, nil
-}
-func (s stubExtUserRepo) UpsertSysUser(_ context.Context, _, _, _, _ string) error { return nil }
-func (s stubExtUserRepo) UpdateVpnEnabled(_ context.Context, _, _ string, _ *bool) error {
-	return nil
-}
-
-// boundVpnCasUser 已绑定的智慧校园账号（等价于旧的 stubVpnCreds{account, password}）。
-func boundVpnCasUser() *credential.BindingInfo {
-	return &credential.BindingInfo{
-		UserID:   strconv.Itoa(testUserID),
-		Username: "20260001",
-	}
-}
-
 // stubCASLoginer CAS 登录替身：记录调用参数，返回预置 idToken。
 type stubCASLoginer struct {
 	token  string
@@ -136,7 +103,7 @@ func (s *stubCASLoginer) LoginByCAS(ctx context.Context, username, password, ser
 var _ cas.CASLoginer = (*stubCASLoginer)(nil)
 
 // newElectricityClient 构造指向测试 server 的 ElectricityClient（依赖可注入）。
-func newElectricityClient(t *testing.T, srv *httptest.Server, store extSysUserCache.SysCredentialRepoInterface, casLoginer cas.CASLoginer, extRepo any) *ElectricityClient {
+func newElectricityClient(t *testing.T, srv *httptest.Server, store extSysUserCache.SysCredentialRepoInterface, casLoginer cas.CASLoginer) *ElectricityClient {
 	t.Helper()
 	c := &ElectricityClient{
 		BaseClient: NewBaseClient(resty.New().SetBaseURL(srv.URL).SetTimeout(5 * time.Second)),
@@ -144,9 +111,8 @@ func newElectricityClient(t *testing.T, srv *httptest.Server, store extSysUserCa
 	}
 	c.sys = credential.NewBoundSystem(credential.BoundSystemOptions{
 		Tokens:      extSysUserCache.TokenRepo{Inner: store},
-		SysCode:     extSysUserCache.ElectricitySysCode,
-		NotBoundMsg: "请先绑定智慧校园账号",
-		AuthSysCode: extSysUserCache.VpnCasSysCode,
+		SysCode:     credential.ElectricitySysCode,
+		AuthSysCode: credential.VpnCasSysCode,
 		Login:       c.loginBySSO,
 	})
 	return c
@@ -156,14 +122,14 @@ func newElectricityClient(t *testing.T, srv *httptest.Server, store extSysUserCa
 func newDefaultClient(t *testing.T, srv *httptest.Server, store extSysUserCache.SysCredentialRepoInterface) (*ElectricityClient, *stubCASLoginer) {
 	t.Helper()
 	casLoginer := &stubCASLoginer{token: testIDToken}
-	return newElectricityClient(t, srv, store, casLoginer, stubExtUserRepo{byUserID: boundVpnCasUser()}), casLoginer
+	return newElectricityClient(t, srv, store, casLoginer), casLoginer
 }
 
 // presaveCreds 预置有效凭证，跳过首登。
 func presaveCreds(t *testing.T, store extSysUserCache.SysCredentialRepoInterface) {
 	t.Helper()
 	require.NoError(t, store.Set(context.Background(), strconv.Itoa(testUserID),
-		extSysUserCache.ElectricitySysCode, `{"SID":"sess-1"}`))
+		credential.ElectricitySysCode, `{"SID":"sess-1"}`))
 }
 
 // ssoLoginHandler 模拟电费系统 CAS 免密入口：校验 idToken 参数并下发会话 cookie。
@@ -218,7 +184,7 @@ func TestElectricityCacheHitReusedWithoutContextCreds(t *testing.T) {
 	mgr := newCredStore()
 	presaveCreds(t, mgr)
 	casLoginer := &stubCASLoginer{token: testIDToken}
-	c := newElectricityClient(t, srv, mgr, casLoginer, stubExtUserRepo{})
+	c := newElectricityClient(t, srv, mgr, casLoginer)
 
 	// 不注入凭证但有缓存 → 复用缓存
 	cookies, err := c.ensureLogin(context.Background(), strconv.Itoa(testUserID))
@@ -250,8 +216,7 @@ func TestElectricitySSOLoginWithoutBindingFails(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	casLoginer := &stubCASLoginer{token: testIDToken}
-	c := newElectricityClient(t, srv, newCredStore(), casLoginer,
-		stubExtUserRepo{err: assert.AnError})
+	c := newElectricityClient(t, srv, newCredStore(), casLoginer)
 
 	// 不注入凭证 → 绑定失败，应报错
 	_, err := c.ensureLogin(context.Background(), strconv.Itoa(testUserID))

@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/user/domain"
-	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/apperror"
+	"github.com/domye/campus/pkg/dbutil"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"
 )
@@ -24,7 +24,7 @@ func newSession(id, userID int, expiresIn time.Duration) *userDB.UserSession {
 
 func TestRefreshToken(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
-		svc, _, userRepo, sessionRepo, _, _, _ := newTestService(t)
+		svc, _, userRepo, sessionRepo, _, _ := newTestService(t)
 		sessionRepo.onGetSessionByHash = func(ctx context.Context, hash string) (*userDB.UserSession, error) {
 			require.NotEmpty(t, hash)
 			return newSession(1, 5, time.Hour), nil
@@ -49,7 +49,7 @@ func TestRefreshToken(t *testing.T) {
 	})
 
 	t.Run("session not found", func(t *testing.T) {
-		svc, _, _, sessionRepo, _, _, _ := newTestService(t)
+		svc, _, _, sessionRepo, _, _ := newTestService(t)
 		sessionRepo.onGetSessionByHash = func(ctx context.Context, hash string) (*userDB.UserSession, error) {
 			return nil, dbutil.ErrNotFound
 		}
@@ -59,7 +59,7 @@ func TestRefreshToken(t *testing.T) {
 	})
 
 	t.Run("session revoked", func(t *testing.T) {
-		svc, _, _, sessionRepo, _, _, _ := newTestService(t)
+		svc, _, _, sessionRepo, _, _ := newTestService(t)
 		revokedAt := time.Now()
 		session := newSession(1, 5, time.Hour)
 		session.RevokedAt = &revokedAt
@@ -72,7 +72,7 @@ func TestRefreshToken(t *testing.T) {
 	})
 
 	t.Run("session expired", func(t *testing.T) {
-		svc, _, _, sessionRepo, _, _, _ := newTestService(t)
+		svc, _, _, sessionRepo, _, _ := newTestService(t)
 		sessionRepo.onGetSessionByHash = func(ctx context.Context, hash string) (*userDB.UserSession, error) {
 			return newSession(1, 5, -time.Hour), nil
 		}
@@ -82,7 +82,7 @@ func TestRefreshToken(t *testing.T) {
 	})
 
 	t.Run("user not found", func(t *testing.T) {
-		svc, _, userRepo, sessionRepo, _, _, _ := newTestService(t)
+		svc, _, userRepo, sessionRepo, _, _ := newTestService(t)
 		sessionRepo.onGetSessionByHash = func(ctx context.Context, hash string) (*userDB.UserSession, error) {
 			return newSession(1, 5, time.Hour), nil
 		}
@@ -95,7 +95,7 @@ func TestRefreshToken(t *testing.T) {
 	})
 
 	t.Run("rotation failed", func(t *testing.T) {
-		svc, _, userRepo, sessionRepo, _, _, _ := newTestService(t)
+		svc, _, userRepo, sessionRepo, _, _ := newTestService(t)
 		sessionRepo.onGetSessionByHash = func(ctx context.Context, hash string) (*userDB.UserSession, error) {
 			return newSession(1, 5, time.Hour), nil
 		}
@@ -115,7 +115,7 @@ func TestRefreshToken(t *testing.T) {
 
 func TestLogout(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
-		svc, _, _, sessionRepo, _, _, _ := newTestService(t)
+		svc, _, _, sessionRepo, _, _ := newTestService(t)
 		var revokedHash string
 		sessionRepo.onRevokeByHash = func(ctx context.Context, hash string, revokedAt time.Time) error {
 			revokedHash = hash
@@ -130,7 +130,7 @@ func TestLogout(t *testing.T) {
 
 func TestCleanupExpiredRefreshTokens(t *testing.T) {
 	t.Run("loops until batch below limit", func(t *testing.T) {
-		svc, _, _, sessionRepo, _, _, _ := newTestService(t)
+		svc, _, _, sessionRepo, _, _ := newTestService(t)
 		var calls int
 		sessionRepo.onDeleteExpired = func(ctx context.Context, before time.Time, limit int) (int64, error) {
 			calls++
@@ -145,7 +145,7 @@ func TestCleanupExpiredRefreshTokens(t *testing.T) {
 	})
 
 	t.Run("propagates error", func(t *testing.T) {
-		svc, _, _, sessionRepo, _, _, _ := newTestService(t)
+		svc, _, _, sessionRepo, _, _ := newTestService(t)
 		sessionRepo.onDeleteExpired = func(ctx context.Context, before time.Time, limit int) (int64, error) {
 			return 0, errors.New("redis down")
 		}
@@ -155,7 +155,7 @@ func TestCleanupExpiredRefreshTokens(t *testing.T) {
 }
 
 func TestStartAuthTokenCleanupExitsOnShutdown(t *testing.T) {
-	svc, _, _, sessionRepo, _, _, _ := newTestService(t)
+	svc, _, _, sessionRepo, _, _ := newTestService(t)
 	called := make(chan struct{})
 	sessionRepo.onDeleteExpired = func(ctx context.Context, before time.Time, limit int) (int64, error) {
 		close(called)

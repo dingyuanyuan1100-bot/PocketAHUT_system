@@ -34,9 +34,6 @@ type VpnAppAdapter interface {
 	JwxtAppRequest(ctx context.Context, userID, vpnUser, vpnPass, path string, params url.Values, token string) ([]byte, error)
 }
 
-// notBoundJwxt 未绑定教务系统的统一文案。
-const notBoundJwxt = "未绑定教务系统"
-
 // Service 教务系统业务层，负责会话管理和请求编排
 type Service struct {
 	jwxtClient    JwxtGateway
@@ -68,32 +65,28 @@ func NewService(jwxtClient JwxtGateway, vpnSession vpncasApp.VpnSessionManager, 
 		tokenCache:    ttlcache.New[string](jwxtAppTokenCacheMax),
 	}
 	// 教务会话缓存：登录入口统一收敛到 BoundSystem。
-	// 直连路径由调用方传入已解析的绑定行（EnsureResolved），缓存复用前不重复查库。
 	s.sys = credential.NewBoundSystem(credential.BoundSystemOptions{
-		Tokens:      extSysUserCache.TokenRepo{Inner: sysCredRepo},
-		SysCode:     extSysUserCache.JwxtSysCode,
-		NotBoundMsg: notBoundJwxt,
-		Login:       s.loginWithLog,
+		Tokens:  extSysUserCache.TokenRepo{Inner: sysCredRepo},
+		SysCode: credential.JwxtSysCode,
+		Login:   s.loginWithLog,
 	})
 	return s
 }
 
 // ---------- 通用请求入口 ----------
 
-// JwxtRequest 通用请求（自动 session 管理 + 重试，VPN/直连自适应）
-// 一次解析 jwxt 绑定（含 vpn_enabled 开关），按需分发 VPN/直连，避免同一请求重复查库。
+// JwxtRequest 通用请求（自动 session 管理 + 重试）。
+// 路由只由配置开关 forceVpn 决定：开则走 VPN 代理，否则直连。
 func (s *Service) JwxtRequest(ctx context.Context, userID, method, path string, params map[string]string) ([]byte, error) {
 	if s.forceVpn && s.vpnSession != nil {
 		return s.jwxtRequestViaVPN(ctx, userID, method, path, params)
 	}
 
-	binding, err := credential.GetBinding(ctx, userID, extSysUserCache.JwxtSysCode, notBoundJwxt)
-	if err != nil {
+	// 直连路径的前置授权校验：context 里没有教务凭证即 NOT_BOUND。
+	// BoundSystem.Ensure 的 cacheGuard 为空（缓存命中不复查授权），
+	// 因此这里必须显式守一道，否则已解绑用户能继续复用 TTL 内的 Redis session。
+	if _, err := credential.Require(ctx, credential.JwxtSysCode); err != nil {
 		return nil, err
 	}
-
-	if s.vpnSession != nil && binding.VpnEnabled {
-		return s.jwxtRequestViaVPNWithUser(ctx, binding, method, path, params)
-	}
-	return s.jwxtRequestDirectWithUser(ctx, binding, method, path, params)
+	return s.jwxtRequestDirectWithUser(ctx, userID, method, path, params)
 }

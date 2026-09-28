@@ -17,7 +17,7 @@ import (
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/pkg/apperror"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
-	
+
 	jwxtCache "github.com/domye/campus/storage/redis/jwxt"
 	"github.com/stretchr/testify/require"
 )
@@ -29,7 +29,6 @@ func TestMain(m *testing.M) {
 	})
 	m.Run()
 }
-
 
 // ---------- JwxtGateway stub ----------
 
@@ -172,7 +171,6 @@ func (v *stubVpnSessionManager) LoginAndSync(context.Context, vpncasApp.LoginSyn
 
 var _ vpncasApp.VpnSessionManager = (*stubVpnSessionManager)(nil)
 
-// stubExtUserRepo 按 (userID, sysCode) 存储绑定记录的内存替身。
 // ---------- SysCredentialRepoInterface stub ----------
 
 // stubSysCredRepo 有状态的凭证仓库替身（key 为 userID|sysCode，token 为 JSON 序列化 cookies）。
@@ -296,7 +294,7 @@ func (c *stubJwxtCache) SetBuildingSchedule(context.Context, string, string, str
 var _ jwxtCache.JwxtCacheRepoInterface = (*stubJwxtCache)(nil)
 
 // newDirectService 构造直连模式 Service（vpnSession=nil）。
-func newDirectService(g *stubJwxtGateway, repo *stubExtUserRepo, cred *stubSysCredRepo, cache *stubJwxtCache) *Service {
+func newDirectService(g *stubJwxtGateway, cred *stubSysCredRepo, cache *stubJwxtCache) *Service {
 	return NewService(g, nil, nil, nil, cred, cache, false, oplog.NewRecorder())
 }
 
@@ -307,40 +305,35 @@ func testCtx(credsMap credential.SystemCredsMap) context.Context {
 
 func jwxtCreds(account, password string) credential.SystemCredsMap {
 	return credential.SystemCredsMap{
-		extSysUserCache.JwxtSysCode: {Account: account, Password: password},
+		credential.JwxtSysCode: {Account: account, Password: password},
 	}
 }
 
 func vpnCreds(account, password string) credential.SystemCredsMap {
 	return credential.SystemCredsMap{
-		extSysUserCache.VpnCasSysCode: {Account: account, Password: password},
+		credential.VpnCasSysCode: {Account: account, Password: password},
 	}
 }
 
 func jwxtAndVpnCreds(jAcc, jPass, vAcc, vPass string) credential.SystemCredsMap {
 	return credential.SystemCredsMap{
-		extSysUserCache.JwxtSysCode:   {Account: jAcc, Password: jPass, VpnEnabled: true},
-		extSysUserCache.VpnCasSysCode: {Account: vAcc, Password: vPass},
+		credential.JwxtSysCode:   {Account: jAcc, Password: jPass},
+		credential.VpnCasSysCode: {Account: vAcc, Password: vPass},
 	}
 }
 
 // appJwxtCreds App 教务走 VPN 路径，需要 jwxt + vpncas 凭证。
 func appJwxtCreds() credential.SystemCredsMap {
 	return credential.SystemCredsMap{
-		extSysUserCache.JwxtSysCode:   {Account: "20260001", },
-		extSysUserCache.VpnCasSysCode: {Account: "vpn_u", },
+		credential.JwxtSysCode:   {Account: "20260001"},
+		credential.VpnCasSysCode: {Account: "vpn_u"},
 	}
-}
-
-// testJwxtBinding 已解析的 jwxt 绑定行（ensureSession 直连路径复用，账密走 legacy 明文兼容）。
-func testJwxtBinding() *credential.BindingInfo {
-	return &credential.BindingInfo{UserID: "u1", SysCode: extSysUserCache.JwxtSysCode, Username: "20260001", }
 }
 
 // TestJwxtRequest_NotBound 未绑定教务时 JwxtRequest 返回 NOT_BOUND。
 func TestJwxtRequest_NotBound(t *testing.T) {
 	g := &stubJwxtGateway{}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newDirectService(g, newStubSysCredRepo(), &stubJwxtCache{})
 
 	_, err := svc.JwxtRequest(context.Background(), "u1", "GET", "/kscj/cjcx_list", nil)
 	var appErr *apperror.AppError
@@ -360,30 +353,11 @@ func TestJwxtRequest_DirectDispatch(t *testing.T) {
 			return []byte("<html>grades</html>"), "", nil
 		},
 	}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newDirectService(g, newStubSysCredRepo(), &stubJwxtCache{})
 
 	body, err := svc.JwxtRequest(testCtx(jwxtCreds("20260001", "pass")), "u1", "GET", "/kscj/cjcx_list", map[string]string{"kksj": "2026-2027-1"})
 	require.NoError(t, err)
 	require.Equal(t, "<html>grades</html>", string(body))
-}
-
-// TestJwxtRequest_VpnEnabledDispatch 用户开启 VPN 且 vpnSession 非空时走 VPN 代理。
-func TestJwxtRequest_VpnEnabledDispatch(t *testing.T) {
-	g := &stubJwxtGateway{}
-	vpn := &stubVpnSessionManager{}
-	// VPN 绑定：VPN 记录的 Username 需与教务账号一致（resolveVPNCreds 按教务账号查询）
-	svc := NewService(g, vpn, NewJwxtAdapter(vpn), nil, newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
-
-	body, err := svc.JwxtRequest(testCtx(jwxtAndVpnCreds("20260001", "pass", "20260001", "vpnpass")), "u1", "GET", "xskb/xskb_list.do", map[string]string{"xnxqid": "2026-2027-1"})
-	require.NoError(t, err)
-	require.Equal(t, "proxy-ok", string(body))
-	require.Equal(t, int64(1), vpn.proxyCalls.Load())
-
-	// 校验 VPN URL：无前导 / 路径必须拼出 /jsxsd/xskb/xskb_list.do
-	req := vpn.lastProxyReq
-	require.Equal(t, "20260001", req.VpnUser)
-	require.Contains(t, req.URL, "/jsxsd/xskb/xskb_list.do")
-	require.Equal(t, "2026-2027-1", req.URL[strings.LastIndex(req.URL, "xnxqid=")+len("xnxqid="):])
 }
 
 // TestJwxtRequest_ForceVpn 全局强制 VPN 时直接走 VPN（不查教务绑定）。
@@ -402,12 +376,12 @@ func TestJwxtRequest_ForceVpn(t *testing.T) {
 // TestUpdateSession_PersistsSessionID 更新 session 应把 JSESSIONID 写回凭证仓库。
 func TestUpdateSession_PersistsSessionID(t *testing.T) {
 	cred := newStubSysCredRepo()
-	svc := newDirectService(&stubJwxtGateway{}, &stubExtUserRepo{}, cred, &stubJwxtCache{})
+	svc := newDirectService(&stubJwxtGateway{}, cred, &stubJwxtCache{})
 
 	err := svc.updateSession(context.Background(), "u1", "new-session", map[string]string{"SERVERID": "x"})
 	require.NoError(t, err)
 
-	stored, err := cred.Get(context.Background(), "u1", extSysUserCache.JwxtSysCode)
+	stored, err := cred.Get(context.Background(), "u1", credential.JwxtSysCode)
 	require.NoError(t, err)
 	require.NotNil(t, stored)
 	require.Contains(t, stored.Token, "new-session")
@@ -416,7 +390,7 @@ func TestUpdateSession_PersistsSessionID(t *testing.T) {
 // TestLoginWithLog_Success JwxtLogin 成功后返回含 JSESSIONID 的凭证。
 func TestLoginWithLog_Success(t *testing.T) {
 	g := &stubJwxtGateway{loginCookies: map[string]string{"JSESSIONID": "s1"}}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newDirectService(g, newStubSysCredRepo(), &stubJwxtCache{})
 
 	cred, err := svc.loginWithLog(context.Background(), "u1", "20260001", "pass")
 	require.NoError(t, err)
@@ -427,7 +401,7 @@ func TestLoginWithLog_Success(t *testing.T) {
 // TestLoginWithLog_NoSession 登录成功但未返回 JSESSIONID 时报内部错误。
 func TestLoginWithLog_NoSession(t *testing.T) {
 	g := &stubJwxtGateway{loginCookies: map[string]string{"SERVERID": "x"}}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newDirectService(g, newStubSysCredRepo(), &stubJwxtCache{})
 
 	_, err := svc.loginWithLog(context.Background(), "u1", "20260001", "pass")
 	require.Error(t, err)
@@ -436,7 +410,7 @@ func TestLoginWithLog_NoSession(t *testing.T) {
 // TestLoginWithLog_UpstreamError 登录失败透传错误。
 func TestLoginWithLog_UpstreamError(t *testing.T) {
 	g := &stubJwxtGateway{loginErr: errors.New("upstream down")}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newDirectService(g, newStubSysCredRepo(), &stubJwxtCache{})
 
 	_, err := svc.loginWithLog(context.Background(), "u1", "20260001", "pass")
 	require.EqualError(t, err, "upstream down")
@@ -446,15 +420,15 @@ func TestLoginWithLog_UpstreamError(t *testing.T) {
 func TestEnsureSession_LoginThenCache(t *testing.T) {
 	g := &stubJwxtGateway{loginCookies: map[string]string{"JSESSIONID": "s1"}}
 	cred := newStubSysCredRepo()
-	svc := newDirectService(g, &stubExtUserRepo{}, cred, &stubJwxtCache{})
+	svc := newDirectService(g, cred, &stubJwxtCache{})
 
-	sid, cookies, err := svc.ensureSession(testCtx(jwxtCreds("20260001", "pass")), testJwxtBinding(), false)
+	sid, cookies, err := svc.ensureSession(testCtx(jwxtCreds("20260001", "pass")), "u1", false)
 	require.NoError(t, err)
 	require.Equal(t, "s1", sid)
 	require.Equal(t, "s1", cookies["JSESSIONID"])
 
 	// 二次调用命中缓存，不再登录
-	_, _, err = svc.ensureSession(testCtx(jwxtCreds("20260001", "pass")), testJwxtBinding(), false)
+	_, _, err = svc.ensureSession(testCtx(jwxtCreds("20260001", "pass")), "u1", false)
 	require.NoError(t, err)
 	require.Equal(t, int64(1), g.loginCalls.Load())
 }
@@ -463,12 +437,12 @@ func TestEnsureSession_LoginThenCache(t *testing.T) {
 func TestEnsureSession_ForceRelogin(t *testing.T) {
 	g := &stubJwxtGateway{loginCookies: map[string]string{"JSESSIONID": "s2"}}
 	cred := newStubSysCredRepo()
-	svc := newDirectService(g, &stubExtUserRepo{}, cred, &stubJwxtCache{})
+	svc := newDirectService(g, cred, &stubJwxtCache{})
 
 	// 预置脏缓存
-	_ = cred.Set(context.Background(), "u1", extSysUserCache.JwxtSysCode, `{"JSESSIONID":"old"}`)
+	_ = cred.Set(context.Background(), "u1", credential.JwxtSysCode, `{"JSESSIONID":"old"}`)
 
-	sid, _, err := svc.ensureSession(testCtx(jwxtCreds("20260001", "pass")), testJwxtBinding(), true)
+	sid, _, err := svc.ensureSession(testCtx(jwxtCreds("20260001", "pass")), "u1", true)
 	require.NoError(t, err)
 	require.Equal(t, "s2", sid)
 	require.Equal(t, int64(1), g.loginCalls.Load())
@@ -478,12 +452,12 @@ func TestEnsureSession_ForceRelogin(t *testing.T) {
 func TestEnsureSession_DirtyCacheRelogin(t *testing.T) {
 	g := &stubJwxtGateway{loginCookies: map[string]string{"JSESSIONID": "fresh"}}
 	cred := newStubSysCredRepo()
-	svc := newDirectService(g, &stubExtUserRepo{}, cred, &stubJwxtCache{})
+	svc := newDirectService(g, cred, &stubJwxtCache{})
 
 	// 预置空 cookies 的脏缓存
-	_ = cred.Set(context.Background(), "u1", extSysUserCache.JwxtSysCode, `{}`)
+	_ = cred.Set(context.Background(), "u1", credential.JwxtSysCode, `{}`)
 
-	sid, cookies, err := svc.ensureSession(testCtx(jwxtCreds("20260001", "pass")), testJwxtBinding(), false)
+	sid, cookies, err := svc.ensureSession(testCtx(jwxtCreds("20260001", "pass")), "u1", false)
 	require.NoError(t, err)
 	require.Equal(t, "fresh", sid)
 	require.Equal(t, "fresh", cookies["JSESSIONID"])
@@ -498,7 +472,7 @@ func TestJwxtDirectWithRetry_Success(t *testing.T) {
 			return []byte("<html>data</html>"), "", nil
 		},
 	}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newDirectService(g, newStubSysCredRepo(), &stubJwxtCache{})
 
 	body, err := svc.JwxtRequest(testCtx(jwxtCreds("20260001", "pass")), "u1", "GET", "/kscj/cjcx_list", nil)
 	require.NoError(t, err)
@@ -519,7 +493,7 @@ func TestJwxtDirectWithRetry_SessionExpiredRetry(t *testing.T) {
 			return []byte("<html>ok</html>"), "", nil
 		},
 	}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newDirectService(g, newStubSysCredRepo(), &stubJwxtCache{})
 
 	body, err := svc.JwxtRequest(testCtx(jwxtCreds("20260001", "pass")), "u1", "GET", "/kscj/cjcx_list", nil)
 	require.NoError(t, err)
@@ -536,12 +510,12 @@ func TestJwxtDirectWithRetry_NewSessionIDWritten(t *testing.T) {
 		},
 	}
 	cred := newStubSysCredRepo()
-	svc := newDirectService(g, &stubExtUserRepo{}, cred, &stubJwxtCache{})
+	svc := newDirectService(g, cred, &stubJwxtCache{})
 
 	_, err := svc.JwxtRequest(testCtx(jwxtCreds("20260001", "pass")), "u1", "GET", "/kscj/cjcx_list", nil)
 	require.NoError(t, err)
 
-	stored, err := cred.Get(context.Background(), "u1", extSysUserCache.JwxtSysCode)
+	stored, err := cred.Get(context.Background(), "u1", credential.JwxtSysCode)
 	require.NoError(t, err)
 	require.Contains(t, stored.Token, "brand-new-session")
 }
@@ -554,7 +528,7 @@ func TestJwxtDirectWithRetry_SessionExhaustedUpstream(t *testing.T) {
 			return []byte("<title>登录</title>"), "", nil
 		},
 	}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newDirectService(g, newStubSysCredRepo(), &stubJwxtCache{})
 
 	_, err := svc.JwxtRequest(testCtx(jwxtCreds("20260001", "pass")), "u1", "GET", "/kscj/cjcx_list", nil)
 	var appErr *apperror.AppError
@@ -570,25 +544,10 @@ func TestJwxtDirectWithRetry_DoRequestError(t *testing.T) {
 			return nil, "", errors.New("upstream error")
 		},
 	}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{})
+	svc := newDirectService(g, newStubSysCredRepo(), &stubJwxtCache{})
 
 	_, err := svc.JwxtRequest(testCtx(jwxtCreds("20260001", "pass")), "u1", "GET", "/kscj/cjcx_list", nil)
 	require.EqualError(t, err, "upstream error")
-}
-
-// TestJwxtRequestViaVPNWithUser_ResolveVPNCreds 通过教务账号关联 VPN 账号完成代理请求。
-func TestJwxtRequestViaVPNWithUser_ResolveVPNCreds(t *testing.T) {
-	g := &stubJwxtGateway{}
-	vpn := &stubVpnSessionManager{}
-	svc := NewService(g, vpn, NewJwxtAdapter(vpn), nil, newStubSysCredRepo(), &stubJwxtCache{}, false, oplog.NewRecorder())
-
-	body, err := svc.JwxtRequest(testCtx(jwxtAndVpnCreds("20260001", "pass123", "20260001", "vpnpass")), "u1", "GET", "dzqd/cjpmzmdy.do", map[string]string{"dyz": "0"})
-	require.NoError(t, err)
-	require.Equal(t, "proxy-ok", string(body))
-	req := vpn.lastProxyReq
-	require.Equal(t, "20260001", req.VpnUser)
-	require.Equal(t, "vpnpass", req.VpnPass)
-	require.Contains(t, req.URL, "/jsxsd/dzqd/cjpmzmdy.do")
 }
 
 // TestJwxtRequestViaVPN_VpnNotBound forceVpn 模式但未绑定 VPN 返回 NOT_BOUND。
@@ -661,14 +620,12 @@ func TestJwxtRequestViaVPN_FormFallbackUsesVpnCredsWhenJwxtUnbound(t *testing.T)
 func TestBoundSystemIntegration(t *testing.T) {
 	g := &stubJwxtGateway{loginCookies: map[string]string{"JSESSIONID": "s1"}}
 	cred := newStubSysCredRepo()
-	svc := newDirectService(g, &stubExtUserRepo{}, cred, &stubJwxtCache{})
-	binding := testJwxtBinding()
-
-	c1, err := svc.sys.Ensure(testCtx(jwxtCreds("20260001", "pass")), binding.UserID, false)
+	svc := newDirectService(g, cred, &stubJwxtCache{})
+	c1, err := svc.sys.Ensure(testCtx(jwxtCreds("20260001", "pass")), "u1", false)
 	require.NoError(t, err)
 	require.Equal(t, "s1", c1.Cookies["JSESSIONID"])
 
-	c2, err := svc.sys.Ensure(testCtx(jwxtCreds("20260001", "pass")), binding.UserID, false)
+	c2, err := svc.sys.Ensure(testCtx(jwxtCreds("20260001", "pass")), "u1", false)
 	require.NoError(t, err)
 	require.Equal(t, "s1", c2.Cookies["JSESSIONID"])
 	require.Equal(t, int64(1), g.loginCalls.Load())

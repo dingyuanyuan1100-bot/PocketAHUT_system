@@ -6,6 +6,7 @@ import (
 
 	chaoxingApp "github.com/domye/campus/internal/chaoxing/application"
 	chaoxingIF "github.com/domye/campus/internal/chaoxing/interfaces"
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/di"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/router"
@@ -19,7 +20,7 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 		ctx.Repos.ExtSysUserCred,
 		ctx.Recorder,
 	)
-	ctx.ProvideBinder("chaoxing", chaoxingBinder{svc})
+	ctx.ProvideBinder(credential.ChaoxingSysCode, chaoxingBinder{svc})
 	return []router.Registrant{chaoxingIF.Provide(svc)}
 }
 

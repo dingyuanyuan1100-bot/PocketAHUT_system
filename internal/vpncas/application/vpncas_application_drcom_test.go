@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/vpncas/cas"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
@@ -22,7 +23,7 @@ func buildDrComTicket(idToken string) string {
 
 func TestFetchIdTokenSuccess(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -44,7 +45,7 @@ func TestFetchIdTokenSuccess(t *testing.T) {
 
 func TestFetchIdTokenMissingTicket(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -61,7 +62,7 @@ func TestFetchIdTokenMissingTicket(t *testing.T) {
 
 func TestFetchIdTokenGetLocationError(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -96,10 +97,10 @@ func TestLoadDrComCookies(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := newMemSysCredRepo()
 			if tt.cred != nil {
-				repo.inject("vpnU", extSysUserCache.DrComSysCode, tt.cred)
+				repo.inject("vpnU", credential.DrComSysCode, tt.cred)
 			}
 			svc := newTestService(&flowGatewayStub{}, repo)
-			cookies, err := svc.loadCookiesWithCode(context.Background(), "vpnU", extSysUserCache.DrComSysCode, "Dr.COM")
+			cookies, err := svc.loadCookiesWithCode(context.Background(), "vpnU", credential.DrComSysCode, "Dr.COM")
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("应返回错误")

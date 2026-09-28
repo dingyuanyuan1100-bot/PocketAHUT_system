@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	
 	"github.com/stretchr/testify/require"
 )
 
@@ -22,7 +21,7 @@ func examHTML(rows ...string) string {
 // TestGetJwxtExamSchedule_CacheHit 缓存命中直接返回。
 func TestGetJwxtExamSchedule_CacheHit(t *testing.T) {
 	g := &stubJwxtGateway{}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), &stubJwxtCache{getErr: nil, exams: []JwxtExamScheduleResponse{
+	svc := newDirectService(g, newStubSysCredRepo(), &stubJwxtCache{getErr: nil, exams: []JwxtExamScheduleResponse{
 		{CourseName: "高数", ExamTime: "2026-06-15 09:00"},
 	}})
 
@@ -55,7 +54,7 @@ func TestGetJwxtExamSchedule_FullChain(t *testing.T) {
 		},
 	}
 	cache := &stubJwxtCache{getErr: errors.New("miss")}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), cache)
+	svc := newDirectService(g, newStubSysCredRepo(), cache)
 
 	exams, err := svc.GetJwxtExamSchedule(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtExamScheduleRequest{Semester: "2026-2027-1"})
 	require.NoError(t, err)
@@ -77,7 +76,7 @@ func TestGetJwxtExamSchedule_FetchError(t *testing.T) {
 		},
 	}
 	cache := &stubJwxtCache{getErr: errors.New("miss")}
-	svc := newDirectService(g, &stubExtUserRepo{}, newStubSysCredRepo(), cache)
+	svc := newDirectService(g, newStubSysCredRepo(), cache)
 
 	_, err := svc.GetJwxtExamSchedule(testCtx(jwxtCreds("20260001", "pass")), "u1", JwxtExamScheduleRequest{Semester: "2026-2027-1"})
 	require.Error(t, err)

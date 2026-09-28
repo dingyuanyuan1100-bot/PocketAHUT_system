@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/domye/campus/internal/credential"
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
@@ -14,7 +15,7 @@ import (
 // TestLoginAndSyncPersists LoginAndSync 深操作：确保会话 + 同步目标 cookie + 按 sysCode 持久化。
 func TestLoginAndSyncPersists(t *testing.T) {
 	repo := newMemSysCredRepo()
-	repo.inject("vpnU", extSysUserCache.VpnCasSysCode, &extSysUserCache.SysCredential{
+	repo.inject("vpnU", credential.VpnCasSysCode, &extSysUserCache.SysCredential{
 		Token:     testVPNSessionCookie,
 		UpdatedAt: time.Now().Unix(),
 	})
@@ -23,14 +24,14 @@ func TestLoginAndSyncPersists(t *testing.T) {
 	}}
 	svc := newTestService(stub, repo)
 
-	got, err := svc.LoginAndSync(context.Background(), LoginSyncRequest{UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", SysCode: extSysUserCache.DrComSysCode})
+	got, err := svc.LoginAndSync(context.Background(), LoginSyncRequest{UserID: "vpnU", VpnUser: "vpnU", VpnPass: "vpnP", SysCode: credential.DrComSysCode})
 	if err != nil {
 		t.Fatalf("LoginAndSync err: %v", err)
 	}
 	if got["SESSION"] != "abc" {
 		t.Errorf("应合并目标系统 cookie, got %v", got)
 	}
-	cred, _ := repo.Get(context.Background(), "vpnU", extSysUserCache.DrComSysCode)
+	cred, _ := repo.Get(context.Background(), "vpnU", credential.DrComSysCode)
 	if cred == nil || cred.Token == "" {
 		t.Fatal("应按 DrComSysCode 持久化会话")
 	}

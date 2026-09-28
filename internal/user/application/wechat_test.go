@@ -13,7 +13,6 @@ import (
 	"gorm.io/gorm"
 )
 
-
 // withWechatServer 启动返回指定 JSON body 的微信模拟 server，并在其生效期间执行 fn。
 func withWechatServer(t *testing.T, body string, fn func()) {
 	t.Helper()
@@ -29,7 +28,7 @@ func withWechatServer(t *testing.T, body string, fn func()) {
 
 func TestWeChatLoginExistingUser(t *testing.T) {
 	withWechatServer(t, `{"openid":"open-id-1","session_key":"k","errcode":0,"errmsg":"ok"}`, func() {
-		svc, recorder, userRepo, _, _, _, _ := newTestService(t)
+		svc, recorder, userRepo, _, _, _ := newTestService(t)
 		userRepo.onGetUserByWeChatID = func(ctx context.Context, wechatID string) (*userDB.User, error) {
 			require.Equal(t, "open-id-1", wechatID)
 			return &userDB.User{ID: 3, Username: "alice", WeChatID: strPtr("open-id-1")}, nil
@@ -50,7 +49,7 @@ func TestWeChatLoginExistingUser(t *testing.T) {
 
 func TestWeChatLoginAutoRegister(t *testing.T) {
 	withWechatServer(t, `{"openid":"open-id-new","session_key":"k","errcode":0,"errmsg":"ok"}`, func() {
-		svc, recorder, userRepo, _, _, _, _ := newTestService(t)
+		svc, recorder, userRepo, _, _, _ := newTestService(t)
 		userRepo.onGetUserByWeChatID = func(ctx context.Context, wechatID string) (*userDB.User, error) {
 			return nil, errors.New("not found")
 		}
@@ -77,7 +76,7 @@ func TestWeChatLoginAutoRegister(t *testing.T) {
 
 func TestWeChatLoginAutoRegisterRetriesOnDuplicate(t *testing.T) {
 	withWechatServer(t, `{"openid":"open-id-dup","session_key":"k","errcode":0,"errmsg":"ok"}`, func() {
-		svc, _, userRepo, _, _, _, _ := newTestService(t)
+		svc, _, userRepo, _, _, _ := newTestService(t)
 		userRepo.onGetUserByWeChatID = func(ctx context.Context, wechatID string) (*userDB.User, error) {
 			return nil, errors.New("not found")
 		}
@@ -100,7 +99,7 @@ func TestWeChatLoginAutoRegisterRetriesOnDuplicate(t *testing.T) {
 
 func TestWeChatLoginEmptyOpenID(t *testing.T) {
 	withWechatServer(t, `{"openid":"","session_key":"k","errcode":0,"errmsg":"ok"}`, func() {
-		svc, _, _, _, _, _, _ := newTestService(t)
+		svc, _, _, _, _, _ := newTestService(t)
 		_, err := svc.WeChatLogin(context.Background(), "login-code", "", "")
 		require.EqualError(t, err, "获取 openid 失败")
 	})
@@ -108,7 +107,7 @@ func TestWeChatLoginEmptyOpenID(t *testing.T) {
 
 func TestWeChatLoginWechatError(t *testing.T) {
 	withWechatServer(t, `{"errcode":40029,"errmsg":"invalid code"}`, func() {
-		svc, _, _, _, _, _, _ := newTestService(t)
+		svc, _, _, _, _, _ := newTestService(t)
 		_, err := svc.WeChatLogin(context.Background(), "bad-code", "", "")
 		require.ErrorContains(t, err, "微信登录失败")
 		require.ErrorContains(t, err, "invalid code")
@@ -117,7 +116,7 @@ func TestWeChatLoginWechatError(t *testing.T) {
 
 func TestWeChatLoginConfigMissing(t *testing.T) {
 	weChatConfig = WeChatMiniConfig{} // 未初始化配置
-	svc, _, _, _, _, _, _ := newTestService(t)
+	svc, _, _, _, _, _ := newTestService(t)
 
 	_, err := svc.WeChatLogin(context.Background(), "code", "", "")
 	require.ErrorContains(t, err, "微信登录失败")
@@ -126,7 +125,7 @@ func TestWeChatLoginConfigMissing(t *testing.T) {
 
 func TestBindWeChatSuccess(t *testing.T) {
 	withWechatServer(t, `{"openid":"open-id-1","session_key":"k","errcode":0,"errmsg":"ok"}`, func() {
-		svc, _, userRepo, _, _, _, _ := newTestService(t)
+		svc, _, userRepo, _, _, _ := newTestService(t)
 		var updated *string
 		userRepo.onUpdateWeChatID = func(ctx context.Context, userID int, wechatID *string) error {
 			updated = wechatID
@@ -141,7 +140,7 @@ func TestBindWeChatSuccess(t *testing.T) {
 
 func TestBindWeChatWechatError(t *testing.T) {
 	withWechatServer(t, `{"errcode":40029,"errmsg":"invalid code"}`, func() {
-		svc, _, _, _, _, _, _ := newTestService(t)
+		svc, _, _, _, _, _ := newTestService(t)
 		err := svc.BindWeChat(context.Background(), "5", "bad-code")
 		require.ErrorContains(t, err, "获取微信信息失败")
 	})
@@ -149,7 +148,7 @@ func TestBindWeChatWechatError(t *testing.T) {
 
 func TestBindWeChatInvalidUserID(t *testing.T) {
 	withWechatServer(t, `{"openid":"open-id-1","session_key":"k","errcode":0,"errmsg":"ok"}`, func() {
-		svc, _, _, _, _, _, _ := newTestService(t)
+		svc, _, _, _, _, _ := newTestService(t)
 		err := svc.BindWeChat(context.Background(), "abc", "login-code")
 		require.ErrorContains(t, err, "用户ID无效")
 	})

@@ -1,7 +1,6 @@
 package interfaces
 
 import (
-	"github.com/domye/campus/pkg/dbutil"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,7 +18,7 @@ import (
 	"github.com/domye/campus/pkg/crypto"
 	"github.com/domye/campus/pkg/jwt"
 	"github.com/domye/campus/pkg/response"
-	
+
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -105,23 +104,22 @@ var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 
 // ---------- 构造辅助 ----------
 
-
 // newChaoxingHandler 构造注入替身的 Handler；cred 非 nil 时预置学习通凭证。
-func newChaoxingHandler(gw application.Gateway, user *credential.BindingInfo, userErr error, cred *stubSysCredRepo) *Handler {
+func newChaoxingHandler(gw application.Gateway, cred *stubSysCredRepo) *Handler {
 	if cred == nil {
 		cred = newStubSysCredRepo()
 	}
 	return NewHandler(application.NewService(gw, cred, oplog.NewRecorder()))
 }
 
-// boundUserWithCred 构造已绑定用户 + 已缓存凭证（key 为用户名|sysCode）。
-func boundUserWithCred(t *testing.T) (*credential.BindingInfo, *stubSysCredRepo) {
+// boundUserWithCred 构造已缓存凭证（key 为用户名|sysCode）。
+func boundUserWithCred(t *testing.T) *stubSysCredRepo {
 	t.Helper()
 	cred := newStubSysCredRepo()
 	raw, err := json.Marshal(map[string]string{"cx_cookie": "v1"})
 	require.NoError(t, err)
-	cred.store["stu|"+extSysUserCache.ChaoxingSysCode] = &extSysUserCache.SysCredential{Token: string(raw)}
-	return &credential.BindingInfo{Username: "stu",}, cred
+	cred.store["stu|"+credential.ChaoxingSysCode] = &extSysUserCache.SysCredential{Token: string(raw)}
+	return cred
 }
 
 // newGinContext 构造直接调用 handler 的 gin 上下文；userID 为空时不注入（模拟未认证）。
@@ -159,20 +157,20 @@ func decodeResponse(t *testing.T, rec *httptest.ResponseRecorder) response.Respo
 
 func TestGetCourses_Unauthorized(t *testing.T) {
 	c, rec := newGinContext(t, "/chaoxing/courses", "")
-	newChaoxingHandler(&stubChaoxingGateway{}, nil, nil, nil).GetCourses(c)
+	newChaoxingHandler(&stubChaoxingGateway{}, nil).GetCourses(c)
 
 	require.Equal(t, http.StatusUnauthorized, rec.Code)
 	require.Equal(t, "UNAUTHORIZED", decodeResponse(t, rec).ErrorCode)
 }
 
 func TestGetCourses_Success(t *testing.T) {
-	user, cred := boundUserWithCred(t)
+	cred := boundUserWithCred(t)
 	gw := &stubChaoxingGateway{fetchCourses: []byte(
 		`<html><ul><li courseId="1001" clazzId="2001" personId="3001"><span class="course-name" title="高等数学">高等数学</span></li></ul></html>`,
 	)}
 	c, rec := newGinContextWithCreds(t, "/chaoxing/courses", "u1")
 
-	newChaoxingHandler(gw, user, nil, cred).GetCourses(c)
+	newChaoxingHandler(gw, cred).GetCourses(c)
 
 	require.Equal(t, http.StatusOK, rec.Code)
 	resp := decodeResponse(t, rec)
@@ -181,18 +179,18 @@ func TestGetCourses_Success(t *testing.T) {
 
 func TestGetCourses_NotBound(t *testing.T) {
 	c, rec := newGinContext(t, "/chaoxing/courses", "u1")
-	newChaoxingHandler(&stubChaoxingGateway{}, nil, dbutil.ErrNotFound, nil).GetCourses(c)
+	newChaoxingHandler(&stubChaoxingGateway{}, nil).GetCourses(c)
 
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 	require.Equal(t, "NOT_BOUND", decodeResponse(t, rec).ErrorCode)
 }
 
 func TestGetCourses_UpstreamError(t *testing.T) {
-	user, cred := boundUserWithCred(t)
+	cred := boundUserWithCred(t)
 	gw := &stubChaoxingGateway{fetchErr: errors.New("upstream down")}
 	c, rec := newGinContextWithCreds(t, "/chaoxing/courses", "u1")
 
-	newChaoxingHandler(gw, user, nil, cred).GetCourses(c)
+	newChaoxingHandler(gw, cred).GetCourses(c)
 
 	require.Equal(t, http.StatusInternalServerError, rec.Code)
 	require.Equal(t, "UPSTREAM_ERROR", decodeResponse(t, rec).ErrorCode)
@@ -212,11 +210,11 @@ const myWorkHTML = `<html><body><ul>
 </ul></body></html>`
 
 func TestGetWorks_Success(t *testing.T) {
-	user, cred := boundUserWithCred(t)
+	cred := boundUserWithCred(t)
 	gw := &stubChaoxingGateway{fetchMyWork: func() ([]byte, error) { return []byte(myWorkHTML), nil }}
 	c, rec := newGinContextWithCreds(t, "/chaoxing/works", "u1")
 
-	newChaoxingHandler(gw, user, nil, cred).GetWorks(c)
+	newChaoxingHandler(gw, cred).GetWorks(c)
 
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, 200, decodeResponse(t, rec).Code)
@@ -224,29 +222,29 @@ func TestGetWorks_Success(t *testing.T) {
 
 func TestGetWorks_Unauthorized(t *testing.T) {
 	c, rec := newGinContext(t, "/chaoxing/works", "")
-	newChaoxingHandler(&stubChaoxingGateway{}, nil, nil, nil).GetWorks(c)
+	newChaoxingHandler(&stubChaoxingGateway{}, nil).GetWorks(c)
 
 	require.Equal(t, http.StatusUnauthorized, rec.Code)
 	require.Equal(t, "UNAUTHORIZED", decodeResponse(t, rec).ErrorCode)
 }
 
 func TestGetUnfinished_Success(t *testing.T) {
-	user, cred := boundUserWithCred(t)
+	cred := boundUserWithCred(t)
 	gw := &stubChaoxingGateway{fetchMyWork: func() ([]byte, error) { return []byte(myWorkHTML), nil }}
 	c, rec := newGinContextWithCreds(t, "/chaoxing/unfinished", "u1")
 
-	newChaoxingHandler(gw, user, nil, cred).GetUnfinished(c)
+	newChaoxingHandler(gw, cred).GetUnfinished(c)
 
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, 200, decodeResponse(t, rec).Code)
 }
 
 func TestGetUnfinished_UpstreamError(t *testing.T) {
-	user, cred := boundUserWithCred(t)
+	cred := boundUserWithCred(t)
 	gw := &stubChaoxingGateway{fetchMyWork: func() ([]byte, error) { return nil, errors.New("upstream down") }}
 	c, rec := newGinContextWithCreds(t, "/chaoxing/unfinished", "u1")
 
-	newChaoxingHandler(gw, user, nil, cred).GetUnfinished(c)
+	newChaoxingHandler(gw, cred).GetUnfinished(c)
 
 	require.Equal(t, http.StatusInternalServerError, rec.Code)
 	require.Equal(t, "UPSTREAM_ERROR", decodeResponse(t, rec).ErrorCode)
@@ -255,7 +253,7 @@ func TestGetUnfinished_UpstreamError(t *testing.T) {
 // ---------- GetCourseWorks ----------
 
 func TestGetCourseWorks_Success(t *testing.T) {
-	user, cred := boundUserWithCred(t)
+	cred := boundUserWithCred(t)
 	gw := &stubChaoxingGateway{fetchTask: func(courseID, clazzID, cpi string) ([]byte, error) {
 		require.Equal(t, "c1", courseID)
 		require.Equal(t, "cl1", clazzID)
@@ -264,17 +262,17 @@ func TestGetCourseWorks_Success(t *testing.T) {
 	}}
 	c, rec := newGinContextWithCreds(t, "/chaoxing/course-works?courseId=c1&classId=cl1&cpi=cpi-1", "u1")
 
-	newChaoxingHandler(gw, user, nil, cred).GetCourseWorks(c)
+	newChaoxingHandler(gw, cred).GetCourseWorks(c)
 
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, 200, decodeResponse(t, rec).Code)
 }
 
 func TestGetCourseWorks_MissingParam(t *testing.T) {
-	user, cred := boundUserWithCred(t)
+	cred := boundUserWithCred(t)
 	c, rec := newGinContext(t, "/chaoxing/course-works", "u1")
 
-	newChaoxingHandler(&stubChaoxingGateway{}, user, nil, cred).GetCourseWorks(c)
+	newChaoxingHandler(&stubChaoxingGateway{}, cred).GetCourseWorks(c)
 
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 	require.Equal(t, "BAD_REQUEST", decodeResponse(t, rec).ErrorCode)
@@ -282,7 +280,7 @@ func TestGetCourseWorks_MissingParam(t *testing.T) {
 
 func TestGetCourseWorks_Unauthorized(t *testing.T) {
 	c, rec := newGinContext(t, "/chaoxing/course-works", "")
-	newChaoxingHandler(&stubChaoxingGateway{}, nil, nil, nil).GetCourseWorks(c)
+	newChaoxingHandler(&stubChaoxingGateway{}, nil).GetCourseWorks(c)
 
 	require.Equal(t, http.StatusUnauthorized, rec.Code)
 	require.Equal(t, "UNAUTHORIZED", decodeResponse(t, rec).ErrorCode)
@@ -334,13 +332,13 @@ func doRequest(t *testing.T, engine *gin.Engine, method, target, token string) *
 
 // TestChaoxingRoutes_EndToEnd 走完整路由链验证可达性与认证中间件。
 func TestChaoxingRoutes_EndToEnd(t *testing.T) {
-	user, cred := boundUserWithCred(t)
+	cred := boundUserWithCred(t)
 	gw := &stubChaoxingGateway{fetchCourses: []byte(
 		`<html><ul><li courseId="1001" clazzId="2001" personId="3001"><span class="course-name" title="高等数学">高等数学</span></li></ul></html>`,
 	)}
 	engine := gin.New()
 	engine.Use(middleware.SystemCredsMiddleware())
-	RegisterRoutes(newChaoxingHandler(gw, user, nil, cred))(engine)
+	RegisterRoutes(newChaoxingHandler(gw, cred))(engine)
 
 	rec := doRequest(t, engine, http.MethodGet, "/chaoxing/courses", "")
 	require.Equal(t, http.StatusUnauthorized, rec.Code)

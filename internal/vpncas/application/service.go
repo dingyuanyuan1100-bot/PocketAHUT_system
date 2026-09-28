@@ -114,7 +114,7 @@ func (s *Service) ProxyRequest(ctx context.Context, system, userID, method, path
 	if !ok {
 		return nil, fmt.Errorf("未知的系统标识: %s", system)
 	}
-	account, password := credential.AccountPassword(ctx, extSysUserCache.VpnCasSysCode)
+	account, password := credential.AccountPassword(ctx, credential.VpnCasSysCode)
 	cookies, err := s.EnsureSession(ctx, userID, account, password)
 	if err != nil {
 		return nil, fmt.Errorf("智慧校园未登录: %w", err)
@@ -138,7 +138,7 @@ func (s *Service) ProxyRequest(ctx context.Context, system, userID, method, path
 
 // DownloadFile 通过 VPN 下载文件（用于图片转 base64 等）
 func (s *Service) DownloadFile(ctx context.Context, fileURL, userID string) ([]byte, error) {
-	account, password := credential.AccountPassword(ctx, extSysUserCache.VpnCasSysCode)
+	account, password := credential.AccountPassword(ctx, credential.VpnCasSysCode)
 	// DownloadFile 不引入 cookieSync（与改造前一致），会话由 Proxy 循环内部 EnsureSession 保障。
 	return s.Proxy(ctx, VpnProxyRequest{
 		UserID:  userID,
@@ -222,7 +222,6 @@ func (s *Service) doCookieSync(ctx context.Context, userID, account, password st
 		logger.SysLog(fmt.Sprintf("[VPN] Cookie 同步请求失败: %v", err))
 		return nil
 	}
-
 
 	if vpncasDomain.IsVpnLoginPage(body) {
 		logger.SysLog("[VPN] CookieSync 检测到登录页，重新登录")

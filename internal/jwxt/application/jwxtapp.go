@@ -9,7 +9,6 @@ import (
 
 	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/pkg/apperror"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // ---------- jwxtapp 智慧教务（本科生教务系统 H5）JSON 查询 ----------
@@ -171,7 +170,7 @@ func (s *Service) jwxtAppAuth(ctx context.Context, userID string) (token, vpnUse
 	if s.vpnSession == nil {
 		return "", "", "", apperror.NewAppError(apperror.ErrCodeUpstreamError, "jwxtapp 通道未启用（未配置智慧校园）")
 	}
-	vpnCreds, err := credential.Require(ctx, extSysUserCache.VpnCasSysCode, "智慧校园未绑定")
+	vpnCreds, err := credential.Require(ctx, credential.VpnCasSysCode)
 	if err != nil {
 		return "", "", "", err
 	}

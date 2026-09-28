@@ -26,10 +26,9 @@ var _ session.TokenCredentialRepo = (*memTokenRepo)(nil)
 
 func newBoundSystem(tokens *memTokenRepo, login credential.LoginFunc) *credential.BoundSystem {
 	return credential.NewBoundSystem(credential.BoundSystemOptions{
-		Tokens:      tokens,
-		SysCode:     "sys",
-		NotBoundMsg: "未绑定",
-		Login:       login,
+		Tokens:  tokens,
+		SysCode: "sys",
+		Login:   login,
 	})
 }
 
@@ -78,7 +77,7 @@ func TestBoundSystem_CacheHitReused(t *testing.T) {
 		return nil, nil
 	})
 
-	ctx := CredsCtx(credential.SystemCredsMap{"sys": {Account: "u",}})
+	ctx := CredsCtx(credential.SystemCredsMap{"sys": {Account: "u"}})
 	cookies, err := sys.EnsureCookies(ctx, "u1", false)
 	if err != nil {
 		t.Fatal(err)
@@ -113,7 +112,6 @@ func TestBoundSystem_AuthSysCodeDrivesAuthority(t *testing.T) {
 	sys := credential.NewBoundSystem(credential.BoundSystemOptions{
 		Tokens:      tokens,
 		SysCode:     "electricity",
-		NotBoundMsg: "请先绑定智慧校园账号",
 		AuthSysCode: "vpncas",
 		Login: func(_ context.Context, _, account, password string) (*session.CachedCredential, error) {
 			calls++
@@ -141,7 +139,6 @@ func TestBoundSystem_SysCodeOnlyReturnsNotBound(t *testing.T) {
 	sys := credential.NewBoundSystem(credential.BoundSystemOptions{
 		Tokens:      &memTokenRepo{tokens: map[string]string{}},
 		SysCode:     "electricity",
-		NotBoundMsg: "请先绑定智慧校园账号",
 		AuthSysCode: "vpncas",
 		Login: func(_ context.Context, _, _, _ string) (*session.CachedCredential, error) {
 			t.Fatal("不应触发登录")
@@ -170,7 +167,6 @@ func TestBoundSystem_NoCacheNoCredsReturnsNotBound(t *testing.T) {
 	sys := credential.NewBoundSystem(credential.BoundSystemOptions{
 		Tokens:      tokens,
 		SysCode:     "electricity",
-		NotBoundMsg: "请先绑定智慧校园账号",
 		AuthSysCode: "vpncas",
 		Login: func(_ context.Context, _, _, _ string) (*session.CachedCredential, error) {
 			calls++

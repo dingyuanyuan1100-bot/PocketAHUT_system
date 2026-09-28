@@ -68,7 +68,7 @@ type identity struct {
 // resolveIdentity 解析用户绑定的校园账号与密码（不触发 CAS 登录）。
 // context 中无凭证时返回空身份（前端未发送凭证，后端 Redis 缓存有效时可直接使用缓存的 idToken）。
 func (s *Service) resolveIdentity(ctx context.Context) *identity {
-	account, password := credential.AccountPassword(ctx, extSysUserCache.VpnCasSysCode)
+	account, password := credential.AccountPassword(ctx, credential.VpnCasSysCode)
 	return &identity{account: account, password: password}
 }
 
@@ -77,27 +77,27 @@ func (s *Service) resolveIdentity(ctx context.Context) *identity {
 func (s *Service) resolveToken(ctx context.Context, id *identity, userID, headerToken string) (string, *apperror.AppError) {
 	if headerToken != "" {
 		// 持久化请求头 idToken，供后续无请求头请求复用，降低 CAS 登录频率
-		if err := s.sysCredRepo.Set(ctx, userID, extSysUserCache.WiseSysCode, headerToken); err != nil {
+		if err := s.sysCredRepo.Set(ctx, userID, credential.WiseSysCode, headerToken); err != nil {
 			return "", apperror.WrapAppError(apperror.ErrCodeInternal, "缓存88wise idToken失败", err)
 		}
 		return headerToken, nil
 	}
 	// 尝试从 SysCredentialRepo 读取缓存 token
-	if cred, err := s.sysCredRepo.Get(ctx, userID, extSysUserCache.WiseSysCode); err != nil {
+	if cred, err := s.sysCredRepo.Get(ctx, userID, credential.WiseSysCode); err != nil {
 		return "", apperror.WrapAppError(apperror.ErrCodeInternal, "读取凭证缓存失败", err)
 	} else if cred != nil && cred.Token != "" {
 		return cred.Token, nil
 	}
-	// 缓存 miss 且无凭证：返回 NOT_BOUND
+	// 缓存 miss 且无凭证：返回 NOT_BOUND（文案与 credential.Require 同源）
 	if id.account == "" {
-		return "", apperror.NewAppError(apperror.ErrCodeNotBound, "智慧校园凭证缺失，请重新绑定")
+		return "", apperror.NewAppError(apperror.ErrCodeNotBound, credential.NotBoundMsg(credential.VpnCasSysCode))
 	}
 	token, err := s.loginByCASWithRetry(ctx, id.account, id.password)
 	if err != nil {
 		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "获取idToken失败", err)
 	}
 	// 缓存 token 到 SysCredentialRepo
-	if err := s.sysCredRepo.Set(ctx, userID, extSysUserCache.WiseSysCode, token); err != nil {
+	if err := s.sysCredRepo.Set(ctx, userID, credential.WiseSysCode, token); err != nil {
 		return "", apperror.WrapAppError(apperror.ErrCodeInternal, "缓存凭证失败", err)
 	}
 	return token, nil

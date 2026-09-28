@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"github.com/domye/campus/internal/client"
+	"github.com/domye/campus/internal/credential"
 	"github.com/domye/campus/internal/di"
 	vpncasApp "github.com/domye/campus/internal/vpncas/application"
 	"github.com/domye/campus/internal/vpncas/cas"
@@ -23,7 +24,7 @@ func (m Module) Register(ctx *di.Context) []router.Registrant {
 		ctx.CasClient,
 		ctx.Repos.ExtSysUserCred,
 	)
-	ctx.ProvideBinder("vpncas", vpncasBinder{ctx.VpnCasSvc})
+	ctx.ProvideBinder(credential.VpnCasSysCode, vpncasBinder{ctx.VpnCasSvc})
 	return nil
 }
 

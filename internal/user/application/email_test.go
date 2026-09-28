@@ -12,9 +12,8 @@ import (
 	"gorm.io/gorm"
 )
 
-
 func TestBindEmailSuccess(t *testing.T) {
-	svc, _, userRepo, _, _, _, kvRepo := newTestService(t)
+	svc, _, userRepo, _, _, kvRepo := newTestService(t)
 	storeEmailCode(t, kvRepo, "new@example.com", "123456")
 	var updated *string
 	userRepo.onUpdateEmail = func(ctx context.Context, userID int, email *string) error {
@@ -29,14 +28,14 @@ func TestBindEmailSuccess(t *testing.T) {
 }
 
 func TestBindEmailVerifyCodeFailed(t *testing.T) {
-	svc, _, _, _, _, _, _ := newTestService(t)
+	svc, _, _, _, _, _ := newTestService(t)
 	// 未预置验证码
 	err := svc.BindEmail(context.Background(), "5", "new@example.com", "000000")
 	require.Error(t, err)
 }
 
 func TestBindEmailInvalidUserID(t *testing.T) {
-	svc, _, _, _, _, _, kvRepo := newTestService(t)
+	svc, _, _, _, _, kvRepo := newTestService(t)
 	storeEmailCode(t, kvRepo, "new@example.com", "123456")
 
 	err := svc.BindEmail(context.Background(), "abc", "new@example.com", "123456")
@@ -44,7 +43,7 @@ func TestBindEmailInvalidUserID(t *testing.T) {
 }
 
 func TestBindEmailDuplicateEmail(t *testing.T) {
-	svc, _, userRepo, _, _, _, kvRepo := newTestService(t)
+	svc, _, userRepo, _, _, kvRepo := newTestService(t)
 	storeEmailCode(t, kvRepo, "new@example.com", "123456")
 	userRepo.onUpdateEmail = func(ctx context.Context, userID int, email *string) error {
 		return gorm.ErrDuplicatedKey
@@ -55,7 +54,7 @@ func TestBindEmailDuplicateEmail(t *testing.T) {
 }
 
 func TestBindEmailOtherError(t *testing.T) {
-	svc, _, userRepo, _, _, _, kvRepo := newTestService(t)
+	svc, _, userRepo, _, _, kvRepo := newTestService(t)
 	storeEmailCode(t, kvRepo, "new@example.com", "123456")
 	userRepo.onUpdateEmail = func(ctx context.Context, userID int, email *string) error {
 		return errors.New("db down")
@@ -66,7 +65,7 @@ func TestBindEmailOtherError(t *testing.T) {
 }
 
 func TestRequestPasswordResetUserFound(t *testing.T) {
-	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	svc, _, userRepo, _, _, _ := newTestService(t)
 	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*userDB.User, error) {
 		return &userDB.User{ID: 5, Email: emailPtr(email)}, nil
 	}
@@ -76,7 +75,7 @@ func TestRequestPasswordResetUserFound(t *testing.T) {
 }
 
 func TestRequestPasswordResetUserNotFound(t *testing.T) {
-	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	svc, _, userRepo, _, _, _ := newTestService(t)
 	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*userDB.User, error) {
 		return nil, dbutil.ErrNotFound
 	}
@@ -86,7 +85,7 @@ func TestRequestPasswordResetUserNotFound(t *testing.T) {
 }
 
 func TestRequestPasswordResetUserNotFoundUnreachableNil(t *testing.T) {
-	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	svc, _, userRepo, _, _, _ := newTestService(t)
 	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*userDB.User, error) {
 		return nil, nil
 	}
@@ -96,7 +95,7 @@ func TestRequestPasswordResetUserNotFoundUnreachableNil(t *testing.T) {
 }
 
 func TestRequestPasswordResetDBError(t *testing.T) {
-	svc, _, userRepo, _, _, _, _ := newTestService(t)
+	svc, _, userRepo, _, _, _ := newTestService(t)
 	userRepo.onGetUserByEmail = func(ctx context.Context, email string) (*userDB.User, error) {
 		return nil, errors.New("db down")
 	}

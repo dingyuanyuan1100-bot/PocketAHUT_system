@@ -8,10 +8,10 @@ import (
 	"maps"
 	"time"
 
+	"github.com/domye/campus/internal/credential"
 	vpncasDomain "github.com/domye/campus/internal/vpncas/domain"
 	vpncasParser "github.com/domye/campus/internal/vpncas/infrastructure/parser"
 	"github.com/domye/campus/pkg/apperror"
-	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
 // VpnSessionManager VPN 核心会话管理接口，仅包含 VPN 系统自身逻辑。
@@ -110,11 +110,11 @@ func (s *Service) SaveCookiesWithCode(ctx context.Context, userID, sysCode strin
 }
 
 func (s *Service) loadCookies(ctx context.Context, userID string) (map[string]string, error) {
-	return s.loadCookiesWithCode(ctx, userID, extSysUserCache.VpnCasSysCode, "智慧校园")
+	return s.loadCookiesWithCode(ctx, userID, credential.VpnCasSysCode, "智慧校园")
 }
 
 func (s *Service) saveCookies(ctx context.Context, userID string, cookies map[string]string) error {
-	return s.SaveCookiesWithCode(ctx, userID, extSysUserCache.VpnCasSysCode, cookies)
+	return s.SaveCookiesWithCode(ctx, userID, credential.VpnCasSysCode, cookies)
 }
 
 // ---------- 内部：会话管理 ----------
@@ -185,7 +185,7 @@ type sysSyncTarget struct {
 // sysCodeSyncTargets sysCode → 目标系统 cookie 同步参数。
 // 仅登记“登录后需持久化子系统会话”的系统（当前为 Dr.COM）。
 var sysCodeSyncTargets = map[string]sysSyncTarget{
-	extSysUserCache.DrComSysCode: {host: vpncasDomain.DrComHost, scheme: vpncasDomain.DrComScheme, path: "/Self/login"},
+	credential.DrComSysCode: {host: vpncasDomain.DrComHost, scheme: vpncasDomain.DrComScheme, path: "/Self/login"},
 }
 
 // LoginAndSync 深操作：确保 VPN 会话 + 同步目标系统 cookie + 按 sysCode 持久化。
