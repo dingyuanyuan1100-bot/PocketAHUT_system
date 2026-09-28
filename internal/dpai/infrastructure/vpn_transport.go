@@ -14,9 +14,6 @@ import (
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 )
 
-// dpaiVPNNotBoundMsg 未绑定智慧校园时的用户提示（与其它模块措辞一致）。
-const dpaiVPNNotBoundMsg = "智慧校园未绑定，请先绑定智慧校园账号"
-
 // vpnSessionProvider VPNTransport 对 vpncas 会话能力的最小依赖面。
 type vpnSessionProvider interface {
 	EnsureSession(ctx context.Context, userID, vpnUser, vpnPass string) (map[string]string, error)

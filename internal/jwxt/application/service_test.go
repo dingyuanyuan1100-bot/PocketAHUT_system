@@ -118,7 +118,7 @@ func (v *stubVpnSessionManager) ProxyRaw(_ context.Context, _, _ string, _ map[s
 	return nil, nil
 }
 
-func (v *stubVpnSessionManager) Proxy(_ context.Context, req vpncasApp.VpnProxyRequest) ([]byte, error) {
+func (v *stubVpnSessionManager) Proxy(ctx context.Context, req vpncasApp.VpnProxyRequest) ([]byte, error) {
 	v.proxyCalls.Add(1)
 	v.lastProxyReq = req
 	if v.proxyFunc != nil {
@@ -126,7 +126,7 @@ func (v *stubVpnSessionManager) Proxy(_ context.Context, req vpncasApp.VpnProxyR
 	}
 	// 模拟真实 Proxy：凭证为空时走 EnsureSession，返回 NOT_BOUND
 	if req.VpnUser == "" && req.VpnPass == "" {
-		_, err := v.EnsureSession(context.Background(), req.UserID, "", "")
+		_, err := v.EnsureSession(ctx, req.UserID, "", "")
 		if err != nil {
 			return nil, err
 		}
