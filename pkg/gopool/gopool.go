@@ -25,14 +25,15 @@ func SetPanicHandler(h func(i interface{})) {
 //
 // 并发上限由 tokens 控制：配额满时丢弃本次任务并记一条日志，**不阻塞调用方**——
 func Go(f func()) {
+	slots := tokens // 快照：goroutine 归还配额时不再读全局变量
 	select {
-	case tokens <- struct{}{}:
+	case slots <- struct{}{}:
 	default:
 		log.Printf("gopool: 并发已达上限 %d，丢弃本次任务", maxInFlight)
 		return
 	}
 	go func() {
-		defer func() { <-tokens }()
+		defer func() { <-slots }()
 		defer recoverTask()
 		f()
 	}()
