@@ -100,18 +100,30 @@ func TestJwxtAppToken_ExpiredRefreshed(t *testing.T) {
 func TestJwxtAppToken_CacheMaxEvicts(t *testing.T) {
 	svc, _, _ := newTokenTestService()
 
-	// 塞入超过上限的条目（直接用过期时间极远的条目）
+	// 塞入超过上限的条目（过期时间极远，确保走「删最早」而非「删过期」）。
+	// at 严格递增：同一时钟刻度内的并列条目无法判定先后，淘汰哪个都合规。
+	base := time.Now()
+	var first, last string
 	for i := 0; i < jwxtAppTokenCacheMax+50; i++ {
 		user := string(rune('A'+i%26)) + string(rune('a'+i%26)) + string(rune('0'+i%10)) + string(rune('0'+i/10%10))
-		svc.tokenCache.Set(user, "t", time.Now().Add(time.Hour), jwxtAppTokenTTL)
+		if i == 0 {
+			first = user
+		}
+		last = user
+		svc.tokenCache.Set(user, "t", base.Add(time.Duration(i)*time.Second), jwxtAppTokenTTL)
 	}
 
 	// 触发一次写入，应触发清理并收缩
 	_, err := svc.jwxtAppToken(context.Background(), "20260001", "20260001", "pwd")
 	require.NoError(t, err)
 
-	size := svc.tokenCache.Len()
-	require.LessOrEqual(t, size, jwxtAppTokenCacheMax, "缓存条目数不应超过上限")
+	// 断言落在对外可见的行为上：淘汰最早写入的，保留最新的。
+	now := time.Now()
+	_, evicted := svc.tokenCache.Get(first, now, jwxtAppTokenTTL)
+	require.False(t, evicted, "超出上限时最早的条目应被淘汰")
+	survivor, kept := svc.tokenCache.Get(last, now, jwxtAppTokenTTL)
+	require.True(t, kept, "最新写入的条目不应被淘汰")
+	require.Equal(t, "t", survivor)
 }
 
 // TestJwxtAppToken_DifferentUsersIsolated 验证不同 vpnUser 缓存隔离。

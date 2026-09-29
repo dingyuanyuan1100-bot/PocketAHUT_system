@@ -1,72 +1,52 @@
 package gopool
 
 import (
-	"context"
 	"log"
-	"sync/atomic"
-
-	"github.com/bytedance/gopkg/util/gopool"
 )
 
-const maxPoolSize = 10000
+// maxInFlight 并发执行上限；拿不到配额的任务被丢弃而非排队。
+const maxInFlight = 10000
 
-// maxPendingTasks 未完成任务数上限。
-// 依赖池只限制 worker 数，任务链表本身无上限（CtxGo 不阻塞也不拒绝）：
-// 调用方持续投递而 worker 持续繁忙时积压只增不减。超过上限后拒绝本次任务，
-// 避免无界内存增长——所有调用点都是 best-effort（日志/采样/轮转），丢弃安全。
-var maxPendingTasks int64 = 20000
-
-var backgroundPool gopool.Pool
-
-// pendingTasks 已投递未完成的任务数。
-var pendingTasks atomic.Int64
+// tokens 并发配额。满即拒绝投递，调用方不阻塞。
+// 声明为变量而非常量：测试会替换成小容量来验证拒绝路径。
+var tokens = make(chan struct{}, maxInFlight)
 
 // panicHandler 协程 panic 处理器，由 pkg/logger 初始化时注入。
-var panicHandler func(ctx context.Context, i any)
+// 不带 context：Go 的调用链本身无 ctx（如日志路径），塞一个 Background 进处理器
+// 会让 contextcheck 把整仓日志调用误判为「丢掉 ctx」。
+var panicHandler func(i any)
 
-func init() {
-	backgroundPool = gopool.NewPool("gopoolpi.background", maxPoolSize, gopool.NewConfig())
-	backgroundPool.SetPanicHandler(func(ctx context.Context, i interface{}) {
-		if panicHandler != nil {
-			panicHandler(ctx, i)
-			return
-		}
-		log.Printf("panic in gopool: %v", i)
-	})
-}
-
-// SetPanicHandler 注入协程池 panic 处理器。应在首次 Go/CtxGo 前调用。
-func SetPanicHandler(h func(ctx context.Context, i interface{})) {
+// SetPanicHandler 注入协程 panic 处理器。应在首次 Go 前调用。
+func SetPanicHandler(h func(i interface{})) {
 	panicHandler = h
 }
 
-// Go 在后台协程池中执行函数，替代 raw go func()。
+// Go 在后台协程中执行函数，替代 raw go func()。
 //
-// 刻意不转发到 CtxGo：否则所有无 ctx 的调用链（如日志 SysLog → maybeRotate → Go）
-// 都会经过一个接收 context 的函数，被 contextcheck 判为「丢掉 ctx」，
-// 从而把整仓的日志调用变成误报。两条路径各自持配额，互不转发。
+// 并发上限由 tokens 控制：配额满时丢弃本次任务并记一条日志，**不阻塞调用方**——
 func Go(f func()) {
-	if !acquireSlot() {
+	select {
+	case tokens <- struct{}{}:
+	default:
+		log.Printf("gopool: 并发已达上限 %d，丢弃本次任务", maxInFlight)
 		return
 	}
-	backgroundPool.Go(func() {
-		defer releaseSlot()
+	go func() {
+		defer func() { <-tokens }()
+		defer recoverTask()
 		f()
-	})
+	}()
 }
 
-// acquireSlot 占用一个任务配额；已满则丢弃本次任务并返回 false。
-// 所有调用点都是 best-effort（日志/采样/轮转），丢弃安全。
-func acquireSlot() bool {
-	if pendingTasks.Add(1) > maxPendingTasks {
-		pendingTasks.Add(-1)
-		log.Printf("gopool: 待处理任务超过上限 %d，丢弃本次任务", maxPendingTasks)
-		return false
+// recoverTask 接管协程内 panic；未注入处理器时回落到标准日志。
+func recoverTask() {
+	r := recover()
+	if r == nil {
+		return
 	}
-	return true
-}
-
-// releaseSlot 释放任务配额。
-func releaseSlot() {
-	pendingTasks.Add(-1)
+	if panicHandler != nil {
+		panicHandler(r)
+		return
+	}
+	log.Printf("panic in gopool: %v", r)
 }

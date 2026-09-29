@@ -1,7 +1,6 @@
 package logger
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"log"
@@ -36,7 +35,7 @@ var globalDebug bool
 func init() {
 	// 注入协程池 panic 处理器。
 	// panic 输出保持原 common/gopoolpi 行为（写入 gin 错误流）。
-	gopool.SetPanicHandler(func(_ context.Context, i interface{}) {
+	gopool.SetPanicHandler(func(i interface{}) {
 		SysError(fmt.Sprintf("panic in gopoolpi: %v", i))
 	})
 }

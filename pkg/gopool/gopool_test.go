@@ -1,7 +1,6 @@
 package gopool
 
 import (
-	"context"
 	"sync"
 	"testing"
 	"time"
@@ -9,8 +8,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestCtxGoRunsTaskAndReleasesSlot 正常投递的任务被执行且计数回落。
+// withTokens 把并发配额替换为指定容量，测试结束后还原。
+func withTokens(t *testing.T, capacity int) {
+	t.Helper()
+	old := tokens
+	tokens = make(chan struct{}, capacity)
+	t.Cleanup(func() { tokens = old })
+}
+
+// TestGoRunsTaskAndReleasesSlot 正常投递的任务被执行，且执行完归还配额。
 func TestGoRunsTaskAndReleasesSlot(t *testing.T) {
+	withTokens(t, 1)
+
 	ran := make(chan struct{})
 	Go(func() { close(ran) })
 
@@ -19,23 +28,18 @@ func TestGoRunsTaskAndReleasesSlot(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("任务未在预期时间内执行")
 	}
-	require.Eventually(t, func() bool { return pendingTasks.Load() == 0 }, time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return len(tokens) == 0 }, time.Second, 5*time.Millisecond,
+		"任务结束后应归还配额")
 }
 
-// TestCtxGoRejectsWhenPendingExceedsLimit 待处理任务达上限时拒绝投递而非无界积压。
-// 回归：依赖池的任务链表无上限（CtxGo 不阻塞也不拒绝），积压只增不减。
-func TestGoRejectsWhenPendingExceedsLimit(t *testing.T) {
-	oldLimit := maxPendingTasks
-	maxPendingTasks = 2
-	t.Cleanup(func() {
-		maxPendingTasks = oldLimit
-		pendingTasks.Store(0)
-	})
+// TestGoRejectsWhenInFlightExceedsLimit 在飞任务达上限时拒绝投递，而非无界积压或阻塞调用方。
+func TestGoRejectsWhenInFlightExceedsLimit(t *testing.T) {
+	withTokens(t, 2)
 
 	release := make(chan struct{})
 	var started sync.WaitGroup
 	started.Add(2)
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		Go(func() {
 			started.Done()
 			<-release
@@ -48,19 +52,21 @@ func TestGoRejectsWhenPendingExceedsLimit(t *testing.T) {
 
 	select {
 	case <-rejected:
-		t.Fatal("超过上限时不应执行新任务")
+		t.Fatal("配额已满时不应执行新任务")
 	case <-time.After(100 * time.Millisecond):
 	}
 
 	close(release)
-	require.Eventually(t, func() bool { return pendingTasks.Load() == 0 }, 2*time.Second, 5*time.Millisecond,
+	require.Eventually(t, func() bool { return len(tokens) == 0 }, 2*time.Second, 5*time.Millisecond,
 		"被拒绝的任务不应占用配额")
 }
 
-// TestCtxGoInvokesPanicHandlerAndReleasesSlot panic 被处理器接管且不占配额。
+// TestGoInvokesPanicHandlerAndReleasesSlot panic 被处理器接管，且仍归还配额。
 func TestGoInvokesPanicHandlerAndReleasesSlot(t *testing.T) {
+	withTokens(t, 1)
+
 	panicked := make(chan any, 1)
-	SetPanicHandler(func(_ context.Context, i any) { panicked <- i })
+	SetPanicHandler(func(i any) { panicked <- i })
 	t.Cleanup(func() { SetPanicHandler(nil) })
 
 	Go(func() { panic("boom") })
@@ -71,5 +77,6 @@ func TestGoInvokesPanicHandlerAndReleasesSlot(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("panic 未被处理器接管")
 	}
-	require.Eventually(t, func() bool { return pendingTasks.Load() == 0 }, time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return len(tokens) == 0 }, time.Second, 5*time.Millisecond,
+		"panic 的任务也应归还配额")
 }

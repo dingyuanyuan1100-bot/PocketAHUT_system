@@ -78,10 +78,3 @@ func (c *Cache[T]) deleteOldest() {
 	}
 	delete(c.m, oldestKey)
 }
-
-// Len 返回当前条目数（诊断/测试用）。
-func (c *Cache[T]) Len() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return len(c.m)
-}

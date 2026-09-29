@@ -1,20 +1,11 @@
 package httputil
 
 import (
-	"math/rand"
+	"math/rand/v2"
 	"strconv"
-	"sync"
-	"time"
 
 	"github.com/go-resty/resty/v2"
 )
-
-// 并发安全的随机数生成器
-var rngPool = &sync.Pool{
-	New: func() any {
-		return rand.New(rand.NewSource(time.Now().UnixNano()))
-	},
-}
 
 // isSpecialOrPrivateIPv4 判断是否为私有/特殊 IPv4 地址（按前三个字节匹配，第四字节不影响网段判定）。
 // 使用纯字节范围判断而非 netip 前缀表：RandomIPAddrV4 位于每次外呼的热路径，避免每次构造 netip.Addr 并遍历前缀。
@@ -52,19 +43,13 @@ func isSpecialOrPrivateIPv4(a, b, c int) bool {
 	}
 }
 
-// RandomIPAddrV4 生成随机公网 IPv4 地址（并发安全）
+// RandomIPAddrV4 生成随机公网 IPv4 地址（math/rand/v2 顶层函数自带并发安全）。
 func RandomIPAddrV4() string {
-	r, ok := rngPool.Get().(*rand.Rand)
-	if !ok {
-		r = rand.New(rand.NewSource(time.Now().UnixNano()))
-	}
-	defer rngPool.Put(r)
-
 	for {
-		a := r.Intn(256)
-		b := r.Intn(256)
-		c := r.Intn(256)
-		d := r.Intn(256)
+		a := rand.IntN(256)
+		b := rand.IntN(256)
+		c := rand.IntN(256)
+		d := rand.IntN(256)
 
 		if isSpecialOrPrivateIPv4(a, b, c) {
 			continue

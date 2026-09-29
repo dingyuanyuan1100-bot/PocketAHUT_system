@@ -43,6 +43,7 @@ docs/
 
 node_modules
 dist
+*.tsbuildinfo
 .pi
 .trellis
 

@@ -115,7 +115,6 @@ web/
 - **[client]** — 外部系统代理 & VPN 开关
 - **[scheduler]** — 定时任务（空调低电量提醒等）
 - **[wechat]** — 微信小程序 AppID / Secret
-- **[campus_map]** — 地图路线引擎（disabled / tencent / astar）
 
 ## 测试
 

@@ -42,19 +42,8 @@ func StringValue(s *string) string {
 	return *s
 }
 
-// Build 拼接字符串片段，替代 strings.Builder 样板。
-// separator 直接作为 parts 的一个元素传入即可，例如 Build(a, "/", b)。
+// Build 拼接字符串片段：separator 直接作为 parts 的一个元素传入即可，
+// 例如 Build(a, "/", b)。替代 fmt.Sprintf 可省 reflect 分配。
 func Build(parts ...string) string {
-	// ponytail: 先算总长一次 Grow，再逐段 WriteString，最终一次 string() 转换。
-	// 对比 fmt.Sprintf 省去 reflect 分配；对比手写 Builder 省去 10 行样板。
-	total := 0
-	for _, p := range parts {
-		total += len(p)
-	}
-	var b strings.Builder
-	b.Grow(total)
-	for _, p := range parts {
-		b.WriteString(p)
-	}
-	return b.String()
+	return strings.Join(parts, "")
 }
