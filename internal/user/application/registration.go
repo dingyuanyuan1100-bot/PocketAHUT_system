@@ -16,10 +16,6 @@ import (
 	userDB "github.com/domye/campus/storage/database/user"
 )
 
-func isDuplicateKeyError(err error) bool {
-	return dbutil.IsDuplicateKey(err)
-}
-
 // verificationFailure preserves expected user-facing verification failures while
 // failing closed on verification-store or other unexpected infrastructure errors.
 func verificationFailure(err error, businessCode apperror.ErrorCode) *apperror.AppError {
@@ -54,7 +50,7 @@ func (s *Service) Register(ctx context.Context, req *domain.RegisterRequest, ip,
 	}
 
 	if err := s.userRepo.CreateUser(ctx, user); err != nil {
-		if isDuplicateKeyError(err) {
+		if dbutil.IsDuplicateKey(err) {
 			_, emailErr := s.userRepo.GetUserByEmail(ctx, normalizedEmail)
 			switch {
 			case emailErr == nil:

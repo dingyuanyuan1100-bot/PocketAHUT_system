@@ -40,6 +40,15 @@ func (s *Service) resolveVPNCreds(ctx context.Context) (account, password string
 	return creds.Account, creds.Password, nil
 }
 
+// wrapUpstream 上游请求错误统一处理：已明确的上游错误原样透传，其余按 msg 包装为上游错误。
+func wrapUpstream(err error, msg string) error {
+	var appErr *apperror.AppError
+	if errors.As(err, &appErr) {
+		return appErr
+	}
+	return apperror.WrapAppError(apperror.ErrCodeUpstreamError, msg, err)
+}
+
 // GetAccountStatus 查询账户状态
 func (s *Service) GetAccountStatus(ctx context.Context, userID string) (*domain.AccountStatus, error) {
 	vpnUser, vpnPass, err := s.resolveVPNCreds(ctx)
@@ -48,11 +57,7 @@ func (s *Service) GetAccountStatus(ctx context.Context, userID string) (*domain.
 	}
 	body, err := s.drcom.DrComRequest(ctx, userID, vpnUser, vpnPass, "GET", "/Self/dashboard", nil)
 	if err != nil {
-		var appErr *apperror.AppError
-		if errors.As(err, &appErr) {
-			return nil, appErr
-		}
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询账户状态失败", err)
+		return nil, wrapUpstream(err, "查询账户状态失败")
 	}
 	status := parser.ParseAccountStatus(body)
 	if status.UsedMinutes == "" && status.UsedTraffic == "" {
@@ -72,11 +77,7 @@ func (s *Service) GetLoginHistory(ctx context.Context, userID string) ([]domain.
 	q.Set("t", "0.1")
 	body, err := s.drcom.DrComRequest(ctx, userID, vpnUser, vpnPass, "GET", "/Self/dashboard/getLoginHistory", q)
 	if err != nil {
-		var appErr *apperror.AppError
-		if errors.As(err, &appErr) {
-			return nil, appErr
-		}
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询上网记录失败", err)
+		return nil, wrapUpstream(err, "查询上网记录失败")
 	}
 	items, err := parser.ParseLoginHistory(body)
 	if err != nil {
@@ -96,11 +97,7 @@ func (s *Service) GetOnlineDevices(ctx context.Context, userID string) ([]domain
 	q.Set("t", "0.1")
 	body, err := s.drcom.DrComRequest(ctx, userID, vpnUser, vpnPass, "GET", "/Self/dashboard/getOnlineList", q)
 	if err != nil {
-		var appErr *apperror.AppError
-		if errors.As(err, &appErr) {
-			return nil, appErr
-		}
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询在线设备失败", err)
+		return nil, wrapUpstream(err, "查询在线设备失败")
 	}
 	devices, err := parser.ParseOnlineList(body)
 	if err != nil {
@@ -117,11 +114,7 @@ func (s *Service) GetBoundDevices(ctx context.Context, userID string) ([]domain.
 	}
 	body, err := s.drcom.DrComRequest(ctx, userID, vpnUser, vpnPass, "GET", "/Self/service/myMac", nil)
 	if err != nil {
-		var appErr *apperror.AppError
-		if errors.As(err, &appErr) {
-			return nil, appErr
-		}
-		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "查询绑定设备失败", err)
+		return nil, wrapUpstream(err, "查询绑定设备失败")
 	}
 	devices := parser.ParseBoundDevices(body)
 	if len(devices) == 0 && !isMyMacPage(body) {

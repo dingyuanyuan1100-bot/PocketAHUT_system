@@ -10,6 +10,7 @@ import (
 
 	"github.com/domye/campus/internal/shared/oplog"
 	"github.com/domye/campus/internal/user/domain"
+	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/logger"
 	"github.com/domye/campus/pkg/strutil"
 	userDB "github.com/domye/campus/storage/database/user"
@@ -87,7 +88,7 @@ func (s *Service) createWeChatUser(ctx context.Context, openID string) (*userDB.
 		if createErr == nil {
 			return user, nil
 		}
-		if !isDuplicateKeyError(createErr) || retry == 3 {
+		if !dbutil.IsDuplicateKey(createErr) || retry == 3 {
 			return nil, fmt.Errorf("创建用户失败: %w", createErr)
 		}
 		username = baseUsername + "_" + strutil.GetRandomString(4)

@@ -27,35 +27,23 @@ func WithHeaders(headers map[string]string) RequestOption {
 	return func(req *resty.Request) { req.SetHeaders(headers) }
 }
 
-// WithQuery 设置查询参数；params 为 nil 时不设置（与原手写逻辑一致）。
+// WithQuery 设置查询参数（resty 对 nil map 为 no-op）。
 func WithQuery(params map[string]string) RequestOption {
-	if params == nil {
-		return func(*resty.Request) {}
-	}
 	return func(req *resty.Request) { req.SetQueryParams(params) }
 }
 
-// WithForm 设置表单数据；form 为 nil 时不设置。
+// WithForm 设置表单数据（resty 对 nil map 为 no-op）。
 func WithForm(form map[string]string) RequestOption {
-	if form == nil {
-		return func(*resty.Request) {}
-	}
 	return func(req *resty.Request) { req.SetFormData(form) }
 }
 
-// WithBody 设置请求体；body 为 nil 时不设置。
+// WithBody 设置请求体（resty 将 nil body 视为无 body，与不设置等价）。
 func WithBody(body any) RequestOption {
-	if body == nil {
-		return func(*resty.Request) {}
-	}
 	return func(req *resty.Request) { req.SetBody(body) }
 }
 
-// WithResult 设置反序列化目标；result 为 nil 时不设置。
+// WithResult 设置反序列化目标（resty 忽略 nil）。
 func WithResult(result any) RequestOption {
-	if result == nil {
-		return func(*resty.Request) {}
-	}
 	return func(req *resty.Request) { req.SetResult(result) }
 }
 

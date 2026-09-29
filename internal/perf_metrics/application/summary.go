@@ -45,12 +45,7 @@ func mergeDBResults(rows []perfdb.PerfMetric) map[bucketKey]counters {
 	m := make(map[bucketKey]counters, len(rows))
 	for _, row := range rows {
 		key := bucketKey{dimension: row.Dimension, name: row.Name, bucketTs: row.BucketTs}
-		c := m[key]
-		c.requestCount += row.RequestCount
-		c.successCount += row.SuccessCount
-		c.errorCount += row.ErrorCount
-		c.totalLatencyMs += row.TotalLatencyMs
-		m[key] = c
+		m[key] = m[key].plus(newCounters(row.RequestCount, row.SuccessCount, row.ErrorCount, row.TotalLatencyMs))
 	}
 	return m
 }
@@ -133,10 +128,7 @@ func groupSummaryBuckets(mergeMap map[bucketKey]counters) summaryBuckets {
 func sumCounters(totals map[string]counters) counters {
 	var sum counters
 	for _, c := range totals {
-		sum.requestCount += c.requestCount
-		sum.successCount += c.successCount
-		sum.errorCount += c.errorCount
-		sum.totalLatencyMs += c.totalLatencyMs
+		sum = sum.plus(c)
 	}
 	return sum
 }
@@ -184,24 +176,14 @@ func buildModuleSummaries(b summaryBuckets, currentBucket int64) []domain.ModSum
 }
 
 func aggMap(m map[string]counters, name string, c counters) {
-	cur := m[name]
-	cur.requestCount += c.requestCount
-	cur.successCount += c.successCount
-	cur.errorCount += c.errorCount
-	cur.totalLatencyMs += c.totalLatencyMs
-	m[name] = cur
+	m[name] = m[name].plus(c)
 }
 
 func addBucket(m map[string]map[int64]counters, name string, ts int64, c counters) {
 	if m[name] == nil {
 		m[name] = map[int64]counters{}
 	}
-	cur := m[name][ts]
-	cur.requestCount += c.requestCount
-	cur.successCount += c.successCount
-	cur.errorCount += c.errorCount
-	cur.totalLatencyMs += c.totalLatencyMs
-	m[name][ts] = cur
+	m[name][ts] = m[name][ts].plus(c)
 }
 
 func recentSuccessRates(buckets map[int64]counters, currentBucket int64, limit int) []float64 {

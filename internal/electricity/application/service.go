@@ -2,14 +2,13 @@ package application
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math"
 	"time"
 
 	elecDomain "github.com/domye/campus/internal/electricity/domain"
+	"github.com/domye/campus/internal/shared/dormbinding"
 	"github.com/domye/campus/pkg/apperror"
-	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/gopool"
 	dormDB "github.com/domye/campus/storage/database/dorm"
 )
@@ -77,17 +76,7 @@ func runBalanceQuery(query func() (float64, *apperror.AppError)) (result balance
 // resolveDormBinding 读取并校验用户绑定的宿舍信息。
 // 未命中与查询失败必须区分，否则 DB 故障会被误报为「请先绑定宿舍」。
 func (s *Service) resolveDormBinding(ctx context.Context, userID int) (*dormDB.DormBinding, *apperror.AppError) {
-	binding, err := s.dormRepo.GetDormBindingByUserID(ctx, userID)
-	if errors.Is(err, dbutil.ErrNotFound) {
-		return nil, apperror.NewAppError(apperror.ErrCodeNotBound, "请先绑定宿舍信息")
-	}
-	if err != nil {
-		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "查询宿舍绑定失败", err)
-	}
-	if len(binding.RoomNo) != 3 {
-		return nil, apperror.NewAppError(apperror.ErrCodeInvalidParam, "房间号必须为3位数字")
-	}
-	return binding, nil
+	return dormbinding.Resolve(ctx, s.dormRepo, userID)
 }
 
 // GetBalanceByUser 根据用户绑定的宿舍查询电费余额

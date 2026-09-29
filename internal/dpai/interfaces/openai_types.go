@@ -259,16 +259,10 @@ func (s *chatCompletionStream) send(payload any) error {
 		return err
 	}
 	// ponytail: 直接写入避免 fmt.Fprintf 的反射分配
-	if sw, ok := s.w.(io.StringWriter); ok {
-		_, err = sw.WriteString("data: ")
-	} else {
-		_, err = s.w.Write([]byte("data: "))
-	}
-	if err != nil {
+	if _, err := io.WriteString(s.w, "data: "); err != nil {
 		return err
 	}
-	_, err = s.w.Write(data)
-	if err != nil {
+	if _, err := s.w.Write(data); err != nil {
 		return err
 	}
 	_, err = io.WriteString(s.w, "\n\n")

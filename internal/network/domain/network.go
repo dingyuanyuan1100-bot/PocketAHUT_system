@@ -36,7 +36,6 @@ type OfflineResult struct {
 
 // BoundDevice 绑定设备（myMac SSR HTML）
 type BoundDevice struct {
-	Online      string `json:"online"`        // 在线状态
 	MAC         string `json:"mac"`           // MAC 地址
 	Terminal    string `json:"terminal"`      // 终端信息
 	LastLoginAt string `json:"last_login_at"` // 最近登录时间

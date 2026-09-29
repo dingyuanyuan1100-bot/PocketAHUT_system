@@ -11,8 +11,8 @@ import (
 
 const (
 	DefaultHTTPTimeout   = 30 * time.Second
-	DefaultRetryCount    = 2
-	DefaultRetryWaitTime = 500 * time.Millisecond
+	defaultRetryCount    = 2
+	defaultRetryWaitTime = 500 * time.Millisecond
 )
 
 // SetCookies 将 cookie map 批量设置到 resty.Request 上
@@ -43,8 +43,8 @@ func automaticTransportRetryCondition(resp *resty.Response, err error) bool {
 // Resty's method-agnostic operation-error retry with a read-only policy.
 func ConfigureSafeTransportRetries(client *resty.Client) *resty.Client {
 	return client.
-		SetRetryCount(DefaultRetryCount).
-		SetRetryWaitTime(DefaultRetryWaitTime).
+		SetRetryCount(defaultRetryCount).
+		SetRetryWaitTime(defaultRetryWaitTime).
 		AddRetryCondition(automaticTransportRetryCondition)
 }
 
@@ -56,6 +56,18 @@ func AllowExplicitTransportRetry(req *resty.Request) *resty.Request {
 	return req.AddRetryCondition(func(_ *resty.Response, err error) bool {
 		return err != nil
 	})
+}
+
+// NoRedirectClient 构造不跟随重定向的 http.Client。
+// 上游以 302 + Location/Set-Cookie 承载结果时（如电费免密、dpai 探测、wise 回调），
+// 需要停在首跳自行解析，同时复用共享 Transport。
+func NoRedirectClient(transport http.RoundTripper) *http.Client {
+	return &http.Client{
+		Transport: transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 }
 
 // NewRestyClient 创建统一配置的 resty 客户端：超时、受限重试、transport、代理。

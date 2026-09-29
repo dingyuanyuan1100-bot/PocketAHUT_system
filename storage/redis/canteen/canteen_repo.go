@@ -2,7 +2,6 @@ package canteen
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
 	"github.com/domye/campus/pkg/password"
@@ -26,14 +25,8 @@ const (
 	categoriesKey    = CacheKeyCategories
 )
 
-// paramsHash 将任意参数序列化为 MD5 字符串，用于生成缓存键后缀
-func paramsHash(params any) string {
-	b, _ := json.Marshal(params)
-	return password.MD5Hash(string(b))
-}
-
 // ParamsHash 生成参数的 MD5 哈希，用作缓存键后缀。
-func (r *CanteenCacheRepo) ParamsHash(params any) string { return paramsHash(params) }
+func (r *CanteenCacheRepo) ParamsHash(params any) string { return password.HashJSON(params) }
 
 // ---------- Repo ----------
 

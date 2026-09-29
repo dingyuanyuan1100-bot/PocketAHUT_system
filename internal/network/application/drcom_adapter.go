@@ -62,7 +62,7 @@ func (a *DrComAdapter) LoginDrCom(ctx context.Context, userID, vpnUser, vpnPass 
 
 // fetchIDTokenWithRelogin 获取 idToken；失败时强制重登 VPN 后重试一次。
 func (a *DrComAdapter) fetchIDTokenWithRelogin(ctx context.Context, userID, vpnUser, vpnPass string, vpnCookies map[string]string) (string, error) {
-	idToken, err := a.cas.FetchIDToken(ctx, a, userID, vpnUser, vpnPass, vpnCookies)
+	idToken, err := a.cas.FetchIDToken(ctx, userID, vpnUser, vpnPass, vpnCookies)
 	if err == nil {
 		return idToken, nil
 	}
@@ -70,7 +70,7 @@ func (a *DrComAdapter) fetchIDTokenWithRelogin(ctx context.Context, userID, vpnU
 	if rerr != nil {
 		return "", apperror.WrapAppError(apperror.ErrCodeUpstreamError, "Dr.COM 自动登录失败", rerr)
 	}
-	idToken, err = a.cas.FetchIDToken(ctx, a, userID, vpnUser, vpnPass, freshCookies)
+	idToken, err = a.cas.FetchIDToken(ctx, userID, vpnUser, vpnPass, freshCookies)
 	if err != nil {
 		return "", err
 	}
@@ -120,17 +120,6 @@ func (a *DrComAdapter) DrComRequest(ctx context.Context, userID, vpnUser, vpnPas
 // upstream may still use GET; mutation intent is explicit rather than inferred.
 func (a *DrComAdapter) DrComMutationRequest(ctx context.Context, userID, vpnUser, vpnPass, method, path string, queryParams url.Values) ([]byte, error) {
 	return a.drComRequest(ctx, userID, vpnUser, vpnPass, method, path, queryParams, true)
-}
-
-// Proxy implements cas.ProxyCaller for DrComAdapter.
-func (a *DrComAdapter) Proxy(ctx context.Context, req cas.ProxyRequest) ([]byte, error) {
-	return a.vpn.Proxy(ctx, vpncasApp.VpnProxyRequest{
-		UserID:  req.UserID,
-		VpnUser: req.VpnUser,
-		VpnPass: req.VpnPass,
-		Method:  req.Method,
-		URL:     req.URL,
-	})
 }
 
 // ---------- 工具函数 ----------

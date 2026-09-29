@@ -77,11 +77,11 @@ func TestIsSpecialOrPrivateIPv4(t *testing.T) {
 func TestRandomIPAddrV4(t *testing.T) {
 	for i := 0; i < 1000; i++ {
 		var a, b, c, d int
-		if _, err := fmt.Sscanf(RandomIPAddrV4(), "%d.%d.%d.%d", &a, &b, &c, &d); err != nil {
+		if _, err := fmt.Sscanf(randomIPAddrV4(), "%d.%d.%d.%d", &a, &b, &c, &d); err != nil {
 			t.Fatalf("解析生成的 IP 失败: %v", err)
 		}
 		if isSpecialOrPrivateIPv4(a, b, c) {
-			t.Fatalf("RandomIPAddrV4 生成了私有/特殊 IP: %d.%d.%d.%d", a, b, c, d)
+			t.Fatalf("randomIPAddrV4 生成了私有/特殊 IP: %d.%d.%d.%d", a, b, c, d)
 		}
 	}
 }

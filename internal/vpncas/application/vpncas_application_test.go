@@ -123,10 +123,6 @@ func (f *fakeSysCredRepo) GetElectricityCredential(ctx context.Context) (map[str
 	return nil, nil
 }
 
-func (f *fakeSysCredRepo) SetElectricityCredential(ctx context.Context, cookies map[string]string) error {
-	return nil
-}
-
 var _ extSysUserCache.SysCredentialRepoInterface = (*fakeSysCredRepo)(nil)
 
 func TestCookieSyncConcurrentRequestsShareUpstreamCall(t *testing.T) {

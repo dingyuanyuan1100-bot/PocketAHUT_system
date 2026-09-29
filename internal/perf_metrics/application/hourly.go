@@ -56,12 +56,7 @@ func accumulateHourlyRow(m map[pathHour]counters, row perfdb.PerfMetric) {
 	}
 	hour := row.BucketTs - (row.BucketTs % 3600)
 	k := pathHour{path: row.Name, hour: hour}
-	c := m[k]
-	c.requestCount += row.RequestCount
-	c.successCount += row.SuccessCount
-	c.errorCount += row.ErrorCount
-	c.totalLatencyMs += row.TotalLatencyMs
-	m[k] = c
+	m[k] = m[k].plus(newCounters(row.RequestCount, row.SuccessCount, row.ErrorCount, row.TotalLatencyMs))
 }
 
 // buildHourlyPaths 按 path 汇总计数。totalLatency 单独累加，
@@ -163,11 +158,6 @@ func mergeHourlyRedis(ctx context.Context, repo *perfredis.Repo, dimension strin
 		}
 		hour := bucketTs - (bucketTs % 3600)
 		k := pathHour{path: ref.Name, hour: hour}
-		c := out[k]
-		c.requestCount += rc.RequestCount
-		c.successCount += rc.SuccessCount
-		c.errorCount += rc.ErrorCount
-		c.totalLatencyMs += rc.TotalLatencyMs
-		out[k] = c
+		out[k] = out[k].plus(newCounters(rc.RequestCount, rc.SuccessCount, rc.ErrorCount, rc.TotalLatencyMs))
 	}
 }

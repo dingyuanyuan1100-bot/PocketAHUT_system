@@ -19,6 +19,19 @@ func NewHandler(svc *application.Service) *Handler {
 	return &Handler{svc: svc}
 }
 
+// parseSuccessQuery 解析 success 查询参数：1/true → 1，0/false → 0，其余（含空）→ nil 表示不过滤。
+func parseSuccessQuery(c *gin.Context) *int {
+	switch c.Query("success") {
+	case "1", "true":
+		v := 1
+		return &v
+	case "0", "false":
+		v := 0
+		return &v
+	}
+	return nil
+}
+
 // GetLoginLogs godoc
 // @Summary 查询登录日志
 // @Description 查询用户登录日志，支持多维度筛选
@@ -43,15 +56,7 @@ func (h *Handler) GetLoginLogs(c *gin.Context) {
 	q.StartDate = c.Query("start_date")
 	q.EndDate = c.Query("end_date")
 
-	successStr := c.Query("success")
-	switch successStr {
-	case "1", "true":
-		v := 1
-		q.Success = &v
-	case "0", "false":
-		v := 0
-		q.Success = &v
-	}
+	q.Success = parseSuccessQuery(c)
 
 	resp, err := h.svc.GetLoginLogs(c.Request.Context(), &q)
 	if err != nil {
@@ -87,15 +92,7 @@ func (h *Handler) GetOperationLogs(c *gin.Context) {
 	q.StartDate = c.Query("start_date")
 	q.EndDate = c.Query("end_date")
 
-	successStr := c.Query("success")
-	switch successStr {
-	case "1", "true":
-		v := 1
-		q.Success = &v
-	case "0", "false":
-		v := 0
-		q.Success = &v
-	}
+	q.Success = parseSuccessQuery(c)
 
 	resp, err := h.svc.GetOperationLogs(c.Request.Context(), &q)
 	if err != nil {

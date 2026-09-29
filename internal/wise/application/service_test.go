@@ -15,14 +15,14 @@ import (
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/operationoutcome"
-	
+
 	extSysUserCache "github.com/domye/campus/storage/redis/extsysuser"
 	wiseCache "github.com/domye/campus/storage/redis/wise"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-var wiseTestCreds = credential.SystemCredsMap{"vpncas": {Account: "vpn_u",}}
+var wiseTestCreds = credential.SystemCredsMap{"vpncas": {Account: "vpn_u"}}
 
 func ctxWithCreds() context.Context {
 	return credential.WithSystemCredsMap(context.Background(), wiseTestCreds)
@@ -118,9 +118,6 @@ func (s *stubSysCredRepo) Set(_ context.Context, userID, sysCode, token string) 
 func (s *stubSysCredRepo) Delete(_ context.Context, _, _ string) error { return nil }
 func (s *stubSysCredRepo) GetElectricityCredential(_ context.Context) (map[string]string, error) {
 	return nil, nil
-}
-func (s *stubSysCredRepo) SetElectricityCredential(_ context.Context, _ map[string]string) error {
-	return nil
 }
 
 var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)

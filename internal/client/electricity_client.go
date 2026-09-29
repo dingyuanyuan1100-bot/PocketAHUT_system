@@ -71,12 +71,7 @@ func (c *ElectricityClient) exchangeIDToken(ctx context.Context, idToken string)
 	fetchCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	httpClient := &http.Client{
-		Transport: c.Transport(),
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
+	httpClient := httputil.NoRedirectClient(c.Transport())
 
 	endpoint := strings.TrimRight(c.BaseURL(), "/") + ElectricitySSOPath +
 		"?" + ElectricityIDTokenParam + "=" + url.QueryEscape(idToken) +
@@ -256,12 +251,7 @@ func (c *ElectricityClient) fetchWeChatPayURL(ctx context.Context, orderNo strin
 	fetchCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	httpClient := &http.Client{
-		Transport: c.Transport(),
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
+	httpClient := httputil.NoRedirectClient(c.Transport())
 
 	req, err := http.NewRequestWithContext(fetchCtx, http.MethodGet,
 		strings.TrimRight(c.BaseURL(), "/")+"/Pay/OrderPayment/?orderNo="+orderNo+"&payWay=WeiXinPay&subPayWayCode=", nil)

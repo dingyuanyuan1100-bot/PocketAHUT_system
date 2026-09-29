@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/domye/campus/internal/shared/campus"
@@ -79,21 +80,11 @@ func QiekjShopIDs(xiaoqu, ldID string) []string {
 	}
 	var ids []string
 	for shopID, buildings := range scopes {
-		if slicesContains(buildings, ldID) {
+		if slices.Contains(buildings, ldID) {
 			ids = append(ids, shopID)
 		}
 	}
 	return ids
-}
-
-// slicesContains 判断切片是否包含目标字符串
-func slicesContains(ss []string, target string) bool {
-	for _, s := range ss {
-		if s == target {
-			return true
-		}
-	}
-	return false
 }
 
 // ---------- qiekj 楼栋匹配 ----------

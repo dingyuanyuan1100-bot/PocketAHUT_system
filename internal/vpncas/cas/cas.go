@@ -27,20 +27,6 @@ type VpnClient interface {
 	ProxyRaw(ctx context.Context, method, url string, cookies map[string]string, formBody, headers map[string]string) ([]byte, error)
 }
 
-// ProxyCaller 提供 Proxy 方法，供 CAS 协调器在需要代理请求时调用。
-type ProxyCaller interface {
-	Proxy(ctx context.Context, req ProxyRequest) ([]byte, error)
-}
-
-// ProxyRequest CAS 协调器使用的代理请求参数。
-type ProxyRequest struct {
-	UserID  string
-	VpnUser string
-	VpnPass string
-	Method  string
-	URL     string
-}
-
 // Coordinator CAS SSO 协调器，收敛"VPN 会话 → CAS 系统 → 会话产物"的通用协议交互。
 // 并发安全：无共享状态，方法内部只读写调用方传入的 cookies map。
 type Coordinator struct {
@@ -65,7 +51,7 @@ func casSystem(key string) (vpncasDomain.VpnSystemInfo, error) {
 // 编排：SyncCookies(cas) 初始化上游 → BuildCasLoginURL → GetLocation 取 Location → ticket → idToken JWT 解析。
 // 不做重试：CAS 会话失效时本方法直接返回错误，由调用方 FreshCookies 重登后重试
 // （参见 network.DrComAdapter.fetchIDTokenWithRelogin）；新增调用方必须自己补这一步。
-func (c *Coordinator) FetchIDToken(ctx context.Context, proxyCaller ProxyCaller, userID, vpnUser, vpnPass string, vpnCookies map[string]string) (string, error) {
+func (c *Coordinator) FetchIDToken(ctx context.Context, userID, vpnUser, vpnPass string, vpnCookies map[string]string) (string, error) {
 	casInfo, err := casSystem("cas")
 	if err != nil {
 		return "", err

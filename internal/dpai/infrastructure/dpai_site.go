@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/domye/campus/internal/client"
+	"github.com/domye/campus/pkg/httputil"
 )
 
 const dpaiDiscoverTimeout = 10 * time.Second
@@ -53,12 +54,7 @@ func (c *Adapter) applicationIDFor(token string) (string, error) {
 func (c *Adapter) discoverAccessToken(ctx context.Context) (string, error) {
 	discoverCtx, cancel := context.WithTimeout(ctx, dpaiDiscoverTimeout)
 	defer cancel()
-	httpClient := &http.Client{
-		Transport: c.transport,
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
+	httpClient := httputil.NoRedirectClient(c.transport)
 	req, err := http.NewRequestWithContext(discoverCtx, http.MethodGet, strings.TrimRight(c.baseURL, "/")+"/", nil)
 	if err != nil {
 		return "", fmt.Errorf("构造站点探测请求失败: %w", err)

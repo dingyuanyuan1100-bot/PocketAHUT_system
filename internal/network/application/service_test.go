@@ -30,7 +30,6 @@ func TestMain(m *testing.M) {
 	m.Run()
 }
 
-
 // assertAppError 断言错误为指定错误码的 AppError。
 func assertAppError(t *testing.T, err error, code apperror.ErrorCode) {
 	t.Helper()
@@ -125,9 +124,6 @@ func (f *stubSysCredRepo) Set(context.Context, string, string, string) error { r
 func (f *stubSysCredRepo) Delete(context.Context, string, string) error      { return nil }
 func (f *stubSysCredRepo) GetElectricityCredential(context.Context) (map[string]string, error) {
 	return nil, nil
-}
-func (f *stubSysCredRepo) SetElectricityCredential(context.Context, map[string]string) error {
-	return nil
 }
 
 var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)

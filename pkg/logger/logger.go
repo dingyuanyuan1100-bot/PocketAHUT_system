@@ -77,30 +77,28 @@ func SetupLogger(logDir string, debug bool) {
 
 // ---- 以下从 common/sys_log.go 迁入（日志基础设施） ----
 
+// writeSysLine 向 w 写一行带时间戳的系统日志（调用方负责选择 writer 与 prefix）。
+func writeSysLine(w io.Writer, prefix, msg string) {
+	LogWriterMu.RLock()
+	defer LogWriterMu.RUnlock()
+	ts := time.Now().Format("2006/01/02 - 15:04:05")
+	_, _ = io.WriteString(w, prefix)
+	_, _ = io.WriteString(w, ts)
+	_, _ = io.WriteString(w, " | ")
+	_, _ = io.WriteString(w, msg)
+	_, _ = io.WriteString(w, "\n")
+}
+
 // SysLog 输出系统信息日志（写入 stdout 与日志文件）。
 // ponytail: 直接 Write 替代 fmt.Fprintf，省去 interface boxing + reflect 分配
 func SysLog(s string) {
-	LogWriterMu.RLock()
-	ts := time.Now().Format("2006/01/02 - 15:04:05")
-	_, _ = io.WriteString(gin.DefaultWriter, "[SYS] ")
-	_, _ = io.WriteString(gin.DefaultWriter, ts)
-	_, _ = io.WriteString(gin.DefaultWriter, " | ")
-	_, _ = io.WriteString(gin.DefaultWriter, s)
-	_, _ = io.WriteString(gin.DefaultWriter, "\n")
-	LogWriterMu.RUnlock()
+	writeSysLine(gin.DefaultWriter, "[SYS] ", s)
 	maybeRotate()
 }
 
 // SysError 输出系统错误日志（写入 stderr 与日志文件）。
 func SysError(s string) {
-	LogWriterMu.RLock()
-	ts := time.Now().Format("2006/01/02 - 15:04:05")
-	_, _ = io.WriteString(gin.DefaultErrorWriter, "[SYS] ")
-	_, _ = io.WriteString(gin.DefaultErrorWriter, ts)
-	_, _ = io.WriteString(gin.DefaultErrorWriter, " | ")
-	_, _ = io.WriteString(gin.DefaultErrorWriter, s)
-	_, _ = io.WriteString(gin.DefaultErrorWriter, "\n")
-	LogWriterMu.RUnlock()
+	writeSysLine(gin.DefaultErrorWriter, "[SYS] ", s)
 	maybeRotate()
 }
 
@@ -119,14 +117,7 @@ func maybeRotate() {
 }
 
 func FatalLog(v ...any) {
-	LogWriterMu.RLock()
-	ts := time.Now().Format("2006/01/02 - 15:04:05")
-	_, _ = io.WriteString(gin.DefaultErrorWriter, "[FATAL] ")
-	_, _ = io.WriteString(gin.DefaultErrorWriter, ts)
-	_, _ = io.WriteString(gin.DefaultErrorWriter, " | ")
-	_, _ = io.WriteString(gin.DefaultErrorWriter, fmt.Sprint(v...))
-	_, _ = io.WriteString(gin.DefaultErrorWriter, "\n")
-	LogWriterMu.RUnlock()
+	writeSysLine(gin.DefaultErrorWriter, "[FATAL] ", fmt.Sprint(v...))
 	// 使用 panic 而非 os.Exit(1)，确保 defer 链被执行
 	panic(fmt.Sprint(v...))
 }

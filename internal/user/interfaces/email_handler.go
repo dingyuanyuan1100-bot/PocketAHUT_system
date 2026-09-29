@@ -12,6 +12,22 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// mapMailError 将邮箱验证码服务错误映射为响应；未识别错误按内部错误包装。
+func mapMailError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, mail.ErrUserEmailNotBound):
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeNotBound, err.Error()))
+	case errors.Is(err, mail.ErrVerificationEmailRequired):
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, err.Error()))
+	case errors.Is(err, mail.ErrVerificationCodeRateLimit):
+		response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeSendTooFrequent, err.Error()))
+	case errors.Is(err, mail.ErrVerificationStoreDisabled):
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "内部错误", err))
+	default:
+		response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "内部错误", err))
+	}
+}
+
 // ---------- 邮箱绑定 ----------
 
 // BindEmail godoc
@@ -69,16 +85,7 @@ func (h *Handler) SendCode(c *gin.Context) {
 	}
 
 	if err := h.mailSvc.SendVerificationCode(c.Request.Context(), userID); err != nil {
-		switch {
-		case errors.Is(err, mail.ErrUserEmailNotBound):
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeNotBound, err.Error()))
-		case errors.Is(err, mail.ErrVerificationCodeRateLimit):
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeSendTooFrequent, err.Error()))
-		case errors.Is(err, mail.ErrVerificationStoreDisabled):
-			response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "内部错误", err))
-		default:
-			response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "内部错误", err))
-		}
+		mapMailError(c, err)
 		return
 	}
 
@@ -108,16 +115,7 @@ func (h *Handler) SendCodeToEmail(c *gin.Context) {
 	}
 
 	if err := h.mailSvc.SendVerificationCodeToEmail(c.Request.Context(), req.Email); err != nil {
-		switch {
-		case errors.Is(err, mail.ErrVerificationEmailRequired):
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeMissingParam, err.Error()))
-		case errors.Is(err, mail.ErrVerificationCodeRateLimit):
-			response.FailWithError(c, apperror.NewAppError(apperror.ErrCodeSendTooFrequent, err.Error()))
-		case errors.Is(err, mail.ErrVerificationStoreDisabled):
-			response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "内部错误", err))
-		default:
-			response.FailWithError(c, apperror.WrapAppError(apperror.ErrCodeInternal, "内部错误", err))
-		}
+		mapMailError(c, err)
 		return
 	}
 

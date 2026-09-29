@@ -96,9 +96,6 @@ func (s *stubSysCredRepo) Set(_ context.Context, userID, sysCode, token string) 
 	return nil
 }
 func (s *stubSysCredRepo) Delete(context.Context, string, string) error { return nil }
-func (s *stubSysCredRepo) SetElectricityCredential(context.Context, map[string]string) error {
-	return nil
-}
 
 var _ extSysUserCache.SysCredentialRepoInterface = (*stubSysCredRepo)(nil)
 

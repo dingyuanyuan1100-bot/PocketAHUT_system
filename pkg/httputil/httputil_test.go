@@ -78,8 +78,8 @@ func TestNewRestyClientRetriesGETAfterTransportFailure(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected transport error after server closes connection")
 	}
-	if got := received.Load(); got != int32(DefaultRetryCount+1) {
-		t.Fatalf("GET attempts=%d, want=%d", got, DefaultRetryCount+1)
+	if got := received.Load(); got != int32(defaultRetryCount+1) {
+		t.Fatalf("GET attempts=%d, want=%d", got, defaultRetryCount+1)
 	}
 }
 
@@ -106,7 +106,7 @@ func TestExplicitTransportRetryAllowsReadOnlyPOSTQuery(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected transport error after server closes connection")
 	}
-	if got := received.Load(); got != int32(DefaultRetryCount+1) {
-		t.Fatalf("explicit read-only POST attempts=%d, want=%d", got, DefaultRetryCount+1)
+	if got := received.Load(); got != int32(defaultRetryCount+1) {
+		t.Fatalf("explicit read-only POST attempts=%d, want=%d", got, defaultRetryCount+1)
 	}
 }

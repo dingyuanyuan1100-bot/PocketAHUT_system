@@ -282,7 +282,7 @@ func parseSectionRange(s string) (from, to int) {
 	return
 }
 
-// parseSectionNum 从字符串中提取数字。
+// parseSectionNum 从字符串中提取数字（节次/周次共用）。
 func parseSectionNum(s string) int {
 	n := 0
 	for _, r := range s {
@@ -305,30 +305,13 @@ func htmlWeekRangeStatus(html string, week int) (found, contains bool) {
 		// 每个 <br> 段内可能还有 \n 分隔的子行（如 "课程名\n(1-8周)"）
 		for _, line := range strings.Split(section, "\n") {
 			line = strings.TrimSpace(line)
-			line = stripTags(line)
+			line = stripTagsAndEntities(line)
 			if isWeekRangeLine(line) {
 				return true, parseWeekRange(line, week)
 			}
 		}
 	}
 	return false, false
-}
-
-// stripTags 去掉 HTML 标签（粗略版，足以处理课程单元格）。
-func stripTags(s string) string {
-	var b strings.Builder
-	inTag := false
-	for _, r := range s {
-		switch {
-		case r == '<':
-			inTag = true
-		case r == '>':
-			inTag = false
-		case !inTag:
-			b.WriteRune(r)
-		}
-	}
-	return strings.TrimSpace(b.String())
 }
 
 // parseWeekRange 解析周次范围字符串，判断是否包含指定周数。
@@ -353,13 +336,13 @@ func parseWeekRange(s string, week int) bool {
 		part = strings.TrimSpace(part)
 		if strings.Contains(part, "-") {
 			bounds := strings.SplitN(part, "-", 2)
-			from, to := parseWeekNum(bounds[0]), parseWeekNum(bounds[1])
+			from, to := parseSectionNum(bounds[0]), parseSectionNum(bounds[1])
 			if week >= from && week <= to {
 				return matchParity(week, isDouble, isSingle)
 			}
 			continue
 		}
-		if parseWeekNum(part) == week {
+		if parseSectionNum(part) == week {
 			return matchParity(week, isDouble, isSingle)
 		}
 	}
@@ -375,17 +358,6 @@ func matchParity(week int, isDouble, isSingle bool) bool {
 		return week%2 == 0
 	}
 	return week%2 == 1
-}
-
-// parseWeekNum 解析周次数字。
-func parseWeekNum(s string) int {
-	n := 0
-	for _, r := range strings.TrimSpace(s) {
-		if r >= '0' && r <= '9' {
-			n = n*10 + int(r-'0')
-		}
-	}
-	return n
 }
 
 // findWeekRangeLine 返回形如 (7-11周) 的行下标；无则返回 -1。

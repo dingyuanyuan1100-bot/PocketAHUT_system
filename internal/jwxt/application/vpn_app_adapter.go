@@ -68,7 +68,7 @@ func (a *JwxtAppAdapter) loginViaSSO(ctx context.Context, userID, vpnUser, vpnPa
 		return "", apperror.NewAppError(apperror.ErrCodeInternal, "缺少 cas 映射")
 	}
 	casURL := cas.BuildCasLoginURL(casInfo, url.QueryEscape(vpncasDomain.JwxtAppSsoPath))
-	body, err := a.Proxy(ctx, cas.ProxyRequest{
+	body, err := a.vpn.Proxy(ctx, vpncasApp.VpnProxyRequest{
 		UserID:  userID,
 		VpnUser: vpnUser,
 		VpnPass: vpnPass,
@@ -107,16 +107,6 @@ func (a *JwxtAppAdapter) jwxtAppPost(ctx context.Context, userID, vpnUser, vpnPa
 		return nil, apperror.WrapAppError(apperror.ErrCodeUpstreamError, "jwxtapp 请求失败", err)
 	}
 	return body, nil
-}
-
-func (a *JwxtAppAdapter) Proxy(ctx context.Context, req cas.ProxyRequest) ([]byte, error) {
-	return a.vpn.Proxy(ctx, vpncasApp.VpnProxyRequest{
-		UserID:  req.UserID,
-		VpnUser: req.VpnUser,
-		VpnPass: req.VpnPass,
-		Method:  req.Method,
-		URL:     req.URL,
-	})
 }
 
 func isJwxtAppUnauthorized(body []byte) bool {

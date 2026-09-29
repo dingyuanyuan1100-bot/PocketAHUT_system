@@ -171,19 +171,6 @@ func WrapAppError(code ErrorCode, message string, cause error) *AppError {
 	return &AppError{Code: code, Message: message, HTTPStatus: CodeToHTTPStatus(code), Cause: cause}
 }
 
-// RootCause 返回最内层的 AppError（Cause 链中第一个 AppError）。
-// 用于响应层：WrapAppError(UPSTREAM_ERROR, "查询失败", errNotBound("xxx")) 应返回 NOT_BOUND 而非 UPSTREAM_ERROR。
-func (e *AppError) RootCause() *AppError {
-	if e == nil {
-		return nil
-	}
-	var inner *AppError
-	if errors.As(e.Cause, &inner) {
-		return inner.RootCause()
-	}
-	return e
-}
-
 // WrapUpstreamOutcome preserves ordinary upstream failures while promoting a
 // typed effect-unknown outcome to a distinct machine-readable error. The fixed
 // suffix tells clients not to blindly repeat a potentially applied mutation.

@@ -42,7 +42,7 @@ func (s *Service) UpdateProfile(ctx context.Context, userID string, req *domain.
 		updates["username"] = userName
 	}
 	if err := s.userRepo.UpdateUserProfile(ctx, uid, updates); err != nil {
-		if isDuplicateKeyError(err) {
+		if dbutil.IsDuplicateKey(err) {
 			return nil, apperror.NewAppError(apperror.ErrCodeBadRequest, "用户名已存在")
 		}
 		return nil, apperror.WrapAppError(apperror.ErrCodeDBError, "更新资料失败", err)

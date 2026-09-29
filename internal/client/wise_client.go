@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/domye/campus/pkg/httputil"
 	"github.com/domye/campus/pkg/strutil"
 
 	wiseDomain "github.com/domye/campus/internal/wise/domain"
@@ -28,12 +29,7 @@ type WiseClient struct {
 // NewWiseClient 初始化 88wise 客户端
 func NewWiseClient(transport *http.Transport) WiseClient {
 	return WiseClient{
-		httpClient: &http.Client{
-			Transport: transport,
-			CheckRedirect: func(req *http.Request, via []*http.Request) error {
-				return http.ErrUseLastResponse
-			},
-		},
+		httpClient: httputil.NoRedirectClient(transport),
 	}
 }
 

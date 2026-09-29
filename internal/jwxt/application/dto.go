@@ -75,7 +75,6 @@ type (
 	JwxtGradeDetailResponse   = domain.JwxtGradeDetailResponse
 	JwxtExamScheduleResponse  = domain.JwxtExamScheduleResponse
 	JwxtClassScheduleResponse = domain.JwxtClassScheduleResponse
-	JwxtCourseItem            = domain.JwxtCourseItem
 	JwxtTrainingPlanItem      = domain.JwxtTrainingPlanItem
 	JwxtTextbookItem          = domain.JwxtTextbookItem
 	JwxtRankingProofResponse  = domain.JwxtRankingProofResponse

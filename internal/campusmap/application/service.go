@@ -2,10 +2,10 @@ package application
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"time"
 
+	"github.com/domye/campus/internal/shared/cacheinvalidate"
 	"github.com/domye/campus/pkg/apperror"
 	"github.com/domye/campus/pkg/dbutil"
 	"github.com/domye/campus/pkg/logger"
@@ -32,19 +32,9 @@ func NewService(dbRepo campusmapDB.RepoInterface, cacheRepo campusmapCache.Cache
 	return &Service{dbRepo: dbRepo, cacheRepo: cacheRepo}
 }
 
-// paramsHash 将参数序列化为 MD5 缓存键后缀
-func paramsHash(params any) string {
-	b, _ := json.Marshal(params)
-	return password.MD5Hash(string(b))
-}
-
 // invalidateCache 批量失效缓存，失败仅记录 warn 日志
 func (s *Service) invalidateCache(ctx context.Context, prefixes ...string) {
-	for _, p := range prefixes {
-		if err := s.cacheRepo.InvalidateByPrefix(ctx, p); err != nil {
-			logger.SysError("校园地图缓存失效失败 prefix=" + p + ": " + err.Error())
-		}
-	}
+	cacheinvalidate.InvalidateByPrefix(ctx, s.cacheRepo, "校园地图缓存失效失败", prefixes...)
 }
 
 // Bootstrap 返回前端初始化所需数据（当前仅返回已发布的分类列表）
@@ -101,7 +91,7 @@ func (s *Service) ListPlaces(ctx context.Context, f PlaceFilter, public bool) (*
 		f.Status = campusmapDB.StatusPublished
 	}
 	// 尝试读缓存
-	cacheKey := paramsHash(f)
+	cacheKey := password.HashJSON(f)
 	var cached PlaceListVO
 	if err := s.cacheRepo.GetPlaces(ctx, cacheKey, &cached); err == nil {
 		return &cached, nil

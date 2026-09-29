@@ -2,9 +2,6 @@ package cas
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -70,7 +67,7 @@ func (c *CasClient) LoginByCAS(ctx context.Context, username, password, serviceU
 	}
 
 	// 3. 解码 idToken
-	idToken, err := extractIDTokenFromTicket(ticket)
+	idToken, err := ExtractIDToken(ticket)
 	if err != nil {
 		return "", fmt.Errorf("解析idToken失败: %w", err)
 	}
@@ -149,33 +146,6 @@ func (c *CasClient) submitLogin(ctx context.Context, httpClient *http.Client, lo
 	}
 	return "", fmt.Errorf("CAS登录失败: status=%d, location=%s", resp.StatusCode, truncate(loc, 100))
 
-}
-
-// extractIDTokenFromTicket 从 CAS ticket（JWT 三段式）中解码 idToken。
-func extractIDTokenFromTicket(ticket string) (string, error) {
-	parts := strings.Split(ticket, ".")
-	if len(parts) < 2 {
-		return "", errors.New("ticket格式非法")
-	}
-	payloadB64 := parts[1]
-	if len(payloadB64)%4 != 0 {
-		payloadB64 += strings.Repeat("=", 4-len(payloadB64)%4)
-	}
-	payloadB64 = strings.NewReplacer("-", "+", "_", "/").Replace(payloadB64)
-	payload, err := base64.StdEncoding.DecodeString(payloadB64)
-	if err != nil {
-		return "", fmt.Errorf("解码ticket payload失败: %w", err)
-	}
-	var claims struct {
-		IDToken string `json:"idToken"`
-	}
-	if err := json.Unmarshal(payload, &claims); err != nil {
-		return "", fmt.Errorf("解析ticket claims失败: %w", err)
-	}
-	if claims.IDToken == "" {
-		return "", errors.New("ticket中无idToken")
-	}
-	return claims.IDToken, nil
 }
 
 // executionRe 从 CAS 登录页表单中提取 execution 字段（登录必需）。

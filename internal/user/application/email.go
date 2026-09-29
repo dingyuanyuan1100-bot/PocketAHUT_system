@@ -26,7 +26,7 @@ func (s *Service) BindEmail(ctx context.Context, userID string, email, code stri
 
 	normalizedEmail := strings.TrimSpace(email)
 	if err := s.userRepo.UpdateUserEmail(ctx, uid, &normalizedEmail); err != nil {
-		if isDuplicateKeyError(err) {
+		if dbutil.IsDuplicateKey(err) {
 			return apperror.NewAppError(apperror.ErrCodeBadRequest, "该邮箱已被其他账号绑定")
 		}
 		return apperror.WrapAppError(apperror.ErrCodeDBError, "绑定邮箱失败", err)

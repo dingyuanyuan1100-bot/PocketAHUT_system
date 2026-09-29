@@ -15,9 +15,8 @@ import (
 // 算法: AES-128-CFB 加密内部域名
 // 格式: hash = hex(iv) + hex(AES_CFB_encrypt(domain))[:domain.length*2]
 const (
-	vpnKeyHex = "77726476706e69737468656265737421" // key 的 hex 编码
-	vpnKey    = "wrdvpnisthebest!"                 // 16 字节密钥
-	vpnIv     = "wrdvpnisthebest!"                 // 16 字节初始向量
+	vpnKey = "wrdvpnisthebest!" // 16 字节密钥
+	vpnIv  = "wrdvpnisthebest!" // 16 字节初始向量
 )
 
 // hashCache 固定域名 → hash 预计算缓存（包初始化时填满，运行期只读，天然并发安全）。

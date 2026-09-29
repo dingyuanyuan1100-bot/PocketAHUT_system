@@ -2,11 +2,10 @@ package application
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/internal/canteen/domain"
-	"github.com/domye/campus/pkg/logger"
+	"github.com/domye/campus/internal/shared/cacheinvalidate"
 	"github.com/domye/campus/pkg/strutil"
 	canteenDB "github.com/domye/campus/storage/database/canteen"
 	canteenCache "github.com/domye/campus/storage/redis/canteen"
@@ -52,9 +51,5 @@ func NewService(dbRepo canteenDB.RepoInterface, cacheRepo canteenCache.CacheRepo
 }
 
 func (s *Service) invalidateCache(ctx context.Context, prefixes ...string) {
-	for _, p := range prefixes {
-		if err := s.cacheRepo.InvalidateByPrefix(ctx, p); err != nil {
-			logger.SysError(fmt.Sprintf("缓存失效失败 prefix=%s: %v", p, err))
-		}
-	}
+	cacheinvalidate.InvalidateByPrefix(ctx, s.cacheRepo, "缓存失效失败", prefixes...)
 }

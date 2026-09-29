@@ -23,11 +23,11 @@ type PoolGateway struct {
 
 // NewGateway 创建基于多账号配置的邮件网关。
 func NewGateway() (Gateway, error) {
-	return NewGatewayWithConfig("")
+	return newGatewayWithConfig("")
 }
 
-// NewGatewayWithConfig 使用指定配置路径创建邮件网关。
-func NewGatewayWithConfig(configPath string) (Gateway, error) {
+// newGatewayWithConfig 使用指定配置路径创建邮件网关（空路径取默认）。
+func newGatewayWithConfig(configPath string) (Gateway, error) {
 	cfg, err := LoadConfig(configPath)
 	if err != nil {
 		return nil, fmt.Errorf("加载邮件配置失败: %w", err)

@@ -107,8 +107,6 @@ func (m *memDrComRepo) GetElectricityCredential(context.Context) (map[string]str
 	return nil, nil
 }
 
-func (m *memDrComRepo) SetElectricityCredential(context.Context, map[string]string) error { return nil }
-
 func (m *memDrComRepo) inject(userID, sysCode string, c *extSysUserCache.SysCredential) {
 	m.store[m.key(userID, sysCode)] = c
 }
