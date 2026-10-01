@@ -183,11 +183,16 @@ func (s *Service) GetAllNews(ctx context.Context) ([]NewsItem, error) {
 	for i, cat := range cats {
 		wg.Add(1)
 		idx, typ := i, cat.typ
-		gopool.Go(func() {
+		task := func() {
 			defer wg.Done()
 			items, err := s.GetNews(ctx, typ)
 			results[idx] = result{items, err}
-		})
+		}
+		// 协程池配额满时 Go 返回 false 且闭包不会执行：同步执行兜底，
+		// 否则 wg.Done 永不被调用，wg.Wait 会永久阻塞调用方（HTTP 处理器）。
+		if !gopool.Go(task) {
+			task()
+		}
 	}
 	wg.Wait()
 

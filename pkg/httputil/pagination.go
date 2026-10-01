@@ -61,12 +61,14 @@ type PaginatedRows struct {
 
 // PaginateSlice 对内存切片分页，返回总数与当前页切片。
 // 页号越界时返回空切片（非 nil），确保 JSON 序列化为 [] 而非 null。
+// page 无上界（GetPage 只钳下界），必须先按 page > total 短路：
+// 否则 (page-1)*size 整数溢出为负数，all[负数:负数] 直接 panic。
 func PaginateSlice[T any](all []T, page, size int) (total int, rows []T) {
 	total = len(all)
-	start := (page - 1) * size
-	if start >= total {
+	if page < 1 || total == 0 || page > total {
 		return total, []T{}
 	}
+	start := (page - 1) * size
 	end := min(start+size, total)
 	return total, all[start:end]
 }

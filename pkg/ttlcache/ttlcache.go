@@ -39,15 +39,17 @@ func (c *Cache[T]) Get(key string, now time.Time, ttl time.Duration) (T, bool) {
 	return e.v, true
 }
 
-// Set 写入缓存并执行上限清理（超限先删过期条目，仍超则淘汰写入时间最早的条目）。
+// Set 写入缓存并回收过期条目、执行上限清理（超限先删过期条目，仍超则淘汰写入时间最早的条目）。
+// 过期条目一律回收（含 max<=0 的不设上限场景）：只靠 Get 惰性删除会让过期条目
+// 随不同 key 无限累积，TTL 形同虚设。
 func (c *Cache[T]) Set(key string, v T, now time.Time, ttl time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.m[key] = entry[T]{v: v, at: now}
+	c.evictExpired(now, ttl)
 	if c.max <= 0 || len(c.m) <= c.max {
 		return
 	}
-	c.evictExpired(now, ttl)
 	for len(c.m) > c.max {
 		c.deleteOldest()
 	}

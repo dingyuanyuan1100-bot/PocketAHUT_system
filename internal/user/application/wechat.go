@@ -30,10 +30,13 @@ func (s *Service) WeChatLogin(ctx context.Context, code, ip, userAgent string) (
 	}
 
 	user, err := s.userRepo.GetUserByWeChatID(ctx, session.OpenID)
-	isNew := false
+	isNew := dbutil.IsNotFound(err)
+	if err != nil && !isNew {
+		// 查询故障不得当成「用户不存在」：否则会为同一 openid 重复建号（数据分裂）。
+		return nil, fmt.Errorf("查询微信用户失败: %w", err)
+	}
 
-	if err != nil {
-		isNew = true
+	if isNew {
 		user, err = s.createWeChatUser(ctx, session.OpenID)
 		if err != nil {
 			return nil, err

@@ -19,6 +19,25 @@ func newTestRepo(t *testing.T) (*SysCredentialRepo, *miniredis.Miniredis) {
 	return NewSysCredentialRepo(redis.NewClient(raw), ""), mr
 }
 
+// TestSysCredentialRepo_GetFailsWhenDecryptionFails 密钥不匹配时必须上抛错误。
+// 回归：解密失败被 `err == nil` 吞掉，密文（base64 blob）原样当 token 返回给业务层，
+// 拿去当上游凭证用，全量请求失败且无法定位。
+func TestSysCredentialRepo_GetFailsWhenDecryptionFails(t *testing.T) {
+	mr := miniredis.RunT(t)
+	raw := goredis.NewClient(&goredis.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { _ = raw.Close() })
+	rc := redis.NewClient(raw)
+	ctx := context.Background()
+
+	writer := NewSysCredentialRepo(rc, "key-a")
+	reader := NewSysCredentialRepo(rc, "key-b")
+	require.NoError(t, writer.Set(ctx, "u1", "jwxt", "secret-token"))
+
+	cred, err := reader.Get(ctx, "u1", "jwxt")
+	require.Error(t, err, "解密失败必须返回错误，不得把密文当凭证返回")
+	require.Nil(t, cred)
+}
+
 // TestSysCredentialRepo_SetGet 验证凭证键名、TTL、首次绑定时间与读取。
 func TestSysCredentialRepo_SetGet(t *testing.T) {
 	repo, mr := newTestRepo(t)

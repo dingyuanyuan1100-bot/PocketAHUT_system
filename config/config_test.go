@@ -19,8 +19,9 @@ func fullTestConfig() Config {
 			Timezone:      "UTC",
 		},
 		Auth: AuthConfig{
-			JWTSecret:   "jwt-secret",
-			AdminSecret: "admin-secret",
+			JWTSecret:     "jwt-secret",
+			AdminSecret:   "admin-secret",
+			RSAPrivateKey: "-----BEGIN RSA PRIVATE KEY-----\ntest\n-----END RSA PRIVATE KEY-----",
 		},
 		Dorm: DormConfig{TaskID: "dorm-task", BasicAuth: "Basic test-provider-client"},
 		Database: DatabaseConfig{
@@ -187,6 +188,19 @@ func TestValidateConfigRequiresDormBasicAuth(t *testing.T) {
 
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "dorm.basic_auth")
+}
+
+// TestValidateConfigRequiresRSAPrivateKey RSA 私钥缺失时必须启动失败。
+// 回归：缺失时 crypto.InitKeyPair 静默生成临时密钥，全部凭证解密失败，
+// 且多实例各自持有不同密钥（间歇性失败），没有任何启动期信号。
+func TestValidateConfigRequiresRSAPrivateKey(t *testing.T) {
+	cfg := fullTestConfig()
+	cfg.Auth.RSAPrivateKey = ""
+
+	err := validateConfig(cfg)
+
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "auth.rsa_private_key")
 }
 
 // TestDatabaseAutoMigrateDefaultsToEnabled 未配置 auto_migrate 时视为启用（保持既有行为）。

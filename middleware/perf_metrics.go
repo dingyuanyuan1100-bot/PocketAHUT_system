@@ -36,7 +36,12 @@ func PerfMetricsMiddleware(redisRepo *perfredis.Repo, svc *perfapp.Service, shut
 
 		// ponytail: sync.Pool 复用 bodyCaptureWriter（含 4KB backing array），避免每请求分配
 		bw := acquireBodyCaptureWriter(c.Writer, maxBodyCaptureBytes)
-		defer releaseBodyCaptureWriter(bw)
+		defer func() {
+			// 归还前必须把 c.Writer 还原：外层 gin.Logger 在 c.Next() 返回后才读
+			// c.Writer.Status()/Size()，否则读到的是已被其他请求复用的池对象。
+			c.Writer = bw.ResponseWriter
+			releaseBodyCaptureWriter(bw)
+		}()
 		c.Writer = bw
 
 		start := time.Now()
@@ -83,17 +88,21 @@ func recordDedupError(errCache *ErrorDedupCache, c *gin.Context, body, path stri
 func samplePerf(sem chan struct{}, redisRepo *perfredis.Repo, path string, status int, latencyMs int64) {
 	select {
 	case sem <- struct{}{}:
-		gopool.Go(func() {
-			defer func() { <-sem }()
-			ctx := context.Background()
-			bt := perfapp.BucketStart(time.Now().Unix())
-			success := status < 400
-			isErr := status >= 400
-			redisRepo.RecordSample(ctx, "path", path, bt, success, isErr, latencyMs)
-			if module := perfapp.ResolveModule(path); module != "" {
-				redisRepo.RecordSample(ctx, "module", module, bt, success, isErr, latencyMs)
-			}
-		})
 	default:
+		return
+	}
+	if !gopool.Go(func() {
+		defer func() { <-sem }()
+		ctx := context.Background()
+		bt := perfapp.BucketStart(time.Now().Unix())
+		success := status < 400
+		isErr := status >= 400
+		redisRepo.RecordSample(ctx, "path", path, bt, success, isErr, latencyMs)
+		if module := perfapp.ResolveModule(path); module != "" {
+			redisRepo.RecordSample(ctx, "module", module, bt, success, isErr, latencyMs)
+		}
+	}) {
+		// 协程池已满：立即归还本地信号量，否则令牌泄漏满 200 次后采样永久失效。
+		<-sem
 	}
 }

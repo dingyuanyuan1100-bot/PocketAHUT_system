@@ -223,7 +223,12 @@ func doEnvelope[T any](ctx context.Context, c *Adapter, result *T, opts []client
 		return nil, fmt.Errorf("%s失败: %w", opName, err)
 	}
 	if resp.StatusCode() != http.StatusOK {
-		return resp, nil
+		if dpaiSessionExpired(resp.StatusCode()) {
+			// 401 是会话过期信号，由调用方触发刷新，不得当成普通上游错误吞掉。
+			return resp, nil
+		}
+		// 非 200 不得当成「空成功」：上游 5xx/门户错误页会被误报为「无数据」。
+		return resp, fmt.Errorf("%s失败: 上游返回 %d", opName, resp.StatusCode())
 	}
 	if env.Code != 0 && env.Code != 200 {
 		return resp, fmt.Errorf("%s失败: %s", opName, env.Message)

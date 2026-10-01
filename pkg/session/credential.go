@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 
 	"github.com/domye/campus/pkg/logger"
 	"golang.org/x/sync/singleflight"
@@ -110,7 +111,10 @@ func (m *CredentialManager) doOnce(key string, fn func() (*CachedCredential, err
 	if !ok {
 		return nil, fmt.Errorf("凭证缓存类型异常: %T", v)
 	}
-	return cred, nil
+	// singleflight 会把同一个 *CachedCredential 交给所有等待者，而调用方会就地写入
+	// Cookies（如 jwxt 更新 sessionID、Save 反序列化）。一律返回私有副本，
+	// 避免跨请求共享同一 map 导致 concurrent map write（进程 fatal）。
+	return &CachedCredential{Cookies: maps.Clone(cred.Cookies)}, nil
 }
 
 func (m *CredentialManager) load(ctx context.Context, key string) (*CachedCredential, error) {

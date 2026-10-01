@@ -149,6 +149,18 @@ func TestDormLoginUsesErrorMessageFromErrorResponse(t *testing.T) {
 	require.EqualError(t, err, "bad credentials")
 }
 
+// TestDormSignedRequestRejectsUnparsablePath 路径无法解析时必须返回错误而不是 panic。
+// 回归：url.Parse 的错误被丢弃，出错时 parsedURL 为 nil，直接取 .Path 即 nil 解引用。
+func TestDormSignedRequestRejectsUnparsablePath(t *testing.T) {
+	c := DormClient{BaseClient: NewBaseClient(newTestRestyClient("http://127.0.0.1:1")), basicAuth: "Basic test-provider-client"}
+
+	require.NotPanics(t, func() {
+		status, err := c.DoSignedRequest(context.Background(), "token", http.MethodGet, "http://[::1]:namedport/api", nil, nil, nil)
+		require.Error(t, err)
+		require.Zero(t, status)
+	})
+}
+
 func TestElectricityDoRequestSendsCookiesAndFormBody(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, http.MethodPost, r.Method)

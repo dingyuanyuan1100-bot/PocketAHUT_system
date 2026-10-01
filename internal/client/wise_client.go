@@ -26,11 +26,14 @@ type WiseClient struct {
 	httpClient *http.Client
 }
 
-// NewWiseClient 初始化 88wise 客户端
+// NewWiseClient 初始化 88wise 客户端。
+// 与 resty 主客户端一致显式设超时：NoRedirectClient 不自带 Timeout，
+// 而 wise 各 handler 传的是无 deadline 的 c.Request.Context()，
+// 上游挂起时 handler 协程会被长期占用。
 func NewWiseClient(transport *http.Transport) WiseClient {
-	return WiseClient{
-		httpClient: httputil.NoRedirectClient(transport),
-	}
+	httpClient := httputil.NoRedirectClient(transport)
+	httpClient.Timeout = httputil.DefaultHTTPTimeout
+	return WiseClient{httpClient: httpClient}
 }
 
 // wiseResponse 88wise 通用响应信封

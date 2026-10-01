@@ -71,7 +71,11 @@ func (c DormClient) DormLogin(ctx context.Context, sysUserAccount, pwd string) (
 // DoSignedRequest 执行一次带签名的 HTTP 请求，返回状态码和响应体
 // result 为可选的响应体反序列化目标（resty 的 SetResult）
 func (c DormClient) DoSignedRequest(ctx context.Context, token, method, path string, params map[string]string, body, result any) (int, error) {
-	parsedURL, _ := url.Parse(path)
+	parsedURL, err := url.Parse(path)
+	if err != nil {
+		// 出错时 parsedURL 为 nil，直接取 .Path 会 nil 解引用。
+		return 0, fmt.Errorf("非法请求路径 %q: %w", path, err)
+	}
 	apiPath := parsedURL.Path
 
 	var errResp map[string]any

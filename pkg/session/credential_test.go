@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -110,6 +111,40 @@ func TestEnsureConcurrentLogin(t *testing.T) {
 		require.NoError(t, err)
 	}
 	assert.Equal(t, int64(1), login.Load(), "并发合并后应只登录一次")
+}
+
+// TestEnsureConcurrentCallersGetPrivateCookies 并发等待者不得共享同一个 Cookies map。
+// 回归：singleflight 把同一个 *CachedCredential 交给所有等待者，而调用方会就地写入
+// Cookies（如 jwxt 更新 sessionID），共享即 concurrent map write → 进程 fatal。
+func TestEnsureConcurrentCallersGetPrivateCookies(t *testing.T) {
+	mgr := newMemManager()
+	// 登录函数刻意放慢，让全部并发调用者都落进同一个 singleflight 窗口。
+	login := func(ctx context.Context) (*CachedCredential, error) {
+		time.Sleep(50 * time.Millisecond)
+		return &CachedCredential{Cookies: map[string]string{"SID": "shared"}}, nil
+	}
+
+	const n = 20
+	creds := make([]*CachedCredential, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			creds[i], _ = mgr.Ensure(context.Background(), "k", false, login)
+		}(i)
+	}
+	wg.Wait()
+
+	for i, cred := range creds {
+		require.NotNil(t, cred, "第 %d 个调用者应拿到凭证", i)
+	}
+	// 一个调用者就地写入不得影响其他调用者。
+	creds[0].Cookies["updated-session"] = "x"
+	for i := 1; i < n; i++ {
+		assert.NotContains(t, creds[i].Cookies, "updated-session",
+			"第 %d 个调用者与第 0 个共享了 Cookies map", i)
+	}
 }
 
 // TestEnsureForceRelogin force=true 跳过缓存强制登录并回写。

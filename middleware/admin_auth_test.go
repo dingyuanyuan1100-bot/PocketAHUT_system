@@ -69,3 +69,10 @@ func TestAdminAuthAllowsConfiguredSecret(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 	require.True(t, body["ok"])
 }
+
+// TestAdminAuthRejectsSameLengthSecret 与正确密钥等长的错误值也必须拒绝（定长比较的边界）。
+func TestAdminAuthRejectsSameLengthSecret(t *testing.T) {
+	// 正确密钥 unit-test-admin 共 15 字节，此处只改动最后一个字符。
+	w := performAdminAuthRequest(t, "Bearer unit-test-admiX")
+	require.Equal(t, http.StatusUnauthorized, w.Code)
+}

@@ -25,9 +25,15 @@ func (s *Scheduler) dispatchDue(ctx context.Context, now time.Time) {
 
 // dispatch 使用信号量限制并发任务数，并在任务结束后统一更新 runtime 与重新入队。
 func (s *Scheduler) dispatch(ctx context.Context, task *schedulerTask) {
-	s.sem <- struct{}{}
+	// 关闭期间不再分发：任务已从堆中弹出，下次启动由 DB 重新装载。
+	select {
+	case s.sem <- struct{}{}:
+	case <-ctx.Done():
+		return
+	}
+
 	s.wg.Add(1)
-	gopool.Go(func() {
+	if !gopool.Go(func() {
 		defer s.wg.Done()
 		defer func() { <-s.sem }()
 
@@ -38,7 +44,13 @@ func (s *Scheduler) dispatch(ctx context.Context, task *schedulerTask) {
 		logger.SysLog(fmt.Sprintf("定时调度器: dispatch task_config_id=%d user=%d type=%s", task.schedule.TaskConfigID, task.schedule.UserID, task.schedule.TaskType))
 		runErr := s.executeTask(ctx, task.schedule)
 		s.finishTask(ctx, task, runErr == nil, runErr)
-	})
+	}) {
+		// 协程池配额已满：闭包不会执行，必须自行回滚本地配额，
+		// 否则 sem 泄漏满 10 次后调度器会永久阻塞在获取信号量上。
+		s.wg.Done()
+		<-s.sem
+		s.deferToNextWindow(task, s.calculateNextRunAt(task.schedule, task.nextRun), "协程池并发已达上限")
+	}
 }
 
 // claimRun 领取本次执行权：把 next_run_at 原子推进到下一窗口。

@@ -1,6 +1,8 @@
 package middleware
 
 import (
+	"crypto/subtle"
+
 	"github.com/domye/campus/config"
 	"github.com/domye/campus/pkg/response"
 	"github.com/gin-gonic/gin"
@@ -18,7 +20,7 @@ func AdminAuth() gin.HandlerFunc {
 			return
 		}
 
-		if token != secret {
+		if subtle.ConstantTimeCompare([]byte(token), []byte(secret)) != 1 {
 			response.FailUnauthorized(c, "管理后台认证密钥无效")
 			c.Abort()
 			return

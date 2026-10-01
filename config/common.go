@@ -211,6 +211,7 @@ func missingRequiredFields(cfg Config) []string {
 	}{
 		{"app.config_version", cfg.App.ConfigVersion},
 		{"auth.jwt_secret", cfg.Auth.JWTSecret},
+		{"auth.rsa_private_key", cfg.Auth.RSAPrivateKey},
 		{"dorm.task_id", cfg.Dorm.TaskID},
 		{"dorm.basic_auth", cfg.Dorm.BasicAuth},
 		{"database.dsn", cfg.Database.DSN},

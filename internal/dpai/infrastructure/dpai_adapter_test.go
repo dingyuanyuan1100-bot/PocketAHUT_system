@@ -34,6 +34,34 @@ func newAutoAdapter(srv *httptest.Server) *Adapter {
 	return NewAdapter(&http.Transport{}, nil, "", srv.URL, "", "")
 }
 
+// TestDpaiUpstreamFailureIsNotReportedAsEmptySuccess 上游非 200 必须上抛错误，不得当成空成功。
+// 回归：doEnvelope 对非 200 直接 return resp, nil，调用方只特判 401，
+// 于是上游 500/502/门户错误页被当成「无聊天记录」成功返回，前端静默显示空。
+func TestDpaiUpstreamFailureIsNotReportedAsEmptySuccess(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write([]byte("<html>bad gateway</html>"))
+	}))
+	t.Cleanup(srv.Close)
+
+	records, err := newAdapter(srv).ChatRecords(context.Background(), dpaiSignedToken(t, "app-1"), "conv-1", 1, 20)
+
+	require.Error(t, err, "上游故障不得被当作空列表成功返回")
+	require.Nil(t, records)
+}
+
+// TestDpaiSessionExpiredStillSignalsUnauthorized 401 仍必须保留为会话过期信号（自动刷新依赖它）。
+func TestDpaiSessionExpiredStillSignalsUnauthorized(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	t.Cleanup(srv.Close)
+
+	_, err := newAdapter(srv).ChatRecords(context.Background(), dpaiSignedToken(t, "app-1"), "conv-1", 1, 20)
+
+	require.ErrorIs(t, err, dpaiDomain.ErrUnauthorized)
+}
+
 // ---------- 认证 ----------
 
 func TestDpaiAuthenticateUsesConfiguredAccessToken(t *testing.T) {

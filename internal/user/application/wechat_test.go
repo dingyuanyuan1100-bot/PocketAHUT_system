@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/domye/campus/internal/shared/oplog"
+	"github.com/domye/campus/pkg/dbutil"
 	userDB "github.com/domye/campus/storage/database/user"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -51,7 +52,7 @@ func TestWeChatLoginAutoRegister(t *testing.T) {
 	withWechatServer(t, `{"openid":"open-id-new","session_key":"k","errcode":0,"errmsg":"ok"}`, func() {
 		svc, recorder, userRepo, _, _, _ := newTestService(t)
 		userRepo.onGetUserByWeChatID = func(ctx context.Context, wechatID string) (*userDB.User, error) {
-			return nil, errors.New("not found")
+			return nil, dbutil.ErrNotFound
 		}
 		var created *userDB.User
 		userRepo.onCreateUser = func(ctx context.Context, u *userDB.User) error {
@@ -78,7 +79,7 @@ func TestWeChatLoginAutoRegisterRetriesOnDuplicate(t *testing.T) {
 	withWechatServer(t, `{"openid":"open-id-dup","session_key":"k","errcode":0,"errmsg":"ok"}`, func() {
 		svc, _, userRepo, _, _, _ := newTestService(t)
 		userRepo.onGetUserByWeChatID = func(ctx context.Context, wechatID string) (*userDB.User, error) {
-			return nil, errors.New("not found")
+			return nil, dbutil.ErrNotFound
 		}
 		createCalls := 0
 		userRepo.onCreateUser = func(ctx context.Context, u *userDB.User) error {
@@ -94,6 +95,24 @@ func TestWeChatLoginAutoRegisterRetriesOnDuplicate(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, resp.IsNew)
 		require.GreaterOrEqual(t, createCalls, 2, "首次冲突后应重试创建")
+	})
+}
+
+// TestWeChatLoginQueryFailureDoesNotRegister 查询用户失败不得降级为「用户不存在」。
+// 回归：任意 error（含 DB 超时）都走自动注册分支，会为同一 openid 建出第二个账号（数据分裂）。
+func TestWeChatLoginQueryFailureDoesNotRegister(t *testing.T) {
+	withWechatServer(t, `{"openid":"open-id-1","session_key":"k","errcode":0,"errmsg":"ok"}`, func() {
+		svc, _, userRepo, _, _, _ := newTestService(t)
+		userRepo.onGetUserByWeChatID = func(ctx context.Context, wechatID string) (*userDB.User, error) {
+			return nil, errors.New("db connection reset")
+		}
+		userRepo.onCreateUser = func(ctx context.Context, u *userDB.User) error {
+			t.Error("查询失败时不得创建用户")
+			return nil
+		}
+
+		_, err := svc.WeChatLogin(context.Background(), "login-code", "", "")
+		require.ErrorContains(t, err, "查询微信用户失败")
 	})
 }
 

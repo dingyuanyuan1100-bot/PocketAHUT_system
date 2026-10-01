@@ -38,6 +38,23 @@ func TestCacheMaxEvicts(t *testing.T) {
 	}
 }
 
+// TestCacheUnboundedStillReclaimsExpired 不设上限的缓存也必须在 Set 时回收过期条目。
+// 回归：max<=0 时 Set 直接返回，evictExpired 永不执行，只靠 Get 命中同一 key 惰性删除，
+// 过期条目随不同 key 无限累积（vpncas cookie 同步缓存即 max=0，30s TTL 形同虚设）。
+func TestCacheUnboundedStillReclaimsExpired(t *testing.T) {
+	c := New[string](0)
+	base := time.Now()
+	c.Set("stale", "v", base, time.Minute)
+	c.Set("fresh", "v", base.Add(2*time.Minute), time.Minute)
+
+	if got := len(c.m); got != 1 {
+		t.Fatalf("过期条目应被回收，got %d", got)
+	}
+	if _, ok := c.Get("fresh", base.Add(2*time.Minute), time.Minute); !ok {
+		t.Fatal("未过期条目应保留")
+	}
+}
+
 // TestCacheMaxEvictsOldestFirst 超限时淘汰写入时间最早的条目（而非任意键）。
 func TestCacheMaxEvictsOldestFirst(t *testing.T) {
 	c := New[string](2)

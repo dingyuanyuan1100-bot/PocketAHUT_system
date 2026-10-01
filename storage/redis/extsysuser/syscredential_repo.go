@@ -2,6 +2,7 @@ package extsysuser
 
 import (
 	"context"
+	"fmt"
 	"hash/fnv"
 	"sync"
 	"time"
@@ -63,9 +64,13 @@ func (r *SysCredentialRepo) Get(ctx context.Context, userID, sysCode string) (*S
 		return nil, nil
 	}
 	if r.aesKey != nil {
-		if plaintext, err := cryptoUtil.DecryptSecret(sc.Token, r.aesKey); err == nil {
-			sc.Token = plaintext
+		plaintext, err := cryptoUtil.DecryptSecret(sc.Token, r.aesKey)
+		if err != nil {
+			// 不得静默返回密文：密钥轮换/数据损坏时 base64 密文会被当成明文 token
+			// 送去上游认证，全量失败且无法定位。
+			return nil, fmt.Errorf("凭证解密失败: %w", err)
 		}
+		sc.Token = plaintext
 	}
 	return sc, nil
 }
