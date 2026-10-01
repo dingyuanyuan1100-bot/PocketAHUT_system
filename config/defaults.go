@@ -163,6 +163,8 @@ func normalizeStringFields(cfg *Config) {
 	cfg.App.TrustedProxies = normalizeStringSlice(cfg.App.TrustedProxies)
 	cfg.Auth.JWTSecret = strings.TrimSpace(cfg.Auth.JWTSecret)
 	cfg.Auth.AdminSecret = strings.TrimSpace(cfg.Auth.AdminSecret)
+	cfg.Auth.CredsEncryptionKey = strings.TrimSpace(cfg.Auth.CredsEncryptionKey)
+	cfg.Jwxt.SemesterStartDate = strings.TrimSpace(cfg.Jwxt.SemesterStartDate)
 	cfg.Dorm.TaskID = strings.TrimSpace(cfg.Dorm.TaskID)
 	cfg.Dorm.BasicAuth = strings.TrimSpace(cfg.Dorm.BasicAuth)
 	cfg.Database.DSN = strings.TrimSpace(cfg.Database.DSN)

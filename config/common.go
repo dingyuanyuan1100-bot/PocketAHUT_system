@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/pelletier/go-toml/v2"
 )
@@ -211,12 +212,17 @@ func missingRequiredFields(cfg Config) []string {
 	}{
 		{"app.config_version", cfg.App.ConfigVersion},
 		{"auth.jwt_secret", cfg.Auth.JWTSecret},
+		{"auth.admin_secret", cfg.Auth.AdminSecret},
+		{"auth.creds_encryption_key", cfg.Auth.CredsEncryptionKey},
 		{"auth.rsa_private_key", cfg.Auth.RSAPrivateKey},
 		{"dorm.task_id", cfg.Dorm.TaskID},
 		{"dorm.basic_auth", cfg.Dorm.BasicAuth},
 		{"database.dsn", cfg.Database.DSN},
 		{"database.sys_password_encrypt_key", cfg.Database.SysPasswordEncryptKey},
 		{"dpai.base_url", cfg.Dpai.BaseURL},
+		{"jwxt.semester_start_date", cfg.Jwxt.SemesterStartDate},
+		{"wechat.app_id", cfg.WeChat.AppID},
+		{"wechat.app_secret", cfg.WeChat.AppSecret},
 	}
 	var missing []string
 	for _, item := range required {
@@ -227,12 +233,54 @@ func missingRequiredFields(cfg Config) []string {
 	return missing
 }
 
-// validateConfigRanges 校验各配置项的数值范围。
+// maxEmailCodeLength 验证码位数上界：过长的验证码只会徒增内存与传输体积。
+const maxEmailCodeLength = 12
+
+// validateConfigRanges 校验各配置项的数值范围与格式。
 func validateConfigRanges(cfg Config) error {
 	if cfg.App.Port < 1 || cfg.App.Port > 65535 {
 		return fmt.Errorf("配置项 app.port 超出有效范围: %d", cfg.App.Port)
 	}
+	if err := validateRateLimit(cfg.RateLimit); err != nil {
+		return err
+	}
+	if cfg.Chaoxing.Timeout <= 0 {
+		return fmt.Errorf("配置项 chaoxing.timeout 必须大于 0（负值等价于无超时）: %d", cfg.Chaoxing.Timeout)
+	}
+	if cfg.EmailVerify.CodeLength > maxEmailCodeLength {
+		return fmt.Errorf("配置项 email_verify.code_length 超出有效范围（1-%d）: %d", maxEmailCodeLength, cfg.EmailVerify.CodeLength)
+	}
+	// 格式非法时 timeutil.WeekNumberByDate 返回 0，空教室查询会静默按「第 0 周」计算。
+	if _, err := time.Parse("2006-01-02", cfg.Jwxt.SemesterStartDate); err != nil {
+		return fmt.Errorf("配置项 jwxt.semester_start_date 必须是 2006-01-02 格式: %w", err)
+	}
+	return validateConfigNumbers(cfg)
+}
 
+// validateRateLimit 校验三个令牌桶的取值范围。
+// 非正值会被 rate.NewLimiter 构造成「永不放行」的桶，表现为全站 429，必须启动期拦下。
+func validateRateLimit(rl RateLimitConfig) error {
+	buckets := []struct {
+		path   string
+		bucket RateLimitBucketConfig
+	}{
+		{"rate_limit.auth", rl.Auth},
+		{"rate_limit.api", rl.API},
+		{"rate_limit.public", rl.Public},
+	}
+	for _, b := range buckets {
+		if b.bucket.Rate <= 0 {
+			return fmt.Errorf("配置项 %s.rate 必须大于 0: %v", b.path, b.bucket.Rate)
+		}
+		if b.bucket.Burst <= 0 {
+			return fmt.Errorf("配置项 %s.burst 必须大于 0: %d", b.path, b.bucket.Burst)
+		}
+	}
+	return nil
+}
+
+// validateConfigNumbers 校验数值型配置项的正负与范围。
+func validateConfigNumbers(cfg Config) error {
 	// 非负即可的配置项
 	nonNegative := []struct {
 		path  string
