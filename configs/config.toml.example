@@ -1,5 +1,5 @@
 [app]
-config_version = "0.0.1"
+config_version = "1.1.0"   # 必须与程序要求的 constants.ConfigVersion 一致，否则拒绝启动
 gin_mode = "release"
 port = 3000
 log_dir = "./logs"
@@ -15,6 +15,8 @@ jwt_secret = "replace-with-a-secure-random-string"
 admin_secret = "replace-with-a-secure-admin-secret"
 # 凭证传输加密密钥（与前端 VITE_CREDS_ENCRYPTION_KEY 保持一致）
 creds_encryption_key = ""
+# RSA 私钥（PEM 格式）。用三引号包裹多行；值由部署方生成，切勿提交真实密钥。
+rsa_private_key = ""
 
 [dorm]
 task_id = ""
@@ -55,6 +57,7 @@ code_ttl = 600
 send_gap = 60
 
 [wechat]
+app_id = ""
 app_secret = ""
 
 [scheduler]
