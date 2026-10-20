@@ -201,3 +201,36 @@ func TestRegisterRoutes(t *testing.T) {
 	}
 	assert.True(t, routes["GET /laundry"], "缺少 GET /laundry 路由")
 }
+
+// TestGetStatusByUserFloorParam floor 查询参数被传递到上游楼层码，并在响应中回显楼层。
+func TestGetStatusByUserFloorParam(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	var got []string
+	h := newTestHandler(&stubGateway{queryFunc: func(_ context.Context, _ string, _, _ int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
+		got = append(got, floorCode)
+		return deviceResp(nil), nil
+	}}, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
+
+	c, w := newGin(t, http.MethodGet, "/laundry?floor=4", "", nil)
+	setUserID(c, "42")
+	h.GetStatusByUser(c)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, []string{"04", "4"}, got)
+	data, ok := decodeResp(t, w).Data.(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "4", data["floor"])
+}
+
+// TestGetStatusByUserFloorInvalid floor 越界时返回 400 + INVALID_PARAM。
+func TestGetStatusByUserFloorInvalid(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newTestHandler(&stubGateway{}, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
+
+	c, w := newGin(t, http.MethodGet, "/laundry?floor=0", "", nil)
+	setUserID(c, "42")
+	h.GetStatusByUser(c)
+
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Equal(t, "INVALID_PARAM", decodeResp(t, w).ErrorCode)
+}

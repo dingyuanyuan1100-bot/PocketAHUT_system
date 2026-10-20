@@ -57,6 +57,8 @@ type LaundryDeviceVO struct {
 
 // LaundryDeviceResult 返回给前端的设备列表
 type LaundryDeviceResult struct {
+	// Floor 本次查询的楼层（1 起），前端据此做上下楼层切换
+	Floor string            `json:"floor"`
 	Total int               `json:"total"`
 	Items []LaundryDeviceVO `json:"items"`
 }

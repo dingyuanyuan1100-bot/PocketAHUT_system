@@ -2,6 +2,8 @@ package application
 
 import (
 	"context"
+	"strconv"
+	"strings"
 
 	"github.com/domye/campus/internal/laundry/domain"
 	"github.com/domye/campus/internal/shared/dormbinding"
@@ -144,15 +146,20 @@ func isTargetQiekjDevice(name, xiaoqu, ldID, floor string) bool {
 }
 
 // QueryByUser 根据用户绑定的宿舍查询洗衣机设备（海尔 + qiekj 双数据源合并）。
+// floor 为空时查询绑定宿舍所在楼层；非空时按指定楼层查询（上下楼层切换）。
 // 并发语义：无共享状态（每次创建局部 seen map），支持并发调用。
-func (s *Service) QueryByUser(ctx context.Context, userID int) (*DeviceResult, *apperror.AppError) {
+func (s *Service) QueryByUser(ctx context.Context, userID int, floor string) (*DeviceResult, *apperror.AppError) {
 	binding, appErr := s.resolveBinding(ctx, userID)
 	if appErr != nil {
 		return nil, appErr
 	}
 
+	floor, appErr = resolveFloor(floor, string(binding.RoomNo[0]))
+	if appErr != nil {
+		return nil, appErr
+	}
+
 	xiaoqu, ldID := binding.Xiaoqu, binding.LdID
-	floor := string(binding.RoomNo[0])
 	qiekjShops := domain.QiekjShopIDs(xiaoqu, ldID)
 
 	// 海尔平台无此楼栋（如山上6/7号楼）时，若 qiekj 可覆盖则跳过海尔，否则报错
@@ -177,7 +184,7 @@ func (s *Service) QueryByUser(ctx context.Context, userID int) (*DeviceResult, *
 	if items == nil {
 		items = []DeviceVO{}
 	}
-	result := &DeviceResult{Total: len(items), Items: items}
+	result := &DeviceResult{Floor: floor, Total: len(items), Items: items}
 
 	// 部分楼层/片区失败：返回已得数据，同时标记结果可能不完整。
 	if collector.failed > 0 {
@@ -185,6 +192,22 @@ func (s *Service) QueryByUser(ctx context.Context, userID int) (*DeviceResult, *
 			"部分洗衣机数据获取失败，结果可能不完整", collector.firstErr)
 	}
 	return result, nil
+}
+
+// maxQueryFloor 可切换楼层的上界：宿舍楼实际为 1-6 层，用上界拦住无意义查询。
+const maxQueryFloor = 6
+
+// resolveFloor 决定本次查询的楼层：未指定时用绑定宿舍楼层，指定时规范化并校验范围。
+func resolveFloor(raw, boundFloor string) (string, *apperror.AppError) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return boundFloor, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 || n > maxQueryFloor {
+		return "", apperror.NewAppError(apperror.ErrCodeInvalidParam, "楼层参数无效")
+	}
+	return strconv.Itoa(n), nil
 }
 
 // resolveBinding 读取并校验用户绑定的宿舍信息。

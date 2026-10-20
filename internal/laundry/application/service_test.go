@@ -77,7 +77,7 @@ func TestQueryByUserSuccess(t *testing.T) {
 	}}
 	svc := NewService(gateway, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
 
-	result, appErr := svc.QueryByUser(context.Background(), 1)
+	result, appErr := svc.QueryByUser(context.Background(), 1, "")
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
 	require.Len(t, result.Items, 3)
@@ -98,7 +98,7 @@ func TestQueryByUserFloorFilter(t *testing.T) {
 	}}
 	svc := NewService(gateway, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "OldS", LdID: "05", RoomNo: "601"}})
 
-	result, appErr := svc.QueryByUser(context.Background(), 1)
+	result, appErr := svc.QueryByUser(context.Background(), 1, "")
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
 	// 5B 楼栋不匹配被过滤；5A7楼01 楼层不符被过滤；5A6楼01 跨楼层码去重
@@ -125,7 +125,7 @@ func TestQueryByUserJ1J3Extra(t *testing.T) {
 	}}
 	svc := NewService(gateway, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "23", RoomNo: "101"}})
 
-	result, appErr := svc.QueryByUser(context.Background(), 1)
+	result, appErr := svc.QueryByUser(context.Background(), 1, "")
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
 	require.Len(t, result.Items, 4)
@@ -140,7 +140,7 @@ func TestQueryByUserGatewayError(t *testing.T) {
 	}}
 	svc := NewService(gateway, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
 
-	result, appErr := svc.QueryByUser(context.Background(), 1)
+	result, appErr := svc.QueryByUser(context.Background(), 1, "")
 	require.Nil(t, result)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
@@ -156,7 +156,7 @@ func TestQueryByUserPartialFloorError(t *testing.T) {
 	}}
 	svc := NewService(gateway, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
 
-	result, appErr := svc.QueryByUser(context.Background(), 1)
+	result, appErr := svc.QueryByUser(context.Background(), 1, "")
 	require.NotNil(t, result, "部分成功时必须带回已得数据")
 	require.Len(t, result.Items, 1)
 	require.NotNil(t, appErr)
@@ -167,7 +167,7 @@ func TestQueryByUserPartialFloorError(t *testing.T) {
 func TestQueryByUserNotBound(t *testing.T) {
 	svc := NewService(&stubLaundryGateway{}, nil, &stubDormRepo{err: dbutil.ErrNotFound})
 
-	result, appErr := svc.QueryByUser(context.Background(), 1)
+	result, appErr := svc.QueryByUser(context.Background(), 1, "")
 	require.Nil(t, result)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeNotBound, appErr.Code)
@@ -177,7 +177,7 @@ func TestQueryByUserNotBound(t *testing.T) {
 func TestQueryByUserDBError(t *testing.T) {
 	svc := NewService(&stubLaundryGateway{}, nil, &stubDormRepo{err: errors.New("db down")})
 
-	result, appErr := svc.QueryByUser(context.Background(), 1)
+	result, appErr := svc.QueryByUser(context.Background(), 1, "")
 	require.Nil(t, result)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeDBError, appErr.Code)
@@ -187,7 +187,7 @@ func TestQueryByUserDBError(t *testing.T) {
 func TestQueryByUserInvalidRoom(t *testing.T) {
 	svc := NewService(&stubLaundryGateway{}, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "30"}})
 
-	result, appErr := svc.QueryByUser(context.Background(), 1)
+	result, appErr := svc.QueryByUser(context.Background(), 1, "")
 	require.Nil(t, result)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeInvalidParam, appErr.Code)
@@ -197,7 +197,7 @@ func TestQueryByUserInvalidRoom(t *testing.T) {
 func TestQueryByUserUnsupportedBuilding(t *testing.T) {
 	svc := NewService(&stubLaundryGateway{}, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "05", RoomNo: "301"}})
 
-	result, appErr := svc.QueryByUser(context.Background(), 1)
+	result, appErr := svc.QueryByUser(context.Background(), 1, "")
 	require.Nil(t, result)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamError, appErr.Code)
@@ -220,7 +220,7 @@ func TestQueryByUserQiekjOnly(t *testing.T) {
 	}}
 	svc := NewService(gateway, qiekj, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "07", RoomNo: "101"}})
 
-	result, appErr := svc.QueryByUser(context.Background(), 1)
+	result, appErr := svc.QueryByUser(context.Background(), 1, "")
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
 	require.Len(t, result.Items, 2)
@@ -244,7 +244,7 @@ func TestQueryByUserQiekjMerge(t *testing.T) {
 	}}
 	svc := NewService(gateway, qiekj, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "20", RoomNo: "301"}})
 
-	result, appErr := svc.QueryByUser(context.Background(), 1)
+	result, appErr := svc.QueryByUser(context.Background(), 1, "")
 	require.Nil(t, appErr)
 	require.NotNil(t, result)
 	require.Len(t, result.Items, 4)
@@ -267,9 +267,55 @@ func TestQueryByUserQiekjUpstreamError(t *testing.T) {
 	}}
 	svc := NewService(gateway, qiekj, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "20", RoomNo: "301"}})
 
-	result, appErr := svc.QueryByUser(context.Background(), 1)
+	result, appErr := svc.QueryByUser(context.Background(), 1, "")
 	require.Len(t, result.Items, 1)
 	assert.Equal(t, "G1栋3楼1号机", result.Items[0].Name)
 	require.NotNil(t, appErr)
 	assert.Equal(t, apperror.ErrCodeUpstreamPartialResult, appErr.Code)
+}
+
+// ---------- 楼层切换 ----------
+
+// TestQueryByUserFloorOverride 指定楼层时按该楼层查询，不再使用绑定宿舍楼层。
+func TestQueryByUserFloorOverride(t *testing.T) {
+	var queried []string
+	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
+		queried = append(queried, floorCode)
+		return deviceResp([]domain.LaundryDeviceItem{{ID: 1, Name: "10栋4楼01"}}), nil
+	}}
+	svc := NewService(gateway, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
+
+	result, appErr := svc.QueryByUser(context.Background(), 1, "4")
+	require.Nil(t, appErr)
+	require.NotNil(t, result)
+	assert.Equal(t, "4", result.Floor)
+	assert.Equal(t, []string{"04", "4"}, queried) // 绑定楼层 3 不再参与查询
+}
+
+// TestQueryByUserFloorDefaultsToBinding 未指定楼层时使用绑定宿舍楼层并在结果中回显。
+func TestQueryByUserFloorDefaultsToBinding(t *testing.T) {
+	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
+		return deviceResp(nil), nil
+	}}
+	svc := NewService(gateway, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
+
+	result, appErr := svc.QueryByUser(context.Background(), 1, "")
+	require.Nil(t, appErr)
+	assert.Equal(t, "3", result.Floor)
+}
+
+// TestQueryByUserFloorInvalid 非法楼层号返回参数错误，且不发起上游查询。
+func TestQueryByUserFloorInvalid(t *testing.T) {
+	gateway := &stubLaundryGateway{queryFunc: func(ctx context.Context, positionID string, page, pageSize int, floorCode string) (*domain.LaundryDeviceQueryResponse, error) {
+		t.Fatal("非法楼层不应发起上游查询")
+		return nil, nil
+	}}
+	svc := NewService(gateway, nil, &stubDormRepo{binding: &dormDB.DormBinding{Xiaoqu: "NewS", LdID: "10", RoomNo: "301"}})
+
+	for _, floor := range []string{"0", "31", "abc", "-1"} {
+		result, appErr := svc.QueryByUser(context.Background(), 1, floor)
+		require.Nil(t, result, floor)
+		require.NotNil(t, appErr, floor)
+		assert.Equal(t, apperror.ErrCodeInvalidParam, appErr.Code, floor)
+	}
 }
